@@ -25,7 +25,11 @@ QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0, "range
          "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192}, "xtalk": {"pts": "1", "fft": 8192}, "zout": {"load2": 4, "pts": "1", "fft": 8192},
          "cmrr": {"pts": "1", "fft": 8192}, "wave": {}, "imd": {}, "maxout": {"top": -6.0}, "trend": {"duration": 4.0, "fft": 8192},
          "pop": {"duration": 2.0, "range": 0}, "gen": {"duration": 1.0, "fft": 8192}, "imp": {"len": 65536},
-         "wf": {"duration": 8.0, "source": "The analyzer", "depth": 0.1}}
+         "wf": {"duration": 8.0, "source": "The analyzer", "depth": 0.1},
+         # the DAC's own measurements: a simulated DAC of the demo plays them (the quick checks, short readings)
+         "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.3},
+         "nmod": {"what": "Signal modulation (6.4.4)"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
+         "jtest": {"bits": 24}}
 
 
 @pytest.fixture
@@ -67,9 +71,39 @@ def addresses(src: str, quotes: str):
     return out
 
 
+def client_calls(src: str):
+    """Every (verb, address) the client's code can send: each self.get(...) is a GET, each self.request("VERB", ...)
+    that verb; an address held in a name is read from that name's assignment in the same method."""
+    import ast
+    tree, out = ast.parse(src), set()
+    for fn in ast.walk(tree):
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        names = {t.id: n.value for n in ast.walk(fn) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+        for call in ast.walk(fn):
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and isinstance(call.func.value, ast.Name) and call.func.value.id == "self"):
+                continue
+            if call.func.attr == "get" and call.args:
+                verb, where = "GET", call.args[0]
+            elif call.func.attr == "request" and len(call.args) > 1 and isinstance(call.args[0], ast.Constant):
+                verb, where = call.args[0].value, call.args[1]
+            else:
+                continue
+            if isinstance(where, ast.Name):
+                where = names.get(where.id, where)
+            out.update((verb, a) for a in addresses(ast.get_source_segment(src, where) or "", "\"\'"))
+    return out
+
+
+def routes_without_a_client_call(src: str):
+    """The routes no call in this client source makes with the route's own verb."""
+    made = client_calls(src)
+    return [(m, pat) for m, pat, _, _ in ROUTES if not any(v == m and re.fullmatch(pat, a) for v, a in made)]
+
+
 def test_every_route_has_a_client_method():
-    made = addresses((ROOT / "app" / "client.py").read_text(), "\"\'")
-    missing = [(m, pat) for m, pat, _, _ in ROUTES if not any(re.fullmatch(pat, a) for a in made)]
+    missing = routes_without_a_client_call((ROOT / "app" / "client.py").read_text())
     assert len(ROUTES) > 95 and missing == []
 
 
@@ -101,11 +135,16 @@ def test_a_measurement_runs_and_gives_all_its_data_over_http(app, m):
     c, ctl, tmp = app
     c.connect()
     c.set(**{g: kv for g, kv in QUICK.items() if kv and g in ("analyzer", m)})
+    if m in ST.DAC_ONLY:              # a DAC-only measurement plays from the dac group's digital source, set on the dac group
+        c.set(dac=QUICK["dac"])
     if m == "imp":
         c.set(session={"dut": "jig", "device": "a part", "rs": 1000}, path={"mode": "Unbalanced"})
     elif m in ("zout", "maxout"):
         c.set(session={"dut": "device", "device": "an amplifier", "load": 8})
     c.confirm_hookup(key=c.hookup()["key"], by="the audit")
+    before = []                         # the runs kept before this one
+    if m in ST.DAC_ONLY and m != "dac":  # the DAC checked for its device and format first (12.6: 409 dac_not_checked)
+        before = run_through(c, "dac")["runIds"]
     job = run_through(c, m)
     rid = job["runIds"][-1]
     # what the page shows: the results (with the graph's arrays), the readings table, every view of the graph
@@ -132,7 +171,7 @@ def test_a_measurement_runs_and_gives_all_its_data_over_http(app, m):
         wav = c.run_audio(rid)
         assert wav[:4] == b"RIFF" and len(wav) > 44 + 8 * 1024
     rep = c.report("both", run_ids=[rid], sections={"contents": True, "harmonics": True})
-    assert c.download(rep["files"][-1])[:4] == b"%PDF" and [r["id"] for r in c.runs()] == [rid]
+    assert c.download(rep["files"][-1])[:4] == b"%PDF" and [r["id"] for r in c.runs()] == before + [rid]
     if m in ("tvf", "tvl"):
         assert c.step_preview(rid, 0)["i"] == 0
     if m in ("thd", "noise", "gen"):
@@ -197,6 +236,7 @@ ACTIONS = {
     "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
     "hookup-confirm": "POST /hookup/confirm", "hookup-wiring": "PUT /view", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue",
     "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
+    "dac-view": "PATCH /settings",                   # a view of a DAC's generic result: the page's view set where it names one
     "lt-delete": "DELETE /references/x0001", "lt-import": "POST /dialog; POST /references", "lt-toggle": "PUT /references/x0001",
     "marker": LOOKS, "marker-close": LOOKS, "mono": LOOKS, "nav": "PUT /view",
     "note-cancel": LOOKS, "note-edit": "draft: PUT /runs/r0001/note", "note-save": "PUT /runs/r0001/note; PUT /runs/r0001/name",

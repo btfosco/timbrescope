@@ -17,7 +17,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-CAPTURE_384_AVAILABLE = False      # 384 kHz capture: built, but greyed out until it is confirmed for the QA403 (QuantAsylum's
+from dac import thresholds as _DT        # pure (math only): the client imports this module and stays free of numpy
+
+CAPTURE_384_AVAILABLE = False     # 384 kHz capture: built, but greyed out until it is confirmed for the QA403 (QuantAsylum's
                                    # application shows that rate greyed out; the question is with them). False: the
                                    # app refuses analyzer.capture384 "On", so register 9 = 3 is never written. True brings the switch back.
 CEILING_DBV = 0.0          # 1 V RMS at the device: the ceiling unless a project raises its own, and the most a level typed at the generator may be
@@ -31,16 +33,29 @@ WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat 
 WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming", "Hann": "hann",
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop", "Kaiser 5": "kaiser5", "Kaiser 7": "kaiser7",
                "Kaiser 14": "kaiser14", "Equiripple": "equiripple"}
+# The four windows the selector marks "recommended", by the word [design F4/F5 3]: Hann for noise and THD+N
+# [Heinzel 2002, C.4], Blackman-Harris for small lines beside a big one [Heinzel 2002, C.6], the flat top for a tone's
+# level [Heinzel 2002, D], and the Equiripple (the Dolph-Chebyshev window) for flat side lobes 170 dB down at every
+# length, chosen as the fourth from the windows' computed figures. The choice of four is the program's own. The one
+# place the list is held: GET /schema carries it on every window field ("recommended"), and GET /windows marks each
+# window by it.
+WINDOWS_RECOMMENDED = ("Hann", "Blackman-Harris", "Flat top", "Equiripple")
 BANDS = ("20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom")      # 30 and 80 kHz: the old THD+N bandwidths, at 96 and 192 kHz
 NOISE_INPUTS = ("Not stated", "Shorted", "Terminated", "Generator, silent")
-WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
+# CCIR-RMS last: the name [AES17 5.2.7] gives the ARM curve, the network of [BS.468-4 1, Table 1] set 0 dB at 2 kHz,
+# read RMS [design Decision 13]
+WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf")
+# The last five measure a DAC fed digital codes (DAC_ONLY, below; [design 12.4]): they play nothing from the analyzer
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf",
+                "dac", "nmod", "oob", "lowlevel", "jtest")
 # What POST /sequence takes: a list of measurements run one after the other as one job. The ones that stop for the bench
-# to be changed (a load swapped, an input rewired, the jig) run on their own, or as a step of a recipe.
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen", "wf")
+# to be changed (a load swapped, an input rewired, the jig) run on their own, or as a step of a recipe. The DAC's own
+# measurements change nothing on the bench between them (the same digital source, the analyzer's outputs silent).
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen", "wf",
+             "dac", "nmod", "oob", "lowlevel", "jtest")
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
@@ -49,7 +64,9 @@ DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurem
 def ceiling(s: dict) -> float:
     """The project's ceiling, dBV at the device: CEILING_DBV unless raised on its Project page (never on the jig). A level
     typed at the generator stays at or under CEILING_DBV whatever this says; only a level reached from a measured gain
-    (set at the device's output, or the Maximum output search) may go above it, as far as this."""
+    (set at the device's output, or the Maximum output search) may go above it, as far as this. The analyzer's
+    characterisation, in loopback with nothing connected, also plays its fixed tones up to this (at most +16.5 dBV:
+    Controller.char_armed_dbv)."""
     ses = s.get("session") or {}
     if ses.get("dut") == "jig":
         return CEILING_DBV
@@ -57,7 +74,10 @@ def ceiling(s: dict) -> float:
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output & input impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
-          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator"}
+          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator",
+          # the DAC's own measurements [design 12.4]
+          "dac": "DAC: device and path", "nmod": "Noise modulation", "oob": "Out of band", "lowlevel": "Low-level signals",
+          "jtest": "J-test and jitter"}
 
 
 class SettingsError(ValueError):
@@ -89,6 +109,8 @@ class Field:
         if self.hi is not None:
             d["max"] = self.hi
         d["conditional"] = self.relevant is not None
+        if self.choices and set(self.choices) == set(WINDOWS):     # a window field: the windows marked "recommended"
+            d["recommended"] = [w for w in self.choices if w in WINDOWS_RECOMMENDED]
         return d
 
 
@@ -259,7 +281,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "hTo": N("analysis", 5, "Harmonic group, to", 2, 20, "", "harm_groups"),         # a group typed beyond that used to stop there silently
         "thdUnit": E("analysis", "dB", "THD and THD+N in", ("dB", "%"), "thdunit"),
         "thdRef": E("analysis", "Fundamental (IEEE)", "THD and THD+N against", ("Fundamental (IEEE)", "Whole signal (IEC, AP)"), "thdunit"),
-        "notch": E("analysis", "±10 Hz (QA40x)", "THD+N notch", ("±10 Hz (QA40x)", "One octave (AES17-2015)"), "thdn"),
+        # [AES17 5.2.8] (Q 1.2 to 3, its shape unstated): a second-order notch of Q 3 weighting the residual's bins
+        # [design Decision 8, 10.1] (engine.NOTCH_WIDTHS)
+        "notch": E("analysis", "±10 Hz (QA40x)", "THD+N notch", ("±10 Hz (QA40x)", "One octave (AES17-2015)", "AES17-2020, second-order"), "thdn"),
         "thdCount": E("analysis", "Clear harmonics", "THD counts", ("Clear harmonics", "Every harmonic bin"), "thd"),
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "dBr", "W"), "units"),
         "dbrRef": E("analysis", "Left level", "0 dBr is", ("Left level", "Typed"), "dbr", relevant=lambda g: g["units"] == "dBr"),
@@ -686,6 +710,176 @@ for _k in ("emph", "level", "drive", "outV", "outW", "regulate", "approach", "dw
         'source == "The analyzer"' + (" and " + _was.when if _was is not None and getattr(_was, "when", "") else ""),
         (lambda g, w=_was: g.get("source", "The analyzer") != "Outside source" and (w is None or w(g)))))
 
+# ---- DAC measurements [design 12.2] -----------------------------------------------------------------------------------
+# The `dac` group: where the signal comes from, the format played, how it is made, how it is captured and read, and what
+# the person says of the DAC (labels: recorded with every result). Defaults are bound to the dac package's own constants
+# where it has one, never copied. The measurements that use these are registered further down (MEASUREMENTS, TITLES
+# ...). The group's layout is the program's own; each field's source is beside it.
+DAC_SOURCES = ("Analyzer outputs", "Audio device", "Test files")
+DAC_DIGITAL = ("Audio device", "Test files")           # the sources that play digital codes to a DAC
+# The PCM rates of [design 4.2], 44.1 kHz to 768 kHz (dac.sink.files.PCM_RATES is the same list; a test keeps them in
+# step)
+DAC_RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
+DAC_BITS = (16, 24)                                    # [design 4.2]: 24 bits at most on this route (32 a departure, printed)
+DAC_CAPTURE = (_DT.CAPTURE_RATE_DEFAULT, 384000)       # [design 7.1]; 384 kHz refused unless CAPTURE_384_AVAILABLE [design 12.8]
+DAC_NOTCH_Q = (1.2, 1.41, _DT.AES17_NOTCH_Q)           # [AES17 5.2.8]: Q 1.2 to 3; [design Decision 8] shows Q 3 first; 1.41 as [design 10.1]
+SEED_MOST = 2147483647                                 # a seed fits a signed 32-bit word
+# Three starting values the dac package holds in modules that need numpy, which this module (imported by the client)
+# must not load: the same values here, and tests/test_dac_settings.py fails if either side moves without the other
+DAC_LEVEL_DBFS = -1.0               # [design Decision 7]: the level shown first outside the AES17 set (dac.signals.tones.DEFAULT_LEVEL_DBFS)
+DAC_WARMUP_MIN = 5.0                # [AES17 4.5; design 7.4]: 5 minutes when the maker gives none (dac.capture.WARM_UP_DEFAULT_S / 60)
+DAC_READ_SHARE = 0.45               # [design 2.3, 12.8]: a capture is read to 0.45 of its rate (dac.filters.CAPTURE_USABLE_SHARE),
+                                    # short of the 200 kHz the high-pass of [AES17 5.2.6] runs to [design 10.1]
+DAC_INPUT_BITS_LEAST = 8            # a DAC's stated input word length [AES17 3.7]; the 8 to 32 bit range is the
+                                    # program's own bound (0: not stated)
+DAC_INPUT_BITS_MOST = 32
+# [AES17 4.4]: emphasis at the maker's recommended position (off when none is stated); other settings only as
+# supplementary results, reported beside those at the recommended one
+DAC_EMPHASIS = ("Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
+                "Off (supplementary)", "On (supplementary)")
+DAC_TEMPERATURE_MOST_C = 60.0       # a room's temperature as stated, 0 to 60 °C ([AES17 4.1] asks for 23 ± 5 °C)
+_pcm = cond('format == "PCM"', lambda g: g.get("format", "PCM") == "PCM")
+_dsd = cond('format == "DSD"', lambda g: g.get("format") == "DSD")
+_digital = cond('source in ("Audio device", "Test files")', lambda g: g.get("source") in DAC_DIGITAL)
+SCHEMA["dac"] = {
+    "source": E("run", "Analyzer outputs", "Where the signal comes from", DAC_SOURCES, "dac_source"),
+    "device": T("", "Audio device", "dac_device", "run", cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
+    "format": E("run", "PCM", "Format", ("PCM", "DSD"), "dac_format", relevant=_digital),
+    "rate": E("run", 48000, "Sample rate", DAC_RATES, "dac_rate", "Hz", relevant=_pcm),
+    "bits": E("run", 24, "Word length", DAC_BITS, "dac_bits", "bits", relevant=_pcm),
+    # [AES17 3.7, 5.1.3]: the stimulus is dithered at the DAC's own input word length, which may differ from the
+    # stream's (a 16-bit DAC fed 24-bit words). 0: not stated (the word length the path check found stands in)
+    "inputBits": N("run", 0, "The DAC's input word length (0: not stated)", 0, DAC_INPUT_BITS_MOST, "bits", "dac_input_bits", relevant=_pcm),
+    "dsdRate": E("run", _DT.DSD_RATES[0], "DSD rate", _DT.DSD_RATES, "dac_dsd_rate", "Hz", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
+    "transport": E("run", "DoP", "DSD carried as", ("DoP",), "dac_transport", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
+    # [design 4.3, 5.5]: DSD test files as DSF [DSF 1.01] or DSDIFF [DSDIFF 1.5]
+    "dsdFile": E("run", "DSF", "DSD test files as", ("DSF", "DSDIFF"), "dac_dsd_file", relevant=_dsd),
+    "dither": E("run", "Triangular", "Dither", ("Triangular", "Off"), "dac_dither", relevant=_pcm),   # [AES17 3.13, 5.1.3]
+    "zero": E("run", "Both", "Digital zero", ("Dither alone (AES17)", "All-zero codes", "Both"), "dac_zero", relevant=_pcm),   # [AES17 3.14, 6.4.2; design Decision 17]
+    "profile": E("run", "Quiet", "DSD modulator", ("Quiet", "High level"), "dac_profile", relevant=_dsd),
+    "modDither": E("run", "As profiled", "Modulator dither", ("As profiled", "Off"), "dac_profile", relevant=_dsd),
+    "seed": N("run", 1, "Seed", 0, SEED_MOST, "", "dac_seed"),
+    "level": N("run", DAC_LEVEL_DBFS, "Level, outside the AES17 set", -140.0, 0.0, "dBFS", "dac_level"),   # [design Decision 7]
+    "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
+    "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Capture rate", DAC_CAPTURE, "dac_capture", "Hz"),
+    "readS": N("run", _DT.READ_S_DEFAULT, "Each reading lasts", 0.25, 60.0, "s", "dac_read"),
+    "checks": E("run", "All", "Path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
+    "fullScaleV": N("label", 0.0, "The maker's full-scale output (0: not given)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
+    "output": E("label", "Unbalanced", "Output used", ("Unbalanced", "Balanced"), "dac_output"),
+    "control": E("label", "No volume control", "Its volume control", ("No volume control", "Fixed (line) mode", "At maximum"), "dac_control"),   # [AES17 6.2.1, 6.2.6; design 9.3, Decision 12]
+    "emphasis": E("label", "Not stated", "Its de-emphasis", DAC_EMPHASIS, "dac_emphasis"),          # [AES17 4.4]
+    "shows": T("", "What it shows and how it is set (filter, mode, firmware)", "dac_shows"),
+    "shownRate": T("", "The rate its display shows", "dac_answers"),
+    "shownFormat": E("label", "Not asked", "PCM or DSD, as its display shows", ("Not asked", "PCM", "DSD"), "dac_answers"),
+    "volume": T("", "Its volume setting", "dac_answers"),
+    "supply": T("", "Its power supply", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
+    "mainsV": N("label", 0.0, "Mains voltage (0: not known)", 0.0, 300.0, "V", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
+    "computer": E("label", "Not stated", "The computer", ("Not stated", "Earthed", "On battery"), "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
+    "warmupMin": N("label", DAC_WARMUP_MIN, "Warm-up (0: not stated)", 0.0, 240.0, "min", "dac_warmup"),       # [AES17 4.5; design 7.4]
+    # [AES17 4.1]: the room's temperature, as stated (nothing on the bench reads it); 0: not stated
+    "temperatureC": N("label", 0.0, "Room temperature (0: not stated)", 0.0, DAC_TEMPERATURE_MOST_C, "°C", "dac_temperature"),
+    "notchQ": E("analysis", _DT.AES17_NOTCH_Q, "Notch Q", DAC_NOTCH_Q, "dac_notch"),
+    "gateExcessNs": N("analysis", round(_DT.GATE_EXCESS_MAX_S * 1e9, 6), "Clock gate: most excess scatter", 1.0, 100000.0, "ns", "dac_gate"),   # [design 8.4]
+    "gateMarginDb": N("analysis", _DT.GATE_MARGIN_DB, "Clock gate: margin", 0.0, 40.0, "dB", "dac_gate"),                           # [design 8.4]
+    "formats": T("", "Formats a recipe repeats over (44.1k/16, 48k/24, DSD64)", "dac_formats", "run"),
+    "view": E("view", "Checks", "Graph", ("Checks", "Levels", "Spectrum", "Clock"), "dac_view"),
+}
+# The new measurements' own groups [design 12.4] (registered as measurements further down): nmod for signal
+# modulation noise and low-level noise modulation [AES17 6.4.4, 6.4.5], oob for out-of-band noise and images
+# [AES17 6.4.3, 6.6.7]; lowlevel and jtest further down
+SCHEMA["nmod"] = {
+    "what": E("run", "Both", "Measure", ("Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both"), "nmod_what"),
+    "view": E("view", "Signal modulation", "Graph", ("Signal modulation", "Noise modulation"), "nmod_view"),
+}
+SCHEMA["oob"] = {
+    "what": E("run", "Out-of-band noise", "Measure", ("Out-of-band noise", "Images", "Filter response", "One high tone", "Peaks and headroom",
+                                                      "Impulse and step", "Compression against frequency", "All"), "oob_what"),
+    "view": E("view", "Spectrum", "Graph", ("Spectrum", "Images", "Filter", "Impulse", "Peaks"), "oob_view"),
+}
+# The tone on an offset [design X8]: an Offset as [AP 2700 p. 106] has it, -1.0 to +1.0 of full scale, common to both
+# channels, the sum of sine and offset held within full scale; the default run steps through three offsets, one offset
+# is the other choice (the three are the program's own). The low-level tone [design X6]: 1 kHz by default, or a
+# frequency near it clear of the mains and USB lines [design 5.1]; the run says which it played.
+LOWLEVEL_OFFSET_PLANS = ("1/2, 1/4 and 1/8 of full scale", "One offset")
+LOWLEVEL_TONE_AT = ("1 kHz", "Near 1 kHz, clear of mains and USB lines")
+# A DC offset as a fraction of the full-scale peak code [AP 2700 p. 106], not AES17's "FS", which is an RMS level only
+# [AES17 3.12.2, note 2]; dac.levels.FRACTION_OF_PEAK is the same quantity on a graph's axis
+LOWLEVEL_OFFSET_UNIT = "of full scale"
+_offsets = cond('what in ("Tone on an offset", "All")', lambda g: g.get("what") in ("Tone on an offset", "All"))
+_one_offset = cond(_offsets.when + ' and offsetPlan == "One offset"', lambda g: _offsets(g) and g.get("offsetPlan") == "One offset")
+_low_tone = cond('what in ("Low-level tone", "All")', lambda g: g.get("what") in ("Low-level tone", "All"))
+# Low-level waveforms, the tone on an offset, idle tones and truncation inside the DAC [design 12.4, X6, X8, X27]
+SCHEMA["lowlevel"] = {
+    "what": E("run", "Low-level tone", "Measure", ("Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All"), "lowlevel_what"),
+    "offsetPlan": E("run", LOWLEVEL_OFFSET_PLANS[0], "Offsets", LOWLEVEL_OFFSET_PLANS, "lowlevel_offsets", relevant=_offsets),
+    "offset": N("run", 0.5, "Offset", -1.0, 1.0, LOWLEVEL_OFFSET_UNIT, "lowlevel_offsets", relevant=_one_offset),
+    "toneAt": E("run", LOWLEVEL_TONE_AT[0], "Low-level tone at", LOWLEVEL_TONE_AT, "lowlevel_tone_at", relevant=_low_tone),
+    "view": E("view", "Waveform", "Graph", ("Waveform", "Staircase", "Offsets", "Autocorrelation", "Spectrum"), "lowlevel_view"),
+}
+# The J-test and sidebands read as jitter [design 12.4, X14, X15]
+SCHEMA["jtest"] = {
+    "bits": E("run", 24, "Word length", (24, 16), "jtest_bits", "bits"),
+    "view": E("view", "Spectrum", "Graph", ("Spectrum", "Sidebands", "Skirt"), "jtest_view"),
+}
+DAC_ONLY = ("dac", "nmod", "oob", "lowlevel", "jtest")                       # measurements only a DAC plays [design 12.4]
+DAC_CAPABLE = ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")        # existing ones that take a digital source too [design 12.4]
+SETUP_PRIVATE = (("dac", "device"),)        # belongs to this computer: kept in the project, left out of an exported setup [design 12.2]
+
+
+def dac_digital(s: dict) -> bool:
+    """Whether the settings `s` (all groups) play digital codes to a DAC: the dac group's source is an audio device or
+    test files, not the analyzer's outputs."""
+    return isinstance(s, dict) and isinstance(s.get("dac"), dict) and s["dac"].get("source") in DAC_DIGITAL
+
+
+# DSD rates by name: DSD64, 128 and 256 of the 44.1 kHz family (64 times 44.1 kHz is the 2.8224 MHz of [DoP 1.1 §2]);
+# "-48k" names the 48 kHz family (3.072 MHz and up) [design 4.4]. The names are common usage, not any standard's.
+_DSD_NAMES = {f"dsd{m}{fam}": r for m, base in ((64, 1), (128, 2), (256, 4))
+              for fam, r in (("", 2822400 * base), ("-48k", 3072000 * base))}
+_PCM_ENTRY = re.compile(r"(\d+(?:\.\d+)?)(k|khz|hz)?/(\d+)(?:-?bits?)?")
+
+
+def dac_formats(text: str) -> List[dict]:
+    """The formats a recipe repeats over, typed as a list (commas or semicolons between them): a rate and word length
+    ("44.1k/16", "48k/24", "96000/24") or a DSD rate ("DSD64", "DSD128", "DSD256"; "DSD64-48k" for the 48 kHz family,
+    or the rate itself, "DSD 3.072 MHz"). Each becomes {"fmt": "pcm", "rate", "bits"} or {"fmt": "dsd", "dsdRate"}, in
+    the order typed, a repeat left out. Empty text is an empty list (the one format of the dac group). Raises ValueError
+    naming the first entry that isn't one. A recipe's repeat over formats is [design 12.5]; the entry syntax is the
+    program's own."""
+    out: List[dict] = []
+    for raw in re.split(r"[,;\n]+", str(text or "")):
+        entry = raw.strip()
+        if not entry:
+            continue
+        tok = re.sub(r"\s+", "", entry.lower()).replace("−", "-")
+        got = None
+        if tok.startswith("dsd"):
+            rate = _DSD_NAMES.get(tok)
+            m = re.fullmatch(r"dsd(\d+(?:\.\d+)?)(mhz|m)", tok)
+            if rate is None and m:
+                rate = int(round(float(m.group(1)) * 1e6))
+            if rate not in _DT.DSD_RATES:
+                raise ValueError(f"{entry!r} isn't a DSD rate: DSD64, DSD128 or DSD256 (DSD64-48k and so on for the 48 kHz family)")
+            got = {"fmt": "dsd", "dsdRate": int(rate)}
+        else:
+            m = _PCM_ENTRY.fullmatch(tok)
+            if not m:
+                if re.fullmatch(r"\d+(?:\.\d+)?(k|khz|hz)?", tok):
+                    raise ValueError(f"{entry!r}: give its word length too, as {entry}/24")
+                raise ValueError(f"{entry!r} isn't a format: a rate and word length (48k/24) or a DSD rate (DSD64)")
+            rate = int(round(float(m.group(1)) * (1000.0 if m.group(2) in ("k", "khz") else 1.0)))
+            bits = int(m.group(3))
+            if rate not in DAC_RATES:
+                raise ValueError(f"{entry!r}: {rate} Hz isn't offered; the rates are "
+                                 + ", ".join(f"{r / 1000:g}k" for r in DAC_RATES))
+            if bits not in DAC_BITS:
+                raise ValueError(f"{entry!r}: {bits} bits isn't offered; 16 or 24 (24 is the most this route carries)")
+            got = {"fmt": "pcm", "rate": rate, "bits": bits}
+        if got not in out:
+            out.append(got)
+    return out
+
+
 # What a measurement's run depends on besides its own group.
 SHARED_RUN_KEYS = {
     "thd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
@@ -739,7 +933,7 @@ def schema_public() -> dict:
     return {g: {k: f.public() for k, f in fields.items()} for g, fields in SCHEMA.items()}
 
 
-WHOLE = ("hFrom", "hTo")                              # numbers that count (a harmonic's number): whole, never cut short
+WHOLE = ("hFrom", "hTo", "seed", "inputBits")         # numbers that count (a harmonic's number, a seed, bits): whole, never cut short
 
 
 def _coerce(group: str, key: str, f: Field, value):
@@ -753,6 +947,11 @@ def _coerce(group: str, key: str, f: Field, value):
         if (group, key) in LISTS:
             try:
                 parse_list(value, *LISTS[(group, key)])
+            except ValueError as e:
+                raise SettingsError(group, key, str(e)) from None
+        if (group, key) == ("dac", "formats"):
+            try:
+                dac_formats(value)
             except ValueError as e:
                 raise SettingsError(group, key, str(e)) from None
         return value
@@ -777,10 +976,18 @@ def _coerce(group: str, key: str, f: Field, value):
             raise SettingsError(group, key, "expected a whole number")
         if f.lo is not None and v < f.lo:
             raise SettingsError(group, key, f"at least {f.lo:g}{(' ' + f.unit) if f.unit else ''}")
+        if f.hi is not None and v > f.hi and key in WHOLE:
+            raise SettingsError(group, key, f"at most {int(f.hi)} (the maximum)")     # whole numbers in full (a seed's 2147483647)
         if f.hi is not None and v > f.hi:
             what = ("the ceiling at the device" if f.unit == "dBV" and f.hi == CEILING_DBV else
                     "the most the analyzer's outputs give" if f.unit == "dBV" and f.hi == CEILING_MAX_DBV else "the maximum")
             raise SettingsError(group, key, f"at most {f.hi:g}{(' ' + f.unit) if f.unit else ''} ({what})")
+        if (group, key) == ("dac", "seed"):
+            return int(v)                              # a seed goes to a generator, which takes a whole number, as its default is
+        if (group, key) == ("dac", "inputBits"):
+            if 0 < v < DAC_INPUT_BITS_LEAST:
+                raise SettingsError(group, key, f"0 (not stated) or {DAC_INPUT_BITS_LEAST} to {DAC_INPUT_BITS_MOST} bits")
+            return int(v)                              # a count of bits, kept whole as its default is
         return v
     # enum: accept the value itself, or its text form ("131072" for 131072, "null" for None)
     for c in f.choices:
@@ -806,8 +1013,10 @@ def check_value(group: str, key: str, value):
     return _coerce(group, key, SCHEMA[group][key], value)
 
 
-def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> dict:
-    """A copy of `settings` with `patch` ({group: {key: value}}) applied, every value checked; raises SettingsError."""
+def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capture_384: Optional[bool] = None) -> dict:
+    """A copy of `settings` with `patch` ({group: {key: value}}) applied, every value checked; raises SettingsError.
+    `capture_384`: whether 384 kHz capture may be chosen (None: CAPTURE_384_AVAILABLE; the controller passes its own,
+    so one switch governs analyzer.capture384 and dac.capture alike)."""
     if not isinstance(patch, dict):
         raise SettingsError("settings", "*", "expected {group: {key: value}}")
     out = copy.deepcopy(settings)
@@ -820,6 +1029,17 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> d
             if key not in SCHEMA[group]:
                 raise SettingsError(group, key, "no such setting in " + group)
             out[group][key] = _coerce(group, key, SCHEMA[group][key], value)
+    # [design 12.8, Decision 11]: a DAC's capture may run at 384 kHz once that rate is confirmed for the QA403 (its
+    # maker lists 384 kHz for the inputs alone, schedule to be decided [QA403 sheet, Sample Rates]); until then it is
+    # refused where it is asked for, as analyzer.capture384 is. Only a patch that names it: a value already held (a
+    # project saved while the switch was on) is put back to 192 kHz when it is loaded (Controller._no_384), and
+    # refusing it here would refuse every later change in any group
+    asked_dac = patch.get("dac") if isinstance(patch.get("dac"), dict) else {}
+    allowed = CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
+    if "capture" in asked_dac and int(out["dac"]["capture"]) == 384000 and not allowed:
+        raise SettingsError("dac", "capture", "384 kHz capture is greyed out for now: it isn't confirmed for the QA403 "
+                                              "(QuantAsylum's own application shows that rate greyed out). The highest "
+                                              "capture rate is 192 kHz.")
     turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
     if turned_off and out["analyzer"]["capture384"] != "On" and out["analyzer"]["rate"] == 384000:
         out["analyzer"]["rate"] = 192000               # 384 kHz capture turned off while in use: back to the top rate that plays
@@ -832,8 +1052,27 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> d
     if (turned and "win" not in tp and out["tvf"]["source"] == "Outside source" and out["tvf"].get("fit") == "Window"
             and out["tvf"]["win"] in LEAKY_WINDOWS):
         out["tvf"]["win"] = "Kaiser 14"
-    check_consistency(out, rate)
+    ccir_rms_detector(out, patch)
+    check_consistency(out, rate, patch)
     return out
+
+
+def ccir_rms_detector(out: dict, patch: dict) -> Optional[str]:
+    """CCIR-RMS is the ARM curve read RMS [AES17 5.2.7, 5.2.3]: a figure through another meter is not comparable and
+    never shares its name. Turning the weighting to it turns the detector of `out` to RMS (unless the same change names
+    one), returning the detector it replaced; a quasi-peak or average detector named with it is refused (SettingsError).
+    Only where `patch` names either, so a project saved otherwise still loads and changes. None when nothing was turned.
+    Shared by a change of settings and by a kept run analysed again."""
+    npch = patch.get("noise") if isinstance(patch.get("noise"), dict) else {}
+    g = out.get("noise") or {}
+    if ("weight" in npch or "detector" in npch) and g.get("weight") == "CCIR-RMS" and g.get("detector") != "RMS":
+        if "detector" in npch:
+            raise SettingsError("noise", "detector", "CCIR-RMS is read RMS (AES17-2020 5.2.7): for the quasi-peak meter choose "
+                                                     "the 468 weighting, for the average-responding one ARM")
+        was = g.get("detector")
+        out["noise"]["detector"] = "RMS"
+        return was
+    return None
 
 
 LEAKY_WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Flat top")   # their skirts read a tone between bins as noise
@@ -855,9 +1094,28 @@ def empty_band_words(g: dict, fs: float, n: Optional[int] = None) -> Optional[st
             "widen it or choose a larger FFT")
 
 
-def check_consistency(s: dict, rate: Optional[int] = None) -> None:
+def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict] = None) -> None:
+    """Refuse settings that don't fit together (SettingsError). `patch`, the change being made: the limits a digital
+    source sets (the PCM folding frequency, a digital sweep's stop) are checked only where it names the dac group or,
+    for a stop, the sweep's own group, so a project saved before those limits still takes changes on its other pages
+    (the program's own rule, as for 384 kHz capture in validate_patch). None checks every limit."""
+    named = (lambda *gs: True) if patch is None else (lambda *gs: any(g in patch for g in gs))
     if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":
         raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz capture is turned on (analyzer.capture384)")
+    d = s.get("dac")
+    if isinstance(d, dict):
+        # (384 kHz itself is refused where it is asked for, in validate_patch: see there)
+        reach = DAC_READ_SHARE * float(d.get("capture") or _DT.CAPTURE_RATE_DEFAULT)
+        if float(d.get("bandEdge") or 0.0) > reach + 1e-6:
+            raise SettingsError("dac", "bandEdge", f"at most {reach / 1000:g} kHz at a capture rate of {int(d['capture']) // 1000} kHz "
+                                                   "(the analyzer reads to 0.45 of its rate)")
+        # [AES17 3.2 NOTE, 3.3 NOTE 1]: the folding frequency, half the sampling rate, is the highest upper band-edge;
+        # a PCM stream played to the DAC can carry nothing above it
+        if dac_digital(s) and d.get("format", "PCM") == "PCM" and named("dac"):
+            fold = float(d["rate"]) / 2.0
+            if float(d.get("bandEdge") or 0.0) > fold + 1e-6:
+                raise SettingsError("dac", "bandEdge", f"at most {fold / 1000:g} kHz at a sample rate of {2 * fold / 1000:g} kHz "
+                                                       "(half the rate, the folding frequency)")
     nyq = (rate or s["analyzer"]["rate"]) / 2
     for g in ("thd", "noise", "tvf", "tvl"):
         if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
@@ -888,6 +1146,17 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
     for g in ("fr", "tvf", "zout", "xtalk", "imp", "cmrr") + (("maxout",) if mo["mode"] == "Across frequency" else ()):
         if not s[g]["start"] < s[g]["stop"]:
             raise SettingsError(g, "stop", "'To' must be above 'From'")
+        if g in DAC_GROUP_READS and dac_digital(s):
+            # a digital run's sweep plays at the DAC's rate, under 0.49 of it (app.dacsource._points), and is captured
+            # at dac.capture, read to DAC_READ_SHARE of it [design 2.3, 12.8]: the analyzer's own rate is no part of it
+            if not named("dac", g):
+                continue
+            top = DAC_READ_SHARE * float(d.get("capture") or _DT.CAPTURE_RATE_DEFAULT)
+            if d.get("format", "PCM") == "PCM":
+                top = min(top, 0.49 * float(d["rate"]))
+            if s[g]["stop"] >= top:
+                raise SettingsError(g, "stop", f"below {top:g} Hz at this DAC's sample rate and capture rate")
+            continue
         if s[g]["stop"] >= nyq * 0.98:
             raise SettingsError(g, "stop", f"below {nyq * 0.98:g} Hz at this sample rate")
     t = s["tvl"]
@@ -930,6 +1199,37 @@ def wiring(path: dict) -> dict:
 
 for _keys in SHARED_RUN_KEYS.values():            # what sits before the inputs changes every run
     _keys += [("path", "pad"), ("path", "extL"), ("path", "extR"), ("analyzer", "outRange")]
+# The DAC measurements [design 12.4]: every run-kind field of the dac group changes what plays, for the DAC-only
+# measurements and for the DAC-capable ones (whose digital runs read them; a run from the analyzer's outputs has
+# source among them, so a change of source marks it too). The DAC-only ones play nothing from the analyzer: the
+# attenuator after its outputs and its output range are no part of them, nor analyzer.rate (they capture at
+# dac.capture, among the dac group's fields); the inputs' wiring, the gain before them and the range waits are.
+DAC_RUN_KEYS = [("dac", k) for k, f in SCHEMA["dac"].items() if f.kind == "run"]
+# The dac group's analysis fields (band edge, notch Q, the clock gate): every digital run is read with them, so a change
+# is applied to the run on show (the controller analyses it again with them), whichever page it is on
+DAC_ANALYSIS_KEYS = [k for k, f in SCHEMA["dac"].items() if f.kind == "analysis"]
+# What a digital run of a DAC-capable measurement reads of its own page's group (app.dacsource): the stepped tones of
+# the frequency and crosstalk sweeps, and how long Readings over time runs and how often it reads. Its report page says them.
+DAC_GROUP_READS = {"tvf": ("start", "stop", "pts", "perOct", "count", "list", "spacing"),
+                   "xtalk": ("start", "stop", "pts"), "trend": ("duration", "every")}
+# What a digital run reads of the shared groups besides the dac group: the inputs' wiring, the gain before them and the
+# range waits; never the attenuator after the analyzer's outputs, their range, analyzer.rate or the load
+DAC_SHARED_KEYS = [("path", "mode"), ("path", "in"), ("analyzer", "settle"), ("path", "extL"), ("path", "extR")]
+for _m in DAC_CAPABLE:
+    SHARED_RUN_KEYS[_m] += DAC_RUN_KEYS
+for _m in DAC_ONLY:                               # (the dac measurement's own group is its own, not shared)
+    SHARED_RUN_KEYS[_m] = list(DAC_SHARED_KEYS) + ([] if _m == "dac" else DAC_RUN_KEYS)
+
+
+def dac_own_reads(meas: str) -> tuple:
+    """The fields of its own page a digital run of the DAC-capable `meas` reads (app.dacsource, app.dacanalyse): its
+    DAC_GROUP_READS, and Noise & hum's mains frequency (every digital run is analysed with it)."""
+    return tuple(DAC_GROUP_READS.get(meas, ())) + (("mains",) if meas == "noise" else ())
+
+
+def dac_reads(meas: str, s: Optional[dict]) -> bool:
+    """Whether a run of `meas` with settings `s` is a digital one, read with the dac group (engine.dac_run's rule)."""
+    return meas in DAC_ONLY or (meas in DAC_CAPABLE and dac_digital(s or {}))
 
 
 def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
@@ -941,17 +1241,40 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
     g, g0 = settings[meas], snapshot.get(meas)
     if g0 is None:
         return out
+    # by route: a digital run (the next one, or the one on show) reads only dac_own_reads of its own page, and of the
+    # shared groups only DAC_SHARED_KEYS and the dac group's
+    dig_now = meas in DAC_CAPABLE and dac_digital(settings)
+    dig_shown = meas in DAC_CAPABLE and dac_digital(snapshot)
+    reads = dac_own_reads(meas)
     for key, f in SCHEMA[meas].items():
         if f.kind not in ("run", "analysis"):
             continue
         if f.relevant is not None and not f.relevant(g):
             continue
         if g.get(key) != g0.get(key, f.default):          # a run from before a setting existed had its default
-            out["run" if f.kind == "run" else "applied"].append({"group": meas, "key": key, "label": f.label})
+            kind = "run" if f.kind == "run" else "applied"
+            if kind == "run" and dig_now and key not in reads:
+                continue                              # the next run is digital and doesn't read it
+            if kind == "applied" and dig_shown and key not in reads:
+                if dig_now:
+                    continue                          # neither the run on show nor the next reads it
+                kind = "run"                          # the run on show can't take it; the next, from the analyzer, does
+            out[kind].append({"group": meas, "key": key, "label": f.label})
+    analogue = meas in DAC_CAPABLE and not (dac_digital(settings) or dac_digital(snapshot))
     for group, key in SHARED_RUN_KEYS[meas]:
+        if analogue and group == "dac" and key != "source":
+            continue                                  # a run from the analyzer's outputs plays nothing the dac group sets
+        if dig_now and group != "dac" and (group, key) not in DAC_SHARED_KEYS:
+            continue                                  # the next run is digital: nothing plays from the analyzer's outputs
         f = SCHEMA[group][key]
         if f.relevant is not None and not f.relevant(settings[group]):
             continue
         if snapshot.get(group, {}).get(key) is not None and settings[group][key] != snapshot[group][key]:
             out["run"].append({"group": group, "key": key, "label": f.label})
+    if meas != "dac" and dac_reads(meas, snapshot):   # (the dac page's own group is listed above, as its own)
+        d, d0 = settings.get("dac") or {}, snapshot.get("dac") or {}
+        for key in DAC_ANALYSIS_KEYS:
+            f = SCHEMA["dac"][key]
+            if d.get(key) != d0.get(key, f.default):
+                out["applied"].append({"group": "dac", "key": key, "label": f.label})
     return out

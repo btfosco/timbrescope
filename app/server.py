@@ -37,6 +37,17 @@ M_LIST = "|".join(ST.MEASUREMENTS)        # every measurement's key, for the rou
 M_RE = "(" + M_LIST + ")"
 
 
+# GET /windows [design F4/F5 2]: the transform lengths it works the costs out at (the program's bounds). 64 points is
+# the shortest at which every window's main lobe lies inside half the length (the flat top's is 10 bins wide); 1,048,576
+# the longest FFT the program offers (FFT_ALL).
+WINDOW_N_LEAST = 64
+WINDOW_N_MOST = 1048576
+WINDOW_RATE_MOST = 50e6        # Hz: the fastest stream a spectrum may be of (DSD256's 1-bit rate is 11.3 MHz [design 4.4])
+# GET /runs/{id}/audio.wav ?serial=: the only spellings that put the unit's serial number in the export (any case)
+# [design F10 step 1, 5]
+SERIAL_YES = ("1", "true")
+
+
 def route(method: str, pattern: str, doc: str):
     def deco(fn):
         ROUTES.append((method, pattern, fn.__name__, doc))
@@ -173,14 +184,16 @@ class Handler(BaseHTTPRequestHandler):
         if trace is None:
             return self._dispatch1(method)
         key = (threading.get_ident(), time.monotonic())
-        trace["inflight"][key] = (time.strftime("%H:%M:%S"), method, self.path.split("?")[0])
+        with self.app.trace_lock:                  # one writer at a time, and never while a bundle copies it
+            trace["inflight"][key] = (time.strftime("%H:%M:%S"), method, self.path.split("?")[0])
         try:
             return self._dispatch1(method)
         finally:
-            started = trace["inflight"].pop(key, None)
-            if started:
-                trace["done"].append(started + (round(time.monotonic() - key[1], 2),))
-                del trace["done"][:-40]
+            with self.app.trace_lock:
+                started = trace["inflight"].pop(key, None)
+                if started:
+                    trace["done"].append(started + (round(time.monotonic() - key[1], 2),))
+                    del trace["done"][:-40]
 
     def _dispatch1(self, method: str) -> None:
         try:
@@ -213,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:                               # a bug: say so rather than drop the connection
+            refused = dac_refusal(e)                         # unless a DAC refusal got past the controller's own answer
+            if refused is not None:
+                return self._json(refused.status, {"error": refused.public()})
             return self._error(500, "internal", f"{type(e).__name__}: {e}")
 
     def do_GET(self):
@@ -274,6 +290,29 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise ApiError(400, "bad_query", f"{name} must be a number.")
 
+    def _serial_asked(self) -> bool:
+        """?serial= on the WAV export [design F10 step 1, 5]: the unit's serial number goes into the notes only on an
+        explicit yes, exactly 1 or true (any case); left out, no; any other value (no, 0, yes, off ...) is refused rather
+        than guessed at."""
+        v = self.query.get("serial")
+        if v is None:
+            return False
+        if v.lower() in SERIAL_YES:                     # exactly: " 1" or "true " is not a yes either
+            return True
+        raise ApiError(400, "bad_query", f"serial is 1 or true to put the unit's serial number in the notes, or left out; "
+                                         f"{v!r} isn't taken.")
+
+    def _normalise_asked(self) -> bool:
+        """?normalise= on the WAV export [design F10 step 1, 5]: the file says its scale, so 1 or true (any case)
+        normalises, 0 or false (any case) or left out keeps 1.0 = 1 V, and any other value is refused rather than
+        guessed at, as the POST's normalise is."""
+        v = self.query.get("normalise")
+        if v is None or v.lower() in ("0", "false"):
+            return False
+        if v.lower() in ("1", "true"):
+            return True
+        raise ApiError(400, "bad_query", f"normalise is 1 or true, 0 or false, or left out; {v!r} isn't taken.")
+
     # -- the API -------------------------------------------------------------------------------------------------------
     @route("GET", r"/api/v1/?", "This list: the API's version and every endpoint.")
     def api_index(self):
@@ -317,6 +356,13 @@ class Handler(BaseHTTPRequestHandler):
                          "alone": RC.ALONE,
                          "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
                          "groups": ST.schema_public()})
+
+    @route("GET", r"/api/v1/windows", "What each window costs at a transform length: ?n= (points, " + f"{WINDOW_N_LEAST:,} to {WINDOW_N_MOST:,}"
+           + "), ?rate= (Hz: each width in Hz too), ?name= (one window; left out, every one). {n, rate, binHz, recommended, "
+           "windows: [{name, window, recommended, mainLobeBins, mainLobeHz, enbwBins, enbwHz, betweenBinsDb, worstInBinDb, "
+           "highestSideLobeDb, sideLobeAtBins, sideLobeAtHz}]}. The first ask at a long length takes a second or two a window.")
+    def get_windows(self):
+        self._json(200, windows_answer(self.query))
 
     @route("GET", r"/api/v1/settings", "All settings, by group.")
     def get_settings(self):
@@ -396,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored.")
+    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
@@ -479,13 +525,55 @@ class Handler(BaseHTTPRequestHandler):
     def delete_baseline(self):
         self._json(200, self.ctl.forget_baseline())
 
+    # -- the DAC [design 12.6] -----------------------------------------------------------------------------------------
+    @route("POST", r"/api/v1/analyzer/characterise", "Characterise the analyzer for DAC work, as a job (202): its own noise per range and capture rate, harmonics, low frequencies, modulation distortion, range steps, channels and polarity, the bench rewired at each prompt (POST /jobs/{id}/continue; the polarity prompt takes an answer). {by?: who started it, steps?: the step keys to run (GET /analyzer/characterisation lists them; left out, every step marked default)}. Loopback only, from the analyzer's own outputs (409 not_loopback otherwise); the hookup confirmed. Kept beside the unit's baselines.")
+    def post_characterise(self):
+        b = self._body()
+        self._json(202, self.ctl.characterise(b.get("by"), b.get("steps")))
+
+    @route("GET", r"/api/v1/analyzer/characterisation", "The analyzer's characterisation kept for the connected unit at the capture rate and input wiring in use: {rate, wiring, figures (null: none kept, words say why), steps: [{key, ask, needs, default}]}.")
+    def get_characterisation(self):
+        self._json(200, self.ctl.characterisation())
+
+    @route("GET", r"/api/v1/audio/devices", "The computer's audio output devices and what each offers: {devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed}], source, demo}. The simulated DACs in demo mode; on a real analyzer none yet, words saying why (the computer's audio output waits for its bench trial).")
+    def get_audio_devices(self):
+        self._json(200, self.ctl.audio_devices())
+
+    @route("GET", r"/api/v1/dac", "The DAC as set up: {source, route, devices, device, open, readback, soleUse, checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence}; checkedWords when the device and format in force have no DAC check.")
+    def get_dac(self):
+        self._json(200, self.ctl.dac_info())
+
+    @route("POST", r"/api/v1/dac/check", "Run the DAC check (the dac measurement: the path checks, L1 and L2, the clock), as a job (202): {show?: bool}. Needs dac.source Audio device or Test files (400 dac_source_needed) and the DAC hookup confirmed (409 dac_hookup_not_confirmed).")
+    def post_dac_check(self):
+        self._json(202, self.ctl.dac_check(self._body().get("show")))
+
+    @route("POST", r"/api/v1/dac/release", "Give the held audio device back: the stream stopped and closed, its rate, format, volume, mute and sole use put back as they were found. {released, device, restored, dac}.")
+    def post_dac_release(self):
+        self._json(200, self.ctl.dac_release())
+
+    @route("POST", r"/api/v1/dac/dismiss", "Dismiss the restore records kept from an earlier session for devices not attached (restorePending): nothing is put back for them. {device?: the device's id; left out, every one}. One another running session holds is never dismissed. {dismissed: [device ids], dac}.")
+    def post_dac_dismiss(self):
+        device = self._body().get("device")
+        if device is not None and (not isinstance(device, str) or not device):   # a number would match no record: say so
+            raise ApiError(400, "bad_request", "device is the identifier of a device, as restorePending gives it (deviceId).")
+        self._json(200, self.ctl.dac_dismiss(device))
+
+    @route("POST", r"/api/v1/dac/testfiles", "Write the test files of DAC measurements, each with its audible header, and their manifest: {path?: a folder (the project's recordings folder without one), measurements?: [dac, thd, ...] (left out: dac)}. Returns the manifest with folder, measurements and format.")
+    def post_dac_testfiles(self):
+        b = self._body()
+        self._json(200, self.ctl.dac_testfiles(b.get("path"), b.get("measurements")))
+
+    @route("POST", r"/api/v1/dac/signal", "A signal description read as sent, no hardware: {spec: {kind, rate, bits, level?, freq?, channels?, params?, dither?, zero?, seed?}}. Returns its description, period, lines, the four level figures (figures.db: rmsDbfs, peakFormulaDb, largestSampleDb, truePeakDb), notes, rounding, digest and asSent (THD+N, noise, its own strongest lines).")
+    def post_dac_signal(self):
+        self._json(200, self.ctl.dac_signal(self._body().get("spec")))
+
     @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written).")
     def get_recipe(self, rid):
         raw = self.query.get("raw", "") not in ("", "0", "false", "no")
         picks = {k[len("pick."):]: v for k, v in self.query.items() if k.startswith("pick.") and len(k) > len("pick.")}
         self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw or not picks else picks))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
     def put_recipe(self, rid):
         self._json(200, self.ctl.save_recipe(self._body(), rid))
 
@@ -542,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("POST", r"/api/v1/diagnostics/bundle", "One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping.")
     def post_diagnostics_bundle(self):
-        self._json(200, self.ctl.diagnostics_bundle(self.app.request_trace))
+        self._json(200, self.ctl.diagnostics_bundle(self.app.trace_snapshot()))
 
     @route("POST", r"/api/v1/outputs/off", "Silence the analyzer now: cancels a running job, stops live and the tone kept between runs.")
     def post_outputs_off(self):
@@ -608,15 +696,22 @@ class Handler(BaseHTTPRequestHandler):
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs(self.query.get("suspect", "") not in ("", "0", "false"))})
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out): ?part= (main, or another pair the run kept), ?normalise=1.")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out), carrying its notes: ?part= (main, or another pair the run kept), ?normalise=1 or ?normalise=true (0, false or left out keeps the volts; any other value is refused, 400 bad_query), ?scale=range (1.0 for the input range's most at the device, the factor back to volts in the notes), ?serial=1 or ?serial=true (the unit's serial number in the notes, this once; any other value is refused, 400 bad_query).")
     def get_run_audio(self, rid):
-        wav, info = self.ctl.run_audio(rid, self.query.get("part") or None, self.query.get("normalise", "") not in ("", "0", "false"))
-        self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}.wav"'})
+        q = self.query
+        wav, info = self.ctl.run_audio(rid, q.get("part") or None, self._normalise_asked(),
+                                       scale=q.get("scale") or "volts", serial=self._serial_asked())
+        tail = "_range" if info["scale"] == "range" else ""
+        self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}{tail}.wav"'})
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb}.")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file, its notes in a text file beside it: {path?, part?, normalise?, scale?, serial?} (the project's recordings folder without a path; scale volts or range; serial: the unit's serial number in the notes, this once). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb, scale, voltsAtOne, inputRange, unitLabel, serialIncluded, unitLabelKept, unitLabelWords, notesPath}.")
     def post_run_audio(self, rid):
         b = self._body()
-        self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
+        norm = b.get("normalise")
+        if norm is not None and not isinstance(norm, bool):    # "false" is not false: the export says its scale [design F10 step 1, 5]
+            raise ApiError(400, "bad_request", f"normalise is true or false, or left out; {norm!r} isn't taken.")
+        self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), norm is True,
+                                                  scale=b.get("scale") or "volts", serial=b.get("serial") is True))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/residual\.wav", "What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs.")
     def get_run_residual(self, rid):
@@ -680,6 +775,12 @@ class Handler(BaseHTTPRequestHandler):
     def get_run_results(self, rid):
         self._json(200, self._strip(self.ctl.run_results(rid)))
 
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/analyse", "Analyse a kept run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}.")
+    def post_run_analyse(self, rid):
+        b = self._body()
+        from . import reanalyse as RA
+        self._json(200, self._strip(RA.for_app(self.ctl, rid, {"settings": b.get("settings"), "keep": b.get("keep", False)})))
+
     @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?} (page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first).")
     def post_run_open(self, rid):
         self._json(200, self.ctl.open_run(rid, str(self._body().get("settings", "page"))))
@@ -692,10 +793,10 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_note(self, rid):
         self._json(200, self.ctl.set_note(rid, self._body().get("note")))
 
-    @route("POST", r"/api/v1/runs/export", "Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path}.")
+    @route("POST", r"/api/v1/runs/export", "Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path, serial?} (serial: true, the default, keeps the analyzer's serial number as the runs record it; false leaves it out, and any file that still holds it). Returns {path, bytes, runs, serialIncluded}.")
     def post_runs_export(self):
         b = self._body()
-        self._json(200, self.ctl.export_runs(b.get("runIds"), str(b.get("path", ""))))
+        self._json(200, self.ctl.export_runs(b.get("runIds"), str(b.get("path", "")), b.get("serial", True)))
 
     @route("POST", r"/api/v1/runs/import", "Copy runs into the open project from a runs archive, a project's export or a project folder: {path, runIds?} (all without runIds); {path, list: true} only lists what is there.")
     def post_runs_import(self):
@@ -890,7 +991,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.set_generator_reference(b.get("dbv"), b.get("runId"), str(b.get("measurement") or "thd")))
 
-    @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes.")
+    @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes, the DAC's audio device (dac.device), and the Generator's file (gen.file) where it is a path on this computer.")
     def get_setup(self):
         self._json(200, self.ctl.setup())
 
@@ -920,9 +1021,10 @@ class Handler(BaseHTTPRequestHandler):
     def delete_templates(self, name):
         self._json(200, self.ctl.delete_template(urllib.parse.unquote(name)))
 
-    @route("POST", r"/api/v1/project/export", "Write the open project, runs and all, to a zip: {path}.")
+    @route("POST", r"/api/v1/project/export", "Write the open project, runs and all, to a zip: {path, serial?} (serial: true, the default, keeps the analyzer's serial number as the project records it; false leaves it out, with the reports and any file that still holds it). Returns {path, bytes, serialIncluded}.")
     def post_project_export(self):
-        self._json(200, self.ctl.export_project(str(self._body().get("path") or "")))
+        b = self._body()
+        self._json(200, self.ctl.export_project(str(b.get("path") or ""), b.get("serial", True)))
 
     @route("POST", r"/api/v1/projects/import", "Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}.")
     def post_projects_import(self):
@@ -1011,18 +1113,63 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes() if p.exists() else b"{}", "application/json; charset=utf-8")
 
     def _png(self, m: str, results: dict, annotations=None) -> None:
-        from .plots import VIEW_MAP, VIEWS, render_png
+        from .plots import VIEW_MAP, render_png, views_of
         with self.ctl.lock:
             settings = self.ctl.get_settings()
         view = self.query.get("view") or None
-        if view is not None and view not in VIEWS[m]:  # the setting's label (Spectrum) is taken for the view's name, as export/png takes it
+        # (a DAC run's generic result is drawn in its own views by name too: views_of)
+        if view is not None and view not in views_of(m, results):  # the setting's label (Spectrum) is taken for the view's name, as export/png takes it
             if VIEW_MAP[m].get(view) is None:
-                raise ApiError(400, "bad_view", f"view for {m} is one of {', '.join(VIEWS[m])} (or the setting's label: "
+                raise ApiError(400, "bad_view", f"view for {m} is one of {', '.join(views_of(m, results))} (or the setting's label: "
                                                 f"{', '.join(VIEW_MAP[m])}).")
             view = VIEW_MAP[m][view]
         png = render_png(m, results, settings, view=view, width=self._int("width", 1200), height=self._int("height", 520),
                          theme=self.query.get("theme", "light"), annotations=annotations)
         self._send(200, png, "image/png")
+
+
+def windows_answer(query: dict) -> dict:
+    """GET /windows' answer for the query {n, rate?, name?}: each window's four costs at n points [design F4/F5 2], from
+    qa403.measure.window_costs (worked out once per window and length and kept), in bins and, with a rate, in Hz, and
+    whether it is one of the four recommended (ST.WINDOWS_RECOMMENDED) [design F4/F5 3]. A length, rate or name it can't
+    take is 400 bad_query in words."""
+    from qa403 import measure as MS
+    raw = str(query.get("n", ""))
+    # digits alone: int() would also take "1_024", " 4096 " and "+4096"
+    if not re.fullmatch(r"[0-9]+", raw):
+        raise ApiError(400, "bad_query", f"n is the transform's length in points, a whole number from {WINDOW_N_LEAST:,} to "
+                                         f"{WINDOW_N_MOST:,}" + (f", not {raw!r}." if raw else ": give it as ?n=65536."))
+    n = int(raw)
+    if not WINDOW_N_LEAST <= n <= WINDOW_N_MOST:
+        raise ApiError(400, "bad_query", f"n is {n:,} points: the costs are worked out from {WINDOW_N_LEAST:,} to {WINDOW_N_MOST:,}.")
+    rate = None
+    if str(query.get("rate", "")).strip():
+        try:
+            rate = float(query["rate"])
+        except ValueError:
+            raise ApiError(400, "bad_query", f"rate is the sample rate in Hz, not {query['rate']!r}.") from None
+        if not (0 < rate <= WINDOW_RATE_MOST):            # (a NaN fails this too)
+            raise ApiError(400, "bad_query", f"rate is the sample rate in Hz, above 0 and at most {WINDOW_RATE_MOST:,.0f}.")
+    name = query.get("name")
+    if name is not None:
+        hit = [w for w in ST.WINDOWS if w.lower() == str(name).strip().lower()]
+        if not hit:
+            raise ApiError(400, "bad_query", f"No window {name!r}: the windows are {', '.join(ST.WINDOWS)}.")
+        names = hit
+    else:
+        names = list(ST.WINDOWS)
+    hz = (lambda bins: bins * rate / n) if rate else (lambda bins: None)
+    out = []
+    for w in names:
+        try:
+            c = MS.window_costs(ST.WINDOW_KEYS[w], n)
+        except ValueError as e:                            # a window whose lobe the length can't hold, said as such
+            raise ApiError(400, "bad_query", f"{w} at {n:,} points: {e}.") from None
+        d = c.to_json()
+        out.append(dict(name=w, recommended=w in ST.WINDOWS_RECOMMENDED, **d, mainLobeHz=hz(d["mainLobeBins"]),
+                        enbwHz=hz(d["enbwBins"]), sideLobeAtHz=hz(d["sideLobeAtBins"])))
+    return {"n": n, "rate": rate, "binHz": (rate / n) if rate else None, "recommended": list(ST.WINDOWS_RECOMMENDED),
+            "windows": out}
 
 
 class Family(tuple):
@@ -1052,7 +1199,7 @@ def unknown_fields_words(what: str, unknown, allowed, tail: str = " Nothing was 
 
 # A recipe's own fields, as POST and PUT /recipes take it, and those GET adds that are the app's own: taken back and
 # ignored, so a recipe read can be sent back as it is (RC.check makes a public recipe the stored form again).
-RECIPE_FIELDS = ("name", "about", "needs", "device", "session", "levels", "every", "steps", "from")
+RECIPE_FIELDS = ("name", "about", "needs", "device", "session", "levels", "every", "everyFormat", "steps", "from")
 RECIPE_READ_BACK = ("id", "kind", "file", "order", "made", "changed", "format", "version", "builtin", "picks",
                     "levelText") + RC.TPL_RECIPE_KEYS
 RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
@@ -1079,6 +1226,11 @@ BODY: Dict[str, tuple] = {
     "put_limit_curve": ("name", "points", "path"),
     "post_path_measure": ("what", "by"),
     "post_relock": ("by",),
+    "post_characterise": ("by", "steps"),
+    "post_dac_check": ("show",),
+    "post_dac_dismiss": ("device",),
+    "post_dac_testfiles": ("path", "measurements"),
+    "post_dac_signal": ("spec",),
     "put_recipe": RECIPE_BODY,
     "post_recipe_copy": ("name",),
     "put_recipe_levels": ("levels", "every"),
@@ -1088,14 +1240,15 @@ BODY: Dict[str, tuple] = {
     "post_live_start": ("measurement", "show"),
     "post_live_record": ("seconds",),
     "post_compare_save": ("runs", "analysis"),
-    "post_run_audio": ("path", "part", "normalise"),
+    "post_run_audio": ("path", "part", "normalise", "scale", "serial"),
     "post_run_residual": ("path",),
     "post_tvf_testfile": ("path",),
     "put_run_annotations": ("annotations",),
     "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp"),
     "put_run_note": ("note",),
     "post_run_open": ("settings",),
-    "post_runs_export": ("runIds", "path"),
+    "post_run_analyse": ("settings", "keep"),
+    "post_runs_export": ("runIds", "path", "serial"),
     "post_runs_import": ("path", "runIds", "list"),
     "put_run_name": ("name",),
     "put_preset": ("name", "settings", "limit"),
@@ -1120,13 +1273,49 @@ BODY: Dict[str, tuple] = {
     "post_setup": ("setup", "path", "template"),
     "post_setup_export": ("path",),
     "post_templates": ("name",),
-    "post_project_export": ("path",),
+    "post_project_export": ("path", "serial"),
     "post_projects_import": ("path", "folder"),
     "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series", "analysis"),
     "post_reveal": ("path",),
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
     "post_quit_answer": ("answer",),
 }
+
+# The refusals of DAC work [design 12.6], each with its status. The controller answers them by the
+# sink's and app.dacsource's own codes (Controller._dac_error), so they are also written out here, as the reference's
+# errors table is gathered from the code (scripts/gen_api_reference.py); tests/test_dac_api.py holds each status to
+# what the controller answers. One raised inside a job ends it failed, its error the refusal's words.
+DAC_REFUSALS = (
+    ApiError(400, "dac_source_needed", "{title} measures a DAC fed a digital signal: under Where the signal comes from, choose Audio device or Test files (the analyzer's own outputs play nothing in it)."),
+    ApiError(409, "dac_hookup_not_confirmed", "Confirm the DAC hookup before anything plays to the DAC: GET /api/v1/hookup, then POST /api/v1/hookup/confirm."),
+    ApiError(409, "dac_not_checked", "The DAC has not been checked for the device and format in force: run the DAC check first (POST /api/v1/dac/check)."),
+    ApiError(409, "dac_path_not_exact", "The path to the DAC can't be made exact: {words} (condition names the one that failed: rate, format, volume, sole_use or transport)."),
+    ApiError(409, "dac_device_busy", "Another session has this device open, or sole use of it is held by another program."),
+    ApiError(409, "dac_device_gone", "No device with the identifier {id} is attached."),
+    ApiError(400, "dac_format_not_offered", "{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD."),
+    ApiError(409, "dop_not_locked", "The DAC did not lock to the DoP stream: the DSD it carries was not decoded."),
+    ApiError(409, "dac_not_built", "Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now."),
+    ApiError(409, "dac_file_not_heard", "File {number}, {name}, was not heard: {why}"),
+    ApiError(409, "dac_no_person", "Test files are played by someone at the bench, file by file, when asked: this run has no one to ask, so it can't use them."),
+    ApiError(409, "dac_refused", "The DAC's path refused: {words} (condition is the refusal behind it, one with no code of its own here)."),
+)
+DAC_CODES = frozenset(e.code for e in DAC_REFUSALS)
+
+
+def dac_refusal(e: Exception) -> Optional[ApiError]:
+    """A refusal of DAC work that reached a route unanswered, as the controller answers its own (its code, the status of
+    DAC_REFUSALS, its words, the condition that failed); None for anything else."""
+    from dac.errors import NotBuilt, OpenRefused, Refused
+    DS = sys.modules.get("app.dacsource")        # never loaded: none of its own refusals can have been raised
+    if isinstance(e, OpenRefused) and not isinstance(e, NotBuilt):
+        from . import dacsource as DS            # a device's refusal ("busy", "rate") as app.dacsource words it for the API
+        e = DS._refusal_of(e)
+    elif not (isinstance(e, Refused) or (DS is not None and isinstance(e, DS.Refusal))):
+        return None
+    err = Controller._dac_error(e)
+    if err.code not in DAC_CODES:                # a code of the sink's own ("over_full_scale"): never answered as an API code
+        return ApiError(409, "dac_refused", err.message, condition=err.code)
+    return err
 
 
 class _Server(ThreadingHTTPServer):
@@ -1154,6 +1343,15 @@ class AppServer:
         self.front: Optional[Callable[[], bool]] = None    # brings the window to the front (True once done), when there is one to show
         self.selftest_trace: Optional[list] = None   # in a self-test: (time, beat, step, steps done) per progress post
         self.request_trace: Optional[dict] = None    # in a self-test: requests in flight and the last ones done
+        self.trace_lock = threading.Lock()           # held by whoever changes request_trace or copies it
+
+    def trace_snapshot(self) -> Optional[dict]:
+        """request_trace as it stands now, copied under its lock: {inflight: [...], done: [...]}, or None."""
+        trace = self.request_trace
+        if trace is None:
+            return None
+        with self.trace_lock:
+            return {"inflight": list(trace["inflight"].values()), "done": list(trace["done"])}
 
     def selftest_done(self, report: dict) -> None:
         final = report.get("done", True)

@@ -3545,14 +3545,14 @@
   "kept": "r0010"
  },
  "report": {
-  "dir": "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612",
+  "dir": "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612",
   "files": [
-   "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0011_thd.csv",
-   "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0013_fr.csv",
-   "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0012_noise.csv",
-   "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0008_tvf.csv",
-   "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0009_tvl.csv",
-   "/Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/report.pdf"
+   "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0011_thd.csv",
+   "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0013_fr.csv",
+   "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0012_noise.csv",
+   "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0008_tvf.csv",
+   "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/r0009_tvl.csv",
+   "2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612/report.pdf"
   ]
  }
 }

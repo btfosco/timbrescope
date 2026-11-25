@@ -1,4 +1,4 @@
-Project /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/IMD check 11 Nov 12.39.qa403
+Project IMD check 11 Nov 12.39.qa403
 
 SMPTE at -12.0 dBV · SMPTE IMD 0.000145 % / 0.000188 % · done
     IMD                                    -116.78 dB     -114.54 dB

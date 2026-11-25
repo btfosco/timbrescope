@@ -6,6 +6,44 @@ date; the scripts that made them are in `scripts/` and take `--by "who confirmed
 
 What a loopback cannot show is listed in the README under "Checked on the simulated analyzer only".
 
+## 22 November 2026: four loopback sessions for measuring DACs
+
+Before any DAC was on the bench: what the analyzer itself can vouch for, so that the DAC measurements could be
+designed round it. One unit in unbalanced loopback, nothing above 0 dBV at the inputs, driven by scripts outside the
+app; their summaries are kept outside the repository. The figures are that unit's: the app measures its own unit's
+when the analyzer is characterised, and never takes these as given.
+
+- **Loopback characterisation, and 384 kHz capture.** Noise by input range, 20 Hz to 20 kHz unweighted: −116.0 /
+  −116.3 dBV on 0 dBV, −112.1 / −112.9 on +6, −107.5 / −108.3 on +12, −102.0 / −102.8 on +18, then from +24 dBV,
+  where the attenuator comes in with a noise of its own, about −82 dBV on +24 and +30, rising to −80 and −77 dBV on
+  +36 and +42; white, and the same at 48, 96, 192 and 384 kHz. So for a DAC of 2 V at full scale read on the 0 dBV
+  range the analyzer's noise equals the DAC's at a dynamic range of 122 dB, and the three-times rule verifies up to about 112.5 dB (for 4 V, 128 and 118.5 dB). The first harmonic
+  figures, the skirt round a 20 kHz tone, and the loopback response at 192 kHz capture: −0.011 dB at 10 kHz, −0.041
+  at 20 kHz, −0.16 at 40 kHz, −0.62 at 80 kHz. Capture at 384 kHz works: noise as at the other rates in the audio
+  band, −111 dBV from 20 to 86 kHz and −110 dBV from 86 to 173 kHz, no line more than 5 dB over the floor above 20 kHz,
+  the top octave no mirror of the one below, no lost blocks in 22 s. Its response above 86 kHz, its level calibration
+  and its rejection above 192 kHz were not measured: that needs an outside source.
+- **First follow-up.** The energy beside a tone (about −110 dBc within 120 Hz, read without a window) is a slow wander
+  of the gain, about 7 parts in a million over half a second, plus a part in phase that comes and goes; whether it is
+  the input's or the generator's is not known. A Hann window and a guard of ±12 Hz confine it, and THD+N then repeats
+  to 0.02 dB over half a minute and 0.1 dB over minutes. And the grid of tone levels against ranges for the harmonics.
+- **Second follow-up, and the rate by arrival times.** Every rate setting is nominal: timed by the arrival of each
+  block, with the line fitted to the earliest arrivals (a block can be late, never early), every setting read 8.6 to
+  9.2 parts in a million from the computer's clock; a plain fit through all the arrivals fails, and timing a whole
+  call reads up to 1 % low. After a change of rate the timing between the generator and the input moves in steps of
+  20.35 ns (one period of 49.152 MHz) at lengthening intervals: a reading with a guard is right from 46.5 s at 48 kHz,
+  30 s at 96 kHz and 19 s at 192 kHz. Much of the loopback third harmonic near the generator's full scale is the generator's own.
+  The input has a low-level term of its own, and a second harmonic that rises as the frequency falls (−128 dBc at
+  200 Hz, −108 at 20 Hz, on the 0 dBV range at −2 dBV).
+- **Third follow-up.** The steps after a rate change repeat exactly for a given rate, which points at the generator's
+  converter: if so, a DAC measurement needn't wait at all, and a real DAC will decide. The low-level term is on the
+  0 dBV range too, about −138 dBV in all whatever the tone's level from −20 to −38 dBV. The low-frequency second
+  harmonic is each input's own, and not a gain that follows the signal: in the modulation distortion test of AES17-2020
+  (41 Hz with 7993 Hz) the sidebands 41 Hz either side of the high tone, the ones the standard counts, read −123 to
+  −131 dBc, the loopback baseline for that test.
+- Not settled by any of them: how the +12 and +18 dBV ranges behave with 2 to 5 V on an input (nothing above 1 V was
+  read), and anything about a real DAC. Those are the first work once one is on the bench.
+
 ## 13 November 2026: the 60 Hz line through the phono stage
 
 The bench of the night before, the generator's leads on the stage's inputs, nothing playing

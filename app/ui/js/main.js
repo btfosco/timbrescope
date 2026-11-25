@@ -64,7 +64,9 @@
   // What on show can't be read as it stands (the self-test asks after every step, and of every page's tiles at their narrowest):
   // text cut off with an ellipsis or clipped by its box (only a name someone typed may be shortened, and then its title holds all of it);
   // a tile's content running out of its card; a tile's large figure that is a word where a number belongs; a unit after a dash; a dash with no note beside it saying why; a foot’s key to a sign that isn’t in the tile’s rows.
-  QA.WORD_TILES = ['polarity', 'steps', 'hum_kind', 'maxout_search', 'imd_std', 'imd_dim'];      // tiles whose reading is itself a word or a count
+  // tiles whose reading is itself a word or a count; dac_path (the DAC page's) and dac_path_words (a DAC result's): a
+  // DAC's path check, one of its four words [design 6, 12.7]
+  QA.WORD_TILES = ['polarity', 'steps', 'hum_kind', 'maxout_search', 'imd_std', 'imd_dim', 'dac_path', 'dac_path_words', 'dac_polarityBurst', 'dac_polarityTwoTone'];
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -85,7 +87,8 @@
       const title = el.getAttribute('title') || (el.parentElement && el.parentElement.getAttribute('title')) || '';
       if (title.indexOf(txt(el).slice(0, 20)) < 0) out.push('cut off: “' + txt(el).slice(0, 60) + '”');
     });
-    document.querySelectorAll('#tiles .tile').forEach((t) => {
+    // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
+    document.querySelectorAll('#tiles .tile, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;
       const R = t.getBoundingClientRect(), key = t.getAttribute('data-tile') || '';
       t.querySelectorAll('.tile-head span, .tval, .tunit, .tsub, .tfoot').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (r.right > R.right + 1 || r.left < R.left - 1)) out.push('out of its tile (' + key + '): “' + txt(el).slice(0, 50) + '”'); });
@@ -192,7 +195,16 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0, dacAnalysis(st, page)]);
+  };
+  // A page that can show a DAC's generic result is analysed with the dac group's analysis settings too (its band edge
+  // [AES17 4.3], the notch's Q [AES17 5.2.8; design Decision 8], the clock's gate [design 8.4]): a change to one of
+  // them fetches the run on show again, as a change on the page does
+  const dacAnalysis = (st, page) => {
+    if (QA.DAC_ONLY.indexOf(page) < 0 && QA.DAC_CAPABLE.indexOf(page) < 0) return 0;
+    const sch = (QA.S.schema && QA.S.schema.groups.dac) || {}, d = st.settings.dac || {}, out = {};
+    Object.keys(d).forEach((k) => { if (sch[k] && sch[k].kind === 'analysis') out[k] = d[k]; });
+    return out;
   };
   // The page's results for a measurement are fresh when they were fetched for the run on show and today's settings: only
   // then do the film strip and the navigator take the run's figure and verdict from them (C2).
@@ -221,7 +233,7 @@
     if (['thd', 'noise', 'gen', 'imd'].indexOf(page) < 0 || (QA.S.live && QA.S.live.measurement === page)) return;
     const key = QA.zoomDataKey(page), box = QA.zoomBox(page), r = QA.S.results[page];
     QA.S.zoomData = QA.S.zoomData || {};
-    if (!key || !box || !r || !r.runId || !QA.S.resultsKey[page]) return;
+    if (!key || !box || !r || !r.runId || !QA.S.resultsKey[page] || QA.isGeneric(r.results)) return;     // (a DAC's generic graph has no spectrum to fetch finer)
     if ((QA.S.zoomData[page] && QA.S.zoomData[page].key === key) || zoomBusy[page] === key) return;
     zoomBusy[page] = key;
     try {
@@ -444,13 +456,16 @@
   });
   QA.on('guide-all', () => { QA.S.ui.guideAll = !QA.S.ui.guideAll; QA.render(); });
 
-  const canLive = () => QA.page() === 'thd' || QA.page() === 'noise';
+  // live mode isn't offered for a DAC fed codes [design 12.4]: Run runs it once
+  const canLive = () => (QA.page() === 'thd' || QA.page() === 'noise') && !QA.dacRun(QA.page(), QA.settings());
   async function start(action) {
     // the hookup's checks follow the latest settings: fetch them first, so the sheet asks the right questions
     const hk = await call(() => QA.get('/api/v1/hookup'));
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     const page = QA.page(), S = QA.settings();
-    const needs = QA.needsTone(page);
+    // a DAC run plays nothing from the analyzer, but plays only with its hookup confirmed [design 12.3]; an analogue
+    // run that only listens is asked about as one that plays (pages.js QA.asksHookup)
+    const needs = QA.asksHookup(page, S);
     if (needs && !QA.S.server.hookup.confirmed) {
       QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key };
       QA.render();
@@ -468,8 +483,33 @@
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
     } catch (e) {
-      if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key }; QA.render(); } else QA.fail(e);
+      if (e.code !== 'hookup_not_confirmed' && e.code !== 'dac_hookup_not_confirmed') { QA.fail(e); return; }
+      // the hookup as it now is: one that lapsed since it was read is asked again, the DAC's as the analyzer's [design 12.3]
+      const hk = await call(() => QA.get('/api/v1/hookup'));
+      if (hk && QA.S.server) QA.S.server.hookup = hk;
+      if (!QA.S.server.hookup.confirmed || e.code !== 'dac_hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key }; QA.render(); return; }
+      // the page's DAC hookup holds, so a recipe's step plays to the DAC through another (the DSD recipe with PCM
+      // confirmed): the sheet would confirm the page's again, refused again; the window names what the step sets on
+      // the DAC page instead (the program's own words)
+      QA.toast(dacHookupWords(e), 12000);
     }
+  }
+  // The words for a recipe step refused 409 dac_hookup_not_confirmed while the page's DAC hookup holds: the step, and
+  // the settings of the DAC's hookup (its route, device, format family, output and stated output [design 12.3]) that
+  // the step sets otherwise than the DAC page
+  function dacHookupWords(e) {
+    const d = e.detail || {}, r = QA.recipeOf(QA.S.ui.pendingRecipe), i = typeof d.step === 'number' ? d.step : null;
+    const step = r && i !== null && r.steps ? r.steps[i] : null;
+    if (!step) return e.message || 'Confirm the DAC hookup on the DAC page before anything plays to the DAC.';
+    const own = Object.assign({}, ((step.settings || {}).dac) || {});
+    if (own.format === undefined && (r.everyFormat === 'PCM' || r.everyFormat === 'DSD')) own.format = r.everyFormat;
+    const page = (QA.settings() || {}).dac || {}, sch = (QA.S.schema && QA.S.schema.groups.dac) || {};
+    const set = ['source', 'device', 'format', 'output', 'fullScaleV'].filter((k) => own[k] !== undefined && own[k] !== page[k])
+      .map((k) => ((sch[k] && sch[k].label) || k) + ' to ' + own[k]);
+    const there = 'the ' + QA.titles.dac + ' page';
+    return 'Step ' + (i + 1) + ', ' + step.name + ': it plays to the DAC through another hookup than the one confirmed. '
+      + (set.length ? 'Set ' + set.join(', ') + ' on ' + there : 'Set ' + there + ' as this step plays')
+      + ', confirm that hookup, then run the recipe again.';
   }
   // Run: the page on show; continuously where the page can (Level & distortion, Noise & hum), with Once beside it
   QA.on('run', () => start(canLive() ? 'live' : 'run'));
@@ -884,6 +924,18 @@
   QA.on('marker', (t) => { QA.S.ui.mk = QA.S.ui.mk === t.dataset.id ? null : t.dataset.id; QA.render(); });
   QA.on('marker-close', () => { QA.S.ui.mk = null; QA.render(); });
   QA.on('alert-clear', (t) => QA.api('POST', '/api/v1/alerts/clear', { kind: t.dataset.kind }).catch((e) => QA.toast(String(e.message || e), 'bad')));
+  // a view of a DAC's generic result chosen in the graph's head: kept for the page while the window is open; a view the
+  // page's setting names is set there too, so the report and a PNG made from outside draw it as well
+  QA.on('dac-view', (t) => {
+    const page = QA.page(), v = t.dataset.v, S = QA.settings()[page] || {};
+    const label = QA.graph.dacViewLabel(page, v), key = S.view !== undefined ? 'view' : 'show', now = String(S[key] || '');
+    // kept under the label the setting will hold, read as the report reads it (plots.view_setting)
+    const after = Object.assign({}, S, label ? { [key]: label } : {});
+    (QA.S.ui.dacView || (QA.S.ui.dacView = {}))[page] = { v, under: QA.graph.dacSettingView(page, after) };
+    if (label && label !== now) QA.set(page, key, label);
+    QA.graph.invalidate();
+    QA.render();
+  });
   QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
   QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
   QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });
@@ -1181,6 +1233,10 @@
       if (!Object.keys(mine).length) delete L[id];
     });
   };
+  // A window select's list opened (pressed, or a key that opens it): only then are the other windows' costs asked
+  // (panels.js QA.winSelectOpened); while it sits shut the app works out none but the chosen one's [design F4/F5 2]
+  document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.winSelectOpened(e.target); });
+  document.addEventListener('keydown', (e) => { if (e.target && e.target.tagName === 'SELECT' && [' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0) QA.winSelectOpened(e.target); });
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
@@ -1496,7 +1552,9 @@
     if (det) det.open = false;
     if (!r || !r.runId) return;
     const z = QA.zoom && QA.zoom.stack ? (() => { const M = QA.graph.model(); return M && M.zoomed ? { x0: M.x.lo, x1: M.x.hi, y0: M.y.lo, y1: M.y.hi } : null; })() : null;
-    const out = await call(() => QA.post('/api/v1/export/png', { runId: r.runId, view: QA.viewLabel(page), theme: t.dataset.theme, overlays: (QA.S.server.overlays[page] || []), zoom: z, stamp: true }));
+    // a DAC's generic result: the view of it on show, by its own name (export/png takes it as plots.views_of gives them)
+    const view = QA.isGeneric(r.results) ? QA.graph.dacView(page) || QA.viewLabel(page) : QA.viewLabel(page);
+    const out = await call(() => QA.post('/api/v1/export/png', { runId: r.runId, view, theme: t.dataset.theme, overlays: (QA.S.server.overlays[page] || []), zoom: z, stamp: true }));
     if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // A stepped sweep's step: fetched once, then drawn small under the table

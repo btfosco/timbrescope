@@ -79,7 +79,7 @@ def _args(argv):
 SMOKE_FAST = 64.0
 SMOKE_SHARDS = {"start": SMOKE_FAST, "live": 1.0, "progress": 1.0, "sweeps": SMOKE_FAST, "more": SMOKE_FAST,
                 "report": SMOKE_FAST, "views": SMOKE_FAST, "recipes": SMOKE_FAST, "readings": SMOKE_FAST, "files": SMOKE_FAST,
-                "window": SMOKE_FAST}
+                "window": SMOKE_FAST, "dac": SMOKE_FAST, "dacmore": SMOKE_FAST}
 SMOKE_SHARD_TIMEOUT = 300.0         # seconds a shard may take (the longest takes about a minute, all of them at once)
 SMOKE_TIMEOUT = 1500.0              # seconds the whole sequence in one window may take (--smoke-serial)
 SMOKE_HW_TIMEOUT = 900.0            # seconds the analyzer's own sequence may take (--smoke-hw), as it always had
@@ -652,16 +652,22 @@ def _bring_to_front(timeout: float = 3.0) -> bool:
 
 
 def _headless(srv: AppServer) -> int:
+    # The handler only notes the signal; the loop below acts on it. A handler runs on the main thread, which may hold
+    # the quit event's own lock (as it does for a moment in every wait) or the controller's: setting the event or
+    # saying why from the handler could then wait for ever on its own thread (the program's own design).
+    signals: list = []
+
     def stop(signum, _frame=None):
-        srv.ctl.stopping(SIGNAL_WORDS.get(signum, f"signal {signum}"))
-        srv.quit_event.set()
+        signals.append(signum)
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     if signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:      # (left alone under nohup)
         signal.signal(signal.SIGHUP, stop)
     print("Headless: the API is serving. Ctrl-C, or POST /api/v1/quit, to stop.", flush=True)
     while not srv.quit_event.wait(0.5):
-        pass
+        if signals:
+            srv.ctl.stopping(SIGNAL_WORDS.get(signals[0], f"signal {signals[0]}"))
+            srv.quit_event.set()
     return 0
 
 

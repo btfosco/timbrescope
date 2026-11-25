@@ -261,9 +261,9 @@ def test_kaiser_windows_read_level_distortion_and_noise_true(name, side_db):
     # white noise of 1 uV RMS per sample over 24 kHz: 20 Hz - 20 kHz holds 19980/24000 of its power
     noise = M.analyse_tone(1e-6 * rng.standard_normal(n) + 1e-9 * np.sin(2 * np.pi * 1000 * t), fs, 1000.0, window_name=name)
     assert M.db_power(M.band_power(M.spectrum(1e-6 * rng.standard_normal(n), fs, name))) == pytest.approx(-120 + 10 * np.log10(19980 / 24000), abs=0.3)
-    # the first sidelobe is where the theory puts it, and the leakage model follows the window
+    # the first sidelobe is where the theory puts it, and the leakage at this length follows the window
     lobe = M._LOBE[name]
-    assert 20 * np.log10(np.max(M.leakage(name, np.linspace(lobe + 0.6, lobe + 6, 200)))) < side_db + 4
+    assert 20 * np.log10(np.max(M.leak_ratio(name, n, np.linspace(lobe + 0.6, lobe + 6, 200)))) < side_db + 4
     assert 1.0 < M.enbw(name) < 2.6 and noise is not None
 
 

@@ -3,8 +3,26 @@
 (() => {
   const QA = window.QA, esc = QA.esc;
 
+  const arrow = '<span style="align-self: center; color: var(--text-3)">→</span>';
+  const boxHtml = (b) => `<div class="box${b[2] ? ' ' + b[2] : ''}"><small>${esc(b[0])}</small><b>${esc(b[1])}</b></div>`;
+  // A DAC fed codes [design 12.3]: what plays the codes, the DAC, its outputs to the analyzer's inputs; the
+  // analyzer's outputs unconnected (it plays nothing), drawn apart with nothing leading from them
+  function dacBoxes(S) {
+    const d = S.dac || {}, w = QA.wiring(S.path), dev = QA.dacDevice(S);
+    const inName = 'IN L, IN R' + (w.balIn ? ' ±' : ' +');
+    const src = !QA.isDigital(S) ? ['Codes from', 'No digital source: choose one under Signal from', 'warn'] : d.source === 'Test files' ? ['Codes from', 'Test files you play'] : ['Codes from', 'This computer, to ' + (dev ? dev.name : 'the audio device chosen')];
+    const boxes = [src, ['DAC', (d.source === 'Test files' || !dev ? 'The DAC' : dev.name) + ', ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs'], ['QA403', inName]];
+    // an unbalanced DAC into balanced inputs: its signal on IN+ and its return (the shield) on IN−, never IN− left open
+    const dacBal = d.output === 'Balanced';
+    const note = 'The DAC’s outputs go to the analyzer’s inputs, ' + (!w.balIn ? 'each on IN+ with a 50 Ω terminator on IN−. '
+      : dacBal ? 'each across IN+ and IN−. ' : 'each signal on IN+ and its return (the shield) on IN−. ')
+      + 'Nothing else is on the DAC’s outputs: no amplifier, loudspeakers or headphones, only a load described with its rating. The analyzer’s outputs stay unconnected: it plays nothing in a DAC measurement.';
+    return `<div class="boxes dac-boxes">${boxes.map((b, i) => boxHtml(b) + (i < 2 ? arrow : '')).join('')}</div><div class="boxes dac-boxes">${boxHtml(['QA403 outputs', 'Unconnected', 'off'])}</div><p>${esc(note)}</p>`;
+  }
+
   function hookupBoxes(page) {
     const S = QA.settings(), w = QA.wiring(S.path), s = S.session;
+    if (QA.dacRun(page, S)) return dacBoxes(S);
     const none = s.dut === 'none';
     const dev = none ? 'Cables only' : [s.device || 'The device', s.tubes].filter(Boolean).join(' · ');
     const outName = (w.outs.length === 2 ? 'OUT L, OUT R' : 'OUT ' + w.outs[0]) + (w.bal ? ' ±' : ' +');

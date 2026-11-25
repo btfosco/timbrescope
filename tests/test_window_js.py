@@ -20,6 +20,7 @@ from app.client import Client  # noqa: E402
 from app.controller import Controller  # noqa: E402
 from app.server import AppServer  # noqa: E402
 from app.store import Store  # noqa: E402
+from dac import text as T  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "app" / "ui" / "js"
@@ -489,6 +490,21 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
               " return { line: QA.pages.runLine('thd'), tiles: QA.tiles('thd'), fetching: QA.fetching('thd') };")
     assert ans["line"].endswith("· couldn’t be read") and ans["fetching"] is False
     assert "couldn’t be read" in ans["tiles"] and "analysing…" not in ans["tiles"] and "not run" not in ans["tiles"]
+
+
+def test_a_page_that_only_listens_says_in_the_title_bar_what_it_listens_for_and_names_no_output(app):
+    """The path line of a page whose outputs stay silent (the state's dac.silent) says what the next run listens for, as
+    the hookup sheet does, not only that nothing plays; and it names no OUT terminal."""
+    c, ctl, tmp = app
+    c.set(tvf={"source": "Outside source", "listen": 60}, pop={"duration": 3}, trend={"signal": "Listen"})
+    body = ("var out = {}; ['tvf', 'pop', 'trend', 'noise'].forEach(function (m) { QA.S.server.view.page = m; out[m] = QA.pages.titlebar(); });"
+            " return out;")
+    ans = {k: html.unescape(v) for k, v in run(tmp, c, ctl, body).items()}
+    assert "Nothing played: it listens for up to 60.0 s to the tones an outside source plays" in ans["tvf"], ans["tvf"]
+    assert "Nothing played: it listens for 3 s while you switch the device" in ans["pop"], ans["pop"]
+    assert "Nothing played: it listens for" in ans["trend"], ans["trend"]
+    assert "Nothing played" in ans["noise"] and "listens" not in ans["noise"]      # noise listens to nothing in particular
+    assert not any("OUT L" in v or "OUT R" in v for v in ans.values()), ans
 
 
 def test_a_repeat_pass_on_show_says_it_is_not_kept_yet_and_what_the_project_page_has_connected(app):
@@ -1948,7 +1964,7 @@ def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_u
 
 # -- the self-test's shards (python -m app --smoke) ---------------------------------------------------------------------------
 PAGES = ["page " + p for p in ("session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr",
-                               "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf")]
+                               "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf", "dac", "nmod", "oob", "lowlevel", "jtest")]
 # The demo sequence's steps as they were when it was split into shards (17 Nov 2026), in its order: a step added to it, or
 # renamed, is added here too, and to a shard.
 SEQUENCE = [
@@ -2038,6 +2054,13 @@ SEQUENCE = [
     "a note on a run, delete it, Undo, delete, restore from the trash, empty it",
     "more than 60 runs: every one still within reach (the strip, the report, the export)",
     "every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash",
+    # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
+    "DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts",
+    "Level & distortion played from the DAC: each headline figure with its standing in words, every view of its result drawn",
+    "Noise modulation from the DAC, quick: its tiles readable, every view of its result drawn",
+    "Out of band from the DAC, quick: its tiles readable, every view of its result drawn",
+    "Low-level signals from the DAC, quick: its tiles readable, every view of its result drawn",
+    "J-test and jitter from the DAC, quick: its tiles readable, every view drawn, then the analyzer’s outputs the source again",
 ]
 # The steps that watch the clock: their shards run at real time
 CLOCKED = ["live, Keep, Stop",
@@ -2068,7 +2091,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 104
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 115        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:
@@ -2506,10 +2529,11 @@ def test_imd_multitone_crosstalk_bound_says_where_it_is_set_and_rounds_up(app):
     assert "no tone leaks more than this" in one, one
 
 
-def window_js_async(tmp_path: Path, body: str, state: dict, schema: dict, ui: dict | None = None):
+def window_js_async(tmp_path: Path, body: str, state: dict, schema: dict, ui: dict | None = None, pre: str = ""):
     """As window_js, for a body that awaits: it ends by calling done(answer), which prints the answer once the promise
-    jobs have run (osascript runs them after the script), and that is what comes back."""
-    src = PAGE + "\n".join((JS / f).read_text(encoding="utf-8") for f in FILES)
+    jobs have run (osascript runs them after the script), and that is what comes back. `pre` runs before the scripts
+    load (to stand in for something they take hold of as they load, such as the page's listeners)."""
+    src = PAGE + pre + "\n" + "\n".join((JS / f).read_text(encoding="utf-8") for f in FILES)
     src += ("\n;(function () { QA.S.server = " + json.dumps(state) + "; QA.S.help = " + json.dumps(HELP) + "; QA.S.schema = " + json.dumps(schema)
             + "; Object.assign(QA.S.ui, " + json.dumps(ui or {}) + "); QA.S.results = QA.S.results || {};"
             + " var done = function (a) { console.log('ANSWER ' + JSON.stringify(a)); };"
@@ -4110,3 +4134,235 @@ def test_crosstalk_and_cmrr_footnotes_name_the_kind_of_bound_the_rows_show(app):
     cm["channels"]["L"] = dict(ch, worst={"db": 62.3, "hz": 1000.0, "bound": False})
     low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
     assert ">" not in low, low                                                             # a figure: no bound to explain
+
+
+# -- the window selector [design F4/F5 2, 3] and the DAC settings ------------------------------------------------------------
+
+WIN_PAGES = ("thd", "noise", "gen", "trend", "maxout", "tvf", "tvl")
+
+
+def _select_options(html_, sel):
+    """The option texts of the select data-set=`sel`, in order, unescaped."""
+    m = re.search(r'<select data-set="' + re.escape(sel) + r'"[^>]*>(.*?)</select>', html_, re.S)
+    assert m, sel
+    return [html.unescape(t) for t in re.findall(r"<option[^>]*>(.*?)</option>", m.group(1), re.S)]
+
+
+def _qa_sig(x):
+    """A figure as QA.sig writes it: 3 significant figures, trailing zeros dropped, the minus sign U+2212."""
+    t = f"{x:.3g}"
+    return t.replace("-", "−")
+
+
+def test_the_word_recommended_stands_beside_the_four_recommended_windows_and_nowhere_else(app):
+    c, ctl, tmp = app
+    pages = run(tmp, c, ctl, "var out = {}; " + json.dumps(list(WIN_PAGES)) + ".forEach(function (p) { out[p] = QA.panels(p); }); return out;")
+    for pg, h in pages.items():
+        opts = _select_options(h, pg + ".win")
+        names = [o.split(" (recommended)")[0].split(" · ")[0] for o in opts]
+        assert names == ["Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple"], pg
+        marked = [n for n, o in zip(names, opts) if o.startswith(n + " (recommended)")]
+        assert marked == ["Hann", "Blackman-Harris", "Flat top", "Equiripple"], (pg, opts)
+        assert h.count("recommended") == 4, pg                      # by the word, beside those four names, and nowhere else on the page
+
+
+def test_the_chosen_window_s_four_costs_stand_under_the_select_at_the_page_s_fft_size_and_rate(app):
+    c, ctl, tmp = app
+    c.set(thd={"fft": 8192, "win": "Blackman-Harris"}, noise={"fft": 16384})
+    rate = ctl.state()["settings"]["analyzer"]["rate"]
+    # nothing known yet: the chosen window is asked for first, one window at a time, and the select doesn't wait
+    ans = run(tmp, c, ctl, "var calls = []; fetch = function (u) { calls.push(String(u)); return new Promise(function () {}); };"
+                           " var h = QA.panels('thd'); return { h: h, calls: calls };")
+    assert ans["calls"] == ["/api/v1/windows?n=8192&name=Blackman-Harris"], ans["calls"]
+    assert "Blackman-Harris at 8k points and " + str(rate // 1000) + " kHz: its costs are being worked out." in html.unescape(ans["h"])
+    # the app's answers for this size (the route, served by the demo app), as they come: each shown
+    got = {f"8192|{w['name']}": w for w in c.windows(8192)["windows"]}
+    seed = "QA.S.winCosts = " + json.dumps(got) + ";"
+    ans = run(tmp, c, ctl, seed + " var calls = []; fetch = function (u) { calls.push(String(u)); return new Promise(function () {}); };"
+                                  " return { h: QA.panels('thd'), noise: QA.panels('noise'), calls: calls };")
+    bh = got["8192|Blackman-Harris"]
+    text = html.unescape(re.search(r'<div class="hint win-costs" data-win-costs="thd"[^>]*>(.*?)</div>', ans["h"], re.S).group(1))
+    hz = lambda bins: _qa_sig(bins * rate / 8192) + " Hz"          # noqa: E731
+    assert text == (f"Blackman-Harris at 8k points and {rate // 1000} kHz: main lobe {_qa_sig(bh['mainLobeBins'])} bins ({hz(bh['mainLobeBins'])}) wide; "
+                    f"noise bandwidth {_qa_sig(bh['enbwBins'])} bins ({hz(bh['enbwBins'])}); worst error between bins {T.num(bh['betweenBinsDb'], 'dB')}; "
+                    f"highest side lobe {T.num(bh['highestSideLobeDb'], 'dB')}."), text
+    assert "main lobe 8 bins" in text and "highest side lobe −92 dB" in text
+    # the others' costs are reached from the select: each option carries its side lobes and noise bandwidth
+    for o in _select_options(ans["h"], "thd.win"):
+        name = o.split(" (recommended)")[0].split(" · ")[0]
+        w = got[f"8192|{name}"]
+        assert o.endswith(f" · side lobes {T.num(w['highestSideLobeDb'], 'dB')}, noise bandwidth {_qa_sig(w['enbwBins'])} bins"), o
+    # another page's own size: the noise page asks at 16k, Hann first
+    assert ans["calls"] == ["/api/v1/windows?n=16384&name=Hann"], ans["calls"]
+    assert "Hann at 16k points" in html.unescape(ans["noise"])
+    # with the chosen one known, the others are asked only once the select's list is opened, and only while nothing runs
+    # (tests/test_gate_window.py follows them one at a time)
+    one = "QA.S.winCosts = " + json.dumps({"8192|Blackman-Harris": bh}) + ";"
+    spy = " var calls = []; fetch = function (u) { calls.push(String(u)); return new Promise(function () {}); };"
+    names = json.dumps([w for w in c.schema()["groups"]["thd"]["win"]["choices"]])
+    busy = run(tmp, c, ctl, one + spy + " QA.S.server.job = { id: 'j1', state: 'running' }; QA.panels('thd'); QA.winListOpen('thd', 8192, " + names + "); return calls;")
+    assert busy == []
+    idle = run(tmp, c, ctl, one + spy + " QA.S.server.job = null; QA.S.server.live = null; QA.panels('thd'); return calls;")
+    assert idle == [], idle
+    opened = run(tmp, c, ctl, one + spy + " QA.S.server.job = null; QA.S.server.live = null; QA.panels('thd'); QA.winListOpen('thd', 8192, " + names + "); return calls;")
+    assert opened == ["/api/v1/windows?n=8192&name=Rectangle"], opened
+    # a figure the app couldn't work out is said, not left blank
+    bad = run(tmp, c, ctl, "QA.S.winCosts = { '8192|Blackman-Harris': { error: 'no answer' } }; return QA.panels('thd');")
+    assert "Blackman-Harris at 8k points and " in html.unescape(bad) and "its costs couldn’t be worked out (no answer)." in html.unescape(bad)
+    # the flat top's worst error between bins (about −0.00978 dB) to the dB's step, as the report prints it: −0.01 dB
+    ft = got["8192|Flat top"]
+    assert abs(ft["betweenBinsDb"] - -0.009778) < 5e-5, ft
+    flat = html.unescape(run(tmp, c, ctl, "QA.S.winCosts = " + json.dumps({"8192|Flat top": ft}) + "; QA.S.server.settings.thd.win = 'Flat top'; return QA.panels('thd');"))
+    line = re.search(r'<div class="hint win-costs" data-win-costs="thd"[^>]*>(.*?)</div>', flat, re.S).group(1)
+    assert line.startswith("Flat top at 8k points"), line
+    assert "worst error between bins −0.01 dB; " in line and T.num(ft["betweenBinsDb"], "dB") == "−0.01 dB", line
+    assert f"highest side lobe {T.num(ft['highestSideLobeDb'], 'dB')}." in line, line
+
+
+def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Audio device", "inputBits": 16, "bits": 24, "temperatureC": 31.0, "emphasis": "Off (supplementary)"})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
+    for key in ("dac.inputBits", "dac.emphasis", "dac.temperatureC"):
+        assert f'data-set="{key}"' in h, key
+    # where each sits: the input word length after the word length, the temperature after the warm-up, the emphasis
+    # among the DAC's own settings
+    assert h.index('data-set="dac.bits"') < h.index('data-set="dac.inputBits"') < h.index('data-set="dac.dither"')
+    assert h.index('data-set="dac.warmupMin"') < h.index('data-set="dac.temperatureC"')
+    assert h.index('data-set="dac.control"') < h.index('data-set="dac.emphasis"') < h.index('data-set="dac.shows"')
+    assert "own 16 bits, not at the 24 bits played" in h and "31 °C is outside AES17’s 23 ± 5 °C" in h
+    assert "labelled supplementary" in h
+    assert _select_options(h, "dac.emphasis") == ["Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
+                                           "Off (supplementary)", "On (supplementary)"]
+    c.set(dac={"inputBits": 0, "temperatureC": 0})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
+    assert "Not stated: the word length the path check finds stands in" in h and "0: not stated. AES17 measures at 23 ± 5 °C" in h
+    c.set(dac={"format": "DSD"})                                    # a DSD stream has no word length
+    assert 'data-set="dac.inputBits"' not in run(tmp, c, ctl, "return QA.panels('dac');")
+
+
+def test_the_low_level_page_shows_the_offsets_and_the_tone_s_frequency_where_the_measurement_plays_them(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Audio device"})
+    seen = {}
+    for what in ("Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All"):
+        for plan in ("1/2, 1/4 and 1/8 of full scale", "One offset"):
+            c.set(lowlevel={"what": what, "offsetPlan": plan})
+            h = run(tmp, c, ctl, "return QA.panels('lowlevel');")
+            shown = tuple(k for k in ("offsetPlan", "offset", "toneAt") if f'data-set="lowlevel.{k}"' in h)
+            seen[(what, plan)] = shown
+            offsets = what in ("Tone on an offset", "All")
+            want = (("offsetPlan",) if offsets else ()) + (("offset",) if offsets and plan == "One offset" else ()) \
+                + (("toneAt",) if what in ("Low-level tone", "All") else ())
+            assert shown == want, (what, plan, shown)
+    c.set(lowlevel={"what": "Tone on an offset", "offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
+    assert "½, ¼ and ⅛ of full scale" in h and "Volts follow once the DAC check has measured its gain" in h
+    c.set(lowlevel={"offsetPlan": "One offset", "offset": -0.25})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
+    assert "−0.25 of full scale, on both channels" in h
+
+
+def test_under_every_window_select_the_recommended_four_s_jobs_and_what_no_window_removes(app):
+    c, ctl, tmp = app
+    pages = run(tmp, c, ctl, "var out = {}; " + json.dumps(list(WIN_PAGES)) + ".forEach(function (p) { out[p] = QA.panels(p); }); return out;")
+    for pg, h in pages.items():
+        m = re.search(r'<div class="hint win-note" data-win-note="' + pg + r'">(.*?)</div>', h, re.S)
+        assert m, pg
+        note = html.unescape(m.group(1))
+        # the four by name, each with its job; the word itself stays beside their names in the list alone
+        assert ("Hann for noise and THD+N, Blackman-Harris for small lines beside a big one, Flat top for a tone’s level, "
+                "Equiripple for the smallest lines of all.") in note, (pg, note)
+        assert "No window removes the skirts near −110 dBc within about 120 Hz of a large tone" in note and "gain wandering" in note, (pg, note)
+        assert "recommended" not in note
+        # it sits in the window's own row, under the costs line
+        row = h[h.index('<select data-set="' + pg + '.win"'):]
+        row = row[:row.index('<div class="row">')] if '<div class="row">' in row else row
+        assert row.index('data-win-costs="' + pg + '"') < row.index('data-win-note="' + pg + '"'), pg
+    # Kaiser 14's skirts as the window has them (about -106 dB at any length), not 100
+    c.set(thd={"win": "Kaiser 14"})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('thd');"))
+    assert "Kaiser, β = 14: a wide peak, skirts about 106 dB down" in h and "skirts 100 dB down" not in h
+
+
+def test_the_low_level_page_gives_the_offsets_in_volts_dc_from_the_measured_full_scale_or_the_maker_s(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Audio device"}, lowlevel={"what": "Tone on an offset", "offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
+    # a check that measured 6.0206 dB(V/FS): a 2 V RMS full scale, whose DC full scale is a full-scale sine's peak, 2.83 V
+    seed = "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: 6.0206 });"
+    h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
+    assert "1.41 V, 707 mV, 354 mV DC at this DAC’s output, from its last check" in h, h[h.find("Offsets"):][:600]
+    c.set(lowlevel={"offsetPlan": "One offset", "offset": -1.0})
+    h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
+    assert "−1 of full scale, on both channels: −2.83 V DC at this DAC’s output, from its last check" in h
+    # no check yet: the maker's stated full scale stands in, said as such
+    c.set(dac={"fullScaleV": 2.0}, lowlevel={"offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
+    h = html.unescape(run(tmp, c, ctl, "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: null, l1Dbfs: null, l2V: null }); return QA.panels('lowlevel');"))
+    assert "1.41 V, 707 mV, 354 mV DC at this DAC’s output, from the maker’s figure" in h
+    # neither: no volts, and what would give them
+    c.set(dac={"fullScaleV": 0.0})
+    h = html.unescape(run(tmp, c, ctl, "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: null, l1Dbfs: null, l2V: null }); return QA.panels('lowlevel');"))
+    assert "Volts follow once the DAC check has measured its gain, or with the maker’s full-scale figure on the DAC page" in h and " V DC" not in h
+
+
+def test_the_temperature_hint_leaves_room_for_the_maker_s_conditions(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Audio device", "temperatureC": 12.0})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
+    assert "12 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under Filter, mode and firmware)." in h
+
+
+def test_the_word_recommended_stays_when_the_schema_has_not_come_once_the_windows_route_has_answered(app):
+    c, ctl, tmp = app
+    answer = c.windows(65536, name="Hann")
+    ans = window_js_async(tmp, """
+      QA.render = function () {};
+      QA.S.schema = null;
+      var reply = """ + json.dumps(answer) + """, release, held = new Promise(function (r) { release = r; }), asked = [];
+      fetch = function (u) { asked.push(String(u)); return held.then(function () { return { ok: true, status: 200, headers: { get: function () { return 'application/json'; } }, json: function () { return Promise.resolve(reply); } }; }); };
+      var before = (QA.panels('thd').match(/recommended/g) || []).length;   // asks the route for the chosen window
+      release();
+      for (var i = 0; i < 50; i++) await Promise.resolve();
+      var h = QA.panels('thd');
+      done({ before: before, after: (h.match(/recommended/g) || []).length, h: h, asked: asked });
+    """, ctl.state(), c.schema())
+    assert ans["before"] == 0                                        # the schema hasn't come and nothing has answered
+    assert ans["asked"] and ans["asked"][0].startswith("/api/v1/windows?n="), ans["asked"]
+    assert ans["after"] == 4, ans["after"]
+    opts = _select_options(ans["h"], "thd.win")
+    assert [o.split(" ·")[0] for o in opts if "(recommended)" in o] == [w + " (recommended)" for w in ("Hann", "Blackman-Harris", "Flat top", "Equiripple")]
+
+
+def test_while_a_run_goes_on_no_window_s_costs_are_asked_for_not_even_the_chosen_one_s(app):
+    c, ctl, tmp = app
+    c.set(thd={"fft": 8192, "win": "Blackman-Harris"})
+    spy = "var calls = []; fetch = function (u) { calls.push(String(u)); return new Promise(function () {}); };"
+    for state in ("QA.S.server.job = { id: 'j1', state: 'running' };", "QA.S.server.job = null; QA.S.server.live = { meas: 'thd' };"):
+        ans = run(tmp, c, ctl, spy + state + " var h = QA.panels('thd'); return { h: h, calls: calls };")
+        assert ans["calls"] == [], (state, ans["calls"])
+        assert "Blackman-Harris at 8k points and " in html.unescape(ans["h"]) and "its costs are worked out when the run ends." in html.unescape(ans["h"])
+    # once nothing runs, the chosen one is asked first
+    ans = run(tmp, c, ctl, spy + " QA.S.server.job = null; QA.S.server.live = null; QA.panels('thd'); return calls;")
+    assert ans == ["/api/v1/windows?n=8192&name=Blackman-Harris"], ans
+
+
+def test_an_adaptive_sweep_s_window_costs_say_the_low_steps_run_longer_blocks(app):
+    c, ctl, tmp = app
+    c.set(tvf={"fft": 8192, "fftMode": "Adaptive"})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('tvf');"))
+    up = re.search(r"a longer block, up to (\d+)k", h)
+    assert up, "the Adaptive row names the longest block"
+    costs = re.search(r'data-win-costs="tvf"[^>]*>(.*?)</div>', h, re.S).group(1)
+    assert "The low steps run longer blocks, up to " + up.group(1) + "k points: about the same widths in bins, so narrower in Hz." in costs, costs
+    c.set(tvf={"fftMode": "Fixed"})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('tvf');"))
+    assert "The low steps run longer blocks" not in h
+
+
+def test_ccir_rms_is_offered_among_the_weightings_and_its_hint_names_aes17(app):
+    c, ctl, tmp = app
+    c.set(thd={"weight": "CCIR-RMS"})
+    h = html.unescape(run(tmp, c, ctl, "return QA.panels('thd');"))
+    btn = re.search(r'<button type="button" data-set="thd.weight" data-v="CCIR-RMS" class="on"[^>]*>CCIR-RMS</button>', h)
+    assert btn, "no CCIR-RMS weighting button, pressed"
+    assert "CCIR-RMS: AES17-2020’s name for the same curve set 0 dB at 2 kHz, read RMS" in h

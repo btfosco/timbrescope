@@ -1,0 +1,311 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 130,
+ "name": "DAC: AES17",
+ "device": "dac",
+ "about": "AES17-2020 clause by clause, as far as this bench reaches (10.1 of the design): the DAC check, which proves the path and finds L1 and L2; with Gain stability set to “An hour first”, an hour of readings at most a minute apart (6.2.5), off unless chosen, starting after the check because its tone plays relative to the L1 the check finds; THD+N, dynamic range and polarity; the response, THD+N against frequency and the phase between channels, again with the cables swapped; THD+N against level and gain non-linearity; idle noise and power-line products; crosstalk; the tone pairs; noise modulation; out-of-band noise and images; overload (6.6.8, only for a DAC whose L1 is 3 dB or more under full scale) with peaks between samples and headroom. Levels are relative to L1. It runs once for each PCM format in the DAC page's list, or once at the page's format. No limits are built in. A figure carries the standard's name only where every clause was met.",
+ "needs": "The DAC fed from the computer's audio output (or test files played at the bench) with its outputs to the analyzer's inputs, and the DAC hookup confirmed on the DAC page. The analyzer characterised at the capture rate (it asks for shorting caps on its inputs and a pair of loopback cables; the set itself has no shorting-caps step, as the DAC's idle noise is read with it fed digital zero): without that the figures stand “not judged”. An hour more for gain stability.",
+ "session": {
+  "dut": "device"
+ },
+ "levels": {
+  "stability": {
+   "label": "Gain stability",
+   "default": "skip",
+   "choices": [
+    {
+     "id": "skip",
+     "label": "Skip",
+     "short": "skipped",
+     "on": false
+    },
+    {
+     "id": "hour",
+     "label": "An hour first (AES17 6.2.5)",
+     "short": "an hour first",
+     "on": true
+    }
+   ],
+   "switch": true
+  }
+ },
+ "everyFormat": "PCM",
+ "steps": [
+  {
+   "name": "DAC check: the path, L1 and L2",
+   "meas": "dac",
+   "settings": {
+    "dac": {
+     "format": "PCM",
+     "checks": "All"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Switch the DAC on and let it warm up as its maker says, or 5 minutes (AES17 4.5). Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set (AES17 4.4).",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Gain stability, an hour of readings (AES17 6.2.5)",
+   "meas": "trend",
+   "settings": {
+    "trend": {
+     "by": "Time",
+     "duration": 3600.0,
+     "every": 60
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue",
+   "switch": "stability"
+  },
+  {
+   "name": "THD+N, dynamic range and polarity (AES17 6.3.1, 6.4.1, 6.2.8)",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 1,
+     "band": "20-20k",
+     "drive": "Generator",
+     "fft": 131072,
+     "freq": 1000.0,
+     "level": 0.0,
+     "outV": 1.0,
+     "outW": 1.0,
+     "range": 6,
+     "release": "Off",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "On"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response, THD+N and phase against frequency (AES17 6.2.3, 6.3.2, 6.2.7)",
+   "meas": "tvf",
+   "settings": {
+    "tvf": {
+     "drive": "Generator",
+     "emph": "None",
+     "fft": 32768,
+     "level": 0.0,
+     "outV": 1.0,
+     "outW": 1.0,
+     "pts": "1",
+     "range": "Auto",
+     "settle": 0.05,
+     "source": "The analyzer",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "The same with the cables swapped (AES17 6.2.4, 6.2.7)",
+   "meas": "tvf",
+   "settings": {
+    "tvf": {
+     "drive": "Generator",
+     "emph": "None",
+     "fft": 32768,
+     "level": 0.0,
+     "outV": 1.0,
+     "outW": 1.0,
+     "pts": "1",
+     "range": "Auto",
+     "settle": 0.05,
+     "source": "The analyzer",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Swap the cables at the analyzer's inputs: the DAC's left output to IN R, its right output to IN L. This run beside the one before takes the analyzer's own difference between its inputs out of the channels' gain matching and phase.",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "THD+N against level and gain non-linearity (AES17 6.3.3, 6.3.4, 6.3.7)",
+   "meas": "tvl",
+   "settings": {
+    "tvl": {
+     "drive": "Generator",
+     "fft": 32768,
+     "freq": 1000.0,
+     "fromV": 0.01,
+     "fromW": 0.01,
+     "plan": "Steps",
+     "range": "Auto",
+     "step": 2.0,
+     "stopAt": "Off",
+     "toV": 1.0,
+     "toW": 10.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Put the cables back: the DAC's left output to IN L, its right output to IN R.",
+   "note": "",
+   "limit": null,
+   "onFail": "continue",
+   "askAfterPrevious": true
+  },
+  {
+   "name": "Idle channel noise and power-line products (AES17 6.4.2, 6.5.1)",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 1,
+     "band": "20-20k",
+     "fft": 32768,
+     "floors": "Off",
+     "grade": "Level",
+     "input": "Not stated",
+     "outputs": "Off",
+     "range": 0,
+     "settleTime": "Off",
+     "snrRef": 0.0,
+     "weight": "None"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Crosstalk (AES17 6.5.2)",
+   "meas": "xtalk",
+   "settings": {
+    "xtalk": {
+     "drive": "Generator",
+     "fft": 32768,
+     "level": 0.0,
+     "method": "Stepped",
+     "outV": 1.0,
+     "outW": 1.0,
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "The two tone pairs (AES17 6.3.5, 6.3.6)",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "ccifRef": "Both, RMS",
+     "drive": "Generator",
+     "f1": 60.0,
+     "f2": 7000.0,
+     "fft": 65536,
+     "kind": "Sidebands",
+     "mode": "Single",
+     "outV": 1.0,
+     "outW": 1.0,
+     "range": "Auto",
+     "ratio": 4.0,
+     "std": "SMPTE"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Signal and low-level noise modulation (AES17 6.4.4, 6.4.5)",
+   "meas": "nmod",
+   "settings": {
+    "nmod": {
+     "what": "Both"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Out-of-band noise (AES17 6.4.3, in part)",
+   "meas": "oob",
+   "settings": {
+    "oob": {
+     "what": "Out-of-band noise"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Attenuation of images (AES17 6.6.7, in part)",
+   "meas": "oob",
+   "settings": {
+    "oob": {
+     "what": "Images"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Overload behaviour (AES17 6.6.8), peaks between samples and headroom",
+   "meas": "oob",
+   "settings": {
+    "oob": {
+     "what": "Peaks and headroom"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}

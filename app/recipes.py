@@ -21,7 +21,10 @@ named on the Project page, {"ceiling": True} is the project's ceiling, {"rated":
 device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given (a level of the rating's kind into
 the load connected: half of 50 W is 25 W into 8 Ω or 4 Ω alike), {"timesRate": 0.48} is that much of the sample rate,
 {"inputMax": True, "dB": -0.5} is the most the analyzer's inputs allow at the device's output into the load connected
-(40 V at the peak), 0.5 dB under it. A step's settings not given are as the measurement's page stands
+(40 V at the peak), 0.5 dB under it, and {"fromL1": -20} is 20 dB under a DAC's maximum input level, L1
+[AES17 6.2.1; design 9.1], in dBFS (on a setting in dBFS, dac.level): L1 from the project's last DAC check for the
+device and format in force, 0 dBFS when none has found it; in DSD, 20 dB under 0 dB SA-CD [SA-CD Part 2 D.2;
+design 9.2]. A step's settings not given are as the measurement's page stands
 when it runs ("base": "page", the default), or the app's defaults ("base": "defaults"); but a step that sets its own
 level plays it alone, flat and from the analyzer, whatever the page has beside it (alone()).
 
@@ -33,7 +36,15 @@ In a run at every level in turn, a step that doesn't follow the level runs once 
 `series`, "first" or "last", places it in the first round or after the last one, in place of the app's rule. A step's
 `askAfterPrevious` (true) says its `ask` undoes what the step before it changed on the bench ("connect the analyzer
 again" after "short the inputs"): it is shown right after that step, and nowhere else (where the step itself doesn't
-run next, before whatever does).
+run next, before whatever does). A step's `switch` names a level that is a switch (levels.is_switch): the step runs only
+while that level's pick is an entry that is on.
+
+DACs [design 12.5]. A step sets its own group, `path` and the `dac` group (but never dac.device, the audio
+device, which is the project's, nor dac.formats). A recipe's `everyFormat` (true, "PCM" or "DSD") runs it once for each
+format in the DAC page's list (dac.formats, settings.dac_formats; "PCM" and "DSD" take only the entries of that kind),
+each round with its rate and word length (or DSD rate) set on every step, in place of the steps' own; the list empty,
+or without an entry of the kind, it runs once as the page stands (controller._plan_rounds). It goes beside `every`, never
+with it in one run.
 """
 from __future__ import annotations
 
@@ -52,19 +63,27 @@ from . import settings as ST
 FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
-STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious")
+STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious",
+             "switch")
 SERIES_PLACES = ("first", "last")                     # a step's `series`: where a step that doesn't follow the level runs once
-RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax")
+RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax", "fromL1")
+DEVICES = ("line", "amp", "headphone", "analyzer", "phono", "dac")     # a recipe's `device`: the kind it is written for
+STEP_GROUPS = ("path", "dac")                          # what a step may set besides its own measurement's group
+DAC_NOT_IN_STEPS = ("device", "formats")               # the project's own: the audio device (never shared), and the list
+                                                       # everyFormat reads as the run starts
+FORMAT_KINDS = (True, "PCM", "DSD")                    # everyFormat: every entry of dac.formats, or those of one kind
+FROM_L1_DB = (-140.0, 0.0)                             # fromL1's dB: the reach of dac.level, and never over L1
+L1_WORDS_FLOOR_DB = 60.0                               # fromL1 within this of its floor: its words say it is held there
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")          # a recipe's id, and its file's name without .json
 TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl")
 TPL_STEP_KEYS = ("nameTpl", "askTpl", "settingsTpl")
-BACK_STEP_KEYS = ("title",) + TPL_STEP_KEYS            # what public() adds to a step: tolerated on the way back, dropped
+BACK_STEP_KEYS = ("title", "off") + TPL_STEP_KEYS     # what public() adds to a step: tolerated on the way back, dropped
 BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own: send it as written, {\"level\": unit, …}, "
                  "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the recipe as written.")
 DUT_WORDS = {"device": "a device", "none": "cables only", None: "either"}
 FORMS = ('a plain value, a level token {"level": unit}, {"timesLoad": x}, {"timesRate": x}, {"ceiling": true}, '
-         '{"fromGain": {"mv": x, "else"?: y}}, {"rated": dB, "unit"?: "W" | "V", "else"?: y}, {"ratedDbv": dB, "else"?: y} '
-         'or {"inputMax": true, "dB"?: x, "rated"?: y}')
+         '{"fromGain": {"mv": x, "else"?: y}}, {"rated": dB, "unit"?: "W" | "V", "else"?: y}, {"ratedDbv": dB, "else"?: y}, '
+         '{"inputMax": true, "dB"?: x, "rated"?: y} or {"fromL1": dB}')
 INPUT_MAX_DB = (-20.0, 0.0)                            # inputMax's dB: a margin under the inputs' most
 INPUT_MAX_RATED_DB = (-60.0, 20.0)                     # inputMax's rated: dB from the rated output, where that is lower
 TOKEN_PLACES = ("a level token sits only as a setting's whole value, inside fromGain's mv or else, or as the else of "
@@ -347,8 +366,8 @@ def _level_bindings(g: str, k: str, v: Any) -> List[Tuple[dict, Optional[str]]]:
 
 
 def level_sides(levels: dict, steps: list) -> Dict[str, str]:
-    """Each level's side: as declared, else as its steps bind it (the device's output or its input), else "output".
-    Raises RecipeError for a level bound to both sides, for one bound against its declared side, or for a binding
+    """Each level's side: as declared, else as its steps bind it (the device's output or its input), else "output"; a
+    switch (levels.is_switch) has none and is left out. Raises RecipeError for a level bound to both sides, for one bound against its declared side, or for a binding
     to a setting no level can set."""
     return _level_sides(levels, steps)[0]
 
@@ -368,6 +387,8 @@ def _level_sides(levels: dict, steps: list) -> Tuple[Dict[str, str], Dict[str, D
                         bound[n][sd].append(said)
     out: Dict[str, str] = {}
     for n, lv in levels.items():
+        if LV.is_switch(lv):                         # a switch gives no level, so has no side (no token can name it)
+            continue
         got = [sd for sd in LV.SIDES if bound[n][sd]]
         name = f"level “{lv.get('label') or n}”"
         if len(got) > 1:
@@ -443,11 +464,19 @@ def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
     if _misplaced_token(v):
         return TOKEN_PLACES
     keys = {"timesLoad": ("timesLoad",), "timesRate": ("timesRate",), "ceiling": ("ceiling",), "fromGain": ("fromGain",),
-            "ratedDbv": ("ratedDbv", "else"), "rated": ("rated", "unit", "else"), "inputMax": ("inputMax", "dB", "rated")}[form]
+            "ratedDbv": ("ratedDbv", "else"), "rated": ("rated", "unit", "else"), "inputMax": ("inputMax", "dB", "rated"),
+            "fromL1": ("fromL1",)}[form]
     extra = [x for x in v if x not in keys]
     if extra:
         return f"{form} goes with " + (", ".join(keys[1:]) or "nothing else") + f", not {extra[0]!r}"
     x = v[form]
+    if form == "fromL1":
+        lo, hi = FROM_L1_DB
+        if not _is_num(x) or not lo <= x <= hi:
+            return f"fromL1 is a number of dB from {lo:g} to {hi:g}: the level under L1, the most the DAC takes".replace("-", "−")
+        if unit != "dBFS":
+            return f"fromL1 gives a level in dBFS: it goes on a setting in dBFS (dac.level), and this one is in {unit or 'no unit'}"
+        return None
     if form in ("timesLoad", "timesRate"):
         if not _is_num(x) or x <= 0:
             return f"{form} is a number over 0"
@@ -640,14 +669,19 @@ def check(recipe: Any) -> dict:
         if not isinstance(settings, dict):
             raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}", i, "settings")
         for g, kv in settings.items():
-            if g not in (m, "path"):
+            if g != m and g not in STEP_GROUPS:
                 raise RecipeError(f"{where}: settings can't set {g!r}: a step sets only its own measurement's settings ({m!r}) "
-                                  f"and \"path\" (the wiring it needs)", i, "settings")
+                                  f"and \"path\" (the wiring it needs), and \"dac\" (the DAC and the format it plays)", i, "settings")
             if not isinstance(kv, dict):
                 raise RecipeError(f"{where}: settings.{g} is an object of settings", i, "settings")
             for k, v in kv.items():
                 if k not in ST.SCHEMA[g]:
                     raise RecipeError(f"{where}: no setting {g}.{k}", i, "settings")
+                if g == "dac" and k in DAC_NOT_IN_STEPS:
+                    raise RecipeError(f"{where}: dac.{k} is the project's own, never a recipe's: "
+                                      + ("the audio device is chosen on the DAC page, and left out of anything shared"
+                                         if k == "device" else "the formats a recipe repeats over are read from the DAC page "
+                                         "as the run starts"), i, "settings")
                 if _holds_bound(v):
                     raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
                 if _bad_level_token(v):           # at the top, or nested ({"fromGain": {"mv": {"level": ...}}}, {"rated": {"else": ...}})
@@ -713,6 +747,13 @@ def check(recipe: Any) -> dict:
                 raise RecipeError(f"{where}: askAfterPrevious marks the step's ask (the instruction shown first) as undoing the "
                                   f"step before: give the step an ask, or leave askAfterPrevious out", i, "askAfterPrevious")
             step["askAfterPrevious"] = True
+        sw = st.get("switch")
+        if sw not in (None, "", False):
+            if not isinstance(sw, str) or not LV.is_switch(levels.get(sw)):
+                offered = [n for n in levels if LV.is_switch(levels[n])]
+                raise RecipeError(f"{where}: switch names a level of the recipe that is a switch (\"switch\": true), whose "
+                                  f"entries turn the step on or off: " + (", ".join(offered) or "this recipe has none"), i, "switch")
+            step["switch"] = sw
         out_steps.append(step)
     try:
         LV.check_tokens({"steps": out_steps}, levels)
@@ -733,7 +774,7 @@ def check(recipe: Any) -> dict:
     session = session or {}
     dev = recipe.get("device")
     out = {"name": _cut(name, 80), "about": texts["about"][:1000], "needs": texts["needs"][:1000],
-           "device": dev if isinstance(dev, str) and dev in ("line", "amp", "headphone", "analyzer", "phono") else None,
+           "device": dev if isinstance(dev, str) and dev in DEVICES else None,
            "session": {"dut": session["dut"]} if isinstance(session.get("dut"), str) and session["dut"] in ("none", "device") else {}}
     if levels:
         sides, bound = _level_sides(levels, out_steps)
@@ -752,12 +793,21 @@ def check(recipe: Any) -> dict:
         out["levels"] = levels
     ev = recipe.get("every")
     if ev not in (None, "", False):                  # the recipe is to run at every entry of this level in turn
-        if not isinstance(ev, str) or ev not in levels or len(levels[ev].get("choices") or []) < 2:
-            offered = ", ".join(f"{n} ({levels[n]['label']})" for n in levels if len(levels[n].get("choices") or []) > 1)
+        if not isinstance(ev, str) or ev not in LV.steppable(levels):
+            offered = ", ".join(f"{n} ({levels[n]['label']})" for n in LV.steppable(levels))
             raise RecipeError("every is the name of the level whose entries the recipe runs at in turn, one that offers more than "
                               "one: " + (offered or "this recipe has none")
                               + (" (true, the run call's word for the first level, isn't taken in a file)" if ev is True else ""), None, "every")
         out["every"] = ev
+    ef = recipe.get("everyFormat")
+    if ef not in (None, False):                      # once for each format in the DAC page's list [design 12.5]
+        if ef not in FORMAT_KINDS or isinstance(ef, (int, float)) and ef is not True:
+            raise RecipeError("everyFormat is true (once for each format in the DAC page's list), \"PCM\" or \"DSD\" (once "
+                              "for each of that kind), or left out", None, "everyFormat")
+        if out.get("every"):
+            raise RecipeError("a recipe runs at each entry of a level in turn (every) or once for each format (everyFormat), "
+                              "not both", None, "everyFormat")
+        out["everyFormat"] = ef
     out["steps"] = out_steps
     return out
 
@@ -772,6 +822,8 @@ def stored(clean: dict, meta: Optional[dict] = None) -> dict:
         out["levels"] = copy.deepcopy(clean["levels"])
     if clean.get("every"):
         out["every"] = clean["every"]
+    if clean.get("everyFormat"):
+        out["everyFormat"] = clean["everyFormat"]
     out["steps"] = [{k: copy.deepcopy(st[k]) for k in STEP_KEYS if k in st} for st in clean.get("steps") or []]
     for k in ("from", "made", "changed"):
         v = (meta or {}).get(k)
@@ -810,6 +862,8 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
         if "timesRate" in value:
             rate = float(((settings or {}).get("analyzer") or {}).get("rate") or 0)
             return float(round(float(value["timesRate"]) * rate))
+        if "fromL1" in value:
+            return from_l1(float(value["fromL1"]), settings, prior)
         if "fromGain" in value:
             fg = value["fromGain"]
             gain = (prior or {}).get("gainDb")
@@ -864,6 +918,35 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
         raise RecipeError(f"a setting's value is a plain one, a level token {{\"level\": unit}}, {{\"timesLoad\": x}}, "
                           f"{{\"ceiling\": true}}, {{\"timesRate\": x}} or {{\"rated\": dB, ...}}, not {value!r}")
     return value
+
+
+def from_l1(db: float, settings: dict, prior: Optional[dict] = None) -> float:
+    """{"fromL1": db} worked out [design 12.5, 9.1, 9.2]: db re 0 dB SA-CD [SA-CD Part 2 D.2] when the dac group plays
+    DSD (`settings` as
+    the step will have it, its own dac settings in); else db re L1 in dBFS, L1 from `prior` ("l1Dbfs": a number, or a
+    function of the settings giving it, None where it isn't known: the controller reads the project's last DAC check
+    for the device and format in force), 0 dBFS where none is known, as the DAC's runs take it (dacsource.plans).
+    Every test level relative to L1 is [AES17 6.2.1]'s rule (its tests are set "relative to the maximum input level")."""
+    dac = (settings or {}).get("dac") or {}
+    if str(dac.get("format") or "PCM") == "DSD":
+        return round(float(db), 3)
+    l1 = (prior or {}).get("l1Dbfs")
+    if callable(l1):
+        l1 = l1(settings)
+    base = float(l1) if _is_num(l1) else 0.0
+    # held at the least dac.level takes: the check before the run accepts any dB in FROM_L1_DB, and an L1 under 0 dBFS
+    # would otherwise take the bottom of that range past what the step can then be set to (l1_words says so)
+    return round(max(ST.SCHEMA["dac"]["level"].lo, base + float(db)), 3)
+
+
+def l1_words(db: float) -> str:
+    """fromL1 in words, as a step says it: where L1 comes from, and what stands for it [design 9.1]."""
+    head = "L1" if db == 0 else f"{abs(db):g} dB under L1"
+    floor = ST.SCHEMA["dac"]["level"].lo
+    # near the bottom of its range, an L1 under full scale could take it under the least dac.level takes: held there
+    low = f"; never under {floor:g} dBFS".replace("-", "−") if db <= floor + L1_WORDS_FLOOR_DB else ""
+    return (f"{head} (the DAC's maximum input level, from the project's last DAC check for the device and format; "
+            f"0 dBFS when none has found it; in DSD, {'0 dB SA-CD' if db == 0 else f'{abs(db):g} dB under 0 dB SA-CD'}{low})")
 
 
 def input_max(value: dict, settings: dict, unit: Optional[str], label: str = "") -> float:
@@ -933,6 +1016,10 @@ def step_patch(step: dict, settings: dict, prior: Optional[dict] = None, keep: I
     job's earlier results, `prior`). A step that sets its own level plays it alone, flat, from the analyzer (alone():
     `keep`, the settings its saved setup sets, stay the saved setup's). A noise step with a limit of its own grades
     the noise level (dBV), as limit_unit() and the creator give it, unless its settings or saved setup set the grade."""
+    # the step's own plain dac settings first: a level re L1 (fromL1) is the DAC's at the format the step plays
+    own_dac = (step.get("settings") or {}).get("dac")
+    if isinstance(own_dac, dict) and isinstance(settings, dict):
+        settings = dict(settings, dac=dict(settings.get("dac") or {}, **{k: v for k, v in own_dac.items() if not isinstance(v, dict)}))
     out = {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k), setting_label(g, k)) for k, v in kv.items()}
            for g, kv in (step.get("settings") or {}).items()}
     extra = alone(step, keep)
@@ -958,8 +1045,10 @@ def _named(label: str, what: str) -> str:
 
 def defaults_patch(meas: str) -> Dict[str, dict]:
     """What a step whose base is "defaults" puts back first: every run and analysis setting of its measurement's group
-    at the app's default (its view settings are left as they are)."""
-    return {meas: {k: copy.deepcopy(f.default) for k, f in ST.SCHEMA[meas].items() if f.kind in ("run", "analysis")}}
+    at the app's default (its view settings are left as they are), but the Generator's file: chosen on this computer,
+    it is what an exported File step plays where it is run [design 12.2], so it is never cleared."""
+    return {meas: {k: copy.deepcopy(f.default) for k, f in ST.SCHEMA[meas].items() if f.kind in ("run", "analysis")
+                   and (meas, k) != ("gen", "file")}}
 
 
 # -- for the window and the API ------------------------------------------------------------------------------------------------
@@ -975,6 +1064,8 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
     out = {k: copy.deepcopy(bound.get(k)) for k in ("id", "name", "kind", "device", "about", "needs", "session", "from")}
     if recipe.get("every"):
         out["every"] = recipe["every"]
+    if recipe.get("everyFormat"):
+        out["everyFormat"] = recipe["everyFormat"]
     for k in ("file", "order", "made", "changed"):
         if k in recipe:
             out[k] = copy.deepcopy(recipe[k])
@@ -1086,6 +1177,8 @@ def _token_words(v: Any, levels: Optional[dict], unit: Optional[str]) -> str:
         return "the project’s ceiling"
     if "timesRate" in v:
         return f"{float(v['timesRate']):g} of the sample rate"
+    if "fromL1" in v:
+        return l1_words(float(v["fromL1"]))
     if "inputMax" in v:
         db = float(v.get("dB") or 0.0)
         out = "the most the analyzer’s inputs allow into the load" + (f", {abs(db):g} dB under it" if db else "")
@@ -1258,6 +1351,12 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
         if a and b and a != b:
             out.append({"field": f"levels.{name}.side", "was": a, "now": b,
                         "text": f"Level “{(ln0[name] or {}).get('label') or name}”: was the device’s {a} level, now its {b} level"})
+    fw, fn = original.get("everyFormat") or None, draft.get("everyFormat") or None
+    if fw != fn:
+        def fwords(x):
+            return "off" if not x else "on, every format" if x is True else f"on, the {x} formats"
+        out.append({"field": "everyFormat", "was": fw, "now": fn,
+                    "text": f"Run once for each format in the DAC page's list: was {fwords(fw)}, now {fwords(fn)}"})
     ew, en = original.get("every") or None, draft.get("every") or None
     if ew != en:
         def lab(lv, n):                              # a level by its label, as the person reads it
@@ -1292,8 +1391,10 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
 
 STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Saved setup first"),
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
-               ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"))
-STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False}
+               ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
+               ("switch", "Switched on by"))
+STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
+                       "switch": ""}
 # the creator's own words for a step's series and askAfterPrevious, as the change summary says them
 SERIES_WORDS = {"": "where the app puts it", "first": "once, in the first round", "last": "once, after the last round"}
 
@@ -1351,6 +1452,7 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
                      "base": lambda x: "the app’s defaults" if x == "defaults" else "as the page stands",
                      "marginal": lambda x: "on" if x else "off (pass or fail only)",
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
+                     "switch": lambda x: f"the level “{x}”" if x else "none (it always runs)",
                      "askAfterPrevious": lambda x: "yes, shown only right after the step before" if x is True else "no, shown whenever the step runs",
                      "load": lambda x: "as it is" if x is None else _fmt(x, "Ω")}.get(k, lambda x: f"“{x}”" if isinstance(x, str) else _fmt(x))
             out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {words(was)}, now {words(now)}"})

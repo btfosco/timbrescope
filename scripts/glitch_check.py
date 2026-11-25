@@ -36,7 +36,7 @@ def main() -> int:
         print(t, flush=True)
         lines.append(t)
 
-    c.new_project("Glitch check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
+    proj = c.new_project("Glitch check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
     c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     c.request("POST", "/api/v1/alerts/clear", {})
@@ -66,6 +66,8 @@ def main() -> int:
         step = np.abs(np.diff(x[:, 0])).max()
         expect = 2 * np.pi * 1000 / 48000 * np.abs(x[:, 0]).max()
         rms = 20 * np.log10(np.sqrt(np.mean(x[:, 0] ** 2)))
+        rp, home = Path(r["path"]), Path(proj["path"]).parent    # kept from the project's folder: no home folder named
+        data["thd"]["recording"] = dict(r, path=str(rp.relative_to(home)) if rp.is_relative_to(home) else rp.name)
         say(f"Recording: {len(x) / 48000:.2f} s, L {rms:.3f} dBV RMS, largest step {step * 1e3:.3f} mV "
             f"(a 1 kHz sine's steepest: {expect * 1e3:.3f} mV)")
     (out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")

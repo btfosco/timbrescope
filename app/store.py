@@ -17,9 +17,11 @@ import datetime as _dt
 import json
 import os
 import re
+import secrets
 import shutil
+import threading
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -28,7 +30,7 @@ from . import jsonin
 from . import recipes as RC
 from .engine import Raw
 
-from . import APP_NAME, CONFIG_DIR, LEGACY_PROJECTS_DIR       # noqa: E402,F401 (CONFIG_DIR is taken from here by others)
+from . import APP_NAME, APP_VERSION, CONFIG_DIR, LEGACY_PROJECTS_DIR       # noqa: E402,F401 (CONFIG_DIR is taken from here by others)
 
 # The projects folder: ~/Documents/Timbrescope, or the folder of the app's first name where that is the one in use
 DEFAULT_ROOT = (LEGACY_PROJECTS_DIR if LEGACY_PROJECTS_DIR.is_dir() and not (Path.home() / "Documents" / APP_NAME).exists()
@@ -55,6 +57,10 @@ LOG_FILES = 4                   # keeping this many files in all
 RUNS_FORMAT = "qa403-runs"
 RUN_FILE = re.compile(r"(?:^|/)runs/(r[0-9]{4,})[.](json|npz)$")
 MAX_RECORD, MAX_RECORDING = 60 * 2 ** 20, 600 * 2 ** 20
+IN_USE_FILE = ".in-use.lock"    # in a project folder: locked (flock) by the process that has the project open
+# the diagnostics bundle the program writes into a project's reports folder (Controller.diagnostics_bundle): made for
+# one request for help, so never carried on in a whole-project archive (the program's own rule)
+DIAGNOSTICS_FILE = re.compile(r"diagnostics_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}[.]zip")
 
 
 def _project_name(data: dict, fallback: str) -> str:
@@ -146,6 +152,11 @@ class SessionUnreadable(Exception):
     """A project folder whose project.json can't be read, or was written by a newer version of the app."""
 
 
+class ProjectInUse(SessionUnreadable):
+    """The project is held by another running process (the app, or a command keeping a run in it): opening it here
+    as well would let both keep runs under the same ids."""
+
+
 class ProjectExists(Exception):
     """Something is already at the place a new project would go."""
 
@@ -170,11 +181,33 @@ def _slug(text: str) -> str:
     return s[:40] or "session"
 
 
+def _replace_with(path: Path, write: Callable) -> None:
+    """Write a file whole beside `path` and move it into place. The temporary file is made new here (O_EXCL, under a
+    name nobody can foresee), so a file or a link already standing beside `path` is never written through or
+    truncated; it is removed again if the writing fails. The program's own arrangement."""
+    path = Path(path)
+    while True:
+        tmp = path.with_name(f"{path.name}.{secrets.token_hex(8)}.tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            break
+        except FileExistsError:
+            continue
+    try:
+        with open(fd, "wb") as f:
+            write(f)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _dump(path: Path, obj, indent: Optional[int] = 1) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=indent, default=_json_default)
-    os.replace(tmp, path)
+    text = json.dumps(obj, indent=indent, default=_json_default)
+    _replace_with(path, lambda f: f.write(text.encode("utf-8")))
 
 
 def _json_default(o):
@@ -205,6 +238,487 @@ def cap_recipe_runs(runs: List[dict], keep: int) -> List[dict]:
     return gone
 
 
+def read_capture(path) -> Raw:
+    """One kept capture (a run's rNNNN.npz) as the Raw its analysis takes, read on its own: no project need be open.
+    The one reader of a kept recording (Session.raw reads through it) [design F10 step 1, 4]. The file is NumPy's .npz
+    container laid out in the program's own way: one array per signal, with __meta__ (JSON text), __fs__ and __meas__
+    beside them. KeyError when there is no such file."""
+    p = Path(path)
+    if not p.is_file():
+        raise KeyError(str(p))
+    with np.load(p, allow_pickle=False) as z:
+        meta = json.loads(str(z["__meta__"]))
+        return Raw(str(z["__meas__"]), int(z["__fs__"]), {k: z[k] for k in z.files if not k.startswith("__")}, meta)
+
+
+_LEFT_OUT = object()                                   # _shared_capture: this capture does not go into the archive
+
+# An archive that leaves the analyzer's serial number out (serial false on /project/export and /runs/export) carries
+# these words where the program records it: the analyzer's record kept with a run and its capture ({serial, firmware,
+# ...}: Controller.analyzer_record), and the log's line when a unit connects ("Connected: QA403 <serial> at ...")
+# (the program's own rule, as the diagnostics bundle's [design F10 step 1, 5]).
+SHARED_SERIAL = "(the unit's serial, left out)"
+CONNECTED_SERIAL = re.compile(r"(Connected: QA403 )(\S+)( at )")
+
+
+def _unserialed(obj, serials: Sequence[str] = ()):
+    """JSON with the analyzer's serial put out where the program records it (SHARED_SERIAL), and `serials` (those of
+    four characters or more, as the diagnostics bundle takes them) put out of every text value as well, wherever they
+    were written (a project's or a device's name, a capture's notes); a key is never rewritten and nothing else is
+    touched."""
+    if isinstance(obj, dict):
+        out = {k: _unserialed(v, serials) for k, v in obj.items()}
+        if "firmware" in obj and isinstance(obj.get("serial"), str) and obj["serial"]:
+            out["serial"] = SHARED_SERIAL
+        return out
+    if isinstance(obj, list):
+        return [_unserialed(v, serials) for v in obj]
+    if isinstance(obj, str):
+        obj = CONNECTED_SERIAL.sub(lambda m: m.group(1) + SHARED_SERIAL + m.group(3), obj)
+        for sn in sorted({str(x) for x in serials if x and len(str(x)) >= 4}, key=len, reverse=True):
+            obj = obj.replace(sn, SHARED_SERIAL)
+        return obj
+    return obj
+
+
+def recorded_serials(obj) -> List[str]:
+    """The analyzer serials a JSON value records where _unserialed puts them out."""
+    out: List[str] = []
+    if isinstance(obj, dict):
+        if "firmware" in obj and isinstance(obj.get("serial"), str) and obj["serial"]:
+            out.append(obj["serial"])
+        for v in obj.values():
+            out += recorded_serials(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            out += recorded_serials(v)
+    elif isinstance(obj, str):
+        out += [m.group(2) for m in CONNECTED_SERIAL.finditer(obj)]
+    return out
+
+
+def _shared_capture(p: Path, serial: bool = True, serials: Sequence[str] = ()) -> Optional[object]:
+    """A kept capture as it goes into an archive made to be shared: None when it goes byte for byte, else the capture
+    rewritten without the folder an earlier test-file run named in its raw header (the files' layout and every signal
+    kept) [design 11.1], and without the analyzer's serial in its notes when `serial` is false (_unserialed, with
+    `serials`). Only the
+    notes are rewritten: every other member is copied as it lies, so one that cannot be read as an array still goes and
+    none is held in memory whole; a capture to be rewritten that cannot be read through is _LEFT_OUT, never copied as it
+    is (the program's own rule). The kept file itself is never altered."""
+    import io
+    import zipfile
+    import zlib
+    try:
+        with np.load(p, allow_pickle=False) as z:
+            meta = json.loads(str(z["__meta__"]))
+    except (OSError, ValueError, KeyError):
+        return None if serial else _LEFT_OUT
+    was = json.dumps(meta, default=_json_default)
+    hdr = meta.get("header") if isinstance(meta, dict) else None
+    if isinstance(hdr, dict):
+        hdr.pop("folder", None)
+    if not serial:
+        meta = _unserialed(meta, serials)
+    if json.dumps(meta, default=_json_default) == was:
+        return None
+    head = io.BytesIO()
+    np.save(head, np.array(json.dumps(meta, default=_json_default)), allow_pickle=False)
+    buf = io.BytesIO()
+    try:
+        with zipfile.ZipFile(p) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
+            for info in src.infolist():
+                if info.filename in ("__meta__.npy", "__meta__"):       # the names np.load reads it under
+                    out.writestr(info.filename, head.getvalue())
+                    continue
+                with src.open(info) as r, out.open(info.filename, "w", force_zip64=True) as w:
+                    shutil.copyfileobj(r, w)
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error):
+        return _LEFT_OUT
+    return buf.getvalue()
+
+
+SHARED_HOME, SHARED_USER = "~", "(this computer's user)"
+
+
+def _local_path(v) -> bool:
+    """A file named by where it lies on this computer (an absolute path, ~ included), as the Generator's file chosen
+    here is [design 12.2]. The program's own rule (as Controller._local_file)."""
+    t = v.strip() if isinstance(v, str) else ""
+    # "~" or "~name" (a home folder, even one of an account this computer hasn't), a Windows drive or share
+    return bool(t) and (t.startswith(("/", "~")) or re.match(r"^([A-Za-z]:[\\/]|[\\/]{2})", t) is not None)
+
+
+def _shared_words() -> Callable[[str], str]:
+    """How text goes into an archive made to be shared: this computer's home folder as ~, as a diagnostics bundle does
+    (the program's own rule). The name this computer's user signs in under is put out only where the program records
+    it (shared_login), never wherever it appears as a word: on a computer whose sign-in name is a word the program
+    uses ("dac", "gen") that would rewrite settings and results."""
+    homes = {os.path.expanduser("~")}
+    homes.add(os.path.realpath(next(iter(homes))))
+    subs = [(re.compile(re.escape(h) + r"(?![\w.-])"), SHARED_HOME)
+            for h in sorted((h for h in homes if h and h not in ("/", "~")), key=len, reverse=True)]
+
+    def words(text: str) -> str:
+        for rx, by in subs:
+            text = rx.sub(lambda _m: by, text)
+        return text
+    return words
+
+
+# Where the program records the name this computer's user signs in under: a Continue that named no one
+# (Controller._continued_by), "Continued by <name> (this computer's user: ...)", its log entry's `by`, and a recipe's
+# hookup line after it, "confirmed by Continue (<name>)" (as app.report reads them). The program's own rule.
+LOGIN_CONTINUE = re.compile(r"(Continued by )(.+?)( \(this computer's user: )")
+
+
+def recorded_logins(texts: Iterable[str]) -> List[str]:
+    """The sign-in names Continues that named no one were recorded under, as the texts say (LOGIN_CONTINUE), longest
+    first."""
+    names = {m.group(2) for t in texts for m in LOGIN_CONTINUE.finditer(str(t or ""))}
+    return sorted((n for n in names if n), key=len, reverse=True)
+
+
+def shared_login(text: str, names: Sequence[str], by: str = SHARED_USER) -> str:
+    """A text with the sign-in names (recorded_logins) put out where the program records them: the Continue's own
+    words and a recipe hookup's "confirmed by Continue (<name>)". Nothing else in it is touched."""
+    if not names or not isinstance(text, str):
+        return text
+    text = LOGIN_CONTINUE.sub(lambda m: m.group(1) + (by if m.group(2) in names else m.group(2)) + m.group(3), text)
+    for n in names:
+        text = text.replace(f"confirmed by Continue ({n})", f"confirmed by Continue ({by})")
+    return text
+
+
+def _shared_entry(e, names: Sequence[str], words: Callable[[str], str]):
+    """One log entry as a shared archive carries it: through _shared_json, and the sign-in names put out where the
+    program records them (its text, and the `by` of a Continue that named no one)."""
+    out = _shared_json(e, words)
+    if isinstance(out, dict) and isinstance(out.get("text"), str):
+        cont = LOGIN_CONTINUE.search(out["text"])
+        out["text"] = shared_login(out["text"], names)
+        if cont is not None and out.get("by") in names:
+            out["by"] = SHARED_USER
+    return out
+
+
+def _shared_json(obj, words: Optional[Callable[[str], str]] = None, logins: Sequence[str] = ()):
+    """A project's or run's JSON as an archive made to be shared carries it: the Generator's file left out of every
+    settings where it is a path on this computer [design 12.2] (a run's analysis never reads it: the recording holds
+    what was played), and every text value through _shared_words; a key is never rewritten. A project's log (its
+    "log") with the sign-in names put out where the program records them (_shared_entry): those its own lines record,
+    and `logins`, those the project's older logs record. Everything else as it was."""
+    words = words or _shared_words()
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k == "gen" and isinstance(v, dict) and _local_path(v.get("file")):
+                v = {gk: gv for gk, gv in v.items() if gk != "file"}
+            out[k] = _shared_json(v, words)
+        if isinstance(obj.get("log"), list):
+            names = recorded_logins(e.get("text") for e in obj["log"] if isinstance(e, dict))
+            names = sorted(set(names) | set(logins), key=len, reverse=True)
+            out["log"] = [_shared_entry(e, names, words) for e in obj["log"]]
+        return out
+    if isinstance(obj, list):
+        return [_shared_json(v, words) for v in obj]
+    if isinstance(obj, str):
+        return words(obj)
+    return obj
+
+
+def _shared_record(p: Path, raw: Optional[bytes] = None, logins: Sequence[str] = (), serial: bool = True,
+                   serials: Sequence[str] = ()) -> Optional[bytes]:
+    """A project's or run's JSON file (or `raw`, its bytes as read already) as it goes into an archive made to be
+    shared: None when it goes byte for byte (nothing to leave out, or not JSON), else rewritten through _shared_json
+    (`logins`: as it takes them) and, with `serial` false, _unserialed (with `serials`). The file itself is never
+    altered."""
+    try:
+        data = json.loads((p.read_bytes() if raw is None else raw).decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    shared = _shared_json(data, logins=logins)
+    if not serial:
+        shared = _unserialed(shared, serials)
+    if shared == data:
+        return None
+    return json.dumps(shared, indent=1, default=_json_default).encode("utf-8")
+
+
+def _shared_old_log(p: Path, raw: Optional[bytes] = None, logins: Sequence[str] = (), serial: bool = True,
+                    serials: Sequence[str] = ()) -> Optional[bytes]:
+    """A project's older log (log.old*.jsonl, an entry a line; or `raw`, its bytes as read already) as a shared archive
+    carries it: each entry through _shared_entry, with the sign-in names its own lines record and `logins`, those the
+    project's other logs record; None when it goes byte for byte (nothing to put out, or not the program's lines)."""
+    try:
+        lines = (p.read_bytes() if raw is None else raw).decode("utf-8").splitlines()
+        entries = [json.loads(ln) for ln in lines if ln.strip()]
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    words = _shared_words()
+    names = recorded_logins(e.get("text") for e in entries if isinstance(e, dict))
+    names = sorted(set(names) | set(logins), key=len, reverse=True)
+    shared = [_shared_entry(e, names, words) for e in entries]
+    if not serial:                                     # the connection lines' serial put out (_unserialed)
+        shared = [_unserialed(e, serials) for e in shared]
+    if shared == entries:
+        return None
+    return "".join(json.dumps(e, ensure_ascii=False, default=_json_default) + "\n" for e in shared).encode("utf-8")
+
+
+def _holds(p: Path, data: Optional[bytes], serials: Sequence[str]) -> bool:
+    """Whether `data` (None: the file at `p`, read a piece at a time) holds any of `serials` (those of four characters
+    or more, as the diagnostics bundle takes them), searched for as bytes."""
+    needles = [sn.encode("utf-8") for sn in serials if len(sn) >= 4]
+    if not needles:
+        return False
+    if data is not None:
+        return any(n in data for n in needles)
+    keep = max(len(n) for n in needles) - 1
+    tail = b""
+    with open(p, "rb") as f:
+        while True:
+            piece = f.read(1 << 20)
+            if not piece:
+                return False
+            buf = tail + piece
+            if any(n in buf for n in needles):
+                return True
+            tail = buf[-keep:] if keep else b""
+
+
+def _put_shared(z, p: Path, arcname, raw: Optional[bytes] = None, info=None, logins: Sequence[str] = (),
+                serials: Optional[Sequence[str]] = None) -> bool:
+    """One file into a shared archive: a kept capture through _shared_capture, a JSON file through _shared_record, an
+    older log through _shared_old_log, anything else as it is; a capture _shared_capture leaves out does not go. `raw`
+    and `info`: the file's bytes and its zip entry as taken earlier (_Taken), written in place of the file as it lies
+    now; `logins`: the sign-in names the project's logs record, wherever its lines fell (_project_logins). serials:
+    None, the analyzer's serial goes as the project keeps it; else it is put out (_unserialed: where the program
+    records it, and `serials` out of every text value of a JSON file, an older log and a capture's notes), and a file
+    that still holds one of `serials` as it goes (one the program doesn't rewrite: a file not of its own JSON) is left
+    out. Whether the file went."""
+    import zipfile
+    keep = serials is None
+    data = ((_shared_capture(p) if keep else _shared_capture(p, serial=False, serials=serials)) if p.suffix == ".npz" else
+            _shared_record(p, raw, logins, keep, serials or ()) if p.suffix == ".json" else
+            _shared_old_log(p, raw, logins, keep, serials or ()) if p.suffix == ".jsonl" else None)
+    if data is _LEFT_OUT:
+        return False
+    if data is None:
+        data = raw
+    if not keep and p.suffix != ".npz" and _holds(p, data, serials):
+        return False
+    if data is None:
+        z.write(p, arcname)
+    else:
+        z.writestr(info or zipfile.ZipInfo.from_file(p, arcname), data, compress_type=zipfile.ZIP_DEFLATED)
+    return True
+
+
+def _project_logins(files: Sequence["_Taken"]) -> List[str]:
+    """The sign-in names (recorded_logins) the logs of a project as taken (_Taken) record: its project file's log and
+    its older logs (log.old*.jsonl) together, so a line whose Continue was turned over into an older log is put out as
+    well (the program's own rule)."""
+    texts: List[str] = []
+    for t in files:
+        parts = Path(t.info.filename).parts
+        if t.raw is None or len(parts) != 2:
+            continue
+        try:
+            if parts[1] in (PROJECT_FILE, LEGACY_FILE):
+                d = json.loads(t.raw.decode("utf-8"))
+                entries = d.get("log") if isinstance(d, dict) else None
+            elif parts[1].startswith("log.old") and parts[1].endswith(".jsonl"):
+                entries = [json.loads(ln) for ln in t.raw.decode("utf-8").splitlines() if ln.strip()]
+            else:
+                continue
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            continue
+        texts += [e.get("text") for e in entries or [] if isinstance(e, dict)]
+    return recorded_logins(texts)
+
+
+def _archive_serials(files: Sequence["_Taken"], known: Sequence[str]) -> List[str]:
+    """`known` with the analyzer serials the JSON files and older logs taken (_Taken) record (recorded_serials)."""
+    out = [str(x) for x in known if x]
+    for t in files:
+        if t.raw is None or not t.info.filename.endswith((".json", ".jsonl")):
+            continue
+        try:
+            text = t.raw.decode("utf-8")
+            vals = [json.loads(text)] if t.info.filename.endswith(".json") else \
+                [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            continue
+        out += recorded_serials(vals)
+    return sorted(set(out), key=len, reverse=True)
+
+
+class _Taken(NamedTuple):
+    """One file of a project as an archive takes it while the project is held still (Store.take_project, take_runs):
+    every file read whole then, but a kept capture (rNNNN.npz), which is written once under a new number and is only
+    ever moved or deleted (and those wait for the archive), read when the archive is written. The program's own
+    arrangement: the archive is one state of the project, written without the controller's lock."""
+    path: Path
+    info: object                                       # its zipfile.ZipInfo, as it lay when taken
+    raw: Optional[bytes]                               # its bytes then; None for a kept capture, or one to read (seen)
+    seen: Optional[tuple] = None                       # a file listed but not yet read: which it was then (_file_seen)
+
+
+def _file_seen(st: os.stat_result) -> tuple:
+    """Which file a path names, as it stood: the program rewrites a file by moving a new one into its place
+    (_replace_with) and only adds to the end of an older log, so the same file, length and time means the same bytes."""
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def read_taken(files: List[_Taken]) -> Optional[List[_Taken]]:
+    """The files taken but not yet read (seen), read without the controller's lock: None if any is no longer the file
+    listed (rewritten, added to or moved meanwhile), so they are taken again; the archive stays one state of the
+    project. The program's own arrangement."""
+    out = []
+    for t in files:
+        if t.seen is None:
+            out.append(t)
+            continue
+        try:
+            raw = t.path.read_bytes()
+            now = _file_seen(t.path.stat())
+        except FileNotFoundError:
+            return None
+        if now != t.seen or len(raw) != t.seen[2]:
+            return None
+        out.append(t._replace(raw=raw, seen=None))
+    return out
+
+
+def read_kept(path) -> Tuple[Raw, Optional[dict]]:
+    """A kept capture and, when it is there, the record beside it (rNNNN.json next to rNNNN.npz: the settings the run
+    was made and analysed with, its results and verdict, a JSON file in the program's own layout); None when the
+    capture stands alone [design F10 step 1, 4]."""
+    p = Path(path)
+    raw = read_capture(p)
+    rec = None
+    j = p.with_suffix(".json")
+    if j.is_file():
+        with open(j, encoding="utf-8") as f:
+            rec = json.load(f)
+        if not isinstance(rec, dict):
+            rec = None
+    return raw, rec
+
+
+def read_project(path) -> "Session":
+    """A project folder read as it is on disk, with nothing else done: not put on the recent list, not marked in use
+    (Store.open_project does both). For reading its runs from a script or the command line while no app has it open
+    [design F10 step 1, 2]."""
+    p = Path(path).expanduser().absolute()
+    if not p.is_dir():
+        raise KeyError(str(p))
+    f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
+    if not f.exists():
+        raise SessionUnreadable(f"{p} isn't a project: there is no {PROJECT_FILE} in it.")
+    try:
+        with open(f, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as e:
+        raise SessionUnreadable(f"The project at {p} can't be read: {e}") from None
+    if int(data.get("version", 1)) > SESSION_VERSION:
+        raise SessionUnreadable(f"The project at {p} was written by a newer version of the app (format "
+                                f"{data.get('version')}); this one reads format {SESSION_VERSION}.")
+    data.setdefault("runs", [])
+    data.setdefault("log", [])
+    return Session(p, data, f.name)
+
+
+def _lock(fd: int, how: str) -> bool:
+    try:
+        import fcntl
+    except ImportError:                                # no advisory locks here: nothing can be told
+        return how == "un"
+    try:
+        fcntl.flock(fd, {"ex": fcntl.LOCK_EX | fcntl.LOCK_NB, "un": fcntl.LOCK_UN}[how])
+        return True
+    except OSError:
+        return False
+
+
+# The in-use holds of this process, one descriptor per project folder however many sessions of it are open: a second
+# descriptor's flock would conflict with the first (BSD locks belong to the open file description), so a project closed
+# and opened again here, or opened twice, shares the one hold. {folder: [descriptor, sessions holding it]}
+_HELD: Dict[str, list] = {}
+_HELD_LOCK = threading.Lock()
+# Folders whose session went (its finalizer ran) and whose hold is still to be let go. A finalizer never waits for
+# _HELD_LOCK: the collector may run it in a thread that is inside hold() or release() with the lock taken, and waiting
+# there would stop that thread for good. It leaves the folder here instead, and whoever has the lock lets it go
+# before leaving (_leave). The program's own arrangement.
+_LET_GO: "collections.deque[str]" = collections.deque()
+
+
+def _drop(key: str) -> None:
+    """One session fewer holds the folder; the last one closes the descriptor, which lets go of the lock. Called with
+    _HELD_LOCK taken."""
+    got = _HELD.get(key)
+    if got is None:
+        return
+    got[1] -= 1
+    if got[1] > 0:
+        return
+    del _HELD[key]
+    try:
+        os.close(got[0])                               # closing lets go of the lock
+    except OSError:
+        pass
+
+
+def _leave() -> None:
+    """Leave _HELD_LOCK, letting go first of what finalizers left in _LET_GO. Looked at once more after the lock is
+    released: a finalizer that found the lock taken just before may have left its folder after the last look, and
+    it relies on this to be seen (a finalizer that finds the lock free lets go itself)."""
+    while True:
+        try:
+            while _LET_GO:
+                _drop(_LET_GO.popleft())
+        finally:
+            _HELD_LOCK.release()
+        if not _LET_GO or not _HELD_LOCK.acquire(blocking=False):
+            return
+
+
+def _held_key(path) -> str:
+    return os.path.realpath(str(path))
+
+
+def project_in_use(path) -> bool:
+    """Whether a process holds the project open (the app, through Store.open_project): told by the advisory lock on
+    the project's in-use file, which the system lets go of when that process closes the project or ends, so a crash
+    leaves nothing stale. False where nothing holds it, or where the folder can't be told (no such file). The
+    program's own arrangement."""
+    f = Path(path) / IN_USE_FILE
+    if not f.exists():
+        return False
+    try:
+        fd = os.open(f, os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        if _lock(fd, "ex"):
+            _lock(fd, "un")
+            return False
+        return True
+    finally:
+        os.close(fd)
+
+
+def resampler_in_use() -> Optional[str]:
+    """Which resampler a digital run's analysis uses in this process: "compiled" (dac.native) or "NumPy reference"
+    (the library can't be built here, or TIMBRESCOPE_NATIVE is off); None where the DAC package can't be imported.
+    The two are the one resampler of [design 8.2] and agree to rounding [design F10 step 1, 3]."""
+    try:
+        from dac import native as N
+        return "compiled" if N.available() else "NumPy reference"
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
 class Session:
     """An open project (named Session before projects; the class keeps the name)."""
 
@@ -218,6 +732,69 @@ class Session:
         # None: each line is written at once.
         self.log_later: Optional[Callable[[], None]] = None
         self.dirty = False
+        self._in_use: Optional[str] = None             # the folder's key in _HELD while this session holds it, or None
+
+    def hold(self) -> bool:
+        """Mark the project in use by this process (project_in_use tells another process so), for as long as this
+        session is open: until release(), or this object goes, or the process ends. Another session of the same folder
+        in this process shares the hold (the project closed and opened again while the last session is still referred
+        to). Best effort: False, and nothing held, where another process holds it already or the folder takes no file."""
+        key = _held_key(self.path)
+        _HELD_LOCK.acquire()
+        try:
+            if self._in_use is not None:               # looked at under the lock: two holds at once count once
+                return True
+            got = _HELD.get(key)
+            if got is not None:
+                got[1] += 1
+                self._in_use = key
+                return True
+            try:
+                fd = os.open(self.path / IN_USE_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+            except OSError:
+                try:                                   # one that is there but can't be written to is locked all the same
+                    fd = os.open(self.path / IN_USE_FILE, os.O_RDONLY)
+                except OSError:
+                    return False
+            if not _lock(fd, "ex"):
+                os.close(fd)
+                return False
+            _HELD[key] = [fd, 1]
+            self._in_use = key
+            return True
+        finally:
+            _leave()
+
+    def reread(self) -> None:
+        """The project file read again from disk: called once the hold is taken, so that runs another process kept
+        before it let go are in the index before this one keeps any."""
+        fresh = read_project(self.path)
+        self.data, self.file = fresh.data, fresh.file
+        self._raw_cache.clear()
+
+    def release(self) -> None:
+        """No longer in use by this session (the project closed): the lock is let go when no session of this process
+        holds the folder."""
+        _HELD_LOCK.acquire()
+        try:
+            key, self._in_use = self._in_use, None
+            if key is not None:
+                _drop(key)
+        finally:
+            _leave()
+
+    def __del__(self):
+        # Never waits for _HELD_LOCK (see _LET_GO): the folder is left for whoever has the lock, and let go here only
+        # when the lock is free.
+        try:
+            key, self._in_use = self._in_use, None
+            if key is None:
+                return
+            _LET_GO.append(key)
+            if _HELD_LOCK.acquire(blocking=False):
+                _leave()
+        except Exception:                              # noqa: BLE001  (at interpreter exit, anything may be gone)
+            pass
 
     @property
     def name(self) -> str:
@@ -291,19 +868,31 @@ class Session:
                 continue
         return out
 
-    def add_run(self, meas: str, settings: dict, raw: Raw, results: dict, verdict: Optional[dict], extra: Optional[dict] = None) -> dict:
+    def add_run(self, meas: str, settings: dict, raw: Raw, results: dict, verdict: Optional[dict], extra: Optional[dict] = None,
+                recording_of: Optional[str] = None) -> dict:
+        """Keep a run: its recording (rNNNN.npz) and its record (rNNNN.json: settings, results, verdict, and the
+        version of the program that made it). recording_of: a run of this project whose recording this one is (a run
+        analysed again and kept): its file is copied byte for byte rather than written again from `raw`, so the
+        original is never altered [design F10 step 1, 2]."""
         n = self.data.get("runCount", 0) + 1
-        self.data["runCount"] = n
         rid = f"r{n:04d}"
         runs_dir = self.path / "runs"
         runs_dir.mkdir(exist_ok=True)
-        arrays = {k: np.asarray(v) for k, v in raw.arrays.items()}
-        np.savez_compressed(runs_dir / f"{rid}.npz", __meta__=np.array(json.dumps(raw.meta, default=_json_default)),
-                            __fs__=np.array(raw.fs), __meas__=np.array(raw.meas), **arrays)
-        record = {"id": rid, "meas": meas, "created": _now(), "createdUtc": _now_utc(), "settings": settings,
-                  "results": results, "verdict": verdict}
+        if recording_of is not None:                   # the number is used only once the copy is made
+            shutil.copyfile(runs_dir / f"{recording_of}.npz", runs_dir / f"{rid}.npz")
+        self.data["runCount"] = n
+        if recording_of is None:
+            arrays = {k: np.asarray(v) for k, v in raw.arrays.items()}
+            np.savez_compressed(runs_dir / f"{rid}.npz", __meta__=np.array(json.dumps(raw.meta, default=_json_default)),
+                                __fs__=np.array(raw.fs), __meas__=np.array(raw.meas), **arrays)
+        record = {"id": rid, "meas": meas, "created": _now(), "createdUtc": _now_utc(), "appVersion": APP_VERSION,
+                  "settings": settings, "results": results, "verdict": verdict}
         if extra:
             record.update(extra)
+        if (raw.meta or {}).get("source") == "dac" and "resampler" not in record:
+            # which resampler made a digital run's figures: the compiled one and its NumPy reference agree to rounding,
+            # not bit for bit, so a re-analysis on a machine with the other one says so [design F10 step 1, 3]
+            record["resampler"] = resampler_in_use()
         from .engine import run_flags
         flags = run_flags(meas, results)
         if flags:                                      # what makes the run suspect: with it wherever it is listed
@@ -314,7 +903,7 @@ class Session:
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
                 **_listed_part(verdict, settings)}
         if extra:
-            info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat")})
+            info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat", "reanalysedFrom")})
             if isinstance(extra.get("recipe"), dict):  # a recipe's step: which recipe run, step and pass, in short
                 info["recipe"] = {k: extra["recipe"][k] for k in ("id", "run", "step", "pass", "level", "marginal") if k in extra["recipe"]}
         if flags:
@@ -376,12 +965,10 @@ class Session:
         if rid in self._raw_cache:
             self._raw_cache.move_to_end(rid)
             return self._raw_cache[rid]
-        p = self.path / "runs" / f"{rid}.npz"
-        if not p.exists():
-            raise KeyError(rid)
-        with np.load(p, allow_pickle=False) as z:
-            meta = json.loads(str(z["__meta__"]))
-            raw = Raw(str(z["__meas__"]), int(z["__fs__"]), {k: z[k] for k in z.files if not k.startswith("__")}, meta)
+        try:
+            raw = read_capture(self.path / "runs" / f"{rid}.npz")
+        except KeyError:
+            raise KeyError(rid) from None
         self._raw_cache[rid] = raw
         self._trim()
         return raw
@@ -576,28 +1163,24 @@ class Store:
         data = {"version": SESSION_VERSION, "created": _now(), "createdUtc": _now_utc(), "settings": settings, "runs": [],
                 "runCount": 0, "log": [], "logCount": 0}
         s = Session(path, data)
+        s.hold()
         s.log("project", "Project created")
         self.remember(s)
         return s
 
     def open_project(self, path) -> Session:
-        p = Path(path).expanduser().absolute()
-        if not p.is_dir():
-            raise KeyError(str(p))
-        f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
-        if not f.exists():
-            raise SessionUnreadable(f"{p} isn't a project: there is no {PROJECT_FILE} in it.")
-        try:
-            with open(f, encoding="utf-8") as fh:
-                data = json.load(fh)
-        except (OSError, json.JSONDecodeError) as e:
-            raise SessionUnreadable(f"The project at {p} can't be read: {e}") from None
-        if int(data.get("version", 1)) > SESSION_VERSION:
-            raise SessionUnreadable(f"The project at {p} was written by a newer version of the app (format "
-                                    f"{data.get('version')}); this one reads format {SESSION_VERSION}.")
-        data.setdefault("runs", [])
-        data.setdefault("log", [])
-        s = Session(p, data, f.name)
+        """The project at `path`, held in use by this process (a script that would add runs to it can tell) and read
+        again under the hold. ProjectInUse when another running process holds it. A folder that takes no lock file
+        is opened unheld, as before."""
+        s = read_project(path)
+        for _ in range(2):                             # a second try: whoever held it may have let go since the first
+            if s.hold():
+                s.reread()
+                break
+            if project_in_use(s.path):
+                raise ProjectInUse(f"The project at {s.path} is in use by another running process (another Timbrescope, "
+                                   "or a command keeping a run in it): close it there, or wait for the command to end, "
+                                   "then open it here.")
         self.remember(s)
         return s
 
@@ -625,6 +1208,7 @@ class Store:
                 shutil.copytree(sess.path / "refs", dest / "refs")
             data["references"] = [r for r in data.get("references") or [] if (dest / "refs" / f"{r.get('id')}.json").exists()]
         new = Session(dest, data)
+        new.hold()
         new.log("project", f"Saved as a copy of {sess.name} ({sess.path})" + ("" if include_runs else ", without its runs"))
         self.remember(new)
         return new
@@ -690,20 +1274,50 @@ class Store:
         self._write("templates", t)
 
     # -- runs between projects -----------------------------------------------------------------------------------------
-    def export_runs(self, sess: "Session", run_ids: List[str], dest: Path, app_version: str = "") -> Path:
-        """The named runs, records and recordings, as one zip another project can import from."""
+    def export_runs(self, sess: "Session", run_ids: List[str], dest: Path, app_version: str = "",
+                    serials: Optional[Sequence[str]] = None) -> Path:
+        """The named runs, records and recordings, as one zip another project can import from (serials: write_runs)."""
+        return self.write_runs(self.take_runs(sess, run_ids, app_version), dest, serials)
+
+    def take_runs(self, sess: "Session", run_ids: List[str], app_version: str = "",
+                  read: bool = True) -> Tuple[dict, List["_Taken"]]:
+        """The named runs as export_runs archives them, taken while the project is held still (_Taken); write_runs
+        writes them. read=False: the records only listed, to be read later (read_taken)."""
+        import zipfile
+        infos = {r["id"]: r for r in sess.runs}
+        manifest = {"format": RUNS_FORMAT, "version": 1, "app": app_version, "made": _now(), "from": sess.name,
+                    "runs": copy.deepcopy([infos[r] for r in run_ids])}
+        files = []
+        for rid in run_ids:
+            for ext in ("json", "npz"):
+                p = sess.path / "runs" / f"{rid}.{ext}"
+                info = zipfile.ZipInfo.from_file(p, f"runs/{rid}.{ext}")
+                if ext == "npz":
+                    files.append(_Taken(p, info, None))
+                else:
+                    files.append(_Taken(p, info, p.read_bytes()) if read else _Taken(p, info, None, _file_seen(p.stat())))
+        return manifest, files
+
+    @staticmethod
+    def write_runs(taken: Tuple[dict, List["_Taken"]], dest: Path, serials: Optional[Sequence[str]] = None) -> Path:
+        """The archive of runs take_runs took, written to dest (named .qa403runs.zip unless it ends in .zip). serials:
+        None, the analyzer's serial goes as the runs keep it; else it is left out (_put_shared, with these and those
+        the runs record)."""
         import zipfile
         dest = Path(dest)
         if not dest.name.lower().endswith(".zip"):
             dest = dest.with_name(dest.name + ".qa403runs.zip")
-        infos = {r["id"]: r for r in sess.runs}
-        manifest = {"format": RUNS_FORMAT, "version": 1, "app": app_version, "made": _now(), "from": sess.name,
-                    "runs": [infos[r] for r in run_ids]}
-        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("runs.json", json.dumps(manifest, default=_json_default, ensure_ascii=False, indent=1))
-            for rid in run_ids:
-                for ext in ("json", "npz"):
-                    z.write(sess.path / "runs" / f"{rid}.{ext}", f"runs/{rid}.{ext}")
+        manifest, files = taken
+        if serials is not None:
+            serials = _archive_serials(files, serials)
+
+        def write(f):                                  # written beside dest and moved into place (_replace_with): two
+            with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:    # archives to one place never write over each other
+                shown = _shared_json(manifest) if serials is None else _unserialed(_shared_json(manifest), serials)
+                z.writestr("runs.json", json.dumps(shown, default=_json_default, ensure_ascii=False, indent=1))
+                for t in files:
+                    _put_shared(z, t.path, t.info.filename, t.raw, t.info, serials=serials)
+        _replace_with(dest, write)
         return dest
 
     def runs_source(self, src: Path) -> "RunsSource":
@@ -731,14 +1345,7 @@ class Store:
 
     @staticmethod
     def _write_file(p: Path, data: bytes, mode: int) -> None:
-        tmp = p.with_name(p.name + ".tmp")
-        try:
-            tmp.unlink()
-        except FileNotFoundError:
-            pass
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, p)
+        _replace_with(p, lambda f: f.write(data))
         os.chmod(p, mode)
 
     def sync_recipes(self) -> dict:
@@ -1011,17 +1618,54 @@ class Store:
         self._write("baselines", baselines)
 
     # -- a whole project as one file -------------------------------------------------------------------------------------
-    def export_project(self, sess: "Session", dest: Path) -> Path:
-        """The project's folder, runs, trash and reports, as a zip whose one top folder is the project's."""
+    def export_project(self, sess: "Session", dest: Path, serials: Optional[Sequence[str]] = None) -> Path:
+        """The project's folder, runs, trash and reports, as a zip whose one top folder is the project's: not a
+        diagnostics bundle the program wrote into its reports (DIAGNOSTICS_FILE), and each kept capture without the
+        folder an earlier test-file run named (_shared_capture). serials: write_project."""
+        return self.write_project(self.take_project(sess), dest, serials)
+
+    def take_project(self, sess: "Session", read: bool = True) -> List["_Taken"]:
+        """The project's files as export_project archives them, taken while the project is held still (_Taken): the
+        project file written first, so the log lines not yet in it go with it; write_project writes them. read=False:
+        only the project file read, the others listed to be read later (read_taken)."""
+        import zipfile
+        sess.flush()                                   # the log lines not yet written go with it
+        reports = sess.path / "reports"
+        files = []
+        for p in sorted(sess.path.rglob("*")):
+            if p.parent == reports and DIAGNOSTICS_FILE.fullmatch(p.name):
+                continue
+            if p.is_file() and p.name != IN_USE_FILE:
+                info = zipfile.ZipInfo.from_file(p, Path(sess.path.name) / p.relative_to(sess.path))
+                if p.suffix == ".npz":
+                    files.append(_Taken(p, info, None))
+                elif read or p == sess.path / sess.file:
+                    files.append(_Taken(p, info, p.read_bytes()))
+                else:
+                    files.append(_Taken(p, info, None, _file_seen(p.stat())))
+        return files
+
+    @staticmethod
+    def write_project(files: List["_Taken"], dest: Path, serials: Optional[Sequence[str]] = None) -> Path:
+        """The project's archive of what take_project took, written to dest (named .zip if it isn't). serials: None,
+        the analyzer's serial goes as the project keeps it; else it is left out (_put_shared, with these and those the
+        project records), and so are the reports, which name the analyzer by its serial in a form not rewritten here
+        (a PDF)."""
         import zipfile
         dest = Path(dest)
         if dest.suffix.lower() != ".zip":
             dest = dest.with_name(dest.name + ".zip")
-        sess.flush()                                   # the log lines not yet written go with it
-        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
-            for p in sorted(sess.path.rglob("*")):
-                if p.is_file():
-                    z.write(p, Path(sess.path.name) / p.relative_to(sess.path))
+        logins = _project_logins(files)
+        if serials is not None:
+            serials = _archive_serials(files, serials)
+
+        def write(f):                                  # beside dest and moved into place, as write_runs
+            with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+                for t in files:
+                    if serials is not None and Path(t.info.filename).parts[1:2] == ("reports",):
+                        continue
+                    _put_shared(z, t.path, t.info.filename, t.raw, t.info, logins, serials)
+        _replace_with(dest, write)
         return dest
 
     def import_project(self, src: Path, folder: Optional[Path] = None) -> Path:

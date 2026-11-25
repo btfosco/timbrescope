@@ -165,7 +165,13 @@ def test_the_meters_run_through_each_record_as_it_was_heard_not_the_blocks_laid_
     assert E.noise_detected(short, fs, 20.0, 20000.0, "A", "Quasi-peak", [i * 2048 for i in range(8)], [0] * 8)["Highest"] is None
     # block statistics and the spectrogram know the hop
     bs = E.block_stats(ov, fs, "hann", 20.0, 20000.0, "none", starts, [0] * 8)
-    assert bs["overlap"] == pytest.approx(0.5) and bs["independent"] == 4 and bs["n"] == 8
+    # (Hann blocks at 50 % correlate little, c = 0.167: 7.63 averages in effect by the window's own correlation, the one
+    # F5 definition; 4 before, counted as whole blocks' worth of frames. 8 is the right count: the scatter of averaged
+    # bins measured over 1,000 runs equals Welch's figure, and with it live noise densities read within 0.1 dB of the
+    # truth where the old count read them up to 0.5 dB high; the owner ruled it kept, and test_gate_existing.py holds
+    # it, with docs/changes.md saying what it moved)
+    assert bs["overlap"] == pytest.approx(0.5) and bs["independent"] == 8 and bs["n"] == 8
+    assert bs["effective"] == pytest.approx(7.63, abs=0.01)
     assert E.block_stats(blocks, fs, "hann", 20.0, 20000.0, "none")["overlap"] == 0.0
     sg = E.spectrogram_graph({"L": ov, "R": ov}, fs, "hann", starts, [0] * 8)
     assert sg["dt"] == pytest.approx(hop / fs) and sg["records"] == 1

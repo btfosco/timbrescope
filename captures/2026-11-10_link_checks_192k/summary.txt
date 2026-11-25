@@ -1,4 +1,4 @@
-LINK ping during streaming, 2026-11-10 10:11:58. Hookup: Brian, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' and 'YES. Just tell me if unplug is needed.' to testing the ping during streams
+LINK ping during streaming, 2026-11-10 10:11:58. Hookup: the owner, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' and 'YES. Just tell me if unplug is needed.' to testing the ping during streams
 Sample rate 192 kHz (no wait for the clock: its re-lock steps are ~0.007 deg, a lost sample ~1.88 deg).
 1. single 4194304-frame acquisition, 0 dBV 1 kHz: 22.4 s, 88 pings (3.9/s); THD+N -104.9 / -104.7 dB, level -0.0018 / -0.0097 dBV, largest phase step 0.0072 / 0.0072 deg; pinging still on: True
 2. live, -6 dBV 1 kHz: 30 s, 107 pings (3.5/s), 348 blocks, dropped 0, underruns 0, THD+N -103.5 to -102.6 dB, largest phase step 0.0549 deg; pinging still on: True

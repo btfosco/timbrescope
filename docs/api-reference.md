@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 138 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 149 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -17,8 +17,9 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/disconnect` | none | Leave the analyzer at rest and let go of it. |
 | GET | `/api/v1/calibration` |  | The calibration read from the analyzer, dB per range and channel. |
 | GET | `/api/v1/schema` |  | Every setting: type, values, default, unit, label, help topic, kind. |
+| GET | `/api/v1/windows` |  | What each window costs at a transform length: ?n= (points, 64 to 1,048,576), ?rate= (Hz: each width in Hz too), ?name= (one window; left out, every one). {n, rate, binHz, recommended, windows: [{name, window, recommended, mainLobeBins, mainLobeHz, enbwBins, enbwHz, betweenBinsDb, worstInBinDb, highestSideLobeDb, sideLobeAtBins, sideLobeAtHz}]}. The first ask at a long length takes a second or two a window. |
 | GET | `/api/v1/settings` |  | All settings, by group. |
-| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen` | Change settings: {group: {key: value}}. Returns settings and changes. |
+| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes. |
 | POST | `/api/v1/settings/revert` | `measurement`, `kind` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings)}. |
 | POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
@@ -27,7 +28,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/hookup/confirm` | `checks`, `key`, `by` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
 | POST | `/api/v1/alerts/clear` | `kind` | Clear the sticky warnings: {kind?: clipped/dropped/glitch/ranged} (none: all of them). |
 | POST | `/api/v1/hookup/revoke` | none | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | `measurement`, `show` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
+| POST | `/api/v1/run` | `measurement`, `show` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/dac/nmod/oob/lowlevel/jtest, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
 | POST | `/api/v1/repeat` | `measurement`, `show` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
 | POST | `/api/v1/sequence` | `measurements`, `show` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.) |
 | GET | `/api/v1/jobs/{jobId}` |  | A job: state, progress, run ids, results, error. |
@@ -35,7 +36,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/jobs/{jobId}/wait` |  | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
 | POST | `/api/v1/jobs/{jobId}/cancel` | none | Cancel a job (it stops at the next step, outputs silent). |
 | GET | `/api/v1/recipes` |  | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
-| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored. |
+| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `everyFormat`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored. |
 | POST | `/api/v1/recipes/check` | `recipe`, `original`, `editing`, `levels` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
 | POST | `/api/v1/recipes/import` | `path`, `ifExists`, `save`, `name` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the recipe keeps the name its file gives) and is ignored. |
 | GET | `/api/v1/recipe-runs` |  | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
@@ -52,8 +53,17 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/path/measure` | `what`, `by` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
 | POST | `/api/v1/analyzer/relock` | `by` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
 | DELETE | `/api/v1/baseline` | none | Forget the connected analyzer's baseline for the rate and wiring in use. |
+| POST | `/api/v1/analyzer/characterise` | `by`, `steps` | Characterise the analyzer for DAC work, as a job (202): its own noise per range and capture rate, harmonics, low frequencies, modulation distortion, range steps, channels and polarity, the bench rewired at each prompt (POST /jobs/{id}/continue; the polarity prompt takes an answer). {by?: who started it, steps?: the step keys to run (GET /analyzer/characterisation lists them; left out, every step marked default)}. Loopback only, from the analyzer's own outputs (409 not_loopback otherwise); the hookup confirmed. Kept beside the unit's baselines. |
+| GET | `/api/v1/analyzer/characterisation` |  | The analyzer's characterisation kept for the connected unit at the capture rate and input wiring in use: {rate, wiring, figures (null: none kept, words say why), steps: [{key, ask, needs, default}]}. |
+| GET | `/api/v1/audio/devices` |  | The computer's audio output devices and what each offers: {devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed}], source, demo}. The simulated DACs in demo mode; on a real analyzer none yet, words saying why (the computer's audio output waits for its bench trial). |
+| GET | `/api/v1/dac` |  | The DAC as set up: {source, route, devices, device, open, readback, soleUse, checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence}; checkedWords when the device and format in force have no DAC check. |
+| POST | `/api/v1/dac/check` | `show` | Run the DAC check (the dac measurement: the path checks, L1 and L2, the clock), as a job (202): {show?: bool}. Needs dac.source Audio device or Test files (400 dac_source_needed) and the DAC hookup confirmed (409 dac_hookup_not_confirmed). |
+| POST | `/api/v1/dac/release` | none | Give the held audio device back: the stream stopped and closed, its rate, format, volume, mute and sole use put back as they were found. {released, device, restored, dac}. |
+| POST | `/api/v1/dac/dismiss` | `device` | Dismiss the restore records kept from an earlier session for devices not attached (restorePending): nothing is put back for them. {device?: the device's id; left out, every one}. One another running session holds is never dismissed. {dismissed: [device ids], dac}. |
+| POST | `/api/v1/dac/testfiles` | `path`, `measurements` | Write the test files of DAC measurements, each with its audible header, and their manifest: {path?: a folder (the project's recordings folder without one), measurements?: [dac, thd, ...] (left out: dac)}. Returns the manifest with folder, measurements and format. |
+| POST | `/api/v1/dac/signal` | `spec` | A signal description read as sent, no hardware: {spec: {kind, rate, bits, level?, freq?, channels?, params?, dither?, zero?, seed?}}. Returns its description, period, lines, the four level figures (figures.db: rmsDbfs, peakFormulaDb, largestSampleDb, truePeakDb), notes, rounding, digest and asSent (THD+N, noise, its own strongest lines). |
 | GET | `/api/v1/recipes/{id}` |  | One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
-| PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
+| PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `everyFormat`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | none | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | `name` | A copy of any recipe as one of your own, to change: {name?}. |
 | GET | `/api/v1/recipes/{id}/levels` |  | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults. |
@@ -77,8 +87,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/compare/{measurement}/save` | `runs`, `analysis` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?, analysis?: now/measured}. |
 | GET | `/api/v1/results/{measurement}/plot.png` |  | A PNG of the run on show: ?view=&width=&height=&theme=. |
 | GET | `/api/v1/runs` |  | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
-| GET | `/api/v1/runs/{runId}/audio.wav` |  | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out): ?part= (main, or another pair the run kept), ?normalise=1. |
-| POST | `/api/v1/runs/{runId}/audio` | `path`, `part`, `normalise` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb}. |
+| GET | `/api/v1/runs/{runId}/audio.wav` |  | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out), carrying its notes: ?part= (main, or another pair the run kept), ?normalise=1 or ?normalise=true (0, false or left out keeps the volts; any other value is refused, 400 bad_query), ?scale=range (1.0 for the input range's most at the device, the factor back to volts in the notes), ?serial=1 or ?serial=true (the unit's serial number in the notes, this once; any other value is refused, 400 bad_query). |
+| POST | `/api/v1/runs/{runId}/audio` | `path`, `part`, `normalise`, `scale`, `serial` | Write a run's recording to a WAV file, its notes in a text file beside it: {path?, part?, normalise?, scale?, serial?} (the project's recordings folder without a path; scale volts or range; serial: the unit's serial number in the notes, this once). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb, scale, voltsAtOne, inputRange, unitLabel, serialIncluded, unitLabelKept, unitLabelWords, notesPath}. |
 | GET | `/api/v1/runs/{runId}/residual.wav` |  | What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs. |
 | POST | `/api/v1/runs/{runId}/residual` | `path` | Write what's left of a run, to be heard, to a WAV file: {path?} (the project's recordings folder without one). Returns {path, bytes, what, rate, seconds, gainDb, rmsV}. |
 | GET | `/api/v1/runs/{runId}/stretch` |  | A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level. |
@@ -90,10 +100,11 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/export/png` | `runId`, `measurement`, `view`, `theme`, `width`, `height`, `overlays`, `zoom`, `title`, `stamp` | Save a graph as a PNG in the project's reports/graphs folder: {runId? / measurement?, view?, theme: light/dark/bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}. |
 | GET | `/api/v1/runs/{runId}/steps/([0-9]+)` |  | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
 | GET | `/api/v1/runs/{runId}/results` |  | One run analysed with the current analysis settings (as an overlay shows it). |
+| POST | `/api/v1/runs/{runId}/analyse` | `settings`, `keep` | Analyse a kept run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}. |
 | POST | `/api/v1/runs/{runId}/open` | `settings` | Put a run on show (its page opens in the window): {settings?} (page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first). |
 | DELETE | `/api/v1/runs/{runId}` | none | Move a run and its recordings to the project's trash (it can be restored). |
 | PUT | `/api/v1/runs/{runId}/note` | `note` | A run's note: {note} (free text; empty removes it). |
-| POST | `/api/v1/runs/export` | `runIds`, `path` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path}. |
+| POST | `/api/v1/runs/export` | `runIds`, `path`, `serial` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path, serial?} (serial: true, the default, keeps the analyzer's serial number as the runs record it; false leaves it out, and any file that still holds it). Returns {path, bytes, runs, serialIncluded}. |
 | POST | `/api/v1/runs/import` | `path`, `runIds`, `list` | Copy runs into the open project from a runs archive, a project's export or a project folder: {path, runIds?} (all without runIds); {path, list: true} only lists what is there. |
 | PUT | `/api/v1/runs/{runId}/name` | `name` | A run's own name beside its number: {name} (60 characters; empty removes it). |
 | GET | `/api/v1/presets` |  | Every measurement's saved setups: {presets: {measurement: [{name, made, settings, limit}]}}. |
@@ -106,7 +117,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | DELETE | `/api/v1/trash` | none | Empty the trash: its runs are deleted for good. |
 | PUT | `/api/v1/overlays/{measurement}` | `runIds` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` |  | What the window shows: {page}. |
-| PUT | `/api/v1/view` | `page` | Show a page in the window: {page: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/project/recipes/analyzer/signal}. |
+| PUT | `/api/v1/view` | `page` | Show a page in the window: {page: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/dac/nmod/oob/lowlevel/jtest/project/recipes/analyzer/signal}. |
 | POST | `/api/v1/window` | `command`, `args`, `timeout`, `done`, `ok`, `looks` | Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A/B/C, layout-next, theme-dark/light/auto/toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L/R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto/ISO/Day first/Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. The window answers an ask with {done: n, ok, looks}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}. |
 | POST | `/api/v1/window/front` | none | Bring the window to the front: back from the Dock if it was minimised, the app shown if it was hidden, the window in front of the others and the app made active (what opening Timbrescope.app while it runs asks for). Returns {window, front}: window false when there is none to show (headless, or the self-test's hidden one), and true for an app with a window from the moment its API answers, while it is still starting; front true once the window has done it, false when it couldn't within 3 s (it then does it as soon as it can, an app still starting once its window is open). |
 | GET | `/api/v1/project` |  | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
@@ -130,13 +141,13 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | DELETE | `/api/v1/fr/calibration` | none | Forget the stored loopback calibration. |
 | PUT | `/api/v1/fr/curve` | `name`, `points`, `path` | The project's correction curve: {name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}, {path: a text file of two or three columns} or {points: null} to clear it. |
 | POST | `/api/v1/generator-reference` | `dbv`, `runId`, `measurement` | Set the generator reference, 0 dBrG (path.genRef): {dbv}, or {runId?, measurement?} to take the generator level a run used (default: the Level & distortion run on show). |
-| GET | `/api/v1/setup` |  | The open project's setup: every setting but the device's name, serial, operator and notes. |
+| GET | `/api/v1/setup` |  | The open project's setup: every setting but the device's name, serial, operator and notes, the DAC's audio device (dac.device), and the Generator's file (gen.file) where it is a path on this computer. |
 | POST | `/api/v1/setup` | `setup`, `path`, `template` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
 | POST | `/api/v1/setup/export` | `path` | Write the open project's setup to a file: {path}. |
 | GET | `/api/v1/templates` |  | The saved templates: [{name, from, made}]. |
 | POST | `/api/v1/templates` | `name` | Save the open project's setup as a template: {name}. |
 | DELETE | `/api/v1/templates/{name}` | none | Delete a template by name. |
-| POST | `/api/v1/project/export` | `path` | Write the open project, runs and all, to a zip: {path}. |
+| POST | `/api/v1/project/export` | `path`, `serial` | Write the open project, runs and all, to a zip: {path, serial?} (serial: true, the default, keeps the analyzer's serial number as the project records it; false leaves it out, with the reports and any file that still holds it). Returns {path, bytes, serialIncluded}. |
 | POST | `/api/v1/projects/import` | `path`, `folder` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
 | GET | `/api/v1/log` |  | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
 | POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series`, `analysis` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all / recipeRun?: q id / series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, analysis?: now/measured, marginDb?, theme?: light/bw, title?}. |
@@ -172,14 +183,14 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
 | `tubes` | Valves or op-amps fitted | text, up to 500 characters | `""` |  | label | always |
-| `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
+| `load` | Load on its output | 0 … 1000000 | `0.0` | Ω | label | dut == "device" |
 | `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
 | `loadTol` | The load's tolerance | 0 … 50 | `5.0` | % | label | dut == "device" |
 | `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
 | `ratedUnit` | Rated output in | "W", "V", "mW" | `"W"` |  | label | dut == "device" |
-| `ratedLoad` | The load the rating is into | -1 … 1e+06 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
+| `ratedLoad` | The load the rating is into | -1 … 1000000 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
-| `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
+| `rs` | The jig's series resistor | 0.1 … 10000000 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
 | `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
 
@@ -222,7 +233,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | wave == "Sine" and drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | wave == "Sine" |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | wave == "Sine" and drive == "Output volts" |
-| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
+| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
@@ -235,7 +246,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
@@ -246,7 +257,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hTo` | Harmonic group, to | 2 … 20 | `5` |  | analysis | always |
 | `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
 | `thdRef` | THD and THD+N against | "Fundamental (IEEE)", "Whole signal (IEC, AP)" | `"Fundamental (IEEE)"` |  | analysis | always |
-| `notch` | THD+N notch | "\u00b110 Hz (QA40x)", "One octave (AES17-2015)" | `"\u00b110 Hz (QA40x)"` |  | analysis | always |
+| `notch` | THD+N notch | "\u00b110 Hz (QA40x)", "One octave (AES17-2015)", "AES17-2020, second-order" | `"\u00b110 Hz (QA40x)"` |  | analysis | always |
 | `thdCount` | THD counts | "Clear harmonics", "Every harmonic bin" | `"Clear harmonics"` |  | analysis | always |
 | `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
@@ -278,7 +289,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `target` | Read against | "Flat", "RIAA", "RIAA + IEC 7950 \u00b5s" | `"Flat"` |  | analysis | always |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
+| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
 | `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
@@ -321,11 +332,11 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `settleTime` | Time the inputs’ settling | "Off", "Measure" | `"Off"` |  | run | floors == "Every range" |
 | `outputs` | The outputs’ own noise | "Off", "Every range" | `"Off"` |  | run | always |
 | `input` | The device's input | "Not stated", "Shorted", "Terminated", "Generator, silent" | `"Not stated"` |  | run | always |
-| `inputOhms` | Terminated by | 0.1 … 1e+07 | `600.0` | Ω | run | input == "Terminated" |
+| `inputOhms` | Terminated by | 0.1 … 10000000 | `600.0` | Ω | run | input == "Terminated" |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `detector` | Detector | "RMS", "Quasi-peak", "Average" | `"RMS"` |  | analysis | always |
 | `qpRead` | Quasi-peak read as | "Mean", "Highest" | `"Mean"` |  | analysis | detector == "Quasi-peak" |
@@ -372,7 +383,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | source == "The analyzer" and drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | source == "The analyzer" |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | source == "The analyzer" and drive == "Output volts" |
-| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
+| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | source == "The analyzer" |
 | `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
@@ -385,7 +396,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | source == "The analyzer" |
 | `avg` | Averages per step | 1, 2, 4, 8, 16 | `1` |  | run | always |
@@ -403,8 +414,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Set the levels by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | drive == "Output volts" and plan != "Custom" |
 | `toV` | To, at its output | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" and plan != "Custom" |
-| `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | drive == "Output watts" and plan != "Custom" |
-| `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | drive == "Output watts" and plan != "Custom" |
+| `fromW` | From, at its output | 0.00001 … 1000 | `0.01` | W | run | drive == "Output watts" and plan != "Custom" |
+| `toW` | To, at its output | 0.00001 … 1000 | `10.0` | W | run | drive == "Output watts" and plan != "Custom" |
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | always |
 | `plan` | Levels | "Steps", "Custom" | `"Steps"` |  | run | always |
 | `list` | Levels | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |
@@ -420,7 +431,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | always |
 | `avg` | Averages per step | 1, 2, 4, 8, 16 | `1` |  | run | always |
@@ -456,7 +467,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
+| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | method == "Stepped" |
@@ -467,8 +478,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `side` | The impedance of | "Output", "Input" | `"Output"` |  | run | always |
-| `rs` | Series resistor, each leg | 1 … 1e+07 | `10000.0` | Ω | run | side == "Input" |
-| `load2` | Second load | 0 … 1e+06 | `4.0` | Ω | run | always |
+| `rs` | Series resistor, each leg | 1 … 10000000 | `10000.0` | Ω | run | side == "Input" |
+| `load2` | Second load | 0 … 1000000 | `4.0` | Ω | run | always |
 | `openOk` | Allow a pass with no load | true, false | `false` |  | run | always |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
@@ -476,13 +487,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `level` | Level at its input | -120 … 0 | `-20.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 1e-05 … 1000 | `0.5` | W | run | drive == "Output watts" |
+| `outW` | Output power | 0.00001 … 1000 | `0.5` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `rin` | The analyzer's input across the load | 100000, 200000 | `100000` | Ω | analysis | always |
 | `cin` | Input and cable capacitance across the load | 0 … 100000 | `0.0` | pF | analysis | always |
-| `nominal` | Damping factor against | 0.1 … 1e+06 | `8.0` | Ω | analysis | always |
+| `nominal` | Damping factor against | 0.1 … 1000000 | `8.0` | Ω | analysis | always |
 | `dfForm` | Damping factor from | "Complex |Z|", "Scalar levels (AP)" | `"Complex |Z|"` |  | analysis | always |
 | `spk` | Response into a loudspeaker | "Off", "Simulated 8 \u03a9", "Simulated 4 \u03a9", "Imported" | `"Off"` |  | analysis | always |
 | `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker" | `"Impedance"` |  | view | always |
@@ -524,13 +535,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `level` | Level at its input, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode != "Sweep" and drive == "Generator" |
 | `outV` | Output level, peak as a sine | 0.0001 … 100 | `1.0` | V | run | mode != "Sweep" and drive == "Output volts" |
-| `outW` | Output power, peak as a sine | 1e-05 … 1000 | `1.0` | W | run | mode != "Sweep" and drive == "Output watts" |
+| `outW` | Output power, peak as a sine | 0.00001 … 1000 | `1.0` | W | run | mode != "Sweep" and drive == "Output watts" |
 | `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
 | `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
 | `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | mode == "Sweep" and drive == "Output volts" |
 | `toV` | To, at its output | 0.0001 … 100 | `1.0` | V | run | mode == "Sweep" and drive == "Output volts" |
-| `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | mode == "Sweep" and drive == "Output watts" |
-| `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | mode == "Sweep" and drive == "Output watts" |
+| `fromW` | From, at its output | 0.00001 … 1000 | `0.01` | W | run | mode == "Sweep" and drive == "Output watts" |
+| `toW` | To, at its output | 0.00001 … 1000 | `10.0` | W | run | mode == "Sweep" and drive == "Output watts" |
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | mode == "Sweep" |
 | `stopAt` | Stop when IMD exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | mode == "Sweep" |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | mode == "Sweep" |
@@ -559,7 +570,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `hold` | Hold each level for | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | always |
 | `confirm` | Confirm the level found | "Off", "On" | `"Off"` |  | run | always |
@@ -619,7 +630,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | run | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | run | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | run | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | run | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | run | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | run | always |
 | `show` | Graph shows | "Level", "THD+N", "THD", "Frequency", "DC", "Balance" | `"Level"` |  | view | always |
 
@@ -649,7 +660,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `f2` | Second tone | 1 … 96000 | `7000.0` | Hz | run | signal in ('Two tones',) |
 | `ratio` | First tone to second | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
 | `on` | Cycles on | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |
-| `period` | In every | 2 … 1e+06 | `1000.0` | cycles | run | signal in ('Burst',) |
+| `period` | In every | 2 … 1000000 | `1000.0` | cycles | run | signal in ('Burst',) |
 | `down` | Between bursts | "Silent", 10, 20, 35, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
 | `timing` | Attack and release read | "Within 1 dB", "ANSI S3.22", "Time constant" | `"Within 1 dB"` |  | analysis | signal == "Burst" and down != "Silent" |
 | `modHz` | Modulated at | 0.1 … 20000 | `100.0` | Hz | run | signal in ('AM', 'FM') |
@@ -667,7 +678,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Strongest peak"` |  | analysis | always |
@@ -693,11 +704,84 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
 | `sgFrame` | Spectrogram frame | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
 
+### `dac`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `source` | Where the signal comes from | "Analyzer outputs", "Audio device", "Test files" | `"Analyzer outputs"` |  | run | always |
+| `device` | Audio device | text, up to 500 characters | `""` |  | run | source == "Audio device" |
+| `format` | Format | "PCM", "DSD" | `"PCM"` |  | run | source in ("Audio device", "Test files") |
+| `rate` | Sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
+| `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |
+| `inputBits` | The DAC's input word length (0: not stated) | 0 … 32 | `0` | bits | run | format == "PCM" |
+| `dsdRate` | DSD rate | 2822400, 3072000, 5644800, 6144000, 11289600, 12288000 | `2822400` | Hz | run | format == "DSD" |
+| `transport` | DSD carried as | "DoP" | `"DoP"` |  | run | format == "DSD" |
+| `dsdFile` | DSD test files as | "DSF", "DSDIFF" | `"DSF"` |  | run | format == "DSD" |
+| `dither` | Dither | "Triangular", "Off" | `"Triangular"` |  | run | format == "PCM" |
+| `zero` | Digital zero | "Dither alone (AES17)", "All-zero codes", "Both" | `"Both"` |  | run | format == "PCM" |
+| `profile` | DSD modulator | "Quiet", "High level" | `"Quiet"` |  | run | format == "DSD" |
+| `modDither` | Modulator dither | "As profiled", "Off" | `"As profiled"` |  | run | format == "DSD" |
+| `seed` | Seed | 0 … 2147483647 | `1` |  | run | always |
+| `level` | Level, outside the AES17 set | -140 … 0 | `-1.0` | dBFS | run | always |
+| `bandEdge` | Upper band-edge | 10000 … 96000 | `20000.0` | Hz | analysis | always |
+| `capture` | Capture rate | 192000, 384000 | `192000` | Hz | run | always |
+| `readS` | Each reading lasts | 0.25 … 60 | `1.4` | s | run | always |
+| `checks` | Path checks | "All", "Rate, level and continuity" | `"All"` |  | run | always |
+| `fullScaleV` | The maker's full-scale output (0: not given) | 0 … 100 | `0.0` | V | label | always |
+| `output` | Output used | "Unbalanced", "Balanced" | `"Unbalanced"` |  | label | always |
+| `control` | Its volume control | "No volume control", "Fixed (line) mode", "At maximum" | `"No volume control"` |  | label | always |
+| `emphasis` | Its de-emphasis | "Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends", "Off (supplementary)", "On (supplementary)" | `"Not stated"` |  | label | always |
+| `shows` | What it shows and how it is set (filter, mode, firmware) | text, up to 500 characters | `""` |  | label | always |
+| `shownRate` | The rate its display shows | text, up to 500 characters | `""` |  | label | always |
+| `shownFormat` | PCM or DSD, as its display shows | "Not asked", "PCM", "DSD" | `"Not asked"` |  | label | always |
+| `volume` | Its volume setting | text, up to 500 characters | `""` |  | label | always |
+| `supply` | Its power supply | text, up to 500 characters | `""` |  | label | always |
+| `mainsV` | Mains voltage (0: not known) | 0 … 300 | `0.0` | V | label | always |
+| `computer` | The computer | "Not stated", "Earthed", "On battery" | `"Not stated"` |  | label | always |
+| `warmupMin` | Warm-up (0: not stated) | 0 … 240 | `5.0` | min | label | always |
+| `temperatureC` | Room temperature (0: not stated) | 0 … 60 | `0.0` | °C | label | always |
+| `notchQ` | Notch Q | 1.2, 1.41, 3.0 | `3.0` |  | analysis | always |
+| `gateExcessNs` | Clock gate: most excess scatter | 1 … 100000 | `100.0` | ns | analysis | always |
+| `gateMarginDb` | Clock gate: margin | 0 … 40 | `10.0` | dB | analysis | always |
+| `formats` | Formats a recipe repeats over (44.1k/16, 48k/24, DSD64) | text, up to 500 characters | `""` |  | run | always |
+| `view` | Graph | "Checks", "Levels", "Spectrum", "Clock" | `"Checks"` |  | view | always |
+
+### `nmod`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `what` | Measure | "Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both" | `"Both"` |  | run | always |
+| `view` | Graph | "Signal modulation", "Noise modulation" | `"Signal modulation"` |  | view | always |
+
+### `oob`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `what` | Measure | "Out-of-band noise", "Images", "Filter response", "One high tone", "Peaks and headroom", "Impulse and step", "Compression against frequency", "All" | `"Out-of-band noise"` |  | run | always |
+| `view` | Graph | "Spectrum", "Images", "Filter", "Impulse", "Peaks" | `"Spectrum"` |  | view | always |
+
+### `lowlevel`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `what` | Measure | "Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All" | `"Low-level tone"` |  | run | always |
+| `offsetPlan` | Offsets | "1/2, 1/4 and 1/8 of full scale", "One offset" | `"1/2, 1/4 and 1/8 of full scale"` |  | run | what in ("Tone on an offset", "All") |
+| `offset` | Offset | -1 … 1 | `0.5` | of full scale | run | what in ("Tone on an offset", "All") and offsetPlan == "One offset" |
+| `toneAt` | Low-level tone at | "1 kHz", "Near 1 kHz, clear of mains and USB lines" | `"1 kHz"` |  | run | what in ("Low-level tone", "All") |
+| `view` | Graph | "Waveform", "Staircase", "Offsets", "Autocorrelation", "Spectrum" | `"Waveform"` |  | view | always |
+
+### `jtest`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `bits` | Word length | 24, 16 | `24` | bits | run | always |
+| `view` | Graph | "Spectrum", "Sidebands", "Skirt" | `"Spectrum"` |  | view | always |
+
 ## Errors
 
 Every refusal is JSON, `{"error": {"code", "message", ...}}`, with the status below. The message is written to be shown
 to a person and says what to do; the code is for a script. Gathered from the code: each code with its status and the
-first message that goes with it (… stands for what is filled in when it is said).
+first message that goes with it, or the usual one where the first is a rarer case (… stands for what is filled in when it is said).
 
 | Code | Status | For example |
 |---|---|---|
@@ -724,13 +808,16 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_page` | 400 | page is |
 | `bad_part` | 400 | what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs). |
 | `bad_parts` | 400 | …. |
-| `bad_path` | 400 | Couldn't write the recipe in …: …. |
+| `bad_path` | 400 | Couldn't put … in place: …. What was there before couldn't all be |
+| `bad_plan` | 400 | …: … |
 | `bad_query` | 400 | … must be a whole number. |
 | `bad_range` | 400 | fmin and fmax in Hz, fmin below fmax. |
 | `bad_recipe` | 400 | …: … |
 | `bad_request` | 400 | demo is true (the simulated analyzer) or false (the real one). |
+| `bad_scale` | 400 | scale is one of …, not …. |
 | `bad_scope` | 400 | scope is shown, latest or all (one recipe run: recipeRun; a series: series) |
 | `bad_section` | 400 | sections are … |
+| `bad_signal` | 400 | The test files couldn't be made: … |
 | `bad_stretch` | 400 | from and to are milliseconds into the block: ?from=10&to=30 |
 | `bad_theme` | 400 | theme is light, dark or bw. |
 | `bad_view` | 400 | … has no view …: one of … |
@@ -739,21 +826,39 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `busy` | 409 | A measurement is running (job …): wait for it or cancel it before you …. |
 | `cannot_undo` | 409 | That change can't be … as things stand: …. … |
 | `capture_only` | 409 | 384 kHz is capture only: … plays a signal, so it can't run at this |
+| `capture_setting` | 400 | … (…) says what was captured: a kept capture can't be changed after the fact, so analysing it again can't give it a new value. Make a new run with the setting you want. |
 | `confirm_name` | 400 | To delete the project and everything in it, send its name as |
+| `dac_device_busy` | 409 | Another session has this device open, or sole use of it is held by another program. |
+| `dac_device_gone` | 409 | No device with the identifier … is attached. |
+| `dac_file_not_heard` | 409 | File …, …, was not heard: … |
+| `dac_format_not_offered` | 400 | … does not accept DSD over DoP: choose PCM, or a device that offers DSD. |
+| `dac_hookup_not_confirmed` | 409 | Confirm the DAC hookup before anything plays to the DAC: |
+| `dac_live_not_offered` | 409 | Live mode isn't offered for a DAC fed from a digital source. |
+| `dac_no_person` | 409 | Test files are played by someone at the bench, file by file, when asked: this run has no one to ask, so it can't use them. |
+| `dac_not_built` | 409 | Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now. |
+| `dac_not_checked` | 409 | The DAC has not been checked: |
+| `dac_path_not_exact` | 409 | The path to the DAC can't be made exact: … (condition names the one that failed: rate, format, volume, sole_use or transport). |
+| `dac_refused` | 409 | The DAC's path refused: … (condition is the refusal behind it, one with no code of its own here). |
+| `dac_source_needed` | 400 | … measures a DAC fed a digital signal: under Where the signal comes from, choose Audio device or Test files (the analyzer's own outputs play nothing in it). |
+| `dac_source_set` | 409 | … plays from the analyzer's outputs, which the DAC hookup leaves |
 | `demo` | 409 | The simulated analyzer has no clock to relock: nothing to measure. |
+| `dop_not_locked` | 409 | The DAC did not lock to the DoP stream: the DSD it carries was not decoded. |
 | `empty_sequence` | 400 | measurements is the list to run, in order: …. |
+| `files_in_the_way` | 409 | The test files weren't written: |
 | `hookup_changed` | 409 | The hookup changed since its checks were read ( |
 | `hookup_incomplete` | 400 | Confirm all … checks (a list of true values, in order). |
 | `hookup_not_confirmed` | 409 | Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. |
 | `internal` | 500 | …: … |
 | `invalid_setting` | 400 | No setting …. |
 | `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
+| `label_setting` | 400 | … (…) is a label kept with the run (what was measured, with what, by whom), not a way of reading the capture: analysing again doesn't change it. |
 | `level_unmet` | 409 | …: … |
 | `method_not_allowed` | 405 | … … |
 | `no_baseline` | 404 | No baseline is kept for this analyzer at this sample rate and wiring. |
 | `no_level` | 409 | Run … has no single generator level to take. |
 | `no_preset` | 404 | No setup … for …. |
 | `no_project` | 409 | Open or create a project before you …: POST /api/v1/projects |
+| `no_range` | 409 | … has no input range recorded with it, so it can't be scaled to the range: export it in volts. |
 | `no_recipe` | 404 | No recipe …. |
 | `no_recording` | 409, 500 | Couldn't read …'s recordings: … |
 | `no_reference` | 404 | No reference … in this project. |
@@ -762,10 +867,12 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `no_stretch` | 400 | A stretch is read from Level & distortion, Signal generator and Noise & hum runs; … is …. |
 | `no_such_file` | 404 | No such file in the projects folder or the open project. |
 | `no_such_job` | 404 | No job …. |
+| `no_such_measurement` | 409 | … is a run of …, which this version of the program doesn't analyse. |
 | `no_such_project` | 404 | No project at …. |
 | `no_such_recipe_run` | 404 | No recipe run … in this project: GET /api/v1/recipe-runs lists them. |
-| `no_such_run` | 404 | No run … in this project. |
+| `no_such_run` | 404, 409 | No run … in this project. |
 | `no_such_series` | 404 | … is not a run at every level in turn: it ran the recipe run |
+| `no_such_setting` | 400 | …: there is no such setting. |
 | `no_template` | 404 | No template …. |
 | `no_tone` | 409 | No tone came back on IN …: is the loop closed through the …? |
 | `no_tones` | 400 | No frequency of the sweep is below … kHz, the most a … kHz file holds. |
@@ -778,17 +885,20 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `not_in_sequence` | 400 | … …: run it on its own |
 | `not_in_trash` | 404 | … isn't in the trash. |
 | `not_live` | 400, 409 | Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run. |
+| `not_loopback` | 409 | Characterising the analyzer plays from its own outputs into its inputs |
 | `not_ltspice` | 400 | Couldn't read it as an LTspice AC analysis or transient: … |
 | `not_recording` | 409 | Nothing is recording. |
 | `not_repeatable` | 400 | … …: Repeat is for |
 | `not_stepped` | 400 | … isn't a stepped sweep: previews are for the frequency and level sweeps. |
 | `not_supported` | 501 | Showing files works on macOS only. |
 | `not_waiting` | 409 | Job … isn't waiting for anything (it is …). |
+| `notes_in_the_way` | 409 | … beside … is not an export's notes, so it isn't written over: choose |
 | `nothing_live` | 409 | Nothing live to keep. |
 | `nothing_on_show` | 404, 409 | No … run on show to go back to. |
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |
-| `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
+| `pad_in_the_way` | 400, 409 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
+| `project_changed` | 409 | The project was closed or opened again while … was being analysed: nothing was kept, so that no run kept since is written over. Analyse it again in the project now open. |
 | `prompt_changed` | 409 | Job …'s prompt changed since it was read: prompt … |
 | `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
 | `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
@@ -802,5 +912,6 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `too_many_runs` | 400 | At most eight runs side by side. |
 | `too_short` | 400 | The stretch holds … frames: 64 at least (… ms at … kHz), within the block's … ms. |
 | `unauthorised` | 401 | Send the token from ~/.timbrescope/api.json as 'Authorization: Bearer <token>'. |
+| `wav_in_the_way` | 409 | … in the recordings folder is not an export's WAV, so it isn't written over: give |
 | `wrong_bench` | 409 | … is for |
 | `wrong_measurement` | 400 | Run … isn't a … run. |

@@ -39,18 +39,23 @@ def run(qa, s):
 def test_the_tones_offset_is_read_from_the_windows_own_shape(w):
     """The log-parabola read a tone 0.353 bin off as 0.189 through Rectangle and 0.456 through Flat top; the window's
     own shape reads it to a ten-thousandth of a bin, and a bin-centred tone in noise through Rectangle as on its bin."""
+    for n in (65536, 65535):                       # an odd length too: its spectrum has the even one's bins
+        for f in (997.3, 1000.0, 20.5):
+            true = f * n / FS - round(f * n / FS)
+            x = np.sin(2 * np.pi * f * np.arange(n) / FS + 0.7)
+            s = M.spectrum(x, FS, w)
+            k = int(round(f * n / FS))
+            k = k - 1 + int(np.argmax(s.amp[k - 1:k + 2]))
+            assert M.tone_offset(s.amp, k, w, s.nfft) == pytest.approx(true + round(f * n / FS) - k, abs=1e-4)
+    # the length is the caller's to give: the bins can't tell 65,535 from 65,534, and a default of 2 (len - 1) was
+    # one short at every odd length
+    with pytest.raises(TypeError):
+        M.tone_offset(s.amp, k, w)
     n = 65536
-    for f in (997.3, 1000.0, 20.5):
-        true = f * n / FS - round(f * n / FS)
-        x = np.sin(2 * np.pi * f * np.arange(n) / FS + 0.7)
-        s = M.spectrum(x, FS, w)
-        k = int(round(f * n / FS))
-        k = k - 1 + int(np.argmax(s.amp[k - 1:k + 2]))
-        assert M.tone_offset(s.amp, k, w) == pytest.approx(true + round(f * n / FS) - k, abs=1e-4)
     rng = np.random.default_rng(3)
     k = 1361
     x = np.sin(2 * np.pi * k * np.arange(n) / n + 0.4) + 1e-5 * rng.standard_normal(n)
-    assert abs(M.tone_offset(M.spectrum(x, FS, w).amp, k, w)) < 1e-3
+    assert abs(M.tone_offset(M.spectrum(x, FS, w).amp, k, w, n)) < 1e-3
 
 
 def test_rectangle_reads_the_analyzers_own_tone_as_hann_does():
@@ -554,7 +559,7 @@ def test_the_skirts_cross_term_with_a_harmonic_is_bounded_by_the_windows_kernel(
     phases: within a few per cent of the worst a search over the phases finds, and never under it."""
     for h in (2, 3):
         worst, k1, kh, lobe = _cross_worst(win, f, n, h)
-        g = M.skirt_cross(win, k1, h * k1, kh - lobe, kh + lobe, lobe)
+        g = M.skirt_cross(win, k1, h * k1, kh - lobe, kh + lobe, lobe, n)
         assert worst * 0.999 <= g <= worst * 1.05
 
 

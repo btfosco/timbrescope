@@ -7,19 +7,31 @@ and agree within 0.14 dB elsewhere; THD counts "Every harmonic bin" reads as the
 (0 dBV = 1 V RMS), the band 20 Hz-20 kHz unless given, DC removed before analysis."""
 from __future__ import annotations
 
+import collections
 import functools
+import inspect
 import math
+import threading
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+
+from dac import thresholds as _DT        # pure (math only): the notch's default Q is held there once [design Decision 8]
 
 # Half-width, in bins, of a bin-centred tone's main lobe per window; harmonics and the fundamental are summed over it.
 _LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5,
          "kaiser5": 2, "kaiser7": 3, "kaiser14": 5,      # Kaiser: the main lobe's null is at sqrt(1 + (beta/pi)^2) bins
-         "equiripple": 7}                                # Dolph-Chebyshev at 170 dB: its null at arccosh(10^8.5) / pi = 6.47 bins
-EQUIRIPPLE_DB = 170.0                                    # Audio Precision's "Equiripple": every sidelobe this far down by construction; in
-                                                         # use about 165 dB (the n+1-point construction loses an end sample to fit n; interpolated above 131072 points)
+         "equiripple": 7}                                # Dolph-Chebyshev at 170 dB: its null at
+                                                         # sqrt(1/4 + (arccosh(10^8.5) / pi)^2) = 6.47 bins
+EQUIRIPPLE_DB = 170.0                                    # the Dolph-Chebyshev's sidelobes: every one this far down, at
+                                                         # every length [design F4/F5 1; design errata, "The windows"]
+                                                         # (even n: a zero, then an (n-1)-point design; odd n: the n-point
+                                                         # design; nothing dropped, nothing interpolated). The name is
+                                                         # Audio Precision's "Equiripple",
+                                                         # their approximation to the same window, whose highest
+                                                         # sidelobe they give as -147 dB [AP 2700 p. 272]: 170 dB is the
+                                                         # design's figure, not theirs
 _KAISER_BETA = {"kaiser5": 5.0, "kaiser7": 7.0, "kaiser14": 14.0}
 # The cosine-sum windows' coefficients (Bartlett, the triangle, is the one that isn't), for their leakage shape.
 _COSINE_SUMS = {"rect": (1.0,), "hann": (0.5, 0.5), "hamming": (0.54, 0.46),
@@ -47,38 +59,61 @@ def window(name: str, n: int) -> np.ndarray:
     if name in _KAISER_BETA:
         return np.kaiser(n + 1, _KAISER_BETA[name])[:n]          # periodic, as the others
     if name == "equiripple":
-        if n <= _CHEB_EXACT:
-            return _chebyshev(n + 1, EQUIRIPPLE_DB)[:n]
-        # longer: built at _CHEB_EXACT points (where the construction keeps its precision) and interpolated band-limited
-        # (its spectrum is a few bins wide, so zero-padding the transform is exact to far under its sidelobes)
-        base = _chebyshev(_CHEB_EXACT + 1, EQUIRIPPLE_DB)[:_CHEB_EXACT]
-        X = np.fft.rfft(base)
-        Y = np.zeros(n // 2 + 1, dtype=complex)
-        Y[:len(X)] = X
-        if n % 2 == 0 and _CHEB_EXACT % 2 == 0:
-            Y[len(X) - 1] *= 0.5
-        return np.fft.irfft(Y, n) * n / _CHEB_EXACT
+        # even n: a zero, then a symmetric design of n - 1 points (odd, its centre a whole sample), so w[k] =
+        # w[(n - k) mod n] and nothing is dropped. The periodic form of an (n + 1)-point design dropped its end step,
+        # 176 dB under the window's sum, which added to every side lobe (165 dB down, not 170). Odd n: the symmetric
+        # design of n points itself, no zero (its centre (n - 1) / 2 is already a whole sample, nothing dropped), as
+        # the windows verdict's implementation note 2 sets out [design errata, "The windows"]
+        if n % 2:
+            return _chebyshev(n, EQUIRIPPLE_DB)
+        if n <= 2:
+            return np.concatenate((np.zeros(n - 1), [1.0]))
+        return np.concatenate(([0.0], _chebyshev(n - 1, EQUIRIPPLE_DB)))
     raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
 
 
+# The window caches (_CHEB_CACHE, _COSTS, _APPLIED and _LEAK_TABLES) are reached from the HTTP thread (GET /windows)
+# and from an analysis at once: every look-up, insertion and eviction is made under this one lock, the work between
+# outside it (an eviction racing another raised KeyError)
+_CACHE_LOCK = threading.Lock()
 _CHEB_CACHE: dict = {}
-_CHEB_EXACT = 131072                # the Dolph-Chebyshev construction keeps 170 dB up to about this many points
+_CHEB_CACHE_MAX = 8                 # designs kept (a 1,048,575-point one is 8 MB)
 
 
 def _chebyshev(m: int, at_db: float) -> np.ndarray:
-    """The m-point Dolph-Chebyshev window with every sidelobe at_db down (symmetric, peak 1): the inverse DFT of a
-    Chebyshev polynomial sampled round the unit circle (the construction of scipy.signal.windows.chebwin)."""
+    """The m-point Dolph-Chebyshev window with every sidelobe at_db down (symmetric, peak 1): the inverse DFT of the
+    Chebyshev polynomial T_M(beta cos(pi k / m)), M = m - 1, sampled round the unit circle (for even m with the
+    half-sample phase term, as scipy.signal.windows.chebwin builds it). This is the textbook Dolph-Chebyshev
+    construction (C. L. Dolph, 1946), beta = cosh(arccosh(R) / M) for the sidelobe ratio R = 10^(at_db / 20).
+
+    The samples are formed in offsets from 1, without cancellation, as the windows verdict sets out
+    [design errata, "The windows"]: the same arithmetic, rearranged only for its rounding. Why: beta sits within about
+    5e-8 (65,536 points) to 2e-10 (1,048,576) of 1, so beta cos(...) formed directly loses the digits T_M amplifies by
+    M / sqrt(1 - z^2), and the window fell to 168.6 dB at 65,536 points and 160.8 at 131,072.
+    delta = beta - 1 = 2 sinh^2(arccosh(R) / 2M), c_k = 1 - cos(pi k / m) = 2 sin^2(pi k / 2m),
+    u_k = z_k - 1 = delta (1 - c_k) - c_k, and T_M(1 + u) is cosh(2M arcsinh(sqrt(u / 2))) for u >= 0 and
+    cos(2M arcsin(sqrt(-u / 2))) below. The other half of the circle is T_M's parity: T_M(-z) = (-1)^M T_M(z)."""
     key = (m, at_db)
-    if key in _CHEB_CACHE:
-        return _CHEB_CACHE[key]
-    order = m - 1.0
-    beta = np.cosh(np.arccosh(10 ** (at_db / 20.0)) / order)
-    x = beta * np.cos(np.pi * np.arange(m) / m)
-    p = np.zeros(m)
-    hi, lo, mid = x > 1, x < -1, np.abs(x) <= 1
-    p[hi] = np.cosh(order * np.arccosh(x[hi]))
-    p[lo] = (2 * (m % 2) - 1) * np.cosh(order * np.arccosh(-x[lo]))
-    p[mid] = np.cos(order * np.arccos(x[mid]))
+    with _CACHE_LOCK:
+        kept = _CHEB_CACHE.get(key)
+    if kept is not None:
+        return kept
+    if m == 1:
+        return np.ones(1)
+    order = m - 1
+    delta = 2.0 * math.sinh(math.acosh(10 ** (at_db / 20.0)) / (2 * order)) ** 2
+    half = m // 2                                      # k = 0 .. half: cos(pi k / m) >= 0, so u >= -1
+    k = np.arange(half + 1)
+    c = 2.0 * np.sin(np.pi * k / (2 * m)) ** 2
+    u = delta * (1.0 - c) - c
+    t = np.empty(half + 1)
+    up = u >= 0
+    t[up] = np.cosh(2 * order * np.arcsinh(np.sqrt(u[up] / 2)))
+    t[~up] = np.cos(2 * order * np.arcsin(np.sqrt(np.minimum(-u[~up] / 2, 1.0))))
+    p = np.empty(m)
+    p[:half + 1] = t
+    rest = np.arange(half + 1, m)                      # pi k / m past a quarter turn: z_k = -z_(m - k)
+    p[rest] = (-1.0 if order % 2 else 1.0) * t[m - rest]
     if m % 2:
         w = np.real(np.fft.fft(p))
         k = (m + 1) // 2
@@ -88,9 +123,10 @@ def _chebyshev(m: int, at_db: float) -> np.ndarray:
         k = m // 2 + 1
         w = np.concatenate((w[k - 1:0:-1], w[1:k]))
     w = w / np.max(w)
-    if len(_CHEB_CACHE) > 8:
-        _CHEB_CACHE.clear()
-    _CHEB_CACHE[key] = w
+    with _CACHE_LOCK:
+        while len(_CHEB_CACHE) >= _CHEB_CACHE_MAX:
+            _CHEB_CACHE.pop(next(iter(_CHEB_CACHE)))
+        _CHEB_CACHE[key] = w
     return w
 
 
@@ -103,10 +139,17 @@ class Spectrum:
     window: str
     averages: int = 1        # power spectra averaged into this one (the noise statistics depend on it)
     peak_amp: Optional[np.ndarray] = None   # average_spectra: each bin's largest amplitude in any one block (peak hold)
+    overlap: float = 0.0                    # the share of a block its blocks overlapped by [design F4/F5 5]
+    effective: Optional[float] = None       # the effective number of averages, unrounded (effective_averages_of); None: not worked out
 
     @property
     def bin_hz(self) -> float:
         return float(self.f[1])
+
+    @property
+    def nfft(self) -> int:
+        """The transform's length: what the window's leakage is taken at (leak_ratio, window_kernel)."""
+        return int(round(self.fs / self.bin_hz))
 
 
 def spectrum(x: np.ndarray, fs: int, window_name: str = "hann") -> Spectrum:
@@ -524,9 +567,49 @@ def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
         return c_weighting(f)
     if name == "468":
         return itu468_weighting(f)
-    if name == "ARM":
+    # CCIR-RMS [AES17 5.2.7]: the BS.468-4 curve, the response of its network [BS.468-4 §1, Fig. 1a, 1b], lowered by
+    # that response's own +5.629 dB at 2 kHz, so 0 dB there: the clause's "-5,63 dB" unrounded (Table 1 rounds it to
+    # +5.6 [BS.468-4 Table 1]); the clause's text governs its rounded table [design Decision 13]
+    if name in ("ARM", "CCIR-RMS"):
         return itu468_weighting(f, 2000.0)
-    raise ValueError(f"weighting {name!r}: choose none, A, C, 468 or ARM")
+    raise ValueError(f"weighting {name!r}: choose none, A, C, 468, ARM or CCIR-RMS")
+
+
+# [AES17 5.2.8] allows Q 1.2 to 3; Q 3 is the design's choice [design Decision 8], the very object dac.thresholds
+# holds, so the analogue and the DAC readings cannot take different defaults
+AES17_NOTCH_Q = _DT.AES17_NOTCH_Q
+AES17_NOTCH_Q_MIN = 1.2                # [AES17 5.2.8]: the combined response's Q no lower than this
+AES17_NOTCH_Q_MAX = 3.0                # [AES17 5.2.8]: and no higher than this
+AES17_NOTCH_Q_TOL = 1e-9               # relative: a combined Q on a limit but for rounding (1.1999999999999997) is on it
+
+
+def aes17_combined_q(f0: float, cut_hz: float, q: float = AES17_NOTCH_Q) -> float:
+    """The Q [AES17 5.2.8] reads of the notch as applied: the second-order response of Q q with every bin within
+    cut_hz of f0 removed besides. Its -3 dB points are the response's, f0 (sqrt(1 + 1/4q^2) -+ 1/2q), or the cut's
+    edges where those lie further out; the Q is f0 over the width between them ([AES17 5.2.8]: multistage notches
+    are judged by their combined Q). The cut's edges taken at ±cut_hz is the program's own reading of a removed band."""
+    if not f0 > 0:
+        return float(q)
+    a = math.sqrt(1.0 + 1.0 / (4.0 * q * q))
+    lo = min(f0 * (a - 1.0 / (2.0 * q)), f0 - cut_hz)
+    hi = max(f0 * (a + 1.0 / (2.0 * q)), f0 + cut_hz)
+    return float(f0 / (hi - lo))
+
+
+def aes17_notch_gain(f, f0: float, q: float = AES17_NOTCH_Q) -> np.ndarray:
+    """A second-order notch at f0 of quality q as a POWER gain at frequencies f: |H|^2 = (f^2 - f0^2)^2 /
+    ((f^2 - f0^2)^2 + (f f0 / q)^2). Its -3 dB width is f0/q; at 2 f0 it is 9 / (9 + 4/q^2): -0.209 dB at Q 3,
+    -0.876 dB at Q 1.41.
+
+    [AES17 5.2.8] defines the standard notch only by its Q, the centre frequency over the width between its -3 dB
+    points, which this response meets exactly; it leaves the shape open, and the second-order response is the design's
+    choice [design 10.1, clause 5.2.8; design Decision 8]. [AES17 6.3.1] removes the fundamental with this notch for
+    THD+N and reads the residual unweighted; analyse_tone_spectrum also allows a weighting on top, a departure. The
+    response itself is the textbook second-order band-stop, applied to the spectrum as a weight."""
+    f = np.asarray(f, dtype=float)
+    d = (f * f - f0 * f0) ** 2
+    b = (f * f0 / q) ** 2
+    return d / np.where(d + b > 0, d + b, 1.0)
 
 
 def aligned_mean(blocks, starts=None) -> np.ndarray:
@@ -573,51 +656,13 @@ def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "pow
     return Spectrum(specs[0].f, amp, pwr, fs, window_name, len(specs), np.max([sp.amp for sp in specs], axis=0))
 
 
-def leakage(window_name: str, nu) -> np.ndarray:
-    """|W(nu)| / W(0): how much of a tone a window lets into a bin `nu` bins away from it (the large-N limit)."""
-    nu = np.asarray(nu, dtype=float)
-    if window_name == "bartlett":
-        return np.sinc(nu / 2) ** 2
-    if window_name in _KAISER_BETA:
-        # far out, a Kaiser window's spectrum is its edge step's: the edge over the mean, times |sinc|, within 2 % of the
-        # transform from 200 bins on. Read from the 1024-point grid it was 0 past 512 bins (and up to 1.5 times high
-        # near there), so a strong hum's far skirt was counted as hiss (26 dB high through Kaiser 5)
-        grid, w = _kaiser_leakage(window_name)
-        a = np.abs(nu)
-        return np.where(a <= _KAISER_FAR, np.interp(a, grid, w), _kaiser_edge(window_name) * np.abs(np.sinc(nu)))
-    if window_name == "equiripple":
-        grid, w = _kaiser_leakage(window_name)
-        return np.interp(np.abs(nu), grid, w, right=float(w[-1]))
-    a = _COSINE_SUMS[window_name]
-    w = a[0] * np.sinc(nu)
-    for m in range(1, len(a)):
-        w = w + 0.5 * a[m] * (np.sinc(nu - m) + np.sinc(nu + m))
-    return np.abs(w) / a[0]
-
-
-_KAISER_CACHE: dict = {}
-_KAISER_FAR = 128.0                  # bins: past this a Kaiser window's leakage is taken from its edge step (leakage)
-
-
-@functools.lru_cache(maxsize=None)
-def _kaiser_edge(name: str) -> float:
-    """A Kaiser window's end value over its mean: the size of the step its far sidelobes come from."""
-    w = window(name, 4096)
-    return float(w[0] / w.mean())
-
-
-def _kaiser_leakage(name: str):
-    """(offsets in bins, |W| / W(0)) of a Kaiser (or the equiripple) window, from a zero-padded FFT: no closed form as the
-    cosine sums have."""
-    if name not in _KAISER_CACHE:
-        n, pad = (4096, 16) if name == "equiripple" else (1024, 64)
-        W = np.abs(np.fft.rfft(window(name, n), n * pad))
-        _KAISER_CACHE[name] = (np.arange(len(W)) / pad, W / W[0])
-    return _KAISER_CACHE[name]
-
-
 def enbw(window_name: str) -> float:
-    """Equivalent noise bandwidth in bins: a bin-centred tone puts 1/enbw of its power in its own bin."""
+    """Equivalent noise bandwidth in bins: a bin-centred tone puts 1/enbw of its power in its own bin. A figure for the
+    window by name, length aside (Kaiser and the equiripple at 4096 points): the readings take enbw_at, the noise
+    bandwidth at the length in use, the one definition (the two part by 0.002 dB for the equiripple at 65,536).
+
+    Heinzel's NENBW [Heinzel 2002, eq. 21]; for a cosine sum its closed form [Heinzel 2002, eq. 54], and Bartlett's
+    4/3 [Heinzel 2002, C.2, eq. 61]."""
     if window_name == "bartlett":
         return 4.0 / 3.0
     if window_name in _KAISER_BETA or window_name == "equiripple":
@@ -625,6 +670,812 @@ def enbw(window_name: str) -> float:
         return float(len(w) * np.sum(w ** 2) / np.sum(w) ** 2)
     a = _COSINE_SUMS[window_name]
     return (a[0] ** 2 + sum(x * x for x in a[1:]) / 2) / a[0] ** 2
+
+
+def enbw_at(window_name: str, n: int) -> float:
+    """The noise bandwidth in bins of the window as applied at transform length n, N sum(w^2) / (sum w)^2
+    [Heinzel 2002, eq. 21]: what the leakage at that length (leak_ratio) sums to over every bin, squared."""
+    w, s1 = _applied(window_name, int(n))
+    return float(len(w) * np.dot(w, w) / (s1 * s1))
+
+
+# ---- What each window costs, what a tone leaks through it, and its overlap [design F4/F5 2, 4, 5] --------------------
+#
+# Every figure here is computed from the window as the transforms apply it (window(name, n), periodic) at the length in
+# use, never taken from a table [design F4/F5 2]. W(x) is the window's transform x bins from its peak, sum_j w_j
+# exp(-2 pi i x j / n) = ar - i ai of [Heinzel 2002, appendix B, eqs. 40, 41]; |W(x)| is his response a(f) [eq. 42]
+# times the window's sum. For a real window |W(-x)| = |W(x)| and |W(x + n)| = |W(x)|, so 0 <= x <= n/2 holds all of
+# it. The noise bandwidth [Heinzel 2002, eq. 21] and the highest side lobe (PSLL [Heinzel 2002, Table 2]) are
+# Heinzel's; the main lobe is twice his first zero, given in each window's own text [Heinzel 2002, appendices C, D];
+# the between-bins figure is the design's [design F4/F5 2], and e_max beside it Heinzel's [Heinzel 2002, section 8,
+# p. 15]. The tests hold them to his figures where he gives them.
+
+COST_STEPS = 16                      # the transform is evaluated at this many points per bin, across every bin
+                                     # [design F4/F5 2]
+COST_FINE = 256                      # ... and at this many across the main lobe, for its first minimum: the equiripple's
+                                     # first null and the -170 dB lobe after it are 0.07 to 0.15 bins wide together, and a
+                                     # sixteenth of a bin steps over them at most lengths
+_COST_TOL = 1e-7                     # bins: a refined minimum is located to this
+_COST_MIN_N = 8                      # shorter windows have no side lobes worth the name
+_COST_DOWN_DB = 6.0                  # a main lobe's first minimum lies further down than this (every window's is 30 dB or more)
+_COST_PEAK_TOL = 1e-5                # bins: a refined maximum is located to this (its height then to about 1e-9 dB)
+_COST_NEAR_DB = 1.0                  # side lobes whose samples are within this of the highest sample are refined ...
+_COST_REFINE = 4                     # ... this many at most, highest samples first (the equiripple has thousands alike)
+
+
+@dataclass(frozen=True)
+class WindowCosts:
+    """What a window costs at one transform length [design F4/F5 2]. Levels are against |W(0)|, distances in bins.
+    The noise bandwidth [Heinzel 2002, eq. 21], highest side lobe (PSLL [Heinzel 2002, Table 2]) and e_max
+    [Heinzel 2002, section 8, p. 15] are Heinzel's; the main lobe is twice his first zero [Heinzel 2002, appendices
+    C, D]; the between-bins figure is the design's [design F4/F5 2]."""
+    name: str
+    n: int
+    main_lobe_bins: float            # between the first minima of |W| either side of the peak (twice Heinzel's
+                                     # "first zero")
+    enbw_bins: float                 # N sum(w^2) / (sum w)^2 [Heinzel 2002, eq. 21]
+    between_bins_db: float           # 20 log10 |W(1/2)| / |W(0)|: a tone half-way between two bins against one on a bin
+    highest_side_lobe_db: float      # the largest |W| beyond the first minimum (Heinzel's PSLL [Heinzel 2002, Table 2])
+    side_lobe_at_bins: float         # where that side lobe is, bins from the peak
+    worst_in_bin_db: float           # the largest departure of |W| from |W(0)| anywhere within half a bin, signed: Heinzel's
+                                     # e_max [Heinzel 2002, section 8, p. 15]. The same as between_bins_db unless the
+                                     # top of the lobe ripples (a flat-top)
+
+    @property
+    def first_minimum_bins(self) -> float:
+        return self.main_lobe_bins / 2.0
+
+    def to_json(self) -> dict:
+        return {"window": self.name, "n": int(self.n), "mainLobeBins": float(self.main_lobe_bins),
+                "enbwBins": float(self.enbw_bins), "betweenBinsDb": float(self.between_bins_db),
+                "highestSideLobeDb": float(self.highest_side_lobe_db), "sideLobeAtBins": float(self.side_lobe_at_bins),
+                "worstInBinDb": float(self.worst_in_bin_db)}
+
+
+def _dtft(w: np.ndarray, x) -> np.ndarray:
+    """W(x) by direct sums, at each offset x (bins): Heinzel's eqs. 40 and 41 [Heinzel 2002, appendix B], unscaled. The
+    phase is reduced exactly before it is formed (x = m + d, m whole: m j taken modulo n in integers), so a far offset
+    loses nothing to the size of x j / n (the reduction is the program's own)."""
+    w = np.asarray(w, dtype=float)
+    n = len(w)
+    j = np.arange(n, dtype=np.int64)
+    out = []
+    for xv in np.atleast_1d(np.asarray(x, dtype=float)).ravel():
+        m = math.floor(xv)
+        d = xv - m
+        ph = ((int(m) % n) * j % n) / n + d * (j / n)
+        out.append(complex(np.dot(w, np.exp(-2j * np.pi * ph))))
+    return np.array(out)
+
+
+def _fft_into(x: np.ndarray, out: np.ndarray, inverse: bool = False) -> np.ndarray:
+    """np.fft.fft (or ifft) of x into `out` where NumPy takes an `out` argument (2.0 on), else a new array returned:
+    NumPy 1.26, which the package still supports, has none. Use what this returns, not `out`."""
+    f = np.fft.ifft if inverse else np.fft.fft
+    try:
+        takes_out = "out" in inspect.signature(f).parameters
+    except (TypeError, ValueError):
+        takes_out = False
+    return f(x, out=out) if takes_out else f(x)
+
+
+def _grid_power(w: np.ndarray, steps: int = COST_STEPS) -> np.ndarray:
+    """|W(x)|^2 at x = i / steps for 0 <= x <= n/2: `steps` FFTs of the window times a phase ramp, interleaved (the
+    sixteen transforms of [design F4/F5 2]; a frequency shift by modulation, textbook). At odd n the grid runs to n/2
+    itself, half a bin past the last whole bin, where |W| mirrors (`steps` even)."""
+    n = len(w)
+    half = n // 2
+    top = n * steps // 2                              # n/2 on the grid: (n - 1)/2 + 1/2 at odd n
+    half += n % 2                                     # the transforms' bins taken one further at odd n, to reach it
+    g = np.empty((half + 1) * steps)
+    ramp = np.exp(-2j * np.pi * np.arange(n) / (n * steps))
+    y = w.astype(complex)
+    buf = np.empty(n, dtype=complex)                   # each step's transform into the one array (fewer large ones made)
+    for s in range(steps):
+        if s:
+            y *= ramp
+        Y = _fft_into(y, buf)[:half + 1]
+        g[s::steps] = Y.real * Y.real + Y.imag * Y.imag
+    return g[:top + 1]                                # nothing past n/2: the rest mirrors it
+
+
+def _main_lobe(w: np.ndarray, x_hi: float, per_bin: int = COST_FINE) -> np.ndarray:
+    """W(m / per_bin) for m = 0, 1, ... up to x_hi bins, by the chirp z-transform (Bluestein's: three FFTs of n + M
+    points, M the points returned), exact as a direct sum is to the FFTs' rounding. The chirp's phase, pi k^2 / (per_bin
+    n), is reduced in integers before it is formed, so nothing is lost to the size of k^2 at a million points.
+
+    The chirp z-transform is the textbook one (L. I. Bluestein, 1970; L. R. Rabiner, R. W. Schafer and C. M. Rader,
+    1969); the integer reduction of its phase is the program's own."""
+    w = np.asarray(w, dtype=float)
+    n = len(w)
+    m_out = int(math.floor(x_hi * per_bin)) + 1
+    big = per_bin * n
+    k = np.arange(max(n, m_out), dtype=np.int64)
+    c = np.exp(-1j * np.pi * ((k * k) % (2 * big)) / big)
+    size = 1 << int(math.ceil(math.log2(n + m_out - 1)))
+    a = np.zeros(size, dtype=complex)
+    a[:n] = w * c[:n]
+    b = np.zeros(size, dtype=complex)
+    b[:m_out] = np.conj(c[:m_out])
+    b[size - n + 1:] = np.conj(c[1:n][::-1])
+    # the transforms made in place (at a million points each array is 32 MB, and six of them were made)
+    a = _fft_into(a, a)
+    b = _fft_into(b, b)
+    a *= b
+    del b
+    a = _fft_into(a, a, inverse=True)
+    return a[:m_out] * c[:m_out]
+
+
+def _brent_min(f, a: float, b: float, x0: float, tol: float = _COST_TOL, most: int = 60) -> Tuple[float, float]:
+    """The minimum of f inside [a, b] near x0 (Brent's method: parabolas, golden sections when they stray; the textbook
+    algorithm of R. P. Brent, Algorithms for Minimization without Derivatives, 1973). Used for |W|^2 at a minimum,
+    which is smooth even where |W| itself has a true zero (a V there, which no parabola fits)."""
+    golden = 0.3819660112501051
+    x = w_ = v = x0
+    fx = fw = fv = f(x0)
+    d = e = 0.0
+    for _ in range(most):
+        m = 0.5 * (a + b)
+        tol1 = tol + 1e-12 * abs(x)
+        if abs(x - m) <= 2 * tol1 - 0.5 * (b - a):
+            break
+        use_golden = True
+        if abs(e) > tol1:
+            r = (x - w_) * (fx - fv)
+            q = (x - v) * (fx - fw)
+            p = (x - v) * q - (x - w_) * r
+            q = 2.0 * (q - r)
+            if q > 0:
+                p = -p
+            q = abs(q)
+            if abs(p) < abs(0.5 * q * e) and q * (a - x) < p < q * (b - x):
+                e, d = d, p / q
+                u = x + d
+                if u - a < 2 * tol1 or b - u < 2 * tol1:
+                    d = tol1 if x < m else -tol1
+                use_golden = False
+        if use_golden:
+            e = (a - x) if x >= m else (b - x)
+            d = golden * e
+        u = x + (d if abs(d) >= tol1 else (tol1 if d > 0 else -tol1))
+        fu = f(u)
+        if fu <= fx:
+            if u >= x:
+                a = x
+            else:
+                b = x
+            v, fv, w_, fw, x, fx = w_, fw, x, fx, u, fu
+        else:
+            if u < x:
+                a = u
+            else:
+                b = u
+            if fu <= fw or w_ == x:
+                v, fv, w_, fw = w_, fw, u, fu
+            elif fu <= fv or v == x or v == w_:
+                v, fv = u, fu
+    return x, fx
+
+
+def window_costs_of(w: np.ndarray, name: str = "") -> WindowCosts:
+    """The four costs of the window w as applied, at its own length [design F4/F5 2], and Heinzel's e_max beside them
+    [Heinzel 2002, section 8, p. 15]. W is evaluated at COST_STEPS points per bin across every bin, and at COST_FINE
+    points per bin across the main lobe (a first minimum a sixteenth of a bin misses is not missed there); each minimum
+    and maximum used is then refined between its neighbours by Brent's method on |W|^2, evaluated by direct sums. The
+    search is the program's own; the finer grid across the main lobe goes past the design's sixteen points a bin."""
+    w = np.asarray(w, dtype=float)
+    n = len(w)
+    if w.ndim != 1 or n < _COST_MIN_N:
+        raise ValueError(f"a window of {n} points: the costs need {_COST_MIN_N} or more")
+    s1 = float(np.sum(w))
+    if s1 == 0.0:
+        raise ValueError("a window that sums to zero has no peak to measure against")
+    st = COST_STEPS
+    g = _grid_power(w, st)
+    p0 = s1 * s1
+    tiny = p0 * 1e-60                                  # |W|^2 this small is a true zero, written as -600 dB
+    # the first minimum: the first point of a grid lower than both its neighbours and more than _COST_DOWN_DB down
+    # (a flat-top's top ripples by thousandths of a dB, and that dip is not the lobe's edge), refined between them.
+    # The coarse grid's first dip bounds the main lobe; the fine grid across it finds the first dip within
+    down = p0 * 10 ** (-_COST_DOWN_DB / 10)
+
+    def first_dip(v: np.ndarray) -> Optional[int]:
+        d = np.flatnonzero((v[1:-1] <= v[:-2]) & (v[1:-1] < v[2:]) & (v[1:-1] < down)) + 1
+        return int(d[0]) if len(d) else None
+
+    i = first_dip(g)
+    if i is None:
+        raise ValueError("the window's transform has no minimum: no main lobe to measure")
+    # what the rest takes from the coarse grid, taken now, so that the grid (67 MB at a million points) is let go before
+    # the main lobe's transform is made (its arrays are larger still): every local maximum of the grid with the mirror
+    # image of the point before n/2 after it (the end at n/2 is a maximum where |W| mirrors), with its value, and the
+    # first half bin
+    m_g = len(g)
+    loc = np.zeros(m_g, dtype=bool)
+    loc[1:-1] = (g[1:-1] >= g[:-2]) & (g[1:-1] > g[2:])
+    loc[-1] = (g[-1] >= g[-2]) & (g[-1] > g[-2])
+    pk_at = np.flatnonzero(loc)
+    pk_val = g[pk_at]
+    half_p = float(g[st // 2])
+    seg = g[:st // 2 + 1].copy()
+    del g, loc
+    fz = _main_lobe(w, (i + 1) / st, COST_FINE)
+    gf = fz.real * fz.real + fz.imag * fz.imag
+    fi = first_dip(gf)
+    fine = COST_FINE
+    if fi is None:                                     # the coarse dip's three points are on the fine grid, so only the
+        fi, fine = i, st                               # two grids' rounding at a true zero can leave none: the coarse one
+
+    def p_at(x: float) -> float:
+        z = _dtft(w, x)[0]
+        return z.real * z.real + z.imag * z.imag
+
+    x_min, _ = _brent_min(p_at, (fi - 1) / fine, (fi + 1) / fine, fi / fine)
+
+    def turn(k: int, high: bool) -> Tuple[float, float]:
+        """The maximum (high) or minimum of |W|^2 between grid points k - 1 and k + 1, by direct sums: a parabola
+        through grid points in dB misreads a narrow lobe beside a null by tenths of a dB, and a point on a true zero
+        (-600 dB) throws it off altogether."""
+        xk = k / st
+        if high:
+            x, f = _brent_min(lambda v: -p_at(v), xk - 1.0 / st, xk + 1.0 / st, xk, tol=_COST_PEAK_TOL)
+            return x, -f
+        return _brent_min(p_at, xk - 1.0 / st, xk + 1.0 / st, xk, tol=_COST_PEAK_TOL)
+
+    # the highest side lobe beyond it: the local maxima of the grid past the minimum (the end at n/2 included, where
+    # |W| mirrors), the highest few by their samples refined; a sample lies under its lobe's top by under a dB
+    k0 = int(math.floor(x_min * st)) + 1
+    past = pk_at >= k0
+    peaks, vals = pk_at[past], pk_val[past]
+    if not len(peaks):
+        raise ValueError("the window's transform has no side lobe past its first minimum")
+    order = np.argsort(-vals, kind="stable")
+    # the samples fall along `order`, so those near the highest are its first few
+    near = [int(peaks[q]) for q in order[:_COST_REFINE] if vals[q] >= vals[order[0]] * 10 ** (-_COST_NEAR_DB / 10)]
+    tops = [turn(k, True) for k in near]
+    # a lobe the coarse grid stepped over, between the first minimum and the coarse grid's first dip, is a side lobe
+    # too: the highest of the fine grid's there, refined between its fine neighbours
+    lobes = np.flatnonzero((gf[fi + 1:-1] >= gf[fi:-2]) & (gf[fi + 1:-1] > gf[fi + 2:])) + fi + 1 if fine != st else []
+    if len(lobes):
+        kf = int(lobes[np.argmax(gf[lobes])])
+        x, f = _brent_min(lambda v: -p_at(v), (kf - 1) / fine, (kf + 1) / fine, kf / fine, tol=_COST_PEAK_TOL)
+        tops.append((x, -f))
+    side_at, side_p = max(tops, key=lambda r: r[1])
+    side_db = 10.0 * math.log10(max(side_p, tiny) / p0)
+    # within half a bin: the point at 1/2 exactly (a grid point), and any turn inside it (a flat-top's ripple)
+    half_db = 10.0 * math.log10(max(half_p, tiny) / p0)
+    worst = half_db
+    for k in range(1, st // 2):
+        if (seg[k] - seg[k - 1]) * (seg[k + 1] - seg[k]) < 0:
+            _, pk = turn(k, seg[k] > seg[k - 1])
+            dv = 10.0 * math.log10(max(pk, tiny) / p0)
+            if abs(dv) > abs(worst):
+                worst = dv
+    return WindowCosts(name=name, n=n, main_lobe_bins=2.0 * float(x_min), enbw_bins=float(n * np.dot(w, w) / p0),
+                       between_bins_db=half_db, highest_side_lobe_db=side_db, side_lobe_at_bins=side_at,
+                       worst_in_bin_db=float(worst))
+
+
+_COSTS: dict = {}
+
+
+def window_costs(name: str, n: int) -> WindowCosts:
+    """What the window `name` costs at transform length n [design F4/F5 2], computed once per window and length and
+    kept: about a second the first time at 1,048,576 points, nothing after."""
+    if name not in WINDOWS:
+        raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
+    key = (name, int(n))
+    with _CACHE_LOCK:
+        kept = _COSTS.get(key)
+    if kept is not None:
+        return kept
+    costs = window_costs_of(window(name, int(n)), name)
+    with _CACHE_LOCK:
+        if len(_COSTS) > 64:
+            _COSTS.clear()
+        _COSTS[key] = costs
+    return costs
+
+
+_APPLIED: dict = {}
+
+
+def _applied(name: str, n: int) -> Tuple[np.ndarray, float]:
+    """The window as applied at length n and its sum, the last few kept (a 1,048,576-point window is 8 MB)."""
+    key = (name, int(n))
+    with _CACHE_LOCK:
+        kept = _APPLIED.get(key)
+    if kept is not None:
+        return kept
+    w = np.asarray(window(name, int(n)), dtype=float)
+    w.setflags(write=False)
+    made = (w, float(np.sum(w)))
+    with _CACHE_LOCK:
+        while len(_APPLIED) >= 4:
+            _APPLIED.pop(next(iter(_APPLIED)))
+        _APPLIED[key] = made
+    return made
+
+
+_LEAK_FLOOR = 1e-30                   # |W| / |W(0)| under this (a true zero) is written as -600 dB
+
+# The window's transform at the length in use, for every offset the analysis asks (one definition of leakage, exact at
+# that length, for the skirts the analysis takes off, the lines it reads between bins and the leakage message alike:
+# the windows verdict's Decision 2A [design errata, "The windows"; design F4/F5 4]). K(x) = exp(i pi x) W(x) / W(0),
+# the transform with the half-length's phase taken out, is smooth (its "frequencies" lie within pi a bin) and real for
+# a window symmetric about n/2 whose first sample is zero: Heinzel's centred sum a0(f), plus w_0 exp(i pi x), over the
+# window's sum [Heinzel 2002, appendix B, eqs. 43-47]. It is sampled exactly, LEAK_TABLE_STEPS points a bin over
+# 0 .. n/2 (that many FFTs of the window times a phase ramp), once per window and length, and read between samples by
+# Lagrange's interpolation through LEAK_TABLE_TAPS of them: within 2e-8 of the largest |W| within 0.8 bin, the samples
+# those span, and 1e-14 of the peak where the transform itself is rounding (tests/test_window_costs.py holds it
+# against direct sums; 6e-9 at worst measured). K(-x) = conj K(x) and K(x + n) = (-1)^n K(x) give the rest.
+# Period-matched lengths [design 8.2] make many lengths in a session, so the tables are kept least recently used first
+# out, as the windows verdict asks [design errata, "The windows"], at most LEAK_TABLES_MAX of them and
+# LEAK_TABLE_BYTES_MAX in all (a table at 1,048,576 points is 67 MB, or 34 MB where it is real). The table and its
+# interpolation (Lagrange's, the textbook polynomial) are the program's own; the sizes are its own choices.
+LEAK_TABLE_STEPS = 8
+LEAK_TABLE_TAPS = 12
+LEAK_TABLES_MAX = 8
+LEAK_TABLE_BYTES_MAX = 160 * 2 ** 20
+_LEAK_CHUNK = 1 << 15                 # offsets interpolated at once
+_LEAK_TABLES: "collections.OrderedDict" = collections.OrderedDict()
+_LEAK_LOCK = _CACHE_LOCK                # the one lock of the window caches
+_TAP_AT = np.arange(LEAK_TABLE_TAPS) - (LEAK_TABLE_TAPS // 2 - 1)      # the taps about the sample at or below: -5 .. 6
+_TAP_DEN = np.array([np.prod([float(a - b) for b in _TAP_AT if b != a]) for a in _TAP_AT])
+
+
+def _leak_table(name: str, n: int) -> np.ndarray:
+    """K at x = (i - g) / LEAK_TABLE_STEPS for i = 0 .. (n//2 + 1) LEAK_TABLE_STEPS + 2g, g the taps' reach: made once
+    per (window, length) and kept (see LEAK_TABLES_MAX)."""
+    key = (name, int(n))
+    with _LEAK_LOCK:
+        if key in _LEAK_TABLES:
+            _LEAK_TABLES.move_to_end(key)
+            return _LEAK_TABLES[key]
+    n = int(n)
+    w, s1 = _applied(name, n)
+    st, g = LEAK_TABLE_STEPS, LEAK_TABLE_TAPS // 2 + 1
+    count = (n // 2 + 1) * st + 2 * g + 1
+    # K is real where the window's first sample is zero (Hann, Bartlett, the Equiripple at an even length): there the table keeps the
+    # real part alone, half the memory (34 MB, not 67, at a million points), its imaginary part being rounding only
+    real = float(w[0]) == 0.0
+    tab = np.empty(count, dtype=float if real else complex)        # tab[g + i] holds x = i / st
+    j = np.arange(n)
+    buf = np.empty(n, dtype=complex)                   # each phase's transform into the one array
+    for p in range(st):
+        # the samples at x = m + p / st, m whole (negative near 0): every st-th from the first i = p (mod st), taken
+        # as a strided slice (index arrays the table's length were 34 MB each at a million points)
+        s0 = (p + g) % st
+        m = np.arange(len(range(s0, count, st))) + (s0 - g - p) // st
+        d = p / st
+        if p:
+            # w exp(-2j pi d j / n), the same operations made in place in the transform's own array
+            np.multiply(-2j * np.pi * d, j, out=buf)
+            np.divide(buf, n, out=buf)
+            np.exp(buf, out=buf)
+            np.multiply(w, buf, out=buf)
+            Y = _fft_into(buf, buf)
+        else:
+            Y = _fft_into(w, buf)
+        v = Y[m % n] * np.where(m % 2, -1.0, 1.0) * np.exp(1j * np.pi * d)
+        tab[s0::st] = v.real if real else v
+    if real:
+        # a complex table divided by s1 has its real part multiplied by 1 / s1 (numpy's complex division by a real
+        # number): the same here, so the real table holds the complex one's real parts digit for digit
+        tab *= 1.0 / s1
+    else:
+        tab /= s1
+    tab.setflags(write=False)
+    with _LEAK_LOCK:
+        _LEAK_TABLES[key] = tab
+        _LEAK_TABLES.move_to_end(key)
+        while len(_LEAK_TABLES) > 1 and (len(_LEAK_TABLES) > LEAK_TABLES_MAX or
+                                         sum(t.nbytes for t in _LEAK_TABLES.values()) > LEAK_TABLE_BYTES_MAX):
+            _LEAK_TABLES.popitem(last=False)
+    return tab
+
+
+def _lagrange(t: np.ndarray) -> np.ndarray:
+    """The weights [len(t), taps] of Lagrange's interpolation through the taps _TAP_AT at t (0 <= t < 1); products
+    either side of each tap rather than a division, so a t on a tap gives that sample exactly."""
+    d = t[:, None] - _TAP_AT[None, :]
+    one = np.ones((len(t), 1))
+    left = np.cumprod(np.concatenate((one, d[:, :-1]), axis=1), axis=1)
+    right = np.cumprod(np.concatenate((one, d[:, :0:-1]), axis=1), axis=1)[:, ::-1]
+    return left * right / _TAP_DEN
+
+
+def window_kernel(name: str, n: int, offset_bins) -> np.ndarray:
+    """K(x) = exp(i pi x) W(x) / W(0) at each offset x (bins) through the window `name` at transform length n: the
+    window's transform with the half-length's phase taken out (real, with its sign, for every window here whose first
+    sample is zero; the others carry w_0 sin(pi x) / W(0) as its imaginary part), the centred form of
+    [Heinzel 2002, appendix B, eqs. 43-47] with its sign kept. From the table (_leak_table).
+
+    Worked out _LEAK_CHUNK offsets at a time (each offset's value depends on itself alone, and on whether all the
+    offsets share at most eight fractions of a bin, which is found first), so a call over every bin of a million-point
+    transform holds a few arrays of that chunk's length, not twenty of the whole."""
+    tab = _leak_table(name, n)
+    x = np.asarray(offset_bins, dtype=float)
+    flat = x.ravel()
+    n = int(n)
+    total = len(flat)
+
+    def place(sl):
+        """The table's sample at or below each offset of the slice, the fraction of a sample past it, and whether
+        the offset is negative and (odd n) in an odd period."""
+        f = flat[sl]
+        r = np.round(f / n)
+        xr = f - n * r                                 # within -n/2 .. n/2
+        flip = (r.astype(np.int64) % 2 == 1) if n % 2 else None
+        pos = np.abs(xr) * LEAK_TABLE_STEPS + (LEAK_TABLE_TAPS // 2 + 1)
+        i0 = np.floor(pos)
+        return i0.astype(np.int64), pos - i0, xr < 0, flip
+
+    # offsets sharing a fraction (every bin against one tone) share their weights: one set for each, where there are
+    # at most eight such fractions among all the offsets
+    tq = None
+    if total > 4 * LEAK_TABLE_TAPS:
+        tq = np.empty(0)
+        for s0 in range(0, total, _LEAK_CHUNK):
+            tq = np.union1d(tq, np.round(place(slice(s0, s0 + _LEAK_CHUNK))[1], 13))
+            if len(tq) > 8:
+                tq = None
+                break
+    wts = _lagrange(np.minimum(tq, 1.0 - 1e-16)) if tq is not None else None
+    out = np.empty(total, dtype=complex)
+    for s0 in range(0, total, _LEAK_CHUNK):
+        sl = slice(s0, s0 + _LEAK_CHUNK)
+        i0, t, neg, flip = place(sl)
+        if wts is not None:
+            inv = np.searchsorted(tq, np.round(t, 13))
+            part = np.empty(len(t), dtype=complex)
+            for q in range(len(tq)):
+                sel = np.flatnonzero(inv == q) if len(tq) > 1 else slice(None)
+                base = i0[sel]
+                acc = np.zeros(len(base) if len(tq) > 1 else len(t), dtype=complex)
+                for a, off in enumerate(_TAP_AT):
+                    acc += wts[q, a] * tab[base + off]
+                part[sel] = acc
+        else:
+            # (a real table's taps made complex first: the sum is then made as over a complex table, digit for digit)
+            taps = tab[i0[:, None] + _TAP_AT[None, :]]
+            part = np.einsum("ij,ij->i", _lagrange(t), taps if taps.dtype == complex else taps.astype(complex))
+        part = np.where(neg, np.conj(part), part)
+        if flip is not None:
+            part = np.where(flip, -part, part)
+        out[sl] = part
+    return out.reshape(x.shape)
+
+
+# A bound on the leak, for skipping the exact one where it cannot matter: the most |K| reaches at any offset as far as
+# or further than a distance, taken from the table's samples (and those its interpolation reaches back to) at whole
+# bins to 64 and then at 400 distances spaced evenly in log, and raised by LEAK_BOUND_SPARE: a side lobe's top between
+# samples an eighth of a bin apart lies within 2 % of the larger beside it, and the interpolation within 2e-8 of the
+# largest |W| near it. The bound and its spare are the program's own, a shortcut only: no reading takes them
+LEAK_BOUND_SPARE = 1.25
+_LEAK_BOUNDS: dict = {}
+_LEAK_BOUNDS_MAX = 16
+_LEAK_BOUND_CHUNK = 1 << 18             # table samples read at once, from the far end, the running maximum carried on
+
+
+def _leak_envelope(name: str, n: int) -> Tuple[np.ndarray, np.ndarray]:
+    """(d, e): e[j] is at least |K(x)| at every offset |x| >= d[j] bins (x reduced to within n/2), for (window, length);
+    made once from the table, in chunks from its far end (no copy of the table's length), and kept."""
+    key = (name, int(n))
+    with _CACHE_LOCK:
+        kept = _LEAK_BOUNDS.get(key)
+    if kept is not None:
+        return kept
+    tab = _leak_table(name, n)
+    st, g = LEAK_TABLE_STEPS, LEAK_TABLE_TAPS // 2 + 1
+    half = int(n) / 2.0
+    d = np.unique(np.concatenate((np.arange(0.0, min(64.0, half)), np.geomspace(64.0, half, 400) if half > 64 else [])))
+    # the first sample any offset >= d reads, and more: a whole bin back from the one at or below d*st (the taps reach
+    # five eighths of a bin, and the interpolation's error is a share of the largest |W| within 0.8 bin)
+    first = np.clip(np.floor(d * st).astype(np.int64) + g - st, 0, len(tab) - 1)
+    e = np.zeros(len(d))
+    run = 0.0
+    chunk = _LEAK_BOUND_CHUNK
+    for s0 in range(((len(tab) - 1) // chunk) * chunk, -1, -chunk):
+        a = np.abs(tab[s0:s0 + chunk])
+        cm = np.maximum(np.maximum.accumulate(a[::-1])[::-1], run)
+        sel = np.flatnonzero((first >= s0) & (first < s0 + len(a)))
+        e[sel] = cm[first[sel] - s0]
+        run = float(cm[0])
+    made = (d, e * LEAK_BOUND_SPARE + 1e-13)
+    with _CACHE_LOCK:
+        while len(_LEAK_BOUNDS) >= _LEAK_BOUNDS_MAX:
+            _LEAK_BOUNDS.pop(next(iter(_LEAK_BOUNDS)))
+        _LEAK_BOUNDS[key] = made
+    return made
+
+
+def leak_bound(name: str, n: int, offset_bins) -> np.ndarray:
+    """At least leak_ratio(name, n, offset_bins) at each offset (bins): a bound, from the window's own transform at
+    that length, for leaving out the exact leak where even the bound cannot reach a threshold."""
+    d, e = _leak_envelope(name, n)
+    x = np.asarray(offset_bins, dtype=float)
+    n = int(n)
+    xr = np.abs(x - n * np.round(x / n))
+    return e[np.clip(np.searchsorted(d, xr, side="right") - 1, 0, len(d) - 1)]
+
+
+def leak_ratio(name: str, n: int, offset_bins) -> np.ndarray:
+    """|W(x)| / |W(0)|: how much of a tone the window `name` lets into a bin x bins from it, at transform length n (a
+    Spectrum's is sp.nfft). The one definition of a window's leakage: the analysis's skirts, its lines read between bins
+    and the leakage message all take it from here (window_leak_db is the same in dB)
+    [design errata, "The windows"; design F4/F5 4]. It is Heinzel's response a(f) [Heinzel 2002, appendix B, eq. 42] at
+    the length in use."""
+    return np.abs(window_kernel(name, n, offset_bins))
+
+
+def _leak(name: str, n: int, offset_bins) -> np.ndarray:
+    """W(offset) / W(0) as complex numbers at length n (the phase as sum_j w_j exp(-2 pi i x j / n), j from the
+    block's first sample): window_kernel with the half-length's phase put back."""
+    x = np.asarray(offset_bins, dtype=float).ravel()
+    return window_kernel(name, n, x) * np.exp(-1j * np.pi * (x - 2.0 * np.floor(x / 2.0)))
+
+
+def window_leak_db(name: str, n: int, offset_bins) -> np.ndarray:
+    """What a tone leaks into a bin offset_bins away through the window `name` at length n, in dB against the tone's
+    own reading (what it reads on a bin): 20 log10 |W(offset)| / |W(0)| at that length (leak_ratio). A scalar offset
+    gives a 0-d array; a true zero reads -600 dB. The definition: the leakage message on readings (leakage_limited)
+    and the analysis's skirt and line code alike take it [design F4/F5 4; design errata, "The windows"]."""
+    x = np.asarray(offset_bins, dtype=float)
+    r = leak_ratio(name, n, x)
+    return (20.0 * np.log10(np.maximum(r, _LEAK_FLOOR))).reshape(x.shape)
+
+
+# A leak this far under the floor adds 0.41 dB to what the bin reads (10 log10 1.1): nearer, the reading is as much the
+# tone's leakage as the floor. A starting value [design F4/F5 4].
+LEAK_MARGIN_DB = 10.0
+LEAK_SCALES = ("amp", "power")
+LEAK_COMBINES = ("each", "sum")
+
+
+@dataclass(frozen=True, eq=False)
+class LeakCheck:
+    """For each bin read, what the largest tone leaks into it through the window and whether that leak is above the
+    floor read there less the margin [design F4/F5 4]. A flag on a reading: the reading itself is not changed."""
+    window: str
+    n: int
+    tone_bin: float
+    bins: np.ndarray                 # the bins read
+    leak_db: np.ndarray              # the leak into each, on the scale of the levels given
+    floor_db: np.ndarray             # the floor read in each, as given
+    limited: np.ndarray              # bool: the leak is above floor_db - margin_db there
+    margin_db: float
+    combine: str = "each"            # "each": the reading is limited where any bin is; "sum": where the sums are
+    leak_total_db: float = -600.0    # the leak summed over the bins read (power), on the scale of the levels given
+    floor_total_db: float = -600.0   # the floor summed over them, likewise
+
+    @property
+    def any(self) -> bool:
+        """Whether the reading is limited: for "each" (a reading a few bins wide, a harmonic) where the leak stands
+        over any bin's floor less the margin; for "sum" (a band or noise sum of many bins) where the leak summed over
+        the bins stands over the floor summed over them less the margin. One bin beside the tone's lobe moves a sum of
+        thousands of bins by nothing, and was flagged THD+N through Hann that read as through the Equiripple."""
+        if self.combine == "sum":
+            return bool(self.leak_total_db > self.floor_total_db - self.margin_db)
+        return bool(np.any(self.limited))
+
+    @property
+    def worst_db(self) -> Optional[float]:
+        """For "each" the largest leak among the limited bins, for "sum" the leak summed, on the scale of the levels
+        given; None when the reading is not limited."""
+        if not self.any:
+            return None
+        return float(self.leak_total_db) if self.combine == "sum" else float(np.max(self.leak_db[self.limited]))
+
+
+def leakage_limited(name: str, n: int, tone_bin: float, tone_level: float, read_bins, floor_levels,
+                    margin_db: float = LEAK_MARGIN_DB, *, scale: str = "amp",
+                    tone_phase: Optional[float] = None, combine: str = "each") -> LeakCheck:
+    """Whether the bins read are limited by the window's leakage from the largest tone [design F4/F5 4]. tone_bin is
+    the tone's frequency as fitted, in bins (fractional: a tone on a bin and one between bins leak differently).
+    tone_level and floor_levels (one per bin read, or one for all) are in dB on one scale: "amp", the amplitude
+    reading a bin-centred tone gives (Spectrum.amp, where a tone reads its level); or "power", power per bin
+    (Spectrum.pwr, where noise sums), with tone_level then the tone's power, whose leak in a bin is less by the noise
+    bandwidth.
+
+    A real tone leaks from its mirror image at minus its frequency too, (tone_bin + k) bins from bin k: for a low tone
+    read far off, or a window whose side lobes fall slowly, as much as from the tone itself. The two add with the tone's
+    phase: given tone_phase (radians, of A cos(2 pi f t + phase) at the block's first sample) the sum is exact;
+    without it the leak is the most they can make, |W(k - tone_bin)| + |W(k + tone_bin)|, up to 6 dB over either alone
+    where the two are equal, and so it can flag a bin whose true leak is under the threshold: a caller that has the
+    tone's fitted phase passes it.
+
+    combine: "each" for a reading of a few bins (a harmonic, a median of bins), limited where any bin's leak stands
+    over its floor less the margin; "sum" for a reading that sums its bins (THD+N, a band's noise), limited where the
+    leak summed over them stands over the floor summed over them less the margin ([design F4/F5 4]'s "in those bins"
+    read as the reading reads them). The image term, the phase sum and the "sum" rule are the program's own; the
+    power scale's noise bandwidth is [Heinzel 2002, eq. 21]."""
+    if scale not in LEAK_SCALES:
+        raise ValueError(f"scale {scale!r}: choose one of {LEAK_SCALES}")
+    if combine not in LEAK_COMBINES:
+        raise ValueError(f"combine {combine!r}: choose one of {LEAK_COMBINES}")
+    bins = np.atleast_1d(np.asarray(read_bins, dtype=float))
+    floor = np.broadcast_to(np.asarray(floor_levels, dtype=float), bins.shape).astype(float)
+    t = float(tone_bin)
+    a = _leak(name, n, bins - t)
+    b = _leak(name, n, bins + t)
+    if tone_phase is None:
+        r = np.abs(a) + np.abs(b)
+    else:
+        r = np.abs(np.exp(1j * tone_phase) * a + np.exp(-1j * tone_phase) * b)
+    rel = 20.0 * np.log10(np.maximum(r, _LEAK_FLOOR))
+    if scale == "power":
+        w, s1 = _applied(name, n)
+        rel = rel - 10.0 * math.log10(len(w) * float(np.dot(w, w)) / (s1 * s1))      # less the noise bandwidth
+    leak = float(tone_level) + rel
+
+    def total(db):
+        p = float(np.sum(10.0 ** (np.asarray(db, dtype=float) / 10.0)))
+        return 10.0 * math.log10(p) if p > 0 else -600.0
+
+    return LeakCheck(window=name, n=int(n), tone_bin=float(tone_bin), bins=bins, leak_db=leak, floor_db=floor,
+                     limited=leak > floor - float(margin_db), margin_db=float(margin_db), combine=combine,
+                     leak_total_db=total(leak), floor_total_db=total(floor))
+
+
+# Overlap [design F4/F5 5]: Heinzel's recommended overlap [Heinzel 2002, section 10, pp. 17-20] and the effective
+# number of averages, from the window. The one definition: dac.spectra binds its names to these.
+
+def overlap_hop(n: int, overlap: float) -> int:
+    """Samples from one block's start to the next at `overlap` (a share, 0 up to but not 1) of n."""
+    if not (0.0 <= overlap < 1.0):
+        raise ValueError(f"overlap {overlap!r}: from 0 up to, not including, 1")
+    return max(1, int(round(n * (1.0 - overlap))))
+
+
+def overlap_correlation(w: np.ndarray, shift: int) -> float:
+    """Heinzel's overlap correlation [Heinzel 2002, eq. 27] of two copies of the window `shift` samples apart: the sum
+    of w_j w_(j+shift) over the overlapping part, over sum(w^2). 0.167 for Hann at 50 % overlap
+    [Heinzel 2002, C.4, p. 31]."""
+    w = np.asarray(w, dtype=float)
+    n = len(w)
+    shift = int(shift)
+    if shift >= n:
+        return 0.0
+    if shift <= 0:
+        return 1.0
+    return float(np.dot(w[: n - shift], w[shift:]) / np.dot(w, w))
+
+
+def overlap_flatness(w: np.ndarray, overlap: float, power: bool = False) -> float:
+    """Heinzel's amplitude flatness (power False) or power flatness [Heinzel 2002, section 10, pp. 18-19]: with copies
+    of the window `overlap` apart, the smallest total weight any sample gets over the largest; for power the squares
+    are added and the ratio is taken of their square roots (Hann at 50 %: 1.000 and 0.707 [Heinzel 2002, C.4, p. 31];
+    HFT248D at 84.1 %: 0.934 and 0.659 [Heinzel 2002, D.3.9, p. 49])."""
+    w = np.asarray(w, dtype=float)
+    w = w * w if power else w
+    n = len(w)
+    h = overlap_hop(n, overlap)
+    tot = np.zeros(h)
+    for start in range(0, n, h):
+        seg = w[start:start + h]
+        tot[:len(seg)] += seg
+    hi = float(tot.max())
+    r = float(tot.min() / hi) if hi > 0 else 0.0
+    return math.sqrt(r) if power else r
+
+
+def recommended_overlap_of(w: np.ndarray) -> float:
+    """Heinzel's recommended overlap of the window w: where the amplitude flatness most exceeds the overlap correlation
+    [Heinzel 2002, section 10, pp. 19-20], to 0.1 % (Hann 50.0 %, HFT248D 84.1 % [Heinzel 2002, Table 2]). Heinzel
+    offers it as a compromise: amplitude flatness as high as possible, so every sample is weighted alike, against an
+    overlap correlation small enough not to spend computation on nearly the same spectra [Heinzel 2002, section 10,
+    pp. 18-20]. More overlap can still raise the effective number of averages a little for the same record, at more
+    computation: a record eight 8192-sample Hann blocks long holds 15 blocks at 50 %, 14.26 in effect, and 29 at 75 %,
+    15.34 (effective_averages_of). [design F4/F5 5] reads the recommended overlap as the point past which more overlap
+    no longer steadies an average; the paper does not say so, and the figures above show otherwise. The search over a
+    0.1 % grid is the program's own."""
+    w = np.asarray(w, dtype=float)
+    n = len(w)
+    best, at = -np.inf, 0.0
+    for r in np.arange(0.0, 0.9905, 0.001):
+        h = overlap_hop(n, float(r))
+        d = overlap_flatness(w, float(r)) - overlap_correlation(w, h)
+        if d > best + 1e-12:
+            best, at = d, float(r)
+    return round(at, 3)
+
+
+_OVERLAPS: dict = {}
+
+
+def recommended_overlap(name: str, n: int = 8192) -> float:
+    """recommended_overlap_of the window `name` as applied at length n, computed once per window and length."""
+    if name not in WINDOWS:
+        raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
+    key = (name, int(n))
+    if key not in _OVERLAPS:
+        _OVERLAPS[key] = recommended_overlap_of(_applied(name, int(n))[0])
+    return _OVERLAPS[key]
+
+
+def effective_averages_of(w: np.ndarray, hop: int, blocks: int, weights=None) -> float:
+    """The effective number of averages of `blocks` power spectra of the window w taken `hop` samples apart: the count
+    an average of independent spectra would need for the same scatter. Welch's variance of an overlapped average,
+    blocks / (1 + 2 sum_(k=1..M-1) (1 - k/M) rho_k), rho_k = c(k hop)^2 with c Heinzel's overlap correlation
+    [Heinzel 2002, eq. 27]: exact for Gaussian noise, whose bin powers in two blocks correlate as c^2. That variance is
+    the textbook one of Welch's method (P. D. Welch, IEEE Trans. Audio Electroacoust. AU-15, 1967); Heinzel names the
+    method but does not give it. [design F4/F5 5]'s n / (1 + 2 sum rho_j) is its limit for many blocks; with few the two
+    differ (two Hann blocks at 50 %: 1.946 here, 1.895 there), and the scatter of simulated averages follows this one,
+    which is why the code departs from that section's formula. Equal to the count without overlap.
+
+    `weights` (one per block, oldest first: an exponential average's) weigh the blocks unequally: then it is
+    (sum a)^2 / sum_i sum_j a_i a_j rho_|i-j|, which is Welch's with equal weights and (sum a)^2 / sum a^2 without
+    overlap, as average_spectra counts a weighted average's (this extension is the program's own)."""
+    m = int(blocks)
+    if m < 1:
+        raise ValueError("no blocks")
+    if weights is not None:
+        a = np.asarray(weights, dtype=float)
+        if len(a) != m or not np.all(a >= 0) or a.sum() <= 0:
+            raise ValueError("weights: one non-negative weight per block")
+        den = float(np.dot(a, a))
+        for k in range(1, m):
+            c = overlap_correlation(w, k * hop)
+            if c == 0.0:
+                break
+            den += 2.0 * c * c * float(np.dot(a[:-k], a[k:]))
+        return float(a.sum() ** 2 / den)
+    s = 1.0
+    for k in range(1, m):
+        c = overlap_correlation(w, k * hop)
+        if c == 0.0:
+            break
+        s += 2.0 * (1.0 - k / m) * c * c
+    return float(m / s)
+
+
+def effective_averages_at(w: np.ndarray, starts: Sequence[int], segments: Optional[Sequence[int]] = None,
+                          weights=None) -> float:
+    """effective_averages_of for blocks of the window w whose starts (in frames, one per block, in the blocks' order)
+    need not be evenly spaced, as when live blocks were dropped: (sum a)^2 / sum_i sum_j a_i a_j rho(|s_i - s_j|), each
+    pair at its own separation and blocks of different `segments` (separate records) uncorrelated. Evenly spaced
+    starts within one record are effective_averages_of at their step, figure for figure; one hop laid over uneven
+    starts counted far-apart blocks as neighbours (starts 0, h, 16h, 17h at h = N/8 rectangular: 1.38 for 2.27). The
+    pairwise form is the program's own extension of [design F4/F5 5]."""
+    m = len(starts)
+    if m < 1:
+        raise ValueError("no blocks")
+    st = [int(s) for s in starts]
+    seg = list(segments) if segments is not None and len(segments) == m else [0] * m
+    if m >= 2 and len(set(seg)) == 1:
+        steps = {b - a for a, b in zip(st[:-1], st[1:])}
+        if len(steps) == 1 and next(iter(steps)) > 0:
+            return effective_averages_of(w, next(iter(steps)), m, weights)
+    a = np.ones(m) if weights is None else np.asarray(weights, dtype=float)
+    if len(a) != m or not np.all(a >= 0) or a.sum() <= 0:
+        raise ValueError("weights: one non-negative weight per block")
+    n = len(w)
+    rho: Dict[int, float] = {}
+    den = float(np.dot(a, a))
+    order = sorted(range(m), key=lambda i: (seg[i], st[i]))
+    for x, i in enumerate(order):
+        for y in range(x + 1, m):                      # by index: a slice copied what was left at every block
+            j = order[y]
+            d = st[j] - st[i]
+            if seg[j] != seg[i] or d >= n:
+                break
+            if d not in rho:
+                c = overlap_correlation(w, d)
+                rho[d] = c * c
+            den += 2.0 * a[i] * a[j] * rho[d]
+    return float(a.sum() ** 2 / den)
+
+
+def effective_averages(name: str, n: int, blocks: int, overlap: Optional[float] = None) -> float:
+    """effective_averages_of the window `name` at length n, `blocks` blocks `overlap` apart (None: the window's
+    recommended overlap). With overlap 0 it is the number of blocks."""
+    if name not in WINDOWS:
+        raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
+    r = recommended_overlap(name, n) if overlap is None else float(overlap)
+    w = _applied(name, int(n))[0]
+    return effective_averages_of(w, overlap_hop(len(w), r), blocks)
 
 
 def _median_factor(averages: int) -> float:
@@ -644,38 +1495,31 @@ def _peak_offset(amp: np.ndarray, k: int) -> float:
     return float(np.clip(0.5 * (a - c) / den, -0.5, 0.5)) if den < 0 else 0.0
 
 
-_KERNEL_POINTS = 4096                # the window's transform is taken at this length: within (1/4096)^2 of any longer one
-
-
-@functools.lru_cache(maxsize=None)
-def _kernel_window(name: str) -> Tuple[np.ndarray, float]:
-    w = window(name, _KERNEL_POINTS)
-    return w, float(w.sum())
-
-
-def _kernel(name: str, nu: float) -> float:
-    """|W(nu)| / W(0) for the window itself, at any offset nu in bins (its transform taken directly, so exact for every
-    window, Kaiser and the equiripple included)."""
-    w, total = _kernel_window(name)
-    return float(abs(np.dot(w, np.exp(-2j * np.pi * nu * np.arange(len(w)) / len(w)))) / total)
-
-
-def tone_offset(amp: np.ndarray, k: int, window_name: str) -> float:
+def tone_offset(amp: np.ndarray, k: int, window_name: str, n: int) -> float:
     """Where a tone peaking in bin k really is, in bins from k, from the window's own shape: the larger neighbour over
-    the peak bin is |W(1 - u)| / |W(u)| for a tone u bins off, solved for u by bisection. The log-parabola
-    (_peak_offset) assumes a Gaussian lobe: it read a tone 0.353 bin off as 0.189 through Rectangle and 0.456 through
-    Flat top, and the leakage modelled from it was wrong by enough to read THD+N 46 dB high. Through Rectangle a
-    bin-centred tone's neighbours hold only noise, and the parabola through them gave random offsets of up to 0.03 bin,
-    which switched the leakage model on for leakage that wasn't there (SNR 294 dB); here noise that far down moves u by
-    about its own ratio to the tone."""
+    the peak bin is |W(1 - u)| / |W(u)| for a tone u bins off, solved for u by bisection. The window's transform is
+    taken at the transform's length n (leak_ratio; a Spectrum's sp.nfft). n is required: a spectrum's bins can't tell
+    an odd length from the even one below it (rfft gives (n + 1) / 2 bins either way), and a default of 2 (len - 1)
+    was one short at every odd length. The
+    log-parabola (_peak_offset) assumes a Gaussian lobe: it read a tone 0.353 bin off as 0.189 through Rectangle and
+    0.456 through Flat top, and the leakage modelled from it was wrong by enough to read THD+N 46 dB high. Through
+    Rectangle a bin-centred tone's neighbours hold only noise, and the parabola through them gave random offsets of up
+    to 0.03 bin, which switched the leakage model on for leakage that wasn't there (SNR 294 dB); here noise that far
+    down moves u by about its own ratio to the tone.
+
+    The estimator is the program's own: the two largest bins' ratio inverted through the window's exact response at the
+    length in use (leak_ratio, [Heinzel 2002, appendix B, eq. 42]), the one leakage of
+    [design errata, "The windows"]."""
     if k < 1 or k + 1 >= len(amp) or amp[k] <= 0:
         return 0.0
+    nn = int(n)
     a, b, c = float(amp[k - 1]), float(amp[k]), float(amp[k + 1])
     side = 1.0 if c >= a else -1.0
     r = max(a, c) / b
 
     def g(u):
-        return _kernel(window_name, 1.0 - u) / max(_kernel(window_name, u), 1e-300)
+        lr = leak_ratio(window_name, nn, [1.0 - u, u])
+        return float(lr[0]) / max(float(lr[1]), 1e-300)
 
     if r <= g(0.0):
         return 0.0
@@ -747,6 +1591,10 @@ class ToneResult:
     harmonics_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, dBc); -inf: under the floor
     fundamental_dbv: float = float("nan")  # the fundamental alone (its main lobe): what a gain or response reading uses
     harmonic_floors_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, the noise in its lobe, dBc)
+    # (order, the bin it peaks in, the half-width in bins it is summed over, the clean floor read beside it, power a
+    # bin): the bins each harmonic reading takes and the noise there, with no share of the modelled leakage in it (the
+    # floors above hold the model's error too), for the leakage message [design F4/F5 4]
+    harmonic_reads: List[Tuple[int, int, int, float]] = field(default_factory=list)
     leakage_dbc: Optional[float] = None    # the tone's modelled leakage left in the band outside the notch, dBc (None: none)
     thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: the noise THD is read against
     thd_bound_db: Optional[float] = None   # the most the harmonics sought could hold and still read as they did, dBc: what THD is under when none stands clear
@@ -758,6 +1606,7 @@ class ToneResult:
     harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own (THD, THD+N, SNR read nothing), or harmonics_crowded (THD, SNR)
     leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left, or its model missed (below)
     fund_hz: float = float("nan")          # the fundamental's frequency: the bin and its offset, from the window's shape
+    notch_centre_hz: float = float("nan")  # where THD+N's notch was centred: fund_hz, but for an offset under 0.001 bin, taken as none
     leakage_misfit: Optional[float] = None  # how far the leakage model missed the bins it was fitted to (leak_misfit); None: no model, or too few bins to tell
     harmonics_crowded: bool = False        # harmonics_unread because the harmonics' lobes fill the bins between them (no floor to read): THD+N still reads
     spread_hz: Optional[float] = None      # the tone wanders within the block (wow, drift): the half-width, Hz, it spread over and the fundamental was summed over (h times as far past the lobe for the h-th harmonic); None: within the lobe
@@ -765,6 +1614,10 @@ class ToneResult:
     spread_over: bool = False              # leakage_over because the spread tone's skirt past the notch is too much of what THD+N or SNR would read
     spread_harmonics: bool = False         # the spread was told by the harmonics, the fundamental still within its lobe
     harmonics_beside: bool = False         # a harmonic beside the tone's skirt can't be told from it (skirt_cross): THD (harmonics_unread) and/or the SNR read nothing
+    # the notch's Q and shape are printed with every AES17 THD+N [design 10.1, clause 5.2.8; design Decision 8]
+    notch_q: Optional[float] = None        # the second-order notch's Q (notch_width "aes17"); None for the others
+    notch_words: str = ""                  # the notch THD+N and SNR were read with, its shape (and Q) in words, printed with the reading
+    notch_span_hz: Optional[Tuple[float, float]] = None   # the lowest and highest frequency the residual leaves out round the fundamental (the one-octave notch's is not symmetric)
 
     @property
     def thd_pct(self) -> float:
@@ -889,50 +1742,22 @@ def leak_scatter(leak: np.ndarray, info: dict, outside: np.ndarray, wgain: np.nd
 HARM_SKIRT_TOL = 0.1
 
 
-_KERNEL_REAL_FAR = 128.0              # bins: the signed kernel of a Kaiser or the equiripple window is tabled to this far
-
-
-@functools.lru_cache(maxsize=None)
-def _kernel_real_table(name: str) -> Tuple[np.ndarray, np.ndarray]:
-    """(offsets in bins, W(nu) / W(0) with its sign) of a window with no closed form, taken directly about its centre."""
-    n, pad = 1024, 64
-    w = window(name, n)
-    grid = np.arange(int(_KERNEL_REAL_FAR * pad) + 1) / pad
-    return grid, (np.cos(2 * np.pi * np.outer(grid, np.arange(n) - n / 2) / n) @ w) / float(w.sum())
-
-
-def _kernel_real(name: str, nu) -> np.ndarray:
-    """W(nu) / W(0) with its sign, the window's transform taken about its centre (where it is real: every window here is
-    symmetric), at offsets nu in bins: the large-N limit, closed form for the cosine sums and Bartlett, tabled for the
-    others (past _KERNEL_REAL_FAR a Kaiser window's is its edge step's, as in leakage(); the equiripple's, 170 dB
-    down, is taken as nothing there)."""
-    nu = np.asarray(nu, dtype=float)
-    if name == "bartlett":
-        return np.sinc(nu / 2) ** 2
-    if name in _COSINE_SUMS:
-        a = _COSINE_SUMS[name]
-        w = a[0] * np.sinc(nu)
-        for m in range(1, len(a)):
-            w = w + 0.5 * a[m] * (np.sinc(nu - m) + np.sinc(nu + m))
-        return w / a[0]
-    grid, tab = _kernel_real_table(name)
-    a = np.abs(nu)
-    far = _kaiser_edge(name) * np.sinc(nu) if name in _KAISER_BETA else np.zeros_like(nu)
-    return np.where(a <= _KERNEL_REAL_FAR, np.interp(a, grid, tab), far)
-
-
-def skirt_terms(window_name: str, k1: float, lobe: int, kx: np.ndarray, m: np.ndarray):
-    """For a tone k1 bins up and harmonics kx bins up (one row of bins m for each): (the tone's kernel squared summed
-    over its lobe; its kernel times the harmonic's, bin by bin, for each of the two's four pairings of a line and an
-    image, stacked [4, rows, bins]; the harmonic's kernel squared, [rows, bins]). skirt_cross sums them."""
+def skirt_terms(window_name: str, k1: float, lobe: int, kx: np.ndarray, m: np.ndarray, n: int):
+    """For a tone k1 bins up and harmonics kx bins up (one row of bins m for each), through the window at transform
+    length n: (the tone's kernel squared summed over its lobe; its kernel times the harmonic's conjugate, bin by bin,
+    for each of the two's four pairings of a line and an image, stacked [4, rows, bins]; the harmonic's kernel
+    squared, [rows, bins]). skirt_cross sums them. The kernels are window_kernel's, exact at that length (complex where
+    the window's first sample isn't zero), the one leakage of [design errata, "The windows"]. The bound is the
+    program's own."""
     k0 = int(round(k1))
     m1 = np.arange(max(k0 - lobe, 1), k0 + lobe + 1, dtype=float)
-    s1 = float((_kernel_real(window_name, k1 - m1) ** 2).sum())
+    s1 = float((np.abs(window_kernel(window_name, n, m1 - k1)) ** 2).sum())
     kx = np.asarray(kx, dtype=float)[:, None]
     m = np.asarray(m, dtype=float)
-    a, b = _kernel_real(window_name, k1 - m), _kernel_real(window_name, k1 + m)
-    c, d = _kernel_real(window_name, kx - m), _kernel_real(window_name, kx + m)
-    return s1, np.stack([a * c, b * c, a * d, b * d]), c * c
+    a, b = window_kernel(window_name, n, m - k1), window_kernel(window_name, n, m + k1)
+    c, d = window_kernel(window_name, n, m - kx), window_kernel(window_name, n, m + kx)
+    cc, dc = np.conj(c), np.conj(d)
+    return s1, np.stack([a * cc, b * cc, a * dc, b * dc]), (c * cc).real
 
 
 def _skirt_g(s1: float, prod: np.ndarray, c2: np.ndarray) -> float:
@@ -942,12 +1767,12 @@ def _skirt_g(s1: float, prod: np.ndarray, c2: np.ndarray) -> float:
     return float(np.abs(prod.sum(axis=-1)).sum() / math.sqrt(s1 * s2))
 
 
-def skirt_cross(window_name: str, k1: float, kx: float, lo: int, hi: int, lobe: int) -> float:
+def skirt_cross(window_name: str, k1: float, kx: float, lo: int, hi: int, lobe: int, n: int) -> float:
     """g: the most the cross term of a tone k1 bins up (its lobe holding p1) with a harmonic kx bins up (holding P over
     bins lo .. hi) can put in those bins, over 2 sqrt(p1 P), whatever the two's phases: each, and each one's image at
-    -f, is the window's real kernel at its offset times a phase that is the same in every bin, so the term is a sum of
-    four kernel products, each at most its size."""
-    s1, prod, c2 = skirt_terms(window_name, k1, lobe, [kx], np.arange(lo, hi + 1)[None, :])
+    -f, is the window's kernel at its offset (window_kernel, at length n) times a phase that is the same in every bin,
+    so the term is a sum of four kernel products, each at most its size. The program's own bound."""
+    s1, prod, c2 = skirt_terms(window_name, k1, lobe, [kx], np.arange(lo, hi + 1)[None, :], n)
     return _skirt_g(s1, prod[:, 0], c2[0])
 
 
@@ -1143,7 +1968,7 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
     enough to leave the leakage 35 dB short of the noise). So the phase term and a correction to the offset are fitted
     together, by least squares on the bins outside the lobe and the harmonics, a few rounds."""
     nbins = len(s.pwr)
-    n = 2 * (nbins - 1)
+    n = s.nfft                                            # the transform's own length, odd ones too (not 2 (nbins - 1))
     w = window(s.window, n)
     scale = 1.0 / (n / 2) ** 2 / 2 / float(np.mean(w ** 2)) / 4      # as spectrum() scales a cosine's power
     lobe_sl = slice(max(k0 - lobe, 1), k0 + lobe + 1)
@@ -1249,7 +2074,8 @@ def _skirt_edge(window_name: str, n: int, lobe: int) -> float:
 
 
 def _harmonic_spreads(pwr: np.ndarray, window_name: str, lobe: int, kf: float, reach: int, top: int, nf: float,
-                      exact: bool, leak: Optional[np.ndarray] = None, leak_err: float = 0.0) -> List[tuple]:
+                      exact: bool, leak: Optional[np.ndarray] = None, leak_err: float = 0.0,
+                      n_pts: Optional[int] = None) -> List[tuple]:
     """How each harmonic (2 to `top`, at most SPREAD_HARM_ORDERS) of a tone `kf` bins up shows a spread. A tone that
     wanders spreads its h-th harmonic h times as far, so a harmonic shows it where the fundamental is still within its
     lobe; a separate line near the fundamental (an interferer, a sideband of the supply) doesn't stand by the harmonics.
@@ -1261,7 +2087,7 @@ def _harmonic_spreads(pwr: np.ndarray, window_name: str, lobe: int, kf: float, r
     that run; the run's half-width in bins about h x kf)]."""
     out = []
     nbins = len(pwr)
-    n_pts = 2 * (nbins - 1)
+    n_pts = int(n_pts) if n_pts else 2 * (nbins - 1)        # the transform's length (Spectrum.nfft), odd ones too
     for h in range(2, min(top, SPREAD_HARM_ORDERS) + 1):
         c = h * kf
         kh = int(round(c))
@@ -1282,7 +2108,7 @@ def _harmonic_spreads(pwr: np.ndarray, window_name: str, lobe: int, kf: float, r
             # at the harmonic's own offset, read from its peak (h times the fundamental's is out by h times its error,
             # and a steady skirt modelled 0.05 bin off left 60 % of itself)
             kp = kh - 1 + int(np.argmax(pwr[kh - 1:kh + 2]))
-            u = tone_offset(np.sqrt(np.maximum(pwr[kp - 1:kp + 2], 0.0)), 1, window_name)
+            u = tone_offset(np.sqrt(np.maximum(pwr[kp - 1:kp + 2], 0.0)), 1, window_name, n_pts)
             sk_c = _tone_skirt(window_name, n_pts, kp + u, lobe)[0][seg] * inner
         sk_c[wdt - lobe:wdt + lobe + 1] = 0.0
         past = total - inner - float(sk_c.sum())
@@ -1319,7 +2145,7 @@ def _harmonic_spreads(pwr: np.ndarray, window_name: str, lobe: int, kf: float, r
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
                           max_harmonic: Optional[int] = None, harm_hi: Optional[float] = None,
                           notch_width: str = "lobe", ref: str = "fundamental", gated: bool = True, family: int = 1,
-                          tried: Optional[int] = None) -> ToneResult:
+                          tried: Optional[int] = None, notch_q: float = AES17_NOTCH_Q) -> ToneResult:
     """analyse_tone on a spectrum already taken, for example an averaged one (average_spectra).
 
     A harmonic counts where noise alone would stand that far over its floor in no more than FAMILY_FALSE of
@@ -1328,7 +2154,15 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     together (its channels, a sweep's steps), asked of ratio_gate TAIL_ALLOWANCE times smaller for the tail it
     under-rates. At 1 % a harmonic, over H2 to H10 and two channels, a clean tone printed a THD from a lone H4 or H5 in
     1 run of 5 at FFT 8192, and 7 stepped sweeps of 10 printed one; without the allowance the table (H2 to H20) showed a
-    noise-made row in 0.19 % of measurements."""
+    noise-made row in 0.19 % of measurements.
+
+    `notch_width`: "lobe" (±10 Hz or the window's main lobe), "octave" (everything within an octave round the tone
+    counts as the signal: the program's earlier choice, labelled "AES17-2015" [design 12.2]. It is not that edition's
+    notch: the 2020 foreword names only a clarification of the definitions of level, so 2015's notch was 5.2.8's Q
+    1.2 to 3 [AES17 5.2.8]) or "aes17" (the lobe removed and every other bin of the residual
+    weighted by a second-order notch of Q `notch_q`, aes17_notch_gain: [AES17 5.2.8, 6.3.1] as [design Decision 8]
+    reads them; with a weighting chosen, the reading departs from [AES17 6.3.1], which reads the residual unweighted,
+    the dynamic-range clauses being the ones that weight it). ToneResult.notch_words says which, with its Q."""
     window_name = s.window
     lobe = _LOBE[window_name]
     sw = s
@@ -1340,7 +2174,9 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     k0 = int(round(f0 / s.bin_hz))
     a = max(k0 - lobe - 1, 1)                     # near DC a wide window's search would start below bin 1
     k0 = a + int(np.argmax(s.amp[a:k0 + lobe + 2]))
-    frac = tone_offset(s.amp, k0, window_name)    # the tone's offset from bin k0: 0 for a bin-centred tone
+    frac = tone_offset(s.amp, k0, window_name, s.nfft)    # the tone's offset from bin k0: 0 for a bin-centred tone
+    frac_read = frac                              # as read, for fund_hz: the leakage message takes the tone's true
+    #                                               distance in bins [design F4/F5 4]
     if abs(frac) < 1e-3:
         frac = 0.0
     f_fund = (k0 + frac) * s.bin_hz
@@ -1366,6 +2202,9 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     med = _median_factor(s.averages)
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
     half = max(10.0, (lobe + 1) * s.bin_hz)
+    # what the AES17-2020 notch removes: the tone's own lobe and a bin, widened where its leakage is, as `half` is, but
+    # without the 10 Hz minimum; everything past it is weighted by the second-order response alone [design Decision 8]
+    cut = (lobe + 1) * s.bin_hz
     leak = misfit = None
     linfo = {}                                    # the leakage model's fit: how unsure its phase term is (_leakage_model)
     fitted = 0                                    # how many bins the leakage model was fitted to
@@ -1408,9 +2247,11 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                 far = max(up - k0, k0 - dn)
                 if far > 0:
                     half = max(half, min((far + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
+                    cut = max(cut, min((far + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
     if not unread:
         # the notch stops short of H2's lobe, whatever the 10 Hz minimum or the leakage asked
         half = min(half, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
+        cut = min(cut, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
     # A tone that wanders within the block (wow, drift, modulation) spreads over more bins than the window's main lobe
     # once the bins are finer than the wandering, and its h-th harmonic h times as far: summed over the lobe alone, a
     # 3150 Hz tone with 0.1 % wow read the fundamental 3.9 dB low and THD 2.5 dB too good at FFT 131072, and THD -74 dB
@@ -1442,7 +2283,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         if nf > 0 and len(orders):
             q1 = max(1.0 - p1n / clean, 0.0) if clean > 0 else 0.0
             hs = _harmonic_spreads(hp, window_name, lobe, k0 + frac, max(int(half / s.bin_hz), lobe + 1), top, nf,
-                                   exact, leak, max(LEAK_MODEL_ERR, abs(misfit or 0.0)))
+                                   exact, leak, max(LEAK_MODEL_ERR, abs(misfit or 0.0)), s.nfft)
             if spread_says:
                 told = [x for x in hs if q1 * x[1] > SPREAD_HARM_CLEAR * x[3]]
                 if told and all(x[2] < q1 / 4 for x in told):
@@ -1490,6 +2331,8 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             far = max(up - centre, centre - dn)
             half = max(10.0, (lobe + 1) * s.bin_hz, min((far + 1) * s.bin_hz, cap))
             half = min(half, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
+            cut = max((lobe + 1) * s.bin_hz, min((far + 1) * s.bin_hz, cap))
+            cut = min(cut, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
             # Where the skirt still stands ten times over the noise at the notch's furthest reach, what it leaves past the
             # notch: read from the notch's edge and halfway to it (the skirt taken to fall as a power of the distance,
             # between 6 dB an octave, Rectangle's and Hamming's, and 18, Hann's), and summed from the edge out. Through
@@ -1503,7 +2346,16 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             edge_p, mid_p = (ring(kk), ring(max(kk // 2, lobe + 1))) if (far + 1) * s.bin_hz > cap else (0.0, 0.0)
             fall = min(max(math.log2(mid_p / edge_p), 2.0), 6.0) if edge_p > 0 and mid_p > edge_p else 2.0
             spread_tail = 2 * edge_p * kk / (fall - 1) * (float(sw.pwr[kc] / s.pwr[kc]) if s.pwr[kc] > 0 else 1.0)
-    wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin (1 unweighted)
+    if notch_width == "aes17":
+        # [AES17 5.2.8, 6.3.1; design Decision 8]: a second-order notch of Q notch_q at the fundamental, applied to the
+        # spectrum as a weight on every bin of the residual, on top of the weighting. The tone's own lobe and a bin
+        # (`cut`, widened where the tone leaks) are still removed, the program's own addition: weighted alone, its
+        # skirt one bin off at Q 3 stood only about 53 dB down. Not the ±10 Hz: past the lobe that removed what the
+        # response passes (a line at 29.30 Hz beside a 21.97 Hz tone, 1.23 dB down at Q 3, was taken out whole). With a weighting chosen the reading departs from [AES17 6.3.1], which
+        # reads the residual unweighted (the dynamic-range clauses are the ones that weight it)
+        sw_n = aes17_notch_gain(s.f, f_fund, notch_q)
+        sw = Spectrum(sw.f, sw.amp * np.sqrt(sw_n), sw.pwr * sw_n, sw.fs, sw.window, sw.averages)
+    wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin, the notch's with it (1 unweighted)
     hp_w = hp * wgain
     family_size = (1 if exact else 5) * max(len(orders), int(tried or 0), 1) * max(int(family), 1)
     gate = harmonic_gate(s.averages, lobe, family_size, false=FAMILY_FALSE / TAIL_ALLOWANCE, window_name=s.window)
@@ -1538,6 +2390,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     family_all = (1 if exact else 5) * max(len(orders) + len(beyond), int(tried or 0), 1) * max(int(family), 1)
     gates_beyond = {}
     harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
+    reads: List[Tuple[int, int, int, float]] = []
     spread_crowded = False
     # what harmonics the tone's skirt hides could hold (HARM_SKIRT_TOL): of THD's, and weighted, of those in the band
     hid, hid_w, hid_any = 0.0, 0.0, False    # hid_any: a harmonic of THD's lost its reading to the skirt
@@ -1551,7 +2404,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     if gated and not spread and n_sought and not (leak is None and exact and window_name in _COSINE_SUMS):
         hs_ = np.arange(2, 2 + n_sought)
         sk_c = np.rint(hs_ * f_fund / s.bin_hz).astype(int)
-        sk = (sk_c,) + skirt_terms(window_name, k1, lobe, hs_ * k1, sk_c[:, None] + np.arange(-lobe - 2, lobe + 3))
+        sk = (sk_c,) + skirt_terms(window_name, k1, lobe, hs_ * k1, sk_c[:, None] + np.arange(-lobe - 2, lobe + 3), s.nfft)
 
     def skirt_read(p, raw, gate_, noise, h, kh, hw):
         """(what harmonic h, summed over kh +/- hw, reads; the most it could hold; what the skirt hides of it). The
@@ -1658,6 +2511,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         if p > 0:
             counted.append((h, p))
         floors.append((h, noise))
+        reads.append((h, int(kh), int(hw), float(per_bin / med)))
         hide += x2
         ph += p
         if p > 0:
@@ -1681,6 +2535,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         unread = True
         orders = range(0)
         harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
+        reads = []
     beside = False
     if not crowded and len(orders) and (hid > HARM_SKIRT_TOL * ph if ph > 0 else hid_any):
         # harmonics the tone's skirt hides could hold more than that share of what THD counted, or THD counted none
@@ -1691,13 +2546,14 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         beside = unread = True
         orders = range(0)
         harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
+        reads = []
     if leak is not None and floor > 0 and counted:
         # Each harmonic between bins (or through a window whose sidelobes never vanish) leaves its own skirt past its
         # lobe, as the fundamental does: that is distortion, not noise, and was read as noise (through Hann, H2 at -20
         # dBc left the SNR at 53 dB for a true 110.7). Modelled as the fundamental's is, at h times its refined
         # frequency, scaled to what the harmonic's lobe holds, and taken off with it (or, where it stands too far over
         # what it leaves, THD+N and SNR read nothing: leak_trust below). A skirt nowhere a tenth of the noise is left out.
-        n_pts = 2 * (nbins - 1)
+        n_pts = s.nfft                            # the transform's own length, odd ones too
         edge = _skirt_edge(window_name, n_pts, lobe)
         leak = leak.copy()
         for h, p in counted:
@@ -1714,9 +2570,21 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     # the fundamental's frequency: from the window's own shape over the tone's top bins (tone_offset), where the tone
     # stands far over everything else, or a spread tone's centre. Not the leakage model's offset: that is fitted to the
     # bins outside the lobe, where the noise and the harmonics' skirts lie, and it read a 1003.7 Hz tone with H2 at
-    # -20 dBc 0.011 bin off through Hann (Equiripple 0.05) where the shape alone read it within 0.0003
-    fund_hz = f_fund
-    notch = (np.abs(s.f - f_fund) <= half) & (s.f > 0)
+    # -20 dBc 0.011 bin off through Hann (Equiripple 0.05) where the shape alone read it within 0.0003. The offset as
+    # read, also under 0.001 bin, where the analysis takes the tone as on its bin and models no leakage: what the
+    # window leaks of it then stays in the residual, and the leakage message, reading the tone's distance from here,
+    # says so (at bin 171.0005 of 8192 through Hann, -98.9 dBc past the notch) [design F4/F5 4]
+    fund_hz = f_fund if spread else (k0 + frac_read) * s.bin_hz
+    notch_departs = False
+    combined_q = None
+    if notch_width == "aes17":
+        half = cut                                # the tone's lobe, not ±10 Hz (above)
+        # the cut is part of the notch's combined response: wider than a notch of Q 1.2 allows (a tone a few bins
+        # up), or a Q asked for outside 1.2 to 3, the reading isn't by the standard's notch, and says so [AES17 5.2.8]
+        combined_q = aes17_combined_q(f_fund, cut, notch_q)
+        notch_departs = not (AES17_NOTCH_Q_MIN * (1 - AES17_NOTCH_Q_TOL) <= combined_q
+                             <= AES17_NOTCH_Q_MAX * (1 + AES17_NOTCH_Q_TOL))
+    notch =(np.abs(s.f - f_fund) <= half) & (s.f > 0)
     if notch_width == "octave":
         # AES17-2015 (as QuantAsylum and REW describe it): the fundamental taken as everything within one octave round
         # it, so close sidebands (hum at +/-120 Hz, jitter) count as the signal, not the residual
@@ -1786,17 +2654,63 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       thd_db=db_power(ph / den_thd) if not unread else float("nan"), thdn_db=db_power(rest_w / den_thdn) if thdn_ok else float("nan"),
                       snr_db=db_power(pn / (rest_w - ph_w)) if snr_ok else float("nan"),
                       harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
-                      harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
+                      harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], harmonic_reads=reads,
+                      leakage_dbc=leak_dbc,
                       thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
                       thd_bound_db=db_power(hide / p1) if floors and p1 > 0 and hide > 0 else None,
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
+                      notch_q=float(notch_q) if notch_width == "aes17" else None,
+                      notch_words=_notch_words(notch_width, half, notch_q, notch_departs, combined_q,
+                                               (lobe + 1) * s.bin_hz),
                       fund_hz=float(fund_hz),
+                      notch_centre_hz=float(f_fund),
+                      notch_span_hz=(float(min(f_fund - half, f_fund / math.sqrt(2) if notch_width == "octave" else f_fund - half)),
+                                     float(max(f_fund + half, f_fund * math.sqrt(2) if notch_width == "octave" else f_fund + half))),
                       leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit, harmonics_tried=len(orders),
                       harmonics_crowded=crowded, spread_hz=float(spread * s.bin_hz) if spread else None,
                       spread_crowded=spread_crowded, spread_over=spread_over, spread_harmonics=bool(spread and by_harm),
                       harmonics_beside=beside, residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
                       distortion_dbv=db_power(ph) if not unread else float("nan"),
                       noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))
+
+
+def _plain3(x: float) -> str:
+    """x to three significant figures, never in exponent notation, trailing zeros left off (3, 1.41, 17.6, 3780): the
+    program's own rule for readable figures (no publication)."""
+    if not math.isfinite(x) or x == 0:
+        return "0"
+    places = 2 - int(math.floor(math.log10(abs(x))))
+    t = f"{round(x, places):.{max(places, 0)}f}"
+    return t.rstrip("0").rstrip(".") if "." in t else t
+
+
+def _notch_words(kind: str, half: float, q: float, departs: bool = False, combined_q: Optional[float] = None,
+                 lobe_hz: Optional[float] = None) -> str:
+    """The notch a THD+N was read with, in words: its shape, and the Q of the second-order one, which every AES17
+    THD+N prints [design 10.1, clause 5.2.8; design Decision 8], and the band removed: the tone's lobe and a bin
+    (`lobe_hz`), or where that was widened over the tone's skirt, the band as removed [design Decision 8: the filter
+    actually applied]. `departs`: the combined Q (aes17_combined_q, `combined_q`) is under 1.2 or over 3, which the
+    words say instead of the standard's name, with the limit passed [AES17 5.2.8]."""
+    if kind == "octave":
+        return "one octave round the tone taken as the signal (AES17-2015)"
+    if kind == "aes17":
+        if lobe_hz is not None and half > lobe_hz * (1 + 1e-9):
+            removed = f"±{_plain3(half)} Hz round the tone removed (its lobe ±{_plain3(lobe_hz)} Hz, widened where " \
+                      "its skirt stands over the noise)"
+        else:
+            removed = f"the tone's lobe ±{_plain3(half)} Hz removed"
+        if not departs:
+            return f"notch Q {_plain3(q)}, second-order (AES17-2020), {removed}"
+        cq = q if combined_q is None else combined_q
+        if cq > AES17_NOTCH_Q_MAX:
+            return (f"notch Q {_plain3(q)}, second-order, {removed}: its combined Q, {_plain3(cq)}, is over the "
+                    f"{_plain3(AES17_NOTCH_Q_MAX)} AES17-2020 allows (5.2.8), so this departs from its notch")
+        words = (f"notch Q {_plain3(q)}, second-order, {removed}: its combined Q, {_plain3(cq)}, is under the "
+                 f"{_plain3(AES17_NOTCH_Q_MIN)} AES17-2020 allows (5.2.8), so this departs from its notch")
+        if q >= AES17_NOTCH_Q_MIN * (1 - AES17_NOTCH_Q_TOL):
+            words += "; the band removed is what lowers it, and a larger FFT narrows the lobe"
+        return words
+    return f"notch ±{_plain3(half)} Hz, removed bins"
 
 
 @dataclass
@@ -1846,6 +2760,9 @@ class FrequencyResponse:
     gated: bool = False                         # the sweep's harmonic echoes were gated out
     coherence: Optional[np.ndarray] = None      # noise_response: 0 to 1 per band, how much of the output the input explains
     averages: Optional[int] = None              # the noise methods: the blocks (periods) read, once the device's delay is lined up
+    overlap: Optional[float] = None             # the noise methods: the share of a block the blocks overlap by, 0
+                                                # for periods [design F4/F5 5]
+    effective_averages: Optional[float] = None  # ... and the effective number of averages (effective_averages_of)
 
 
 def _wrap_deg(deg: float) -> float:
@@ -2121,8 +3038,11 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
     # the delay reported is the impulse response's peak, as the log sweep's (own, the slope's, only lines the bands up)
+    # [design F4/F5 5]: the blocks overlap by half, so `used` of them are fewer averages in effect (Hann at 50 %: 1.946
+    # of 2)
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + peak, False,
-                             np.clip(np.array(cohs), 0.0, 1.0), used)
+                             np.clip(np.array(cohs), 0.0, 1.0), used, 1.0 - hop / nfft,
+                             effective_averages_of(w, hop, max(int(used), 1)))
 
 
 def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0, f_hi: float = 20000.0,
@@ -2192,8 +3112,9 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
         gain.append(20 * np.log10(max(abs(h), 1e-30)))
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
+    # each period is its own capture, read whole: no overlap, the effective number the number read [design F4/F5 5]
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + peak, False,
-                             np.clip(np.array(cohs), 0.0, 1.0), count)
+                             np.clip(np.array(cohs), 0.0, 1.0), count, 0.0, float(count))
 
 
 def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_frames: float,

@@ -35,7 +35,7 @@ def main() -> int:
         lines.append(t)
 
     proj = c.new_project("Wave check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
-    say(f"Project {proj['path']}")
+    say(f"Project {Path(proj['path']).name}")
     c.set(path={"mode": "Balanced", "chan": "Both"})
     for rate in [int(x) for x in a.rates.split(",")]:
         c.set(analyzer={"rate": rate})

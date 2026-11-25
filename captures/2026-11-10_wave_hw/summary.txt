@@ -1,4 +1,4 @@
-Project /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/wave_projects/check.qa403
+Project check.qa403
 
 48 kHz · Square 1000 Hz · rise 47.0 / 47.0 µs · overshoot 0.0 / 0.0 % · tilt 0.10 / 0.10 % · 7.7 s · input +0
     Level, peak to peak                  1.9978 V       1.9959 V

@@ -1,5 +1,5 @@
 QA403 app API check · 2026-11-11 14:27 · QA403 XXXX_XXXX · 48 kHz
-Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+Hookup confirmed by: the owner, in chat 11 Nov 2026: "still connected full differential stereo loopback"
   - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
   - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
   - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
@@ -212,7 +212,7 @@ Live, 1 kHz, 16k blocks averaged 4: 18 results in 5.4 s · blocks 18, dropped 0,
     kept as r0010; outputs after stop: None, armed False
 
 Sequence thd, noise, fr: done in 16.0 s: thd THD+N -107.5 / -107.4 dB PASS; noise Noise -112.0 / -112.1 dBV PASS; fr Flat within ±0.015 dB, 20 Hz – 20 kHz PASS
-    report: 6 files in /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017
+    report: 6 files in API check 11 Nov 14.27.qa403/reports/2026-11-11_143017
 
 Stepped against the log sweep, left: gain at 1 kHz -0.0028 vs -0.0028 dB; phase at 20 Hz +0.843 vs +0.857 deg; at 20 kHz -1.120 vs -1.121 deg (the stepped tones sit on FFT bins: the first is 20.5 Hz)
 

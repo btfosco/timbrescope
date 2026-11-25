@@ -8,8 +8,11 @@ value of the person's own in one unit). A step follows one with a level token in
     {"level": "V", "times": 2}              twice it, in volts (a square's peak to peak at the same RMS)
     {"level": "W", "param": "level33"}      the level named level33, in watts
 
-and its words with a placeholder, {level} (or {level33}), which becomes the choice's short name. A choice states its
-level in volts, millivolts, dBV, watts or milliwatts (in more than one unit of a kind when they are the same level
+and its words with a placeholder, {level} (or {level33}), which becomes the choice's short name. A level may instead be
+a switch ("switch": true): its choices state no level, each says whether it is on ("on": true or false), and a step
+that names it ("switch": its name, recipes.STEP_KEYS) runs only while the pick is an entry that is on (apply() marks
+it "off" otherwise). A DAC's hour of gain stability [AES17 6.2.5] is one, off unless chosen [design Decision 9]. A
+choice states its level in volts, millivolts, dBV, watts or milliwatts (in more than one unit of a kind when they are the same level
 rounded: 5 mV and -46.0 dBV), as the rated output (Project page) that many dB up or down, or as another level held
 at a stated load ("the same voltage as into 330 ohms"). A choice held the same as another level reads as what it
 comes to at that level's pick, then the rule: "1 mW (same power as 330 Ω)", "0.574 V (same V as 330 Ω)".
@@ -57,6 +60,24 @@ class _NeedProject(Exception):
 
 def is_token(v: Any) -> bool:
     return isinstance(v, dict) and isinstance(v.get("level"), str) and v["level"] in UNITS
+
+
+def is_switch(p: Any) -> bool:
+    """A level that turns steps on or off rather than giving a value (see the module's docstring)."""
+    return isinstance(p, dict) and p.get("switch") is True
+
+
+def steppable(levels: Any) -> List[str]:
+    """The levels a run can go through entry by entry (`every`): those with more than one entry that aren't switches
+    (running a recipe with a step and again without it is two runs, not a series)."""
+    return [n for n, p in (levels or {}).items()
+            if isinstance(p, dict) and not is_switch(p) and len(p.get("choices") or []) > 1]
+
+
+def switched_on(levels: dict, pid: str, pick: Any) -> bool:
+    """Whether switch `pid` at `pick` (a choice's id) is on."""
+    c = next((c for c in (levels.get(pid) or {}).get("choices") or [] if c.get("id") == pick), None)
+    return bool(c and c.get("on"))
 
 
 def is_bound(v: Any) -> bool:
@@ -153,7 +174,7 @@ def _check_stated(d: dict, where: str) -> Dict[str, float]:
     return st
 
 
-def _check_choice(c: Any, where: str, pids: List[str], pid: str) -> dict:
+def _check_choice(c: Any, where: str, pids: List[str], pid: str, switch: bool = False) -> dict:
     if not isinstance(c, dict):
         raise LevelError(f"{where}: an entry is an object: {{id, label, short?, volts | mv | dbv | watts | mw | rated | same}}")
     cid = c.get("id")
@@ -169,6 +190,14 @@ def _check_choice(c: Any, where: str, pids: List[str], pid: str) -> dict:
         raise LevelError(f"{where}: entry {cid!r}: short is text")
     out = {"id": cid, "label": label[:80], "short": ((c.get("short") or "").strip() or label)[:30]}
     ch = f"the entry “{out['label']}”"                  # named as the person reads it, from here on
+    if switch:                                          # a switch's entry says only whether its steps run
+        extra = [k for k in c if k not in ("id", "label", "short", "on")]
+        if extra:
+            raise LevelError(f"{where}: {ch} has no field {extra[0]!r}: a switch's entry is {{id, label, short?, on}}")
+        if not isinstance(c.get("on"), bool):
+            raise LevelError(f"{where}: {ch}: on is true (the steps it switches run) or false (they don't)")
+        out["on"] = c["on"]
+        return out
     known = set(STATED) | {"id", "label", "short", "rated", "else", "same", "keep", "at"}
     extra = [k for k in c if k not in known]
     if extra:
@@ -237,9 +266,14 @@ def check(levels: Any) -> dict:
             raise LevelError(f"{where}: a level's name is lower-case letters and digits, starting with a letter (16 at most)")
         if not isinstance(p, dict):
             raise LevelError(f"{where}: an object: {{label, default, choices, custom?}}")
-        extra = [k for k in p if k not in ("label", "default", "choices", "custom", "side")]
+        extra = [k for k in p if k not in ("label", "default", "choices", "custom", "side", "switch")]
         if extra:
             raise LevelError(f"{where}: no field {extra[0]!r}")
+        if "switch" in p and p["switch"] is not True:
+            raise LevelError(f"{where}: switch is true (the level turns steps on or off) or left out")
+        switch = p.get("switch") is True
+        if switch and any(k in p for k in ("custom", "side")):
+            raise LevelError(f"{where}: a switch has no {'custom' if 'custom' in p else 'side'}: it turns steps on or off")
         side = p.get("side")
         if side is not None and side not in SIDES:
             raise LevelError(f"{where}: side is \"output\" (the device's output level) or \"input\" (what the generator plays into it)")
@@ -256,12 +290,19 @@ def check(levels: Any) -> dict:
         ch = p.get("choices")
         if not isinstance(ch, list) or not 1 <= len(ch) <= MAX_CHOICES:
             raise LevelError(f"{where}: choices is a list of 1 to {MAX_CHOICES}")
-        choices = [_check_choice(c, where, pids, pid) for c in ch]
+        choices = [_check_choice(c, where, pids, pid, switch) for c in ch]
         ids = [c["id"] for c in choices]
         if len(set(ids)) != len(ids):
             raise LevelError(f"{where}: two entries share an id")
         if p.get("default") not in ids:
             raise LevelError(f"{where}: default is one of its entries' ids: " + ", ".join(ids))
+        if switch:
+            if {c["on"] for c in choices} != {True, False}:
+                raise LevelError(f"{where}: a switch has an entry that is on and one that is off")
+            out[pid] = {"label": label[:60], "default": p["default"], "choices": choices, "switch": True}
+            continue
+        if any("on" in c for c in ch if isinstance(c, dict)):
+            raise LevelError(f"{where}: on goes with a switch's entries (\"switch\": true)")
         custom = p.get("custom")
         if custom is not None and custom not in UNITS:
             raise LevelError(f"{where}: custom is the unit a value of one's own is typed in: " + ", ".join(UNITS) + ", or left out")
@@ -275,6 +316,9 @@ def check(levels: Any) -> dict:
                         {q: x.get("label") for q, x in levels.items() if isinstance(x, dict) and isinstance(x.get("label"), str)})
     for pid, p in out.items():                       # "same" refers to a level stated outright, not to another "same"
         for c in p["choices"]:
+            if "same" in c and is_switch(out[c["same"]]):
+                raise LevelError(f"level “{p['label']}”: the entry “{c['label']}”: “{out[c['same']]['label']}” is a switch, "
+                                 f"with no level to be the same as")
             if "same" in c and any("same" in x for x in out[c["same"]]["choices"]):
                 raise LevelError(f"level “{p['label']}”: the entry “{c['label']}”: the level it is the same as, “{out[c['same']]['label']}”, "
                                  f"can't itself be the same as another")
@@ -331,6 +375,9 @@ def check_tokens(recipe: dict, levels: Optional[dict] = None) -> None:
         pid = t.get("param", "level")
         if pid not in lv:
             raise LevelError(f"{where}: the recipe has no level named {pid!r}" + (": declare it under levels" if not lv else ""))
+        if is_switch(lv[pid]):
+            raise LevelError(f"{where}: “{lv[pid]['label']}” is a switch: it turns steps on or off, and has no level for "
+                             f"a setting to follow")
         if "dB" in t and not -60.0 <= _num(t["dB"], f"{where}: dB") <= 60.0:
             raise LevelError(f"{where}: dB is between -60 and +60")
         if "times" in t:
@@ -607,7 +654,8 @@ def apply(recipe: dict, asked: Optional[dict] = None) -> dict:
     def held(q):                                      # a level chosen as the same as another: worked out after it
         return isinstance(pk[q], str) and "same" in next(c for c in lv[q]["choices"] if c["id"] == pk[q])
     for pid in [q for q in lv if not held(q)] + [q for q in lv if held(q)]:
-        vos[pid] = _value_object(lv, pid, pk[pid], vos)
+        if not is_switch(lv[pid]):                    # a switch gives no value: it marks steps off below
+            vos[pid] = _value_object(lv, pid, pk[pid], vos)
     words = {pid: short(lv, pid, pk[pid], pk) for pid in lv}
 
     def sub(s):
@@ -632,6 +680,11 @@ def apply(recipe: dict, asked: Optional[dict] = None) -> dict:
                 st[k] = sub(st[k])
         if isinstance(st.get("settings"), dict):
             st["settings"] = {g: ({k: at_place(g, k, v, bind) for k, v in kv.items()} if isinstance(kv, dict) else kv) for g, kv in st["settings"].items()}
+        sw = st.get("switch")
+        st.pop("off", None)
+        if isinstance(sw, str) and is_switch(lv.get(sw)) and not switched_on(lv, sw, pk[sw]):
+            # kept in its place, so every index into the steps still holds; the run's plan leaves it out
+            st["off"] = True
     if lv:
         r["levels"] = lv
     r["picks"], r["levelText"] = pk, words

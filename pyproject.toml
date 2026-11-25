@@ -14,7 +14,9 @@ app = ["pywebview>=5", "matplotlib>=3.8"]
 dev = ["pytest>=8", "pytest-xdist>=3"]
 
 [tool.setuptools]
-packages = ["qa403", "app"]
+packages = ["qa403", "app", "dac", "dac.signals", "dac.files", "dac.dsd", "dac.native", "dac.sim", "dac.sink", "dac.clock",
+            "dac.meas"]
 
 [tool.setuptools.package-data]
 app = ["ui/*.html", "ui/*.css", "ui/*.json", "ui/js/*.js", "recipes/*.json"]
+"dac.native" = ["*.c"]

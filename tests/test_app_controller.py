@@ -3046,15 +3046,15 @@ def test_a_run_s_recording_as_a_wav_file(ctl):
     wav, info = ctl.run_audio(rid)
     assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE" and info["rate"] == 48000 and info["frames"] == 2 * 8192 and info["part"] == "main"
     fmt, chans, rate, _, _, bits = struct.unpack("<HHIIHH", wav[20:36])
-    assert (fmt, chans, rate, bits) == (3, 2, 48000, 32) and len(wav) == 44 + info["frames"] * 8
-    x = np.frombuffer(wav[44:], "<f4").reshape(-1, 2)
+    assert (fmt, chans, rate, bits) == (3, 2, 48000, 32) and wav[40:44] == (info["frames"] * 8).to_bytes(4, "little")   # the export's notes follow the data (F10)
+    x = np.frombuffer(wav[44:44 + info["frames"] * 8], "<f4").reshape(-1, 2)
     assert float(np.sqrt(np.mean(x[:, 0].astype(float) ** 2))) == pytest.approx(10 ** (-6 / 20), rel=0.01)     # volts: 1.0 is 1 V
     assert info["peakV"] == pytest.approx(float(np.abs(x).max()), rel=1e-4) and info["fullScaleV"] == 1.0
     assert {"main", "n", "d"} <= set(info["parts"])                    # the noise passes it kept as well
     quiet, qi = ctl.run_audio(rid, "n")
-    assert qi["part"] == "n" and float(np.abs(np.frombuffer(quiet[44:], "<f4")).max()) < 0.01
+    assert qi["part"] == "n" and float(np.abs(np.frombuffer(quiet[44:44 + qi["frames"] * 8], "<f4")).max()) < 0.01
     loud, li = ctl.run_audio(rid, normalise=True)
-    assert float(np.abs(np.frombuffer(loud[44:], "<f4")).max()) == pytest.approx(1.0, rel=1e-5) and li["fullScaleV"] == pytest.approx(info["peakV"], rel=1e-4)
+    assert float(np.abs(np.frombuffer(loud[44:44 + li["frames"] * 8], "<f4")).max()) == pytest.approx(1.0, rel=1e-5) and li["fullScaleV"] == pytest.approx(info["peakV"], rel=1e-4)
     out = ctl.export_run_audio(rid)
     assert Path(out["path"]).parent.name == "recordings" and Path(out["path"]).name == f"{rid}_thd.wav" and Path(out["path"]).read_bytes() == wav
     assert ctl.export_run_audio(rid, str(Path(out["path"]).parent / "mine"), part="n")["path"].endswith("mine.wav")
@@ -3068,7 +3068,7 @@ def test_a_run_s_recording_as_a_wav_file(ctl):
     confirm(ctl)
     rid = finish(ctl, ctl.run("thd"))["runIds"][0]
     wav, info = ctl.run_audio(rid)
-    x = np.frombuffer(wav[44:], "<f4").reshape(-1, 2).astype(float)
+    x = np.frombuffer(wav[44:44 + info["frames"] * 8], "<f4").reshape(-1, 2).astype(float)
     level = ctl.run_record(rid)["results"]["channels"]["L"]["level"]
     assert 20 * np.log10(np.sqrt(np.mean(x[:, 0] ** 2))) == pytest.approx(level, abs=0.1) and level > 10.0
     assert info["extDb"] == [-20.0, 0.0]

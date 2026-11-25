@@ -9,8 +9,8 @@
   ceiling's (a sine's at 0 dBV unless armed higher) is refused, whatever its shape; with a balanced output each leg
   plays half;
 - after any error during a tone the output is flushed with silence where possible and disarmed;
-- a block that played and read more than INPUT_PEAK_LIMIT_V at the peak on an analyzer input disarms the output as soon
-  as it is read (input_over says which input and how much), and nothing plays again until the caller clears it, after
+- a block that played (or, with limit_silent, any block) and read more than INPUT_PEAK_LIMIT_V at the peak on an
+  analyzer input disarms the output as soon as it is read (input_over says which input and how much), and nothing plays again until the caller clears it, after
   the hookup has been confirmed afresh: a level typed at the generator into a gain not yet measured can't be checked
   before it plays, but it isn't let play on;
 - the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
@@ -150,6 +150,10 @@ class QA403:
         # disarmed then, and stays refused (armed False, NotArmed with the words) until the caller sets it back to None,
         # which it does only once the hookup has been confirmed again: arm() alone doesn't clear it.
         self.input_over: Optional[dict] = None
+        # While set, a block with the outputs silent is held to the same limit, and stops the same way: a DAC's capture,
+        # where something other than the analyzer plays into its inputs (docs/api.md, the rules, item 3). The caller sets
+        # it for the length of such a capture.
+        self.limit_silent = False
         # While a block with a signal is in flight (handed to the analyzer and not yet back): when it ends, on
         # time.monotonic(); None otherwise. Disarming doesn't stop a block in flight: it plays to its end (see playing).
         self._playing_until: Optional[float] = None
@@ -704,8 +708,10 @@ class QA403:
         left = in_l * 10 ** (-self.ext_db[0] / 20)                                # volts at the device
         right = in_r * 10 ** (-self.ext_db[1] / 20)
         self.reach_add((left, right), (in_l, in_r))
-        # what played reached the inputs: past what they take, the outputs stop now, before anything else plays
-        over = playing and self._inputs_read(input_peaks(raw_l[keep], raw_r[keep], self.input_range, (adc_l_db, adc_r_db)))
+        # what played reached the inputs: past what they take, the outputs stop now, before anything else plays (with
+        # limit_silent, a silent block too: what another source played)
+        over = (playing or self.limit_silent) and \
+            self._inputs_read(input_peaks(raw_l[keep], raw_r[keep], self.input_range, (adc_l_db, adc_r_db)))
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,

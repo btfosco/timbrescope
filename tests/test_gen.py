@@ -438,20 +438,27 @@ def test_a_signal_with_no_one_tone_carries_no_check_about_the_tones_reading():
     noise out to ±19.8 Hz ... so THD+N's notch was widened', of a hum line read as the tone. Two tones, AM and a burst
     kept the one about the notch. The checks that hold only of one steady tone read are left out by what they are about."""
     tone_words = ("The tone", "Through Hann the tone", "No tone stands clear", "THD reads above THD+N")
+    carried = []
     for sig in ("White noise", "Pink noise", "Two tones", "AM", "Burst"):
         for hz in (60.0, 50.0):
-            qa = QA403(FakeAnalyzer(wiring=_OpenWithHum({"IN L": "OUT L±"}), hum=[(hz, 1e-3)]), relock_s=0)
-            qa.connect()
-            qa.arm(ST.CEILING_DBV, output="balanced")
-            raw, r, s = play(qa, signal=sig, level=-20.0, fft=8192)
-            assert r.get("toneless") or r.get("notOneTone"), sig
-            said = [k["text"] for k in r["checks"]]
-            assert not [t for t in said if t.startswith(tone_words) or "notch was widened" in t or "leakage" in t], (sig, hz, said)
-            assert not any(G.one_tone_only(k) for k in r["checks"]), (sig, hz, said)
-            # read as one tone, as the THD page would, the same blocks carry those checks, each marked as about the tone
-            thd = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, raw.meta), G.as_thd(s))["checks"]
-            of_tone = [k for k in thd if k["text"].startswith(tone_words) or "notch was widened" in k["text"] or "leakage" in k["text"]]
-            assert of_tone and all(G.one_tone_only(k) for k in of_tone), (sig, hz, [k["text"] for k in thd])
+            for n in (8192, 32768):
+                qa = QA403(FakeAnalyzer(wiring=_OpenWithHum({"IN L": "OUT L±"}), hum=[(hz, 1e-3)]), relock_s=0)
+                qa.connect()
+                qa.arm(ST.CEILING_DBV, output="balanced")
+                raw, r, s = play(qa, signal=sig, level=-20.0, fft=n)
+                assert r.get("toneless") or r.get("notOneTone"), sig
+                said = [k["text"] for k in r["checks"]]
+                assert not [t for t in said if t.startswith(tone_words) or "notch was widened" in t or "leakage" in t], (sig, hz, n, said)
+                assert not any(G.one_tone_only(k) for k in r["checks"]), (sig, hz, n, said)
+                # read as one tone, as the THD page would, the same blocks carry those checks, each marked as about the tone
+                thd = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, raw.meta), G.as_thd(s))["checks"]
+                of_tone = [k for k in thd if k["text"].startswith(tone_words) or "notch was widened" in k["text"] or "leakage" in k["text"]]
+                assert all(G.one_tone_only(k) for k in of_tone), (sig, hz, n, [k["text"] for k in thd])
+                carried += [k["text"] for k in of_tone]
+    # a hum read by Resample at 8k gives no widened notch (its stated notch is the resampled lobe); at 32k the 60 Hz hum
+    # between bins still leaks past the ±10 Hz notch, so both the leakage check and the widened-notch one are carried
+    # (and so their marking is tested)
+    assert any("notch was widened" in t for t in carried) and any("leakage" in t for t in carried), carried
 
 
 def test_a_noise_lists_none_of_its_bins_as_other_peaks():

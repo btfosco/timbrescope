@@ -1,0 +1,1175 @@
+"""Characterising the analyzer for DAC work [design 7.6, 7.5]: a guided procedure, run once and on demand, that
+reads the figures section 7 of the design leans on [design 7], and keeps them beside the unit's baseline.
+
+The procedure is the program's own [design 7.6]: no publication describes characterising an analyzer this way. The
+tests it borrows are cited where they are used: [AES17 6.3.6] for the modulation distortion pair, [AES17 6.5.1] for
+the power-line bands, [AES17 5.2.4] for the bound on the inputs' phase difference, [Dunn AN-5 p. 22-23, eqs. 7, 8]
+for turning a skirt into time. The analyzer's ranges and rates are the maker's [QA403 sheet, Dynamic Range,
+Sample Rates, Input Full Scale].
+
+What it reads, with nothing beyond the loopback cables and shorting caps (and, for the polarity, a dry cell):
+
+- the noise of each input range at each capture rate, 20 Hz to 20 kHz per channel [AES17 3.4, 4.3], with the inputs
+  shorted [design 7.6; for a DAC the analyzer's own noise is the input's alone, without the generator's: design 12.1,
+  7.5]; and from the same records, with no capture of their own, the analyzer's own power-line figure in the five
+  bands of [AES17 6.5.1] at 50 and at 60 Hz, so that a DAC's power-line products can be judged by the three-times
+  rule [AES17 5.2.11] (a figure the table of [design 7.6] does not list: the program's own addition);
+- in loopback, the input's harmonics of the 997 Hz tone to the band's edge (2 to 20) by range and by distance under
+  the range, with the analyzer's generator held 8 to 18 dB under its output range's full scale, where it is cleanest
+  [design 2.2, 7.6];
+- the second harmonic at 20, 50, 100 and 200 Hz, and the baseline of the modulation distortion test, 41 Hz with
+  7993 Hz [AES17 6.3.6; design 2.2, 7.6];
+- the step between adjacent ranges from one tone read on both [design 7.2 item 7];
+- the close-in bound from a 20 kHz tone's skirt, in seconds per root hertz against offset [design 7.5];
+- the wait after a change into each capture rate, from an 87 s record read block by block [design 7.4, 7.6; optional
+  and off by default: it takes minutes];
+- the analyzer's own difference between its inputs, from a cable swap [design 7.5], and the inputs' absolute polarity
+  from a dry cell seen through the AC coupling [design 7.5; optional, answered yes or no].
+
+run() is a job body: it asks the person at the bench through ctx.pause and measures with ctx.qa (the driver). The
+analyzer's capture rate is changed inside the job only through ctx.set_rate(rate) when the controller provides it;
+without it only the rate in force is read, and the figures say which rates are missing. The readings go through
+dac.capture.characterisation_from, the one place their arithmetic lives. keep() and kept() store and read the figures
+beside the unit's baseline records (app.baseline), keyed as those are [design 12.1].
+
+Every figure here is a property of the unit that measured it: nothing is fitted to one analyzer [design 0, rule 1].
+"""
+from __future__ import annotations
+
+import copy
+import math
+import time
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from dac import capture as _C
+from dac import grid as _G
+from dac import spectra as _S
+from dac import text as _W
+from dac import thresholds as _T
+from dac.meas import aes17 as _A17
+from dac.meas import aes17more as _A17M
+from qa403 import analyzer as _QA
+from qa403 import protocol as _P
+from qa403 import signals as _SIG
+
+from . import baseline as BL
+from . import engine as E
+from . import settings as ST
+
+# --- What is read, and how (each with its section of the design) ------------------------------------------------
+
+# [design 7.6, 2.2]: the capture rates the noise is read at, the analyzer's three [QA403 sheet, Sample Rates]; 384 kHz
+# only behind the program's switch [design 12.8, Decision 11].
+CHAR_RATES = (48000, 96000, 192000)
+CAPTURE_384_RATE = _P.CAPTURE_RATE
+# [design 7.6; AES17 3.4, 4.3]: the band the noise figures are read in, the same object the analysis reads them against.
+NOISE_BAND_HZ = _A17.CHAR_BAND
+# [design 2.2, 7.6]: the distances under a range the loopback harmonics are read at, and the harmonics kept; the
+# program's own choice of points. The first is the closest a DAC's tone sits under the range it is read on, its peak
+# RANGE_SPARE_DB under a clip point RANGE_CLIP_ABOVE_NAME_DB over the range's name [design 7.2 item 1]: half a decibel,
+# so such a tone is judged against a point read there, not one held from a quieter tone (dac.capture._by_under). Like
+# every point it is played only where the generator stays clean and the ceiling in force allows it.
+HARMONIC_UNDERS_DB = (_T.RANGE_SPARE_DB - _T.RANGE_CLIP_ABOVE_NAME_DB, 2.0, 8.0, 14.0, 20.0, 26.0, 32.0)
+# ... and on the lowest range further under (26 to 38 dB under, the input's term rises again [design 2.2]; only there
+# may a tone sit further than 20 dB under [design 7.2 item 1]), so a DAC's low-level tone has a loopback figure beside
+# it.
+HARMONIC_UNDERS_LOWEST_DB = (38.0, 44.0, 50.0, 56.0)
+# [design 2.2]: the input's harmonics were read at 1 kHz; the DAC's tones are at 997 Hz [AES17 3.12.1, 6.2.1], so these
+# are too.
+HARMONIC_TONE_HZ = _G.AES17_REF_HZ
+# ... every harmonic of it in the band the figures are read in (2 to 20 at 997 Hz to 20 kHz): a THD+N holds every
+# harmonic of the analyzer's own in the band, beyond the tenth too [AES17 5.2.11, Table 2; design 2.2, 7.6]
+HARMONICS = tuple(range(2, int(NOISE_BAND_HZ[1] // HARMONIC_TONE_HZ) + 1))
+# [design 7.6, 2.2]: the generator is held this far under its output range's full scale, where it is cleanest (a
+# finding of the loopback sessions, not of a publication).
+GEN_UNDER_MIN_DB = 8.0
+GEN_UNDER_MAX_DB = 18.0
+# [design 7.2 item 8, 2.2]: the low-frequency second harmonic, at these frequencies and distances under the range (it
+# falls about 9 dB for each 10 dB less level, so two distances give its slope). The first distance is the grid's first,
+# half a decibel, the closest a DAC's tone sits under its range [design 7.2 item 1], so a low tone there (the -1 dB
+# tone of [AES17 6.3.2]) is judged against a point read there, not one held from a quieter tone; played, like every
+# point, only where the generator stays clean and the ceiling in force allows it.
+LOW_FREQS_HZ = (20.0, 50.0, 100.0, 200.0)
+LOW_FREQ_UNDERS_DB = (HARMONIC_UNDERS_DB[0], 2.0, 12.0)
+# [design 7.6, 2.2]: the modulation distortion pair of [AES17 6.3.6] in loopback, 41 Hz and 7993 Hz, the low tone four
+# times the high one in amplitude; sidebands kept at these multiples of the low tone either side of the high one (the
+# standard reads the first pair only; 41 and 82 Hz were read in [design 2.2], and the third is the program's own
+# addition).
+IMD_LOW_HZ = 41.0
+IMD_HIGH_HZ = 7993.0
+IMD_RATIO = 4.0
+IMD_SIDEBANDS = (1, 2, 3)
+IMD_UNDERS_DB = (2.0, 8.0, 14.0, 20.0)
+# [design 7.2 item 7]: the step between adjacent ranges, from one tone this far under the lower range (or as high as the
+# generator plays, GEN_TOP_SPARE_DB under its highest output range's largest tone).
+RANGE_STEP_UNDER_DB = 6.0
+GEN_TOP_SPARE_DB = 1.0
+# The output ceiling (the program's safety rule): no tone passes the level the controller armed the outputs to, the
+# project's ceiling (0 dBV unless the project raises it, and a raised one is part of the hookup confirmed). A tone a
+# step would play above it is not played: that point reads as a dash, and the notes and "aboveCeiling" say which
+# ceiling would let it play. CEILING_EPS_DB: a tone this close over it is at it (a figure's rounding, not a level).
+CEILING_EPS_DB = 1e-9
+# [design 7.3]: the two ranges are read in turn, A, B, A, B (a reading repeats to 0.02 dB over half a minute, 0.1 dB
+# over minutes, as the loopback sessions found)
+RANGE_STEP_ORDER = ("lo", "hi", "lo", "hi")
+# [design 7.2 item 1, 7.6]: each range's clip point, found per input with a rising 997 Hz tone in loopback: where the
+# analyzer's own overload flag comes on, searched from CLIP_SEARCH_BELOW_DB under the range's name to CLIP_SEARCH_ABOVE_DB
+# over it (as far as the generator plays), halving the step to CLIP_RESOLUTION_DB. The search is the program's own;
+# the three figures are its starting values.
+CLIP_SEARCH_BELOW_DB = 1.5
+CLIP_SEARCH_ABOVE_DB = 3.0
+CLIP_RESOLUTION_DB = 0.05
+CLIP_TRIES_DOWN = 3             # a range that clips at its lower bound is tried this many times 3 dB lower
+# [design 7.5, 7.6]: the close-in bound, from a 20 kHz tone's skirt at these offsets (bench check [design 15.2 B6] reads
+# the same tone from a DAC); the offsets are the program's own choice.
+CLOSE_IN_TONE_HZ = 20000.0
+CLOSE_IN_UNDER_DB = 2.0
+CLOSE_IN_OFFSETS_HZ = (10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0)
+CLOSE_IN_BIN_HZ = 2.5           # the skirt's bins are at most this wide, so 10 Hz stands clear of Hann's main lobe
+CLOSE_IN_SPAN = 0.15            # each offset is read over the bins within this share of it, either side of the tone
+CLOSE_IN_GUARD_BINS = 3         # ... never nearer the tone than this (Hann's first zero: 2 bins [Heinzel 2002, C.4])
+CLOSE_IN_BLOCKS = 5             # Hann blocks, half overlapped, power averaged [Heinzel 2002, C.4, 10]
+# [design 7.5]: the cable swap reads the inputs' difference at 997 Hz and 20 kHz, where [AES17 5.2.4] bounds a phase
+# meter's error (±1° at 1 kHz, ±5° at 20 kHz).
+SWAP_FREQS_HZ = (_G.AES17_REF_HZ, 20000.0)
+SWAP_UNDER_DB = 8.0
+# [design 7.4, 7.6]: the wait after a change into a rate, from an 87 s record straight after it, read block by block.
+RATE_WAIT_S = 87.0
+RATE_WAIT_UNDER_DB = 2.0
+RATE_WAIT_TAIL_SHARE = 0.25     # a last step inside this last share of the record: the record can't show it settled
+_clock = time.monotonic         # the clock the driver stamps a rate change with (rate_changed_at)
+# [design 7.5]: the polarity check, a 1.5 V dry cell on IN+: the range that holds a fresh cell with room, the record that
+# catches the person's touch, and the least step that counts as the cell (well under a cell, well over the noise).
+# The check and its figures are the program's own.
+POLARITY_RANGE_DBV = 12
+POLARITY_RECORD_S = 4.0
+POLARITY_MIN_V = 0.2
+# Records: tones are bin-centred for blocks of at least TONE_BLOCK_S (bins under 3.4 Hz, so 20 Hz is clear of DC) and
+# TONE_BLOCKS of them are averaged as vectors (lines only: noise is never read from a vector average [design 7.3;
+# Dunn AN-5 p. 80]).
+TONE_BLOCK_S = 0.3
+TONE_BLOCKS = 4
+NOISE_BLOCK_S = 0.17            # noise: Hann blocks of about this length, half overlapped, power averaged [design 7.3;
+                                # Heinzel 2002, 10]
+NOISE_READ_S = 1.4              # ... over a record of this length (the program's reading, dac.readS's default)
+# [AES17 6.5.1]: the analyzer's own power-line figure, read from each shorted-input record for every mains frequency
+# (the project's may change after the characterisation), in the bands aes17more.power_line reads: the first
+# POWER_LINE_ORDERS multiples, each POWER_LINE_BAND_SHARE of the mains frequency wide (the standard's widest
+# frequency-domain band), with bins at least BAND_MIN_BINS to a band (Hann blocks, half overlapped, power averaged, as
+# the noise is). Kept for the three-times rule [AES17 5.2.11]: the program's own addition to [design 7.6].
+MAINS_HZ = _T.MAINS_HZ
+
+CHANNELS = _C.CHANNELS
+PROMPT = "characterise"         # the measurement name a prompt carries (ctx.pause's info)
+
+# The guided steps: key, the words for the person, what the inputs need, and whether a run does it unless asked not to.
+STEPS: List[Dict[str, Any]] = [
+    {"key": "shorted", "needs": "shorted", "default": True,
+     "ask": "Fit shorting caps on both inputs, IN L+ and IN R+ as well as IN L− and IN R−, and leave the outputs "
+            "unconnected. The noise of every input range is read next, at each capture rate. Continue when they "
+            "are on."},
+    {"key": "loopback", "needs": "loopback", "default": True,
+     "ask": "Take the shorting caps off IN L+ and IN R+ and connect the loopback cables: OUT L+ to IN L+ and OUT R+ "
+            "to IN R+, unbalanced, the shorting caps left on IN L− and IN R−. The analyzer's own harmonics, its low "
+            "frequencies, its modulation distortion, its range steps and its close-in skirt are read next. Continue "
+            "when they are connected."},
+    {"key": "rate-wait", "needs": "loopback", "default": False,
+     "ask": "Leave the loopback cables as they are. The analyzer changes its sample rate and records for 87 seconds "
+            "straight after each change, to time how long its readings take to come right: a few minutes in all. "
+            "Continue to start."},
+    {"key": "swap", "needs": "loopback", "default": True,
+     "ask": "Swap the cables at the inputs, left for right: OUT L+ to IN R+ and OUT R+ to IN L+. The analyzer's own "
+            "difference between its inputs is read from the two ways round. Continue when they are swapped."},
+    {"key": "polarity", "needs": "cell", "default": True,
+     "ask": "Optional: the inputs' absolute polarity, checked once with a 1.5 V dry cell. Take the cables off both "
+            "inputs and have the cell to hand. Type yes and Continue to check it now, or no to leave it for "
+            "another time."},
+]
+STEP_KEYS = tuple(s["key"] for s in STEPS)
+# The prompts after which the analyzer's outputs play (the loopback's tones, the rate waits' tone, the swap's): the
+# controller arms the outputs after these only. The shorted inputs' noise and the polarity check play nothing, so they
+# are read with the outputs disarmed (docs/api.md: armed only while something is allowed to play; the program's own).
+TONE_PROMPTS = ("loopback", "rate-wait", "swap")
+
+# The figures (Characterisation JSON keys) each step makes: kept from an earlier record when a run leaves the step out.
+STEP_FIGURES = {"shorted": ("noiseDbv", "mainsDbv"),
+                "loopback": ("harmonics", "harmonicsGenerator", "lowFreq", "imdBaseline", "rangeStepsDb",
+                             "rangeStepRepeatDb", "closeInSRtHz", "clipDbv", "clipByInputDbv", "ceilingDbv",
+                             "aboveCeiling"),
+                "rate-wait": ("waitsS", "rateWaits"),
+                "swap": ("channelDiff",),
+                "polarity": ("polarityKnown", "polarity")}
+# Figures merged key by key with an earlier record (a run at one rate leaves the other rates' figures as they were).
+MERGED_BY_KEY = ("noiseDbv", "mainsDbv", "waitsS", "rateWaits")
+# The figures that belong to a capture rate (keyed by it): keep() writes them into each rate's record they cover.
+RATE_FIGURES = {"shorted": "noiseDbv", "rate-wait": "waitsS"}
+
+
+# --- Small helpers ------------------------------------------------------------------------------------------------
+
+def _pow2_at_least(frames: float) -> int:
+    return 1 << max(11, int(math.ceil(math.log2(max(2.0, frames)))))
+
+
+def _chunks(frames: float) -> int:
+    """frames rounded up to the driver's 2048-frame chunks."""
+    c = _P.CHUNK_FRAMES
+    return max(c, int(math.ceil(frames / c)) * c)
+
+
+def _db20(v: float) -> Optional[float]:
+    return 20.0 * math.log10(v) if v > 0 else None
+
+
+def _rates() -> Tuple[int, ...]:
+    return CHAR_RATES + ((CAPTURE_384_RATE,) if ST.CAPTURE_384_AVAILABLE else ())
+
+
+def _stop(ctx) -> None:
+    stop = getattr(ctx, "should_stop", None)
+    if stop is not None and stop():
+        raise E.Cancelled("cancelled")
+
+
+def _pause(ctx, step: str, text: str, **info) -> Optional[str]:
+    """Ask the person and wait for them; the answer typed with Continue (None with none, or no one to ask)."""
+    pause = getattr(ctx, "pause", None)
+    if pause is None:
+        return None
+    return pause(text, dict(info, measurement=PROMPT, step=step))
+
+
+def _step_of(key: str) -> Dict[str, Any]:
+    return next(s for s in STEPS if s["key"] == key)
+
+
+def _selected(steps) -> List[str]:
+    if steps is None:
+        return [s["key"] for s in STEPS if s["default"]]
+    keys = []
+    for s in steps:
+        k = s.get("key") if isinstance(s, dict) else s
+        if k not in STEP_KEYS:
+            raise ValueError(f"a characterisation step is one of {', '.join(STEP_KEYS)}, not {k!r}")
+        if k not in keys:
+            keys.append(k)
+    return [k for k in STEP_KEYS if k in keys]
+
+
+class _Job:
+    """One run's state: the context, the readings as characterisation_from takes them, and the notes."""
+
+    def __init__(self, ctx, keys: List[str]):
+        self.ctx = ctx
+        self.keys = keys
+        self.readings: Dict[str, Any] = {"noise": [], "harmonics": [], "lowFreq": [], "imdBaseline": [],
+                                         "rangeSteps": [], "closeIn": [], "waits": [], "clip": [], "mains": []}
+        # figures kept beside the Characterisation's own (it has no field for them): the range steps' repeatability,
+        # each rate's last step, each input's own clip point
+        self.extra: Dict[str, Dict[str, Any]] = {"rangeStepRepeatDb": {}, "rateWaits": {}, "clipByInputDbv": {}}
+        self.notes: List[str] = []
+        self.above: List[Dict[str, Any]] = []      # points left out because their tone would pass the ceiling
+        self.done: List[str] = []
+        self.k = 0
+        self.n = 1
+        self.read_rates: List[int] = []
+        self.ceiling: Optional[float] = None       # the level the outputs were armed to for the tones (ceilingDbv)
+        self.set_rate: Optional[Callable[[int], Any]] = getattr(ctx, "set_rate", None)
+
+    @property
+    def qa(self):
+        return self.ctx.qa        # read each time: setting the rate may give the job another driver object
+
+    def progress(self, msg: str) -> None:
+        self.k += 1
+        progress = getattr(self.ctx, "progress", None)
+        if progress is not None:
+            progress(min(self.k, self.n), max(self.n, self.k), msg)
+        _stop(self.ctx)
+
+    def note(self, text: str) -> None:
+        t = _W.minus(text)
+        if t not in self.notes:
+            self.notes.append(t)
+
+    def to_rate(self, rate: int) -> bool:
+        """Set the analyzer's capture rate; False (with a note) when it can't be done inside the job."""
+        if self.qa.sample_rate == rate:
+            return True
+        if self.set_rate is None:
+            return False
+        try:
+            self.set_rate(int(rate))
+        except E.Cancelled:
+            raise
+        except Exception as e:          # the controller refused it (384 kHz switched off, a rate the unit won't take)
+            self.note(f"The capture rate couldn't be set to {_W.num(rate / 1000, 'kHz')}: {e}")
+            return False
+        return self.qa.sample_rate == rate
+
+
+# --- Reading records -----------------------------------------------------------------------------------------------
+
+def _gen_range(tone_peak_dbv: float, out_scale: float) -> Optional[Tuple[int, float]]:
+    """The output range to play a tone (its peak as the dBV of a sine, at the device) on: (range, how far the
+    generator's converter sits under its full scale). Held GEN_UNDER_MIN_DB to GEN_UNDER_MAX_DB under [design 7.6]; a tone
+    too quiet for that goes on the lowest range that keeps it at least GEN_UNDER_MIN_DB under (the distance is kept
+    beside the figure); a tone too loud for it is not played (None): its figures would be the generator's."""
+    leg = tone_peak_dbv + 20.0 * math.log10(out_scale)
+    fits = [(r, r - leg) for r in _P.OUTPUT_RANGES_DBV if r - leg >= GEN_UNDER_MIN_DB]
+    if not fits:
+        return None
+    inside = [f for f in fits if f[1] <= GEN_UNDER_MAX_DB]
+    return (inside or fits)[0]
+
+
+def _gen_top_dbv(out_scale: float) -> float:
+    """The loudest tone (dBV at the device) the generator plays, with GEN_TOP_SPARE_DB to spare."""
+    return (_P.OUTPUT_RANGES_DBV[-1] - _QA.OUTPUT_MARGIN_DB - GEN_TOP_SPARE_DB) - 20.0 * math.log10(out_scale)
+
+
+def ceiling_dbv(qa) -> float:
+    """The most a tone may be at the device in this run, dBV: the level the controller armed the outputs to (the
+    project's ceiling, never above the characterisation's own loudest tone). Unarmed, no limit is known here (the
+    driver then refuses any tone)."""
+    c = getattr(qa, "ceiling_dbv", None)
+    return math.inf if c is None else float(c)
+
+
+def _fits(job: "_Job", tone_dbv: float) -> bool:
+    return float(tone_dbv) <= ceiling_dbv(job.qa) + CEILING_EPS_DB
+
+
+def _top_dbv(job: "_Job") -> float:
+    """The loudest tone a step may play: the generator's top (_gen_top_dbv), or the ceiling where that is lower."""
+    return min(_gen_top_dbv(job.qa.out_scale), ceiling_dbv(job.qa))
+
+
+def _dbv_words(dbv: float) -> str:
+    return _W.minus(f"{dbv:+.1f} dBV")
+
+
+def _ceiling_to(need_dbv: float) -> float:
+    """The ceiling that lets a tone of need_dbv play: need_dbv rounded up to the setting's 0.1 dB."""
+    return math.ceil(float(need_dbv) * 10.0 - 1e-6) / 10.0
+
+
+def _left_out(job: "_Job", step: str, what: str, tone_dbv: float) -> None:
+    job.above.append({"step": step, "what": what, "toneDbv": float(tone_dbv)})
+
+
+def _note_above(job: "_Job", step: str, title: str) -> None:
+    """One note for a step's points left out above the ceiling: which, and the ceiling that would let them play."""
+    pts = [a for a in job.above if a["step"] == step]
+    if not pts:
+        return
+    need = _ceiling_to(max(a["toneDbv"] for a in pts))
+    job.note(f"{title} not read where the tone would pass the project's ceiling, "
+             f"{_dbv_words(ceiling_dbv(job.qa))} at the device: " + ", ".join(a["what"] for a in pts)
+             + f". Raise the project's ceiling to {_dbv_words(need)} (Project page; the hookup is then confirmed again) "
+             "to read them.")
+
+
+def _block(fs: int) -> int:
+    return _pow2_at_least(fs * TONE_BLOCK_S)
+
+
+def _bins(x: np.ndarray, blk: int) -> np.ndarray:
+    """The complex spectrum (RMS volts per bin, rectangular) of the vector average of whole blocks of x: for lines on
+    the blocks' bins only, where the rectangular window leaks nothing [Heinzel 2002, C.1; design 8.3]."""
+    m = len(x) // blk
+    b = np.asarray(x[:m * blk], dtype=float).reshape(m, blk).mean(axis=0)
+    return np.fft.rfft(b) * (math.sqrt(2.0) / blk)
+
+
+def _tone(job: _Job, rng: int, freq: float, dbv: float, *, pin: Optional[int] = None, channels: str = "LR"):
+    """A bin-centred tone played and read on input range rng: (recording, block length, the tone's bin)."""
+    qa = job.qa
+    qa.set_input_range(rng)
+    blk = _block(qa.sample_rate)
+    was = qa.output_pin
+    qa.output_pin = pin
+    try:
+        rec = qa.record(blk * TONE_BLOCKS, tone_hz=freq, tone_dbv=dbv, channels=channels, centre_n=blk)
+    finally:
+        qa.output_pin = was
+    k = int(round(rec.tone_hz * blk / qa.sample_rate))
+    return rec, blk, k
+
+
+def _noise_dbv(x: np.ndarray, fs: int) -> Optional[float]:
+    blk = min(_pow2_at_least(fs * NOISE_BLOCK_S), len(x))
+    sp = _S.power_average(x, fs, blk, "hann")
+    p = _S.band_power(sp, NOISE_BAND_HZ[0], NOISE_BAND_HZ[1])
+    return 10.0 * math.log10(p) if p > 0 else None
+
+
+def mains_bands_dbv(x: np.ndarray, fs: int, mains_hz: float) -> Optional[List[float]]:
+    """The five bands of [AES17 6.5.1] read from one shorted-input record: the level in dBV in each frequency-domain
+    band half the mains frequency wide at M = 1 to 5 times it, as aes17more.power_line reads a DAC's (its constants).
+    None when the record is too short to give a band BAND_MIN_BINS bins."""
+    width = _A17M.POWER_LINE_BAND_SHARE * float(mains_hz)
+    blk = _pow2_at_least(fs * _A17M.BAND_MIN_BINS / width)
+    if blk > len(x):
+        return None
+    sp = _S.power_average(np.asarray(x, dtype=float), fs, blk, "hann")
+    out = []
+    for h in range(1, _A17M.POWER_LINE_ORDERS + 1):
+        p = _S.band_power(sp, h * mains_hz - width / 2.0, h * mains_hz + width / 2.0)
+        if not p > 0:
+            return None
+        out.append(10.0 * math.log10(p))
+    return out
+
+
+# --- The steps ------------------------------------------------------------------------------------------------------
+
+def _noise(job: _Job) -> None:
+    """[design 7.6]: the noise of each range at each capture rate, inputs shorted, outputs silent."""
+    qa0 = job.qa
+    rate0 = qa0.sample_rate
+    rates = [rate0] + [r for r in _rates() if r != rate0]
+    read: List[int] = []
+    for rate in rates:
+        if not job.to_rate(rate):
+            continue
+        qa = job.qa
+        fs = qa.sample_rate
+        n = _chunks(fs * NOISE_READ_S)
+        for rng in _C.RANGES_DBV:
+            job.progress(f"Noise of the {_W.num(rng, 'dBV', signed=True)} range at {_W.num(fs / 1000, 'kHz')}, inputs shorted")
+            qa.set_input_range(rng)
+            rec = qa.record(n)
+            row: Dict[str, Any] = {"range": rng, "rate": fs}
+            for c, x in zip(CHANNELS, (rec.left, rec.right)):
+                v = _noise_dbv(x, fs)
+                if v is not None and not rec.overloaded:
+                    row[c] = v
+            if rec.overloaded:
+                job.note(f"The {_W.num(rng, 'dBV', signed=True)} range overloaded with the inputs shorted at "
+                         f"{_W.num(fs / 1000, 'kHz')}: its noise was not kept. Check the shorting caps.")
+                continue
+            job.readings["noise"].append(row)
+            # the analyzer's own power-line figure from the same record [AES17 6.5.1]: no capture of its own
+            for m in MAINS_HZ:
+                mrow: Dict[str, Any] = {"range": rng, "rate": fs, "mainsHz": m}
+                for c, x in zip(CHANNELS, (rec.left, rec.right)):
+                    bands = mains_bands_dbv(x, fs, m)
+                    if bands is not None:
+                        mrow[c] = bands
+                if any(c in mrow for c in CHANNELS):
+                    job.readings["mains"].append(mrow)
+        read.append(fs)
+    if job.qa.sample_rate != rate0:
+        job.to_rate(rate0)
+    job.read_rates = read
+
+
+def _harmonic_unders(rng: int) -> Tuple[float, ...]:
+    """The distances under a range its harmonics are read at: further down on the lowest range [design 7.2 item 1]."""
+    return HARMONIC_UNDERS_DB + (HARMONIC_UNDERS_LOWEST_DB if rng == _C.RANGES_DBV[0] else ())
+
+
+def _harmonics(job: _Job) -> None:
+    """[design 2.2, 7.6]: the input's harmonics in the band (HARMONICS) by range and distance under it, the generator
+    held clean, each read from the bin of a bin-centred tone. Not on the attenuator ranges [design 7.2 item 5: not
+    characterised], nor where the generator can't play the tone that cleanly."""
+    qa = job.qa
+    skipped = []
+    for rng in _C.RANGES_DBV:
+        if _C.is_attenuator(rng):
+            continue
+        for under in _harmonic_unders(rng):
+            tone = rng - under
+            gen = _gen_range(tone, qa.out_scale)
+            if gen is None:
+                skipped.append(f"{_W.db(under)} under {_W.num(rng, 'dBV', signed=True)}")
+                continue
+            if not _fits(job, tone):
+                _left_out(job, "harmonics", f"{_W.db(under)} under {_W.num(rng, 'dBV', signed=True)}", tone)
+                continue
+            job.progress(f"Harmonics on the {_W.num(rng, 'dBV', signed=True)} range, {_W.db(under)} under it")
+            rec, blk, k = _tone(job, rng, HARMONIC_TONE_HZ, tone, pin=gen[0])
+            if rec.overloaded:
+                job.note(f"The {_W.num(rng, 'dBV', signed=True)} range overloaded {_W.db(under)} under its name: "
+                         "that point was not kept.")
+                continue
+            for c, x in zip(CHANNELS, (rec.left, rec.right)):
+                X = _bins(x, blk)
+                f1 = abs(X[k])
+                if not f1 > 0:
+                    continue
+                dbc = {}
+                for h in HARMONICS:
+                    if h * k < len(X):
+                        v = _db20(abs(X[h * k]) / f1)
+                        if v is not None:
+                            dbc[str(h)] = v
+                job.readings["harmonics"].append({"range": rng, "underDb": under, "channel": c, "dbc": dbc,
+                                                  "outputRangeDbv": rec.output_range, "genUnderDb": gen[1]})
+    if skipped:
+        job.note("Harmonics not read where the generator can't stay " + _W.db(GEN_UNDER_MIN_DB)
+                 + " under its full scale: " + ", ".join(skipped) + ". Nearer a range's top the nearest figure "
+                 "read is held, and the result says so.")
+    _note_above(job, "harmonics", "Harmonics")
+
+
+def _low_freq(job: _Job) -> None:
+    """[design 2.2, 7.2 item 8]: the input's own second harmonic at low frequencies, per range and level."""
+    qa = job.qa
+    for rng in _C.RANGES_DBV:
+        if _C.is_attenuator(rng):
+            continue
+        for under in LOW_FREQ_UNDERS_DB:
+            tone = rng - under
+            gen = _gen_range(tone, qa.out_scale)
+            if gen is None:
+                continue
+            if not _fits(job, tone):
+                _left_out(job, "lowFreq", f"{_W.db(under)} under {_W.num(rng, 'dBV', signed=True)}", tone)
+                continue
+            for f in LOW_FREQS_HZ:
+                job.progress(f"Second harmonic at {_W.num(f, 'Hz')} on the {_W.num(rng, 'dBV', signed=True)} range")
+                rec, blk, k = _tone(job, rng, f, tone, pin=gen[0])
+                if rec.overloaded or k < 1:
+                    continue
+                row: Dict[str, Any] = {"range": rng, "underDb": under, "freqHz": f}
+                for c, x in zip(CHANNELS, (rec.left, rec.right)):
+                    X = _bins(x, blk)
+                    v = _db20(abs(X[2 * k]) / abs(X[k])) if abs(X[k]) > 0 else None
+                    if v is not None:
+                        row[c] = v
+                job.readings["lowFreq"].append(row)
+    _note_above(job, "lowFreq", "The low-frequency second harmonic")
+
+
+def _imd(job: _Job) -> None:
+    """[design 7.6]: the baseline of the modulation distortion test of [AES17 6.3.6], 41 Hz with 7993 Hz at 4 : 1,
+    the pair's peak that of a sine at the level asked, in loopback. Each sideband's figure is the larger of the two
+    either side of the high tone, dB against it; the standard sums the first pair as RMS, and the larger one alone is
+    the program's own reading for a baseline."""
+    qa = job.qa
+    fs = qa.sample_rate
+    blk = _block(fs)
+    k1 = max(1, int(round(IMD_LOW_HZ * blk / fs)))
+    k2 = int(round(IMD_HIGH_HZ * blk / fs))
+    f1, f2 = k1 * fs / blk, k2 * fs / blk          # on the blocks' bins, so nothing leaks: the baseline needs no window
+    n = blk * TONE_BLOCKS
+    lead = _SIG.lead_frames(fs)
+    t = np.arange(lead * 2 + n) / fs
+    for rng in _C.RANGES_DBV:
+        if _C.is_attenuator(rng):
+            continue
+        for under in IMD_UNDERS_DB:
+            peak = math.sqrt(2.0) * 10.0 ** ((rng - under) / 20.0)        # the pair's peak, a sine's at rng - under [AES17 6.3.6]
+            gen = _gen_range(rng - under, qa.out_scale)
+            if gen is None:
+                continue
+            if not _fits(job, rng - under):         # the pair's peak is a sine's at rng - under
+                _left_out(job, "imd", f"{_W.db(under)} under {_W.num(rng, 'dBV', signed=True)}", rng - under)
+                continue
+            a2 = peak / (IMD_RATIO + 1.0)
+            wave = IMD_RATIO * a2 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+            job.progress(f"Modulation distortion baseline on the {_W.num(rng, 'dBV', signed=True)} range, "
+                         f"{_W.db(under)} under it")
+            qa.set_input_range(rng)
+            was = qa.output_pin
+            qa.output_pin = gen[0]
+            try:
+                rec = qa.record_waveform(n, wave, wave)
+            finally:
+                qa.output_pin = was
+            if rec.overloaded:
+                continue
+            row: Dict[str, Any] = {"range": rng, "underDb": under}
+            for c, x in zip(CHANNELS, (rec.left, rec.right)):
+                X = _bins(x, blk)
+                hi = abs(X[k2])
+                if not hi > 0:
+                    continue
+                sides = {}
+                for m in IMD_SIDEBANDS:
+                    vals = [abs(X[k2 + s * m * k1]) for s in (-1, 1) if 0 < k2 + s * m * k1 < len(X)]
+                    v = _db20(max(vals) / hi) if vals else None
+                    if v is not None:
+                        sides[_W.sig(m * IMD_LOW_HZ, 6)] = v
+                row[c] = sides
+            job.readings["imdBaseline"].append(row)
+    _note_above(job, "imd", "The modulation distortion baseline")
+
+
+def _step_of_reads(a1: float, b1: float, a2: float, b2: float) -> float:
+    """The step B less A from reads taken A, B, A, B [design 7.3]: the least-squares step with a level drifting
+    linearly across the four equally spaced reads taken out, (3 (b1 - a2) + b2 - a1) / 4. A plain mean of each range's
+    two reads leaves a drift's whole step between reads in the figure. The program's own arithmetic."""
+    return (-a1 + 3.0 * b1 - 3.0 * a2 + b2) / 4.0
+
+
+def _range_steps(job: _Job) -> None:
+    """[design 7.2 item 7]: one steady tone read on two adjacent ranges in turn, lower, upper, lower, upper
+    [design 7.3]; the level on the upper less that on the lower, a drift across the reads taken out (_step_of_reads).
+    Beside each step, its repeatability: the larger difference between the two reads on the same range."""
+    qa = job.qa
+    gen_top = _gen_top_dbv(qa.out_scale)
+    top = _top_dbv(job)
+    lowered = []
+    for lo, hi in zip(_C.RANGES_DBV, _C.RANGES_DBV[1:]):
+        want = min(lo - RANGE_STEP_UNDER_DB, gen_top)
+        tone = min(want, top)
+        if want > tone + CEILING_EPS_DB:
+            # as for the generator's own top: the step is read with the loudest tone allowed, the ceiling, and said
+            lowered.append((lo, hi, want))
+            job.above.append({"step": "rangeSteps", "what": f"{_W.num(lo, 'dBV', signed=True)} to "
+                                                          f"{_W.num(hi, 'dBV', signed=True)}", "toneDbv": float(want),
+                              "readAtDbv": float(tone)})
+        job.progress(f"Step from the {_W.num(lo, 'dBV', signed=True)} range to the {_W.num(hi, 'dBV', signed=True)}")
+        reads: List[Dict[str, Optional[float]]] = []
+        for which in RANGE_STEP_ORDER:
+            rec, blk, k = _tone(job, lo if which == "lo" else hi, HARMONIC_TONE_HZ, tone)
+            if rec.overloaded:
+                reads = []
+                break
+            reads.append({c: _db20(abs(_bins(x, blk)[k])) for c, x in zip(CHANNELS, (rec.left, rec.right))})
+        if not reads:
+            job.note(f"The step from {_W.num(lo, 'dBV', signed=True)} to {_W.num(hi, 'dBV', signed=True)} was not "
+                     "read: the tone overloaded.")
+            continue
+        spread = {}
+        for c in CHANNELS:
+            v = [r[c] for r in reads]
+            if any(x is None for x in v):
+                continue
+            a1, b1, a2, b2 = v
+            step = _step_of_reads(a1, b1, a2, b2)
+            a = (a1 + a2) / 2.0
+            job.readings["rangeSteps"].append({"from": lo, "to": hi, "fromDbv": a, "toDbv": a + step, "channel": c})
+            spread[c] = max(abs(a1 - a2), abs(b1 - b2))
+        if spread:
+            job.extra["rangeStepRepeatDb"][f"{lo}|{hi}"] = spread
+    if lowered:
+        job.note("The steps " + ", ".join(f"{_W.num(lo, 'dBV', signed=True)} to {_W.num(hi, 'dBV', signed=True)}"
+                                          for lo, hi, _ in lowered)
+                 + f" were read with the tone at the project's ceiling, {_dbv_words(top)} at the device, under their "
+                 f"usual level. Raise the project's ceiling to {_dbv_words(_ceiling_to(max(w for _, _, w in lowered)))} "
+                 "(Project page; the hookup is then confirmed again) to read them at it.")
+
+
+def _time_of(ratio: float, f0: float) -> float:
+    """One side of a phase-modulation skirt (or one sideband), as a ratio to the tone's RMS, turned into RMS time
+    [design X15; Dunn AN-5 p. 22-23, eqs. 7, 8]: sinusoidal timing of peak J on a tone f puts π f J on each side (Dunn's
+    J ω / 4, his J peak to peak), so timing of RMS j puts √2 π f j there, and j = ratio / (√2 π f).
+    For a density (per root hertz) the result is an RMS timing density, the program's convention (seconds per root
+    hertz, one-sided: the simulated DAC's jitter_rms_s / √(rate / 2)); for a sideband of sinusoidal jitter of peak J it
+    is J / √2 [design Appendix B: 500 ps peak-to-peak on 20 kHz puts each sideband at −96.1 dB]."""
+    return ratio / (math.sqrt(2.0) * math.pi * f0)
+
+
+def _close_in(job: _Job) -> None:
+    """[design 7.5]: the skirt of a 20 kHz tone in loopback as seconds per root hertz against offset: the density
+    either side of the tone (the larger side, the cautious one) over the tone's RMS, turned into an RMS timing density
+    as phase noise would make it (_time_of). In loopback generator and input share a clock, so this is a bound on what the
+    analyzer can add, not its share with a DAC. The bin-by-bin conversion of a skirt to time is [Dunn AN-5 p. 71-72];
+    the offsets and the larger-side rule are the program's own."""
+    qa = job.qa
+    fs = qa.sample_rate
+    if CLOSE_IN_TONE_HZ + max(CLOSE_IN_OFFSETS_HZ) >= E.BAND_TOP * fs:
+        job.note(f"No close-in skirt at {_W.num(fs / 1000, 'kHz')}: the 20 kHz tone's skirt runs past what this rate reads.")
+        return
+    rng = _C.RANGES_DBV[0]
+    tone = rng - CLOSE_IN_UNDER_DB
+    if not _fits(job, tone):
+        _left_out(job, "closeIn", f"{_W.num(CLOSE_IN_TONE_HZ, 'Hz')} at {_dbv_words(tone)}", tone)
+        _note_above(job, "closeIn", "The close-in skirt")
+        return
+    gen = _gen_range(tone, qa.out_scale)
+    blk = _pow2_at_least(fs / CLOSE_IN_BIN_HZ)
+    job.progress("The close-in skirt of a 20 kHz tone")
+    qa.set_input_range(rng)
+    was = qa.output_pin
+    qa.output_pin = None if gen is None else gen[0]
+    try:
+        rec = qa.record(blk * (CLOSE_IN_BLOCKS + 1) // 2, tone_hz=CLOSE_IN_TONE_HZ, tone_dbv=tone, channels="LR",
+                        centre_n=blk)
+    finally:
+        qa.output_pin = was
+    if rec.overloaded:
+        job.note("No close-in skirt: the 20 kHz tone overloaded the input.")
+        return
+    f0 = float(rec.tone_hz)
+    skirt = []
+    for x in (rec.left, rec.right):
+        sp = _S.power_average(x, fs, blk, "hann")
+        dens = _S.density(sp)
+        rms = math.sqrt(_S.line_power(sp, f0))
+        if not rms > 0:
+            continue
+        pts = []
+        for off in CLOSE_IN_OFFSETS_HZ:
+            sides = []
+            for s in (-1.0, 1.0):
+                a, b = f0 + s * off * (1 - CLOSE_IN_SPAN), f0 + s * off * (1 + CLOSE_IN_SPAN)
+                lo, hi = min(a, b), max(a, b)
+                sel = (sp.f >= lo) & (sp.f <= hi) & (np.abs(sp.f - f0) > CLOSE_IN_GUARD_BINS * sp.bin_hz)
+                if sel.any():
+                    sides.append(math.sqrt(float(np.mean(dens[sel] ** 2))))
+            if sides:
+                pts.append([off, _time_of(max(sides) / rms, f0)])
+        if pts:
+            skirt.append(pts)
+    if not skirt:
+        return
+    # the larger of the two channels at each offset: one bound for the unit
+    worst: Dict[float, float] = {}
+    for pts in skirt:
+        for o, v in pts:
+            worst[o] = max(v, worst.get(o, 0.0))
+    job.readings["closeIn"].append([[o, worst[o]] for o in sorted(worst)])
+
+
+def _clip_points(job: _Job) -> None:
+    """[design 7.2 item 1, 7.6]: each range's clip point per input, as the dBV of a sine: a 997 Hz tone played on one
+    output at a time in loopback (so the other input's overload doesn't count), raised until the analyzer's own
+    overload flag comes on, the step halved to CLIP_RESOLUTION_DB (a bisection: the program's own search). The point is
+    the peak read at the loudest tone that didn't clip (as the dBV of a sine with that peak, the terms a signal's peak is
+    compared in [design 7.2 item 1]), plus half the last step. A range the generator can't drive into clip is left at its
+    starting value, and the notes say so."""
+    qa = job.qa
+    top = _gen_top_dbv(qa.out_scale)
+    ceiling = ceiling_dbv(qa)
+    blk = _block(qa.sample_rate)
+    not_reached: List[str] = []
+
+    def read(rng: int, c: str, dbv: float) -> Tuple[bool, Optional[float]]:
+        rec, b, k = _tone(job, rng, HARMONIC_TONE_HZ, dbv, channels=c)
+        x = np.asarray(rec.left if c == "L" else rec.right, dtype=float)
+        top_v = float(np.max(np.abs(x))) if len(x) else 0.0
+        return bool(rec.overloaded), (_C.peak_dbv(top_v) if top_v > 0 else None)
+
+    def short(rng: int, name: str, gen_hi: float, hi: float) -> None:
+        # not driven into clip: for want of the ceiling (it would be with the ceiling at gen_hi), or of the generator
+        if hi < gen_hi - CEILING_EPS_DB:
+            if not any(a["step"] == "clip" and a["what"] == name for a in job.above):
+                _left_out(job, "clip", name, gen_hi)
+        elif name not in not_reached:
+            not_reached.append(name)
+
+    for rng in _C.RANGES_DBV:
+        name = _W.num(rng, "dBV", signed=True)
+        gen_hi = min(rng + CLIP_SEARCH_ABOVE_DB, top)
+        hi0 = min(gen_hi, ceiling)
+        if hi0 < rng:
+            if gen_hi >= rng:
+                short(rng, name, gen_hi, hi0)
+            else:
+                not_reached.append(name)
+            continue
+        row: Dict[str, Any] = {"range": rng}
+        for c in CHANNELS:
+            hi = hi0
+            job.progress(f"Clip point of the {name} range, IN {c}")
+            over_hi, _ = read(rng, c, hi)
+            if not over_hi:
+                short(rng, name, gen_hi, hi0)
+                continue
+            lo = min(rng - CLIP_SEARCH_BELOW_DB, hi - CLIP_RESOLUTION_DB)
+            over_lo, lv = read(rng, c, lo)
+            tries = 0
+            while over_lo and tries < CLIP_TRIES_DOWN:
+                hi, lo, tries = lo, lo - 3.0, tries + 1
+                over_lo, lv = read(rng, c, lo)
+            if over_lo or lv is None:
+                job.note(f"IN {c} overloaded on the {name} range even {_W.db(rng - lo)} under its name: its clip "
+                         "point was not kept. Check the loopback cables.")
+                continue
+            while hi - lo > CLIP_RESOLUTION_DB:
+                mid = (lo + hi) / 2.0
+                over, got = read(rng, c, mid)
+                if over or got is None:
+                    hi = mid
+                else:
+                    lo, lv = mid, got
+            row[c] = lv + (hi - lo) / 2.0
+            job.extra["clipByInputDbv"].setdefault(str(rng), {})[c] = row[c]
+        if any(c in row for c in CHANNELS):
+            job.readings["clip"].append(row)
+    if not_reached:
+        job.note("Clip point not found on " + ", ".join(not_reached) + ": the generator plays at most "
+                 + _W.num(top, "dBV", signed=True) + " here, short of the clip. Those ranges keep the starting value, "
+                 "their name plus " + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + " (7.2 item 1).")
+    if any(a["step"] == "clip" for a in job.above):
+        _note_above(job, "clip", "Clip points")
+        job.note("Those ranges keep the starting value, their name plus " + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB)
+                 + " (7.2 item 1).")
+
+
+def _swap_reading(job: _Job) -> Dict[str, Dict[str, float]]:
+    """Left less right, level (dB) and phase (degrees), of the same tone played on both outputs, at each swap
+    frequency."""
+    out: Dict[str, Dict[str, float]] = {}
+    rng = _C.RANGES_DBV[0]
+    tone = rng - SWAP_UNDER_DB
+    if not _fits(job, tone):
+        if not any(a["step"] == "swap" for a in job.above):
+            _left_out(job, "swap", f"the swap's tone at {_dbv_words(tone)}", tone)
+            _note_above(job, "swap", "The inputs' difference")
+        return out
+    gen = _gen_range(tone, job.qa.out_scale)
+    for f in SWAP_FREQS_HZ:
+        if f >= E.BAND_TOP * job.qa.sample_rate:
+            continue
+        rec, blk, k = _tone(job, rng, f, tone, pin=None if gen is None else gen[0])
+        if rec.overloaded:
+            continue
+        a, b = _bins(rec.left, blk)[k], _bins(rec.right, blk)[k]
+        if abs(a) > 0 and abs(b) > 0:
+            out[_W.sig(f, 6)] = {"levelDb": 20.0 * math.log10(abs(a) / abs(b)),
+                                 "phaseDeg": math.degrees(math.atan2((a * np.conj(b)).imag, (a * np.conj(b)).real))}
+    return out
+
+
+def _wrap(x: float) -> float:
+    return (x + 180.0) % 360.0 - 180.0
+
+
+def _swap_split(m1: float, m2: float, wrap: bool) -> Tuple[float, float]:
+    """(the source's difference, the analyzer inputs' own) from left-less-right read straight (m1 = d + a) and with the
+    cables swapped (m2 = -d + a) [design 7.5; the program's own arithmetic]. In degrees the pair gives d only to 180°:
+    the one kept leaves the inputs' own nearer 0, as [AES17 5.2.4] bounds a phase meter at a few degrees."""
+    if not wrap:
+        return (m1 - m2) / 2.0, (m1 + m2) / 2.0
+    d0 = _wrap(m1 - m2) / 2.0
+    d = min((d0, _wrap(d0 + 180.0)), key=lambda x: abs(_wrap(m2 + x)))
+    return _wrap(d), _wrap(m2 + d)
+
+
+def _channel_diff(straight: Dict[str, Dict[str, float]], swapped: Dict[str, Dict[str, float]]) -> Dict[str, Any]:
+    level, phase, gen_level, gen_phase = {}, {}, {}, {}
+    for f, m1 in straight.items():
+        m2 = swapped.get(f)
+        if m2 is None:
+            continue
+        d, a = _swap_split(m1["levelDb"], m2["levelDb"], wrap=False)
+        level[f], gen_level[f] = a, d
+        d, a = _swap_split(m1["phaseDeg"], m2["phaseDeg"], wrap=True)
+        phase[f], gen_phase[f] = a, d
+    if not level:
+        return {}
+    ref = _W.sig(SWAP_FREQS_HZ[0], 6)
+    return {"levelDb": level.get(ref, next(iter(level.values()))), "levelDbByHz": level, "phaseDeg": phase,
+            "generatorLevelDb": gen_level, "generatorPhaseDeg": gen_phase,
+            "range": _C.RANGES_DBV[0], "toneDbv": _C.RANGES_DBV[0] - SWAP_UNDER_DB}
+
+
+def _last_step(t_s: np.ndarray, d_s: np.ndarray, block_s: float, thr_s: float,
+               period_s: float) -> Optional[Tuple[float, float]]:
+    """The last step in a record's block timings [design 2.2: after a change of rate the timing moves in steps of
+    20.35 ns at lengthening intervals]: the last pair of adjacent blocks whose timings differ by more than thr_s (the
+    threshold between two blocks [design 7.3]), read from the blocks themselves, never from the record's whole phase,
+    against which every block after a step departs. A slow wander moves adjacent blocks by far less than a step and is not taken
+    for one. The program's own method. Returns (where the step lies: the start of the first block after it, seconds
+    into the record; the end of that block, from which the timing holds), or None when nothing steps."""
+    t = np.asarray(t_s, dtype=float)
+    d = np.asarray(d_s, dtype=float)
+    if len(d) < 2:
+        return None
+    jump = np.diff(d)
+    if period_s > 0:            # a block's timing is known modulo the tone's cycle
+        jump = (jump + period_s / 2.0) % period_s - period_s / 2.0
+    big = np.flatnonzero(np.abs(jump) > thr_s)
+    if not len(big):
+        return None
+    start = float(t[int(big[-1]) + 1] - block_s / 2.0)
+    return start, start + block_s
+
+
+def _rate_waits(job: _Job) -> None:
+    """[design 7.4, 7.6]: for each rate the generator plays at, a change into it, then RATE_WAIT_S of a loopback tone
+    read block by block on one clock (dac.clock.blocks.block_check, single_clock). The reading is right from the end of the
+    block after the last step in the blocks' timings (_last_step), counted from the change: the time from the change
+    to the stream's first frame is taken when the stream starts, after the driver's own waits (its settle after the
+    range change), plus the frames before the analysed block. Beside the wait, "rateWaits" keeps the last step's
+    time and whether the record showed the timing settled. The block check is the program's own [design 7.3]."""
+    from dac.clock import blocks as _B
+    from dac.clock import fit as _F
+
+    if job.set_rate is None:
+        job.note("The wait after a change of rate was not timed: this run can't change the analyzer's rate.")
+        return
+    rate0 = job.qa.sample_rate
+    for rate in [r for r in _rates() if r != CAPTURE_384_RATE]:
+        other = next(r for r in _rates() if r not in (rate, CAPTURE_384_RATE))
+        if job.qa.sample_rate == rate and not job.to_rate(other):
+            continue
+        if not job.to_rate(rate):
+            continue
+        qa = job.qa
+        fs = qa.sample_rate
+        rng = _C.RANGES_DBV[0]
+        tone = rng - RATE_WAIT_UNDER_DB
+        if not _fits(job, tone):
+            _left_out(job, "rateWait", f"{_W.num(fs / 1000, 'kHz')}", tone)
+            continue
+        gen = _gen_range(tone, qa.out_scale)
+        job.progress(f"The wait after a change into {_W.num(fs / 1000, 'kHz')}: {_W.num(RATE_WAIT_S, 's')} of a tone")
+        relock, pin, told = qa.relock_s, qa.output_pin, getattr(qa, "on_capture", None)
+        streamed: List[float] = []
+
+        def on_capture(seconds, _told=told, _at=streamed):
+            # the driver says so right before the stream starts: that instant, not the call's, after its waits
+            if seconds is not None and not _at:
+                _at.append(_clock())
+            if _told is not None:
+                _told(seconds)
+
+        qa.relock_s = 0.0                    # the point is to read straight after the change, not to wait it out
+        qa.output_pin = None if gen is None else gen[0]
+        qa.on_capture = on_capture
+        try:
+            qa.set_input_range(rng)
+            changed = getattr(qa, "rate_changed_at", None)
+            rec = qa.record(_chunks(fs * RATE_WAIT_S), tone_hz=HARMONIC_TONE_HZ, tone_dbv=tone, channels="L")
+            ended = _clock()
+        finally:
+            qa.relock_s, qa.output_pin, qa.on_capture = relock, pin, told
+        start = streamed[0] if streamed else ended - float(getattr(rec, "seconds", 0.0) or 0.0)
+        since = None if changed is None else max(0.0, start - changed) + rec.block_start / fs
+        f0 = float(rec.tone_hz)
+        rep = _B.block_check(rec.left, fs, f0, _F.unity(fs, fs), single_clock=True, since_change_s=since)
+        base = since or 0.0
+        step = _last_step(rep.t_s, rep.deviations_s, rep.block_s, rep.threshold_s, 1.0 / f0)
+        span = len(rep.t_s) * rep.block_s
+        if step is None:
+            right, last, settled = base, None, True
+        else:
+            last, right = base + step[0], base + step[1]
+            settled = step[0] < span * (1.0 - RATE_WAIT_TAIL_SHARE)
+        job.readings["waits"].append({"rate": fs, "rightFromS": right})
+        job.extra["rateWaits"][str(fs)] = {"rightFromS": right, "lastStepS": last, "settled": settled,
+                                           "recordS": span, "sinceChangeS": since}
+        if not settled:
+            job.note(f"After the change into {_W.num(fs / 1000, 'kHz')} the timing still stepped "
+                     f"{_W.num(last, 's')} after it, near the record's end: the wait is at least that, and may be "
+                     "longer.")
+        if since is None:
+            job.note(f"The change into {_W.num(fs / 1000, 'kHz')} has no time on this analyzer: the wait is counted "
+                     "from the record's start.")
+    _note_above(job, "rateWait", "The wait after a change of rate")
+    if job.qa.sample_rate != rate0:
+        job.to_rate(rate0)
+
+
+def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
+    """[design 7.5]: a dry cell on IN+, seen through the AC coupling: the first large excursion of each input after
+    the cell touches it is upward for an input that does not invert (reported in the two words of [AES17 6.2.8], whose
+    methods are for a device; a cell for the analyzer's own input is the program's own check). None when the person leaves the check for another time."""
+    ans = _pause(job.ctx, "polarity", _step_of("polarity")["ask"])
+    if not str(ans or "").strip().lower().startswith("y"):
+        job.note("The inputs' polarity was not checked: polarity results stay relative to an unverified input (7.5).")
+        return None
+    seen: Dict[str, Optional[str]] = {}
+    for c, x_of in (("L", lambda r: r.left), ("R", lambda r: r.right)):
+        _pause(job.ctx, f"polarity:{c}",
+               f"IN {c}: after Continue, within two seconds, hold the cell's + end on the centre of IN {c}+ and its − "
+               f"end on the connector's shell for a second or two, then take it away.", channel=c)
+        qa = job.qa
+        job.progress(f"Polarity of IN {c}")
+        qa.set_input_range(POLARITY_RANGE_DBV)
+        rec = qa.record(_chunks(qa.sample_rate * POLARITY_RECORD_S))
+        x = np.asarray(x_of(rec), dtype=float)
+        x = x - float(np.median(x))
+        big = float(np.max(np.abs(x))) if len(x) else 0.0
+        if big < POLARITY_MIN_V:
+            seen[c] = None
+            job.note(f"IN {c} saw no cell (the largest step was {_W.num(big, 'V')}, under {_W.num(POLARITY_MIN_V, 'V')}): "
+                     "run the polarity check again.")
+            continue
+        first = int(np.argmax(np.abs(x) >= 0.5 * big))      # the first large excursion: the touch, before any bounce
+        seen[c] = "non-inverting" if x[first] > 0 else "inverting"
+        if seen[c] == "inverting":
+            job.note(f"IN {c} read the cell's step downward: check which end of the cell touched IN {c}+ and run the "
+                     "check again. Until both inputs read upward, polarity results stay relative to an unverified "
+                     "input.")
+    return seen
+
+
+# --- The job --------------------------------------------------------------------------------------------------------
+
+def _count(keys: List[str], n_rates: int) -> int:
+    n = 0
+    na = sum(1 for r in _C.RANGES_DBV if not _C.is_attenuator(r))
+    if "shorted" in keys:
+        n += len(_C.RANGES_DBV) * n_rates
+    if "loopback" in keys:
+        n += na * (len(HARMONIC_UNDERS_DB) + len(LOW_FREQ_UNDERS_DB) * len(LOW_FREQS_HZ) + len(IMD_UNDERS_DB))
+        n += len(HARMONIC_UNDERS_LOWEST_DB) + len(_C.RANGES_DBV) - 1 + 1 + na * len(CHANNELS)
+    if "rate-wait" in keys:
+        n += len(CHAR_RATES)
+    if "polarity" in keys:
+        n += 2
+    return max(1, n)
+
+
+def run(ctx, steps=None) -> Dict[str, Any]:
+    """The guided procedure of [design 7.6] as a job body: asks the person through ctx.pause, measures with ctx.qa,
+    and returns the figures as Characterisation JSON (dac.capture.Characterisation.to_json; "mainsDbv", the analyzer's own
+    power-line figure, from the shorted step's records) with, beside them:
+    "rate" and "wiring" (what the run was made at, for keep()), "stepsRun" (the steps that measured), "ratesRead" and
+    "missingRates" (the capture rates whose noise was and was not read), "polarity" ({"L", "R"}: "non-inverting",
+    "inverting" or None, when checked), "notes" (sentences for the person), and the figures the Characterisation has no
+    field for: "rangeStepRepeatDb" ("<lo>|<hi>" -> {"L", "R"}: the larger difference between two reads on one range),
+    "rateWaits" ("<rate>" -> {"rightFromS", "lastStepS", "settled", "recordS", "sinceChangeS"}) and "clipByInputDbv"
+    ("<range>" -> {"L", "R"}: each input's clip point; "clipDbv" keeps the lower).
+
+    steps: step keys (or STEPS entries) to run; None runs every step marked default (all but the rate wait, which
+    takes minutes). ctx.qa must be armed for the loopback (the controller's hookup): the steps want up to the loudest
+    range-step tone (about +16.5 dBV: the top output range [QA403 sheet, Output Full Scale] less the driver's margin and
+    GEN_TOP_SPARE_DB), and every tone stays at or under the level armed (the project's ceiling): a point whose tone
+    would pass it is left out, listed in "aboveCeiling" ({step, what, toneDbv, readAtDbv for a range step read lower})
+    and said in the notes with the ceiling that would let it play; "ceilingDbv" is the level armed. ctx.set_rate(rate),
+    when the controller provides it, sets the analyzer's capture rate (and may
+    give ctx another driver object); without it only the rate in force is read."""
+    keys = _selected(steps)
+    job = _Job(ctx, keys)
+    qa = job.qa
+    rate0, wiring = int(qa.sample_rate), getattr(qa, "input_wiring", "unbalanced")
+    job.n = _count(keys, len(_rates()) if job.set_rate is not None else 1)
+    out_pin = qa.output_pin
+    straight: Dict[str, Dict[str, float]] = {}
+    swapped: Dict[str, Dict[str, float]] = {}
+    polarity = None
+    try:
+        if "shorted" in keys:
+            _pause(ctx, "shorted", _step_of("shorted")["ask"])
+            _noise(job)
+            job.done.append("shorted")
+        if any(k in keys for k in ("loopback", "rate-wait", "swap")):
+            _pause(ctx, "loopback", _step_of("loopback")["ask"])
+            job.ceiling = ceiling_dbv(job.qa)          # armed now for the tones (a silent step after it is not)
+            if "loopback" in keys:
+                _harmonics(job)
+                _low_freq(job)
+                _imd(job)
+                _range_steps(job)
+                _close_in(job)
+                _clip_points(job)
+                job.done.append("loopback")
+            if "swap" in keys:
+                straight = _swap_reading(job)
+            if "rate-wait" in keys:
+                _pause(ctx, "rate-wait", _step_of("rate-wait")["ask"])
+                _rate_waits(job)
+                if job.readings["waits"]:
+                    job.done.append("rate-wait")
+        if "swap" in keys:
+            _pause(ctx, "swap", _step_of("swap")["ask"])
+            swapped = _swap_reading(job)
+            if straight and swapped:
+                job.done.append("swap")
+        if "polarity" in keys:
+            polarity = _polarity(job)
+            if polarity is not None:
+                job.done.append("polarity")
+    finally:
+        q = job.qa
+        q.output_pin = out_pin
+        if q.sample_rate != rate0 and job.set_rate is not None:
+            job.to_rate(rate0)
+
+    readings = dict(job.readings)
+    readings["made"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    readings["channelDiff"] = _channel_diff(straight, swapped)
+    readings["polarityKnown"] = bool(polarity) and all(polarity.get(c) == "non-inverting" for c in CHANNELS)
+    char = _C.characterisation_from(readings)
+    out = char.to_json()
+    if "shorted" in keys:
+        missing = [r for r in _rates() if r not in job.read_rates]
+        if missing:
+            job.note("Noise not read at " + ", ".join(_W.num(r / 1000, "kHz") for r in missing)
+                     + (": this run can't change the analyzer's rate." if job.set_rate is None else "."))
+    else:
+        missing = list(_rates())
+    out.update({"rate": rate0, "wiring": wiring, "stepsRun": list(job.done), "ratesRead": list(job.read_rates),
+                "missingRates": missing, "polarity": polarity or {}, "notes": list(job.notes),
+                "ceilingDbv": None if job.ceiling is None or not math.isfinite(job.ceiling) else job.ceiling,
+                "aboveCeiling": copy.deepcopy(job.above)})
+    out.update(copy.deepcopy(job.extra))
+    return out
+
+
+# --- Keeping the figures ---------------------------------------------------------------------------------------------
+
+def _merge(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]:
+    """A run's figures over the record kept before: what this run measured replaces what was kept (noise and waits
+    key by key, so another rate's figures stay); what it left out is carried over; the close-in bound is the lowest
+    skirt of the two [design 7.5: the lowest seen so far]."""
+    out = copy.deepcopy(new)
+    if not old:
+        return out
+    ran = set(new.get("stepsRun") or [])
+    for step, figs in STEP_FIGURES.items():
+        if step not in ran:
+            for k in figs:
+                if k in old:
+                    out[k] = copy.deepcopy(old[k])
+    for k in MERGED_BY_KEY:
+        merged = dict(old.get(k) or {})
+        merged.update(new.get(k) or {})
+        out[k] = merged
+    skirts = [s for s in (old.get("closeInSRtHz"), new.get("closeInSRtHz")) if s]
+    if skirts:
+        out["closeInSRtHz"] = [[o, s] for o, s in _C.characterisation_from({"closeIn": skirts}).close_in_s_rthz]
+    out["stepsRun"] = [k for k in STEP_KEYS if k in ran or k in set(old.get("stepsRun") or [])]
+    read = sorted({int(k.split("|")[1]) for k in (out.get("noiseDbv") or {})})
+    out["ratesRead"] = read
+    out["missingRates"] = [r for r in _rates() if r not in read]
+    return out
+
+
+def _rates_in(figures: Dict[str, Any]) -> List[int]:
+    """The capture rates a run's rate-keyed figures cover (its noise and its waits)."""
+    out = set()
+    for k in (figures.get("noiseDbv") or {}):
+        out.add(int(str(k).split("|")[1]))
+    for k in (figures.get("waitsS") or {}):
+        out.add(int(float(k)))
+    return sorted(out)
+
+
+def _rate_part(figures: Dict[str, Any], wiring) -> Dict[str, Any]:
+    """Only a run's rate-keyed figures (noise, waits), as a run that measured those alone: for another rate's record."""
+    ran = [k for k in RATE_FIGURES if k in (figures.get("stepsRun") or [])]
+    keep_keys = [k for step in ran for k in STEP_FIGURES[step]]
+    part = _C.Characterisation.from_json({k: figures[k] for k in keep_keys if k in figures}).to_json()
+    part.update({k: copy.deepcopy(figures[k]) for k in keep_keys if k in figures})
+    part.update({"rate": figures.get("rate"), "wiring": wiring, "stepsRun": ran, "notes": [], "polarity": {}})
+    read = sorted({int(k.split("|")[1]) for k in (part.get("noiseDbv") or {})})
+    part.update({"ratesRead": read, "missingRates": [r for r in _rates() if r not in read]})
+    return part
+
+
+def keep(store_or_path, rate, wiring, figures, *, unit: str = "") -> None:
+    """Keep a run's figures beside the unit's baseline records (app.baseline), for that capture rate and input wiring,
+    merged over what was kept before (_merge). The figures that belong to a capture rate (noise, the wait after a
+    change of rate) are merged too into the record of every other rate they cover, so that a later run at that rate
+    finds them; the rest stays with the rate the run was made at. store_or_path: the app's Store, or a baselines file
+    (or the folder holding it). unit: the analyzer the figures belong to, keyed as its baselines are. The figures must
+    read as a Characterisation (ValueError otherwise)."""
+    if not isinstance(figures, dict):
+        raise ValueError("characterisation figures are a dict (run()'s JSON)")
+    _C.Characterisation.from_json(figures)
+    merged = _merge(kept(store_or_path, rate, wiring, unit=unit), figures)
+    BL.keep_characterisation(store_or_path, rate, wiring, merged, unit=unit)
+    others = [r for r in _rates_in(figures) if r != int(rate)]
+    if others:
+        part = _rate_part(figures, wiring)
+        for r in others:
+            BL.keep_characterisation(store_or_path, r, wiring, _merge(kept(store_or_path, r, wiring, unit=unit), part),
+                                     unit=unit)
+
+
+def kept(store_or_path, rate, wiring, *, unit: str = "") -> Optional[dict]:
+    """The figures kept for the unit at that capture rate and input wiring (run()'s JSON, merged), or None."""
+    return BL.kept_characterisation(store_or_path, rate, wiring, unit=unit)

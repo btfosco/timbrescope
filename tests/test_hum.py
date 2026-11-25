@@ -569,11 +569,12 @@ def test_the_hiss_beside_a_strong_hum_through_the_kaiser_windows_and_over_a_pink
 
 
 def test_the_kaiser_windows_far_skirts_are_modelled():
-    """The Kaiser windows' leakage far out: the window's own transform, not nothing (it was 0 past 512 bins)."""
+    """The Kaiser windows' leakage far out: the window's own transform at the length in use, not nothing (it was 0
+    past 512 bins); since the long-window model was retired (decision 2A) it is that transform, to a part in 10^6."""
     for name in ("kaiser5", "kaiser7", "kaiser14"):
         n, pad = 65536, 4
         W = np.abs(np.fft.rfft(M.window(name, n), n * pad))
         W /= W[0]
         for nu in (300.25, 600.5, 1000.25, 5000.5):         # on the padded transform's grid, well short of N / 2
             true = W[int(round(nu * pad))]
-            assert float(M.leakage(name, nu)) == pytest.approx(true, rel=0.15), (name, nu)
+            assert float(M.leak_ratio(name, n, nu)) == pytest.approx(true, rel=1e-6), (name, nu)

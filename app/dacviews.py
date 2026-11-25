@@ -1,0 +1,1428 @@
+"""A DAC measurement's generic result as a person reads it: the readings table, the headline sentence, the graphs, the
+report's sections and the CSV's data [design 11.1 to 11.3, 12.4, 12.7; design 0, rules 2 and 3]. How the result is
+laid out on the page, in the report and in the CSV is the program's own.
+
+Every function takes the generic result app.dacanalyse.analyse() returns:
+
+    {"generic": "dac", "summary", "checks", "channels", "graph": {"views": {view: {"title", "x", "y", "series"}}},
+     "dac": {"route", "device", "format", "results": [Result json], "paths": [PathCheck json], "record": {...},
+             "clock": {...}, "sentence", "headline": [reading keys], "l1Dbfs", "l2V"}}
+
+and reads it as data: a key that is missing is shown as a dash with its reason, never guessed.
+
+The rules every cell keeps:
+- a reading is a number with its unit, a "<" or ">" bound, or a dash with its reason [design 0, rule 2; design T19],
+  written through dac.text (three significant figures, never finer than the unit's step [design errata E20], no
+  exponent notation, the minus sign U+2212);
+- beside a figure, its standing in words [design 11.2; AES17 5.2.11]: "verified", the interval the truth lies in, "a
+  bound", "limited by the analyzer", "limited by the test signal" or "not judged";
+- a level in dBFS or dB SA-CD carries its volts beside it wherever the result knows the output that level makes
+  (L2 at L1 for dBFS; the output at 0 dB SA-CD for DSD) [design 12.7];
+- a label carries "AES17" only as the reading's `named` says [design 0, rule 3; design 11.3], worded by
+  dac.meas.aes17.labelled for every view alike: a plain "(AES17 <clause>)" only when it was met as written, "by the
+  method of AES17 <clause>" when it departed, "a reading of AES17 <clause>" for a reading beside a clause, and nothing
+  for readings shown beside the standard's. Each departure follows its reading as a row of its own;
+- a figure the standard reports as a word prints the word ([AES17 6.2.8]'s polarity: "non-inverting" or
+  "inverting" [design errata E7]);
+- what every AES17 result states once (its record's aes17Notes: full scale against 2^(n-1), the dither generator) is
+  printed once, in the record's notes and the CSV, never as a departure [design errata, "Full scale"];
+- nothing says "passed": path checks end in one of the four words of [design 6; design 0, rule 2].
+
+The record of [design 11.1] is read from res["dac"]["record"] by the keys app.dacanalyse writes (each optional; a
+missing one is a dash with its reason): "route", "device", "format", "rate", "bits", "dsdRate", "transport", "pathBits";
+"dither" and "seed" as {"setting", "byPart"}; "signals" (each part's description, digest against "digestAsMade", level
+figures, notes); "dsd" (each part's profile, dither, seed, stream figures); "testLevels"; "analysis" (band, weighting,
+detector, notch, guard, dB references); "capture" {"nominalHz", "confirmed": {"offsetPpm", ...}, "label"}; "ranges";
+"points"; "twoRanges"; "answers"; "playback"; "dacSettings"; "power"; "clock"; "departures" by clause; "sentence";
+"found"; "notes"; "l1Dbfs", "l2V", "l2VByChannel"; "inputBits" and "bitsInUse" (the DAC's input word length as stated
+[AES17 3.7], and as the toggle of [AES17 6.7.3 b] found it), "emphasis", "temperatureC", "warmUp" (as stated, not
+timed); "gainDbVfs" and "gainDbVfsByChannel" (full scale in volts comes from the gain where the run has it, else from L2
+raised by L1, and the rows say which); each part's points with the remainder's "overlapPct" and "effectiveAverages".
+Older shapes are read as fallbacks: "parts" (and the procedures' own records), "captureRate", plain "dither" and "seed".
+Every other entry, plain or nested, is shown flattened under its own name with the unit its key names ("warmupMin": "5
+min"), so nothing the analysis adds is lost. DSD levels take their volts from "sacdV" or "dsdOffsetDb" when given, else
+from the DoP check's measured offset (its figures' "channels"[ch]["offsetDb"] against "fullScaleV").
+
+matplotlib is imported only inside draw(), so importing this module stays cheap."""
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from dac import text as T
+
+from . import words as W
+
+# Standings (dac.model.STANDINGS) as the cell prints them beside the figure [design 11.2, 12.7]. An interval is printed
+# as its two ends, since the truth near the analyzer's own is not symmetric about the reading (2.5 dB high, 3.5 dB
+# low, at the three-times margin of [AES17 5.2.11]).
+STANDING_WORDS = {"verified": "verified", "bound": "a bound", "limited by the analyzer": "limited by the analyzer",
+                  "limited by the test signal": "limited by the test signal", "not judged": "not judged"}
+# Which standing says most about a figure's limits: the headline sentence gives the most limited channel's sentence.
+STANDING_RANK = {"verified": 0, "interval": 1, "limited by the analyzer": 2, "bound": 3,
+                 "limited by the test signal": 4, "not judged": 5}
+LEVEL_UNITS = ("dBFS", "dB SA-CD")          # [design 12.7]: levels that carry their volts beside them
+SERIES_MARKERS = ("s", "^", "D", "v", "x")    # the second and later series of one channel and role, in turn
+MARKS_PER_SERIES = 12                       # about this many markers along such a series
+FEW_POINTS = 60                             # a line of no more points than this has each point marked
+NO_REASON = "the reading came without its reason"      # [design 0, rule 2]: a dash is never printed bare
+NOT_RECORDED = "not in this result's record"
+NOT_MEASURED = "not measured in this run"    # dac.model.NOT_MEASURED: a part the run did not play
+# A procedure whose every reading is a dash "not measured in this run" (its parts not asked for, as an out-of-band run's
+# default plays only its noise) is listed once with the others under these words, not as a dash per reading
+NOT_ASKED_TITLE = "Not measured in this run"
+NOT_ASKED_LABEL = "Procedures whose parts this run did not play"
+NOT_ASKED_NOTE = ("Each is a dash in the CSV, reading by reading, with the reason \"not measured in this run\"; the "
+                  "measurement's settings choose what it plays.")
+DEPARTURE_LABEL = "  departs from"           # a departure's row, indented under its reading as readings.py indents
+# The checks that name a part's low-pass block among their own (dac.meas.checks._note_lowpass_block): that block is said
+# once, as the points' "lowpassBlock" [design F4/F5 5]
+LOWPASS_BLOCK_PROCEDURES = ("checks.k1_analyzer", "checks.k5_chain")
+# The AES17 procedures by their titles in the report, each with the clause it follows [AES17 6.2 to 6.8]; any other
+# is named from its function.
+PROCEDURE_TITLES = {
+    "aes17.max_levels": "Maximum levels, gain and compression (clauses 6.2.1, 6.2.6)",
+    "aes17.response": "Frequency response (clause 6.2.3)",
+    "aes17.gain_matching": "Gain matching (clause 6.2.4)",
+    "aes17.phase_between": "Phase between channels (clause 6.2.7)",
+    "aes17.polarity": "Polarity (clause 6.2.8)",
+    "aes17.thdn": "THD+N (clause 6.3.1)",
+    "aes17.thdn_vs_freq": "THD+N against frequency (clause 6.3.2)",
+    "aes17.thdn_vs_level": "THD+N against level (clauses 6.3.3, 6.3.4)",
+    "aes17.dynamic_range": "Dynamic range (clause 6.4.1)",
+    "aes17.idle_noise": "Idle channel noise (clause 6.4.2)",
+    "aes17.crosstalk": "Crosstalk (clause 6.5.2)",
+    "aes17more.diff_freq": "Difference-frequency distortion (clause 6.3.5)",
+    "aes17more.mod_dist": "Modulation distortion (clause 6.3.6)",
+    "aes17more.gain_nonlinearity": "Gain non-linearity (clause 6.3.7)",
+    "aes17more.signal_mod_noise": "Signal modulation noise (clause 6.4.4)",
+    "aes17more.noise_mod_low": "Low-level noise modulation (clause 6.4.5)",
+    "aes17more.power_line": "Power-line products (clause 6.5.1)",
+    "aes17more.gain_stability": "Gain stability (clause 6.2.5)",
+    "aes17more.phase_delay": "Phase linearity and group delay (clauses 6.8.3, 6.8.4)",
+    "aes17more.oob_noise": "Out-of-band noise (clause 6.4.3)",
+    "aes17more.images": "Images (clause 6.6.7)",
+    "aes17more.overload": "Overload (clause 6.6.8)",
+}
+# The titles name the clause a procedure follows without the standard's name: [design 0, rule 3] lets only a reading
+# that met every clause carry "AES17", and each reading's own label says whether it did (label()).
+_CHANNEL_WORDS = {"L": "left", "R": "right"}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Reading the generic result
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _json(x: Any) -> Any:
+    """A model object (Result, Reading, PathCheck, Series) as its JSON; a dict as it is."""
+    return x.to_json() if hasattr(x, "to_json") else x
+
+
+def _dac(res: Optional[dict]) -> dict:
+    return dict((res or {}).get("dac") or {})
+
+
+def _record(res: Optional[dict]) -> dict:
+    return dict(_dac(res).get("record") or {})
+
+
+def _results(res: Optional[dict]) -> List[dict]:
+    return [_json(r) for r in (_dac(res).get("results") or []) if r is not None]
+
+
+def _readings(result: dict) -> List[dict]:
+    return [_json(r) for r in (result.get("readings") or []) if r is not None]
+
+
+def _finite(v: Any) -> Optional[float]:
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _is_dash(r: dict) -> bool:
+    return _finite(r.get("value")) is None
+
+
+def _words(text: Any) -> str:
+    """Words for a person: the minus sign before a figure, never a hyphen (dac.text.minus)."""
+    return T.minus(str(text)).strip()
+
+
+def _first(*vals: Any) -> Any:
+    for v in vals:
+        if v is not None and v != "":
+            return v
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Volts beside a level [design 12.7]
+# ---------------------------------------------------------------------------------------------------------------------
+
+FULL_SCALE_FROM_GAIN = "from the gain the device check measured (9.1)"
+FULL_SCALE_FROM_L2 = "from L2 raised by L1: no gain measured, so a DAC that compresses at L1 reads low here"
+
+
+def _gains(res: Optional[dict]) -> Dict[str, float]:
+    """The gain in dB(V/FS) by channel the device check measured [design 9.1; Dunn AN-5 pp. 84-85]: the record's
+    (app.dacanalyse writes it after aes17.max_levels, or carries it from the last check), else the gain readings
+    themselves, else the headline numbers by channel. Empty when no gain was measured."""
+    rec, d = _record(res), _dac(res)
+    by = rec.get("gainDbVfsByChannel")
+    out = {str(c): _finite(v) for c, v in dict(by).items()} if isinstance(by, dict) else {}
+    out = {c: v for c, v in out.items() if v is not None}
+    if not out:
+        for r in _results(res):
+            for x in _readings(r):
+                if x.get("key") == "gainDbVfs" and not _is_dash(x) and x.get("channel"):
+                    out.setdefault(str(x["channel"]), float(x["value"]))
+    if not out:
+        for c in _CHANNEL_KEYS:
+            v = _finite((((res or {}).get("channels") or {}).get(c) or {}).get("gainDbVfs"))
+            if v is not None:
+                out[c] = v
+    if not out:
+        g = _finite(_first(rec.get("gainDbVfs"), d.get("gainDbVfs")))
+        if g is not None:
+            out[""] = g
+    return out
+
+
+class _Levels:
+    """What the result knows of the volts a digital level makes: full scale from the gain the device check measured
+    (else L2 raised by L1, per channel where known) for dBFS, the output at 0 dB SA-CD for DSD."""
+
+    def __init__(self, res: Optional[dict]):
+        d, rec = _dac(res), _record(res)
+        self.l1 = _finite(_first(d.get("l1Dbfs"), rec.get("l1Dbfs")))
+        self.l2 = _finite(_first(d.get("l2V"), rec.get("l2V")))
+        by = rec.get("l2VByChannel") or {}
+        if not by:
+            for r in _results(res):
+                by = (r.get("record") or {}).get("l2VByChannel") or {}
+                if by:
+                    break
+        self.l2_by = {c: _finite(v) for c, v in dict(by).items() if _finite(v) is not None and _finite(v) > 0}
+        self.gain_by = _gains(res)
+        sacd = _finite(_first(d.get("sacdV"), rec.get("sacdV")))
+        offset = _finite(_first(d.get("dsdOffsetDb"), rec.get("dsdOffsetDb")))
+        fs = self.full_scale_v("")
+        if sacd is None and offset is not None and fs is not None:
+            # [design 9.2]: the DSD-to-PCM offset is the output at 0 dB SA-CD against the output at PCM full scale
+            sacd = fs * 10.0 ** (offset / 20.0)
+        self.sacd = sacd if sacd is not None and sacd > 0 else None
+        # the DoP check (dac.pathcheck._dop) measures each channel's offset against the full-scale output it was given:
+        # the output at 0 dB SA-CD is that full scale moved by the offset [design 9.2]. No other producer writes it.
+        self.sacd_by: Dict[str, float] = {}
+        for c in _checks_named(res, "dop"):
+            figs = c.get("figures") or {}
+            fs_dop = _finite(figs.get("fullScaleV"))
+            for ch, info in dict(figs.get("channels") or {}).items():
+                off = _finite((info or {}).get("offsetDb"))
+                base = fs_dop if fs_dop is not None and fs_dop > 0 else self.full_scale_v(str(ch))
+                if off is not None and base is not None:
+                    self.sacd_by.setdefault(str(ch), base * 10.0 ** (off / 20.0))
+        if self.sacd is None and self.sacd_by:
+            self.sacd = min(self.sacd_by.values())     # a reading of both channels: the lower, as L2's is
+
+    def full_scale_from(self, channel: str = "") -> Optional[str]:
+        """Where full_scale_v takes its figure: FULL_SCALE_FROM_GAIN, FULL_SCALE_FROM_L2, or None when neither."""
+        if self._gain(channel) is not None:
+            return FULL_SCALE_FROM_GAIN
+        return FULL_SCALE_FROM_L2 if self._from_l2(channel) is not None else None
+
+    def _gain(self, channel: str) -> Optional[float]:
+        # the channel's own, else the left, else the right (as the window's QA.dacFullScale takes the check's gain)
+        if channel in self.gain_by:
+            return self.gain_by[channel]
+        return next((self.gain_by[c] for c in ("L", "R", "") if c in self.gain_by), None)
+
+    def full_scale_v(self, channel: str) -> Optional[float]:
+        """Volts RMS of a full-scale sine [AES17 3.12.1; design 9.1]: from the gain the device check measured, dB(V/FS),
+        the tone at -20 dBFS scaled up, so it holds whatever the DAC does at L1; only without a gain, L2 raised by L1's
+        distance under 0 dBFS (L2 is the output at L1), which reads low on a DAC that compresses at an L1 under full
+        scale. None while neither is known (L1 None: only a bound, so L2 sits at no known level)."""
+        g = self._gain(channel)
+        if g is not None:
+            return 10.0 ** (g / 20.0)
+        return self._from_l2(channel)
+
+    def _from_l2(self, channel: str) -> Optional[float]:
+        l2 = self.l2_by.get(channel) if channel in self.l2_by else self.l2
+        if l2 is None and self.l2_by:
+            l2 = min(self.l2_by.values())              # the lower channel, as aes17.max_levels' own L2 is
+        if l2 is None or not l2 > 0 or self.l1 is None:
+            return None
+        return l2 * 10.0 ** (-self.l1 / 20.0)
+
+    def volts(self, value: float, unit: str, channel: str, toward: Optional[str] = None) -> Optional[str]:
+        """The volts a level makes; toward (dac.text.UP, DOWN): rounded outward, beside a bound [design 11.2]."""
+        if unit == "dBFS":
+            ref = self.full_scale_v(channel)
+        else:
+            ref = self.sacd_by.get(channel, self.sacd) if unit == "dB SA-CD" else None
+        if ref is None:
+            return None
+        v = ref * 10.0 ** (value / 20.0)
+        return W.volts(v if toward is None else T.round_sig(v, 3, toward))
+
+
+def _checks_named(res: Optional[dict], name: str) -> List[dict]:
+    """The path checks of that name: the result's own list, then each procedure's."""
+    out = [_json(p) for p in (_dac(res).get("paths") or []) if p is not None]
+    for r in _results(res):
+        out += [_json(c) for c in (r.get("checks") or []) if c is not None]
+    return [c for c in out if isinstance(c, dict) and c.get("name") == name]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# One reading in words
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _standing_words(r: dict) -> Optional[str]:
+    st = r.get("standing") or {}
+    word = st.get("word")
+    if not word:
+        return None
+    unit = str(r.get("unit") or "")
+    iv = r.get("interval")
+    between = None
+    if iv and word in ("interval", "limited by the test signal") and not r.get("bound"):
+        lo, hi = (_finite(iv[0]) if iv[0] is not None else None), _finite(iv[1])
+        if hi is not None:
+            # [design 11.2]: the truth lies between the difference and the sum of the reading and the analyzer's own;
+            # with the two equal the difference may be nothing at all
+            # each end rounded outward, so the printed interval holds it [design errata E20]
+            between = (f"between {T.sig(lo, step=T.step_for(unit), toward=T.DOWN)} and {T.num(hi, unit, toward=T.UP)}"
+                       if lo is not None else f"at most {T.num(hi, unit, toward=T.UP)}, perhaps nothing")
+    if word == "interval":
+        return between or "an interval"
+    words = STANDING_WORDS.get(word, word)
+    return f"{words}; {between}" if between else words
+
+
+def cell(r: Any, levels: Optional[_Levels] = None) -> str:
+    """A reading's cell: "−104 dB (verified)", "< −120 dBc (a bound)", "−20 dBFS (200 mV; not judged)" or
+    "— (reason)"."""
+    from dac.meas import aes17 as A17
+    r = _json(r)
+    if _is_dash(r):
+        return T.dash(r.get("reason") or NO_REASON)
+    v, unit = float(r["value"]), str(r.get("unit") or "")
+    b = r.get("bound")
+    word = A17.reading_word(r)
+    if word is not None:
+        fig = word
+    elif unit == "ns":
+        # a time in the unit that reads best (0.0214 ns as 21.4 ps); the CSV keeps the value in ns
+        fig = (f"{b} " if b in ("<", ">") else "") + _time_words(v, T.TOWARD.get(b))
+    else:
+        fig = T.bound(b, v, unit) if b in ("<", ">") else T.num(v, unit)
+    extras = []
+    if levels is not None and word is None:
+        vv = levels.volts(v, unit, str(r.get("channel") or ""), T.TOWARD.get(b))
+        if vv:
+            # volts beside a bound are the same bound, never a measured voltage [design 0, rule 2]
+            extras.append(f"{b} {vv}" if b in ("<", ">") else vv)
+    sw = _standing_words(r)
+    if sw:
+        extras.append(sw)
+    return fig + (f" ({'; '.join(extras)})" if extras else "")
+
+
+def _claim(r: dict) -> int:
+    """How much a reading's name claims (dac.meas.aes17.CLAIM_RANK): 3 the full name, 2 its method, 1 a reading of a
+    clause, 0 nothing."""
+    from dac.meas import aes17 as A17
+    return A17.CLAIM_RANK[A17.claim_form(r.get("named"))]
+
+
+def label(r: Any) -> str:
+    """The reading's label under [design 0, rule 3]: worded with the claim its `named` makes and no other, by the one
+    function every view and the run's summary share (dac.meas.aes17.labelled): "(AES17 6.3.1)", "(by the method of AES17
+    6.3.1)", "(a reading of AES17 6.8.4)" or none."""
+    from dac.meas import aes17 as A17
+    return _words(A17.claimed_label(_json(r)))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Rows
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _groups(readings: Sequence[dict]) -> List[Tuple[str, List[dict]]]:
+    """Readings by key, in the order each key first appears; a key read per channel and also without one makes two
+    groups, each where its first reading stands."""
+    order: List[Tuple[str, str]] = []
+    by: Dict[Tuple[str, str], List[dict]] = {}
+    for r in readings:
+        k = (str(r.get("key") or ""), "" if not r.get("channel") else "LR")
+        if k not in by:
+            order.append(k)
+            by[k] = []
+        by[k].append(r)
+    return [(k[0], by[k]) for k in order]
+
+
+def _rows_of(readings: Sequence[dict], levels: _Levels) -> List[List[str]]:
+    rows: List[List[str]] = []
+    groups = _groups(readings)
+    per_channel = {k for k, rs in groups if any(r.get("channel") for r in rs)}
+    for key, rs in groups:
+        chans = {str(r.get("channel") or ""): r for r in rs}
+        shown = [r for r in rs if not _is_dash(r)] or list(rs)
+        # one label for the row: the least claim among the channels that read ([design 0, rule 3] holds for the row
+        # as a whole)
+        lab = label(min(shown, key=_claim))
+        if "" in chans and key in per_channel:
+            # the same key read per channel too: this row is both channels as one figure, and says which, so it is
+            # not read as a left-only figure
+            said = next((str(n) for r in rs for n in (r.get("notes") or ()) if "two channels" in str(n)), "")
+            lab = _words(f"{lab}, {said or 'both channels as one figure'}")
+        if "" in chans:
+            rows.append([lab, cell(chans[""], levels), ""])
+        else:
+            rows.append([lab] + [cell(chans[c], levels) if c in chans else T.dash("not read on this channel")
+                                 for c in ("L", "R")])
+        deps: Dict[str, List[str]] = {}
+        for r in rs:
+            for d in r.get("departures") or ():
+                deps.setdefault(str(d), []).append(str(r.get("channel") or ""))
+        for d, chs in deps.items():
+            only = sorted(set(chs) - {""})
+            tail = f" ({_CHANNEL_WORDS[only[0]]} only)" if len(rs) > 1 and len(only) == 1 else ""
+            rows.append([DEPARTURE_LABEL, _words(d) + tail, ""])
+    return rows
+
+
+def _check_row(c: dict) -> List[str]:
+    """A path check or a check on the measurement: its name, its word and what was seen."""
+    word = str(c.get("word") or "")
+    detail = _words(c.get("detail") or "")
+    return [_words(c.get("name") or "check"), word + (f": {detail}" if detail else ""), ""]
+
+
+def _procedure_title(name: str) -> str:
+    if name in PROCEDURE_TITLES:
+        return PROCEDURE_TITLES[name]
+    fn = name.split(".", 1)[-1].replace("_", " ").strip()
+    return (fn[:1].upper() + fn[1:]) if fn else name
+
+
+def _headline_keys(res: Optional[dict]) -> List[str]:
+    return [str(k) for k in (_dac(res).get("headline") or []) if k]
+
+
+def _headline_readings(res: Optional[dict]) -> Tuple[List[Tuple[str, List[dict]]], set]:
+    """Each headline key's readings, from the first result that has it; and the (result, reading) places taken."""
+    taken: set = set()
+    out: List[Tuple[str, List[dict]]] = []
+    results = _results(res)
+    for key in _headline_keys(res):
+        for i, result in enumerate(results):
+            got = [(j, r) for j, r in enumerate(_readings(result)) if r.get("key") == key]
+            if got:
+                out.append((key, [r for _, r in got]))
+                taken.update((i, j) for j, _ in got)
+                break
+    return out, taken
+
+
+def _parts(res: Optional[dict]) -> Dict[str, dict]:
+    """Each part's entry (range, capture rate, digest, dither, seed): the record's, else the procedures' own."""
+    out: Dict[str, dict] = {}
+
+    def take(p: Any) -> None:
+        if isinstance(p, dict):
+            for name, e in p.items():
+                if isinstance(e, dict):
+                    out.setdefault(str(name), {}).update({k: v for k, v in e.items() if v is not None})
+        elif isinstance(p, list):
+            for e in p:
+                if isinstance(e, dict) and e.get("name"):
+                    out.setdefault(str(e["name"]), {}).update({k: v for k, v in e.items() if v is not None})
+    for result in _results(res):
+        take((result.get("record") or {}).get("parts"))
+    take(_record(res).get("parts"))
+    return out
+
+
+# Units of record figures by their key, as app.dacanalyse writes them [design 11.1]; any other key is read by its last
+# word ("warmupMin", "mainsHz", "offsetPpm"), so a figure is never printed without the unit its name gives.
+_KEY_UNITS = {"rate": "Hz", "dsdRate": "Hz", "captureRate": "Hz", "gridFs": "Hz", "fs": "Hz", "bits": "bits",
+              "pathBits": "bits", "width": "bits", "range": "dBV", "frames": "frames", "periodFrames": "frames",
+              "framesPlayed": "frames", "ppm": "ppm", "pp": "steps peak to peak", "hz": "Hz",
+              "bandsDb": "dB SA-CD"}      # dac.dsd.figures: the stream's power in each band above the audio band
+# entries whose unit their key does not say, by the entry they sit in: dac.dsd.figures' lines near half and a quarter
+# of the DSD rate give their level ("db") and the bound when none is seen ("underDb") in dB SA-CD
+_CHILD_UNITS = {k: {"db": "dB SA-CD", "underDb": "dB SA-CD"} for k in ("halfRateLine", "quarterRateLine")}
+# a density (a level per hertz) names its level's unit and then Hz: "floorDbSacdHz" is dB SA-CD/Hz, not Hz
+_SUFFIX_UNITS = (("DbSacdHz", "dB SA-CD/Hz"), ("DbfsHz", "dBFS/Hz"), ("DbcHz", "dBc/Hz"), ("DbvHz", "dBV/Hz"),
+                 ("DbHz", "dB/Hz"), ("DbSacd", "dB SA-CD"), ("Dbfs", "dBFS"), ("Dbc", "dBc"), ("Dbv", "dBV"), ("Dbu", "dBu"),
+                 ("Db", "dB"), ("Hz", "Hz"), ("Ppm", "ppm"), ("Ns", "ns"), ("Ms", "ms"), ("Min", "min"), ("V", "V"),
+                 ("S", "s"))
+# Names of record entries that read badly from their keys
+_KEY_NAMES = {"thdn": "THD+N", "readback": "read back from the system", "status": "playback status",
+              "header": "file header", "dacLevels": "levels of the last device check", "earlierL2V": "earlier L2",
+              "broken": "records with the stream broken (7.3)",
+              "l1Dbfs": "L1", "l2V": "L2", "l2VByChannel": "L2 by channel", "dB": "dB", "dBc": "dBc", "dBFS": "dBFS",
+              "dB SA-CD": "dB SA-CD",
+              # dac.dsd.figures: the same largest modulation as a share of full modulation and as a sine's peak level
+              "peakModulation": "peak modulation, share of full modulation",
+              "peakModulationDbSacd": "peak modulation as a sine's peak level",
+              "peakModulationWhole": "peak modulation over the whole stream, share of full modulation"}
+# dac.dsd.figures.DUST_DB_SACD: a power under this is the arithmetic's own residue, which the stream's figures call
+# nothing; a record entry in dB SA-CD under it prints so, never as a level
+DUST_DB_SACD = -250.0
+DUST_WORDS = "nothing (under −250 dB SA-CD: the arithmetic's own residue)"
+# a time under 1 ns reads in ps, one of 1000 ns or more in µs
+PS_UNDER_NS, US_FROM_NS = 1.0, 1000.0
+_CHANNEL_KEYS = ("L", "R")
+# The four level figures of [design 5.1] as the record holds them (LevelFigures.db), and the DSD stream's [design 5.5]
+_PCM_FIGURES = (("peakFormulaDb", "peak by formula", "dB FS peak"), ("largestSampleDb", "largest sample", "dB FS peak"),
+                ("truePeakDb", "true peak", "dB FS peak"), ("rmsDbfs", "RMS", "dBFS"))
+_DSD_FIGURES = (("levelDbSacd", "level", "dB SA-CD"), ("peakDbSacd", "peak", "dB SA-CD"),
+                ("peakModulation", "peak modulation", ""), ("longTermDbSacd", "long-term level", "dB SA-CD"))
+# Record entries the rows of [design 11.1] read by name; any other is shown flattened under its own name, so nothing is
+# dropped. "paths" is the path checks' words, shown as the path check rows.
+RECORD_READ = frozenset({
+    "route", "format", "device", "rate", "bits", "dsdRate", "transport", "pathBits", "dither", "seed", "signals", "dsd",
+    "testLevels", "analysis", "capture", "captureRate", "captureRateConfirmed", "ranges", "points", "twoRanges",
+    "paths", "answers", "shownRate", "shownFormat", "volume", "fullScaleV", "shows", "playback", "soleUse",
+    "dacSettings", "power", "supply", "mainsV", "computer", "clock", "departures", "sentence", "found", "notes",
+    "l1Dbfs", "l2V", "l2VByChannel", "sacdV", "dsdOffsetDb", "band", "detector", "notch", "control", "guardHz",
+    "parts", "inputBits", "bitsInUse", "emphasis", "temperatureC", "warmUp", "gainDbVfs", "gainDbVfsByChannel",
+    "l1Why", "l2Why"})
+# The record's conditions [AES17 3.7, 4.1, 4.4, 4.5; design errata E11] as the rows word them
+INPUT_BITS_STATED = "as stated"
+INPUT_BITS_TOGGLE = "as the 6.7.3 toggle found it"
+INPUT_BITS_UNKNOWN = "not stated, and no device check's 6.7.3 toggle carried into this run"
+WARM_UP_WORDS = "as stated, not timed"
+NOT_STATED = "not stated"
+
+
+def _suffix(key: str) -> Optional[Tuple[str, str]]:
+    """The unit a key's last word names ("warmupMin": min), and that word."""
+    for suf, unit in _SUFFIX_UNITS:
+        if key.endswith(suf) and len(key) > len(suf) and (key[-len(suf) - 1].islower() or key[-len(suf) - 1].isdigit()):
+            return suf, unit
+    return None
+
+
+def _unit_of(key: str) -> str:
+    if key in _KEY_UNITS:
+        return _KEY_UNITS[key]
+    got = _suffix(key)
+    return got[1] if got else ""
+
+
+def _key_name(key: str, top: bool = False) -> str:
+    """A record key in words, its unit's word dropped (the unit follows the figure): "warmupMin" reads "warmup",
+    "framesPlayed" "frames played"; a word with capitals or figures in it (L2, DAC) is kept as it is."""
+    if key in _KEY_NAMES:
+        name = _KEY_NAMES[key]
+    else:
+        k = str(key)
+        got = _suffix(k)            # a unit's word is dropped whether the unit comes from the table or the suffix
+        if got:
+            k = k[:-len(got[0])]
+        words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", k).replace("_", " ").split()
+        name = " ".join(w if (sum(c.isupper() for c in w) > 1 or any(c.isdigit() for c in w) or len(w) == 1)
+                        else w.lower() for w in words) or str(key)
+    return (name[:1].upper() + name[1:]) if top else name
+
+
+def _time_words(ns: float, toward: Optional[str] = None) -> str:
+    """A time given in ns in the unit that reads best: ps under PS_UNDER_NS, µs from US_FROM_NS, else ns; toward as
+    dac.text.num's, for a bound."""
+    a = abs(float(ns))
+    if a and a < PS_UNDER_NS:
+        return T.num(float(ns) * 1e3, "ps", toward=toward)
+    if a >= US_FROM_NS:
+        return T.num(float(ns) / 1e3, "µs", toward=toward)
+    return T.num(float(ns), "ns", toward=toward)
+
+
+def _figure(v: float, unit: str = "") -> str:
+    """A record figure: whole numbers (rates, frames, counts) in full, any other to three significant figures; a
+    time in ns in the unit that reads best (_time_words); a level in dB SA-CD under DUST_DB_SACD as nothing."""
+    f = float(v)
+    if unit == "ns":
+        return _time_words(f)
+    if unit == "dB SA-CD" and f <= DUST_DB_SACD:
+        return DUST_WORDS
+    n = max(3, len(str(int(abs(f))))) if f == int(f) and abs(f) < 1e12 else 3
+    return T.num(f, unit, n=n)
+
+
+def _flat(v: Any, key: str = "", unit: str = "") -> Optional[str]:
+    """A record entry in words, however deep: a figure with its unit, a word, yes or no, a dict as "name: value"
+    pairs (its own "words" when it has them), a list joined. None for nothing at all."""
+    unit = _unit_of(key) or unit
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, (int, float)):
+        f = _finite(v)
+        return _figure(f, unit) if f is not None else None
+    if isinstance(v, str):
+        return _words(v)
+    if isinstance(v, dict):
+        if isinstance(v.get("words"), str) and v["words"].strip():
+            return _words(v["words"])
+        bits = []
+        for k, x in v.items():
+            # a channel's entry, or a band's named by its frequencies ("20-50k"), is in the unit of the whole
+            inherit = str(k) in _CHANNEL_KEYS or (bool(re.match(r"\d", str(k))) and not _unit_of(str(k)))
+            own = _CHILD_UNITS.get(key, {}).get(str(k))
+            w = _flat(x, "", own) if own else _flat(x, str(k), unit if inherit else "")
+            if w is None:
+                continue
+            bits.append(f"{_key_name(str(k))} ({w})" if isinstance(x, dict) and not
+                        (isinstance(x.get("words"), str) and x["words"].strip()) else f"{_key_name(str(k))}: {w}")
+        return "; ".join(bits) or None
+    if isinstance(v, (list, tuple)):
+        ws = [w for w in (_flat(x, key, unit) for x in v) if w]
+        return ", ".join(ws) or None
+    return _words(v)
+
+
+def _plain_value(v: Any, unit: str = "") -> Optional[str]:
+    """A plain record entry (a word, a number, yes or no) in words, or None when it is not one."""
+    if isinstance(v, (dict, list, tuple)):
+        return None
+    return _flat(v, unit=unit)
+
+
+def _dither_words(d: Any) -> Optional[str]:
+    if d is None or d == "":
+        return None
+    return {"tpdf": "triangular (TPDF)", "triangular": "triangular (TPDF)", "off": "off"}.get(str(d).lower(), _words(d))
+
+
+def _setting_by_part(entry: Any, words) -> Tuple[Optional[str], Dict[str, str]]:
+    """A record entry written as {"setting", "byPart"} (dither, seed): the setting in words, and the parts whose own
+    value differs from it. A plain entry is its own setting."""
+    if not isinstance(entry, dict):
+        return words(entry), {}
+    by = {str(n): words(v) for n, v in dict(entry.get("byPart") or {}).items() if words(v) is not None}
+    main = words(entry.get("setting"))
+    if main is None and by and len(set(by.values())) == 1:
+        main = next(iter(by.values()))
+    return main, {n: w for n, w in by.items() if w != main}
+
+
+def _seed_words(s: Any) -> Optional[str]:
+    f = _finite(s)
+    return None if f is None else str(int(f)) if f == int(f) else T.num(f)
+
+
+def _averaging_words(e: dict) -> str:
+    """[design F4/F5 5]: "10 blocks of 16384 points, overlap 50 %, 9.52 effective averages" from a points entry or an
+    "ownBlocks" entry (remainderBlocks, remainderPoints, overlapPct, effectiveAverages)."""
+    rb, rp = _finite(e.get("remainderBlocks")), _finite(e.get("remainderPoints"))
+    ov, eff = _finite(e.get("overlapPct")), _finite(e.get("effectiveAverages"))
+    head = ""
+    if rb is not None:
+        head = (f"{_figure(rb)} {'block' if rb == 1 else 'blocks'}"
+                + (f" of {_figure(rp, 'points')}" if rp is not None else "") + ", ")
+    n = T.num(eff)
+    avg = f"{n} effective {'average' if n == '1' else 'averages'}"
+    # one block overlaps nothing: its overlap setting is not a figure of this reading
+    return head + (avg if rb == 1 else f"overlap {T.num(ov, '%')}, {avg}")
+
+
+def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
+    """The record of [design 11.1], in the order it gives it, read from the keys app.dacanalyse writes (the procedures'
+    own records where the result's has nothing); every other entry of the record follows under its own name."""
+    d, rec = _dac(res), _record(res)
+    rows: List[List[str]] = []
+
+    def row(name: str, value: Optional[str], why: str = NOT_RECORDED) -> None:
+        rows.append([_words(name), _words(value) if value else T.dash(why), ""])
+
+    def sub(key: str) -> dict:
+        v = rec.get(key)
+        return v if isinstance(v, dict) else {}
+
+    def rest(name: str, entry: dict, taken: Iterable[str]) -> None:
+        # what a known entry holds beyond the fields read by name, so a field the analysis adds is not lost
+        left = {k: v for k, v in entry.items() if k not in set(taken)}
+        w = _flat(left)
+        if w:
+            row(name, w)
+
+    # the route, format and device [design 11.1, 12.2]
+    route = str(_first(d.get("route"), rec.get("route")) or "")
+    row("Route", _plain_value(route or None))
+    row("Format", _plain_value(_first(d.get("format"), rec.get("format"))))
+    dev = _first(d.get("device"), rec.get("device"))
+    dev_d = dev if isinstance(dev, dict) else {}
+    row("Device", _plain_value(_first(dev_d.get("name"), dev_d.get("id")) if dev_d else dev))
+    if dev_d.get("id") and dev_d.get("name"):
+        row("The device's identifier", _plain_value(dev_d["id"]))
+
+    # the DAC's rate and word length, or DSD rate and transport [design 11.1]
+    for key, name in (("rate", "Rate"), ("dsdRate", "DSD rate"), ("bits", "Word length"), ("transport", "Transport"),
+                      ("pathBits", "Word length the system reports")):
+        w = _flat(rec.get(key), key)
+        if w:
+            row(name, w)
+    # the DAC's input word length ([AES17 3.7, 5.1.3]: the stimulus is dithered at it) and where it came from, in the
+    # order dac.meas.aes17.input_word_length takes them; a record from before these were kept has no row
+    if any(k in rec for k in ("inputBits", "bitsInUse", "warmUp")):
+        stated, used = _finite(rec.get("inputBits")), _finite(rec.get("bitsInUse"))
+        bits = []
+        if stated is not None and stated > 0:
+            bits.append(f"{_figure(stated, 'bits')} ({INPUT_BITS_STATED})")
+        if used is not None and used > 0:
+            bits.append(f"{_figure(used, 'bits')} ({INPUT_BITS_TOGGLE})" if not bits
+                        else f"the 6.7.3 toggle found {_figure(used, 'bits')}")
+        row("The DAC's input word length", "; ".join(bits) or None, INPUT_BITS_UNKNOWN)
+
+    # dither and its seed [design 11.1, 5.2]: the setting, then each part whose own differs
+    parts = _parts(res)
+    dw, d_by = _setting_by_part(rec.get("dither"), _dither_words)
+    sw, s_by = _setting_by_part(rec.get("seed"), _seed_words)
+    if dw is None and parts:
+        ds = {_dither_words(p.get("dither")) for p in parts.values() if p.get("dither") is not None}
+        dw = ds.pop() if len(ds) == 1 else ", ".join(sorted(x for x in ds if x)) or None
+    if sw is None and parts:
+        ss = {_seed_words(p.get("seed")) for p in parts.values() if p.get("seed") is not None}
+        sw = ss.pop() if len(ss) == 1 else None
+    if isinstance(rec.get("dither"), dict) and not d_by and not dw:
+        dw = _flat({k: v for k, v in rec["dither"].items() if k not in ("setting", "byPart")})
+    differ = []
+    for n in list(dict.fromkeys(list(d_by) + list(s_by))):
+        bits = ([d_by[n]] if n in d_by else []) + ([f"seed {s_by[n]}"] if n in s_by else [])
+        differ.append(f"{n}: {', '.join(bits)}")
+    if dw or sw or differ:
+        main = ", ".join(x for x in (dw, f"seed {sw}" if sw else None) if x)
+        row("Dither and seed", "; ".join(x for x in ([main] if main else []) + differ))
+    else:
+        row("Dither and seed", None)
+
+    # each signal: its description, its digest against the signal as made, its four level figures [design 5.1, 11.1]
+    sigs = sub("signals")
+    for n, e in sigs.items():
+        e = e if isinstance(e, dict) else {}
+        desc = _first(e.get("description"), e.get("kind"))
+        notes = [str(x) for x in (e.get("notes") or ())]
+        row(f"Signal {n}", "; ".join(x for x in (str(desc or ""), " ".join(notes)) if x) or None)
+        if e.get("digest") or e.get("digestAsMade"):
+            dg, made = e.get("digest"), e.get("digestAsMade")
+            if dg and made and dg != made:
+                dgw = f"{dg}, not the signal as made ({made})"
+            elif dg and made:
+                dgw = f"{dg}, the signal as made"
+            else:
+                dgw = f"{dg or made}" + ("" if dg else " (as made; none for what was played)")
+            row(f"Digest of {n}", dgw)
+        figs = e.get("levelFigures")
+        if isinstance(figs, dict) and figs:
+            table = _DSD_FIGURES if any(k in figs for k, _n, _u in _DSD_FIGURES) else _PCM_FIGURES
+            bits = []
+            for k, name, unit in table:
+                f = _finite(figs.get(k))
+                bits.append(f"{name} " + (T.num(f, unit) if f is not None else
+                                          T.dash("none: the signal is digital zero" if table is _PCM_FIGURES
+                                                 and k != "rmsDbfs" else NOT_RECORDED)))
+            extra = {k: v for k, v in figs.items() if k not in {t[0] for t in table}}
+            if _flat(extra):
+                bits.append(_flat(extra))
+            row(f"Level figures of {n}", ", ".join(bits))
+    for n, p in parts.items():
+        if p.get("digest") and n not in sigs:
+            row(f"Digest of {n}", str(p["digest"]))
+
+    # DSD: the modulator's profile, its dither and seed, the stream's own figures [design 5.5, 11.1]
+    for n, e in sub("dsd").items():
+        e = e if isinstance(e, dict) else {}
+        bits = []
+        if e.get("profile"):
+            bits.append(f"profile {_words(e['profile'])}")
+        dith = e.get("dither") if isinstance(e.get("dither"), dict) else {}
+        if dith:
+            pp, sd = _finite(dith.get("pp")), _seed_words(dith.get("seed"))
+            bits.append("its dither " + ", ".join(x for x in (T.num(pp, "steps peak to peak") if pp is not None
+                                                                else None, f"seed {sd}" if sd else None) if x))
+        elif e.get("profile"):
+            bits.append("its dither " + T.dash("the profile is not known"))
+        if e.get("modDither") not in (None, ""):
+            bits.append(f"dither as set {_flat(e['modDither'])}")
+        if _seed_words(e.get("seed")):
+            bits.append(f"seed {_seed_words(e['seed'])}")
+        sf = _flat(e.get("streamFigures"))
+        if sf:
+            bits.append(f"the stream's own figures: {sf}")
+        left = _flat({k: v for k, v in e.items() if k not in ("profile", "dither", "modDither", "seed",
+                                                              "streamFigures")})
+        if left:
+            bits.append(left)
+        row(f"DSD modulator of {n}", "; ".join(bits) or None)
+
+    # the test level and what it is relative to [design 11.1, 9.1]
+    tl = []
+    for n, e in sub("testLevels").items():
+        e = e if isinstance(e, dict) else {}
+        lv, re_, unit, ref = _finite(e.get("level")), _finite(e.get("levelRe")), str(e.get("unit") or ""), e.get(
+            "reference")
+        if lv is None:
+            tl.append(f"{n}: " + T.dash("no test level: the signal has none"))
+            continue
+        fig = T.num(lv, unit)
+        vv = levels.volts(lv, unit, "")
+        fig += f" ({vv})" if vv else ""
+        if ref and re_ is not None and abs(re_ - lv) > 1e-9:
+            fig += f", {T.num(re_, 'dB', signed=True)} relative to {ref}"
+        elif ref:
+            fig += f" relative to {ref}"
+        tl.append(f"{n}: {fig}")
+    if "testLevels" in rec:
+        row("Test levels", "; ".join(tl) or None, "no part with a test level")
+
+    # band, weighting, detector, notch, guard and the reference of every dB figure
+    # [design 11.1, 7.3; AES17 5.2.5, 5.2.7, 5.2.8]: the record's analysis, else the record's top, else the first
+    # procedure's own (aes17 writes them in each)
+    an = sub("analysis")
+    own = [dict(r.get("record") or {}) for r in _results(res)]
+
+    def first_of(key: str) -> Any:
+        for src in (an, rec):
+            if src.get(key) not in (None, ""):
+                return src[key]
+        return next((o[key] for o in own if o.get(key) not in (None, "")), None)
+    band = first_of("band")
+    if isinstance(band, dict) and _finite(band.get("loHz")) is not None and _finite(band.get("hiHz")) is not None:
+        row("Band", f"{W.hz(_finite(band['loHz']))} to {W.hz(_finite(band['hiHz']))}")
+    elif band is not None:
+        row("Band", _flat(band, "band"))
+    wt = first_of("weighting")
+    if wt is not None:
+        row("Weighting", _flat(wt))
+    det = first_of("detector")
+    if det is not None:
+        row("Detector", _flat(det))
+    notch = first_of("notch")
+    if isinstance(notch, dict) and not notch.get("words") and _finite(notch.get("q")) is not None:
+        notch = f"Q {T.num(_finite(notch['q']))}" + (f", {notch['shape']}" if notch.get("shape") else "")
+    if notch is not None:
+        row("Notch", _flat(notch))
+    guard = _finite(first_of("guardHz"))
+    if guard is not None:
+        row("Guard round the tone", "±" + W.hz(guard))
+    refs = first_of("dbReferences")
+    if refs is not None:
+        row("Reference of each dB figure", _flat(refs))
+    rest("Analysis", an, ("band", "weighting", "detector", "notch", "guardHz", "dbReferences"))
+
+    # L1 and L2 [AES17 6.2.1, 6.2.6; design 9.1]
+    if levels.l1 is not None or levels.l2 is not None or "l1Dbfs" in rec or "l2V" in rec:
+        l1 = levels.l1
+        l1w = None
+        if l1 is not None:
+            vv = levels.volts(l1, "dBFS", "")
+            l1w = T.num(l1, "dBFS") + (f" ({vv})" if vv else "")
+        # a level the clock's gate showed as a dash [design 8.4] gives the gate's reason (app.dacanalyse "l1Why", "l2Why")
+        row("Maximum input level (L1)", l1w, _plain_value(rec.get("l1Why")) or "only a bound, or not measured")
+        l2w = W.volts(levels.l2) if levels.l2 is not None else None
+        if l2w and len(levels.l2_by) > 1:
+            l2w += " (" + ", ".join(f"{_CHANNEL_WORDS.get(c, c)} {W.volts(v)}" for c, v in levels.l2_by.items()) + ")"
+        row("Maximum output level (L2)", l2w, _plain_value(rec.get("l2Why")) or "not measured")
+    # full scale in volts [design 9.1, 12.7], the figure the volts beside every dBFS level are worked out from, and
+    # where it came from
+    if levels.gain_by or levels.l1 is not None or levels.l2 is not None or "l1Dbfs" in rec or "l2V" in rec:
+        fsv = levels.full_scale_v("")
+        fsw = None
+        if fsv is not None:
+            fsw = W.volts(fsv)
+            per = {c: levels.full_scale_v(c) for c in ("L", "R") if c in levels.gain_by or c in levels.l2_by}
+            if len(per) > 1 and len({round(v, 9) for v in per.values() if v is not None}) > 1:
+                fsw += " (" + ", ".join(f"{_CHANNEL_WORDS[c]} {W.volts(v)}" for c, v in per.items()
+                                        if v is not None) + ")"
+            fsw += f", {levels.full_scale_from('')}"
+        row("Full scale (the volts beside each dBFS level)", fsw, "not known: no gain measured, and L1 or L2 not known")
+
+    # the capture rate as confirmed against the DAC's clock [design 7.1, 8.1]
+    cap = sub("capture")
+    capw = None
+    conf = cap.get("confirmed") if isinstance(cap.get("confirmed"), dict) else None
+    nom = _finite(_first((conf or {}).get("nominalHz"), cap.get("nominalHz")))
+    if conf is not None:
+        ppm = _finite(conf.get("offsetPpm"))
+        # [design 8.4]: offsetPpm is the DAC's rate against the capture's (app.dacanalyse writes the fit's own ppm);
+        # the capture against the DAC is its reciprocal
+        if ppm is not None:
+            ppm = (1.0 / (1.0 + ppm * 1e-6) - 1.0) * 1e6 if 1.0 + ppm * 1e-6 > 0 else None
+        lab = _first(cap.get("label"), conf.get("label"))
+        if nom is not None and ppm is not None:
+            capw = (f"{T.num(nom, 'Hz', n=9)} nominal, {T.num(ppm, 'ppm', signed=True)} against the DAC's clock"
+                    + (f" ({_words(lab)})" if lab else ""))
+        else:
+            capw = _flat(conf)
+    elif nom is not None:
+        capw = f"{T.num(nom, 'Hz', n=9)} (nominal; not confirmed: no clock fit in this result)"
+    old = _first(rec.get("captureRate"), rec.get("captureRateConfirmed"))
+    if capw is None and isinstance(old, dict):
+        hz = _finite(_first(old.get("confirmedHz"), old.get("hz")))
+        nom = _finite(old.get("nominalHz"))
+        ppm = _finite(old.get("ppm"))
+        if hz is not None:
+            capw = T.num(hz, "Hz", n=9) + (f" (nominal {T.num(nom, 'Hz', n=9)})" if nom is not None else "")
+        elif nom is not None:
+            capw = T.num(nom, "Hz", n=9) + (f", {T.num(ppm, 'ppm', signed=True)} against the DAC's clock"
+                                            if ppm is not None else "")
+    elif capw is None and _finite(old) is not None:
+        capw = T.num(_finite(old), "Hz", n=9)
+    elif capw is None and parts:
+        noms = sorted({int(p["captureRate"]) for p in parts.values() if _finite(p.get("captureRate"))})
+        if noms:
+            capw = ", ".join(T.num(x, "Hz", n=9) for x in noms) + " (nominal; the record holds no confirmation)"
+    row("Capture rate as confirmed", capw)
+    rest("Capture", cap, ("nominalHz", "confirmed", "label"))
+
+    # the input range of each reading [design 11.1, 7.2]: the record's ranges, else the procedures' parts; a part named
+    # such as "ladder:-20" is shown with the minus sign, as every figure a person reads
+    rngs = []
+    for n, e in sub("ranges").items():
+        e = e if isinstance(e, dict) else {}
+        f = _finite(e.get("range"))
+        if f is None:
+            continue
+        w = T.num(f, "dBV", signed=True)
+        seq = [_finite(x) for x in (e.get("sequence") or []) if _finite(x) is not None]
+        if len(seq) > 1:
+            w += " (ranges tried " + ", ".join(T.num(x, "dBV", signed=True) for x in seq) + ")"
+        for which in ("up", "again"):
+            if _finite(e.get(which)) is not None:
+                w += f", {which} {T.num(_finite(e[which]), 'dBV', signed=True)}"
+        rngs.append(f"{n}: {w}")
+    rngs += [f"{n}: " + T.num(_finite(p["range"]), "dBV", signed=True) for n, p in parts.items()
+             if _finite(p.get("range")) is not None and n not in sub("ranges")]
+    row("Input ranges", ", ".join(rngs) if rngs else None)
+
+    # each spectrum's points and averages [design 11.1; Heinzel 2002, sections 9, 10]
+    for n, e in sub("points").items():
+        e = e if isinstance(e, dict) else {}
+        bits = []
+        fr, cr, rs_ = _finite(e.get("frames")), _finite(e.get("captureRate")), _finite(e.get("readingS"))
+        if fr is not None:
+            bits.append(_figure(fr, "frames") + (f" captured at {_figure(cr, 'Hz')}" if cr is not None else "")
+                        + (f" for {T.num(rs_, 's')}" if rs_ is not None else ""))
+        pf, gf, av = _finite(e.get("periodFrames")), _finite(e.get("gridFs")), _finite(e.get("averages"))
+        if pf is not None:
+            bits.append(f"spectra of {_figure(pf, 'points')}" + (f" at {_figure(gf, 'Hz')}" if gf is not None else "")
+                        + (f", {_figure(av)} {'average' if av == 1 else 'averages'}" if av is not None else ""))
+        else:
+            bits.append("no grid, so no spectrum of whole periods")
+        if e.get("split"):
+            bits.append(f"split by {_words(e['split'])}")
+        # [design F4/F5 5]: the remainder's power average, its overlap in percent and the averages that count for its
+        # scatter, worded as for averages each its own capture (overlap 0 %, the count as set), so the two read alike.
+        # The figures are the band sums' default block's; a procedure that reads a narrow band in longer blocks (fewer
+        # of them) has its own beside, by name
+        ov, eff = _finite(e.get("overlapPct")), _finite(e.get("effectiveAverages"))
+        if ov is not None and eff is not None:
+            bits.append(f"remainder at the default block: {_averaging_words(e)}")
+        elif "overlapPct" in e:
+            bits.append("remainder: " + T.dash("the part was not split, so no overlap or effective averages"))
+        # the block the low-pass sums from 20 Hz read a short record with [design F4/F5 5; AES17 5.2.5], said once: the
+        # checks K1 and K5 name the same block among their own
+        lp = e.get("lowpassBlock") if isinstance(e.get("lowpassBlock"), dict) else None
+        lp_points = None
+        if lp is not None and _finite(lp.get("effectiveAverages")) is not None:
+            bits.append(f"remainder through the 20 Hz low-pass: {_averaging_words(lp)}")
+            lp_points = _finite(lp.get("remainderPoints"))
+        # (not named "own": first_of above reads the procedures' records by that name)
+        for ob in e.get("ownBlocks") or []:
+            if (isinstance(ob, dict) and lp_points is not None and ob.get("procedure") in LOWPASS_BLOCK_PROCEDURES
+                    and _finite(ob.get("remainderPoints")) == lp_points):
+                continue
+            if isinstance(ob, dict) and _finite(ob.get("effectiveAverages")) is not None:
+                bits.append(f"read by {_procedure_title(str(ob.get('procedure') or ''))} in longer blocks: "
+                            f"{_averaging_words(ob)}")
+        left = _flat({k: v for k, v in e.items() if k not in ("frames", "captureRate", "readingS", "periodFrames",
+                                                              "gridFs", "averages", "periods", "split",
+                                                              "remainderBlocks", "remainderPoints", "overlapPct",
+                                                              "effectiveAverages", "ownBlocks", "lowpassBlock")})
+        if left:
+            bits.append(left)
+        row(f"Points of {n}", "; ".join(bits))
+
+    # the difference between ranges [design 7.2 items 2, 4] (the analyzer in loopback is the characterisation's
+    # [design 7.6], shown with its standings)
+    if "twoRanges" in rec:
+        two = sub("twoRanges")
+        if two:
+            for n, e in two.items():
+                row(f"Difference between ranges, {n}", _flat(e))
+        else:
+            row("Difference between ranges", None, "no part was read on two ranges in this run")
+
+    # the user's answers of [design 6.3]
+    answers = sub("answers")
+    for key, name, unit in (("shownRate", "Rate the DAC shows", ""), ("shownFormat", "Format the DAC shows", ""),
+                            ("volume", "Volume as set", ""), ("fullScaleV", "The maker's full-scale output", "V"),
+                            ("shows", "What the DAC shows and how it is set", "")):
+        v = _first(answers.get(key), rec.get(key))
+        if key == "fullScaleV" and _finite(v) == 0:
+            v = None                                   # [design 12.2]: optional, 0 means not given
+        if key == "shownFormat" and v == "Not asked":
+            v = None
+        row(name, _plain_value(v, unit), "not given")
+    rest("Answers", answers, ("shownRate", "shownFormat", "volume", "fullScaleV", "shows"))
+
+    # the playback chain [design 11.1]: system version, device, transport, sole use held; for files, the player
+    pb = sub("playback")
+    if pb.get("system"):
+        row("System version", _flat(pb["system"]))
+    conn = _first(pb.get("transport"), dev_d.get("transport"))
+    if conn:
+        row("The device's connection", _flat(conn))
+    rb = sub("readback")
+    sole = _first(rb.get("soleUse"), rec.get("soleUse"), pb.get("soleUse"))
+    row("Sole use of the device", None if sole is None else ("held" if sole else "not held"),
+        "not known on this route" if route.lower().startswith("test files") else NOT_RECORDED)
+    if pb.get("player") or route.lower().startswith("test files"):
+        row("Player, as the user names it", _flat(pb.get("player")), "not named")
+    rest("Playback", pb, ("system", "device", "transport", "soleUse", "player"))
+
+    # the DAC's settings as described [design 11.1, 6.3] (what it shows and its volume are the answers above)
+    ds = sub("dacSettings")
+    if ds.get("output"):
+        row("The DAC's output", _flat(ds["output"]))
+    ctl = _first(ds.get("control"), first_of("control"))
+    if ctl is not None:
+        row("The DAC's volume control", _flat(ctl))
+    for key, name in (("shows", "What the DAC shows and how it is set"), ("volume", "Volume as set")):
+        if ds.get(key) not in (None, "") and ds.get(key) != answers.get(key):
+            row(f"{name} (the DAC's settings)", _flat(ds[key]))
+    rest("The DAC's settings", ds, ("output", "control", "shows", "volume"))
+    # [AES17 4.4; design errata E11]: the DAC's emphasis setting as stated
+    if "emphasis" in rec:
+        emph = str(rec.get("emphasis") or "").strip()
+        row("Emphasis", (NOT_STATED if emph.lower() == NOT_STATED else emph) or None, NOT_STATED)
+
+    # the power arrangement [design 11.1; AES17 4.2]
+    power = sub("power")
+    supply = _first(power.get("supply"), rec.get("supply"))
+    if supply is None:
+        for r in _results(res):
+            supply = (r.get("record") or {}).get("supply") or None
+            if supply:
+                break
+    row("The DAC's supply", _plain_value(supply), "not stated")
+    mv = _finite(_first(power.get("mainsV"), rec.get("mainsV")))
+    row("Mains voltage", T.num(mv, "V") if mv else None, "not stated")
+    row("The computer", _plain_value(_first(power.get("computer"), rec.get("computer"))), "not stated")
+    mhz = _finite(power.get("mainsHz"))
+    if mhz:
+        row("Mains frequency", T.num(mhz, "Hz"))
+    rest("Power", power, ("supply", "mainsV", "computer", "mainsHz"))
+    # [AES17 4.1, 4.5]: the room temperature and the warm-up, as stated (the program does not time the warm-up)
+    if "temperatureC" in rec:
+        tc = _finite(rec.get("temperatureC"))
+        row("Room temperature", T.num(tc, "°C") if tc is not None and tc > 0 else None, NOT_STATED)
+    if "warmUp" in rec:
+        wu = rec.get("warmUp") if isinstance(rec.get("warmUp"), dict) else {}
+        mins = _finite(wu.get("statedMin"))
+        timed = bool(wu.get("timed"))
+        # 0 min reads as not stated, as dac.meas.aes17.condition_departures and the setting's label take it
+        # [AES17 4.5]
+        text = None if mins is None or mins <= 0 else \
+            f"{T.num(mins, 'min')}, " + ("timed by the program" if timed else WARM_UP_WORDS)
+        row("Warm-up", text, NOT_STATED)
+
+    # the clock offset and drift [design 8.4, 10.2 X18] (the result's fit; the record's copy names the part it came
+    # from)
+    clock = dict(d.get("clock") or {})
+    rclock = sub("clock")
+    ppm = _finite(_first(clock.get("ppm"), rclock.get("ppm")))
+    clab = _first(clock.get("label"), rclock.get("label"))
+    row("Clock offset, DAC against analyzer",
+        (T.num(ppm, "ppm", signed=True) + (f" ({_words(clab)})" if clab else "")) if ppm is not None else None,
+        "no clock fit in this result")
+    drift = _finite(_first(clock.get("driftPpmPerS"), rclock.get("driftPpmPerS")))
+    row("Clock drift", T.num(drift, "ppm/s", signed=True) if drift is not None else None, "no clock fit in this result")
+    sigma = _finite(_first(clock.get("sigmaNs"), rclock.get("sigmaNs")))
+    row("Timing scatter (sigma)", _time_words(sigma) if sigma is not None else None,
+        "fewer than two blocks, or no clock fit in this result")
+    leak = _finite(_first(clock.get("leakageDbc"), rclock.get("leakageDbc")))
+    if leak is not None:
+        row("Leakage the scatter implies", T.num(leak, "dBc"))
+    frm = _first(clock.get("fromPart"), rclock.get("fromPart"))
+    if frm:
+        row("Clock fitted on", _flat(frm))
+    gate = clock.get("gate") or {}
+    if isinstance(gate, dict) and (gate.get("note") or gate.get("reason")):
+        row("Clock gate (8.4)", _words(gate.get("note") or gate.get("reason")))
+    rest("Clock", rclock, ("ppm", "driftPpmPerS", "sigmaNs", "leakageDbc", "fromPart", "label", "gate"))
+
+    # the departures from the standard, by clause [design 11.1; design 0, rule 3]: the record's, else gathered from the
+    # readings themselves, so the row never says "none" while a reading departs
+    if "departures" in rec:
+        deps = rec.get("departures")
+        if not deps:
+            deps = {}
+            for result in _results(res):
+                for r in _readings(result):
+                    for dep in r.get("departures") or ():
+                        m = re.match(r"^(AES17\s+[0-9][0-9.]*[a-z]?|SB\s+[A-Z0-9.]+|[0-9]+\.[0-9.]+)\s*:", str(dep))
+                        lst = deps.setdefault(m.group(1).strip() if m else "other", [])
+                        if str(dep) not in lst:
+                            lst.append(str(dep))
+        if isinstance(deps, dict) and deps:
+            for clause, texts in deps.items():
+                ts = texts if isinstance(texts, (list, tuple)) else [texts]
+                row(f"Departures, {clause}", "; ".join(_words(t) for t in ts if t) or None)
+        elif isinstance(deps, (list, tuple)) and deps:
+            row("Departures", "; ".join(_words(t) for t in deps if t))
+        else:
+            row("Departures from the standard", "none in this result's readings")
+
+    # the path sentence [design 6.4]
+    row("Path", _plain_value(_first(d.get("sentence"), rec.get("sentence"))))
+
+    # what the analysis found (a mute suspected [AES17 6.4.2; design 10.1], the polarity, the volume rule
+    # [design 9.3]), and its notes
+    for n, e in sub("found").items():
+        row(f"Found: {_key_name(str(n))}", _flat(e))
+    notes = rec.get("notes")
+    for nt in (notes if isinstance(notes, (list, tuple)) else [notes] if notes else []):
+        w = _flat(nt)
+        if w:
+            row("Note", w)
+
+    # every other entry, flattened under its own name: nothing the analysis adds is lost; read back from the system
+    # shows what is not its sole use
+    for k, v in rec.items():
+        if k in RECORD_READ:
+            continue
+        if k == "readback" and isinstance(v, dict):
+            v = {x: y for x, y in v.items() if x != "soleUse"}
+        if k == "header" and isinstance(v, dict):
+            # [design 11.1]: a result saved before the analysis left it out still holds the files' folder, a path
+            # that names the person: never printed
+            v = {x: y for x, y in v.items() if x != "folder"}
+        w = _flat(v, k)
+        if w:
+            rows.append([_words(_key_name(k, top=True)), _words(w), ""])
+    return rows
+
+
+def _notes_of(readings: Iterable[dict]) -> List[str]:
+    """Each reading's notes (band, weighting, detector, notch, guard, reference of the dB) and its standing's sentence,
+    once each."""
+    out: List[str] = []
+    seen = set()
+    for r in readings:
+        lab = label(r)
+        ch = str(r.get("channel") or "")
+        bits = [str(n) for n in (r.get("notes") or ())]
+        st = (r.get("standing") or {}).get("text")
+        if st:
+            bits.append(str(st))
+        if not bits:
+            continue
+        line = _words(f"{lab}{(' (' + _CHANNEL_WORDS[ch] + ')') if ch else ''}: " + "; ".join(bits))
+        key = line.split(": ", 1)[1] + "|" + lab
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(line)
+    return out
+
+
+def aes17_notes(res: Optional[dict]) -> List[str]:
+    """What every AES17 result states once ([design 11.1]; each procedure's record "aes17Notes": dBFS against 2^(n-1)
+    where [AES17 3.9, 3.12.1] put full scale at the highest code [design errata, "Full scale"], and the dither's
+    generator), once for the whole result: printed in the record's notes and the CSV, never as a departure."""
+    out: List[str] = []
+    for result in _results(res):
+        for n in (result.get("record") or {}).get("aes17Notes") or ():
+            w = _words(n)
+            if w and w not in out:
+                out.append(w)
+    return out
+
+
+def _sections(res: Optional[dict]) -> List[dict]:
+    """The result as blocks {title, rows, notes}: the headline readings, each procedure's other readings and checks,
+    the path checks, the record."""
+    levels = _Levels(res)
+    blocks: List[dict] = []
+    hl, taken = _headline_readings(res)
+    if hl:
+        rs = [r for _, group in hl for r in group]
+        blocks.append({"title": "Headline readings", "rows": _rows_of(rs, levels), "notes": _notes_of(rs)})
+    paths = [_json(p) for p in (_dac(res).get("paths") or []) if p is not None]
+    in_paths = {(str(p.get("name")), str(p.get("word")), str(p.get("detail"))) for p in paths}
+    unasked: List[str] = []
+    for i, result in enumerate(_results(res)):
+        rs = [r for j, r in enumerate(_readings(result)) if (i, j) not in taken]
+        checks = [_json(c) for c in (result.get("checks") or [])
+                  if (str(_json(c).get("name")), str(_json(c).get("word")), str(_json(c).get("detail"))) not in in_paths]
+        if rs and not checks and all(_is_dash(r) and str(r.get("reason") or "") == NOT_MEASURED for r in rs):
+            # a procedure this run did not ask for: named once with the others, not a dash for each of its readings
+            unasked.append(_procedure_title(str(result.get("procedure") or "")))
+            continue
+        rows = _rows_of(rs, levels) + [_check_row(c) for c in checks]
+        if not rows:
+            continue
+        notes = ([_words(result["summary"])] if result.get("summary") else []) + _notes_of(rs)
+        blocks.append({"title": _procedure_title(str(result.get("procedure") or "")), "rows": rows, "notes": notes})
+    if unasked:
+        blocks.append({"title": NOT_ASKED_TITLE, "rows": [[NOT_ASKED_LABEL, _words("; ".join(unasked)), ""]],
+                       "notes": [NOT_ASKED_NOTE]})
+    if paths:
+        sentence = _dac(res).get("sentence")
+        blocks.append({"title": "Path checks (section 6)", "rows": [_check_row(p) for p in paths],
+                       "notes": [_words(sentence)] if sentence else []})
+    blocks.append({"title": "The record (11.1)", "rows": _record_rows(res, levels), "notes": aes17_notes(res)})
+    return blocks
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The public functions
+# ---------------------------------------------------------------------------------------------------------------------
+
+def readings_rows(res: dict) -> List[List[str]]:
+    """[label, L, R] rows: the headline readings in res["dac"]["headline"] order, then the other readings grouped by
+    procedure (each departure a row of its own under its reading, then the procedure's checks), then the path checks
+    (name, word: detail), then the record of [design 11.1]. A reading without a channel fills L and leaves R empty."""
+    return [list(r) for b in _sections(res) for r in b["rows"]]
+
+
+def headline(res: dict) -> Optional[dict]:
+    """{"text", "good"} as app.headline.headline answers: the first headline reading with its standing. "good" is
+    empty: a DAC result carries no yardstick and no grade [design 11.3, 1.2]."""
+    if not res:
+        return None
+    hl, _ = _headline_readings(res)
+    levels = _Levels(res)
+    text = ""
+    for _key, rs in hl:
+        chans = {str(r.get("channel") or ""): r for r in rs}
+        shown = [r for r in rs if not _is_dash(r)] or rs
+        lab = label(min(shown, key=_claim))
+        if "" in chans:
+            text = f"{lab}: {cell(chans[''], levels)}"
+        else:
+            cells = {c: cell(chans[c], levels) for c in ("L", "R") if c in chans}
+            if len(cells) == 2 and cells["L"] == cells["R"]:
+                text = f"{lab}: {cells['L']} on both channels"
+            else:
+                text = f"{lab}: " + ", ".join(f"{v} on the {_CHANNEL_WORDS[c]}" for c, v in cells.items())
+        judged = [r for r in shown if (r.get("standing") or {}).get("text")]
+        if judged:
+            worst = max(judged, key=lambda r: STANDING_RANK.get((r.get("standing") or {}).get("word"), 0))
+            text = text.rstrip(".") + ". " + str(worst["standing"]["text"])
+        break
+    if not text:
+        text = str(res.get("summary") or "")
+    text = _words(text)
+    if text and not text.endswith((".", "?", "!")):
+        text += "."
+    return {"text": text, "good": ""}
+
+
+def _view_table(res: Optional[dict]) -> Dict[str, dict]:
+    """The views as res["graph"]["views"] has them; else built from the procedures' Series by their view."""
+    got = ((res or {}).get("graph") or {}).get("views")
+    if isinstance(got, dict) and got:
+        return {str(k): dict(v or {}) for k, v in got.items()}
+    out: Dict[str, dict] = {}
+    for result in _results(res):
+        for s in result.get("series") or []:
+            s = _json(s)
+            out.setdefault(str(s.get("view") or ""), {"series": []})["series"].append(s)
+    return {k: v for k, v in out.items() if k}
+
+
+def views(res: dict) -> List[str]:
+    """The result's views, in the order the analysis gave them."""
+    return list(_view_table(res))
+
+
+def _axis_words(meta: Any, units: Sequence[str]) -> str:
+    """An axis label: the view's own words with its unit, else the series' unit."""
+    meta = meta if isinstance(meta, dict) else {}
+    lab, unit = str(meta.get("label") or ""), str(meta.get("unit") or "")
+    if not unit:
+        us = [u for u in dict.fromkeys(units) if u]
+        unit = us[0] if len(us) == 1 else ", ".join(us)
+    # the unit is added unless the label already ends in it, in parentheses, or is it: a unit's letters inside a word
+    # ("ns" in "against") are no unit
+    if lab and unit and lab != unit and not re.search(rf"\({re.escape(unit)}\)$", lab.strip()):
+        return _words(f"{lab} ({unit})")
+    return _words(lab or unit)
+
+
+def draw(ax, res: dict, view: str, theme: str = "light") -> str:
+    """Draw every Series of the view on ax (matplotlib), styled by role: measured solid in its channel's colour, as
+    sent dashed grey, the analyzer dotted, a limit in the limit colour, a reference thin and dash-dotted; a log x axis
+    where the series or the view says; the axes labelled with their units. Returns the title."""
+    import numpy as np
+    from app import plots as P
+
+    t = P.THEMES.get(theme, P.THEMES["light"])
+    table = _view_table(res)
+    if view not in table:
+        raise ValueError(f"this result's views are {', '.join(table) or 'none'}, not {view!r}")
+    meta = table[view]
+    series = [_json(s) for s in (meta.get("series") or [])]
+    P._style(ax, t)
+    title = _words(meta.get("title") or (series[0].get("label") if series else "") or view)
+    xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}
+    log_x = bool((isinstance(xmeta, dict) and xmeta.get("log")) or any(s.get("logX") for s in series))
+    pts = []
+    for s in series:
+        x = np.array([np.nan if v is None else float(v) for v in (s.get("x") or [])], dtype=float)
+        y = np.array([np.nan if v is None else float(v) for v in (s.get("y") or [])], dtype=float)
+        n = min(len(x), len(y))
+        x, y = x[:n], y[:n]
+        if log_x:
+            y = np.where(x > 0, y, np.nan)
+            x = np.where(x > 0, x, np.nan)
+        pts.append((s, x, y))
+    ys = np.concatenate([y[np.isfinite(y)] for _, _, y in pts]) if pts else np.array([])
+    if not ys.size:
+        ax.text(0.5, 0.5, "Nothing to draw in this view for this run", transform=ax.transAxes, ha="center",
+                va="center", color=t["muted"], fontsize=9)
+        ax.set_title(title, color=t["text"], fontsize=10, loc="left")
+        return title
+    bottom = float(np.min(ys))
+    span = float(np.max(ys)) - bottom
+    bottom -= max(span * 0.05, 1.0)                   # stems and bands rise from just under the lowest point
+    seen: Dict[Tuple[str, str], int] = {}
+    for s, x, y in pts:
+        ch = str(s.get("channel") or "")
+        role = str(s.get("role") or "measured")
+        # a second series of the same channel and role is told apart by its markers, the colour staying the channel's
+        k = seen[(ch, role)] = seen.get((ch, role), -1) + 1
+        colour = t.get(ch, t["L"]) if ch else t["text"]
+        style: Dict[str, Any] = {"color": colour, "linestyle": "-", "linewidth": 1.2}
+        if role == "as sent":
+            style.update(color=t["muted"], linestyle="--", linewidth=1.0)
+        elif role == "analyzer":
+            style.update(linestyle=":", linewidth=1.3)
+        elif role == "limit":
+            style.update(color=t["limit"], linestyle=(0, (7, 2, 2, 2)), linewidth=1.2)
+        elif role == "reference":
+            style.update(color=t["muted"], linestyle="-.", linewidth=0.9)
+        if theme == "bw" and ch == "R" and role == "measured":
+            style["linestyle"] = (0, (4, 2))        # the right channel dashed: no colour needed
+        name = _words(str(s.get("label") or s.get("key") or ""))
+        if ch:
+            name += f" ({ch})"
+        if role != "measured" and role not in name.lower():
+            name += f", {role}"
+        kind = str(s.get("kind") or "line")
+        ok = np.isfinite(x) & np.isfinite(y)
+        # a point that is a bound is ringed and marked by its sign, never drawn as a figure read
+        bounds = s.get("bounds") if isinstance(s.get("bounds"), list) else []
+        for sign, mark in (("<", "v"), (">", "^")):
+            at = np.array([i < len(bounds) and bounds[i] == sign for i in range(len(x))], dtype=bool) & ok
+            if at.any():
+                ax.plot(x[at], y[at], marker=mark, markersize=6, linestyle="none", markerfacecolor="none",
+                        color=style["color"], label=f"{name}: {'below' if sign == '<' else 'above'} the mark (a bound)")
+        if kind == "points":
+            ax.plot(x[ok], y[ok], marker="o", markersize=3, linestyle="none", color=style["color"], label=name)
+        elif kind == "stem":
+            ax.vlines(x[ok], bottom, y[ok], colors=style["color"], linewidth=style["linewidth"],
+                      linestyles="solid" if style["linestyle"] == "-" else "dashed", label=name)
+            ax.plot(x[ok], y[ok], marker="o", markersize=2.5, linestyle="none", color=style["color"])
+        elif kind == "band":
+            ax.fill_between(x, y, bottom, where=ok, color=style["color"], alpha=0.15, linewidth=0)
+            ax.plot(x, y, label=name, **style)
+        else:
+            n_ok = int(np.count_nonzero(ok))
+            if k:
+                style.update(marker=SERIES_MARKERS[(k - 1) % len(SERIES_MARKERS)], markersize=3.5,
+                             markevery=max(1, n_ok // MARKS_PER_SERIES))
+            elif 0 < n_ok <= FEW_POINTS:
+                # a few points (a stepped sweep): each marked, so one standing between gaps is still seen
+                style.update(marker="o", markersize=2.5)
+            ax.plot(x, y, label=name, **style)
+    if log_x:
+        ax.set_xscale("log")
+    ax.set_xlabel(_axis_words(xmeta, [str(s.get("xUnit") or "") for s in series]))
+    ax.set_ylabel(_axis_words(ymeta, [str(s.get("yUnit") or "") for s in series]))
+    if ax.get_legend_handles_labels()[0]:
+        leg = ax.legend(loc="best", fontsize=8, frameon=False)
+        for txt in leg.get_texts():
+            txt.set_color(t["muted"])
+    ax.set_title(title, color=t["text"], fontsize=10, loc="left")
+    return title
+
+
+def report_section(res: dict) -> List[dict]:
+    """Blocks app.report can lay out, each {"title", "rows", "notes"}: rows are readings rows ([label, L, R], as
+    report._reading_rows_drawn draws them, a row with nothing under R spanning both columns), notes plain sentences
+    (each reading's band, weighting, detector, notch and reference, its standing's sentence, the path sentence)."""
+    return [{"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"])}
+            for b in _sections(res) if b["rows"]]
+
+
+def _csv_num(v: Any) -> str:
+    """A number at full precision for a spreadsheet, never in exponent notation; "" for none."""
+    f = _finite(v)
+    if f is None:
+        return ""
+    import numpy as np
+    return np.format_float_positional(f, trim="-")
+
+
+def csv_rows(res: dict) -> List[List[str]]:
+    """The run's CSV after its readings table: every reading at full precision (key, channel, value, unit, bound,
+    reason, standing, interval, name, departures, notes), what every AES17 result states once (aes17_notes), every
+    check, then every point of every graph."""
+    from dac.meas import aes17 as A17
+    rows: List[List[str]] = [["readings at full precision"],
+                             ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
+                              "interval low", "interval high", "named", "departures", "notes"]]
+    for result in _results(res):
+        for r in _readings(result):
+            st = r.get("standing") or {}
+            iv = r.get("interval") or [None, None]
+            # a figure the standard reports as a word ([AES17 6.2.8]'s polarity) is that word here too; its degrees stay
+            # in the notes and the record
+            word = A17.reading_word(r)
+            rows.append([str(result.get("procedure") or ""), str(r.get("key") or ""), str(r.get("channel") or ""),
+                         label(r), word if word is not None else _csv_num(r.get("value")),
+                         "" if word is not None else str(r.get("unit") or ""), str(r.get("bound") or ""),
+                         "" if not _is_dash(r) else str(r.get("reason") or NO_REASON), str(st.get("word") or ""),
+                         _csv_num(iv[0]), _csv_num(iv[1]), str(r.get("named") or ""),
+                         "; ".join(str(d) for d in r.get("departures") or ()),
+                         "; ".join(str(n) for n in r.get("notes") or ())])
+    said = aes17_notes(res)
+    if said:
+        rows += [[], ["note"]] + [[n] for n in said]
+    checks = [_json(p) for p in (_dac(res).get("paths") or [])]
+    seen = {(c.get("name"), c.get("word"), c.get("detail")) for c in checks}
+    for result in _results(res):
+        for c in result.get("checks") or []:
+            c = _json(c)
+            if (c.get("name"), c.get("word"), c.get("detail")) not in seen:
+                checks.append(c)
+    if checks:
+        rows += [[], ["check", "word", "detail"]]
+        rows += [[str(c.get("name") or ""), str(c.get("word") or ""), str(c.get("detail") or "")] for c in checks]
+    for view, meta in _view_table(res).items():
+        for s in meta.get("series") or []:
+            s = _json(s)
+            # a point that is a bound carries its sign beside it, as its reading does; a gap (a dash) is left empty
+            bounds = s.get("bounds") if isinstance(s.get("bounds"), list) else None
+            rows += [[], ["series", str(s.get("label") or s.get("key") or ""), "view", view, "channel",
+                          str(s.get("channel") or ""), "role", str(s.get("role") or "measured")],
+                     [str(s.get("xUnit") or "x"), str(s.get("yUnit") or "y")] + (["bound"] if bounds else [])]
+            rows += [[_csv_num(x), _csv_num(y)] + ([str((bounds[i] if i < len(bounds) else None) or "")]
+                                                   if bounds else [])
+                     for i, (x, y) in enumerate(zip(s.get("x") or [], s.get("y") or []))]
+    return rows

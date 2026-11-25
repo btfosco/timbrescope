@@ -1,4 +1,4 @@
-Settling checks, 2026-11-10 08:46:56. Hookup: Brian, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' (balanced stereo loopback: OUT L/R to IN L/R + and -, no terminators)
+Settling checks, 2026-11-10 08:46:56. Hookup: the owner, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' (balanced stereo loopback: OUT L/R to IN L/R + and -, no terminators)
 Wiring: outputs balanced, inputs balanced.
 Attenuator release: 1 kHz at -10 dBV on both channels, level in 50 ms windows after the range write.
   42 -> 6                  block starts 0.055 s after the write. L: final -10.00 dBV, lowest -0.00 dB at 2.68 s, within 0.1 dB from 0.06 s; R: final -10.01 dBV, lowest -0.00 dB at 2.68 s, within 0.1 dB from 0.06 s

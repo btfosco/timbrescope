@@ -10,6 +10,8 @@
     session: 'M6 3.5h8.5l4 4v13H6zM14.5 3.5v4h4M9 12h6.5M9 15.5h4.5',
     analyzer: 'M3.5 6.5h17v11h-17zM7 10.5h4M7 13.5h2.5M15.5 12a1.6 1.6 0 1 0 .01 0',
     signal: 'M3 12h4l2-5 3 10 2.5-7 1.5 2H21',
+    dac: 'M4.5 6.5h15v11h-15zM7.5 14.5v-5h2v5h2v-5h2v5h2v-5h1.5',       // a box with a stair of codes: a DAC
+
     play: 'M7 4.8v14.4L19 12z',
     stop: 'M6 6h12v12H6z',
   };
@@ -29,6 +31,14 @@
     const dr = QA.drive(meas);
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above ' + QA.ceilingText() + ' at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
+    if (QA.dacRun(meas, S)) {
+      // a DAC plays [design 12.3, 12.4]: codes to the device, or test files the person plays, never the analyzer's
+      // outputs; a DAC's own page before a digital source is chosen says one is needed
+      const d = S.dac, dev = QA.dacDevice(S);
+      return (!QA.isDigital(S) ? 'codes to a DAC once a digital source is chosen under Signal from'
+        : d.source === 'Test files' ? 'test files you play to the DAC, ' + QA.dacFormat(d)
+          : 'codes to ' + (dev ? dev.name : 'the audio device, once one is chosen under Signal from') + ', ' + QA.dacFormat(d)) + '; the analyzer’s outputs stay silent';
+    }
     if (meas === 'noise') return 'nothing: the outputs stay off';
     if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for about ' + QA.secs(QA.genPlays(S.gen).s) + ' (whole blocks), without a break, ' + where;
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
@@ -76,7 +86,35 @@
   QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(QA.binCentred(G.freq, QA.rate(), G.fft)) + ' and ' + QA.hzShort(QA.binCentred(G.f2, QA.rate(), G.fft)) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
     Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)),
     File: (G.file ? String(G.file).split('/').pop() : 'a file') + ', looped' }[G.signal] || 'a ' + G.signal.toLowerCase() + ' wave at ' + QA.hzShort(G.freq));
-  QA.needsTone = (meas) => { const S = QA.settings(); return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true; };
+  // engine.needs_tone, for settings the app hasn't worked the list out under: a recipe step's own (QA.recipePlays), or a
+  // state with no dac block. tests/test_dac_window.py holds it to the engine's over every measurement and every choice
+  // that decides it, so the two can't drift apart.
+  QA.toneUnder = (meas, S) => {
+    if (QA.dacRun(meas, S)) return false;            // a DAC plays: the analyzer's outputs stay silent [design 12.4]
+    if (meas === 'noise' || meas === 'pop') return false;
+    if (meas === 'thd') return S.thd.wave === 'Sine';
+    if (meas === 'trend') return S.trend.signal === 'Tone';
+    if (meas === 'wf') return S.wf.source === 'The analyzer';
+    if (meas === 'tvf') return S.tvf.source !== 'Outside source';
+    return true;
+  };
+  // Whether the analyzer's outputs play for this page as the project stands: the app's own list (GET /state's
+  // dac.silent, engine.needs_tone under the settings in force), the one place the window takes it from [design 12.4]
+  QA.needsTone = (meas) => {
+    const d = QA.S.server && QA.S.server.dac;
+    return d && Array.isArray(d.silent) ? d.silent.indexOf(meas) < 0 : QA.toneUnder(meas, QA.settings());
+  };
+  // Whether Run opens the hookup sheet first (while the hookup is not confirmed), and the title bar shows the
+  // confirmation: a DAC run always (it plays only with its own hookup confirmed [design 12.3]); an analogue run as the
+  // window has always asked, before everything but Noise & hum and a Level & distortion without its sine. That includes
+  // the pages that only listen (switching transients, a record's wow and flutter, a sweep from an outside source,
+  // readings over time when listening): they read through the same hookup, so what they read means nothing unless it is
+  // as drawn.
+  QA.asksHookup = (meas, S) => {
+    S = S || QA.settings();
+    if (QA.dacRun(meas, S)) return true;
+    return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true;
+  };
   QA.estimate = (meas) => {
     const S = QA.settings(), rate = QA.rate();
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
@@ -109,7 +147,7 @@
     const proj = st.project;
     const out = a.outputOn;
     const isMeas = QA.isMeas(page);
-    const canLive = page === 'thd' || page === 'noise';
+    const canLive = (page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings());   // no live for a DAC [design 12.4]
     let runBtn;
     if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="Cancel: the outputs go silent at once">${svg(ICON.stop, 14, true)}Stop</button>`;
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
@@ -207,7 +245,10 @@
     const sess = S.session;
     const a = st.analyzer;
     const dThd = QA.drive('thd');
-    const thdSub = S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + (dThd ? (dThd.err ? 'level unset' : QA.outText(dThd.hi, dThd).replace(' RMS', '') + ' out') : m(S.thd.level, 1) + ' dBV') + ' · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
+    // a page a DAC plays (a digital source) names the DAC and the format, not the analogue tone or level it ignores; the
+    // tones, span and length it does read of its own page (settings.DAC_GROUP_READS) kept [design 12.4]
+    const viaDac = QA.isDigital(S), dacLine = dacNavLine(S);
+    const thdSub = viaDac ? dacLine : S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + (dThd ? (dThd.err ? 'level unset' : QA.outText(dThd.hi, dThd).replace(' RMS', '') + ' out') : m(S.thd.level, 1) + ' dBV') + ' · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
     const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : (S.fr.method === 'Noise' ? S.fr.noise + ' noise · ' : 'Log sweep · ') + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     // the recipes that fit what is connected, and one's own: a click opens it on the Recipes page
@@ -217,30 +258,42 @@
     fits.sort((a, b) => (b.id === kind) - (a.id === kind) || (b.kind === 'user') - (a.kind === 'user'));
     const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="${esc(r.about || r.name)}">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
     const measList = [
-      meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range)),
-      meas('tvf', 'Frequency sweep', S.tvf.source === 'Outside source' ? 'Outside source · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
-      + meas('xtalk', 'Crosstalk sweep', 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
+      meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
+      meas('tvf', 'Frequency sweep', viaDac ? nf + ' frequencies · ' + dacLine : S.tvf.source === 'Outside source' ? 'Outside source · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
+      + meas('xtalk', 'Crosstalk sweep', viaDac ? QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop) + ' · ' + dacLine : 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
       meas('zout', 'Output & input impedance', S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'Common-mode rejection', 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
-      + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
+      + meas('imd', 'Intermodulation', viaDac ? dacLine : S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
-      + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
+      + meas('trend', 'Readings over time', viaDac ? QA.clock(S.trend.duration) + ' · ' + dacLine : (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ≈ ' + QA.secs(QA.genPlays(S.gen).s))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig'),
+      // the measurements only a DAC plays [design 12.4]: the device itself and its path are under Hardware
+      S.nmod ? meas('nmod', QA.titles.nmod, S.nmod.what) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
+        + meas('jtest', QA.titles.jtest, 'J-test at ' + S.jtest.bits + ' bits · jitter') : '',
     ];
+    const dacTag = (() => { const s = status('dac'); return s ? ` <span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${esc(s[0])}</span>` : ''; })();
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a page or setting" aria-label="Find a page or setting" autocomplete="off" spellcheck="false"></div>`;
     return badge(1, 'top: 6px; right: 8px')
       + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', QA.recipeLine(QA.S.server) || 'A kind of device, measured whole', 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own', recipeTag)}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
-      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
+      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}${S.dac ? item('dac', 'DAC', dacNavLine(S), ICON.dac, 'A DAC fed codes: its device and format, the path checks, L1 and L2, its clock', dacTag) : ''}</div>`
       + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span>${QA.infoBtn('nav_find', 'About the list')}</div>${findBox}`
       + (q && !shownMeas ? `<div class="muted" style="font-size: 12px; padding: 6px 8px">Nothing has “${esc(QA.S.ui.navFind.trim())}” in its name or its settings.</div>` : '')
       + measList[0]
       + (measList[1] ? `<div class="nav-head sub">Stepped sweeps${QA.infoBtn('stepped', 'About stepped sweeps')}</div>` + measList[1] : '')
       + (measList[2] ? `<div class="nav-head sub">Other tests</div>` + measList[2] : '')
+      + (measList[3] ? `<div class="nav-head sub">A DAC fed codes</div>` + measList[3] : '')
       + `</div>`;
+  }
+  // The DAC under Hardware [design 12.7], in a line: where the codes come from, the device and the format, or that none
+  // is in use
+  function dacNavLine(S) {
+    const d = S.dac, dev = QA.dacDevice(S);
+    if (!QA.isDigital(S)) return 'Not in use · the analyzer plays';
+    return (d.source === 'Test files' ? 'Test files' : dev ? dev.name : 'No device chosen') + ' · ' + QA.dacFormat(d);
   }
 
   // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
@@ -248,7 +301,17 @@
   function chainLine(page) {
     const S = QA.settings(), g = S[page] || {}, w = QA.wiring(S.path), ss = S.session;
     const arrow = ' → ';
-    const plays = QA.needsTone(page) ? QA.playText(page).replace(/ \(.*$/, '') : 'Nothing played';
+    if (QA.dacRun(page, S)) {
+      // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
+      // inputs, the analyzer's outputs stay unconnected and silent; read at the DAC capture rate
+      const dev = QA.dacDevice(S), d = S.dac;
+      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal from)' : d.source === 'Test files' ? 'Test files you play, ' + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
+      const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
+      return [from, 'its ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading'].join(arrow);
+    }
+    // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
+    const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);
+    const plays = QA.needsTone(page) ? QA.playText(page).replace(/ \(.*$/, '') : 'Nothing played' + (listens ? ': ' + listens[1] : '');
     const outs = QA.needsTone(page) ? 'OUT ' + (S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
     const through = ss.dut === 'device' ? (ss.device || 'the device') + (+ss.load > 0 ? ' into ' + ss.load + ' Ω' : '') : ss.dut === 'jig' ? 'the jig, ' + ss.rs + ' Ω' : 'cables only';
     const ext = +S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '';
@@ -300,6 +363,14 @@
       parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
     }
     if (run.wiring) parts.push(run.wiring);
+    if (QA.isGeneric(res)) {
+      // a DAC's run [design 12.7]: what played it, not the analogue page's tone or steps, which it has none of
+      const D = res.dac || {}, dev = D.device && D.device.name;
+      parts.push((D.format || 'a DAC fed codes') + (dev ? ' on ' + dev : '') + (D.route ? ' (' + D.route + ')' : ''));
+      if (run.live) parts.push('kept from live');
+      if (run.sequence) parts.push('one of a sequence, ' + run.sequence);
+      return parts.join(' · ');
+    }
     const rd = res.drive;
     const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');
     if (page === 'thd') parts.push(res.tone ? QA.hzShort(res.tone.hz) + ' at ' + lvText(res.tone.dbv) : 'listen only');
@@ -358,7 +429,7 @@
         notes.push(`<span class="note plain" title="${esc('As the recipe’s step set them' + (labels.length ? ': ' + some : '') + '. Change one and it is yours again.')}">${esc(set.text)}</span>`);
       }
       const hk = st.hookup;
-      if (hk.confirmed && QA.needsTone(page)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next tone asks again">Withdraw</button></span>`);
+      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next tone asks again">Withdraw</button></span>`);
       notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -756,6 +827,152 @@
   }
 
   // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
+  // -- the DAC page [design 12.7]: the DAC as set up, from GET /state's dac block and the dac run on show ------------------
+  // The path checks by name, as a person reads them (dac.model.PATH_CHECKS)
+  const PATH_NAMES = { readback: 'Read back', rate: 'Rate', level: 'Level', 'word length (toggle)': 'Word length, by toggling bits', 'word length (sub-LSB tone)': 'Word length, by a tone under 1 LSB',
+    'word length (dither)': 'Word length, by its dither', continuity: 'Continuity', channels: 'Channels', dop: 'DoP', 'de-emphasis': 'De-emphasis', 'bit for bit': 'Bit for bit' };
+  const topicOr = (want, have) => (QA.S.help.topics[want] ? want : have);      // a guide topic once it is written, else its neighbour
+  // A tile drawn as the readings' tiles are (app.css .tile): a head, rows of a figure, its unit and the note beside it
+  const dTile = (key, label, topic, rows, foot, cls) => `<div class="tile${cls ? ' ' + cls : ''}" data-tile="${esc(key)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span></div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}</div>`;
+  // a figure, a '<' or '>' bound, or a dash, never a dash without its reason, and no unit after one (QA.unreadable's rules)
+  const dRow = (c, value, unit, sub) => {
+    const fig = /\d/.test(String(value));
+    if (!fig && !sub) sub = 'no reading';
+    return `<div class="trow">${c ? `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>` : ''}<span class="tval num">${esc(value)}</span>${fig && unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
+  };
+  // a DAC's figures to their unit's step (dac.text.STEPS; tiles.js QA.dacFig), as the report prints them
+  const voltsWords = (v) => QA.si(v, 'V') + ' · ' + QA.dacNum(QA.dbuOf(v), 'dBu', true);
+  // A path check as a word tile: one of the four words of [design 6], exactly (dac.model.WORDS), what was seen under it
+  QA.dacWordTile = (p) => {
+    const word = QA.DAC_WORDS.indexOf(p.word) >= 0 ? p.word : null;
+    const name = PATH_NAMES[p.name] || (p.name ? String(p.name).charAt(0).toUpperCase() + String(p.name).slice(1) : 'A check');
+    const row = word ? `<div class="trow"><span class="tval tword">${esc(word)}</span></div>` : dRow('', '—', '', 'no word given');
+    return dTile('dac_path', name, topicOr('dac_path_words', 'dac_checks'), [row], p.detail || '', 'dac-word w-' + (word || 'none').replace(/ /g, '-'));
+  };
+  function dacPage() {
+    const st = QA.S.server, S = st.settings, sd = st.dac || {}, d = S.dac || {};
+    const r = QA.S.results.dac, res = r && QA.isGeneric(r.results) ? r.results : null, D = res ? res.dac || {} : null, rec = D ? D.record || {} : {};
+    // the run on show speaks for itself, a null in it included (L1 only a bound); without one, the project's last DAC check
+    const val = (k) => { if (D) { const x = D[k] !== undefined && D[k] !== null ? D[k] : rec[k]; return x === undefined ? null : x; } return sd[k] === undefined ? null : sd[k]; };
+    const runId = D ? r.runId : sd.runId;
+    const checked = !!D || !!sd.checkedAt;
+    const notYet = sd.checkedWords ? 'not checked as set up now' : 'no DAC check yet';     // checkedWords says why: another device, format, output, analyzer or player
+    const parts = [];
+    const kv = (rows) => `<div class="kv num">${rows.map((x) => `<div><span class="muted2">${esc(x[0])}</span><span>${esc(x[1] === null || x[1] === undefined || x[1] === '' ? '— (' + (x[2] || 'not given') + ')' : x[1])}</span></div>`).join('')}</div>`;
+
+    // the device and format: as the run on show played them, else as set now
+    const digital = QA.isDigital(S), dev = D ? D.device || rec.device || null : sd.device;
+    // the run on show's route, maker's figure and warm-up as it recorded them [design 11.1, 7.4], never the settings
+    // changed since; one it did not record is not known
+    const NR = 'not recorded with the run';
+    const route = D ? D.route || rec.route || null : d.source;
+    // the read-back and sole use held: the run's as its record keeps them [design 11.1]; a run on the test files route
+    // held no device (app.dacviews' words)
+    const rb = D ? (rec.readback && typeof rec.readback === 'object' ? rec.readback : null) : sd.readback;
+    const filesRun = D && /^test files/i.test(String(route || ''));
+    const held = D ? (rb ? 'Held while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', not for this program alone' : '') : filesRun ? 'Not held by this program' : null)
+      : sd.open ? 'Open since ' + QA.timeOfDay(sd.heldSince) + (sd.soleUse ? ', for this program alone' : '') : 'Not held by this program';
+    const head = [['Signal from', route, D ? NR : 'not given'], ['Device', dev ? dev.name : null, D ? NR : digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays: choose an audio device or test files'],
+      ['Format', D ? D.format : digital ? QA.dacFormat(d) : null, 'no digital source'],
+      ['Held', held, D ? NR : ''],
+      ['Read back', rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, D ? (filesRun ? 'not known on this route' : NR) : sd.open ? 'the device answered nothing' : 'nothing held']];
+    if (dev && dev.about) head.push(['About it', dev.about]);
+    const notes = [];
+    if (sd.words) notes.push(sd.words);
+    if (sd.checkedWords) notes.push(sd.checkedWords);
+    (sd.restorePending || []).forEach((p) => notes.push('A restore waits: ' + (p.name || p.deviceName || p.deviceId || 'a device') + (p.why ? ', ' + p.why : '') + '.'));
+    const sentence = D ? D.sentence : sd.sentence;
+    parts.push(`<section class="card dac-card"><div class="card-head"><b>The DAC</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">${esc(D ? 'As run ' + runId + ' played it' : checked ? 'As set now; the checks are run ' + (runId || '') + '’s' : 'As set now')}</span></div>`
+      + kv(head) + (sentence ? `<p class="dac-sentence">${esc(sentence)}</p>` : '') + notes.map((t) => `<p class="muted dac-note">${esc(t)}</p>`).join('') + '</section>');
+
+    // the path checks: the four words, each with what was seen [design 6]
+    const checks = (D ? D.paths : sd.checks) || [];
+    const words = checks.length ? checks.map(QA.dacWordTile).join('')
+      : `<div class="tile" data-tile="dac_paths_none"><div class="tile-head"><span>Path checks</span>${QA.infoBtn('dac_checks', 'About the path checks')}</div>${dRow('', '—', '', notYet + ': Run checks the path')}</div>`;
+    parts.push(`<section class="dac-group"><div class="dac-group-head"><b>The path</b><span class="muted">Each check ends in one of four words: confirmed, not shown, cannot tell, failed</span></div><div class="tiles dac-tiles">${words}</div></section>`);
+
+    // L1 and L2 [AES17 6.2.1, 6.2.6], the full-scale output and the compression there, the clock and the DSD levels
+    // [design 9.1, 9.2, 8]. A DSD format's levels are in dB SA-CD [design 9.2, 12.7; SA-CD Part 2 D.2]: the format of
+    // the run on show, else the one set now.
+    const dsd = D ? /^DSD/.test(String(D.format || '')) || rec.format === 'DSD' : d.format === 'DSD';
+    const num = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
+    // a level the clock's gate or a break in the stream turned into a dash: the reason the check recorded with it, the
+    // run on show's record, else the state's dac block (l1Why, l2Why; app.dacanalyse._levels_dashed) [design 8.4, 7.3]
+    const levelWhy = (k) => (D ? rec[k] : sd[k]) || null;
+    const l1 = dsd ? null : val('l1Dbfs'), hi = dsd ? val('l1DbSacd') : null, l2 = val('l2V'), under = D && !dsd ? rec.l1UnderDbfs : null, by = (D ? rec.l2VByChannel : null) || {};
+    const l1Row = dsd ? (num(hi) ? dRow('', QA.dacFig(hi, 'dB SA-CD', true), 'dB SA-CD', l2 > 0 ? voltsWords(l2) + ' out' : 'L2 not measured')
+      : dRow('', '—', '', checked ? 'not measured in dB SA-CD in this check' : notYet))
+      : l1 !== null ? dRow('', QA.dacFig(l1, 'dBFS'), 'dBFS', l2 > 0 ? voltsWords(l2) + ' out' : 'L2 not measured')
+        : under !== null && under !== undefined ? dRow('', '<' + QA.dacFig(under, 'dBFS', false, 'up'), 'dBFS', 'under the ladder’s lowest step')
+          : dRow('', '—', '', levelWhy('l1Why') || (checked ? 'not found in this check' : notYet));
+    // volts in the tile's own figure and unit (1.99 V, 12.3 mV), dBV and dBu beside
+    const vRow = (c, v) => { const t = QA.si(v, 'V').split(' '); return dRow(c, t[0], t[1], QA.dacNum(20 * Math.log10(v), 'dBV', true) + ' · ' + QA.dacNum(QA.dbuOf(v), 'dBu', true)); };
+    const l1Known = dsd ? num(hi) : l1 !== null;
+    // a level the clock's gate or a break in the stream turned into a dash: the reason the check recorded with it
+    // ("l1Why", "l2Why"; app.dacanalyse._levels_dashed) [design 8.4, 7.3]
+    const l2Rows = Object.keys(by).length > 1 ? ['L', 'R'].filter((c) => by[c] > 0).map((c) => vRow(c, by[c]))
+      : [l2 > 0 ? vRow('', l2) : dRow('', '—', '', levelWhy('l2Why') ? levelWhy('l2Why') : !checked ? notYet : !l1Known ? (dsd ? 'not known while the highest level is not' : 'not known while L1 is not') : 'not measured')];
+    // the gain (dB(V/FS): the −20 dBFS tone's output scaled up 20 dB) and the compression at full scale as the check
+    // read them: the run's own channels (the left, else the right), else as the state has them [design 9.1]
+    const chOf = (k) => ['L', 'R'].map((c) => ((res.channels || {})[c] || {})[k]).find(num);
+    const gain = res ? chOf('gainDbVfs') : num(sd.gainDbVfs) ? sd.gainDbVfs : undefined;
+    const comp = res ? chOf('compressionFs') : num(sd.compressionFs) ? sd.compressionFs : undefined;
+    // the output at full scale from the gain; L2 raised by L1 only where no gain was measured, and said so [design 9.1]
+    const fs = QA.dacFullScale(gain, l1, l2);
+    const fsRow = fs ? dRow('', QA.dacFig(20 * Math.log10(fs.v), 'dBV', true), 'dBV', voltsWords(fs.v))
+      : dRow('', '—', '', checked ? 'not known: no gain measured, and L1 or L2 not known' : notYet);
+    // [design 9.1]: L2 less the gain is the compression at full scale; the check's own reading at the 0 dBFS step first
+    const compRow = num(comp) ? dRow('', QA.dacFig(comp, 'dB', true), 'dB', 'compression at full scale')
+      : num(gain) && l2 > 0 ? dRow('', QA.dacFig(20 * Math.log10(l2) - gain, 'dB', true), 'dB', 'L2 less the gain')
+        : dRow('', '—', '', checked ? 'compression: not known without the gain and L2' : notYet);
+    // what the person says [design 6.3] and the DAC's settings as described: on a run on show, its record's entry (or
+    // the record's own key, as app.dacviews reads them), undefined where it recorded neither; else as set now
+    const fromRun = (name, keys) => {
+      const o = rec[name] && typeof rec[name] === 'object' ? rec[name] : {}, out = {};
+      keys.forEach((k) => { out[k] = k in o ? o[k] : rec[k]; });
+      return out;
+    };
+    const why = (v, dflt) => (D && v === undefined ? NR : dflt);
+    const ans = D ? fromRun('answers', ['shownRate', 'shownFormat', 'volume', 'fullScaleV', 'shows']) : { shownRate: d.shownRate, shownFormat: d.shownFormat, volume: d.volume, fullScaleV: d.fullScaleV, shows: d.shows };
+    const fsMaker = ans.fullScaleV;
+    const fsFoot = (fs ? (fs.from === 'gain' ? 'From the gain at −20 dBFS' : 'From L1 and L2: no gain measured') + ' · ' : '')
+      + (fsMaker > 0 ? 'The maker gives ' + QA.si(+fsMaker, 'V') : 'The maker’s figure: ' + why(fsMaker, 'not given'));
+    // the DSD reference output, at 0 dB SA-CD [design 9.2]: as the check measured it, else from the offset and the full
+    // scale
+    const off = val('dsdOffsetDb'), sacd = val('sacdV');
+    const sacdV = sacd > 0 ? sacd : num(off) && fs ? fs.v * Math.pow(10, off / 20) : null;
+    const sacdRow = sacdV ? vRow('', sacdV) : dRow('', '—', '', checked ? 'not measured in this check' : notYet);
+    const clock = D ? D.clock || {} : { ppm: sd.ppm, driftPpmPerS: sd.driftPpmPerS };
+    const ppmRow = clock.ppm !== null && clock.ppm !== undefined && isFinite(clock.ppm) ? dRow('', QA.dacFig(clock.ppm, 'ppm', true), 'ppm', 'its clock against the analyzer’s') : dRow('', '—', '', checked ? 'no clock fit in this check' : notYet);
+    const driftRow = clock.driftPpmPerS !== null && clock.driftPpmPerS !== undefined && isFinite(clock.driftPpmPerS) ? dRow('', QA.dacFig(clock.driftPpmPerS, 'ppm/s', true), 'ppm/s', 'drift over the check') : dRow('', '—', '', checked ? 'no clock fit in this check' : notYet);
+    const offRow = num(off) ? dRow('', QA.dacFig(off, 'dB', true), 'dB', '0 dB SA-CD against PCM full scale')
+      : dRow('', '—', '', dsd ? (checked ? 'not measured in this check' : notYet) : 'a DSD check measures it');
+    parts.push(`<section class="dac-group"><div class="dac-group-head"><b>Levels and clock</b></div><div class="tiles dac-tiles">`
+      + (dsd ? dTile('dac_l1', 'Highest usable level', topicOr('db_sacd', 'dac_level'), [l1Row], 'dB SA-CD: against 0 dB SA-CD, found as L1 is, up to +3.10')
+        : dTile('dac_l1', 'Maximum input level (L1)', topicOr('max_input_level', 'dac_level'), [l1Row], 'dBFS: RMS against a full-scale sine'))
+      + dTile('dac_l2', 'Maximum output level (L2)', topicOr('max_input_level', 'dac_level'), l2Rows, dsd ? 'Its output at the highest usable level' : 'Its output at L1')
+      + (dsd ? dTile('dac_sacd', 'Output at 0 dB SA-CD', topicOr('db_sacd', 'dac_level'), [sacdRow], sacd > 0 || !sacdV ? 'The DSD reference output, 1 kHz' : 'From the DSD-to-PCM offset and the output at full scale') : '')
+      + dTile('dac_fs', 'Output at full scale', 'dac_full_scale', [fsRow, compRow], fsFoot)
+      + dTile('dac_clock', 'Clock offset', 'dac_gate', [ppmRow, driftRow], '')
+      + dTile('dac_dsd', 'DSD-to-PCM offset', topicOr('db_sacd', 'dac_format'), [offRow], '')
+      + '</div></section>');
+
+    // (the answers are read above, for the full-scale tile's footer)
+    const ds = D ? fromRun('dacSettings', ['output', 'control']) : { output: d.output, control: d.control };
+    const pw = D ? fromRun('power', ['supply', 'mainsV', 'computer']) : { supply: d.supply, mainsV: d.mainsV, computer: d.computer };
+    const answers = [['The rate its display shows', ans.shownRate, why(ans.shownRate)], ['PCM or DSD, as it shows', ans.shownFormat === 'Not asked' ? null : ans.shownFormat, why(ans.shownFormat, 'not asked')],
+      ['Its volume setting', ans.volume, why(ans.volume)], ['The maker’s full-scale output', +ans.fullScaleV > 0 ? QA.si(+ans.fullScaleV, 'V') : null, why(ans.fullScaleV)], ['Filter or mode selected', ans.shows, why(ans.shows)]];
+    // the warm-up as the run recorded it: as stated, or timed by the program (app.dacviews' words) [design 7.4]
+    const wu = D ? rec.warmUp : { statedMin: d.warmupMin, timed: false };
+    const warmRow = wu && typeof wu === 'object'
+      ? ['Warm-up', +wu.statedMin > 0 ? QA.sig(+wu.statedMin) + ' min' + (D ? ', ' + (wu.timed ? 'timed by the program' : 'as stated, not timed') : '') : null, 'not stated']
+      : ['Warm-up', null, NR];
+    const described = [['Output used', ds.output, why(ds.output)], ['Its volume control', ds.control, why(ds.control)], ['Power supply', pw.supply, why(pw.supply)], ['Mains voltage', +pw.mainsV > 0 ? QA.sig(+pw.mainsV) + ' V' : null, why(pw.mainsV, 'not known')],
+      ['The computer', pw.computer === 'Not stated' ? null : pw.computer, why(pw.computer, 'not stated')], warmRow];
+    parts.push(`<section class="card dac-card"><div class="card-head"><b>What you say of it</b>${QA.infoBtn('dac_answers', 'About your answers')}<span class="muted" style="font-size: 12px">${esc(D ? 'As run ' + runId + ' recorded them' : 'As typed in the panels; recorded with every run')}</span></div>${kv(answers)}${kv(described)}</section>`);
+    return parts.join('');
+  }
+
   function extra(page) {
     const st = QA.S.server;
     if (page === 'analyzer') {
@@ -770,6 +987,7 @@
       parts.push(`<section class="card"><div class="card-head"><b>Scripts and the API</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${slashes(location.origin + '/api/v1')}</span></div><div><span class="muted2">Token and address</span><span>${slashes('~/.timbrescope/api.json')}</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Projects folder</span><span>${slashes(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
       return parts.join('');
     }
+    if (page === 'dac') return dacPage();
     if (page === 'session') {
       const log = (QA.S.log || []).slice(-40).reverse();
       return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${esc(e.text)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
@@ -835,8 +1053,10 @@
       + `<div style="display: flex; gap: 8px"><button type="button" class="small-btn" data-act="xfer-all" data-v="1">Tick all</button><button type="button" class="small-btn" data-act="xfer-all" data-v="0">Untick all</button></div>`
       + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export…' : 'Import ' + n}</button></div></div>`;
   }
-  // The hookup, drawn: the analyzer's outputs, what they feed, and its inputs, as the Signal path and Project pages have it.
-  function hookupSvg() {
+  // The hookup, drawn: the analyzer's outputs, what they feed, and its inputs, as the Signal path and Project pages
+  // have it. A DAC fed codes (dac true) [design 12.3]: its outputs to the analyzer's inputs, the analyzer's outputs
+  // drawn unconnected.
+  function hookupSvg(dac) {
     const s = QA.settings(), p = s.path, ss = s.session;
     const mixed = p.mode === 'Mixed', outBal = (mixed ? p.out : p.mode) === 'Balanced', inBal = (mixed ? p.in : p.mode) === 'Balanced';
     const play = { Left: 'L', Right: 'R', Both: 'LR' }[p.chan] || 'LR';
@@ -854,6 +1074,25 @@
     const box = (x, y, bw, bh, title, sub) => `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8" style="fill: var(--panel-2); stroke: var(--line-strong)"></rect><text x="${x + bw / 2}" y="${y + 16}" text-anchor="middle" style="fill: var(--text); font-size: 11px; font-weight: 600">${lines(title, Math.floor(bw / 6.6)).map((l, i) => `<tspan x="${x + bw / 2}" dy="${i ? 13 : 0}">${esc(l)}</tspan>`).join('')}</text>${sub ? `<text x="${x + bw / 2}" y="${y + bh - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc(sub)}</text>` : ''}`;
     const term = (x, y, label, on, side, c) => `<circle cx="${x}" cy="${y}" r="4" style="fill: ${on ? c : 'var(--panel)'}; stroke: ${on ? c : 'var(--line-strong)'}"></circle><text x="${side === 'r' ? x - 9 : x + 9}" y="${y + 3.5}" text-anchor="${side === 'r' ? 'end' : 'start'}" style="fill: ${on ? 'var(--text-2)' : 'var(--text-3)'}; font-size: 10px; opacity: ${on ? 1 : 0.55}">${label}</text>`;
     const wire = (x1, y1, x2, y2, c, dash) => `<path d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}" style="fill: none; stroke: ${c}; stroke-width: 1.6${dash ? '; stroke-dasharray: 4 3' : ''}"></path>`;
+    if (dac) {
+      const d = s.dac || {}, dev = QA.dacDevice(s), dacBal = d.output === 'Balanced';
+      const from = !QA.isDigital(s) ? 'no digital source chosen' : d.source === 'Test files' ? 'test files you play' : 'played by this computer';
+      g += box(8, 22, 112, 190, 'QA403 outputs', 'unconnected');
+      ['L', 'R'].forEach((c) => {
+        const y = yOf[c], cc = col[c];
+        g += term(120, y[0], 'OUT ' + c + '+', false, 'r', cc) + term(120, y[1], 'OUT ' + c + '−', false, 'r', cc);
+        g += term(W - 120, y[0], 'IN ' + c + '+', true, 'l', cc) + term(W - 120, y[1], 'IN ' + c + '−', inBal, 'l', cc);
+        if (!inBal) g += `<path d="M${W - 124} ${y[1]} H${W - 134}" style="fill: none; stroke: var(--text-2); stroke-width: 1.4"></path><rect x="${W - 176}" y="${y[1] - 8}" width="42" height="16" rx="4" style="fill: var(--panel); stroke: var(--text-2)"></rect><text x="${W - 155}" y="${y[1] + 3.5}" text-anchor="middle" style="fill: var(--text-2); font-size: 9.5px">50 Ω</text>`;
+        g += wire(232 + 156, y[0], W - 124, y[0], cc);
+        // balanced into balanced: its − leg to IN−; unbalanced into balanced: its return (the shield) to IN−, dashed,
+        // so IN− is never left open
+        if (inBal) g += wire(232 + 156, y[1], W - 124, y[1], cc, !dacBal);
+      });
+      g += box(232, 36, 156, 162, d.source === 'Test files' ? 'The DAC' : dev ? dev.name : 'The DAC', (dacBal ? 'balanced' : 'unbalanced') + ' outputs');
+      g += `<text x="310" y="${H - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc('fed codes: ' + from)}</text>`;
+      g += `<text x="64" y="${H - 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 9.5px">nothing on them</text>`;
+      return `<svg class="hookup-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="The DAC’s outputs to the analyzer’s inputs; the analyzer’s outputs unconnected">${g}</svg>`;
+    }
     g += box(8, 22, 112, 190, 'QA403 outputs', outBal ? 'balanced' : 'unbalanced');
     g += box(W - 120, 22, 112, 190, 'QA403 inputs', inBal ? 'balanced' : 'unbalanced');
     const midX = 232, midW = 156;
@@ -897,11 +1136,40 @@
   // What a recipe will play, in words, for the hookup sheet before it runs: how its steps set their level (a probe of the
   // gain first where the level is the device's output), what searches up to the ceiling, the loads it will ask for, and
   // a first step that plays nothing. Its steps as bound at the card's picks where the app has them.
-  const SILENT = { noise: 1, pop: 1 };
+  // Whether each of a recipe's steps plays a tone from the analyzer. The app's own list (GET /state's dac.silent:
+  // engine.needs_tone under the settings in force [design 12.4]) holds for a step that runs with the choices that
+  // decide it as the project has them. A step may set its own group and the dac group [design 12.5], and what it sets
+  // stays for the steps after it: where a step's signal or source (thd.wave, trend.signal, wf.source, tvf.source,
+  // dac.source) comes out otherwise, by its own settings, its saved setup's, the app's defaults (base "defaults") or a
+  // level of its own on Response to frequency (which then plays alone, from the analyzer: recipes.ALONE), it is worked
+  // out under those.
+  const DECIDES = { thd: 'wave', trend: 'signal', wf: 'source', tvf: 'source', dac: 'source' };
+  // `dacs`, when given, gets for each step whether a DAC plays it (engine.dac_run under the source the step runs with)
+  QA.stepTones = (steps, dacs) => {
+    const S0 = QA.settings() || {}, silent = QA.silent(), sch = (QA.S.schema || {}).groups || {};
+    const sides = (QA.S.schema && QA.S.schema.levelSides) || {}, presets = (QA.S.server && QA.S.server.presets) || {};
+    const pick = (S) => { const o = {}; Object.keys(DECIDES).forEach((g) => { o[g] = (S[g] || {})[DECIDES[g]]; }); return o; };
+    const asSet = JSON.stringify(pick(S0)), cur = pick(S0);
+    return steps.map((st) => {
+      const m = st.meas, own = st.settings || {}, k = DECIDES[m];
+      const pre = st.preset ? (((presets[m] || []).find((x) => x.name === st.preset) || {}).settings || {}) : {};
+      if (k && m !== 'dac' && st.base === 'defaults') cur[m] = ((sch[m] || {})[k] || {}).default;
+      if (k && pre[k] !== undefined) cur[m] = pre[k];
+      Object.keys(DECIDES).forEach((g) => { if (own[g] && typeof own[g] === 'object' && own[g][DECIDES[g]] !== undefined) cur[g] = own[g][DECIDES[g]]; });
+      if (m === 'tvf' && own.tvf && typeof own.tvf === 'object' && own.tvf.source === undefined && pre.source === undefined
+        && Object.keys(own.tvf).some((x) => sides['tvf.' + x])) cur.tvf = 'The analyzer';
+      if (dacs) dacs.push(QA.dacRun(m, { dac: { source: cur.dac } }));
+      if (JSON.stringify(cur) === asSet) return silent.indexOf(m) < 0;
+      const S = Object.assign({}, S0);
+      Object.keys(DECIDES).forEach((g) => { S[g] = Object.assign({}, S0[g] || {}); S[g][DECIDES[g]] = cur[g]; });
+      return QA.toneUnder(m, S);
+    });
+  };
   QA.recipePlays = (r) => {
     if (!r) return 'The recipe plays each step at its own level.';
     const b = QA.boundFor ? QA.boundFor(r).recipe : null, steps = ((b || r).steps || []);
-    const out = [], n = steps.length, tone = (st) => !SILENT[st.meas] && !(st.meas === 'thd' && ((st.settings || {}).thd || {}).wave && st.settings.thd.wave !== 'Sine');
+    const dacs = [], tones = QA.stepTones(steps, dacs);
+    const out = [], n = steps.length;
     // with the card's tick on, the level it steps through is said as the series the run is (R4), never as the one pick
     const ev = QA.everyOf(r), lvE = ev ? (r.levels || {})[ev] : null;
     const rn = lvE ? QA.seriesPreview(r, ev).rounds : 0;           // one round: the level it plays, as one run's
@@ -946,9 +1214,16 @@
       wp = next;
     });
     if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before step' + (rewired.length === 1 ? ' ' + rewired[0] : 's ' + rewired.slice(0, -1).join(', ') + ' and ' + rewired[rewired.length - 1]) + '.');
-    const first = steps.findIndex(tone);
-    if (first > 0) out.push('Step 1' + (first > 1 ? ' to ' + first : '') + ' play' + (first > 1 ? '' : 's') + ' nothing (' + (first > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (first + 1) + '’s.');
-    else if (first < 0) out.push('No step plays a tone: every one listens.');
+    // a step a DAC plays is no step that listens: the DAC plays its signals, up to its full scale [design 12.3]
+    const played = dacs.map((x, i) => (x ? i + 1 : 0)).filter(Boolean);
+    if (played.length) {
+      out.push((played.length === n ? 'Every step is' : played.length === 1 ? 'Step ' + played[0] + ' is' : 'Steps ' + played.slice(0, -1).join(', ') + ' and ' + played[played.length - 1] + ' are')
+        + ' played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for ' + (played.length === n ? 'any of them' : played.length === 1 ? 'it' : 'them') + '.');
+    }
+    // the steps before the analyzer's first tone, or every step without one, said to listen only when no DAC plays there
+    const first = tones.indexOf(true), dacFirst = played.length && (first < 0 || played[0] <= first);
+    if (!dacFirst && first > 0) out.push('Step 1' + (first > 1 ? ' to ' + first : '') + ' play' + (first > 1 ? '' : 's') + ' nothing (' + (first > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (first + 1) + '’s.');
+    else if (!dacFirst && first < 0) out.push('No step plays a tone: every one listens.');
     return out.join(' ');
   };
   // Closing the window or quitting while something plays: the app puts the question (the state's quitAsk) and the window
@@ -969,13 +1244,20 @@
     const hk = QA.S.server.hookup;
     // The checks follow the wiring and what's connected: if they changed since the sheet opened, the checks start again unticked
     if (sh.checks.length !== hk.checks.length || sh.key !== hk.key) { sh.checks = hk.checks.map(() => false); sh.key = hk.key; }
-    const what = sh.action === 'recipe' ? QA.recipePlays(QA.recipeOf(QA.S.ui.pendingRecipe)) : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
+    const dacRun = sh.action !== 'recipe' && QA.dacRun(sh.meas, QA.settings());
+    // the hookup drawn is the one the app asks to be confirmed: the DAC's whenever a DAC is the source (hk.dac), its
+    // checks the five of [design 12.3], whatever the page or recipe
+    const dacHk = !!hk.dac;
+    const tone = sh.action === 'check' || dacRun ? QA.needsTone(sh.meas) : true;
+    const what = sh.action === 'recipe' ? QA.recipePlays(QA.recipeOf(QA.S.ui.pendingRecipe))
+      : dacRun ? 'The analyzer’s outputs play nothing: a DAC plays this measurement’s signals, fed codes (' + QA.settings().dac.source + ').'
+        : dacHk && tone ? QA.titles[sh.meas] + ' plays from the analyzer’s outputs, which the DAC hookup leaves unconnected: it runs only with the analyzer chosen under Signal from, and that hookup confirmed.'
+          : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean);
     const T = QA.S.help.topics.hookup;
-    const tone = sh.action === 'check' ? QA.needsTone(sh.meas) : true;
-    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
-      + (tone && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
-      + hookupSvg()
+    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone && !dacRun ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
+      + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
+      + hookupSvg(dacHk)
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`

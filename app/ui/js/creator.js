@@ -681,6 +681,8 @@
     let n = 0, held = 0;
     Object.keys(now).forEach((k) => {
       if (!f[k] || (f[k].kind !== 'run' && f[k].kind !== 'analysis')) return;
+      // the Generator's file is taken only while the page plays it: one chosen once and left behind stays off the step
+      if (m === 'gen' && k === 'file' && now.signal !== 'File') return;
       if (isTok(grp[k])) { keep[k] = grp[k]; held += 1; return; }
       if ((st.base || 'page') === 'defaults' && same(now[k], f[k].default)) return;
       keep[k] = clone(now[k]);

@@ -527,6 +527,7 @@ def test_stopping_says_why_once_and_a_job_cancelled_by_quitting_says_so(app):
     job = c.run_recipe(c.save_recipe(asks)["id"], show=False)
     assert ctl.wait_job(job["id"], 30)["state"] == "waiting"
     assert ctl.stopping("the first cause") is True and ctl.stopping("a second one") is False
+    where = ctl.session.path / "project.json"
     ctl.shutdown()
     ctl.stopped(0)
     assert ctl.jobs[job["id"]].state == "cancelled"
@@ -534,7 +535,10 @@ def test_stopping_says_why_once_and_a_job_cancelled_by_quitting_says_so(app):
     assert f"started: pid {os.getpid()}, port {srv.port}, demo, data {tmp / 'data'}" in log
     assert "app: Stopping: the first cause" in log and "a second one" not in log
     assert "job: Cancelled: the app is quitting" in log and log.rstrip().endswith("app: Stopped (exit 0)")
-    assert "Cancelled: the app is quitting" in [e["text"] for e in ctl.log() if e["kind"] == "job"]   # then the recipe's closing line
+    # in the project's log as written at shutdown, which then lets the project go (then the recipe's closing line)
+    kept = json.loads(where.read_text(encoding="utf-8"))["log"]
+    assert "Cancelled: the app is quitting" in [e["text"] for e in kept if e["kind"] == "job"]
+    assert ctl.session is None
 
 
 def test_the_quit_route_says_who_asked(app):

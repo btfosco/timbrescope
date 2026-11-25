@@ -109,7 +109,7 @@
   const GEN_LEVELS = ['thd.level', 'fr.level', 'tvf.level', 'tvl.from', 'tvl.to', 'xtalk.level', 'zout.level', 'imd.level', 'imd.from', 'imd.to', 'cmrr.level',
     'trend.level', 'gen.level', 'maxout.startLevel', 'maxout.top', 'imp.level'];
   const R = {
-    sel(g, k, lbl, options, topic, h, hc) {
+    sel(g, k, lbl, options, topic, h, hc, extra) {
       if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
       // an option with a group goes under that heading (the recipes: built in, yours)
@@ -120,7 +120,7 @@
         opts += `<option value="${esc(String(optV(o)))}"${String(optV(o)) === String(v) ? ' selected' : ''}${o && o.disabled ? ' disabled' : ''}>${esc(optL(o))}</option>`;
       });
       if (grp) opts += '</optgroup>';
-      return `<div class="row">${label(lbl, topic, st, g, k)}<select data-set="${g}.${k}" class="${st || ''}" aria-label="${esc(lbl)}">${opts}</select>${hint(h, hc)}</div>`;
+      return `<div class="row">${label(lbl, topic, st, g, k)}<select data-set="${g}.${k}" class="${st || ''}" aria-label="${esc(lbl)}">${opts}</select>${hint(h, hc)}${extra || ''}</div>`;
     },
     inp(g, k, lbl, unit, topic, h, hc, bad, fmt) {
       if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, unit, topic, tk); }
@@ -181,6 +181,115 @@
   };
   const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
   const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
+
+  // -- what each window costs (GET /windows) ---------------------------------------------------------------------------------
+  // Kept per FFT size and window in QA.S.winCosts ({'n|name': the route's entry for it, or {error}}). Asked one window
+  // at a time, and only for what is shown: at a long size each costs the app a second or two (ten windows at 1,048,576
+  // points, ten to twenty seconds nobody asked for), and the select doesn't wait, each being drawn as it comes
+  // [design F4/F5 2]. The chosen window's when its select is drawn (its costs stand under it); the others only once the
+  // person opens the select's list (QA.winListOpen), in turn; none while a job or live mode runs, so working them out
+  // never slows a measurement. One still waiting is dropped when its select is no longer on show at that size: another
+  // page, or the size changed.
+  const WIN_N_LEAST = 64, WIN_N_MOST = 1048576;                      // the route's range (app/server.py WINDOW_N_LEAST, _MOST)
+  const winAsk = { busy: null, want: [] };
+  QA.winAsk = winAsk;                                                 // (read by tests/test_gate_window.py)
+  const winKey = (n, name) => n + '|' + name;
+  const winIdle = () => { const st = QA.S.server || {}; return !QA.jobActive(st.job) && !st.live; };
+  // a select drawn for (meas, n) drops what was waiting for any other: a size or page no longer on show isn't asked
+  const winForget = (meas, n) => { winAsk.want = winAsk.want.filter((w) => w.meas === meas && w.n === n); };
+  // the window select of `meas` at n points is on show now (its costs line carries the size it was drawn at)
+  const winShown = (meas, n) => !!(document.querySelector && document.querySelector('[data-win-costs="' + meas + '"][data-win-n="' + n + '"]'));
+  // checked: a pump after an answer, when the page may have moved on (a pump from a select being drawn asks for it)
+  const winPump = (checked) => {
+    if (checked) winAsk.want = winAsk.want.filter((w) => winShown(w.meas, w.n));
+    if (winAsk.busy || !winIdle()) return;
+    let i = winAsk.want.findIndex((w) => w.first);
+    if (i < 0) i = 0;
+    if (i >= winAsk.want.length) return;
+    const w = winAsk.want.splice(i, 1)[0];
+    winAsk.busy = w.k;
+    const done = (entry) => { QA.S.winCosts = QA.S.winCosts || {}; QA.S.winCosts[w.k] = entry; winAsk.busy = null; winLabel(w); QA.render(); winPump(true); };
+    QA.get('/api/v1/windows?n=' + w.n + '&name=' + encodeURIComponent(w.name)).then((r) => {
+      // the route names the recommended four on every answer: the word stays beside them should the schema not have come
+      if (r && Array.isArray(r.recommended)) QA.S.winRecommended = r.recommended;
+      done(((r && r.windows) || [])[0] || { error: 'the app gave no figures' });
+    }, (e) => done({ error: (e && e.message) || 'the app didn’t answer' }));
+  };
+  const winHave = (n, name) => (QA.S.winCosts || {})[winKey(n, name)] || null;
+  // The costs of window `name` at n points as they have come, else null (asked for: `first`, the chosen one, before others)
+  const winCost = (meas, n, name, first) => {
+    const k = winKey(n, name), have = winHave(n, name);
+    if (have) return have;
+    const queued = winAsk.want.find((w) => w.k === k);
+    if (queued) { if (first) queued.first = true; } else if (winAsk.busy !== k) winAsk.want.push({ k, n, name, meas, first: !!first });
+    winPump();
+    return null;
+  };
+  // The recommended windows of a page's select (the schema's, else the route's last answer)
+  const winRec = (meas) => {
+    const f = (((QA.S.schema || {}).groups || {})[meas] || {}).win || {};
+    return Array.isArray(f.recommended) ? f.recommended : Array.isArray(QA.S.winRecommended) ? QA.S.winRecommended : [];
+  };
+  // An option's words: the name, "(recommended)" beside the four (the word itself, not a colour [design F4/F5 3]), and
+  // once its costs have come, its side lobes and noise bandwidth
+  const winOptLabel = (wn, rec, cst) => wn + (rec.indexOf(wn) >= 0 ? ' (recommended)' : '')
+    + (cst && !cst.error ? ' · side lobes ' + QA.dacNum(cst.highestSideLobeDb, 'dB') + ', noise bandwidth ' + QA.sig(cst.enbwBins) + ' bins' : '');
+  // An answer that comes while the list is open: its option says it at once (the panel isn't redrawn under an open select)
+  const winLabel = (w) => {
+    if (!document.querySelector) return;
+    const sel = document.querySelector('select[data-set="' + w.meas + '.win"]');
+    const opt = sel && sel.querySelector ? sel.querySelector('option[value="' + String(w.name).replace(/"/g, '\\"') + '"]') : null;
+    if (opt && winShown(w.meas, w.n)) opt.textContent = winOptLabel(w.name, winRec(w.meas), winHave(w.n, w.name));
+  };
+  // The person opened the window select of `meas` (drawn at n points, offering `names`): each window's costs not yet had
+  // are asked, one at a time, the list's order
+  QA.winListOpen = (meas, n, names) => {
+    n = +n;
+    if (!(n >= WIN_N_LEAST && n <= WIN_N_MOST)) return;
+    winForget(meas, n);
+    (names || []).forEach((wn) => { if (!winHave(n, wn)) winCost(meas, n, wn, false); });
+  };
+  // A select pressed, or a key that opens its list pressed on it (main.js): a window select's list is about to show, so
+  // the others' costs are asked now, at the size its costs line was drawn at. True if it was a window select.
+  QA.winSelectOpened = (sel) => {
+    const set = sel && sel.tagName === 'SELECT' && sel.dataset ? String(sel.dataset.set || '') : '';
+    if (!/^[a-z]+\.win$/.test(set)) return false;
+    const row = sel.closest ? sel.closest('.row') : null, line = row && row.querySelector ? row.querySelector('[data-win-n]') : null;
+    if (!line) return false;
+    QA.winListOpen(set.split('.')[0], +line.getAttribute('data-win-n'), Array.prototype.map.call(sel.options || [], (o) => o.value));
+    return true;
+  };
+  const winWidth = (bins, n, rate) => { const hz = bins * rate / n; return QA.sig(bins) + ' bins (' + (hz >= 1000 ? QA.sig(hz / 1000) + ' kHz' : QA.sig(hz) + ' Hz') + ')'; };
+  // The four costs [design F4/F5 2] of the chosen window at the page's FFT size and rate, in words under its select;
+  // `longest`, where some steps run a longer block (a sweep's Adaptive FFT size), says so, since the widths in Hz hold
+  // only at n
+  const winCostsHtml = (meas, name, n, rate, cst, longest) => {
+    const at = name + ' at ' + QA.kpts(n) + ' points' + (rate > 0 ? ' and ' + String(+(rate / 1000).toFixed(1)) + ' kHz' : '');
+    const text = (!cst ? at + (winIdle() ? ': its costs are being worked out.' : ': its costs are worked out when the run ends.')
+      : cst.error ? at + ': its costs couldn’t be worked out (' + cst.error + ').'
+        : at + ': main lobe ' + (rate > 0 ? winWidth(cst.mainLobeBins, n, rate) : QA.sig(cst.mainLobeBins) + ' bins') + ' wide; noise bandwidth '
+          + (rate > 0 ? winWidth(cst.enbwBins, n, rate) : QA.sig(cst.enbwBins) + ' bins') + '; worst error between bins ' + QA.dacNum(cst.betweenBinsDb, 'dB') + '; highest side lobe '
+          + QA.dacNum(cst.highestSideLobeDb, 'dB') + '.')
+      + (longest > n ? ' The low steps run longer blocks, up to ' + QA.kpts(longest) + ' points: about the same widths in bins, so narrower in Hz.' : '');
+    return `<div class="hint win-costs" data-win-costs="${esc(meas)}" data-win-n="${n}">${esc(text)}</div>`;
+  };
+  // Under every window select: the recommended four's jobs (by their names: the word itself stands only beside them in
+  // the list) and what no window does [design F4/F5 2, 3], the (i) giving the rest
+  const WIN_SMALLEST = 'the smallest lines of all';
+  const WIN_JOBS = { Hann: 'noise and THD+N', 'Blackman-Harris': 'small lines beside a big one', 'Flat top': 'a tone’s level', Equiripple: WIN_SMALLEST };
+  // The window a hint names where the one chosen leaks too far (an outside source's tones between the bins): of the
+  // recommended ones the select marks (winRec, the same list), the one for the smallest lines, else the last that doesn't
+  // leak; null where none is known yet. The choice is the program's own
+  QA.winLeastLeak = (meas, leaky) => {
+    const rec = winRec(meas).filter((wn) => (leaky || []).indexOf(wn) < 0);
+    return rec.find((wn) => WIN_JOBS[wn] === WIN_SMALLEST) || rec[rec.length - 1] || null;
+  };
+  const winNoteHtml = (meas, rec) => {
+    const jobs = rec.filter((wn) => WIN_JOBS[wn]).map((wn) => wn + ' for ' + WIN_JOBS[wn]);
+    const text = (jobs.length ? 'The ' + rec.length + ' marked each do a job the others don’t: ' + jobs.join(', ') + '. ' : '')
+      + 'No window removes the skirts near −110 dBc within about 120 Hz of a large tone: they come from the analyzer’s gain wandering during the capture, not from leakage (the (i) says more).';
+    return `<div class="hint win-note" data-win-note="${esc(meas)}">${esc(text)}</div>`;
+  };
 
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);
@@ -243,10 +352,10 @@
     const bandOpts = [{ v: '20-20k', label: '20 Hz – 20 kHz' }, { v: '22-22k', label: '22 Hz – 22 kHz' }, { v: '10-24k', label: '10 Hz – 24 kHz, all of it' },
       { v: '20-30k', label: '20 Hz – 30 kHz' + (0.45 * rate < 30000 ? ' (96 kHz and up)' : ''), disabled: 0.45 * rate < 30000 }, { v: '20-80k', label: '20 Hz – 80 kHz' + (0.45 * rate < 80000 ? ' (192 kHz)' : ''), disabled: 0.45 * rate < 80000 }, { v: 'Custom', label: 'Custom…' }];
     const bandHint = (meas) => ({ '20-30k': 'A THD+N bandwidth older specs quote: harmonics of the top octave up to 30 kHz count.', '20-80k': 'The 80 kHz bandwidth of older amplifier specs (“THD+N, 80 kHz BW”): reads more noise than 20 kHz, and the harmonics of tones up to about 25 kHz.', '20-20k': 'The audio band, the usual for specs (AES17 figures are quoted over it).', '22-22k': 'The slightly wider band of IEC practice: reads a little more noise.', '10-24k': 'Everything the 48 kHz rate captures, rumble and the top octave included.', Custom: 'Now ' + QA.hzShort(S[meas].lo) + ' – ' + QA.hzShort(S[meas].hi) + '.' }[S[meas].band]);
-    const weightHint = (meas) => ({ RIAA: 'The phono playback curve: +19 dB at 20 Hz, −20 dB at 20 kHz, 0 dB at 1 kHz.', 'RIAA inv': 'The recording curve, RIAA upside down: refers a phono stage’s output to its input.', None: 'Every frequency counts the same.', A: 'Like the ear at low levels: deep bass and the top octave count less. The usual for noise specs.', C: 'Flat from 31.5 Hz to 8 kHz: unlike A, it keeps hum in the reading.', 468: 'ITU-R 468: peaks 12 dB at 6.3 kHz, where hiss is most annoying; the broadcast and European spec. Read as RMS here (the standard’s meter is quasi-peak).', ARM: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read as an average: Dolby’s, for tape and preamps.' }[S[meas].weight]);
+    const weightHint = (meas) => ({ RIAA: 'The phono playback curve: +19 dB at 20 Hz, −20 dB at 20 kHz, 0 dB at 1 kHz.', 'RIAA inv': 'The recording curve, RIAA upside down: refers a phono stage’s output to its input.', None: 'Every frequency counts the same.', A: 'Like the ear at low levels: deep bass and the top octave count less. The usual for noise specs.', C: 'Flat from 31.5 Hz to 8 kHz: unlike A, it keeps hum in the reading.', 468: 'ITU-R 468: peaks 12 dB at 6.3 kHz, where hiss is most annoying; the broadcast and European spec. Read as RMS here (the standard’s meter is quasi-peak).', ARM: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read as an average: Dolby’s, for tape and preamps.', 'CCIR-RMS': 'CCIR-RMS: AES17-2020’s name for the same curve set 0 dB at 2 kHz, read RMS: the weighting of AES17’s noise and dynamic-range figures, a DAC’s among them.' }[S[meas].weight]);
     const bandPanel = (meas) => panel('Band & weighting', 'band', [R.sel(meas, 'band', 'Band', bandOpts, 'band', bandHint(meas))]
       .concat(S[meas].band === 'Custom' ? [R.inp(meas, 'lo', 'From', 'Hz', 'band'), R.inp(meas, 'hi', 'To', 'Hz', 'band')] : [],
-        [R.seg(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None' }, { v: 'A', label: 'A' }, { v: 'C', label: 'C' }, { v: '468', label: '468' }, { v: 'ARM', label: 'ARM' }, { v: 'RIAA', label: 'RIAA' }, { v: 'RIAA inv', label: 'RIAA inv' }, { v: 'User', label: 'User' }], 'weight',
+        [R.seg(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None' }, { v: 'A', label: 'A' }, { v: 'C', label: 'C' }, { v: '468', label: '468' }, { v: 'ARM', label: 'ARM' }, { v: 'RIAA', label: 'RIAA' }, { v: 'RIAA inv', label: 'RIAA inv' }, { v: 'User', label: 'User' }, { v: 'CCIR-RMS', label: 'CCIR-RMS' }], 'weight',
           S[meas].weight === 'User' ? (S.userWeighting ? 'Your curve, ' + S.userWeighting.name + ': ' + S.userWeighting.points.length + ' points, ' + QA.hzShort(S.userWeighting.points[0][0]) + ' to ' + QA.hzShort(S.userWeighting.points[S.userWeighting.points.length - 1][0]) + '.' : 'No curve yet: import one (two columns, Hz and dB).') : weightHint(meas),
           S[meas].weight === 'User' && !S.userWeighting ? 'warn' : '', 'repeat(4, minmax(0, 1fr))'),
          ...(S.userWeighting && S[meas].weight !== 'User' ? [R.seg(meas, 'weightUser', 'With the user curve', ['Off', 'On'], 'weight', S[meas].weightUser === 'On' ? 'Your curve, ' + S.userWeighting.name + ', is applied as well.' : 'The standard curve alone.')] : []),
@@ -254,7 +363,22 @@
     const fftOpts = (list) => list.map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per reading, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top', 'Kaiser 5', 'Kaiser 7', 'Kaiser 14', 'Equiripple'];
-    const winHint = (wn) => ({ 'Kaiser 5': 'Kaiser, β = 5: a narrow peak like Hamming’s, skirts 37 dB down.', 'Kaiser 7': 'Kaiser, β = 7: about Hann’s width, skirts 51 dB down and falling.', 'Kaiser 14': 'Kaiser, β = 14: a wide peak, skirts 100 dB down: small lines beside a big one.', Equiripple: 'Dolph-Chebyshev: every skirt 170 dB down, a peak six and a half bins wide: the smallest lines beside a big one.', Hann: 'The general choice: narrow peaks, skirts that fall fast.', Hamming: 'A slightly narrower peak than Hann; its skirts stop falling.', 'Blackman-Harris': 'Lower skirts, a wider peak: small lines beside a big one.', 'Flat top': 'The widest peak, but a tone’s level reads true even off-bin: the choice for level.', Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else.', Bartlett: 'A triangle: its skirts fall slowly, so the tone spills into THD+N.' }[wn]);
+    // A page's window select [design F4/F5 2, 3]: each window by its name, the four the app recommends (the
+    // schema's `recommended`, app/settings.py WINDOWS_RECOMMENDED) with the word beside it, and once its costs at this
+    // FFT size have come, its side lobes and noise bandwidth; under it what the chosen window costs at the page's FFT
+    // size and rate (and `longest`, the longest block a step runs where that is more)
+    const winRow = (meas, h, hc, longest) => {
+      const g = S[meas], n = +g.fft, f = (((QA.S.schema || {}).groups || {})[meas] || {}).win || {};
+      const names = Array.isArray(f.choices) && f.choices.length ? f.choices : winOpts;
+      const rec = winRec(meas);
+      const ok = n >= WIN_N_LEAST && n <= WIN_N_MOST;
+      if (ok) winForget(meas, n);
+      const mine = ok ? winCost(meas, n, g.win, true) : null;       // the chosen window's, asked when drawn
+      // the others' as they have come: asked only once the list is opened (QA.winListOpen)
+      const opts = names.map((wn) => ({ v: wn, label: winOptLabel(wn, rec, wn === g.win ? mine : ok ? winHave(n, wn) : null) }));
+      return R.sel(meas, 'win', 'Window', opts, 'win', h, hc, (ok ? winCostsHtml(meas, g.win, n, rate, mine, +longest || 0) : '') + winNoteHtml(meas, rec));
+    };
+    const winHint = (wn) => ({ 'Kaiser 5': 'Kaiser, β = 5: a narrow peak like Hamming’s, skirts 37 dB down.', 'Kaiser 7': 'Kaiser, β = 7: about Hann’s width, skirts 51 dB down and falling.', 'Kaiser 14': 'Kaiser, β = 14: a wide peak, skirts about 106 dB down: small lines beside a big one.', Equiripple: 'Dolph-Chebyshev: every skirt 170 dB down, a peak about 13 bins wide: the smallest lines beside a big one.', Hann: 'The general choice: narrow peaks, skirts that fall fast.', Hamming: 'A slightly narrower peak than Hann; its skirts stop falling.', 'Blackman-Harris': 'Lower skirts, a wider peak: small lines beside a big one.', 'Flat top': 'The widest peak, but a tone’s level reads true even off-bin: the choice for level.', Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else.', Bartlett: 'A triangle: its skirts fall slowly, so the tone spills into THD+N.' }[wn]);
     // Live updates: overlapping blocks, a new reading every eighth of a block or quarter second, whichever is longer
     const liveRow = (meas) => {
       const g = S[meas], fft = g.fft, hop = Math.max(256, Math.min(fft, Math.max(Math.floor(fft / 8), Math.floor(rate / 4))));
@@ -306,11 +430,200 @@
     };
     const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
     const outLimit = outPin - 0.5 + (w.bal ? 6.0206 : 0) - pad;      // the most the analyzer can give the device (engine.output_limit_dbv)
-    return { w, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
+    return { w, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
   }
+
+  // -- a DAC fed codes [design 12.2, 12.7]: the dac group's panels -------------------------------------------------------------
+  // A field's choices as the app's schema gives them (GET /schema), else the value set now alone
+  const choicesOf = (g, k) => { const f = ((QA.S.schema || {}).groups || {})[g]; const ch = f && f[k] && f[k].choices; return Array.isArray(ch) && ch.length ? ch : [S[g][k]]; };
+  const dacState = () => (QA.S.server && QA.S.server.dac) || {};
+  const kHz = (r) => String(+(r / 1000).toFixed(r % 1000 ? 1 : 0)) + ' kHz';
+  // What of its own page a digital run reads besides the dac group (app/settings.py DAC_GROUP_READS)
+  const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads' };
+  // Where the signal comes from, and the device: the 'Signal from' rows of every DAC page and of each DAC-capable one
+  // [design 12.2, 12.7]
+  const sourceRows = (pg) => {
+    const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
+    const h = d.source === 'Audio device' ? ['This computer plays the codes to the DAC; the analyzer’s outputs stay silent.', '']
+      : d.source === 'Test files' ? ['The program writes the signals as files, and you play them on the DAC; the analyzer’s outputs stay silent.', '']
+        : only ? ['This page measures a DAC fed codes: choose an audio device or test files.', 'warn'] : ['The analyzer’s outputs play, as they always have.', ''];
+    const rows = [R.seg('dac', 'source', 'Signal from', [{ v: 'Analyzer outputs', label: 'The analyzer', tip: 'The analyzer’s outputs play the signal' },
+      { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: 'Test files', tip: 'Files you play on the DAC' }], 'dac_source', h[0], h[1])];
+    if (d.source === 'Audio device') {
+      const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;
+      if (list.length) {
+        const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? d.device + ' (not attached)' : 'Choose one…' }])
+          .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : '') })));
+        rows.push(R.sel('dac', 'device', 'Audio device', opts, 'dac_device', dev ? dev.about || dev.name : 'Choose the DAC this computer plays to.', dev ? '' : 'warn'));
+      } else rows.push(R.txt('Audio device', st.words || 'No audio device is listed.', 'var(--text-2)', 'dac_device'));
+    }
+    return rows;
+  };
+  // This DAC's output at full scale as its last check found it: from the gain it measured, else from L1 and L2
+  // [design 9.1]
+  const lastFullScale = () => { const st = dacState(); return QA.dacFullScale(st.gainDbVfs, st.l1Dbfs, st.l2V); };
+  // The level asked for, in volts and dBu at this DAC's output where its last check measured the gain [design 12.7]
+  const levelWords = (dbfs) => {
+    const fs = lastFullScale();
+    if (!isFinite(dbfs)) return ['Type a level in dBFS.', 'bad'];
+    if (S.dac.format === 'DSD') return [QA.dacNum(dbfs, 'dBFS') + ' of the PCM scale; DSD levels are read against 0 dB SA-CD (the DSD-to-PCM offset is on the DAC page).', ''];
+    if (!fs) return [QA.dacNum(dbfs, 'dBFS') + ': RMS against a full-scale sine. Volts follow once the DAC check has measured its gain.', ''];
+    const v = fs.v * Math.pow(10, dbfs / 20);
+    return [QA.dacNum(dbfs, 'dBFS') + ' is ' + QA.si(v, 'V') + ' RMS (' + QA.dacNum(QA.dbuOf(v), 'dBu', true) + ') at this DAC’s output, from its last check’s ' + (fs.from === 'gain' ? 'gain.' : 'L1 and L2 (no gain measured).'), ''];
+  };
+  // Each DSD modulator profile's own figures at the DSD rate set [design 12.2, 5.5], as the app gives them (GET
+  // /state's dac.profiles, from dac.dsd.profiles): its highest level and its signal to noise in 20 kHz at 0 dB SA-CD
+  const profileHint = () => {
+    const list = dacState().profiles || [];
+    const one = (p) => p.choice + ': ' + (p.highestDbSacd === null || p.highestDbSacd === undefined ? 'highest level not measured' : 'highest ' + QA.dacNum(p.highestDbSacd, 'dB SA-CD', true))
+      + ', ' + (p.snrDb === null || p.snrDb === undefined ? 'noise not measured' : QA.dacNum(p.snrDb, 'dB') + ' signal to noise in 20 kHz') + '.';
+    const mine = list.find((p) => p.choice === S.dac.profile);
+    return list.length ? [mine].concat(list.filter((p) => p !== mine)).filter(Boolean).map(one).join(' ') : 'No profile’s figures for this DSD rate.';
+  };
+  // What the person says of the DAC and the room: its input word length [AES17 3.7], the temperature [AES17 4.1] and
+  // its emphasis setting [AES17 4.4], with the hints beside them [design 6.3]
+  const inputBitsHint = () => {
+    const d = S.dac, n = +d.inputBits;
+    if (!(n > 0)) return 'Not stated: the word length the path check finds stands in. AES17 dithers its signals at the DAC’s own input word length.';
+    // a stated length over the stream's can't be carried: dithered at the stream's, and the results say so
+    // [AES17 5.1.3; design errata E8] (app/dacsource.py _word, INPUT_WORD_OVER_WORDS)
+    if (n > +d.bits) return 'AES17 dithers its signals at the DAC’s own word length, but ' + n + ' bits don’t fit in the ' + d.bits + '-bit stream: they are dithered at the stream’s ' + d.bits + ' bits, and the results state the departure.';
+    return 'AES17 dithers its signals at the DAC’s own ' + n + ' bits' + (n !== +d.bits ? ', not at the ' + d.bits + ' bits played.' : '.');
+  };
+  const EMPHASIS_HINTS = { 'Not stated': 'Not stated: the results say so (AES17-2020 4.4).', 'No emphasis control': 'Recorded with every result.',
+    'Off, as the maker recommends': 'The standard’s setting: as the maker recommends.', 'On, as the maker recommends': 'The standard’s setting: as the maker recommends.',
+    'Off (supplementary)': 'Not the recommended setting: the results are labelled supplementary.', 'On (supplementary)': 'Not the recommended setting: the results are labelled supplementary.' };
+  const temperatureHint = () => {
+    const t = +S.dac.temperatureC;
+    if (!(t > 0)) return ['0: not stated. AES17 measures at 23 ± 5 °C unless the maker says otherwise.', ''];
+    // [AES17 4.1]: the maker may give other conditions, which then stand instead
+    return t < 18 || t > 28 ? [QA.sig(t) + ' °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under Filter, mode and firmware).', 'warn'] : [QA.sig(t) + ' °C: within AES17’s 23 ± 5 °C.', ''];
+  };
+  // The Low-level signals page: the offsets of the tone on an offset [design 10.2 X8] and the low tone's frequency
+  // [design 10.2 X6], each shown
+  // when the measurement chosen plays it (app/settings.py: the fields' `relevant`)
+  const OFFSETS = [0.5, 0.25, 0.125];                                // lowlevel.offsetPlan's default: 1/2, 1/4 and 1/8 of full scale [design errata, "The tone on an offset"]
+  const lowlevelRows = () => {
+    // the full scale its last check measured, else the maker's stated figure (the DC is stated before it plays
+    // [design errata, "The tone on an offset"])
+    const L = S.lowlevel, rows = [], fs = lastFullScale() || (+S.dac.fullScaleV > 0 ? { v: +S.dac.fullScaleV, from: 'maker' } : null);
+    const dc = (x) => (fs ? QA.si(x * fs.v * Math.SQRT2, 'V') : null);     // full scale's DC is a full-scale sine's peak [AES17 3.12.1]
+    if (L.what === 'Tone on an offset' || L.what === 'All') {
+      const one = L.offsetPlan === 'One offset', list = one ? [+L.offset] : OFFSETS;
+      const volts = fs ? list.map(dc).join(', ') + ' DC at this DAC’s output, ' + (fs.from === 'maker' ? 'from the maker’s figure' : 'from its last check')
+        : 'Volts follow once the DAC check has measured its gain, or with the maker’s full-scale figure on the DAC page';
+      rows.push(R.seg('lowlevel', 'offsetPlan', 'Offsets', choicesOf('lowlevel', 'offsetPlan').map((v) => ({ v, label: v === 'One offset' ? v : '½, ¼ and ⅛ of full scale', tip: v })), 'lowlevel_offsets',
+        one ? 'One offset, the one below.' : 'The tone on each of the three offsets in turn: ' + volts + '.'));
+      if (one) rows.push(R.inp('lowlevel', 'offset', 'Offset', 'of full scale', 'lowlevel_offsets', QA.sig(+L.offset) + ' of full scale, on both channels: ' + volts + '. The tone and the offset together stay within full scale.'));
+    }
+    if (L.what === 'Low-level tone' || L.what === 'All') {
+      rows.push(R.seg('lowlevel', 'toneAt', 'Low-level tone at', choicesOf('lowlevel', 'toneAt').map((v) => ({ v, label: v === '1 kHz' ? v : 'Near 1 kHz, clear of lines', tip: v })), 'lowlevel_tone_at',
+        L.toneAt === '1 kHz' ? 'At 1 kHz, as usual.' : 'A frequency near 1 kHz whose bins the mains and USB lines leave clear; the result says which.'));
+    }
+    return rows;
+  };
+  // The format: PCM's rate, word length, dither and digital zero; DSD's rate, carriage and modulator only for DSD
+  // [design 12.2]; digital zero as dither alone [AES17 3.14], or all-zero codes too [design Decision 17]
+  const formatRows = () => {
+    // a device's rates and DoP bound the choices on the audio-device route alone: test files go to whatever plays them
+    // [design 4.3]
+    const d = S.dac, dev = d.source === 'Audio device' ? QA.dacDevice(S) : null, dsd = d.format === 'DSD';
+    const offers = (r) => !dev || (dev.rates || []).indexOf(+r) >= 0;
+    const rows = [R.seg('dac', 'format', 'Format', ['PCM', 'DSD'], 'dac_format', dsd ? (dev && !dev.dop ? dev.name + ' doesn’t take DSD by DoP.' : 'One-bit codes, carried by DoP in PCM frames.') : 'Integer codes at a sample rate and word length.', dsd && dev && !dev.dop ? 'warn' : '')];
+    if (!dsd) {
+      rows.push(R.sel('dac', 'rate', 'Sample rate', choicesOf('dac', 'rate').map((r) => ({ v: r, label: kHz(+r) + (offers(r) ? '' : ' (not offered by ' + dev.name + ')'), disabled: !offers(r) })), 'dac_rate',
+        offers(d.rate) ? '' : dev.name + ' doesn’t list ' + kHz(+d.rate) + '.', offers(d.rate) ? '' : 'warn'),
+      R.seg('dac', 'bits', 'Word length', choicesOf('dac', 'bits').map((b) => ({ v: b, label: b + ' bits' })), 'dac_bits', '32 bits is beyond what this route carries.'),
+      R.inp('dac', 'inputBits', 'The DAC’s input word length', 'bits', 'dac_input_bits', inputBitsHint()),
+      R.seg('dac', 'dither', 'Dither', ['Triangular', 'Off'], 'dac_dither', d.dither === 'Off' ? 'Undithered codes: the quantiser’s error stays tied to the signal. Signals that need dither keep it.' : 'Triangular dither of 2 LSB peak to peak; signals defined by their codes play undithered whatever this says.'),
+      R.sel('dac', 'zero', 'Digital zero', choicesOf('dac', 'zero'), 'dac_zero', { 'Dither alone (AES17)': 'Idle noise read on dither alone, as AES17 has it.', 'All-zero codes': 'Idle noise read on codes of zero: a DAC that mutes on zero shows it.', Both: 'Both kinds of zero, each read.' }[d.zero]));
+    } else {
+      const dop = (r) => +r / 16;                    // DoP carries 16 one-bit samples of a channel in each 24-bit PCM frame [DoP 1.1 §2]
+      const dopOk = (r) => !dev || (!!dev.dop && (dev.rates || []).indexOf(dop(r)) >= 0);
+      rows.push(R.sel('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
+        'By DoP at ' + kHz(dop(d.dsdRate)) + ' PCM frames.'),
+      R.seg('dac', 'transport', 'DSD carried as', choicesOf('dac', 'transport'), 'dac_transport'),
+      R.seg('dac', 'dsdFile', 'DSD test files as', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', d.source === 'Test files' ? (d.dsdFile === 'DSDIFF' ? 'DSDIFF (.dff) files.' : 'DSF (.dsf) files.') : 'For test files written for a player.'),
+      R.seg('dac', 'profile', 'DSD modulator', choicesOf('dac', 'profile'), 'dac_profile', profileHint()),
+      R.seg('dac', 'modDither', 'Modulator dither', choicesOf('dac', 'modDither'), 'dac_profile'));
+    }
+    const lw = levelWords(+d.level);
+    rows.push(R.inp('dac', 'seed', 'Seed', '', 'dac_seed', 'The same seed makes the same codes: a run can be made again exactly.'),
+      R.inp('dac', 'level', 'Level, outside the AES17 set', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad'));
+    return rows;
+  };
+  // How it is captured and read: the capture rate (384 kHz greyed out until the app allows it
+  // [design 12.8; design Decision 11]), the reading's length, the band's top, and the analysis settings every digital
+  // run is read with
+  const captureRows = (withChecks) => {
+    const d = S.dac, can384 = !!(QA.S.server && QA.S.server.capture384Available);
+    const capOpts = choicesOf('dac', 'capture').map((r) => (+r === 384000 && !can384 ? { v: r, label: kHz(+r), off: '384 kHz capture is greyed out for now: it isn’t yet confirmed on the analyzer.' } : { v: r, label: kHz(+r) }));
+    const reach = 0.45 * (+d.capture || 192000);
+    const rows = [R.seg('dac', 'capture', 'Capture rate', capOpts, 'dac_capture', 'The analyzer captures at ' + kHz(+d.capture) + ': it reads to ' + kHz(reach) + '.'),
+      R.inp('dac', 'readS', 'Each reading lasts', 's', 'dac_read'),
+      R.inp('dac', 'bandEdge', 'Upper band-edge', 'Hz', 'dac_band_edge', 'AES17’s band ends at 20 kHz; at most ' + kHz(reach) + ' at this capture rate.')];
+    if (withChecks) rows.push(R.seg('dac', 'checks', 'Path checks', choicesOf('dac', 'checks'), 'dac_checks', d.checks === 'All' ? 'Every check of the path: rate, level, word length, continuity and channels.' : 'The quick set: rate, level and continuity.'));
+    return rows;
+  };
+  // The compact form a DAC-capable page shows: the format in a line, set on the DAC page
+  const formatLine = (pg) => {
+    const d = S.dac;
+    return [R.txt('Plays', QA.dacFormat(d) + ' at ' + QA.dacNum(+d.level, 'dBFS'), 'var(--text-2)', 'dac_format',
+      (OWN_READS[pg] ? 'A DAC run reads ' + OWN_READS[pg] + ' from this page, and the rest from the DAC page.' : 'A DAC run is read with the DAC page’s settings, not this page’s.')),
+    `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
+  };
+  const signalPanel = (pg) => {
+    const dig = QA.isDigital(S);
+    return panel('Signal from', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), dig ? ['A DAC fed codes', 'var(--accent-weak)', 'var(--accent)'] : null);
+  };
+  // the DAC page: everything of the dac group
+  const dacPanels = () => {
+    const d = S.dac;
+    const fsHint = +d.fullScaleV > 0 ? (() => { const fs = lastFullScale(); return QA.si(+d.fullScaleV, 'V') + ' RMS at full scale, as the maker gives it' + (fs ? '; the last check measured ' + QA.si(fs.v, 'V') + (fs.from === 'gain' ? '' : ' from L1 and L2') + '.' : '. The first witness for the level check.'); })()
+      : 'Not given: the level check rests on what it measures alone.';
+    return [signalPanel('dac'),
+      panel('Format', 'dac_format', formatRows()),
+      panel('Capture and reading', 'dac_capture', captureRows(true)),
+      panel('Analysis', 'dac_notch', [R.seg('dac', 'notchQ', 'Notch Q', choicesOf('dac', 'notchQ').map((q) => ({ v: q, label: String(q) })), 'dac_notch', 'The notch that takes the tone out for THD+N; AES17 asks for a Q between 1.2 and 3.'),
+        R.inp('dac', 'gateExcessNs', 'Clock gate: most excess scatter', 'ns', 'dac_gate'), R.inp('dac', 'gateMarginDb', 'Clock gate: margin', 'dB', 'dac_gate')]),
+      panel('The DAC as described', 'dac_full_scale', [R.inp('dac', 'fullScaleV', 'The maker’s full-scale output', 'V', 'dac_full_scale', fsHint),
+        R.seg('dac', 'output', 'Output used', choicesOf('dac', 'output'), 'dac_output'),
+        R.sel('dac', 'control', 'Its volume control', choicesOf('dac', 'control'), 'dac_control', d.control === 'No volume control' ? '' : 'Set to 0 dB for the session, and put back afterwards.'),
+        R.sel('dac', 'emphasis', 'Its de-emphasis', choicesOf('dac', 'emphasis'), 'dac_emphasis', EMPHASIS_HINTS[d.emphasis] || ''),
+        R.inp('dac', 'shows', 'Filter, mode and firmware', '', 'dac_shows', 'Recorded with every result.')]),
+      panel('What its display shows', 'dac_answers', [R.inp('dac', 'shownRate', 'The rate it shows', '', 'dac_answers', 'A second witness for the rate: what the DAC itself says it receives.'),
+        R.seg('dac', 'shownFormat', 'PCM or DSD, as it shows', choicesOf('dac', 'shownFormat'), 'dac_answers'),
+        R.inp('dac', 'volume', 'Its volume setting', '', 'dac_answers')]),
+      panel('Power and warm-up', 'dac_power', [R.inp('dac', 'supply', 'Its power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power', +d.mainsV > 0 ? '' : '0: not known.'),
+        R.seg('dac', 'computer', 'The computer', choicesOf('dac', 'computer'), 'dac_power'), R.inp('dac', 'warmupMin', 'Warm-up', 'min', 'dac_warmup', 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given. 0 when not stated; recorded as you state it, not timed.'),
+        R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', temperatureHint()[0], temperatureHint()[1])]),
+      panel('Recipes', 'dac_formats', [R.inp('dac', 'formats', 'Formats a recipe repeats over', '', 'dac_formats', d.formats ? 'A recipe that repeats over formats runs once for each.' : 'Empty: the format above alone. For example 44.1k/16, 48k/24, DSD64.')])];
+  };
+  // the four other pages only a DAC plays: what each measures
+  const WHAT_HINTS = {
+    nmod: { 'Signal modulation (6.4.4)': 'Noise beside a tone just under the band’s top, against the tone’s level.', 'Low-level noise modulation (6.4.5)': 'The noise under a low tone, stepped down in level: how far it moves.', Both: 'Both, one after the other.' },
+    oob: { 'Out-of-band noise': 'Noise above the band, up to what the capture reads.', Images: 'Images of tones folded about the sample rate.', 'Filter response': 'The reconstruction filter’s pass band, edge and stop band.', 'One high tone': 'A high tone seen wide: its images and harmonics.', 'Peaks and headroom': 'Peaks between samples, and the headroom left over full scale.', 'Impulse and step': 'The filter’s impulse and step.', 'Compression against frequency': 'How far a full-scale tone falls short, frequency by frequency.', All: 'Every one of these, one after the other.' },
+    lowlevel: { 'Low-level tone': 'A tone a few LSB high, its waveform.', Staircase: 'The smallest steps of the codes, one at a time.', 'Tone on an offset': 'A low tone moved along the codes by an offset.', 'Idle tones': 'Tones the DAC makes by itself from very low signals.', Truncation: 'Whether the DAC keeps every bit it is given.', All: 'Every one of these, one after the other.' },
+  };
+  const whatPanel = (pg) => panel('Measure', pg + '_what', [R.sel(pg, 'what', 'Measure', choicesOf(pg, 'what'), pg + '_what', (WHAT_HINTS[pg] || {})[S[pg].what] || '')]);
 
   // -- the pages ------------------------------------------------------------------------------------------------------------
   const pages = {
+    dac() { return dacPanels(); },
+    nmod() { return [signalPanel('nmod'), whatPanel('nmod')]; },
+    oob() { return [signalPanel('oob'), whatPanel('oob')]; },
+    lowlevel() {
+      const more = lowlevelRows();
+      const w = S.lowlevel.what, title = w === 'All' ? ['Offsets and the tone', 'lowlevel_offsets'] : w === 'Low-level tone' ? ['The tone’s frequency', 'lowlevel_tone_at'] : ['Offsets', 'lowlevel_offsets'];
+      return [signalPanel('lowlevel'), whatPanel('lowlevel')].concat(more.length ? [panel(title[0], title[1], more)] : []);
+    },
+    jtest() {
+      // the word played is never longer than the stream's (app/dacsource.py _jtest_plans) [design 5.3, 10.2 X14]
+      const asked = +S.jtest.bits, stream = +S.dac.bits, cut = S.dac.format !== 'DSD' && stream < asked;
+      return [signalPanel('jtest'), panel('Measure', 'jtest_bits', [R.seg('jtest', 'bits', 'Word length', choicesOf('jtest', 'bits').map((b) => ({ v: b, label: b + ' bits' })), 'jtest_bits',
+        cut ? asked + ' bits asked on a ' + stream + '-bit stream: the ' + stream + '-bit form is played, an adaptation of the 24-bit test, noted with the result.'
+          : asked === 24 ? 'The J-test as defined: 24 bits.' : 'Made at 16 bits: an adaptation of the 24-bit test, noted with the result.')])];
+    },
     thd(c) {
       const T = S.thd, lv = T.level, lh = c.levelHint(lv);
       const nfft = T.fft, f = T.freq;
@@ -352,7 +665,7 @@
         c.bandPanel('thd'),
         panel('Analysis', 'analysis', [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(T.fft)),
           ...(listen ? [R.seg('thd', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', T.fit === 'Window' ? 'The record as it is, through the window below: for a signal that isn’t one steady tone.' : 'Resampled onto a bin, as the analyzer’s own tones are, then read through the window below.')] : []),
-          R.sel('thd', 'win', 'Window', c.winOpts, 'win', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
+          c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.view === 'Spectrogram' ? [R.sel('thd', 'sgFrame', 'Spectrogram frame', [256, 512, 1024, 2048, 4096, 8192].map((v) => ({ v, label: v + ' points · ' + m(v / c.rate * 1000, 1) + ' ms' })), 'plot_spectrogram', 'Shorter: quicker changes, coarser frequencies (bins ' + m(c.rate / T.sgFrame, 0) + ' Hz apart).')] : [])
           .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to the FFT On.')] : [],
@@ -445,7 +758,7 @@
         c.inputPanel('noise', null, true),
         c.bandPanel('noise'),
         panel('Analysis', 'analysis', [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
-          R.sel('noise', 'win', 'Window', c.winOpts, 'win', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
+          c.winRow('noise', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
           R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
           ...(N.avg > 1 ? [R.seg('noise', 'avgType', 'Averaging', ['Power', 'Exponential'], 'avg', N.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + N.avg + ', older ones fade.' : 'Every block counts the same.')] : []), c.liveRow('noise'),
           R.seg('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', { RMS: 'The power in the band: what every other reading here is.', 'Quasi-peak': 'As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.', Average: 'The rectified mean, as CCIR-ARM (Dolby) asks for: about 1 dB under the RMS on hiss.' }[N.detector]),
@@ -550,7 +863,7 @@
         c.inputPanel('gen', NaN),
         c.bandPanel('gen'),
         panel('Analysis', 'analysis', [R.sel('gen', 'fft', 'FFT size', c.fftOpts([4096, 8192, 16384, 32768, 65536, 131072, 262144]), 'fft', c.fftHint(G.fft)),
-          R.sel('gen', 'win', 'Window', c.winOpts, 'win', c.winHint(G.win)),
+          c.winRow('gen', c.winHint(G.win)),
           ...(G.view === 'Spectrogram' ? [R.sel('gen', 'sgFrame', 'Spectrogram frame', [256, 512, 1024, 2048, 4096, 8192].map((v) => ({ v, label: v + ' points · ' + m(v / c.rate * 1000, 1) + ' ms' })), 'plot_spectrogram', 'Shorter: quicker changes, coarser frequencies (bins ' + m(c.rate / G.sgFrame, 0) + ' Hz apart).')] : []),
           R.sel('gen', 'avg', 'Averages', c.avgOpts, 'avg', 'The last ' + G.avg + ' block' + (G.avg > 1 ? 's' : '') + ' played are kept and analysed.'),
           R.sel('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', G.fund === 'Generator' ? 'The signal’s own frequency, when it has one.' : G.fund === 'Typed' ? 'The frequency you type.' : 'The largest line in the band.')]
@@ -610,7 +923,7 @@
           R.sel('trend', 'every', 'A reading every', [{ v: 0, label: 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
           ], [R.sel('trend', 'fft', 'Block', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'One reading is one block: ' + QA.secs(X.fft / c.rate) + '.'),
           c.rangeRow('trend', tone ? X.level : NaN),
-          R.sel('trend', 'win', 'Window', c.winOpts, 'win', c.winHint(X.win))])),
+          c.winRow('trend', c.winHint(X.win))])),
         c.bandPanel('trend'),
         panel('Graph', 'trend_show', [R.sel('trend', 'show', 'Graph shows', tone ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC'], 'trend_show', { Balance: 'The right input’s level less the left’s.', Level: 'The RMS in the band.', 'THD+N': 'Distortion and noise against the tone.', THD: 'The harmonics alone.', Frequency: 'Of the largest tone, to a fraction of a bin.', DC: 'The average voltage at the input.' }[X.show]),
           R.txt('Kept', 'The readings, not the audio: the band, weighting and window belong to the run', 'var(--text-2)', 'trend')]),
@@ -632,7 +945,7 @@
         panel('Search', 'maxout', rows.concat(c.outRows(X.top)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
         panel('Each step', 'stepped', [c.rangeRow('maxout', NaN),
           R.sel('maxout', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft)),
-          R.sel('maxout', 'win', 'Window', c.winOpts, 'win', c.winHint(X.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
+          c.winRow('maxout', c.winHint(X.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
         c.bandPanel('maxout'),
       ];
     },
@@ -939,7 +1252,7 @@
         R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
         ...(tvf ? [R.seg('tvf', 'fftMode', 'FFT size is', ['Fixed', 'Adaptive'], 'st_adapt', F.fftMode === 'Adaptive' ? (() => { const big = plan.filter((f) => QA.adaptN(f, F.fft) > F.fft); return big.length ? big.length + ' low step' + (big.length > 1 ? 's use' : ' uses') + ' a longer block, up to ' + Math.round(QA.adaptN(plan[0], F.fft) / 1024) + 'k: their harmonics stand apart.' : 'Every step resolves its harmonics at this size already.'; })() : 'The same size at every step.')] : []),
         R.sel(kind, 'avg', 'Averages per step', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', F.avg > 1 ? F.avg + ' blocks a step, their spectra averaged: a steadier floor, ' + F.avg + ' × the time.' : 'One block a step.'),
-        R.sel(kind, 'win', 'Window', c.winOpts, 'win', c.winHint(F.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
+        c.winRow(kind, c.winHint(F.win), '', tvf && F.fftMode === 'Adaptive' ? Math.max(...plan.map((f) => QA.adaptN(f, F.fft))) : 0), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       c.bandPanel(kind),
       panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', showOpts, 'st_show', showHint),
         R.seg(kind, 'dist', 'Distortion in', tvf ? ['dB', '%'] : ['dB', '%', 'dBV'], 'st_dist', F.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : F.dist === 'dBV' ? 'THD+N and THD as levels at the inputs: noise is a flat line, distortion rises with the level.' : 'dB against the tone.')].concat(tvf ? [] : [
@@ -948,7 +1261,7 @@
     ];
     if (!outside) return panels;
     // the tones come from outside: what to listen for, each step's reading, and a test file of this sweep's tones
-    const need = QA.outsideNeed(F), leaky = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Flat top'].indexOf(F.win) >= 0;
+    const LEAKY = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Flat top'], need = QA.outsideNeed(F), leaky = LEAKY.indexOf(F.win) >= 0, calm = QA.winLeastLeak('tvf', LEAKY);
     const short = +F.fileTone < need;
     return [
       panel('Sweep', 'st_outside', [srcRow,
@@ -962,7 +1275,7 @@
         R.sel('tvf', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
         R.sel('tvf', 'avg', 'Averages per step', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', F.avg > 1 ? F.avg + ' blocks a step, their spectra averaged: each tone must last longer.' : 'One block a step.'),
         R.seg('tvf', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', F.fit === 'Window' ? 'Each step as it is, through the window below.' : 'Each step resampled onto a bin, as the analyzer’s own tones are, then read through the window below.'),
-        R.sel('tvf', 'win', 'Window', c.winOpts, 'win', F.fit === 'Window' && leaky ? 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: choose Kaiser 14.' : F.fit !== 'Window' && F.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(F.win), (F.fit === 'Window' && leaky) || (F.fit !== 'Window' && F.win === 'Rectangle') ? 'warn' : ''),
+        c.winRow('tvf', F.fit === 'Window' && leaky ? 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: ' + (calm ? 'choose ' + calm + ', recommended' + (WIN_JOBS[calm] ? ' for ' + WIN_JOBS[calm] : '') + '.' : 'choose a window whose skirts fall further.') : F.fit !== 'Window' && F.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(F.win), (F.fit === 'Window' && leaky) || (F.fit !== 'Window' && F.win === 'Rectangle') ? 'warn' : ''),
         R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       panels[2], panels[3],
       panel('A test file to match', 'st_testfile', planRows.concat([
@@ -982,7 +1295,8 @@
     S = QA.settings();
     if (!S || !pages[pg]) return '';
     results = QA.S.results[pg] ? QA.S.results[pg].results : null;
-    return pages[pg](common()).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
+    // each page a DAC can play [design 12.7]: where its signal comes from, first
+    return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(pages[pg](common())).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
   // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
   // over the settings the step would run with (c.S: the page or the defaults, its saved setup, its own values). While

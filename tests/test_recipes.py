@@ -27,8 +27,8 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
             if st["load"] is not None:
                 s = ST.validate_patch(s, {"session": {"load": st["load"]}})
             ST.validate_patch(s, RC.step_patch(st, s))
-        if raw["id"] != "quick":
-            assert clean["steps"][0]["meas"] in ("noise", "thd")         # built up slowly: noise first (the phono ones read the gain first, for the S/N)
+        if raw["id"] != "quick":                                         # (a DAC's first: the check that finds the L1 its levels are relative to)
+            assert clean["steps"][0]["meas"] in (("dac",) if raw["device"] == "dac" else ("noise", "thd"))         # built up slowly: noise first (the phono ones read the gain first, for the S/N)
     valve = next(r for r in built if r["id"] == "amp-valve")
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
     for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # the power bandwidth, asked for first

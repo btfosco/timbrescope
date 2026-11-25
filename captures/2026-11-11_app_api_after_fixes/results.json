@@ -10593,14 +10593,14 @@
   "kept": "r0010"
  },
  "report": {
-  "dir": "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017",
+  "dir": "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017",
   "files": [
-   "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0011_thd.csv",
-   "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0013_fr.csv",
-   "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0012_noise.csv",
-   "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0008_tvf.csv",
-   "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0009_tvl.csv",
-   "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/report.pdf"
+   "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0011_thd.csv",
+   "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0013_fr.csv",
+   "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0012_noise.csv",
+   "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0008_tvf.csv",
+   "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/r0009_tvl.csv",
+   "API check 11 Nov 14.27.qa403/reports/2026-11-11_143017/report.pdf"
   ],
   "runs": [
    "r0011",

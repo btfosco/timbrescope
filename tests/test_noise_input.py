@@ -29,5 +29,5 @@ def test_the_condition_is_said_with_the_result():
 def test_the_recipes_short_the_inputs_and_say_so():
     for r in RC.builtin():
         for st in r["steps"]:
-            if st["meas"] == "noise" and st["settings"] and r["device"] != "analyzer":      # (a loopback has no device input)
+            if st["meas"] == "noise" and st["settings"] and r["device"] not in ("analyzer", "dac"):      # (a loopback, and a DAC's digital input, have nothing to short)
                 assert st["settings"]["noise"]["input"] == "Shorted" and "hort" in st["ask"], (r["id"], st["ask"])

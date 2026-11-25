@@ -13,6 +13,7 @@ import pytest
 
 pytest.importorskip("matplotlib")                    # the plots and reports need the app extras (pip install -e '.[app]')
 
+from app import dacsource as DS  # noqa: E402
 from app import server as SV  # noqa: E402
 from app.client import Client, ClientError  # noqa: E402
 from app.controller import Controller  # noqa: E402
@@ -45,6 +46,10 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         proj = c.new_project("Route walk", dut="none")
         assert c.project()["name"] == "Route walk" and c.edit_project(operator="A script")["fields"]["operator"] == "A script"
         assert c.connect(demo=True)["connected"] and c.calibration() and "thd" in c.schema()["groups"]
+        # what each window costs (the window's selector): the four recommended by the word, widths in Hz with a rate
+        wins = c.windows(4096, rate=48000)["windows"]
+        assert [w["name"] for w in wins if w["recommended"]] == ["Hann", "Blackman-Harris", "Flat top", "Equiripple"]
+        assert wins[3]["name"] == "Hann" and abs(wins[3]["enbwHz"] - 1.5 * 48000 / 4096) < 1e-9
         c.set(analyzer={"settle": 0.1}, thd={"fft": 8192, "level": -6.0, "range": 6}, fr={"len": 65536, "level": -6.0, "range": 6},
               noise={"fft": 8192, "range": 0}, tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None}, zout={"pts": "1", "fft": 8192, "load2": 4})
         assert c.settings()["thd"]["fft"] == 8192
@@ -90,6 +95,13 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert [r["id"] for r in c.runs()][:2] == [r1] + [x["id"] for x in c.runs()][1:2] and c.run_record(r1)["meas"] == "thd"
         assert c.run_results(r1)["results"]["summary"] and c.run_csv(r1).startswith("run," + r1) and c.run_audio(r1)[:4] == b"RIFF"
         assert Path(c.export_run_audio(r1)["path"]).exists() and c.step_preview(rt, 0)["i"] == 0
+        # analysed again from its kept recording with its own settings: the stored figures, digit for digit; a setting
+        # that says what was captured is refused in words
+        again = c.analyse_run(r1, graph=False)
+        assert again["runId"] == r1 and again["sameAsKept"] is True and "graph" not in again["results"], again.get("differences")
+        with pytest.raises(ClientError) as e:
+            c.analyse_run(r1, {"thd": {"level": -3.0}})
+        assert e.value.status == 400 and e.value.code == "capture_setting"
         assert c.run_residual(r1)[:4] == b"RIFF" and Path(c.export_run_residual(r1)["path"]).exists()
         sx = c.run_stretch(r1, 10, 60)
         assert sx["frames"] == 2400 and sx["spectrum"]["cols"] and set(sx["levels"]) == {"L", "R"}
@@ -210,6 +222,44 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert kept["id"] in [r["id"] for r in c.runs()]
         c.live_start("thd")
         assert c.outputs_off() is not None and c.state()["live"] is None            # the one stop for everything
+        # -- the DAC: a digital source (12.6) -----------------------------------------------------------------------------------
+        devs = c.audio_devices()
+        assert [d["id"] for d in devs["devices"]] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd"] and devs["demo"]
+        sig = c.dac_signal({"kind": "sine", "rate": 48000, "bits": 24, "level": -1.0})
+        assert abs(sig["figures"]["db"]["rmsDbfs"] + 1.0) < 0.001 and sig["asSent"]["thdnDb"] < -130 and sig["digest"]
+        assert c.characterisation()["figures"] is None                               # nothing kept yet for this unit
+        mode, rate = c.settings()["path"]["mode"], c.settings()["analyzer"]["rate"]
+        c.set(path={"mode": "Unbalanced"})                                          # the steps cable the inputs unbalanced
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
+        ctl.qa.settle_s = 0.0
+        ch = c.characterise(by=BY, steps=["shorted"])
+        assert ch["kind"] == "characterise"
+        ch = c.wait(ch["id"], 60)
+        assert ch["state"] == "waiting" and ch["prompt"]["step"] == "shorted"
+        c.continue_job(ch["id"], by=BY)
+        assert c.wait(ch["id"], 120)["state"] == "done"
+        assert "shorted" in c.characterisation()["figures"]["stepsRun"]
+        c.set(path={"mode": mode}, dac={"source": "Audio device", "device": "sim-slow-filter",
+                                        "checks": "Rate, level and continuity", "readS": 0.25})
+        assert c.hookup()["key"].startswith("dac|Audio device|sim-slow-filter|")
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
+        plans = DS.plans                                                             # the DAC check, short: one level and full scale
+        monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None: [p for p in plans(meas, s, l1_dbfs=l1_dbfs)
+                                                                        if meas != "dac" or p.name in ("t20", "ladder:0")])
+        chk = c.dac_check(show=False, wait=True, timeout=120)
+        assert chk["state"] == "done", chk.get("error")
+        dac = c.dac()
+        assert dac["open"] and dac["checks"] and all(x["word"] in ("confirmed", "not shown", "cannot tell", "failed") for x in dac["checks"])
+        assert abs(dac["l2V"] - 2.0) < 0.02 and abs(dac["ppm"] + 47.1) < 0.5 and dac["runId"] == chk["runIds"][0]
+        rel = c.dac_release()
+        assert rel["released"] and rel["restored"] and not c.dac()["open"]
+        dis = c.dac_dismiss("a-dac-never-attached")                                  # no record kept for it: nothing to dismiss
+        assert dis["dismissed"] == [] and dis["dac"]["restorePending"] == []
+        c.set(dac={"source": "Test files"})
+        tf = c.dac_testfiles(str(tmp_path / "dac files"), ["noise"])
+        assert (tmp_path / "dac files" / "manifest.json").is_file() and [f["number"] for f in tf["files"]] == list(range(1, len(tf["files"]) + 1))
+        c.set(dac={"source": "Analyzer outputs"}, analyzer={"rate": rate})          # back as the walk had it
+        assert c.settings()["analyzer"]["rate"] == rate
         # -- a job that waits for the bench (the load swap of an output impedance) ------------------------------------------------
         c.edit_project(dut="device", device="an amplifier", load=8)
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -233,8 +283,9 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert proj["path"] not in [r["path"] for r in c.projects()["recent"]]
         # -- the window's own corner, and the end ---------------------------------------------------------------------------------
         assert c.selftest()["selftest"] is None
-        c.request("POST", "/api/v1/selftest", {"ok": True, "steps": [], "done": True})        # the window's fields: any other is refused (W-19)
-        assert c.selftest()["selftest"]["ok"] is True
+        report = {"mode": "smoke", "ok": True, "steps": ["walk"], "done": True}                # the window's fields: any other is refused (W-19)
+        assert c.selftest_report(report) == {"received": True}
+        assert c.selftest()["selftest"] == report                                            # the wrapper sends every field as given
         assert c.quit_ask() == {"ask": False, "question": None, "asked": None} and c.quit_answer("keep") == {"quitting": False}
         answered = threading.Event()
         threading.Thread(target=lambda: (time.sleep(0.2), c.request("POST", "/api/v1/window", {"done": c.state()["windowAsk"]["n"], "ok": True}), answered.set()), daemon=True).start()

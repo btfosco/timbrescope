@@ -344,6 +344,81 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
             "least": least, "text": text, "at": base.get("at")}
 
 
+# -- the characterisation for DAC work [design 7.6, 12.1], kept beside the baselines ---------------------------------
+# In the same file as the baselines, under a key of its own at the top so that nothing that reads a unit's baselines
+# ({unit: {"rate|wiring": baseline}}) meets it: {CHARACTERISATIONS: {unit: {"rate|wiring": figures}}}, keyed by unit,
+# rate and wiring as the baselines are. The file's layout is the program's own.
+CHARACTERISATIONS = "dacCharacterisations"
+BASELINES_FILE = "baselines.json"     # the file Store keeps the baselines in, inside its config folder
+
+
+def _file_of(path) -> "Path":
+    from pathlib import Path
+    p = Path(path).expanduser()
+    return p / BASELINES_FILE if p.is_dir() else p
+
+
+def _read_all(store_or_path) -> Dict[str, dict]:
+    if hasattr(store_or_path, "baselines") and hasattr(store_or_path, "save_baselines"):
+        return store_or_path.baselines()
+    import json
+    f = _file_of(store_or_path)
+    try:
+        with open(f, encoding="utf-8") as fh:
+            t = json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise ValueError(f"the baselines file {f} can't be read: {e}") from None
+    return t if isinstance(t, dict) else {}
+
+
+def _write_all(store_or_path, allb: Dict[str, dict]) -> None:
+    if hasattr(store_or_path, "baselines") and hasattr(store_or_path, "save_baselines"):
+        store_or_path.save_baselines(allb)
+        return
+    import json
+    from .store import _replace_with      # a temporary file made new (O_EXCL), as the Store's own files are
+    f = _file_of(store_or_path)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(allb, ensure_ascii=False, indent=1)
+    _replace_with(f, lambda fh: fh.write(text.encode("utf-8")))
+
+
+def keep_characterisation(store_or_path, rate, wiring: str, figures: dict, *, unit: str = "") -> None:
+    """Keep characterisation figures (app.characterise.run's JSON) for a unit at a capture rate and input wiring,
+    beside its baselines. store_or_path: the app's Store (its baselines), or a baselines file or the folder holding
+    one. What else the file holds is left as it was."""
+    import copy
+    allb = _read_all(store_or_path)
+    top = allb.get(CHARACTERISATIONS)
+    top = top if isinstance(top, dict) else {}
+    top.setdefault(unit or "", {})[key(rate, wiring)] = copy.deepcopy(figures)
+    allb[CHARACTERISATIONS] = top
+    _write_all(store_or_path, allb)
+
+
+def kept_characterisation(store_or_path, rate, wiring: str, *, unit: str = "") -> Optional[dict]:
+    """The characterisation kept for a unit at a capture rate and input wiring, or None."""
+    import copy
+    top = _read_all(store_or_path).get(CHARACTERISATIONS)
+    got = ((top if isinstance(top, dict) else {}).get(unit or "") or {}).get(key(rate, wiring))
+    return copy.deepcopy(got) if isinstance(got, dict) else None
+
+
+def own_for_dac(char, rng, rate, ch: str) -> Optional[float]:
+    """The analyzer's own noise for a DAC measurement [design 12.1, 7.5]: the input range's alone, read with the inputs
+    shorted, so without the generator's noise that a loopback baseline carries; dBV in 20 Hz to 20 kHz
+    [AES17 3.4, 4.3], the figure the three-times rule weighs a DAC's noise against [AES17 5.2.11]. char: the
+    characterisation (its JSON or a dac.capture.Characterisation); None when there is none, or that range, capture rate and channel
+    weren't measured (never another rate's figure)."""
+    if char is None:
+        return None
+    from dac.capture import Characterisation
+    c = char if isinstance(char, Characterisation) else Characterisation.from_json(char)
+    return c.own_noise(rng, rate, ch)
+
+
 def summary(base: Optional[dict]) -> Optional[dict]:
     """The short form the window lists: when, for what, and the headline readings."""
     if not base:

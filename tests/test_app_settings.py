@@ -62,3 +62,16 @@ def test_a_custom_band_with_no_fft_bin_and_a_typed_fundamental_past_the_rate_are
     assert e.value.key == "fundHz" and "below 22800 Hz" in e.value.message
     assert ST.validate_patch(s, {"thd": {"fund": "Generator", "fundHz": 30000.0}})["thd"]["fundHz"] == 30000.0
     assert ST.validate_patch(s, {"analyzer": {"rate": 192000}, "thd": {"fund": "Typed", "fundHz": 30000.0}})["thd"]["fundHz"] == 30000.0
+
+
+def test_the_four_recommended_windows_are_one_list_carried_on_every_window_field():
+    """[design F4/F5 3]: Hann, Blackman-Harris, the flat top and the
+    Equiripple, held once (WINDOWS_RECOMMENDED) and published on each window field of GET /schema, in the field's order."""
+    assert ST.WINDOWS_RECOMMENDED == ("Hann", "Blackman-Harris", "Flat top", "Equiripple")
+    assert set(ST.WINDOWS_RECOMMENDED) <= set(ST.WINDOWS) and set(ST.WINDOW_KEYS) == set(ST.WINDOWS)
+    pub = ST.schema_public()
+    wins = sorted((g, k) for g, fields in pub.items() for k, f in fields.items() if "recommended" in f)
+    assert wins == sorted((g, "win") for g in ("thd", "noise", "tvf", "tvl", "maxout", "trend", "gen")), wins
+    for g, k in wins:
+        assert pub[g][k]["recommended"] == ["Hann", "Blackman-Harris", "Flat top", "Equiripple"], g
+        assert pub[g][k]["choices"] == list(ST.WINDOWS)

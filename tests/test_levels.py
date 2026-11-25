@@ -32,6 +32,8 @@ EXPECTED = {
     "phono-solid": {"level": ("5mv", ["5mv"], "mV")},
     "phono-valve-mc": {"level": ("0.5mv", ["0.5mv"], "mV")},
     "phono-solid-mc": {"level": ("0.5mv", ["0.5mv"], "mV")},
+    # the DAC recipes: levels re L1 are no choice; DAC: AES17's hour of gain stability is a switch, off unless chosen
+    "dac-aes17": {"stability": ("skip", ["skip", "hour"], None)}, "dac-quick": None, "dac-posting": None, "dac-dsd": None,
 }
 CUSTOM = {"V": 1.5, "W": 5.0, "mV": 10.0, "mW": 2.0}               # a value of one's own, one per unit
 
@@ -81,10 +83,11 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
         assert list(d)[:4] == ["format", "version", "builtin", "order"] and list(d)[-1] == "steps"
         for st in d["steps"]:
             # a reconnect ask marked as undoing the step before carries its flag last, as RC.stored() writes every step
-            keys = ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else [])
+            keys = ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else []) \
+                + (["switch"] if "switch" in st else [])                       # a step a switch turns on, its switch last as well
             assert list(st) == keys, (p.name, st["name"])
         orders.append(d["order"])
-    assert len(set(orders)) == len(orders) == 13
+    assert len(set(orders)) == len(orders) == 17
 
 
 def test_each_kind_offers_its_levels_with_the_canonical_default():
@@ -100,7 +103,8 @@ def test_each_kind_offers_its_levels_with_the_canonical_default():
         for pid, (default, ids, custom) in want.items():
             assert (lv[pid]["default"], [c["id"] for c in lv[pid]["choices"]], lv[pid].get("custom")) == (default, ids, custom), rid
         LV.check_tokens(RAW[rid])
-        assert {t.get("param", "level") for _, _, _, t in LV.tokens(RAW[rid])} == set(want)       # every level is used
+        switched = {st["switch"] for st in RAW[rid]["steps"] if st.get("switch")}          # a switch is used by the steps it turns on
+        assert {t.get("param", "level") for _, _, _, t in LV.tokens(RAW[rid])} | switched == set(want)       # every level is used
 
 
 def test_a_level_from_the_rated_output_is_refused_when_the_project_gives_none():

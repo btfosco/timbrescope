@@ -91,11 +91,15 @@
     });
     await click('#sheet:not(.hidden) [data-act="hookup-confirm"]');
   };
+  // The button that runs a page once, as the bar draws it: Once where Run starts live mode, Run where the page can't go
+  // live (a DAC fed codes has no live mode [design 12.4], and no Once)
+  const onceButton = (page) => ((page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings()) ? '[data-act="single"]' : '[data-act="run"]');
   const runOnce = async (page, ms) => {
     const runs0 = QA.S.server.session.runs;
     const before = QA.S.server.job ? QA.S.server.job.id : null;
-    // on a page that can go live, Run starts live mode: wait for Once (it may be a frame behind a page change)
-    const btn = page === 'thd' || page === 'noise' ? await until('the Once button', () => $('[data-act="single"]:not([disabled])')) : $('[data-act="run"]');
+    // on a page that can go live, wait for Once (it may be a frame behind a page change)
+    const sel = onceButton(page);
+    const btn = sel === '[data-act="single"]' ? await until('the Once button', () => $(sel + ':not([disabled])')) : $(sel);
     btn.click();
     // either the hookup sheet opens, or a new job starts
     await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
@@ -548,6 +552,11 @@
       // hum and hiss on a tile, and the hum by itself over two cycles of the mains
       const ht = $('[data-tile="hum_hiss"]');
       if (!ht || !/hiss/.test(ht.textContent) || r.results.channels.L.hiss === undefined) throw new Error('hum and hiss: ' + (ht && ht.textContent));
+      // [design F4/F5 2, 5]: the window's four costs and the averages in effect beside the readings, each block its own
+      // capture in a run
+      const av = $('[data-tile="averaging"]'), wc = $('[data-tile="window_costs"]');
+      if (!av || !/0 %: 2 averages, each block its own capture/.test(av.textContent) || !/each block its own capture/.test(QA.graph.model().hint)) throw new Error('the averages in effect: ' + (av && av.textContent) + ' · ' + QA.graph.model().hint);
+      if (!wc || !/side lobe/.test(wc.textContent) || !/noise bandwidth \d/.test(wc.textContent)) throw new Error('the window’s costs: ' + (wc && wc.textContent));
       await click('[data-set="noise.view"][data-v="Hum"]');
       const hm = await until('the hum graph', () => QA.graph.model() && QA.graph.model().kind === 'hum' && QA.graph.model());
       if (!/two cycles of the mains/.test(hm.hint) || hm.series.length < 1) throw new Error('the hum graph: ' + hm.hint);
@@ -1872,13 +1881,131 @@
         await frame();
         n += $$('#tiles .tile').length;
         QA.unreadable().forEach((x) => bad.push(pg + ': ' + x));
+        // and with every reading the analysis can flag limited by the window's leakage [design F4/F5 4]: its message
+        // under the tile's foot is the longest line these pages' tiles carry. Planted on the result on show, then taken
+        // off.
+        const C = ((QA.S.results[pg] || {}).results || {}).channels;
+        if ((pg === 'thd' || pg === 'noise') && C) {
+          const keys = ['thdn', 'H2', 'H3', 'H5', 'hiss', 'density:100', 'density:1000', 'density:10000'], was = {};
+          ['L', 'R'].filter((c) => C[c]).forEach((c) => {
+            const each = {};
+            keys.forEach((k, i) => { each[k] = { leakDbc: -93.6 - i, floorDbc: -102.4 - i, per: k === 'thdn' || k === 'hiss' ? 'band' : 'bin' }; });
+            was[c] = C[c].leakLimited;
+            C[c].leakLimited = { readings: keys, window: 'Blackman-Harris', toneHz: 997.3, leakDbc: -93.6, floorDbc: -102.4, per: 'band', each };
+          });
+          try {
+            QA.render();
+            QA.renderNow();
+            box.classList.remove('clamped');
+            await frame();
+            if (!$('#tiles .tleak')) bad.push(pg + ': every reading flagged, yet no tile says it is limited by the window’s leakage');
+            QA.unreadable().forEach((x) => bad.push(pg + ', every reading flagged: ' + x));
+          } finally {
+            Object.keys(was).forEach((c) => { C[c].leakLimited = was[c]; });
+          }
+        }
         box.style.gridTemplateColumns = '';
         QA.render();
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
       return n + ' tiles on ' + pages.length + ' pages';
     });
+    dacSteps(def);
     return list;
+  }
+
+  // A DAC fed digital codes (the demo's simulated DACs, never the computer's audio devices): the DAC check through its
+  // hookup sheet, Level & distortion played from it, and the four pages of its own, each run once with quick settings;
+  // every tile a figure, a bound or a dash with its reason, the path checks in their four words, the standings in words,
+  // and every view of each result drawn [design 12.10, 12.7; 0, rule 2]. The last puts the analyzer's outputs back as the
+  // source.
+  // Out of band plays the peaks test: the out-of-band noise alone has no view, so "every view drawn" proved nothing there,
+  // and the peaks test has views, its products and lines beside the headline and parts timed by their pilots
+  const DAC_QUICK = { dac: { source: 'Audio device', checks: 'Rate, level and continuity', readS: 0.25 },
+    nmod: { what: 'Signal modulation (6.4.4)' }, oob: { what: 'Peaks and headroom' }, lowlevel: { what: 'Low-level tone' }, jtest: { bits: 24 } };
+  const DAC_RUN_MS = 240000;                  // a DAC run is analysed at length (the two-clock fit of every part)
+  async function dacRun(page) {
+    if (QA.settings().dac.source !== DAC_QUICK.dac.source || QA.settings().dac.readS !== DAC_QUICK.dac.readS) await settings({ dac: DAC_QUICK.dac });
+    if (page !== 'dac' && DAC_QUICK[page]) await settings({ [page]: DAC_QUICK[page] });
+    await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source);
+    await nav(page);
+    const r = await runOnce(page, DAC_RUN_MS);
+    if (!QA.isGeneric(r.results)) throw new Error('not a DAC’s result: ' + Object.keys(r.results).join(', '));
+    return r;
+  }
+  // Every tile of the result, the first eight and the rest: readable, a tile for each headline reading, the path checks
+  // each one of the four words, the record's essentials under them; and how many figures carry a standing in words
+  async function dacTilesRead(r) {
+    await until('its tiles', () => $('#tiles .tile') && $('#tiles .dac-foot'));
+    const box = $('#tiles');
+    box.classList.remove('clamped');
+    await frame();
+    const bad = QA.unreadable(), d = r.results.dac;
+    // each check's word is its tile's first figure; the rows under it, the pilots around a part, are words too
+    const words = $$('#tiles .tile[data-tile^="dac_path_words"]').map((t) => t.querySelector('.tval').textContent.trim());
+    const pilots = $$('#tiles .tile[data-tile^="dac_path_words"]').map((t) => Array.prototype.slice.call(t.querySelectorAll('.tval'), 1).map((e) => e.textContent.trim())).reduce((a, b) => a.concat(b), []);
+    const heads = $$('#tiles .tile[data-tile^="dac_"]').filter((t) => !/^dac_path_words/.test(t.getAttribute('data-tile'))).length;
+    const STAND = /\b(verified|between|at most|a bound|limited by the analyzer|limited by the test signal|not judged)\b/;
+    const judged = $$('#tiles .tile[data-tile^="dac_"] .tsub').filter((e) => STAND.test(e.textContent)).length;
+    QA.render();
+    if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
+    if (words.length !== (d.paths || []).length || words.some((w) => QA.DAC_PATH_WORDS.indexOf(w) < 0)) throw new Error('the path checks read ' + words.join(', ') + ' for ' + (d.paths || []).length + ' checks');
+    if (pilots.some((w) => QA.DAC_PATH_WORDS.indexOf(w) < 0)) throw new Error('the pilots read ' + pilots.join(', '));
+    if (heads !== (d.headline || []).length) throw new Error(heads + ' headline tiles for ' + (d.headline || []).length + ' headline readings');
+    return { heads, words, judged, pilots };
+  }
+  // Each view of the result, chosen in the graph's head in turn: drawn, or said to have nothing to draw
+  async function dacViewsDrawn() {
+    const vs = $$('#graphHead [data-act="dac-view"]').map((b) => b.getAttribute('data-v'));
+    for (const v of vs) {
+      await click('#graphHead [data-act="dac-view"][data-v="' + CSS.escape(v) + '"]');
+      await until('the view ' + v, () => { const M = QA.graph.model(); return (M && M.dacView === v) || /^Nothing to draw/.test(($('#plotEmpty') || {}).textContent || ''); });
+    }
+    return vs;
+  }
+  function dacSteps(def) {
+    def('DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts', async () => {
+      const r = await dacRun('dac');
+      const t = await dacTilesRead(r);
+      const l1 = $('#tiles .tile[data-tile="dac_l1Dbfs"]');
+      if (!l1 || !/\d/.test(l1.querySelector('.tval').textContent) || !/V\b/.test(l1.querySelector('.tsub').textContent)) throw new Error('L1 without its volts: ' + (l1 ? l1.textContent : 'no tile'));
+      const vs = await dacViewsDrawn();
+      return t.words.length + ' path checks (' + t.words.join(', ') + '); ' + vs.length + ' views';
+    });
+    def('Level & distortion played from the DAC: each headline figure with its standing in words, every view of its result drawn', async () => {
+      const r = await dacRun('thd');
+      const t = await dacTilesRead(r);
+      if (!t.judged) throw new Error('no headline figure says its standing');
+      const vs = await dacViewsDrawn();
+      return t.heads + ' headline tiles, ' + t.judged + ' figures with their standing; ' + vs.length + ' views';
+    });
+    [['nmod', 'Noise modulation'], ['oob', 'Out of band'], ['lowlevel', 'Low-level signals']].forEach(([page, title]) => {
+      def(title + ' from the DAC, quick: its tiles readable, every view of its result drawn', async () => {
+        const r = await dacRun(page);
+        const t = await dacTilesRead(r);
+        const vs = await dacViewsDrawn();
+        if (!vs.length) throw new Error('no view to draw: the quick choice ' + JSON.stringify(DAC_QUICK[page]) + ' proves nothing of the views');
+        let more = '';
+        if (page === 'oob') {
+          // the peaks test's products (the change from the lower copy) and its lines, each a tile; the parts played
+          // between pilots, each a word under the continuity check
+          const n = (k) => $$('#tiles .tile[data-tile="' + k + '"]').length;
+          if (!n('peaks_products') || !n('peaks_line')) throw new Error('the peaks test’s readings: ' + n('peaks_products') + ' products tiles, ' + n('peaks_line') + ' lines tiles');
+          if (!t.pilots.length) throw new Error('no part says what its pilots found');
+          more = ' · ' + n('peaks_products') + ' products and ' + n('peaks_line') + ' lines tiles, ' + t.pilots.length + ' parts by their pilots (' + t.pilots.join(', ') + ')';
+        }
+        return r.results.summary.split('. ')[0] + ' · ' + t.heads + ' tiles, ' + vs.length + ' views' + more;
+      });
+    });
+    def('J-test and jitter from the DAC, quick: its tiles readable, every view drawn, then the analyzer’s outputs the source again', async () => {
+      const r = await dacRun('jtest');
+      const t = await dacTilesRead(r);
+      const vs = await dacViewsDrawn();
+      await settings({ dac: { source: 'Analyzer outputs' } });
+      await until('the analyzer’s outputs the source again', () => QA.settings().dac.source === 'Analyzer outputs');
+      await confirmHookup();
+      return r.results.summary.split('. ')[0] + ' · ' + t.heads + ' tiles, ' + vs.length + ' views';
+    });
   }
 
   // On the QA403 with the outputs off (python -m app --smoke-hw): one sequence, in one project
@@ -2096,7 +2223,7 @@
   }
   // Every page with a run opened in turn, its run on show in the window (as the steps that made them would leave them)
   async function onShowEverywhere() {
-    const pages = QA.MEAS.filter((p) => QA.S.server.current[p]), want = QA.MEAS.filter((p) => p !== 'cmrr');   // (all but common-mode rejection)
+    const pages = QA.MEAS.filter((p) => QA.S.server.current[p]), want = QA.MEAS.filter((p) => p !== 'cmrr' && QA.DAC_ONLY.indexOf(p) < 0);   // (all but common-mode rejection and the DAC's own)
     if (pages.join() !== want.join()) throw new Error('runs on ' + pages.join(', ') + ': not every page the sequence measures');
     for (const p of pages) {
       await nav(p);
@@ -2236,6 +2363,26 @@
         'a name for a run: on its card, in the title, and off again',
         'a note on a run, delete it, Undo, delete, restore from the trash, empty it',
       ] },
+      // A DAC's runs are analysed at length (about half a minute each for the check and Level & distortion): the check and
+      // Level & distortion in one shard, the DAC's four pages of its own in another, after a check of their own
+      dac: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed',
+                     async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
+        'DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts',
+        'Level & distortion played from the DAC: each headline figure with its standing in words, every view of its result drawn',
+      ] },
+      dacmore: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed, the DAC checked',
+                         async () => {
+                           await bench();
+                           await settings({ dac: DAC_QUICK.dac });
+                           await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source);
+                           await confirmHookup();
+                           await finished(await QA.post('/api/v1/run', { measurement: 'dac', show: false }));
+                         }], steps: [
+        'Noise modulation from the DAC, quick: its tiles readable, every view of its result drawn',
+        'Out of band from the DAC, quick: its tiles readable, every view of its result drawn',
+        'Low-level signals from the DAC, quick: its tiles readable, every view of its result drawn',
+        'J-test and jitter from the DAC, quick: its tiles readable, every view drawn, then the analyzer’s outputs the source again',
+      ] },
     };
   }
 
@@ -2269,7 +2416,7 @@
   }
   if (mode === 'table') {            // what the sequence and the shards hold, for the test suite (tests/test_window_js.py)
     const sh = shards();
-    window.QA_SELFTEST_TABLE = { demo: demoSteps().map((s) => s[0]), hw: hwSteps().map((s) => s[0]),
+    window.QA_SELFTEST_TABLE = { demo: demoSteps().map((s) => s[0]), hw: hwSteps().map((s) => s[0]), onceButton, dacQuick: DAC_QUICK,
                                  shards: Object.keys(sh).map((k) => ({ name: k, setup: sh[k].setup ? sh[k].setup[0] : null, steps: sh[k].steps })) };
     return;
   }

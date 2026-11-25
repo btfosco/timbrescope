@@ -1,5 +1,5 @@
 {
- "by": "Brian, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' (balanced stereo loopback: OUT L/R to IN L/R + and -, no terminators)",
+ "by": "the owner, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' (balanced stereo loopback: OUT L/R to IN L/R + and -, no terminators)",
  "wiring": {
   "out": "balanced",
   "in": "balanced"

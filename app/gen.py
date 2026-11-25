@@ -256,6 +256,12 @@ def mains_found(k: dict) -> bool:
     return k.get("about") == "mains"
 
 
+def _leak_reading_kept(key: str) -> bool:
+    """Whether a reading the leakage message names stands for a signal with no tone, or not one steady tone: THD+N, the
+    harmonics and the density are withheld there, so none does."""
+    return key != "thdn" and not key.startswith("H") and not key.startswith("density:")
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta = raw.meta
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
@@ -308,6 +314,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                           "noiseLevel", "density", "spurs"):
                     ch[k] = None
                 ch["harmonics"] = []
+                # the leakage message on none of those [design F4/F5 4]
+                if "leakLimited" in ch:
+                    ch["leakLimited"] = E.leak_kept(ch["leakLimited"], _leak_reading_kept)
         # no strongest line is named: a random bin of the noise is no frequency of the signal's
         r["fundamentalHz"] = None
         r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
@@ -347,6 +356,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                         ch[k] = None
                 ch["harmonics"] = []
                 ch["leakageOver"] = ch["harmonicsUnread"] = False
+                if "leakLimited" in ch:
+                    ch["leakLimited"] = E.leak_kept(ch["leakLimited"], _leak_reading_kept)
                 if "spreadHz" in ch:
                     ch["spreadHz"], ch["spreadCrowded"], ch["spreadOver"], ch["spreadByHarmonics"] = None, False, False, False
         what = {"Burst": "A burst", "AM": "An AM tone", "FM": "An FM tone", "Two tones": "Two tones"}[meta["signal"]]

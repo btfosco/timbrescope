@@ -42,6 +42,8 @@ GOOD = {
     "gen": "",
     "wf": "For scale (rules of thumb): a good turntable reads under 0.05 % weighted (peak, two sigma); 0.1 % is fair; above 0.2 % is heard on held piano notes. "
           "A cassette deck is good under 0.1 %, a reel-to-reel under 0.05 %. A test record's own centre hole and warps add a few hundredths.",
+    # the DAC's own measurements: a DAC's figures carry their standing beside them and no yardstick [design 11.3, 11.2]
+    "dac": "", "nmod": "", "oob": "", "lowlevel": "", "jtest": "",
 }
 ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 # a run whose input clipped: its figures are the analyzer's clipped input, not the device (a clipped sine reads less level
@@ -159,6 +161,11 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
 def headline(m: str, results: Optional[dict], own: Optional[dict] = None, ext_db: float = 0.0) -> Optional[dict]:
     if not results:
         return None
+    if results.get("generic") == "dac":
+        # a digital run's generic result [design 12.4, 11.1]: app.dacviews words it, before anything analogue reads it;
+        # it carries no yardstick [design 11.3], for a DAC-capable measurement's digital run too
+        from . import dacviews
+        return dacviews.headline(results)
     try:
         text = _thd(results, own, ext_db) if m == "thd" else _noise(results, own, ext_db) if m == "noise" else (results.get("summary") or "")
     except (KeyError, TypeError, ValueError):

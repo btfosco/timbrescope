@@ -27,8 +27,14 @@ cd timbrescope
 
 `app` brings the window and the graphs (pywebview, matplotlib), `dev` the tests. The driver and the measurement
 engine alone (`pip install -e .`, Python 3.9 or later) are enough for scripts that use the `qa403` package directly.
-No driver, kernel extension or permission is needed: the QA403 is a plain USB device, not an audio device, so nothing
-goes through Core Audio.
+No driver, kernel extension or permission is needed: the QA403 is a plain USB device, not an audio device, so the
+analyzer never goes through Core Audio. Measuring a DAC is where the computer's audio output would come into a
+measurement: today the DAC measurements write test files for any player to play (WAV for PCM, DSF or DSDIFF for DSD),
+and nothing in them opens, configures or plays to the computer's audio devices yet. Playing to a device through Core
+Audio comes once its trial on the bench with a real DAC is done: the program's own route to a device (taking sole use
+of it, setting its rate and format, putting its settings back afterwards) has not been tried on one. The residual's
+Listen button, which plays what is left of a run through the Mac's sound output (whatever device macOS has selected),
+is not a measurement and is apart from them.
 
 ## Start it
 
@@ -102,6 +108,13 @@ recipe is put forward.
   the speed's spectrum),
   a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and **impedance** of a part through a
   series-resistor jig.
+- **DACs** (digital-to-analogue converters), PCM and DSD, with the analyzer only listening: the path proved by
+  measurement on every run (rate, word length and DoP lock; level and continuity too through an audio device, while a
+  run from test files says its path was checked for rate and word length only, as a player's volume or equaliser is
+  invisible to every measured check), each check ending in confirmed, not shown, cannot tell or failed; the maximum input and output levels, the DAC's clock against the analyzer's, and
+  AES17-2020's measurements for converters with what lies beyond them (out of band, the filter, low-level signals,
+  noise modulation, the J-test); every headline figure verified, an interval or a bound against the analyzer's own.
+  The signals reach the DAC as test files for now (above).
 - **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
   and are graded: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each
   valve and solid-state, and phono stages, valve and solid-state, each at a moving-magnet and a moving-coil level; copied, changed, or written from nothing. A recipe is the way to run several measurements
@@ -122,10 +135,15 @@ recipe is put forward.
   for testing line stages and power amplifiers), a menu bar that greys out what would do nothing, and keys. An
   analyzer that is unplugged is looked for and comes back by itself.
 
-Where the app names a standard (AES17, IEC 60268-3, CEA-2006, ITU-R 468, SMPTE RP 120, DIN 45403) it follows the
-method as it is generally described; the standards' own texts have not been checked against it. Its figures are made
-"after" the standard and compare with other analyzers' made the same way; they are not a claim of compliance. The
-Guide says where it knowingly departs.
+How standards are named. For DACs the app works to the texts themselves (AES17-2020, ITU-R BS.468-4, the Super
+Audio CD specification's level annexes, DoP, DSF and DSDIFF), cited by clause and never copied in: a figure carries a
+standard's name only where every clause it rests on was met as written, and otherwise says which clause it departed
+from. A DSD figure made by an AES17-2020 method is named "by the method of" it, with 0 dB SA-CD as reference.
+Elsewhere, where the app names a standard (the earlier editions of AES17, IEC 60268-3, CEA-2006, SMPTE RP 120,
+DIN 45403) it follows the method as it is generally described: its figures are made "after" the standard and
+compare with other analyzers' made the same way; they are not a claim of compliance. ITU-R 468's weighting curve is
+checked against ITU-R BS.468-4 itself, and its quasi-peak meter against the recommendation's tone-burst tables. The Guide's Standards topic says
+where the app falls short of a standard or knowingly departs from it.
 
 ## Projects
 
@@ -151,8 +169,15 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   1 V) unless a project raises its own (Project
   page, up to +17.5 dBV) for a device that needs more than 1 V in. A level typed at the generator stays at or under
   0 dBV whatever the project allows; above it the generator only goes where the device's gain has been measured
-  first. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
+  first. The one exception is the analyzer's own characterisation, played in loopback with nothing connected: it
+  plays its fixed tones up to a raised ceiling (at most +16.5 dBV), and at 0 dBV leaves out, saying so, the points
+  whose tone would pass it. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
   each leg plays half.
+- Characterising the analyzer for DAC work (its own outputs into its own inputs: harmonics, range steps and the like)
+  keeps to the same ceiling as every other run: the outputs are armed to the lower of its loudest tone and the
+  project's ceiling, and no tone passes it. A point whose tone would go above the ceiling is not played: its reading
+  is a dash that says the ceiling that would let it play. A range step above the ceiling is read with the tone at the
+  ceiling instead. A raised ceiling is part of the hookup it asks to be confirmed.
 - With an attenuator after the outputs said on the Signal path page, the analyzer plays that many dB more than the
   device is to get. The hookup check names it and asks again whenever the figure changes: with a figure typed and no
   attenuator in the lead, the device would get all of it.
@@ -258,8 +283,12 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 
 - **384 kHz capture** is built (capture only) and tested on the simulated analyzer, but greyed out: QuantAsylum's own
   application shows that rate greyed out and, by a reply on its forum, offers it for the ADC alone behind a start-up
-  flag. It has not been tried on an analyzer here, so the app refuses it and never writes the register that selects
-  it.
+  flag. Capture at that rate worked in a loopback here (22 November 2026, `docs/bench-log.md`), but its response above
+  86 kHz, its level calibration and its rejection above 192 kHz need an outside source to measure, so the app still
+  refuses it and never writes the register that selects it.
+- **Playing to an audio device** for DAC measurements (the computer's audio output, through Core Audio) waits for its
+  trial on the bench with a real DAC; the test-file route works now. Native DSD, the search-based DSD modulator and
+  a notch fixture ahead of the analyzer are left for later too.
 - **Microphones and acoustics** (calibration files, SPL, RT60, loudspeaker parameters) and **the QA451** load: no
   such hardware has been on the bench to build against.
 - **A signed installer**: the app runs from this checkout.
@@ -272,6 +301,7 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 | `app/` | the Mac app: one controller (settings, projects, runs, jobs, live mode, the hookup check) behind a token-protected local HTTP API; the window (pywebview, `app/ui/`) is a client of that API like any script; matplotlib PNGs and PDF reports |
 | `app/ui/help.json` | the Guide the window shows: a note on every setting, reading and graph, a guide to each page, the tutorial, the glossary and the handbook |
 | `docs/api.md` | how to drive the app from a script; `docs/api-reference.md` lists every endpoint, setting and error code (generated) |
+| `docs/dac-sources.md` | the standards and publications the DAC measurements' comments cite, by key, and where each is cited |
 | `docs/protocol.md` | everything known about the analyzer's USB interface, with sources |
 | `docs/bench-log.md` | the dated passes on the real analyzer: what was run, what it found |
 | `scripts/` | `app_api_check.py` and `bench_pass.py` (every measurement through the API on a loopback, with a summary), `window_follows_api.py` (the window as a display for the API), `app_snapshots.py` (pictures of the window), `gen_api_reference.py`, `make_app.py`, and the hardware checks of the driver |

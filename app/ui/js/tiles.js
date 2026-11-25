@@ -135,6 +135,7 @@
   // verdict would stand on (the one given opts.verdict) as "Not graded"; '' where there is a verdict or no limit
   let ungradedNow = '';
   const TILES_FIRST = 8;          // a page shows this many readings until asked for all of them: the graph stays in sight
+  // (opts.info: the help topic behind the tile's (i) where it isn't the tile's own key)
   const tile = (label, topic, rows, foot, opts) => {
     opts = opts || {};
     const v = opts.verdict;
@@ -157,7 +158,91 @@
       foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || (!clipDashed && k[1].split(', ').some(there)); }).join(' · ');
     }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+    // the leakage message [design F4/F5 4] under the foot, with its (i): a flag on the readings above it, which stand
+    // as read
+    const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${esc(opts.leak)} ${QA.infoBtn('leak_limited', 'About ' + LEAK_HEAD.toLowerCase())}</div>` : '';
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(opts.info || topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${leak}${opts.menus || ''}</div>`;
+  };
+  // -- how a spectrum was read [design F4/F5 2, 4, 5]: the leakage message on the tile of each reading it flags,
+  // the four costs of the window the readings were read through, the blocks' overlap and the averages in effect. The
+  // words are app/engine.py's and app/readings.py's (tests/test_window_shows.py holds the two to each other).
+  const LEAK_HEAD = 'Limited by the window’s leakage';
+  const LEAK_NAMES = { thdn: 'THD+N', hiss: 'Hiss', 'density:100': 'Density at 100 Hz', 'density:1000': 'Density at 1 kHz', 'density:10000': 'Density at 10 kHz' };
+  QA.leakName = (k) => LEAK_NAMES[k] || String(k);                  // engine.reading_name
+  // Each channel's message for the readings a tile shows (keyOk picks them from the flagged ones), or '': the readings
+  // named, the window, the tone, and the leak and the floor in dB under the tone, a bin or summed over the bins read, as
+  // the result carries them. The most limited of them speaks for the tile (engine.leak_summary's rule).
+  QA.leakSaid = (C, keyOk) => {
+    const said = [];
+    ['L', 'R'].forEach((c) => {
+      const lk = C && C[c] ? C[c].leakLimited : null;
+      if (!lk || typeof lk !== 'object') return;
+      const each = lk.each || {}, keys = (lk.readings || Object.keys(each)).filter(keyOk);
+      if (!keys.length) return;
+      const by = keys.filter((k) => each[k] && ok(each[k].leakDbc) && ok(each[k].floorDbc));
+      by.sort((a, b) => (each[b].leakDbc - each[b].floorDbc) - (each[a].leakDbc - each[a].floorDbc));
+      const x = by.length ? each[by[0]] : lk;
+      if (!ok(x.leakDbc) || !ok(x.floorDbc)) return;
+      const band = x.per === 'band';
+      said.push(c + ': ' + keys.map(QA.leakName).join(', ') + ', through ' + (lk.window || 'the window') + ' the tone' + (ok(lk.toneHz) ? ' at ' + QA.hzShort(+lk.toneHz) : '')
+        + (band ? ' leaks ' + QA.dacNum(x.leakDbc, 'dBc') + ' in all into the bins read, the floor there ' + QA.dacNum(x.floorDbc, 'dBc') + ' in all'
+          : ' leaks up to ' + QA.dacNum(x.leakDbc, 'dBc') + ' a bin into the bins read, the floor there ' + QA.dacNum(x.floorDbc, 'dBc') + ' a bin'));
+    });
+    return said.length ? LEAK_HEAD + ' · ' + said.join(' · ') : '';
+  };
+  // readings.averaging_text: "87.5 %: 2.43 averages in effect, of 8 blocks" where blocks overlap, "0 %: 4 averages, each
+  // block its own capture" where each is its own capture, so the two read alike; rng, [least, most] percent where
+  // neighbouring blocks overlap unevenly: "0–87.5 %: 2.84 averages in effect, of 4 blocks"
+  QA.averagingText = (ov, eff, blocks, rng) => {
+    if (!ok(eff)) return DASH;
+    if (rng && ok(rng[0]) && ok(rng[1]) && +rng[1] > 0) return QA.sig(+rng[0]) + '–' + QA.dacNum(+rng[1], '%') + ': ' + QA.sig(eff) + ' averages in effect, of ' + blocks + ' blocks';
+    ov = ok(ov) ? +ov : 0;
+    if (ov > 0) return QA.dacNum(ov, '%') + ': ' + QA.sig(eff) + ' averages in effect, of ' + blocks + ' blocks';
+    const n = QA.sig(eff);
+    return '0 %: ' + n + ' average' + (n === '1' ? '' : 's') + ((+blocks || 0) > 1 ? ', each block its own capture' : '');
+  };
+  // settings.WINDOW_KEYS the other way round: a window's name in the selector, from the key the costs carry
+  const WIN_TITLE = { rect: 'Rectangle', bartlett: 'Bartlett', hamming: 'Hamming', hann: 'Hann', blackmanharris: 'Blackman-Harris', flattop: 'Flat top',
+    kaiser5: 'Kaiser 5', kaiser7: 'Kaiser 7', kaiser14: 'Kaiser 14', equiripple: 'Equiripple' };
+  QA.WIN_TITLE = WIN_TITLE;
+  // A width in bins and, at the rate and length in use, in Hz (panels.js winWidth's words)
+  const binsWide = (bins, n, rate) => {
+    if (!ok(bins)) return DASH;
+    if (!(n > 0 && rate > 0)) return QA.sig(bins) + ' bins';
+    const hz = bins * rate / n;
+    return QA.sig(bins) + ' bins (' + (hz >= 1000 ? QA.sig(hz / 1000) + ' kHz' : QA.sig(hz) + ' Hz') + ')';
+  };
+  // The four costs [design F4/F5 2] of the window the readings were read through (res.windowCosts), at the length in
+  // use, in the words and units of the selector's: the highest side lobe large, the main lobe, the noise bandwidth and
+  // the worst error between bins beside it. Where that is not the window chosen (one that leaks too far, read through
+  // Hann), said so.
+  QA.windowCostsSaid = (res) => {
+    const w = res && res.windowCosts;
+    if (!w || typeof w !== 'object') return null;
+    const name = WIN_TITLE[w.window] || String(w.window || 'the window'), n = +w.n, rate = QA.rateOf(res);
+    return { name, side: ok(w.highestSideLobeDb) ? QA.dacFig(w.highestSideLobeDb, 'dB') : DASH,
+             rest: 'highest side lobe · main lobe ' + binsWide(w.mainLobeBins, n, rate) + ' wide · noise bandwidth ' + binsWide(w.enbwBins, n, rate)
+               + ' · worst error between bins ' + (ok(w.betweenBinsDb) ? QA.dacNum(w.betweenBinsDb, 'dB') : DASH),
+             at: (n > 0 ? 'At ' + QA.kpts(n) + ' points' + (rate > 0 ? ' and ' + String(+(rate / 1000).toFixed(1)) + ' kHz' : '') : 'At the length in use')
+               + (res.window && res.window !== name ? ' · the readings were read through ' + name + ' in place of the ' + res.window + ' chosen' : ', the window the readings were read through') };
+  };
+  const costTile = (res) => {
+    const w = QA.windowCostsSaid(res);
+    return w ? tile(w.name + ' window', 'window_costs', [row('L R', w.side, 'dB', w.rest)], w.at, { info: 'win' }) : '';
+  };
+  // The blocks' overlap and the averages in effect [design F4/F5 5], the result's (Level & distortion, Noise & hum) or
+  // each channel's (the noise method's response): wherever a result carries them, a run's blocks each its own capture
+  // alike
+  const avgTile = (res, C) => {
+    const one = (x, blocks) => (x && ok(x.effectiveAverages) ? [QA.sig(x.effectiveAverages), 'overlap ' + QA.averagingText(x.overlapPct, x.effectiveAverages, blocks, x.overlapRangePct)] : null);
+    let rows = [];
+    if (res && ok(res.effectiveAverages)) {
+      const t = one(res, res.blocksAveraged !== undefined && res.blocksAveraged !== null ? res.blocksAveraged : res.averages);
+      rows = [row('L R', t[0], '', t[1])];
+    } else if (C && ['L', 'R'].some((c) => C[c] && ok(C[c].effectiveAverages))) {
+      rows = ['L', 'R'].map((c) => { const t = one(C[c], C[c] ? C[c].averages : null); return t ? row(c, t[0], '', t[1]) : row(c, DASH, '', 'not playing'); });
+    }
+    return rows.length ? tile('Averages in effect', 'averaging', rows, 'Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer', { info: 'overlap_figures' }) : '';
   };
   // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
   let ownNow = null;
@@ -210,7 +295,7 @@
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].humCoarse), found = C && ['L', 'R'].some((c) => C[c] && C[c].hum !== null && C[c].hum !== undefined);
     const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].humOther) || null).find(Boolean) : null;
-    return tile('Hum and hiss', 'hum_hiss', rows, atInputs(S, res ? (other ? 'The mains reads ' + mainsNominal(other) + ' Hz, not the project’s ' + res.mains + ': set Mains under Hum' : kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : ''));
+    return tile('Hum and hiss', 'hum_hiss', rows, atInputs(S, res ? (other ? 'The mains reads ' + mainsNominal(other) + ' Hz, not the project’s ' + res.mains + ': set Mains under Hum' : kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : ''), { leak: QA.leakSaid(C, (k) => k === 'hiss') });
   };
   // What lies above the audio band, as far as the sample rate shows
   const oobTile = (res, C, S) => {
@@ -308,7 +393,7 @@
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
     const bands = [['20-20k', '20 Hz – 20 kHz'], ['22-22k', '22 Hz – 22 kHz'], ['10-24k', '10 Hz – 24 kHz']].concat(0.45 * QA.rate() >= 30000 ? [['20-30k', '20 Hz – 30 kHz']] : []).concat(0.45 * QA.rate() >= 80000 ? [['20-80k', '20 Hz – 80 kHz']] : []).concat([['Custom', 'Custom band']]);
-    const ws = [['None', 'Unweighted'], ['A', 'A-weighted'], ['C', 'C-weighted'], ['468', 'ITU-R 468'], ['ARM', 'CCIR-ARM'], ['RIAA', 'RIAA playback'], ['RIAA inv', 'RIAA inverse']].concat(QA.settings().userWeighting ? [['User', QA.settings().userWeighting.name]] : []);
+    const ws = [['None', 'Unweighted'], ['A', 'A-weighted'], ['C', 'C-weighted'], ['468', 'ITU-R 468'], ['ARM', 'CCIR-ARM'], ['RIAA', 'RIAA playback'], ['RIAA inv', 'RIAA inverse'], ['CCIR-RMS', 'CCIR-RMS']].concat(QA.settings().userWeighting ? [['User', QA.settings().userWeighting.name]] : []);
     const sel = (k, list, cur, cls, lbl) => `<select data-set="${meas}.${k}" class="${cls || ''}" aria-label="${lbl}">${list.map((o) => `<option value="${o[0]}"${o[0] === cur ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     return `<div class="tmenus">${sel('band', bands, S.band, cb, 'Band')}${sel('weight', ws, S.weight, cw, 'Weighting')}</div>`;
   };
@@ -328,6 +413,10 @@
     const nom = res && res.notchNominalHz, C = (res && res.channels) || {};
     // not with the One octave notch: chosen, not widened, and not the same either side (f0/√2 to f0·√2)
     if (res && /octave/i.test(String(res.notch || ''))) return '';
+    // the AES17-2020 notch: its shape, Q and the band removed, and a combined Q outside 1.2 to 3 as a departure, as the
+    // engine words them for each channel whose THD+N was read [AES17 5.2.8; design 10.1; design Decision 8]
+    const said = ['L', 'R'].filter((c) => C[c] && C[c].thdn !== null && C[c].thdn !== undefined && ok(C[c].notchQ) && C[c].notchWords).map((c) => [c, C[c].notchWords]);
+    if (said.length) return ' · ' + (said.length === 2 && said[0][1] !== said[1][1] ? said.map((x) => x[0] + ': ' + x[1]).join('; ') : said[0][1]);
     const wide = ['L', 'R'].map((c) => C[c] && C[c].thdn !== null && C[c].thdn !== undefined ? C[c].notchHz : null).filter((x) => ok(x) && ok(nom) && x > nom * 1.001);
     return wide.length ? ' · notch ±' + QA.plain(Math.max.apply(null, wide), 3) + ' Hz' : '';
   };
@@ -387,9 +476,9 @@
       };
       const tiles = [
         tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : fewBack(c) ? ((t) => [t[0], t[1], (t[2] ? t[2] + ' · ' : '') + 'little of the noise played'])(QA.fmtLevel(C[c].level, S, res, 'thd')) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : toneless ? 'What came back: everything in the band, no tone in it' : res.signal && !ok(res.fundamentalHz) ? 'What came back' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : C[c].harmonicsBeside ? BESIDE : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
+        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : C[c].harmonicsBeside ? BESIDE : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : '', { leak: QA.leakSaid(C, (k) => /^H\d+$/.test(k)) }),
         madeTile(res, C, idle),
-        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread && !C[c].harmonicsBeside ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtOf(res) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread && !C[c].harmonicsBeside ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtOf(res) + notchText(res) : '', { verdict: v, menus: menus('thd', S), leak: QA.leakSaid(C, (k) => k === 'thdn') }),
         ownTile(),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : C[c].harmonicsBeside ? BESIDE : C[c].harmonicsUnread ? (C[c].spreadCrowded ? SPREADS : UNREAD) : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) + ' dB' + (C[c].dynamicRangeRef !== undefined && C[c].dynamicRangeRef !== null ? ' re ' + m(C[c].dynamicRangeRef, 1) + ' dBV' : '') : '')),
@@ -398,13 +487,16 @@
           const ev = C[c].thdEven, od = C[c].thdOdd, gr = C[c].thdGroup, grp = 'H' + res.harmonicGroup[0] + '–H' + res.harmonicGroup[1] + ' ';
           return ev === null && od === null ? row(c, DASH, '', idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : 'both ' + BELOW) : row(c, (ev === null ? DASH : m(ev, 1)) + ' / ' + (od === null ? DASH : m(od, 1)), 'dB', grp + (gr === null ? BELOW : m(gr, 1) + ' dB')); }),
           res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : 'Even harmonics / odd harmonics, against the tone · —: ' + BELOW) : ''),
-        tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => NT ? NT[2] : 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + QA.density(C[c].density.at['1000'], (C[c].density.atHw || {})['1000']) + ' nV/√Hz' : '')), atInputs(S, res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : '')),
+        // the density it shows is at 1 kHz alone: a flag at 100 Hz or 10 kHz is the readings table's, not this tile's
+        tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => NT ? NT[2] : 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + QA.density(C[c].density.at['1000'], (C[c].density.atHw || {})['1000']) + ' nV/√Hz' : '')), atInputs(S, res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : ''), { leak: QA.leakSaid(C, (k) => k === 'density:1000') }),
         recoveryTile(res),
         attackTile(res),
         oobTile(res, C, S),
         tile('The two peaks', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), atInputs(S, res ? 'Positive over negative: 0 for a wave treated alike both ways' : '')),
         tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'true peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), atInputs(S, res ? 'Everything, no band or weighting: RMS, the true peak between samples, crest factor' : '')),
         tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => (ok(C[c].sinad) ? m(C[c].enob, 2) + ' bits' : idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : '')), res ? 'The tone against everything else · the bits that equals' : ''),
+        costTile(res),
+        avgTile(res, C),
       ];
       if (res && tone && (res.drive || res.loadOhms)) {
         // The output in watts (with a load named) or volts, and how the level was set when it was set at the output.
@@ -455,7 +547,7 @@
           }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
         ownTile(),
         // the blocks one by one: how the noise spread over the run (pops, crackle, a beating hum spread it; steady hiss doesn't)
-        ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), atInputs(S, 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting' + (C.L.blocks.overlap ? ' · the blocks overlap: about ' + C.L.blocks.independent + ' independent' : '')))] : []),
+        ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), atInputs(S, 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting' + (C.L.blocks.overlap ? ' · the blocks overlap: about ' + C.L.blocks.independent + ' effective averages for a spectral bin (the band’s noise readings can amount to fewer)' : '')))] : []),
         tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), atInputs(S, res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : '')),
         humTile(res, C, S),
         oobTile(res, C, S),
@@ -468,9 +560,11 @@
         // with an external gain the large figure is the input-referred one, as the foot and the Noise tile say, and the output's beside it
         tile('Noise density at 1 kHz', 'noise_density', lr((c) => { const d = C[c].density; if (!d) return DASH; const inp = d.input && d.input['1000'], hw = ok(inp) ? (d.inputHw || {})['1000'] : (d.atHw || {})['1000']; return QA.density(ok(inp) ? inp : d.at['1000'], hw); }, 'nV/√Hz',
           (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000'], hw = d.atHw || {}; return ok(inp) ? QA.density(d.at['1000'], hw['1000']) + ' at the output' : 'at 100 Hz ' + QA.density(d.at['100'], hw['100']) + ' · at 10 kHz ' + QA.density(d.at['10000'], hw['10000']); }),
-          res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : ''),
+          res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : '', { leak: QA.leakSaid(C, (k) => /^density:/.test(k)) }),
         tile('Offset at the inputs', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'The analyzer’s own · a device’s DC doesn’t show (AC-coupled)' : ''),
         tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', fl || !res ? '' : 'disabled')), fl ? (Object.keys(fl).length > 2 ? 'Every range: ' + Object.keys(fl).sort((a, b) => a - b).map((r) => m(fl[r].L, 0)).join(' ') + ' (left)' : 'Higher ranges, more noise') : 'Off: Floors on other ranges, in the Analysis panel'),
+        costTile(res),
+        avgTile(res, C),
       ];
     },
     fr(res, S, v) {
@@ -572,6 +666,8 @@
           : 'the device adds ' + (Math.abs(extra(c)) < 1000 ? sg(extra(c), 0) + ' µs' : sg(extra(c) / 1000, 3) + ' ms'))),
         !res ? '' : assumed ? 'The stepped method takes the analyzer’s own delay as known and doesn’t measure the device’s'
           : 'Found by the ' + (res.method === 'Noise' ? 'noise' : 'sweep') + ' where the impulse response peaks, from the outputs to the inputs' + (C && C.L.delayMs !== null && C.L.delayMs !== undefined ? ' · ' + m(C.L.delayMs, 3) + ' ms of it is the analyzer’s own, which is what the phase has taken out' : '')));
+      // the noise method's cross-spectrum: Hann blocks overlapping by half (each period its own capture for periodic noise)
+      if (res && C) tiles.push(avgTile(null, C));
       return tiles;
     },
     tvf(res, S, v, settings) {
@@ -1134,6 +1230,434 @@
     tiles.forEach((t, i) => { t.style.boxSizing = 'border-box'; t.style.minHeight = held.h[name(t, i)] + 'px'; });
   };
 
+  // -- a DAC's generic result [design 11.2, 12.4, 12.7] --------------------------------------------------------------------------
+  // One drawing for every digital run, whatever its page: the headline readings in res.dac.headline's order, each channel a
+  // number with its unit, a "<" or ">" bound, or a dash whose reason stands beside it (and is its title); the standing
+  // under the figure in words (verified, the interval the truth lies in, a bound, limited by the analyzer or the test
+  // signal, not judged); a level in dBFS or dB SA-CD with the volts it makes beside it; the path checks as word tiles, each
+  // one of the four words and nothing else; and the record's essentials as a footnote under the tiles.
+  QA.DAC_PATH_WORDS = ['confirmed', 'not shown', 'cannot tell', 'failed'];
+  // the tiles of a DAC-only page before it has a run: its headline readings (app.dacanalyse.HEADLINES; lowlevel and
+  // jtest have none there and take the first reading that is not a dash, so a tile of what the page reads stands in)
+  QA.DAC_HEADS = {
+    dac: [['l1Dbfs', 'Maximum input level (L1)'], ['l2V', 'Maximum output level (L2)'], ['gainDbVfs', 'Gain'], ['compressionFs', 'Compression at full scale']],
+    nmod: [['sigModNoise', 'Signal modulation noise'], ['noiseModLow', 'Low-level noise modulation']],
+    oob: [['oobNoise', 'Out-of-band noise'], ['images', 'Attenuation of image products'], ['overloadLevel', 'Output at 3 dB over L1']],
+    lowlevel: [['lowtone', 'Low-level signals']], jtest: [['jtest', 'J-test']],
+  };
+  const DAC_STANDING = { verified: 'verified', bound: 'a bound', 'limited by the analyzer': 'limited by the analyzer', 'limited by the test signal': 'limited by the test signal', 'not judged': 'not judged' };
+  const DAC_LEVELS = ['dBFS', 'dB SA-CD'];                    // levels that carry their volts beside them [design 12.7]
+  const NOT_ON_CHANNEL = 'not read on this channel';
+  const NO_UNIT = 'the result gave this figure without its unit';
+  const NOT_RUN = 'not run';
+  // A dash row: its reason stands beside it and is its title [design 0, rule 2]
+  const dacDash = (badge, why) => row(badge, DASH, '', why).replace('<div class="trow', '<div title="' + esc(why) + '" class="trow');
+  // The unit of a reading key: any Reading of it in the result (a figure res.channels holds carries none), else null
+  const dacUnitOf = (res, key) => {
+    for (const p of ((res.dac || {}).results || [])) {
+      const r = (p.readings || []).find((x) => x && x.key === key && typeof x.unit === 'string');
+      if (r) return r.unit;
+    }
+    return null;
+  };
+  // The path checks by the names the design gives them [design 6] (DoP is the format's own name [DoP 1.1; design 4.4])
+  const DAC_PATH_LABELS = { readback: 'Read-back', dop: 'DoP markers', 'de-emphasis': 'De-emphasis', 'bit for bit': 'Bit for bit' };
+  QA.dacPathLabel = (name) => { name = String(name || 'check'); return DAC_PATH_LABELS[name] || name.charAt(0).toUpperCase() + name.slice(1); };
+  // A figure to three significant figures, never in exponent form, the minus sign U+2212, no trailing zeros (dac.text.sig's
+  // rule: 2 V, −0.5 dB, −0.00000234 dB, 123000 Hz)
+  // The magnitude a, rounded to dp decimal places (dp < 0: to tens, hundreds, ...) as Python's round() does: on the
+  // double's exact value, an exact tie to the even digit (toFixed alone takes a tie away from zero)
+  const halfEven = (a, dp) => {
+    if (dp < 0) {
+      const q = Math.pow(10, -dp), rem = a % q;              // % is exact on doubles
+      let base = a - rem;
+      if (rem > q / 2 || (rem === q / 2 && Math.round(base / q) % 2 === 1)) base += q;
+      return base.toFixed(0);
+    }
+    dp = Math.min(dp, 90);                                    // no figure the program prints is that small
+    const up = a.toFixed(dp), whole = a.toFixed(Math.min(100, dp + 60));     // the exact value's digits, far enough
+    const cut = whole.indexOf('.') + dp + (dp > 0 ? 1 : 0), rest = whole.slice(dp > 0 ? cut : cut + 1);
+    if (!/^50*$/.test(rest)) return up;                      // not an exact tie: toFixed rounds it rightly
+    const down = whole.slice(0, cut);
+    return +down.charAt(down.length - 1) % 2 === 0 ? down : up;
+  };
+  // The magnitude a of a figure v to dp places, rounded toward 'up' or 'down' (dac.text._rounded): a bound or an interval's
+  // end rounded outward so the figure printed holds v [design 11.2; design errata E20]; a figure whose nearest double is a
+  // counts as a (0.1 is "0.1", not "0.2" up); no toward: the nearest, as halfEven
+  const dirRound = (v, a, dp, toward) => {
+    const near = halfEven(a, dp);
+    if (!toward || +near === a) return near;
+    const away = (toward === 'up') === (v > 0), d = dp > 0 ? dp : 0;
+    if (away && +near < a) return (+near + Math.pow(10, -dp)).toFixed(d);
+    if (!away && +near > a) return (+near - Math.pow(10, -dp)).toFixed(d);
+    return near;
+  };
+  // No figure is printed finer than the smallest step its unit can mean (the program's own rule for readable figures):
+  // three significant figures at any size would print a flat response as "−0.000000259 dB" where the report prints
+  // "0.000 dB". The step per unit, dac.text.STEPS, held here once (tests/test_gate_window.py holds the two equal): a unit
+  // that starts with "dB" (dBc, dBFS, dBV, dB SA-CD ...) takes the dB step, one that starts with "ppm" (ppm/s) the ppm
+  // step; any other unit (V, s, Hz, bins ...) has none.
+  QA.DAC_STEPS = { dB: 0.001, '°': 0.001, ppm: 0.0001, '%': 0.0001 };
+  QA.dacStepFor = (unit) => {
+    const u = String(unit === null || unit === undefined ? '' : unit).trim();
+    if (!u) return null;
+    if (Object.prototype.hasOwnProperty.call(QA.DAC_STEPS, u)) return QA.DAC_STEPS[u];
+    const fam = ['dB', 'ppm'].find((f) => u.indexOf(f) === 0);
+    return fam ? QA.DAC_STEPS[fam] : null;
+  };
+  // dac.text.sig(v, step=step_for(unit)): three significant figures, never finer than the unit's step; a figure other than
+  // nought that rounds to nought there prints as nought to the step with no sign ("0.000"), nought itself as "0".
+  // signed: a "+" before a positive figure, as T.num(..., signed=True); toward: 'up' or 'down' for a bound or an
+  // interval's end (dirRound), as T.sig(..., toward=...)
+  QA.dacFig = (v, unit, signed, toward) => {
+    if (!ok(v)) return DASH;
+    v = Number(v);
+    const step = QA.dacStepFor(unit);
+    const cap = step === null ? null : Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    if (cap !== null && v !== 0 && +dirRound(v, Math.abs(v), cap, toward) === 0) return (0).toFixed(cap);
+    if (v === 0) return '0';
+    const a = Math.abs(v), e = Math.floor(Math.log10(a));
+    let dp = 2 - e, t = dirRound(v, a, dp, toward);
+    if (+t !== 0 && Math.floor(Math.log10(+t)) > e) t = dirRound(v, a, --dp, toward);     // 9.996 to 3 figures is 10.0, not 10.00
+    if (cap !== null && dp > cap) t = dirRound(v, a, (dp = cap), toward);
+    if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, '');
+    if (+t === 0) return '0';
+    return (v < 0 ? '−' : signed ? '+' : '') + t;
+  };
+  // A figure with its unit after it, as dac.text.num writes it: "12°" closed up, any other unit after a space
+  QA.dacNum = (v, unit, signed, toward) => { const f = QA.dacFig(v, unit, signed, toward); return !unit || f === DASH ? f : unit === '°' ? f + unit : f + ' ' + unit; };
+  const dacNum = (v) => (v === null || v === undefined || v === '' || typeof v === 'boolean' || !isFinite(+v) ? null : +v);
+  const dacFirst = (...vs) => vs.find((v) => v !== null && v !== undefined && v !== '');
+  // A figure to three significant figures rounded toward 'up' or 'down' (dac.text.round_sig), as a number
+  const dacRoundSig = (x, toward) => {
+    if (!(x !== 0 && isFinite(x))) return x;
+    const a = Math.abs(x), e = Math.floor(Math.log10(a));
+    let t = dirRound(x, a, 2 - e, toward);
+    if (+t !== 0 && Math.floor(Math.log10(+t)) > e) t = dirRound(x, a, 1 - e, toward);
+    return (x < 0 ? -1 : 1) * +t;
+  };
+  const DAC_TOWARD = { '<': 'up', '>': 'down' };            // dac.text.TOWARD: a bound rounded outward
+  // A figure and its unit as a reading's cell prints them (app.dacviews.cell): a time in ns in the unit that reads best,
+  // as app.dacviews._time_words (ps under 1 ns, µs from 1000 ns, else ns), any other unit as it is
+  const dacFigUnit = (v, unit, toward) => {
+    const a = Math.abs(v);
+    if (unit === 'ns' && a && a < 1) return [QA.dacFig(v * 1e3, 'ps', false, toward), 'ps'];
+    if (unit === 'ns' && a >= 1000) return [QA.dacFig(v / 1e3, 'µs', false, toward), 'µs'];
+    return [QA.dacFig(v, unit, false, toward), unit];
+  };
+  // The gain in dB(V/FS) by channel the device check measured (app.dacviews._gains) [design 9.1]: the record's, else the
+  // gain readings, else the figures by channel, else one for both (''); empty when none was measured
+  const dacGains = (res) => {
+    const d = (res && res.dac) || {}, rec = d.record || {}, out = {};
+    const by = rec.gainDbVfsByChannel;
+    if (by && typeof by === 'object') Object.keys(by).forEach((c) => { const v = dacNum(by[c]); if (v !== null) out[c] = v; });
+    if (!Object.keys(out).length) (d.results || []).forEach((p) => (p.readings || []).forEach((x) => {
+      if (x && x.key === 'gainDbVfs' && x.channel && dacNum(x.value) !== null && !(x.channel in out)) out[x.channel] = dacNum(x.value);
+    }));
+    if (!Object.keys(out).length) ['L', 'R'].forEach((c) => { const v = dacNum(((res.channels || {})[c] || {}).gainDbVfs); if (v !== null) out[c] = v; });
+    if (!Object.keys(out).length) { const g = dacNum(dacFirst(rec.gainDbVfs, d.gainDbVfs)); if (g !== null) out[''] = g; }
+    return out;
+  };
+  // The volts a digital level makes, from what the result knows (app.dacviews' _Levels): full scale from the gain the
+  // device check measured, else L2 raised by L1, for dBFS [design 9.1, 12.7]; the output at 0 dB SA-CD for DSD (given, or
+  // the DSD-to-PCM offset against full scale, or the DoP check's own offsets)
+  const dacVolts = (res) => {
+    const d = (res && res.dac) || {}, rec = d.record || {}, gains = dacGains(res);
+    const l1 = dacNum(dacFirst(d.l1Dbfs, rec.l1Dbfs)), l2 = dacNum(dacFirst(d.l2V, rec.l2V));
+    let by = rec.l2VByChannel || {};
+    if (!Object.keys(by).length) (d.results || []).some((r) => { by = (r.record || {}).l2VByChannel || {}; return Object.keys(by).length > 0; });
+    const l2By = {};
+    Object.keys(by).forEach((c) => { const v = dacNum(by[c]); if (v !== null && v > 0) l2By[c] = v; });
+    const full = (c) => {
+      // the channel's own gain, else the left's, else the right's, else one for both (dacviews' _Levels._gain)
+      const g = c in gains ? gains[c] : ['L', 'R', ''].map((k) => gains[k]).find((x) => x !== undefined);
+      if (g !== undefined) return Math.pow(10, g / 20);
+      let v = c in l2By ? l2By[c] : l2;
+      if (v === null && Object.keys(l2By).length) v = Math.min.apply(null, Object.values(l2By));
+      return v === null || !(v > 0) || l1 === null ? null : v * Math.pow(10, -l1 / 20);
+    };
+    let sacd = dacNum(dacFirst(d.sacdV, rec.sacdV));
+    const off = dacNum(dacFirst(d.dsdOffsetDb, rec.dsdOffsetDb));
+    if (sacd === null && off !== null && full('') !== null) sacd = full('') * Math.pow(10, off / 20);
+    const sacdBy = {};
+    (d.paths || []).concat(...(d.results || []).map((r) => r.checks || [])).filter((p) => p && p.name === 'dop').forEach((p) => {
+      const f = p.figures || {}, fs = dacNum(f.fullScaleV);
+      Object.keys(f.channels || {}).forEach((c) => {
+        const o = dacNum((f.channels[c] || {}).offsetDb), base = fs !== null && fs > 0 ? fs : full(c);
+        if (o !== null && base !== null && !(c in sacdBy)) sacdBy[c] = base * Math.pow(10, o / 20);
+      });
+    });
+    if ((sacd === null || !(sacd > 0)) && Object.keys(sacdBy).length) sacd = Math.min.apply(null, Object.values(sacdBy));
+    // toward: beside a bound, the volts rounded outward to three figures first (dac.text.round_sig)
+    return (v, unit, c, toward) => {
+      const ref = unit === 'dBFS' ? full(c) : unit === 'dB SA-CD' ? (c in sacdBy ? sacdBy[c] : sacd) : null;
+      if (ref === null || !(ref > 0)) return null;
+      const x = ref * Math.pow(10, v / 20);
+      return QA.si(toward ? dacRoundSig(x, toward) : x, 'V');
+    };
+  };
+  // A reading's standing in words [design 11.2]: an interval as its two ends, the truth near the analyzer's own not
+  // being symmetric about the reading
+  QA.dacStanding = (r) => {
+    const st = r && r.standing, w = st && st.word;
+    if (!w) return '';
+    // dacviews._standing_words: each end to the unit's step, the unit after the upper
+    const iv = r.interval, unit = r.unit || '';
+    let between = '';
+    // each end rounded outward, so the printed interval holds it [design errata E20]
+    if (iv && (w === 'interval' || w === 'limited by the test signal') && !r.bound && ok(iv[1])) between = ok(iv[0]) ? 'between ' + QA.dacFig(iv[0], unit, false, 'down') + ' and ' + QA.dacNum(iv[1], unit, false, 'up') : 'at most ' + QA.dacNum(iv[1], unit, false, 'up') + ', perhaps nothing';
+    if (w === 'interval') return between || 'an interval';
+    return (DAC_STANDING[w] || w) + (between ? '; ' + between : '');
+  };
+  // A label as a tile's head: the claim to the standard moves to the foot, where `named` says what it is
+  // [design 0, rule 3]; every claim form a label can carry (dac.meas.aes17.claim: METHOD_WORDS, READING_WORDS) is
+  // taken off a tile's head
+  const dacHead = (label) => String(label || '').replace(/\s*\((?:by the method of |a reading of )?AES17[^)]*\)/g, '').replace(/\s+,/g, ',').trim();
+  QA.dacHead = dacHead;
+  const dacClaim = (r) => {
+    const named = String((r && r.named) || '');
+    if (named === 'AES17') { const k = /\((AES17[^)]*)\)/.exec(String(r.label || '')); return k ? k[1] : 'AES17'; }
+    return named.indexOf('AES17') >= 0 ? named.charAt(0).toUpperCase() + named.slice(1) : '';
+  };
+  // How much a reading's `named` claims (dac.meas.aes17.claim_form, CLAIM_RANK): 3 the full name, 2 its method, 1 a
+  // reading of a clause, 0 none
+  const dacClaimRank = (r) => {
+    const n = String((r && r.named) || '').trim();
+    if (!n || n.indexOf('AES17') < 0) return 0;
+    if (/^AES17(?:-\d{4})?(?:\s+\d+(?:\.\d+)*[a-z]?)?$/.test(n)) return 3;
+    return n.indexOf('a reading of') === 0 ? 1 : 2;
+  };
+  // A figure the clause reports as a word, that word in its place [AES17 6.2.8; design errata E7]: a polarity in
+  // degrees, more than 90° either way of 0° inverting (dac.meas.aes17.reading_word: WORD_READINGS, POLARITY_WORDS);
+  // null for any other figure
+  const DAC_WORD_KEYS = ['polarityBurst', 'polarityTwoTone'];
+  const dacWord = (key, v) => {
+    if (DAC_WORD_KEYS.indexOf(key) < 0 || v === null) return null;
+    const w = ((((v + 180) % 360) + 360) % 360) - 180;
+    return Math.abs(w) > 90 ? 'inverting' : 'non-inverting';
+  };
+  // The rows of one headline reading: per channel where it was read so, else one row for both
+  const dacRows = (res, key, rs, volts) => {
+    const C = res.channels || {}, bounds = (res.dac && res.dac.channelBounds) || {};
+    const byCh = {};
+    rs.forEach((r) => { const c = r.channel || ''; if (!(c in byCh)) byCh[c] = r; });
+    const perCh = ['L', 'R'].some((c) => c in byCh);
+    const cell = (c, r) => {
+      if (!r) {
+        // no Reading carried for it: the figure res.channels gives, in the unit a Reading of the key gives anywhere in the
+        // result, its bound from channelBounds; else a dash with why (a figure is never printed without its unit)
+        const v = C[c] ? dacNum(C[c][key]) : null;
+        if (v === null) return dacDash(c, NOT_ON_CHANNEL);
+        const wd = dacWord(key, v);
+        if (wd) return row(c, wd, '', '', false, false);
+        const unit = dacUnitOf(res, key);
+        if (unit === null) return dacDash(c, NO_UNIT);
+        const b = (bounds[c] || {})[key];
+        const [f, u] = dacFigUnit(v, unit, DAC_TOWARD[b]);
+        return row(c, (b ? b + ' ' : '') + f, u, b ? 'a bound' : '', false, !!b);
+      }
+      const v = dacNum(r.value), badge = c || 'L R';
+      if (v === null) return dacDash(badge, r.reason || 'the reading came without its reason');
+      const wd = dacWord(r.key, v);
+      if (wd) return row(badge, wd, '', QA.dacStanding(r), false, false);
+      const b = r.bound === '<' || r.bound === '>' ? r.bound : '';
+      const vv =DAC_LEVELS.indexOf(r.unit) >= 0 ? volts(v, r.unit, c, DAC_TOWARD[b]) : null;
+      const sub = [vv ? (b ? b + ' ' : '') + vv : '', QA.dacStanding(r)].filter(Boolean).join(' · ');
+      const [f, u] = dacFigUnit(v, r.unit || '', DAC_TOWARD[b]);
+      return row(badge, (b ? b + ' ' : '') + f, u, sub, false, !!b);
+    };
+    if (perCh) return ['L', 'R'].map((c) => cell(c, byCh[c] || null));
+    if ('' in byCh) return [cell('', byCh[''])];
+    return ['L', 'R'].map((c) => cell(c, null));
+  };
+  // Every reading of each headline key, from the first procedure that read it (app.dacviews' rule)
+  const dacHeadlines = (res) => {
+    const out = [], results = ((res.dac || {}).results || []);
+    ((res.dac || {}).headline || []).forEach((key) => {
+      for (const r of results) {
+        const got = (r.readings || []).filter((x) => x && x.key === key);
+        if (got.length) { out.push([key, got]); return; }
+      }
+      out.push([key, []]);
+    });
+    return out;
+  };
+  // The reading behind each figure a headline tile shows, as dacRows shows them: a channel's own; else, for a figure
+  // dacRows takes from res.channels, the reading app.dacanalyse._channels took it from (the first procedure's of the key
+  // on that channel, else one for both channels); a figure with no reading behind it claims nothing ({ named: '' })
+  const dacBehind = (res, key, rs) => {
+    const C = res.channels || {}, byCh = {};
+    rs.forEach((r) => { const c = r.channel || ''; if (!(c in byCh)) byCh[c] = r; });
+    const perCh = ['L', 'R'].some((c) => c in byCh);
+    if (!perCh && '' in byCh) return dacNum(byCh[''].value) !== null ? [byCh['']] : [];
+    return ['L', 'R'].map((c) => {
+      if (perCh && c in byCh) return dacNum(byCh[c].value) !== null ? Object.assign({}, byCh[c], { channel: c }) : null;
+      if (!C[c] || dacNum(C[c][key]) === null) return null;
+      for (const p of ((res.dac || {}).results || [])) {
+        const got = (p.readings || []).filter((x) => x && x.key === key);
+        const r = got.find((x) => x.channel === c) || got.find((x) => !x.channel);
+        if (r) return Object.assign({}, r, { channel: c });
+      }
+      return { named: '', channel: c };
+    }).filter(Boolean);
+  };
+  // Which clause the figures shown departed from, by clause, with the channel where only one did, as the report's
+  // "departs from" rows say it (app.dacviews._rows_of) [design 0, rule 3]
+  const dacDeparted = (behind) => {
+    const by = {}, order = [];
+    behind.forEach((r) => (r.departures || []).forEach((d) => {
+      const m = /^AES17(?:-\d{4})?\s+\d+(?:\.\d+)*[a-z]?/.exec(String(d)), k = m ? m[0] : String(d);
+      if (!(k in by)) { by[k] = []; order.push(k); }
+      by[k].push(r.channel || '');
+    }));
+    return order.map((k) => {
+      const only = Array.from(new Set(by[k].filter(Boolean)));
+      return 'Departs from ' + k + (behind.length > 1 && only.length === 1 ? ' (' + (only[0] === 'L' ? 'left' : 'right') + ' channel only)' : '');
+    });
+  };
+  // The repeatability beside a headline figure [design 11.2, 10.2 X23], where the run read it more than once
+  const dacRepeat = (res, key) => {
+    const rp = ((res.dac || {}).repeat || {})[key] || {};
+    const said = ['L', 'R', 'both'].filter((c) => rp[c] && ok(rp[c].spread)).map((c) => (c === 'both' ? '' : c + ' ') + rp[c].words);
+    return said.length ? 'Repeatability: ' + said.join('; ') : '';
+  };
+  const dacTiles = (res, page) => {
+    if (!res) return (QA.DAC_HEADS[page] || []).map(([key, label]) => tile(label, 'dac_' + key.replace(/[^A-Za-z0-9]/g, '_'), ['L', 'R'].map((c) => dacDash(c, NOT_RUN)), '', { info: 'dac_standing' }));
+    const volts = dacVolts(res), out = [];
+    dacHeadlines(res).forEach(([key, rs]) => {
+      const shown = rs.filter((r) => dacNum(r.value) !== null), lead = shown[0] || rs[0] || null;
+      const label = lead ? dacHead(lead.label) || key : key;
+      // the claim of the figure that claims least, as the report's row has it [design 0, rule 3]: a channel limited by
+      // the analyzer never takes the other's full name, nor does a figure taken from res.channels
+      const behind = dacBehind(res, key, rs);
+      const least = (behind.length ? behind : rs).reduce((a, r) => (a === null || dacClaimRank(r) < dacClaimRank(a) ? r : a), null);
+      const foot = [least ? dacClaim(least) : ''].concat(dacDeparted(behind), [dacRepeat(res, key)]).filter(Boolean).join(' · ');
+      out.push(tile(label, 'dac_' + key.replace(/[^A-Za-z0-9]/g, '_'), dacRows(res, key, rs, volts), foot, { info: 'dac_standing' }));
+    });
+    // the path checks: what was seen in words, never "passed" [design 6; design 0, rule 2]
+    ((res.dac || {}).paths || []).forEach((p) => {
+      const name = String(p.name || 'check'), word = QA.DAC_PATH_WORDS.indexOf(p.word) >= 0 ? p.word : DASH;
+      const rw = word === DASH ? dacDash('L R', 'the check came back without one of its four words')
+        : row('L R', word, '', '', word === 'failed', word === 'not shown' || word === 'cannot tell');
+      out.push(tile(QA.dacPathLabel(name), 'dac_path_words', [rw].concat(dacPilotRows(p)), String(p.detail || '')));
+    });
+    // the readings the headline leaves out that a reader can't do without: the products of the peaks test under their
+    // meaning, the change from the lower copy [design 10.2 X12; design errata E14]; each line at an odd multiple, named
+    // as the result names it; a pair's product on a tone's image, the dash's reason in full
+    // [design 10.2 X16; design errata E15]
+    return out.concat(dacMoreTiles(res));
+  };
+  // Each part played between pilots, under the continuity check: what the pilots found, one of the four words
+  // ([design 7.3, 8.5]; dac.pathcheck continuity's figures.parts[part].pilots), the words after it the check's own
+  const dacPilotRows = (p) => {
+    const parts = (p && p.name === 'continuity' && p.figures && p.figures.parts) || {};
+    return Object.keys(parts).filter((k) => parts[k] && parts[k].pilots && typeof parts[k].pilots === 'object').map((k) => {
+      const pl = parts[k].pilots, w = QA.DAC_PATH_WORDS.indexOf(pl.word) >= 0 ? pl.word : null, badge = pl.channel === 'L' || pl.channel === 'R' ? pl.channel : 'L R';
+      let text = String(pl.text || '').trim();
+      if (w && text.toLowerCase().indexOf(w + ': ') === 0) text = text.slice(w.length + 2);      // "Confirmed: ..." under its word
+      if (!w) return dacDash(badge, 'the pilots around ' + k + ' came back without one of the four words');
+      return row(badge, w, '', 'the pilots around ' + k + (text ? ': ' + text : ''), w === 'failed', w === 'not shown' || w === 'cannot tell');
+    });
+  };
+  // Readings shown beside the headline [design 10.2 X12, X16], each key a tile headed by its label as the result gives
+  // it, a row a channel (dac.meas.spectra x12_peaks, x16_pairs): [key test, tile key, which of its readings]
+  const PAIR_LEFT_OUT = "left out of the products' sum";
+  const DAC_MORE = [
+    [/^peaksProducts:/, 'peaks_products', () => true],
+    [/^peaksLine:/, 'peaks_line', () => true],
+    // a product on a tone's image: the dash dac.meas.spectra x16_pairs leaves out of the pair's sum, by that note; a
+    // pairProduct dash for another reason stays in the readings table, under no foot about an image
+    [/^pairProduct:/, 'pair_on_image', (r) => dacNum(r.value) === null && (r.notes || []).indexOf(PAIR_LEFT_OUT) >= 0],
+  ];
+  const DAC_MORE_FOOT = {
+    peaks_products: 'The change from the lower copy, the same tone 3.01 dB lower, taken as vectors: what a linear DAC does to both cancels, its images included; clipping between the samples does not',
+    pair_on_image: 'Left out of the pair’s summed products: the filter’s image there, read on the Images view',
+  };
+  const dacMoreTiles = (res) => {
+    const by = {}, order = [];
+    ((res.dac || {}).results || []).forEach((p) => (p.readings || []).forEach((r) => {
+      if (!r || typeof r.key !== 'string') return;
+      const kind = DAC_MORE.find((x) => x[0].test(r.key));
+      if (!kind || !kind[2](r)) return;
+      if (!(r.key in by)) { by[r.key] = { kind: kind[1], rs: [] }; order.push(r.key); }
+      if (!by[r.key].rs.some((x) => (x.channel || '') === (r.channel || ''))) by[r.key].rs.push(r);
+    }));
+    order.sort((a, b) => DAC_MORE.findIndex((x) => x[1] === by[a].kind) - DAC_MORE.findIndex((x) => x[1] === by[b].kind));
+    return order.map((key) => {
+      const g = by[key], lead = g.rs[0];
+      const cell = (r) => {
+        const c = r.channel === 'L' || r.channel === 'R' ? r.channel : 'L R', v = dacNum(r.value);
+        if (v === null) return dacDash(c, String(r.reason || 'the reading came without its reason'));
+        const b = r.bound === '<' || r.bound === '>' ? r.bound : '';
+        // "a bound" once: the sign says it where the standing does not already
+        const own = b && !(r.standing && r.standing.word === 'bound') ? 'a bound' : '';
+        return row(c, (b ? b + ' ' : '') + QA.dacFig(v, r.unit, false, DAC_TOWARD[b]), r.unit || '', [own, QA.dacStanding(r)].filter(Boolean).join(' · '), false, !!b);
+      };
+      const rows = ['L', 'R', ''].map((c) => g.rs.find((r) => (r.channel || '') === c)).filter(Boolean).map(cell);
+      // a line's foot says what lies there on a linear DAC (its first note, the same on both channels)
+      const what = g.kind === 'peaks_line' ? String(((lead.notes || [])[0]) || '') : '';
+      const foot = what ? what.charAt(0).toUpperCase() + what.slice(1) : DAC_MORE_FOOT[g.kind] || '';
+      return tile(dacHead(lead.label) || key, g.kind, rows, foot, { info: 'oob_peaks_readings' });
+    });
+  };
+  // A time given in ns in the unit that reads best, as app.dacviews._time_words: ps under 1 ns (nought stays ns), µs from
+  // 1000 ns, else ns (PS_UNDER_NS, US_FROM_NS; tests/test_gate_window.py holds the two alike)
+  QA.dacTime = (ns) => {
+    if (!ok(ns)) return DASH;
+    const a = Math.abs(Number(ns));
+    if (a && a < 1) return QA.dacNum(Number(ns) * 1e3, 'ps');
+    if (a >= 1000) return QA.dacNum(Number(ns) / 1e3, 'µs');
+    return QA.dacNum(Number(ns), 'ns');
+  };
+  // The record's essentials, under the tiles: the format, the device and its route, the clock, the path sentence
+  const dacFoot = (res) => {
+    const d = res.dac || {}, ck = d.clock || {}, dev = d.device || {};
+    // dacviews: the offset as T.num(ppm, 'ppm', signed=True), the scatter as _time_words(sigma)
+    const clock = ok(ck.ppm) ? 'clock ' + QA.dacNum(ck.ppm, 'ppm', true) + (ok(ck.sigmaNs) ? ', σ ' + QA.dacTime(ck.sigmaNs) : '') + (ck.label ? ' (' + ck.label + ')' : '') : 'clock not fitted';
+    const said = [d.format, dev.name ? dev.name + (d.route ? ' (' + d.route + ')' : '') : d.route, clock, [d.sentence, d.pathsWords].filter(Boolean).join(' ')].filter(Boolean);
+    const avg = dacAveraging(res);
+    return `<div class="tiles-bar dac-foot"><span class="muted">${esc(said.join(' · '))}</span></div>`
+      + (avg ? `<div class="tiles-bar dac-foot dac-averaging"><span class="muted">${esc(avg)}</span>${QA.infoBtn('overlap_figures', 'About the overlap and the averages in effect')}</div>` : '');
+  };
+  // dacviews._averaging_words: "10 blocks of 32768 points, overlap 50 %, 9.52 effective averages" (one block: "1 block of
+  // N points, 1 effective average", no overlap)
+  const dacFigure = (v) => (v === Math.round(v) && Math.abs(v) < 1e12 ? QA.sig(v, Math.max(3, String(Math.trunc(Math.abs(v))).length)) : QA.sig(v));
+  QA.dacAveragingWords = (e) => {
+    const rb = dacNum(e.remainderBlocks), rp = dacNum(e.remainderPoints), ov = dacNum(e.overlapPct), eff = dacNum(e.effectiveAverages);
+    const head = rb === null ? '' : dacFigure(rb) + ' ' + (rb === 1 ? 'block' : 'blocks') + (rp !== null ? ' of ' + dacFigure(rp) + ' points' : '') + ', ';
+    const n = QA.dacFig(eff), avg = n + ' effective ' + (n === '1' ? 'average' : 'averages');
+    return head + (rb === 1 ? avg : 'overlap ' + QA.dacNum(ov, '%') + ', ' + avg);
+  };
+  // dacviews.PROCEDURE_TITLES of the procedures that read a part in blocks of their own (the record's ownBlocks); any
+  // other by its name, as _procedure_title words it
+  const OWN_BLOCK_TITLES = { 'aes17more.mod_dist': 'Modulation distortion (clause 6.3.6)', 'aes17more.power_line': 'Power-line products (clause 6.5.1)' };
+  QA.dacProcedureTitle = (name) => {
+    name = String(name || '');
+    if (OWN_BLOCK_TITLES[name]) return OWN_BLOCK_TITLES[name];
+    const fn = name.split('.').slice(1).join('.').replace(/_/g, ' ').trim() || name;
+    return fn.charAt(0).toUpperCase() + fn.slice(1);
+  };
+  // Each part's remainder [design F4/F5 5] (the record's points[part]): its blocks' overlap and the averages in effect,
+  // parts that read alike named together; and a procedure's own longer blocks, by its name
+  const dacAveraging = (res) => {
+    const pts = (((res.dac || {}).record || {}).points) || {}, groups = {}, order = [];
+    const add = (words, part) => { if (!(words in groups)) { groups[words] = []; order.push(words); } groups[words].push(part); };
+    Object.keys(pts).forEach((part) => {
+      const e = pts[part];
+      if (!e || typeof e !== 'object') return;
+      if (dacNum(e.overlapPct) !== null && dacNum(e.effectiveAverages) !== null) add(QA.dacAveragingWords(e), part);
+      // dacviews: the block the low-pass sums from 20 Hz read a short record with [design F4/F5 5; AES17 5.2.5], said
+      // once (the checks K1 and K5 name the same block among their own: LOWPASS_BLOCK_PROCEDURES)
+      const lp = e.lowpassBlock && typeof e.lowpassBlock === 'object' && dacNum(e.lowpassBlock.effectiveAverages) !== null ? e.lowpassBlock : null;
+      const lpPoints = lp ? dacNum(lp.remainderPoints) : null;
+      if (lp) add('through the 20 Hz low-pass: ' + QA.dacAveragingWords(lp), part);
+      const sameAsLp = (ob) => lpPoints !== null && ['checks.k1_analyzer', 'checks.k5_chain'].indexOf(ob.procedure) >= 0 && dacNum(ob.remainderPoints) === lpPoints;
+      (e.ownBlocks || []).forEach((ob) => { if (ob && !sameAsLp(ob) && dacNum(ob.effectiveAverages) !== null) add('read by ' + QA.dacProcedureTitle(ob.procedure) + ' in longer blocks: ' + QA.dacAveragingWords(ob), part); });
+    });
+    return order.length ? 'Blocks’ overlap, and the averages in effect: ' + order.map((w) => w + ' (' + groups[w].join(', ') + ')').join('; ') : '';
+  };
+  QA.DAC_ONLY.forEach((p) => { T[p] = (res) => dacTiles(res, p); });
+
   QA.tiles = (page) => {
     const settings = QA.settings();
     if (!settings || !T[page]) return '';
@@ -1156,13 +1680,16 @@
     // a verdict is shown only where it is in force: graded with limits on, and limits on now (the graph's rule)
     const vf = r && r.verdict && r.verdict.limitsOn !== false && settings.limits && settings.limits.on ? r.verdict : null;
     ungradedNow = !live && !vf && r && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
-    const list = T[page](res, settings[page], vf, settings).filter(Boolean);
+    // a DAC run's generic result has none of the analogue page's fields: it has tiles of its own, whatever its page
+    const generic = QA.isGeneric(res);
+    const list = (generic ? dacTiles(res, page) : T[page](res, settings[page], vf, settings)).filter(Boolean);
     tileShown = list.length;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
-      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Fewer readings' : 'All ' + tileShown + ' readings'}</button></div>` : '');
+      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Fewer readings' : 'All ' + tileShown + ' readings'}</button></div>` : '')
+      + (generic ? dacFoot(res) : '');
     const tl = document.getElementById('tiles');
     if (tl) tl.classList.toggle('clamped', !all && !tileEdit);
     if (tl) tl.classList.toggle('stale', stale);

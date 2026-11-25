@@ -70,7 +70,14 @@ def main() -> int:
     if not st["connected"]:
         st = c.connect(demo=False)
     say(f"Timbrescope API check · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · {st['rate'] // 1000} kHz")
-    c.new_project(f"API check {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/app_api_check.py: " + a.by)
+    proj = c.new_project(f"API check {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/app_api_check.py: " + a.by)
+    home = Path(proj["path"]).parent
+
+    def shown(p):
+        """A path from the folder that holds the project, so the kept summary names no home or temporary folder
+        (the program's own rule)."""
+        return str(Path(p).relative_to(home)) if Path(p).is_relative_to(home) else Path(p).name
+
     c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"},
           thd={"wave": "Sine", "freq": 1000, "level": 0, "range": 6, "fft": 131072, "avg": 1, "xtalk": "On", "win": "Hann", "band": "20-20k", "weight": "None"},
           noise={"range": 0, "fft": 32768, "avg": 1, "floors": "On", "weight": "None", "band": "20-20k"},
@@ -158,6 +165,7 @@ def main() -> int:
     say(f"\nSequence thd, noise, fr: {seq['state']} in {time.monotonic() - t0:.1f} s: " + "; ".join(
         f"{r['measurement']} {r['summary']} {'PASS' if r['verdict'] and r['verdict']['pass'] else 'FAIL' if r['verdict'] else ''}" for r in seq["results"]))
     rep = c.report("both")
+    rep = dict(rep, dir=shown(rep["dir"]), files=[shown(f) for f in rep["files"]])
     say(f"    report: {len(rep['files'])} files in {rep['dir']}")
     data["report"] = rep
 

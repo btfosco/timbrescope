@@ -13,9 +13,11 @@ from __future__ import annotations
 import collections
 import contextlib
 import copy
+import dataclasses
 import datetime as _dt
 import errno
 import functools
+import inspect
 import json
 import math
 import os
@@ -26,7 +28,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -49,7 +51,7 @@ from . import limits as LM
 from . import recipes as RC
 from . import settings as ST
 from . import words as W
-from .store import NESTED_WORDS, ProjectExists, Session, SessionUnreadable, Store, project_folder_name
+from .store import NESTED_WORDS, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, project_folder_name, read_taken
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
@@ -216,6 +218,28 @@ class Job:
         # change through the API before the run took its copy of the page), None before they are: said so where the step
         # then plays otherwise
         self.set_edits: Optional[set] = None
+        # a DAC measurement playing to an audio device [design 12.6]: the held stream it plays on, and its playback as
+        # last read ({device, seconds, underruns}), kept once the stream is no longer the job's
+        self.dac_stream = None
+        self.playback: Optional[dict] = None
+        self.dac_switched: Optional[dict] = None       # the analyzer switched to the DAC capture rate for it [design 7.1]: {fromHz, toHz}
+
+    def _playback(self) -> Optional[dict]:
+        """The playback's state while a DAC measurement plays to a device [design 12.6]: the device, the seconds played
+        and the underruns, from the stream's own status; the last read once it no longer plays."""
+        st = self.dac_stream
+        if st is not None:
+            try:
+                s = st.status()
+                req = getattr(st, "req", None)
+                rate = float(getattr(req, "device_rate", 0) or 0)
+                dev = getattr(st, "device", None)
+                self.playback = {"device": getattr(dev, "name", None) or getattr(dev, "id", None),
+                                 "seconds": round(s.frames_played / rate, 1) if rate > 0 else None,
+                                 "underruns": int(s.underruns)}
+            except Exception:                          # noqa: BLE001  a stream closed under it: the last reading stands
+                pass
+        return self.playback
 
     def in_series(self) -> bool:
         """A recipe run at every level in turn (even one whose entries all came to the same level: a single round)."""
@@ -230,6 +254,9 @@ class Job:
         if self.capture is not None:                 # how far into the block being recorded: "38 s of 90 s"
             at, of = self.capture
             progress["capture"] = {"s": round(min(time.monotonic() - at, of), 1), "of": round(of, 1)}
+        playback = self._playback()
+        if playback is not None:
+            progress["playback"] = dict(playback)
         if self.recipe is not None and self.step.get("measurement") is not None:
             # a recipe's step: what the progress line names (the window words it: "Line stage, round 2 of 3 at 0.3 V · step
             # 2 of 9 · Frequency response"); index and of above are the step's place in the recipe
@@ -246,7 +273,9 @@ class Job:
             # the note: how the series went (entries left out, rounds with steps that couldn't run: each round's own reason
             # is on its kept run), else how this round or run ended when not at its last step
             out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.series_note or self.final_note or self.note,
-                             "steps": [{"name": st["name"], "meas": st["meas"], "load": st["load"]} for st in self.recipe["steps"]]}
+                             "steps": [dict({"name": st["name"], "meas": st["meas"], "load": st["load"]},
+                                            **({"off": True} if st.get("off") else {}))      # its switch off: it doesn't run
+                                       for st in self.recipe["steps"]]}
             if self.recipe.get("levels"):              # only a recipe that offers levels: the ones it runs at, in words
                 out["recipe"]["levels"] = dict(self.recipe.get("levelText") or {})
             if self.in_series():                       # a run at every level in turn: which round this is
@@ -266,6 +295,67 @@ class Job:
         if self.state == "cancelled" and self.cancel_why:
             out["cancelReason"] = self.cancel_why       # stopped by something other than a Stop: the hookup withdrawn, the app quitting
         return out
+
+
+TOGGLE_CHECK = "word length (toggle)"       # dac.pathcheck.wordlength_toggle's name for path.toggle's check [design 6.2]
+TOGGLE_WORD_FOUND = ("confirmed", "failed")  # its words whose bitsInUse is the word length found, not a lower bound
+DAC_WORD_LENGTH_CHECKS = "word length"        # the start of the names of [design 6.2]'s three word-length checks
+# a recording's part name that may name a file (_audio_parts): a DAC run's are its parts' ("toggle:12:", "ladder:-10:")
+# and their second-range and repeated captures' ("t1@up:", "t1@again:", app.dacsource._raw)
+_PART_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+@-]*")
+
+
+def _publish_pair(staged: List[Tuple[Path, Path]], present: Optional[set] = None) -> None:
+    """Put files written beside their names in place together: staged is [(written, its name)], each pair in one
+    folder. What stood under the names (present: the names found in use when they were checked; None, those in use
+    now) is moved aside first and removed once all are in place; when any move fails,
+    what was put in place is taken away and what stood there is put back, or, where it can't be, kept where it was set
+    aside and the answer says so (ApiError 400 bad_path). The program's own
+    way: an export's WAV and its notes stand together or not at all."""
+    aside: List[Tuple[Path, Path]] = []
+    placed: List[Path] = []
+    try:
+        for tmp, final in staged:
+            if final in present if present is not None else final.exists():
+                was = tmp.with_name(tmp.name + ".was")      # beside the written file, in the export's own folder
+                os.replace(final, was)
+                aside.append((was, final))
+                # a folder put at the name since it was checked is never kept aside: it is put back, and nothing placed
+                if _stat.S_ISDIR(os.lstat(was).st_mode):
+                    raise IsADirectoryError(errno.EISDIR, "a folder is at that name", str(final))
+        for tmp, final in staged:
+            # a name that was free is taken only while it still is: a file another program put there meanwhile is
+            # left as it is (a hard link fails on a name in use); where the folder can't hold hard links, a rename
+            try:
+                os.link(tmp, final)
+                tmp.unlink()
+            except FileExistsError:
+                raise
+            except OSError:
+                os.replace(tmp, final)
+            placed.append(final)
+    except OSError as e:
+        for final in placed:
+            final.unlink(missing_ok=True)
+        stuck: List[Tuple[Path, Path]] = []            # earlier files that couldn't be put back: kept where set aside
+        for was, final in aside:
+            try:
+                os.replace(was, final)
+            except OSError:
+                stuck.append((was, final))
+        for tmp, _ in staged:
+            tmp.unlink(missing_ok=True)
+        names = " and ".join(str(f) for _, f in staged)
+        if stuck:
+            kept = "; ".join(f"the earlier {final.name} is kept as {was}" for was, final in stuck)
+            raise ApiError(400, "bad_path", f"Couldn't put {names} in place: {e}. What was there before couldn't all be "
+                                            f"put back: {kept}.")
+        raise ApiError(400, "bad_path", f"Couldn't put {names} in place: {e}. What was there before is as it was.")
+    for was, _ in aside:
+        try:
+            was.unlink()
+        except OSError:
+            pass
 
 
 def _wav_header(fs: int, frames: int) -> bytes:
@@ -354,6 +444,9 @@ def _unresolved(v: Any) -> bool:
 
 
 SAME_LEVEL_DB = 0.03            # two entries whose every setting comes within this are the same level ("2.83 V" is 1 W into 8 Ω)
+# A recipe run once for each format of the DAC page's list (its everyFormat) [design 12.5] goes through its rounds
+# as a run at every level does, under this name in place of a level's: a level's name can't hold a dot (levels.PID)
+FORMAT_EVERY = "dac.formats"
 
 # What a recipe's step plays, beside the load it plays into, as the check before the run works it out and the run works
 # it out again before the step (the follow-up pass, N1): of its measurement's settings, those that say where its level
@@ -629,11 +722,18 @@ class LiveBench:
                     self.qa.disarm()
                 except Exception:
                     pass
-                with self.ctl.lock:
-                    self.error = str(e)
-                    if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
-                        self.ctl._lost(self.qa)
-                    self.ctl._bump()
+                # stopped meanwhile (Stop, Disconnect): its stopper holds the lock and waits for this thread, and owns
+                # what comes next; a failure of the session it ended is not this session's to say, nor a loss to mark
+                if not self._lock_unless_stopped(session):
+                    return
+                try:
+                    if self.session is session and self.ctl.qa is self.qa:
+                        self.error = str(e)
+                        if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
+                            self.ctl._lost(self.qa)
+                        self.ctl._bump()
+                finally:
+                    self.ctl.lock.release()
                 return
             over = getattr(self.qa, "input_over", None)
             if over is not None and over is not self._over_before:
@@ -902,6 +1002,9 @@ class LiveBench:
             return "the wiring, channels or device changed: confirm the hookup and start again"
         if E.load_ohms(old) != E.load_ohms(new):
             return "the load changed: confirm the hookup and start again"
+        dac_why = E.live_digital_words(self.meas, new)
+        if dac_why:                                    # a digital source chosen while live: live stops, nothing plays on
+            return dac_why
         if self.ctl.hookup_key_of(old) != self.ctl.hookup_key_of(new):
             return ("the hookup changed (the load's rating, the attenuator after the outputs, the gain before the inputs or "
                     "the ceiling): confirm the hookup and start again")
@@ -965,6 +1068,33 @@ class LiveBench:
                 "recording": self.recording(), "glitches": self.glitch_log[-5:]}
 
 
+def _dsd_rate_readings(figs: dict, results: Any) -> dict:
+    """[design 10.3 S10]: a run's dsdRateFigures with each figure's whole reading. A run made before the readings
+    were kept beside the numbers has them rebuilt from its own results (dac.meas.dsd.rate_figures), so a bound or a
+    standing it gave reads the same; where its results can't give them the numbers stay alone (the table says
+    what is then not known)."""
+    from dac.meas import dsd as DSDM
+    from dac.model import Result
+    if not isinstance(results, list) or all(not isinstance(row, dict) or DSDM.RATE_READINGS in row
+                                            for row in figs.values()):
+        return figs
+    got = []
+    for x in results:
+        try:
+            got.append(Result.from_json(x))
+        except Exception:                          # noqa: BLE001  a result that can't be read gives nothing
+            continue
+    out = dict(figs)
+    for rate_s, row in figs.items():
+        try:
+            again = DSDM.rate_figures(got, int(rate_s)).get(str(int(rate_s)))
+        except (TypeError, ValueError):
+            continue
+        if isinstance(row, dict) and again and again.get(DSDM.RATE_READINGS):
+            out[rate_s] = {**row, DSDM.RATE_READINGS: again[DSDM.RATE_READINGS]}
+    return out
+
+
 class Controller:
     def __init__(self, store: Store, demo: bool = False, fake_realtime=True, project: Optional[str] = None,
                  fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False):
@@ -979,6 +1109,10 @@ class Controller:
         self.capture_384 = ST.CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
+        # archives being written (export_project, export_runs): the project's files taken with the lock held, the
+        # archive written without it; a move of a run's files (to the trash, back, or away for good) waits for them
+        self._exports = 0
+        self._exports_cv = threading.Condition(threading.Lock())
         self._capture_ticker: Optional[threading.Thread] = None     # bumps the state once a second during a capture
         self._tick_lock = threading.Lock()                           # guards the ticker's start and end
         self._stop_lock = threading.RLock()            # (its own: said from a signal or the window's thread, never waiting on the app's lock)
@@ -1049,6 +1183,8 @@ class Controller:
         # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
         # lost data: the Mac fell behind, or the output queue ran dry). Each {count, first, last, where}.
         self.alerts: Dict[str, dict] = {}
+        # held while a WAV and its notes are put in place (export_run_audio): two exports never interleave their files
+        self._publish_lock = threading.Lock()
         self.job: Optional[Job] = None
         self.jobs: Dict[str, Job] = {}
         self.job_count = 0
@@ -1068,15 +1204,28 @@ class Controller:
         self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
+        # DAC work [design 12.3, 4.1]: the stream held for the session (opened on first use, given back on Release or at
+        # quitting), a folder made for it when the store has no config folder, the last `dac` run read, and the restore
+        # records an earlier session left, applied now where their device is attached
+        self._dac_held: Optional[dict] = None
+        self._dac_tmp: Optional[Path] = None
+        self._dac_last_cache: Optional[tuple] = None
+        self._dac_restore_at_start(bool(demo))
 
     def _no_384(self, s: dict) -> dict:
-        """Settings as they may stand while 384 kHz capture is greyed out: off, and no rate above 192 kHz, whatever a
-        project, a setup or a template saved earlier says."""
+        """Settings as they may stand while 384 kHz capture is greyed out: off, and no rate above 192 kHz (the analyzer's
+        and a DAC's capture alike), whatever a project, a setup or a template saved earlier says."""
         if not self.capture_384:
             a = s["analyzer"]
             a["capture384"] = "Off"
             if int(a.get("rate") or 0) == P.CAPTURE_RATE:
                 a["rate"] = 192000
+            d = s.get("dac")
+            if isinstance(d, dict) and str(d.get("capture")) == str(P.CAPTURE_RATE):
+                # a DAC's capture too ([design 12.8]: one switch), and the band it reads to within what 192 kHz reads
+                # (0.45 of it)
+                d["capture"] = 192000
+                d["bandEdge"] = min(float(d.get("bandEdge") or 0.0), ST.DAC_READ_SHARE * 192000)
         return s
 
     @staticmethod
@@ -1118,10 +1267,11 @@ class Controller:
         job = self.job
         if job is None or job.state not in ("running", "waiting"):
             return
-        job.capture = (time.monotonic(), float(seconds)) if seconds else None
         # This runs on the analyzer's own thread, whose end the lock's holder may be waiting for (a live restart joining
-        # its probe): never wait on the lock here. The ticker bumps within a second anyway.
+        # its probe): never wait on the lock here. The ticker bumps within a second anyway. The capture changes under
+        # the ticker's lock, where the ticker takes its last look: a block that starts as it retires starts the next
         with self._tick_lock:
+            job.capture = (time.monotonic(), float(seconds)) if seconds else None
             if job.capture is not None and self._capture_ticker is None:
                 self._capture_ticker = threading.Thread(target=self._tick_capture, name="qa403-app-capture", daemon=True)
                 self._capture_ticker.start()
@@ -1134,11 +1284,11 @@ class Controller:
     def _tick_capture(self) -> None:
         while True:
             time.sleep(1.0)
-            job = self.job
-            if job is None or job.capture is None or job.state != "running":
-                with self._tick_lock:
+            with self._tick_lock:                      # looked at where a capture is published (_on_capture)
+                job = self.job
+                if job is None or job.capture is None or job.state != "running":
                     self._capture_ticker = None
-                return
+                    return
             with self.lock:
                 self._bump()
 
@@ -1171,8 +1321,13 @@ class Controller:
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
             self._stop_live_and_idle("the analyzer was connected again")
             self._close_qa()
+            switched = bool(self.settings["analyzer"].get("demo")) != bool(new["analyzer"].get("demo"))
             self._demo_withdraw(self.settings, new)
             self.settings = new
+            if switched:                               # as the same switch made by a settings patch (patch_settings),
+                if self._dac_held is not None:         # before the new connection is tried [design 4.1]: the held DAC
+                    self._dac_settle_hold("demo mode was switched")     # let go of, the records waiting tried
+                self._dac_restore_at_start(bool(new["analyzer"].get("demo")))
             a = self.settings["analyzer"]
             try:
                 if a["demo"]:
@@ -1215,6 +1370,7 @@ class Controller:
             if self.error != self._left_said:          # what the project left out is the project's, not the analyzer's: it stays
                 self.error = None
             self._apply_unit(qa)
+            self._unit_label_for(qa)                  # the unit gets its random label when the program first sees it [design F10 step 1, 5]
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
             self._save_settings()
             self._bump()
@@ -1258,12 +1414,21 @@ class Controller:
         qa = qa or self.qa
         if qa is None:
             return {}
-        return {"serial": qa.info.serial if qa.info else "", "firmware": qa.firmware,
-                "demo": bool(self.settings["analyzer"]["demo"]), "rate": qa.sample_rate,
-                "calibrated": qa.calibration is not None, "telemetry": qa.telemetry,
-                # the unit's own loopback delay where Check the analyzer fitted one at this rate (D4), else the constant
-                "loopbackDelayFrames": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") or LOOPBACK_DELAY_FRAMES.get(qa.sample_rate),
-                "loopbackDelayOwn": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") is not None}
+        out = {"serial": qa.info.serial if qa.info else "", "firmware": qa.firmware,
+               "demo": bool(self.settings["analyzer"]["demo"]), "rate": qa.sample_rate,
+               "calibrated": qa.calibration is not None, "telemetry": qa.telemetry,
+               # the unit's own loopback delay where Check the analyzer fitted one at this rate (D4), else the constant
+               "loopbackDelayFrames": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") or LOOPBACK_DELAY_FRAMES.get(qa.sample_rate),
+               "loopbackDelayOwn": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") is not None}
+        if qa.calibration is not None:
+            # each range's most it records, volts at the input (the ADC's full count by this unit's calibration): the
+            # range form of the export puts 1.0 there, whenever it is exported and whatever is connected then
+            from . import export as XP
+            try:
+                out["adcPeakV"] = XP.adc_peaks(qa.calibration)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+        return out
 
     def _lost(self, qa) -> None:
         """The analyzer stopped answering (unplugged): mark it gone, so status says so and Connect starts afresh."""
@@ -1352,6 +1517,8 @@ class Controller:
         return self.qa
 
     def _need_idle_analyzer(self, what: str) -> None:
+        if getattr(self, "_closing", False):           # shutdown has begun: nothing new starts
+            raise ApiError(409, "busy", f"The app is quitting: it doesn't {what} now.")
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
         if self._relocking is not None:
@@ -1361,6 +1528,26 @@ class Controller:
         """Refused while a report of the open project is being written: the report and its log line are that project's."""
         if self.reports_writing:
             raise ApiError(409, "busy", f"A report of this project is being written: wait for it before you {what}.")
+
+    def _unit_label_for(self, qa) -> Optional[str]:
+        """The connected unit's random label (app.export.unit_label), the one its exports carry: given the first time
+        the program sees the unit, at connect, and shown beside its serial in the status so the owner can tell which
+        unit an export's label names. Kept here once read, so a status doesn't read the settings file."""
+        serial = (qa.info.serial if qa is not None and qa.info else "") or ""
+        if not serial:
+            return None
+        seen = self.__dict__.setdefault("_unit_labels_seen", {})
+        if serial not in seen:
+            from . import export as XP
+            said: List[str] = []
+            try:
+                seen[serial] = XP.unit_label(self.store, serial, said)
+            except (OSError, ValueError, TypeError):
+                return None
+            finally:
+                for w in said:                 # a table of labels set aside is said, never passed over in silence
+                    self._log("analyzer", w)
+        return seen[serial]
 
     def status(self) -> dict:
         qa = self.qa
@@ -1373,7 +1560,7 @@ class Controller:
             out.update(serial=qa.info.serial if qa.info else "", rate=qa.sample_rate, inputRange=qa.input_range,
                        outputRange=qa.output_range, armed=qa.armed, outputWiring=qa.output_wiring if qa.armed else None,
                        firmware=qa.firmware, telemetry=qa.telemetry, clockSettling=round(qa.clock_settling(), 1),
-                       linkError=qa.link_error, settleS=round(float(qa.settle_s), 3))
+                       linkError=qa.link_error, settleS=round(float(qa.settle_s), 3), unitLabel=self._unit_label_for(qa))
         out["outputOn"] = self._output_on()
         out["reconnecting"] = self.reconnecting()
         return out
@@ -1573,7 +1760,7 @@ class Controller:
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
                 self._check_kind(patch["session"]["kind"], self.settings["session"].get("kind"))
             try:
-                new = ST.validate_patch(self.settings, patch, rate=None)
+                new = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
                 unit = self._unit_for_kind(new["session"], self.settings["session"], patch.get("session") if isinstance(patch, dict) else None)
                 if unit:
                     new = ST.validate_patch(new, {"session": {"ratedUnit": unit}})
@@ -1637,6 +1824,13 @@ class Controller:
                 if not by_recipe:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
                                         "Confirm it again before anything plays.")
+            if self._dac_held is not None:
+                # the held DAC given back once nothing plays to it (in demo it is the simulated analyzer's source, which
+                # analogue runs would otherwise read); a job playing on it lets go at its end
+                self._dac_settle_hold("the signal no longer comes from that audio device" if a0["demo"] == a1["demo"]
+                                      else "demo mode was switched")
+            if a0["demo"] != a1["demo"]:               # [design 4.1]: the devices attached changed: records waiting for one are tried
+                self._dac_restore_at_start(bool(a1["demo"]))
             if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
                 if isinstance(limit_as, dict) and limit_as.get("limit") == new["limits"].get("noise"):
                     # Undo or Redo putting a limit back: as it was set then, not as the page grades now
@@ -1709,7 +1903,8 @@ class Controller:
                                     "as they stood, and they stay so until it ends. Stop it to change them.",
                        group="session", key=first)
 
-    RATED_UNIT_OF = {"amp": "W", "headphone": "mW", "line": "V", "phono": "V"}     # the rated output's unit, by kind of device
+    # the rated output's unit, by kind of device: a DAC's is its full-scale output in volts [design 12.5]
+    RATED_UNIT_OF = {"amp": "W", "headphone": "mW", "line": "V", "phono": "V", "dac": "V"}
 
     @classmethod
     def _unit_for_kind(cls, sess: dict, was: Optional[dict], sent: Optional[dict]) -> Optional[str]:
@@ -1774,8 +1969,14 @@ class Controller:
         from the settings in force is an input, the page's analysis settings, its frequency axis (the spectrum's columns
         are made for it), the limits, the bench's mains frequency (every run is analysed with today's) and what rides
         beside the settings that m reads (the user weighting curve where m weights with it, in either)."""
-        if any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]:
+        # a digital run on show of a DAC-capable page reads of its own page's analysis settings only ST.dac_own_reads
+        digital = m in ST.DAC_CAPABLE and ST.dac_reads(m, self._snapshot(m))
+        own = [k for k, f in ST.SCHEMA[m].items() if f.kind == "analysis" and (not digital or k in ST.dac_own_reads(m))]
+        if any(old[m][k] != new[m][k] for k in own) or old["limits"] != new["limits"]:
             return True
+        if any((old.get("dac") or {}).get(k) != (new.get("dac") or {}).get(k) for k in ST.DAC_ANALYSIS_KEYS) \
+                and (ST.dac_reads(m, old) or ST.dac_reads(m, new) or ST.dac_reads(m, self._snapshot(m))):
+            return True                                # a digital run's band edge, notch or clock gate (the run on show's own source)
         if (old.get(m) or {}).get("fscale") != (new.get(m) or {}).get("fscale"):
             return True
         if (old.get("noise") or {}).get("mains") != (new.get("noise") or {}).get("mains"):
@@ -1812,7 +2013,8 @@ class Controller:
 
     ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
                   "ranged": "A transient raised the input range",
-                  "inputLimit": "The analyzer's inputs read more than they take"}
+                  "inputLimit": "The analyzer's inputs read more than they take",
+                  "dacRestored": "A DAC's settings were put back as an earlier session found them"}
 
     def _input_limit_hit(self, qa, where: str, job: Optional["Job"] = None) -> Optional[str]:
         """(The lock held.) After anything that played: when a block read past what the analyzer's inputs take, the
@@ -1965,9 +2167,13 @@ class Controller:
         if self._file_log is None:
             return
         try:
-            where = self.session.name if getattr(self, "session", None) is not None else "-"
+            sess = getattr(self, "session", None)
+            # the project's name, and its own mark (two projects of one name in different places are two)
+            if sess is not None and getattr(self, "_ident_of", (None,))[0] is not sess:
+                self._ident_of = (sess, self._project_ident(sess))
+            where = f"{sess.name}] #{self._ident_of[1]}" if sess is not None else "-]"
             tail = (" " + json.dumps(extra, ensure_ascii=False, default=str)) if extra else ""
-            self._file_log.info(f"{_now()} [{where}] {kind}: {text}{tail}")
+            self._file_log.info(f"{_now()} [{where} {kind}: {text}{tail}")
         except Exception:                               # noqa: BLE001  (the log must never stop the app)
             pass
 
@@ -2158,7 +2364,18 @@ class Controller:
         """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load and the load's
         rating, and what sits
         around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
-        simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key."""
+        simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key.
+
+        When the signal comes from a DAC (ST.dac_digital: an audio device or test files) [design 12.3] the hookup is the
+        DAC's: "dac|<route>|<device id>|<PCM or DSD>|<output>|in <the inputs' wiring>", then "|fs <volts>" when the
+        DAC's stated full-scale output is given (and "|demo" in demo mode), whose checks are those of [design 12.3]. The
+        inputs' wiring and the stated output are in it because those checks state them: checks reading otherwise always
+        have another key, as for the analogue hookup (the program's own rule)."""
+        if ST.dac_digital(settings):
+            d = cls._dac_hookup_parts(settings)
+            return (f"dac|{d['route']}|{d['device']}|{d['family']}|{d['output']}|in {d['in']}"
+                    # the stated output exactly as set: two that the checks show differently never share a key
+                    + (f"|fs {d['fs']!r}" if d["fs"] is not None else "") + ("|demo" if d["demo"] else ""))
         p = cls._hookup_parts(settings)
         rated = f"|rated {p['watts']:g}" if p["watts"] is not None else ""
         jig = f"|rs {p['rs']:g}" if p["rs"] is not None else ""
@@ -2178,7 +2395,12 @@ class Controller:
     @classmethod
     def _hookup_changed_words(cls, was: dict, now: dict) -> str:
         """What changed between the hookups two sets of settings need, in words: "the attenuator after the outputs, from 40 dB
-        to none; the channels, from both to left"."""
+        to none; the channels, from both to left". A DAC's hookup names its own parts (route, device, format, output)."""
+        if ST.dac_digital(was) or ST.dac_digital(now):
+            da, db = cls._dac_hookup_parts(was), cls._dac_hookup_parts(now)
+            if not (ST.dac_digital(was) and ST.dac_digital(now)):
+                return f"{cls._DAC_PART_WORDS['route']}, from {da['route']} to {db['route']}"
+            return cls._dac_moved_words(da, db)
         a, b = cls._hookup_parts(was), cls._hookup_parts(now)
 
         def say(k: str, v: Any) -> str:
@@ -2207,6 +2429,108 @@ class Controller:
         moved = [f"{cls._HOOKUP_PART_WORDS[k]}, from {say(k, a[k])} to {say(k, b[k])}" for k in a if a[k] != b[k]]
         return "; ".join(moved) if moved else "the hookup these settings need is another"
 
+    # -- the DAC's hookup [design 12.3] --------------------------------------------------------------------------------
+    _DAC_PART_WORDS = {"route": "where the signal comes from", "device": "the DAC", "family": "the format",
+                       "output": "the DAC's output", "in": "the analyzer's inputs' wiring",
+                       "fs": "the DAC's stated full-scale output", "demo": "demo mode"}
+
+    @staticmethod
+    def _dac_device_id(settings: dict) -> str:
+        """The device a DAC's hookup names: the test-file route's own; else the audio device set (dac.device), or in demo
+        mode with none set the first simulated DAC (the one a run then opens)."""
+        d = settings.get("dac") or {}
+        if d.get("source") == "Test files":
+            from dac.sink.files import DEVICE_ID
+            return DEVICE_ID
+        dev = str(d.get("device") or "").strip()
+        if not dev and settings["analyzer"].get("demo"):
+            from dac.sim.presets import DEMO_DACS
+            dev = DEMO_DACS[0][0].id
+        return dev
+
+    @classmethod
+    def _dac_device_name(cls, settings: dict) -> str:
+        """The DAC's name as the checks word it: a simulated DAC's own name in demo mode, else what identifies it."""
+        d = settings.get("dac") or {}
+        if d.get("source") == "Test files":
+            return "the DAC"
+        dev = cls._dac_device_id(settings)
+        if settings["analyzer"].get("demo"):
+            from dac.sim.presets import DEMO_DACS
+            for device, _ in DEMO_DACS:
+                if device.id == dev:
+                    return device.name
+        return dev or "the DAC"
+
+    @classmethod
+    def _dac_hookup_parts(cls, settings: dict) -> Dict[str, Any]:
+        """The parts of a DAC's hookup ([design 12.3]: the route, the device, the format family and the output wiring),
+        the analyzer's inputs' wiring and the DAC's stated full-scale output in volts (None when not given), which its
+        checks state, and whether it is the simulation."""
+        d = settings.get("dac") or {}
+        fs = float(d.get("fullScaleV") or 0.0)
+        return {"route": str(d.get("source") or "Analyzer outputs"),
+                "device": cls._dac_device_id(settings) if ST.dac_digital(settings) else "",
+                "family": "DSD" if d.get("format") == "DSD" else "PCM",
+                "output": str(d.get("output") or "Unbalanced"), "in": ST.wiring(settings["path"])["in"],
+                "fs": fs if fs > 0 else None, "demo": bool(settings["analyzer"].get("demo"))}
+
+    @classmethod
+    def _dac_family_apart(cls, key: str, s: dict) -> bool:
+        """Whether the DAC hookup settings s need is another than the hookup `key` in its format family alone (PCM for
+        DSD or the other way) [design 12.3]: a recipe run once for each format confirms it before that family's first
+        round (_recipe_step_setup)."""
+        if not ST.dac_digital(s):
+            return False
+        d = s.get("dac") or {}
+        other = dict(s, dac=dict(d, format="PCM" if d.get("format") == "DSD" else "DSD"))
+        return cls.hookup_key_of(s) != key and cls.hookup_key_of(other) == key
+
+    @classmethod
+    def _dac_moved_words(cls, a: Dict[str, Any], b: Dict[str, Any]) -> str:
+        def say(k: str, v: Any) -> str:
+            if k == "demo":
+                return "on" if v else "off"
+            if k == "device":
+                return f"“{v}”" if v else "none"
+            if k == "fs":
+                try:
+                    return W.volts(float(v)) if v is not None else "not given"
+                except (TypeError, ValueError):
+                    return str(v)
+            return str(v)
+        moved = [f"{cls._DAC_PART_WORDS[k]}, from {say(k, a.get(k))} to {say(k, b.get(k))}"
+                 for k in cls._DAC_PART_WORDS if a.get(k) != b.get(k)]
+        return "; ".join(moved) if moved else "the hookup these settings need is another"
+
+    @classmethod
+    def _dac_hookup_lines(cls, s: dict) -> List[str]:
+        """The five checks of a DAC's hookup [design 12.3], in words: the wiring, nothing else on the DAC's outputs, its
+        volume, its output within the analyzer's limits, and sole use of the device."""
+        d = s.get("dac") or {}
+        files = d.get("source") == "Test files"
+        dev = cls._dac_device_name(s)
+        Dev = dev[:1].upper() + dev[1:]
+        bal = str(d.get("output") or "Unbalanced") == "Balanced"
+        w = ST.wiring(s["path"])
+        stated = float(d.get("fullScaleV") or 0.0)
+        return [
+            f"{Dev}'s {'balanced' if bal else 'unbalanced'} outputs go to the analyzer's inputs as the Signal path says "
+            f"({w['in']}: left to IN L, right to IN R), and nothing is connected to the analyzer's outputs.",
+            f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
+            "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
+            "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+            (f"The player's and {dev}'s volume are at 0 dB for the session, and you put them back as they were afterwards."
+             if files else
+             f"{Dev}'s volume will be set to 0 dB for the session and put back as it was found afterwards (when it is "
+             "released, when the program quits, or at its next start if it stops unexpectedly)."),
+            f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
+            + " is within what the analyzer's inputs take, and nothing connected to the analyzer is above +/-50 V.",
+            ("The player plays each file as written, at its own rate and word length, with no volume control, "
+             "resampling or effects between it and the DAC." if files else
+             f"The program may take sole use of {dev} and change its sample rate."),
+        ]
+
     def hookup_holds(self, settings: Optional[dict] = None) -> bool:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
         return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
@@ -2222,7 +2546,10 @@ class Controller:
         """The checks of the hookup a set of settings (`s`) needs, in words and in order, as GET /hookup gives them: what's
         connected, the outputs' and the inputs' wiring, the attenuator after the outputs, the gain before the inputs, the
         load, the terminators, the jig, a raised ceiling. Two sets of settings compared line by line give what a change
-        between them changes at the bench (a recipe's step that sets the wiring it needs: _rewire_words)."""
+        between them changes at the bench (a recipe's step that sets the wiring it needs: _rewire_words). When the signal
+        comes from a DAC, the five checks of [design 12.3] (_dac_hookup_lines)."""
+        if ST.dac_digital(s):
+            return Controller._dac_hookup_lines(s)
         w = ST.wiring(s["path"])
         outs = list(w["channels"])
         bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
@@ -2291,6 +2618,11 @@ class Controller:
             bal_out = ST.wiring(s["path"])["out"] == "balanced"
             top = ST.ceiling(s)
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
+            if ST.dac_digital(s):                     # a DAC's hookup [design 12.3]: the DAC plays, the analyzer's outputs stay silent
+                return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top, "dac": True,
+                        "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
+                        "lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay "
+                                "silent: the DAC plays the test signals, at levels up to its full scale."}
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
                     "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "
@@ -2356,10 +2688,35 @@ class Controller:
         parts.update(device="|".join(rest[:-1]), load=rest[-1], **tail)
         return parts
 
+    @staticmethod
+    def _dac_key_parts(key: str) -> Optional[Dict[str, Any]]:
+        """The parts a DAC's hookup key names ("dac|route|device|family|output|in wiring[|fs volts][|demo]"), or None
+        when it isn't one."""
+        bits = key.split("|")
+        if len(bits) < 5 or bits[0] != "dac":
+            return None
+        demo = bits[-1] == "demo"
+        if demo:
+            bits = bits[:-1]
+        fs = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("fs ") else None
+        wiring = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("in ") else None
+        if len(bits) < 5:
+            return None
+        return {"route": bits[1], "device": "|".join(bits[2:-2]), "family": bits[-2], "output": bits[-1], "in": wiring,
+                "fs": fs, "demo": demo}
+
     @classmethod
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
         """What differs between the hookup a key was read for and the one now needed, in words ("the attenuator after the
         outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key."""
+        if was.startswith("dac|") or now.startswith("dac|"):
+            da, db = cls._dac_key_parts(was), cls._dac_key_parts(now)
+            if da is None or db is None:               # one a DAC's hookup, the other the analyzer's own
+                if da is None and db is None:
+                    return f"it was read as “{was[:120]}”; it is now “{now}”"
+                return (f"{cls._DAC_PART_WORDS['route']}, from {da['route'] if da else 'Analyzer outputs'} to "
+                        f"{db['route'] if db else 'Analyzer outputs'}")
+            return cls._dac_moved_words(da, db)
         a, b = cls._hookup_key_parts(was), cls._hookup_key_parts(now)
         if a is None or b is None:
             return f"it was read as “{was[:120]}”; it is now “{now}”"
@@ -2422,6 +2779,13 @@ class Controller:
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
             if self.qa is not None and getattr(self.qa, "input_over", None) is not None:
                 self.qa.input_over = None              # stopped for a block past the inputs' limit: the outputs may play again
+            if ST.dac_digital(self.settings):
+                p = self._dac_hookup_parts(self.settings)
+                self._log("hookup", f"DAC hookup confirmed by {who}: {self._dac_device_name(self.settings)}, {p['family']}, "
+                                    f"{p['output'].lower()} output, {p['route'].lower()}",
+                          by=who, key=info["key"], checks=info["checks"])
+                self._bump()
+                return self.hookup_info()
             w = ST.wiring(self.settings["path"])
             sess = self.settings["session"]
             what = "nothing between (loopback)" if sess["dut"] == "none" else (sess["device"].strip() or "a device")
@@ -2448,6 +2812,7 @@ class Controller:
                 job.resume.set()                       # a job waiting at a prompt wakes, to end
                 if self.qa is not None:
                     self.qa.disarm()                   # nothing more is allowed to play from here
+                self._silence_job(job)                 # and a DAC feed it plays stops now
             relock = self._relocking
             if relock is not None:                     # the relock measurement's tone stops too
                 relock.set()
@@ -2460,6 +2825,9 @@ class Controller:
             return self.hookup_info()
 
     def _need_tone_ok(self, meas: str) -> None:
+        past = self._plays_past_dac(meas, self.settings)
+        if past:                                       # [design 12.3]: the DAC hookup leaves the analyzer's outputs unconnected
+            raise ApiError(409, "dac_source_set", past)
         if E.needs_tone(meas, self.settings) and int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
             raise ApiError(409, "capture_only", f"384 kHz is capture only: {ST.TITLES[meas]} plays a signal, so it can't run at this "
                                                 "sample rate. Choose 192 kHz or lower, or turn its signal off if it has that choice.")
@@ -2542,6 +2910,9 @@ class Controller:
         last = None
         with self.lock:
             shown = self.current[m]                  # the run on show before: back on show if no pass is kept
+        # the lock taken once more where the job's end is set and given back only after the ending below is done: until
+        # then nothing else sees the job ended and takes the analyzer or the project (the program's own way)
+        held_over = False
         try:
             while not job.cancel.is_set():
                 with self.lock:
@@ -2564,16 +2935,36 @@ class Controller:
                 with self.lock:                          # the output range and the waits as this pass is recorded with
                     self._driver_from(qa, snap)
                 with self.lock:                          # a setting changed between passes may need what a first run needs
-                    if E.needs_tone(m, snap) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
+                    past = self._plays_past_dac(m, snap)
+                    if past:
+                        raise E.MeasureError(past)
+                    # the pass plays by its copy of the settings: the hookup confirmed must be the one that copy needs as
+                    # well as the page's, and the outputs are armed under the same lock, so neither a page confirmed for
+                    # other settings nor a withdrawal between the check and the arming lets it play (the program's own)
+                    if E.needs_tone(m, snap) and not (self.hookup_holds(snap) and self.hookup_holds()):
                         raise E.MeasureError("The hookup changed or was withdrawn: confirm it and start Repeat again.")
-                if E.needs_tone(m, snap):
-                    if E.peak_level(m, snap) > E.arm_dbv(m, snap):
-                        raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
-                    qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
+                    if E.needs_tone(m, snap):
+                        if E.peak_level(m, snap) > E.arm_dbv(m, snap):
+                            raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
+                        if job.cancel.is_set():
+                            break
+                        qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
                 self._demo_jig(qa, snap)
                 _reach_reset(qa)                       # what this pass's every block reaches (the parts checks read it)
+                dac_done = None
                 try:
-                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
+                    ctx = E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p))
+                    if self._dac_run(m, snap):
+                        with self.lock:                # a DAC measurement plays only while its DAC hookup holds [design 12.3]
+                            if not self.hookup_holds(snap) or (self.hookup or {}).get("key") != job.hookup_key:
+                                raise E.MeasureError("The DAC hookup changed or was withdrawn: confirm it and start Repeat again.")
+                            # each pass by the device and format its copy names, as a first run is (a check counts for
+                            # one device at one format, handover decision 13; [design 12.6])
+                            why = self._dac_not_checked(m, snap)
+                            if why:
+                                raise E.MeasureError("The DAC has not been checked: " + why)
+                        dac_done = self._dac_ctx(job, m, snap, qa, ctx)
+                    raw = E.ACQUIRE[m](ctx)
                 except E.Cancelled:
                     break
                 except NotArmed:
@@ -2585,11 +2976,15 @@ class Controller:
                         break
                     raise
                 finally:
+                    if dac_done is not None:
+                        dac_done()
                     qa.disarm()
                     with self.lock:                    # a block past the inputs' limit: the hookup is asked again
                         self._input_limit_hit(qa, f"{ST.TITLES[m]}, Repeat", job)
                 raw.meta["analyzer"] = self.analyzer_record(qa)
                 _reach_keep(qa, raw)
+                if job.dac_switched is not None and dac_done is not None:
+                    raw.meta["captureSwitched"] = dict(job.dac_switched)   # [design 7.1]: switched for the Repeat, said with its run
                 results = E.ANALYSE[m](raw, self._paired(m, snap))
                 with self.lock:
                     job.cycle += 1
@@ -2603,6 +2998,9 @@ class Controller:
                     job.cancel_why = over["words"]
                     break
             with self.lock:
+                # taken over before the end is set: a failure from here on never lets the lock go with the job ended
+                self.lock.acquire()
+                held_over = True
                 if last is not None:                     # the last pass is kept
                     keep, last = last, None              # tried once: a failure here is not tried again below
                     self._keep_repeat_pass(job, m, keep)
@@ -2610,7 +3008,14 @@ class Controller:
                 if job.cancel_why:
                     self._log("job", f"Cancelled: {job.cancel_why}", job=job.id)
         except Exception as e:
+            try:                                         # silent before it is said to have ended
+                qa.disarm()
+            except Exception:
+                pass
             with self.lock:
+                if not held_over:
+                    self.lock.acquire()
+                    held_over = True
                 if last is not None:                     # a later pass failed or was cut off: the last full pass is kept
                     try:
                         self._keep_repeat_pass(job, m, last)
@@ -2626,21 +3031,24 @@ class Controller:
                     if isinstance(e, Unplugged):
                         self._lost(qa)
                     self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
-            try:
-                qa.disarm()
-            except Exception:
-                pass
         finally:
-            with self.lock:
-                if not job.run_ids and self.current[m] is None and self._results[m] is not None:
-                    # no pass kept: no result without a run stays on show; the run before is analysed again as now set
-                    held = self.session is not None and any(r["id"] == shown for r in self.session.runs)
-                    self.current[m], self._results[m] = (shown if held else None), None
-                if self.qa is qa and qa is not None and qa.connected:
-                    self._driver_from(qa)              # a change made while it ran reaches the driver now
-                job.finished = _now()
-                job.done.set()
-                self._bump()
+            try:
+                with self.lock:
+                    if not job.run_ids and self.current[m] is None and self._results[m] is not None:
+                        # no pass kept: no result without a run stays on show; the run before is analysed again as now set
+                        held = self.session is not None and any(r["id"] == shown for r in self.session.runs)
+                        self.current[m], self._results[m] = (shown if held else None), None
+                    if self.qa is qa and qa is not None and qa.connected:
+                        try:
+                            self._driver_from(qa)          # a change made while it ran reaches the driver now
+                        except Exception as e:             # said, and the job still ends
+                            self._log("error", f"The analyzer's settings couldn't be set as the page says: {e}", job=job.id)
+                    job.finished = _now()
+                    job.done.set()
+                    self._bump()
+            finally:
+                if held_over:
+                    self.lock.release()
 
     def run_sequence(self, measurements: Optional[List[str]] = None, show: Optional[bool] = None) -> dict:
         """Several measurements, one after the other, as one job: each as its page is set. (A recipe does the same with
@@ -2661,20 +3069,32 @@ class Controller:
         shows = self._shows(show)
         with self.lock:
             for m in ms:
+                if m in ST.DAC_ONLY:                   # a DAC's own measurement needs a digital source before anything else
+                    self._need_dac_source(m)
                 if m not in ST.MEASUREMENTS:
                     raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
             self._need_project("measure")
             self._need_qa()
             self._need_rate_in_force()
             self._need_idle_analyzer("start another")
-            for m in ms:
+            for k, m in enumerate(ms):
+                self._need_dac_ok(m)
+                why = self._dac_not_checked(m, self.settings, checked_here="dac" in ms[:k])
+                if why:
+                    raise ApiError(409, "dac_not_checked", "The DAC has not been checked: " + why)
                 self._need_tone_ok(m)
                 try:
                     E.nest_plan(m, self.settings)
                 except E.MeasureError as e:
                     raise ApiError(400, "bad_nest", str(e)) from None
+            self._dac_settle_hold()                    # a stream held for an earlier route is let go of first
+            # [design 7.1]: DAC work captures at dac.capture, switched to through the settings (a reconnect at that
+            # rate), then the device the settings name is opened and held for the session (refusals said now, before a
+            # job starts)
+            switched = self._dac_start(ms, self.settings)
             self._stop_live_and_idle(None)
             job = Job(self._next_job_id(), kind, ms)
+            job.dac_switched = switched
             job.session = self.session
             job.show = shows
             if shows:
@@ -2912,7 +3332,7 @@ class Controller:
         """A copy of any recipe, as one of the user's own, to change: its levels, steps and words as written."""
         src = self.recipe(rid, raw=True)
         copy_ = {k: copy.deepcopy(src.get(k)) for k in ("about", "needs", "device", "session", "steps")}
-        for k in ("levels", "every"):                  # its levels, and running at every entry of one, with it
+        for k in ("levels", "every", "everyFormat"):   # its levels, running at every entry of one, or once for each format
             if src.get(k):
                 copy_[k] = copy.deepcopy(src[k])
         copy_["name"] = str(name or "").strip() or src["name"] + ", copy"
@@ -3148,7 +3568,15 @@ class Controller:
             meta = {"from": src["name"]}
         else:
             meta = {k: src.get(k) for k in ("from", "made", "changed")}
-        data = canned.dumps(RC.stored(clean, meta)).encode("utf-8")
+        out = RC.stored(clean, meta)
+        # a step's Generator file as a path on this computer stays here [design 12.2]: where the recipe is run, the step
+        # plays the file chosen on the Generator page (a step on the app's defaults, or none chosen: the run stops,
+        # asking for one to be picked)
+        for st in out.get("steps") or []:
+            g = (st.get("settings") or {}).get("gen")
+            if isinstance(g, dict) and self._local_file(g.get("file")):
+                del g["file"]
+        data = canned.dumps(out).encode("utf-8")
         p = self._full_path(path, "bad_path", "the file to write")
         if p.name and not p.suffix and not p.is_dir():
             p = p.with_name(p.name + ".json")
@@ -3245,7 +3673,7 @@ class Controller:
         order = None
         if every and src is not None and len(zs) > 1 and any(l2 is None or sd is None for x in seconds.values() for _, l2, sd in x):
             try:
-                multi = [n for n in (decl or {}) if len((decl or {})[n].get("choices") or []) > 1]
+                multi = LV.steppable(decl)
                 level = every if every in multi else multi[0] if every is True and multi else None
                 if level is not None:
                     clean = RC.check(src() if callable(src) else src)
@@ -3276,6 +3704,9 @@ class Controller:
         if not isinstance(every, str) or every not in decl:
             raise ApiError(400, "bad_level", f"every names a level the recipe offers: {', '.join(decl)}." if decl else
                            "every runs the recipe at each entry of a level in turn, and this recipe has no levels: leave every out.")
+        if LV.is_switch(decl[every]):
+            raise ApiError(400, "bad_level", f"“{decl[every]['label']}” is a switch, turning steps on or off: choose its entry; "
+                                             "a run at each entry in turn goes through a level.")
         if len(decl[every].get("choices") or []) < 2:
             raise ApiError(400, "bad_level", f"every runs the recipe at each entry of “{decl[every]['label']}” in turn, and it offers one entry only.")
         return every
@@ -3321,7 +3752,7 @@ class Controller:
         rated output, and the Project page gives none: a run at every level is refused until it does, 409 level_unmet;
         each counts as a round of its own meanwhile). The other levels at the picks the project keeps. None for a recipe
         with no level of more than one entry."""
-        multi = [n for n in decl if len(decl[n].get("choices") or []) > 1]
+        multi = LV.steppable(decl)
         if not multi:
             return None
         tick = self._kept_every(rid, decl)
@@ -3359,7 +3790,7 @@ class Controller:
         own: Optional[Dict[str, dict]] = None
         for r in recipes:
             decl = r.get("levels") or {}
-            if r.get("kind") not in ("builtin", "user") or not any(len(p.get("choices") or []) > 1 for p in decl.values()):
+            if r.get("kind") not in ("builtin", "user") or not LV.steppable(decl):
                 continue
             try:                                       # one recipe's preview never stops the state
                 if r["kind"] == "builtin":
@@ -3500,10 +3931,11 @@ class Controller:
             every = next(iter(decl))
         stepped = ""
         if every is not None and every is not False:
-            several = [n for n in decl if len(decl[n].get("choices") or []) > 1]   # a level with one entry has nothing to step through
+            several = LV.steppable(decl)               # a level with one entry has nothing to step through, a switch nothing to play
             if several and (not isinstance(every, str) or every not in several):
                 offered = ", ".join(f"{n} ({decl[n]['label']})" for n in several)
-                one = f" ({every} offers one)" if isinstance(every, str) and every in decl else ""
+                one = (f" ({every} is a switch, turning steps on or off)" if isinstance(every, str) and LV.is_switch(decl.get(every))
+                       else f" ({every} offers one)" if isinstance(every, str) and every in decl else "")
                 raise ApiError(400, "bad_level", f"every names a level the recipe offers with more than one entry: {offered}{one}.")
             if not several:
                 raise ApiError(400, "bad_level", "every runs the recipe at each entry of a level in turn, and this recipe has "
@@ -3526,6 +3958,15 @@ class Controller:
                 passes.append(LV.apply(clean, dict(levels or {}, **({every: cid} if cid is not None else {}))))
         except LV.LevelError as e:
             raise ApiError(400, "bad_level", str(e)) from None
+        formats = self._recipe_formats(clean)
+        if formats:                                    # once for each format of the DAC page's list [design 12.5]
+            if every is not None:
+                raise ApiError(400, "bad_level", f"{clean['name']} runs once for each format of the DAC page's list, and "
+                                                 f"a run at each entry of “{decl[every]['label']}” in turn was asked too: "
+                                                 "a run goes through one or the other. Leave every out (or false), or "
+                                                 "empty the DAC page's list of formats.")
+            passes = [self._format_pass(passes[0], f) for f in formats]
+            every = FORMAT_EVERY
         recipe = passes[0]
         shows = self._shows(show)
         with self.lock:
@@ -3541,6 +3982,9 @@ class Controller:
                                if have == "device" else "the impedance jig is connected." if have == "jig" else "nothing is (a loopback).")
                                + " Change what's connected there first.")
             if any(st["meas"] not in ("noise", "pop") for st in recipe["steps"]) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
+                if ST.dac_digital(self.settings):
+                    raise ApiError(409, "dac_hookup_not_confirmed", "Confirm the DAC hookup before anything plays to the DAC: "
+                                                                    "GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
                 raise ApiError(409, "capture_only", "384 kHz is capture only: a recipe plays signals. Choose 192 kHz or lower.")
@@ -3550,7 +3994,9 @@ class Controller:
             # the page as the steps before leave it; what each plays kept, for the run to work it out again (N1)
             seen = copy.deepcopy(self.store.presets())
             expect: dict = {}
-            found = self._recipe_unfit(clean, passes, plan, self.settings, refer, once_in, presets=seen, expect=expect)
+            dac_runs: list = []
+            found = self._recipe_unfit(clean, passes, plan, self.settings, refer, once_in, presets=seen, expect=expect,
+                                       dac_runs=dac_runs)
             if found is not None:
                 e, r = found
                 k = e.extra.get("step")
@@ -3558,13 +4004,18 @@ class Controller:
                     # a step that doesn't follow the level runs once: where, not a round's entry, which it doesn't play
                     e.message += (f" (a step {'recorded' if k in refer else 'run'} once in a run at every level, "
                                   + ("after the rounds" if k in after else f"in round {once_in[k] + 1} of {len(passes)}") + ")")
+                elif every == FORMAT_EVERY:
+                    e.message += (f" (the format {(passes[r].get('levelText') or {}).get(every)!r}, round {r + 1} of "
+                                  f"{len(passes)} of a run once for each format)")
                 elif every:
                     e.message += (f" (the entry {(passes[r].get('levelText') or {}).get(every)!r} of a run at every level"
                                   + (f", round {r + 1} of {len(passes)}" if len(passes) > 1 else "") + ")")
                 raise e
             recipe = passes[0]                         # the first round's: the lowest level (R3's second pass, (d))
+            switched = self._recipe_dac_start(passes, plan, dac_runs)
             self._stop_live_and_idle(None)
             job = Job(self._next_job_id(), "recipe", [passes[r]["steps"][i]["meas"] for r, i in plan])
+            job.dac_switched = switched
             job.session, job.pass_started = self.session, job.created
             job.recipe = recipe
             job.passes, job.every = (passes, every) if every is not None else (None, None)
@@ -3590,6 +4041,10 @@ class Controller:
             self.job, self.jobs[job.id] = job, job
             self.error = None
             self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (
+                      f", once for each format of the DAC page's list: {len(passes)} round{'s' if len(passes) != 1 else ''} "
+                      f"({', '.join((p.get('levelText') or {}).get(every, '') for p in passes)})"
+                      + (f" of its {entries} entries" if len(passes) < entries else "")
+                      if every == FORMAT_EVERY else
                       f", at every level in turn ({decl[every]['label']}){stepped}: {len(passes)} round{'s' if len(passes) != 1 else ''}"
                       + (f" of its {entries} entries" if len(passes) < entries else "") + f", the first at {recipe['levelText'][every]}"
                       + (f"; steps that don't follow the level run once ({len(once)} of {len(recipe['steps'])})" if once and len(passes) > 1 else "")
@@ -3607,9 +4062,83 @@ class Controller:
             self._bump()
             return job.public()
 
+    def _recipe_formats(self, clean: dict) -> List[dict]:
+        """The formats a recipe with everyFormat runs once for each of [design 12.5]: the DAC page's list (dac.formats,
+        settings.dac_formats), only its PCM or its DSD entries where the recipe says "PCM" or "DSD", each with its words
+        ("PCM 44.1 kHz 16-bit") under "words"; [] for a recipe without it, or a list empty of that kind (it runs once,
+        as the page stands)."""
+        kind = clean.get("everyFormat")
+        if not kind:
+            return []
+        from . import dacsource as DS
+        try:
+            listed = ST.dac_formats(DS.dac_settings(self.settings).get("formats") or "")
+        except ValueError as e:
+            raise ApiError(400, "invalid_setting", f"dac.formats: {e}", group="dac", key="formats") from None
+        out = []
+        for f in listed:
+            if kind is not True and f["fmt"] != str(kind).lower():
+                continue
+            d = ({"format": "DSD", "dsdRate": int(f["dsdRate"]), "transport": "DoP"} if f["fmt"] == "dsd"
+                 else {"format": "PCM", "rate": int(f["rate"]), "bits": int(f["bits"])})
+            out.append({"dac": {k: v for k, v in d.items() if k != "transport"}, "words": DS.format_words(d)})
+        return out
+
+    @staticmethod
+    def _format_pass(bound: dict, fmt: dict) -> dict:
+        """A recipe bound at its levels, made the round of one format (_recipe_formats): every step plays that format, its
+        rate and word length (or DSD rate) in place of any the step sets itself, and the round's words ("PCM 48 kHz
+        24-bit") stand where a run at every level has its entry's (levelText under FORMAT_EVERY)."""
+        p = copy.deepcopy(bound)
+        for st in p.get("steps") or []:
+            sett = st.get("settings") if isinstance(st.get("settings"), dict) else {}
+            own = sett.get("dac") if isinstance(sett.get("dac"), dict) else {}
+            st["settings"] = dict(sett, dac=dict(own, **fmt["dac"]))
+        p["levelText"] = dict(p.get("levelText") or {}, **{FORMAT_EVERY: fmt["words"]})
+        return p
+
+    def _recipe_dac_start(self, passes: List[dict], plan: List[Tuple[int, int]], dac_runs: list) -> Optional[dict]:
+        """(the lock held) A recipe's DAC runs (`dac_runs`: (round, step, key, the step's settings as worked out), from
+        _recipe_unfit), refused before anything plays as a Run of one would be: a DAC's own measurement needs a DAC as
+        the source (400 dac_source_needed), each needs the DAC hookup its settings name confirmed, or, in a run whose
+        other runs play on the confirmed one, that one apart from its format family alone, whose own the run asks for
+        before that family's first round (409 dac_hookup_not_confirmed) and the DAC checked for its device and format,
+        here or by a `dac` step earlier in the run at that same device and format (409 dac_not_checked); then [design 7.1]'s capture rate and the device held,
+        as _start_job does (_dac_start). The switch made, or None."""
+        if not dac_runs:
+            return None
+        self._dac_settle_hold()
+        order = {ri: n for n, ri in enumerate(plan)}
+        # the run's own DAC checks: where each comes and what it checks ([design 9.1]: L1 and L2 are the device's own at
+        # its format), so a check at one format never counts for another (a run once for each format: each round's own)
+        dac_at = [(order[(r, i)], self._dac_key(s)) for r, i, m, s in dac_runs if m == "dac"]
+        both = self.hookup is not None and any(self.hookup["key"] == self.hookup_key_of(s) for *_, s in dac_runs)
+        for r, i, m, s in dac_runs:
+            where = f"Step {i + 1}, {passes[r]['steps'][i]['name']}"
+            if m in ST.DAC_ONLY and not ST.dac_digital(s):
+                from . import dacsource as DS
+                msg = f"{where}: " + DS.SOURCE_NEEDED_WORDS.format(title=ST.TITLES.get(m, m))
+                raise ApiError(400, "dac_source_needed", msg, step=i)
+            # a run over both format families: the other family's hookup is asked for in the run, before that family's
+            # first round [design 12.3, 12.5]; a run in the other family alone needs its own confirmed first
+            if self.hookup is None or (self.hookup["key"] != self.hookup_key_of(s)
+                                       and not (both and self._dac_family_apart(self.hookup["key"], s))):
+                raise ApiError(409, "dac_hookup_not_confirmed", f"{where}: confirm the DAC hookup its settings name before "
+                                                                "anything plays to the DAC: GET /api/v1/hookup, then POST "
+                                                                "/api/v1/hookup/confirm.", step=i)
+            ident = self._dac_key(s) if m != "dac" else None
+            why = self._dac_not_checked(m, s, checked_here=any(k < order[(r, i)] and at == ident for k, at in dac_at))
+            if why:
+                msg = f"{where}: the DAC has not been checked: {why}"
+                raise ApiError(409, "dac_not_checked", msg, step=i)
+        # the device opened in the family the confirmed hookup covers: the other family's format is opened only after its
+        # own hookup is confirmed, at its first round's stop, even where that round comes first [design 12.3, 12.5]
+        first = next((x for x in dac_runs if self.hookup_key_of(x[3]) == self.hookup["key"]), dac_runs[0])
+        return self._dac_start([first[2]], first[3])
+
     def _recipe_unfit(self, clean: dict, passes: List[dict], plan: List[Tuple[int, int]], settings: dict,
                       refer: Any = (), once_in: Optional[Dict[int, int]] = None, presets: Optional[dict] = None,
-                      expect: Optional[dict] = None) -> Optional[Tuple[ApiError, int]]:
+                      expect: Optional[dict] = None, dac_runs: Optional[list] = None) -> Optional[Tuple[ApiError, int]]:
         """Why a recipe, bound at its levels (`passes`: the recipe bound to each round's entry, one for a single run),
         can't run through as the project stands, found before anything is asked at the bench, with the round it was
         found in; or None. The steps are taken as the run takes them (`plan`: [(round, step)], _plan_rounds), the page
@@ -3718,7 +4247,7 @@ class Controller:
                 return unfit(e)
             try:
                 # within 0.1 dB of the ceiling: at it; a step's own level alone, flat, from the analyzer (RC.alone)
-                patch = _held_to_ceiling(RC.step_patch(dict(st, settings=given), s, None, preset_keys))
+                patch = _held_to_ceiling(RC.step_patch(dict(st, settings=given), s, {"l1Dbfs": self._l1_of}, preset_keys))
             except RC.RecipeError as e:
                 return unmet(e)
             if st.get("limit") not in (None, False):
@@ -3750,6 +4279,12 @@ class Controller:
                         tok[(g, k)] = (r, i, st["name"])
                     else:
                         tok.pop((g, k), None)
+            past = self._plays_past_dac(m, s)
+            if past:                                   # [design 12.3]: a DAC as the source leaves the analyzer's outputs unconnected
+                msg = f"{where}: {past}"
+                return ApiError(409, "dac_source_set", msg, step=i), r
+            if dac_runs is not None and self._dac_run(m, s):
+                dac_runs.append((r, i, m, copy.deepcopy(s)))     # a DAC run: what starting it needs (run_recipe)
             if expect is not None:                     # what it plays, as worked out here: the run works it out again (N1)
                 plays = self._plays_as(m, s)
                 expect[(r, i)] = {"plays": plays, "by": {key: conn if key == "session.load" else left.get(tuple(key.split(".", 1)))
@@ -4004,7 +4539,7 @@ class Controller:
             else:
                 skipped.append({"entry": words[k], "same": words[same]})
                 pairs.append((k, same))
-        if len(keep) > 1:
+        if len(keep) > 1 and every != FORMAT_EVERY:  # formats run in the order the DAC page lists them
             volts = self._entry_volts([passes[k] for k in keep], every, s, [sigs[k] for k in keep])
             volts = [None if _unresolved(sigs[k]) else v for k, v in zip(keep, volts)]      # can't be given yet: last
             keep = [keep[x] for x in _level_order(volts)]
@@ -4143,8 +4678,11 @@ class Controller:
         changed first. A round that stops at a
         failed step before a step it was to run once hands that step on (see _stopped_before)."""
         n = len(passes[0]["steps"])
+        # a step its switch turns off (levels.apply marks it; every round shares the switch's pick) runs in no round
+        off = {i for i, st in enumerate(passes[0]["steps"]) if st.get("off")}
         if every is None:
-            return passes, [(0, i) for i in range(n)], {0: list(range(n))}, {}, [], [], [], set()
+            on = [i for i in range(n) if i not in off]
+            return passes, [(0, i) for i in on], {0: on}, {}, [], [], [], set()
         s = self.settings
         keep, skipped, sigs, _ = self._same_level_rounds(passes, every, s)
         passes = [passes[k] for k in keep]
@@ -4218,7 +4756,12 @@ class Controller:
             end = (eff[last[-1]] or 0.0) if last else (load0 or 0.0)
             after = self._grouped_by_load(after, steps, lambda k: eff[k] or 0.0, end)
         steps_of[rounds - 1] = steps_of[rounds - 1] + after
-        once_in = {i: 0 for i in range(n) if not follows[i] and i not in after}
+        if off:
+            steps_of = {r: [i for i in v if i not in off] for r, v in steps_of.items()}
+            after = [i for i in after if i not in off]
+            kept = [i for i in kept if i not in off]
+            refer = {i for i in refer if i not in off}
+        once_in = {i: 0 for i in range(n) if not follows[i] and i not in after and i not in off}
         once_in.update({i: rounds - 1 for i in after})
         plan = [(r, i) for r in range(rounds) for i in steps_of[r]]
         return passes, plan, steps_of, once_in, after, skipped, kept, (refer if rounds > 1 else set())
@@ -4592,6 +5135,10 @@ class Controller:
                         {"measurement": m, "step": "restore", "restore": "load", "load": 0.0, "recipeStep": i}, rearm=False)
             job.bench_load, job.bench_by, job.load_named = 0.0, None, None
             with self.lock:
+                # Continue carries a confirmation across this one change only: one that still holds for the page as it
+                # stands, never one that lapsed at the stop (the attenuator changed meanwhile) or was never given
+                # (docs/api.md: a confirmation lapses when the hookup changes) (the program's own way)
+                held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
                 try:
                     # the rating stays into whatever load it was into (said, so it isn't worked out again from this change)
                     rl = self.settings["session"].get("ratedLoad", 0.0)
@@ -4601,10 +5148,14 @@ class Controller:
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
-                self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the {W.ohms(on)} load taken off, in {job.recipe['name']})"}
-                job.hookup_key = self.hookup["key"]
-                self._log("hookup", f"Load taken off during {job.recipe['name']}, for step {i + 1}, which measures into none as the "
-                                    f"Project page names none: confirmed by Continue ({by})", job=job.id)
+                if held:
+                    self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the {W.ohms(on)} load taken off, in {job.recipe['name']})"}
+                    job.hookup_key = self.hookup["key"]
+                    self._log("hookup", f"Load taken off during {job.recipe['name']}, for step {i + 1}, which measures into none as the "
+                                        f"Project page names none: confirmed by Continue ({by})", job=job.id)
+                else:                                  # nothing confirmed to carry over: none is made up
+                    self._log("job", f"Load taken off during {job.recipe['name']}, for step {i + 1}, with no hookup confirmed.",
+                              job=job.id)
                 self._save_settings()
                 stage = getattr(self, "_demo_stage", None)
                 if stage is not None and self.settings["analyzer"]["demo"]:        # demo mode: the simulation takes its own off
@@ -4631,6 +5182,8 @@ class Controller:
             with self.lock:                            # what it named: a step the plan later runs into it besides is asked for (N4)
                 job.load_named = self._named_load(job, float(st["load"]), named, first)
             with self.lock:
+                # as for a load taken off: only a confirmation that still holds is carried across the change
+                held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
                 try:
                     # the rating is the load's own: the parts list's for this one, the Project page's for the load it named
                     # with one as the run began (the smaller where both give one), or not given (never the last load's)
@@ -4645,10 +5198,14 @@ class Controller:
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
-                # Continue was the person's word that the load is on: the hookup they confirmed, with that one line changed
-                self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the {W.ohms(st['load'])} load connected, in {job.recipe['name']})"}
-                job.hookup_key = self.hookup["key"]
-                self._log("hookup", f"Load changed to {W.ohms(st['load'])} during {job.recipe['name']}: confirmed by Continue ({by})", job=job.id)
+                if held:
+                    # Continue was the person's word that the load is on: the hookup they confirmed, with that one line changed
+                    self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the {W.ohms(st['load'])} load connected, in {job.recipe['name']})"}
+                    job.hookup_key = self.hookup["key"]
+                    self._log("hookup", f"Load changed to {W.ohms(st['load'])} during {job.recipe['name']}: confirmed by Continue ({by})", job=job.id)
+                else:                                  # nothing confirmed to carry over: none is made up
+                    self._log("job", f"Load changed to {W.ohms(st['load'])} during {job.recipe['name']}, with no hookup confirmed.",
+                              job=job.id)
                 self._save_settings()
                 stage = getattr(self, "_demo_stage", None)
                 if stage is not None and self.settings["analyzer"]["demo"]:        # demo mode: the simulation swaps its own
@@ -4681,6 +5238,22 @@ class Controller:
         nxt = steps[i + 1] if i + 1 < len(steps) else None
         job.owed = ({"step": i + 1, "after": i, "ask": nxt["ask"]}
                     if nxt is not None and nxt.get("askAfterPrevious") and nxt.get("ask") and not (st["ask"] and not ask) else None)
+        # [design 12.3, 12.5]: a DAC's hookup key holds the format family, so the first step of a round in the other
+        # family (a run once for each format of a list with PCM and DSD entries) stops first, nothing of that family
+        # played, with that family's checks; Continue is the person's word that they hold, as for a wiring change, and
+        # the confirmed hookup is carried over to that family once its settings are set (never one that wasn't confirmed)
+        family = None
+        need, _ = self._step_page(job, st)
+        with self.lock:
+            hk = (self.hookup or {}).get("key")
+            if hk is not None and hk == self._hookup_key() and self._dac_family_apart(hk, need):
+                family = (self.hookup_key_of(need), self._dac_hookup_parts(need)["family"])
+                lines = self._dac_hookup_lines(need)
+        if family is not None:
+            self._pause(job, qa, out, f"The next step plays in {family[1]}, and the DAC hookup in {family[1]} is not "
+                                      f"confirmed: check it at the bench before anything plays. " + " ".join(lines)
+                        + " Then Continue.",
+                        {"measurement": m, "step": "hookup", "dac": True, "checks": lines, "recipeStep": i}, rearm=False)
         with self.lock:
             try:
                 with self._set_by(job, i, st):         # the page says the recipe set them, and Undo doesn't step back through them
@@ -4700,7 +5273,7 @@ class Controller:
                     # a step that sets its own level plays it alone, flat, from the analyzer (RC.alone), but for what its
                     # saved setup sets
                     keep = ((self.store.presets().get(m) or {}).get(st["preset"]) or {}).get("settings") or {} if st["preset"] else {}
-                    patch = _held_to_ceiling(RC.step_patch(st, self.settings, self._recipe_prior(job), set(keep)), held)
+                    patch = _held_to_ceiling(RC.step_patch(st, self.settings, self._step_prior(job), set(keep)), held)
                     if reset:                          # the defaults under the step's own settings, as one change
                         patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
                     if st["limit"] not in (None, False):
@@ -4708,6 +5281,13 @@ class Controller:
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
+                    if family is not None and self.hookup is None and self._hookup_key() == family[0]:
+                        by = getattr(job, "continued_by", "the window")
+                        self.hookup = {"key": family[0], "at": _now(),
+                                       "by": f"{by} (the DAC hookup in {family[1]}, for step {i + 1}, in {job.recipe['name']})"}
+                        job.hookup_key = family[0]
+                        self._log("hookup", f"DAC hookup in {family[1]} during {job.recipe['name']}, for step {i + 1}: "
+                                            f"confirmed by Continue ({by})", job=job.id)
                     # set by this step (its own limit, or its saved setup's, the value changed): set as the step grades
                     level = self._noise_limit_as(retag=m == "noise" and st["limit"] not in (None, False), save=True)
                     # a step that grades by the other quantity and sets no limit of its own has none, never one read as
@@ -4837,6 +5417,18 @@ class Controller:
         finally:
             self._setting_for = None
 
+    def _l1_of(self, s: dict) -> Optional[float]:
+        """L1 (dBFS) from the project's last DAC check for the device and format of settings s, or None: none made, or L1
+        only a bound [design 9.1]. A level re L1 then stands on 0 dBFS, as the DAC's runs take it (recipes.from_l1)."""
+        with self.lock:
+            levels = self._dac_levels(s)
+        return (levels or {}).get("l1Dbfs")
+
+    def _step_prior(self, job: Job, upto: Optional[int] = None) -> dict:
+        """_recipe_prior, and L1 for a level re L1 (recipes.from_l1): the project's last DAC check for the device and
+        format the step plays, looked up as the step is worked out (a DAC check earlier in the run counts)."""
+        return dict(self._recipe_prior(job, upto), l1Dbfs=self._l1_of)
+
     def _recipe_prior(self, job: Job, upto: Optional[int] = None) -> dict:
         """What the job's earlier steps measured, for a later step's settings (recipes.resolve): the device's gain at the
         last Level & distortion step (gainDb: dB, the mean of the channels played; gainTopDb: the channel with more,
@@ -4901,7 +5493,7 @@ class Controller:
                 # as the step's own setup works it out: what its saved setup sets stays the saved setup's (the grade a
                 # noise step's own limit grades by among them, as in the round that recorded it)
                 keep = ((self.store.presets().get(m) or {}).get(rstep["preset"]) or {}).get("settings") or {} if rstep.get("preset") else {}
-                patch = RC.step_patch(rstep, base, self._recipe_prior(job, upto), set(keep))
+                patch = RC.step_patch(rstep, base, self._step_prior(job, upto), set(keep))
             except RC.RecipeError as e:
                 raise E.MeasureError(f"{where}: {e}") from None
         own = {k: v for k, v in (patch.get(m) or {}).items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind in ("analysis", "view")}
@@ -5043,7 +5635,7 @@ class Controller:
         m = st["meas"]
         with self.lock:
             s = copy.deepcopy(self.settings)
-            prior = self._recipe_prior(job)
+            prior = self._step_prior(job)
             now = float(s["session"].get("load") or 0.0)
             if st["load"] is not None and abs(st["load"] - now) > 1e-9:
                 s = LV.with_load(s, st["load"])
@@ -5120,7 +5712,8 @@ class Controller:
         it measures (fromGain, at any depth): not known before that step has run, so never compared with the check's."""
         def holds(v: Any) -> bool:
             if isinstance(v, dict):
-                return "fromGain" in v or any(holds(x) for x in v.values())
+                # (a level re L1 too: a DAC check earlier in the run finds the L1 it stands on)
+                return "fromGain" in v or "fromL1" in v or any(holds(x) for x in v.values())
             if isinstance(v, list):
                 return any(holds(x) for x in v)
             return False
@@ -5612,6 +6205,8 @@ class Controller:
                 step["state"], step["round"] = "once", job.once_in[i]
             else:
                 step["state"] = "not run"
+                if st.get("off"):                      # its switch was off (a level's entry turned it off): never planned
+                    step["off"] = True
             if planned is not None and i in job.after:  # it runs once, after the last round (R3): the window says so
                 step["after"] = True
             steps.append(step)
@@ -5628,6 +6223,8 @@ class Controller:
         if job.recipe.get("levels"):                   # only a recipe that offers levels: which were chosen, and their words
             entry["levels"] = dict(job.recipe.get("levelText") or {})
             entry["picks"] = copy.deepcopy(job.recipe.get("picks") or {})
+        if job.every == FORMAT_EVERY:                  # a round of a run once for each format: which format, in words
+            entry["format"] = (job.recipe.get("levelText") or {}).get(FORMAT_EVERY, "")
         if job.in_series():
             entry["series"] = {"level": job.every, "index": pi, "of": len(job.passes)}
             if job.skipped:
@@ -5637,8 +6234,9 @@ class Controller:
         job.entries.append(entry)
         sess.save()
         job.kept.append({"id": entry["id"], "state": entry["state"], "passed": entry["passed"], "failed": entry["failed"],
-                         "run": sum(1 for x in steps if x["state"] in ("done", "cancelled")), "of": len(planned if planned is not None else steps),
-                         "level": (entry.get("levels") or {}).get(job.every, "") if job.every else ""})
+                         "run": sum(1 for x in steps if x["state"] in ("done", "cancelled")), "of": len(planned) if planned is not None else sum(1 for x in steps if not x.get("off")),
+                         "level": (entry.get("format", "") if job.every == FORMAT_EVERY
+                                   else (entry.get("levels") or {}).get(job.every, "") if job.every else "")})
 
     @staticmethod
     def _step_outcome(rows: List[dict]) -> dict:
@@ -5754,6 +6352,7 @@ class Controller:
             a = self.settings["analyzer"]
             if a["demo"]:
                 raise ApiError(409, "demo", "The simulated analyzer has no clock to relock: nothing to measure.")
+            self._need_analyzer_source("Measuring the relock")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first: measuring the relock plays a tone.")
             rate0 = int(a["rate"])
@@ -5862,6 +6461,7 @@ class Controller:
             raise ApiError(400, "bad_part", "what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs).")
         with self.lock:
             self._need_idle_analyzer("measure the path")
+            self._need_analyzer_source("Measuring the path")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
             qa = self._need_qa()                       # 409 not_connected with none, as a run says
@@ -6022,6 +6622,10 @@ class Controller:
 
     def _job_main(self, job: Job) -> None:
         qa = self.qa
+        # the lock taken once more where the job's end is set and given back only after the ending below is done (the
+        # outputs disarmed, the hookup withdrawn where the bench was changed, the recipe run kept): until then nothing
+        # else sees the job ended and takes the analyzer or the project (the program's own way)
+        held_over = False
         try:
             with self.lock:
                 units = list(job.measurements)
@@ -6143,9 +6747,32 @@ class Controller:
                             with self.lock:
                                 self._new_series(job, m)       # each value of a nested sweep is a curve of its own
                         w = ST.wiring(snap["path"])
-                        if E.needs_tone(m, snap):
-                            with self.lock:            # each measurement of a sequence, as it starts: the hookup it plays by
-                                # (the one confirmed when the job started; a recipe's step has its own, _recipe_step_setup)
+                        past = self._plays_past_dac(m, snap)
+                        if past:                       # [design 12.3]: the analyzer's outputs are unconnected in DAC work
+                            raise _HookupLost(past + " Nothing played for it.")
+                        if self._dac_run(m, snap):
+                            with self.lock:            # [design 12.6]: the DAC checked, for this device and format, before it plays
+                                why = self._dac_not_checked(m, snap)
+                            if why:
+                                raise E.MeasureError("The DAC has not been checked: " + why)
+                        if self._dac_run(m, snap):
+                            with self.lock:            # a DAC measurement plays only on the DAC hookup it started with [design 12.3]
+                                same = job.kind == "recipe" or (self.hookup or {}).get("key") == job.hookup_key
+                                if not (self.hookup_holds(snap) and self.hookup_holds() and same):
+                                    raise _HookupLost("The DAC hookup was withdrawn or changed (the route, the device, the "
+                                                      "format or the output) before this measurement started, so nothing "
+                                                      "played. Confirm the DAC hookup and run it again.")
+                        qa.input_wiring = w["in"]
+                        E.set_bench(qa, snap)
+                        with self.lock:                # the output range and the waits as this run is recorded with
+                            self._driver_from(qa, snap)
+                            if E.needs_tone(m, snap):
+                                # each measurement of a sequence, as it starts: the hookup it plays by (the one confirmed
+                                # when the job started; a recipe's step has its own, _recipe_step_setup), checked and armed
+                                # under the lock a withdrawal takes, after a last look for a stop: a withdrawal that has
+                                # returned leaves nothing armed (the program's own)
+                                if job.cancel.is_set():
+                                    raise E.Cancelled("cancelled")
                                 same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
                                 if not (self.hookup_holds(snap) and self.hookup_holds() and same):
                                     raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
@@ -6153,12 +6780,7 @@ class Controller:
                                                       "the inputs or the ceiling) "
                                                       "before this measurement started, so it didn't play. Confirm the hookup "
                                                       "and run it again.")
-                        qa.input_wiring = w["in"]
-                        E.set_bench(qa, snap)
-                        with self.lock:                # the output range and the waits as this run is recorded with
-                            self._driver_from(qa, snap)
-                        if E.needs_tone(m, snap):
-                            qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
+                                qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
 
                         def pause(text, info, w=w, snap=snap):
                             job.answer = None
@@ -6185,11 +6807,15 @@ class Controller:
                             # given to the measurement alone, never kept with the run's settings
                             acq = dict(snap, _load2Watts=self._rating_for(float(snap["zout"]["load2"])))
                         _reach_reset(qa)               # what the run's every block reaches (the parts checks read it)
+                        ctx = E.Ctx(qa, acq, should_stop=job.cancel.is_set, progress=progress, pause=pause,
+                                    point=lambda p: self._point(job, p),
+                                    ready=ready if job.note_due is not None else None)
+                        dac_done = self._dac_ctx(job, m, snap, qa, ctx) if self._dac_run(m, snap) else None
                         try:
-                            raw = E.ACQUIRE[m](E.Ctx(qa, acq, should_stop=job.cancel.is_set, progress=progress, pause=pause,
-                                                     point=lambda p: self._point(job, p),
-                                                     ready=ready if job.note_due is not None else None))
+                            raw = E.ACQUIRE[m](ctx)
                         finally:
+                            if dac_done is not None:
+                                dac_done()
                             qa.disarm()
                             if m == "pop" and hasattr(demo_fake, "thumps"):
                                 demo_fake.thumps = []
@@ -6206,6 +6832,8 @@ class Controller:
                             self._ask(job, qa, w["out"], due["text"], due["info"], due["note"])
                         raw.meta["analyzer"] = self.analyzer_record(qa)
                         _reach_keep(qa, raw)
+                        if job.dac_switched is not None and dac_done is not None:
+                            raw.meta["captureSwitched"] = dict(job.dac_switched)   # [design 7.1]: switched for the run, said with it
                         if rstep is not None and job.step_meta:
                             # what the step's setup did that the run says (a level held to the ceiling, a top the inputs
                             # set): kept with the recording, so the run says it however often it is analysed again
@@ -6304,16 +6932,29 @@ class Controller:
                         pass
                     continue
             with self.lock:
+                # taken over before the end is set: a failure from here on never lets the lock go with the job ended
+                self.lock.acquire()
+                held_over = True
                 job.state = "done"
                 if job.kind == "recipe":
                     self._end_notes(job)
         except E.Cancelled:
             with self.lock:
+                if not held_over:
+                    self.lock.acquire()
+                    held_over = True
                 job.state = "cancelled"
                 why = getattr(job, "cancel_why", None)
                 self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
         except Exception as e:                           # anything: the outputs are already silent and disarmed
+            try:                                         # (and once more, before it is said to have ended)
+                qa.disarm()
+            except Exception:
+                pass
             with self.lock:
+                if not held_over:
+                    self.lock.acquire()
+                    held_over = True
                 if job.cancel.is_set():                  # stopped from outside mid-play (the hookup withdrawn): cancelled, not failed
                     job.state = "cancelled"
                     why = getattr(job, "cancel_why", None)
@@ -6324,59 +6965,72 @@ class Controller:
                     if isinstance(e, Unplugged):
                         self._lost(qa)
                     self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
-            try:
-                qa.disarm()
-            except Exception:
-                pass
         finally:
-            with self.lock:
-                job.finished = _now()
-                job.prompt = None
-                if job.kind == "recipe" and (job.session or self.session) is not None:
-                    self._keep_recipe_run(job, state=self._round_state(job, job.pass_index) if job.state == "done" else None)
-                    self._settle_once(job)
-                    if job.owed is not None:           # the last step taken changed the bench, and nothing ran after it to put it back
-                        self._log("job", f"Step {job.owed['step'] + 1}'s instruction (“{job.owed['ask']}”) wasn't shown: the run "
-                                         f"ended after step {job.owed['after'] + 1}, which changed the bench, so it stays as that "
-                                         "step left it.", job=job.id)
-                    if job.restore_due is not None:    # a step left the bench changed, and no step after it could run
-                        self._log("job", f"“{job.restore_due['text']}” wasn't asked: no step after the one that changed the "
-                                         "bench could run, so it stays as that step left it.", job=job.id)
-                    self._log("job", self._recipe_end_line(job), job=job.id, recipe=job.recipe["id"])
-                    if job.recipe["id"] == "analyzer" and job.state == "done":
+            try:
+                with self.lock:
+                    job.finished = _now()
+                    job.prompt = None
+                    try:
+                        if job.kind == "recipe" and (job.session or self.session) is not None:
+                            self._keep_recipe_run(job, state=self._round_state(job, job.pass_index) if job.state == "done" else None)
+                            self._settle_once(job)
+                            if job.owed is not None:           # the last step taken changed the bench, and nothing ran after it to put it back
+                                self._log("job", f"Step {job.owed['step'] + 1}'s instruction (“{job.owed['ask']}”) wasn't shown: the run "
+                                                 f"ended after step {job.owed['after'] + 1}, which changed the bench, so it stays as that "
+                                                 "step left it.", job=job.id)
+                            if job.restore_due is not None:    # a step left the bench changed, and no step after it could run
+                                self._log("job", f"“{job.restore_due['text']}” wasn't asked: no step after the one that changed the "
+                                                 "bench could run, so it stays as that step left it.", job=job.id)
+                            self._log("job", self._recipe_end_line(job), job=job.id, recipe=job.recipe["id"])
+                            if job.recipe["id"] == "analyzer" and job.state == "done":
+                                try:
+                                    self._keep_baseline(job, qa)
+                                except Exception as e:           # a baseline not kept is no reason to lose the run's ending
+                                    self._log("error", f"The baseline wasn't kept: {e}", job=job.id)
+                    except Exception as e:
+                        # the run not kept is said, and the ending goes on: the hookup withdrawn where the bench was
+                        # changed, the job ended (the program's own way)
+                        if job.state == "done":
+                            job.state, job.error = "failed", f"The recipe run couldn't be kept: {e}"
+                            self.error = f"{job.recipe['name']} failed: {job.error}"
+                        self._log("error", f"The recipe run couldn't be kept: {e}", job=job.id, trace=traceback.format_exc(limit=6))
+                    restore = getattr(job, "demo_restore", None)
+                    if restore is not None:                # demo mode: the first load back on the simulated stage
+                        restore[0].load_ohm = restore[1]
+                    if getattr(job, "demo_cm", None) is not None:
+                        job.demo_cm.cm_wired = False
+                    if getattr(job, "demo_in", None) is not None:
+                        job.demo_in.dut_in = None
+                    if job.asked and self.hookup is not None:
+                        # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
+                        self.hookup = None
+                        self._log("hookup", "Hookup withdrawn: the input was rewired during the run. Put it back as it was, then confirm "
+                                            "the hookup again." if "cmrr" in (job.measurements or []) else
+                                  "Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, "
+                                  "then confirm the hookup again." if job.kind in ("sequence", "recipe") else
+                                  "Hookup withdrawn: resistors were put in series with the generator during the run. Take them out, "
+                                  "then confirm the hookup again." if job.asked_step == "series" else
+                                  "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
+                                  "then confirm the hookup again.", job=job.id)
+                    if self.qa is qa and qa is not None and qa.connected:
                         try:
-                            self._keep_baseline(job, qa)
-                        except Exception as e:           # a baseline not kept is no reason to lose the run's ending
-                            self._log("error", f"The baseline wasn't kept: {e}", job=job.id)
-                restore = getattr(job, "demo_restore", None)
-                if restore is not None:                # demo mode: the first load back on the simulated stage
-                    restore[0].load_ohm = restore[1]
-                if getattr(job, "demo_cm", None) is not None:
-                    job.demo_cm.cm_wired = False
-                if getattr(job, "demo_in", None) is not None:
-                    job.demo_in.dut_in = None
-                if job.asked and self.hookup is not None:
-                    # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
-                    self.hookup = None
-                    self._log("hookup", "Hookup withdrawn: the input was rewired during the run. Put it back as it was, then confirm "
-                                        "the hookup again." if "cmrr" in (job.measurements or []) else
-                              "Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, "
-                              "then confirm the hookup again." if job.kind in ("sequence", "recipe") else
-                              "Hookup withdrawn: resistors were put in series with the generator during the run. Take them out, "
-                              "then confirm the hookup again." if job.asked_step == "series" else
-                              "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
-                              "then confirm the hookup again.", job=job.id)
-                if self.qa is qa and qa is not None and qa.connected:
-                    self._driver_from(qa)              # a change made while it ran reaches the driver now
-                job.done.set()
-                if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
-                    self._start_idle(job)
-                self._bump()
+                            self._driver_from(qa)          # a change made while it ran reaches the driver now
+                        except Exception as e:             # said, and the job still ends
+                            self._log("error", f"The analyzer's settings couldn't be set as the page says: {e}", job=job.id)
+                    job.done.set()
+                    if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
+                        self._start_idle(job)
+                    self._bump()
+            finally:
+                if held_over:
+                    self.lock.release()
 
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:
         """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
         the outputs are allowed again afterwards (a pause inside a measurement; between measurements each arms itself)."""
-        armed_to = qa.ceiling_dbv if qa.ceiling_dbv is not None else ST.CEILING_DBV
+        # outputs that were off before the prompt stay off after it (a run that only listens, a DAC run [design 12.3]):
+        # only an analyzer that was armed is armed again, to the same ceiling (the program's own)
+        armed_to = qa.ceiling_dbv
         armed_on = getattr(qa, "armed_channels", "LR")          # and the outputs it was armed for, the same again after
         qa.disarm()
         with self.lock:
@@ -6394,13 +7048,19 @@ class Controller:
         with self.lock:
             job.state, job.prompt = "running", None
             self._bump()
-            plays = any(E.needs_tone(m, self.settings) for m in job.measurements)
+            # a DAC run plays too (to the DAC, on its own hookup [design 12.3]): its hookup is held to the same rule
+            # an analyzer armed before the prompt played, whatever the page's settings now say the measurement does
+            rearm = rearm and armed_to is not None
+            plays = (rearm or any(E.needs_tone(m, self.settings) or self._dac_run(m) for m in job.measurements)
+                     or str(job.hookup_key or "").startswith("dac|"))
             if plays and (self.hookup is None or self.hookup["key"] != job.hookup_key or self._hookup_key() != job.hookup_key):
                 # Withdrawn, or the wiring or what's connected changed while it waited: nothing more plays.
                 raise _HookupLost("The hookup was withdrawn or changed while the measurement waited: nothing more "
                                   "was played. Confirm the hookup and run it again.")
-        if rearm:
-            qa.arm(armed_to, output=out_wiring, channels=armed_on)
+            if rearm:                                  # under the lock a withdrawal takes, as the check above
+                if job.cancel.is_set():
+                    raise E.Cancelled("cancelled at the prompt")
+                qa.arm(armed_to, output=out_wiring, channels=armed_on)
 
     def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None, prompt: Any = None) -> dict:
         """The person at the bench did what the waiting job asked (only they can say so). by: who said so, and how; without
@@ -6550,6 +7210,1061 @@ class Controller:
                 self.qa.disarm()
             except Exception:
                 pass
+        # a DAC measurement plays on the held stream, not from the analyzer's outputs [design 12.3, 12.6]: its feed is
+        # stopped here too, under the lock the runner starts a feed under (ctx.play_gate), so none plays on after this
+        st = job.dac_stream if job.state in ("running", "waiting") else None
+        if st is not None:
+            try:
+                st.stop()
+            except Exception:                          # noqa: BLE001  a stream already closed under it: nothing plays
+                pass
+
+    # -- DAC work [design 12.3, 12.4, 12.6, 4.1]: the hookup's refusals, the held stream and its restore, the DAC's
+    # jobs and methods -------------------------------------------------------------------------------------------------
+    DAC_GUARD = True                    # [design 4.1]: a guard process per open stream puts the device back if this process dies
+    DAC_DEVICES, DAC_FILES, DAC_CACHE = "devices", "files", "cache"   # the folders of DAC work, under <config>/dac
+
+    @staticmethod
+    def char_arm_dbv() -> float:
+        """[design 7.6]: the characterisation's loudest tone, what it would arm the outputs to with nothing else in
+        the way: the generator's top range less the driver's output margin and the characterisation's own spare (+16.5
+        dBV, unbalanced). What it arms them to is char_armed_dbv: never above the project's ceiling."""
+        from qa403.analyzer import OUTPUT_MARGIN_DB
+        from . import characterise as CH
+        return float(P.OUTPUT_RANGES_DBV[-1] - OUTPUT_MARGIN_DB - CH.GEN_TOP_SPARE_DB)
+
+    @classmethod
+    def char_armed_dbv(cls, s: dict) -> float:
+        """What the characterisation arms the outputs to under settings s: the lower of its loudest tone (char_arm_dbv)
+        and the project's ceiling (settings.ceiling: 0 dBV unless the project raises it, and a raised ceiling is part of
+        the hookup confirmed), as every run is held to it. A step whose tone would pass it is left out, saying so."""
+        return float(min(cls.char_arm_dbv(), ST.ceiling(s)))
+
+    def _dac_run(self, m: str, s: Optional[dict] = None) -> bool:
+        """Whether measurement m plays to a DAC under settings s (those in force by default): a DAC's own measurement, or
+        one that takes a digital source with one set [design 12.4]."""
+        s = self.settings if s is None else s
+        return m in ST.DAC_ONLY or (m in ST.DAC_CAPABLE and ST.dac_digital(s))
+
+    def _need_analyzer_source(self, what: str) -> None:
+        """(the lock held) 409 dac_source_set for something that plays from the analyzer's own outputs while a DAC is
+        the source: the DAC hookup leaves those outputs unconnected [design 12.3]."""
+        if ST.dac_digital(self.settings):
+            raise ApiError(409, "dac_source_set", f"{what} plays from the analyzer's outputs, which the DAC hookup leaves "
+                                                  "unconnected: choose Analyzer outputs under Where the signal comes from, "
+                                                  "and confirm that hookup, first.")
+
+    def _plays_past_dac(self, m: str, s: dict) -> Optional[str]:
+        """Why measurement m can't run under settings s that name a DAC as the source, or None: it plays from the
+        analyzer's own outputs, which the DAC hookup leaves unconnected [design 12.3], so neither hookup covers it."""
+        if ST.dac_digital(s) and E.needs_tone(m, s) and not self._dac_run(m, s):
+            return (f"{ST.TITLES.get(m, m)} plays from the analyzer's outputs, which the DAC hookup leaves unconnected: "
+                    "choose Analyzer outputs under Where the signal comes from, and confirm that hookup, to run it.")
+        return None
+
+    def _dac_ident(self, s: dict) -> Tuple[str, str]:
+        """What a DAC check is for ([design 9.1]: L1 and L2 are the device's own at its format): the device and the
+        format words."""
+        from . import dacsource as DS
+        return self._dac_device_id(s), DS.format_words(DS.dac_settings(s))
+
+    def _dac_key(self, s: dict) -> Tuple[str, str, str]:
+        """The key a DAC check counts under (a check counts for one device at one format, handover decision 13):
+        _dac_ident's device and format words, and what else tells one DAC's hookup from another's: the simulated
+        analyzer or the real one (a demo check never stands for the bench, nor the reverse), the output used
+        (dac.output: L2 is that output's own), and on the test-file route in demo the simulated DAC that plays the
+        files (dac.device, as _dac_ctx picks it; the route's own device id names no DAC). The program's own key."""
+        from . import dacsource as DS
+        d = DS.dac_settings(s)
+        demo = bool((s.get("analyzer") or {}).get("demo"))
+        rig = ("demo" if demo else "bench") + "|" + str(d.get("output") or "Unbalanced")
+        if d.get("source") == "Test files" and demo:
+            from dac.sim.presets import DEMO_DACS
+            want = str(d.get("device") or "")
+            rig += "|" + next((dev.id for dev, _ in DEMO_DACS if dev.id == want), DEMO_DACS[0][0].id)
+        return self._dac_ident(s) + (rig,)
+
+    def _dac_not_checked(self, m: str, s: dict, checked_here: bool = False) -> Optional[str]:
+        """(the lock held) [design 12.6]'s "the DAC has not been checked": why DAC measurement m can't play under
+        settings s, or None. The `dac` check itself always may; another needs a `dac` run in the project for the device
+        and format in force, or (checked_here) the `dac` check run earlier in the same job."""
+        if m == "dac" or checked_here or not self._dac_run(m, s):
+            return None
+        dev, fmt = self._dac_ident(s)
+        last = self._dac_last(s)
+        made = self._dac_checked_otherwise(s) if last is None else None
+        if made:
+            return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its L1 and L2 and the path aren't "
+                    f"known for the DAC as set up now. Run the DAC check again as it is set up (POST /api/v1/dac/check), or "
+                    f"put it before {ST.TITLES.get(m, m)} in the same sequence or recipe.")
+        if last is None:
+            return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its L1 and L2 and "
+                    f"the path aren't known. Run the DAC check first (POST /api/v1/dac/check), or put it before "
+                    f"{ST.TITLES.get(m, m)} in the same sequence or recipe.")
+        bad = self._dac_failed_paths(last[2])
+        if bad:
+            # [design 6]: only "failed" stops a measurement, and a measurement that depends on the check stops with it
+            return (f"the last DAC check for “{dev}” at {fmt} failed its path {'checks' if len(bad) > 1 else 'check'} "
+                    f"({', '.join(bad)}), so a measurement through that path would be of the path. Put right what it "
+                    f"found, then run the DAC check again.")
+        return None
+
+    @staticmethod
+    def _dac_failed_paths(res: dict) -> List[str]:
+        """The path checks a `dac` run's results say "failed", by name, but for those of word length: a word length
+        the check found is carried into later runs as the DAC's input word length, and they dither at it and say so
+        [AES17 3.7, 5.1.3, 6.7.3 b; design errata E8]. The program's own reading of [design 6]'s "only failed stops a
+        measurement" for the checks a device check makes."""
+        out = []
+        for c in ((res or {}).get("dac") or {}).get("paths") or []:
+            if isinstance(c, dict) and c.get("word") == "failed" and not str(c.get("name", "")).startswith(
+                    DAC_WORD_LENGTH_CHECKS):
+                out.append(str(c.get("name")))
+        return out
+
+    def _dac_start(self, ms: List[str], s: dict) -> Optional[dict]:
+        """(the lock held, nothing running) What starting a job with DAC runs does before it begins, whatever starts it
+        (Run, Repeat, a sequence, a recipe): [design 7.1]'s switch to dac.capture through the settings, then the device
+        s names opened and held [design 4.1]. A refusal from the device puts the capture rate back, so nothing is left
+        changed. The switch made ({fromHz, toHz}), or None."""
+        if not any(self._dac_run(m, s) for m in ms):
+            return None
+        was = dict(self.settings["analyzer"])
+        switched = self._dac_capture_rate(s)
+        try:
+            self._dac_hold(dict(s, analyzer=dict(self.settings["analyzer"])))
+        except ApiError:
+            if switched is not None:
+                self.patch_settings({"analyzer": {k: was[k] for k in ("rate", "capture384") if k in was}}, record=False)
+                self._log("analyzer", f"Capture rate put back to {was['rate'] / 1000:g} kHz: the DAC run was refused.")
+            raise
+        return switched
+
+    def _dac_settle_hold(self, why: str = "the signal no longer comes from that audio device") -> None:
+        """(the lock held) The held stream let go of once the settings no longer play to it (another route, or the
+        analyzer outputs again, or demo mode switched): in demo the held DAC is the simulated analyzer's source, so
+        analogue runs would read it. Never under a job that is playing on it: then at its end, or the next start."""
+        held = self._dac_held
+        if held is None:
+            return
+        s = self.settings
+        from . import dacsource as DS
+        if DS.dac_settings(s).get("source") == "Audio device" and held.get("demo") == bool(s["analyzer"].get("demo")):
+            return
+        job = self.job
+        if job is not None and job.state in ("running", "waiting") and job.dac_stream is held["stream"]:
+            return
+        self._dac_let_go(why)
+
+    def _need_dac_source(self, m: str) -> None:
+        """(the lock held) 400 dac_source_needed: a DAC's own measurement with the analyzer's outputs as the source."""
+        if not ST.dac_digital(self.settings):
+            from . import dacsource as DS
+            raise ApiError(400, "dac_source_needed", DS.SOURCE_NEEDED_WORDS.format(title=ST.TITLES.get(m, m)))
+
+    def _need_dac_ok(self, m: str) -> None:
+        """(the lock held) A DAC measurement plays only with a digital source (400 dac_source_needed) and the DAC's
+        hookup confirmed (409 dac_hookup_not_confirmed) [design 12.3, 12.6]."""
+        if m in ST.DAC_ONLY:
+            self._need_dac_source(m)
+        if self._dac_run(m) and not self.hookup_holds():
+            raise ApiError(409, "dac_hookup_not_confirmed", "Confirm the DAC hookup before anything plays to the DAC: "
+                                                            "GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
+
+    @staticmethod
+    def _dac_error(e: Exception) -> ApiError:
+        """A refusal from the sink or app.dacsource as the API answers it: its code (409, or 400 for a source or a format
+        asked wrongly) and words, with the condition that failed where there is one."""
+        from dac.errors import NotBuilt
+        code = "dac_not_built" if isinstance(e, NotBuilt) else (getattr(e, "code", None) or "dac_refused")
+        details = getattr(e, "details", None) or {}
+        cond = details.get("condition") or (getattr(getattr(e, "refused", None), "code", None) if code == "dac_path_not_exact" else None)
+        extra = {"condition": cond} if cond else {}
+        return ApiError(400 if code in ("dac_source_needed", "dac_format_not_offered") else 409, code,
+                        getattr(e, "words", None) or str(e), **extra)
+
+    def _dac_folder(self) -> Path:
+        """Where DAC work keeps its devices' state and restore records, its test files and its DSD cache: <config>/dac,
+        or a folder of this session's own (removed at quitting) when the store keeps nothing on disk."""
+        if self.store.config_dir is not None:
+            return self.store.config_dir / "dac"
+        if self._dac_tmp is None:
+            import tempfile
+            self._dac_tmp = Path(tempfile.mkdtemp(prefix="timbrescope-dac-"))
+        return self._dac_tmp
+
+    def _dac_dir(self, sub: str) -> Path:
+        p = self._dac_folder() / sub
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @staticmethod
+    def _dac_attached(demo: bool) -> List[str]:
+        """The audio devices attached, by id: the simulated DACs in demo mode; none otherwise, as the computer's audio
+        output is not listed (it waits for the bench [design 15.2])."""
+        if not demo:
+            return []
+        from dac.sim.presets import DEMO_DACS
+        return [dev.id for dev, _ in DEMO_DACS]
+
+    @staticmethod
+    def _dac_devices(demo: bool) -> List[dict]:
+        if not demo:
+            return []
+        from dac.sim.presets import DEMO_DACS
+        return [dev.to_json() for dev, _ in DEMO_DACS]
+
+    def _dac_restore_at_start(self, demo: bool) -> None:
+        """[design 4.1]: restore records an earlier session left (it ended without giving its device back) are applied
+        now where the device is attached and its writer gone, and the person told in the log and the alerts; the rest
+        are kept, to be applied when the device is next seen, or dismissed (dac_dismiss)."""
+        if self.store.config_dir is None:
+            return
+        folder = self.store.config_dir / "dac" / self.DAC_DEVICES
+        if not folder.is_dir():
+            return
+        try:
+            from dac.sink import restore as RS
+            now, later = RS.pending(folder, self._dac_attached(demo))
+        except Exception as e:                         # noqa: BLE001  a folder that can't be read is said, never fatal
+            self._log("dac", f"The DAC restore records couldn't be read: {e}")
+            return
+        for p, rec in now:
+            if RS.held_here(p):                        # this very process's own session's record: not one left behind
+                continue
+            name = rec.device_name or rec.device_id
+            try:
+                ok = RS.apply_file(p)
+            except RS.OutsideFolder as e:              # it names a file outside the DAC folder: refused, kept, said
+                self._log("dac", f"{name}'s settings from an earlier session were not put back: {e}",
+                          device=rec.device_id)
+                continue
+            except Exception:                          # noqa: BLE001  an applier that fails: the record is kept
+                ok = False
+            if ok:
+                self._log("dac", f"{name}'s settings were put back as an earlier session found them: that session ended "
+                                 "without giving the device back, so its rate, format, volume and mute are as they were "
+                                 "before it.", device=rec.device_id)
+                self._alert("dacRestored", name)
+            else:
+                self._log("dac", f"{name}'s settings from an earlier session couldn't be put back: the record is kept, "
+                                 "to be tried again at the next start, or dismissed.", device=rec.device_id)
+        for _, rec in later:
+            self._log("dac", f"{rec.device_name or rec.device_id}'s settings from an earlier session are kept to be put "
+                             "back when the device is next attached (or dismissed).", device=rec.device_id)
+
+    def _dac_pending(self) -> List[dict]:
+        """The restore records waiting [design 4.1], each with why: not this session's own open stream."""
+        if self.store.config_dir is None and self._dac_tmp is None:
+            return []
+        folder = self._dac_folder() / self.DAC_DEVICES
+        if not folder.is_dir():
+            return []
+        try:
+            from dac.sink import restore as RS
+            attached = set(self._dac_attached(bool(self.settings["analyzer"].get("demo"))))
+            out = []
+            for p, rec in RS.read_records(folder):
+                if RS.held_here(p):
+                    continue
+                why = ("another session holds the device" if RS.writer_running(p) else
+                       "the device is not attached" if rec.device_id not in attached else "waiting to be put back")
+                out.append({"deviceId": rec.device_id, "deviceName": rec.device_name, "made": rec.made, "why": why})
+            return out
+        except Exception:                              # noqa: BLE001  never a reason for GET /state to fail
+            return []
+
+    def dac_dismiss(self, device: Optional[str] = None) -> dict:
+        """Dismiss the restore records kept for a device not attached ([design 4.1]: the person may), or all of them:
+        nothing is put back for them. One another running session holds is never dismissed."""
+        from dac.sink import restore as RS
+        with self.lock:
+            folder = self._dac_folder() / self.DAC_DEVICES
+            gone = []
+            for p, rec in RS.read_records(folder) if folder.is_dir() else []:
+                if RS.held_here(p) or RS.writer_running(p) or (device is not None and rec.device_id != device):
+                    continue
+                if RS.remove(p):
+                    gone.append(rec.device_id)
+                    self._log("dac", f"{rec.device_name or rec.device_id}'s settings from an earlier session were "
+                                     "dismissed: they won't be put back.", device=rec.device_id)
+            self._bump()
+            return {"dismissed": gone, "dac": self.dac_info()}
+
+    def _dac_hold(self, s: dict):
+        """(the lock held) The stream the session holds on the audio device the settings name ([design 4.1, 6.1]: sole
+        use taken, the volume at unity, its settings as found in a restore record, a guard watching), opened on first
+        use through app.dacsource and kept until Release, quitting, or another device or format. None for the test-file
+        route. A refusal is the API's error (dac_device_busy, dac_device_gone, dac_path_not_exact with its condition,
+        ...)."""
+        from . import dacsource as DS
+        from dac.errors import Refused
+        d = DS.dac_settings(s)
+        if d.get("source") != "Audio device":
+            return None
+        qa = self._need_qa()
+        want = (self._dac_device_id(s), DS.format_words(d))
+        held = self._dac_held
+        if held is not None:
+            # the same analyzer object (a demo stream's DAC is attached to it), device and format: the one held
+            if held["qa"] is qa and held["key"] == want and not getattr(held["stream"], "closed", False):
+                # [design 4.2] steps 8 and 9: still as opened (sole use, rate, format, volume), or refused before anything
+                # plays on it, and given back
+                refused = DS.live_refusal(held["stream"])
+                if refused is None:
+                    return held["stream"]
+                self._dac_let_go("it no longer read back as it was opened")
+                raise self._dac_error(refused)
+            self._dac_let_go("the analyzer was connected again" if held["qa"] is not qa else
+                             "another device or format was chosen")
+        try:
+            sink = DS.sink_from_settings(s, qa, self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD)
+            import types
+            _, stream = DS.sink_for(types.SimpleNamespace(settings=s, qa=qa, sink=sink))
+        except (DS.Refusal, Refused) as e:
+            raise self._dac_error(e) from None
+        self._dac_held = {"stream": stream, "sink": sink, "qa": qa, "key": want, "since": _now(), "format": DS.format_words(d),
+                          "demo": bool(s["analyzer"].get("demo"))}
+        dev = getattr(stream, "device", None)
+        self._log("dac", f"{getattr(dev, 'name', want[0])} is held for this session ({DS.format_words(d)}): sole use "
+                         "taken and its volume at 0 dB; its settings as found are put back on Release or at quitting.",
+                  device=getattr(dev, "id", want[0]))
+        return stream
+
+    def _dac_let_go(self, why: str) -> Optional[dict]:
+        """(the lock held) Stop and close the held stream, which puts the device's settings back as found and removes
+        its restore record [design 4.1]. What was let go of, or None when nothing was held."""
+        held, self._dac_held = self._dac_held, None
+        if held is None:
+            return None
+        st = held["stream"]
+        dev = getattr(st, "device", None)
+        name, did = getattr(dev, "name", "The DAC"), getattr(dev, "id", None)
+        try:
+            st.stop()
+            st.close()
+        except Exception as e:                         # noqa: BLE001  said, and the record stays for the next start
+            self._log("dac", f"{name} couldn't be given back cleanly ({why}): {e}. Its restore record is kept.", device=did)
+            return {"device": did, "name": name, "restored": False}
+        ok = getattr(st, "restored_ok", None)
+        self._log("dac", f"{name} given back ({why}): " + ("its settings are as they were found." if ok is not False else
+                                                           "its settings couldn't be put back; the restore record is "
+                                                           "kept, and the guard keeps trying."), device=did)
+        return {"device": did, "name": name, "restored": ok}
+
+    def _dac_capture_rate(self, s: Optional[dict] = None) -> Optional[dict]:
+        """(the lock held, nothing running) [design 7.1]: switch the analyzer to the capture rate DAC work names
+        (dac.capture of settings s, those in force by default) through the settings, as a change of rate on the Analyzer
+        page would (a reconnect at that rate). {fromHz, toHz} when it switched, else None."""
+        from . import dacsource as DS
+        want = int(DS.dac_settings(self.settings if s is None else s).get("capture") or 192000)
+        qa = self._need_qa()
+        have = int(qa.sample_rate)
+        if have == want:
+            return None
+        patch: Dict[str, Any] = {"rate": want}
+        if want == P.CAPTURE_RATE:
+            patch["capture384"] = "On"
+        self.patch_settings({"analyzer": patch}, record=False)
+        self._log("analyzer", f"Capture rate switched from {have / 1000:g} kHz to {want / 1000:g} kHz for DAC work "
+                              "(the DAC's capture rate, 7.1).")
+        return {"fromHz": have, "toHz": want}
+
+    def _dac_run_read(self, sess: Session, rid: str) -> Optional[tuple]:
+        """(the lock held) A `dac` run as read once: (when it was made, its results, (device id, format words, the rest
+        of _dac_ident's key) it checked: the device and format its result names, else those of the settings it was
+        made with; the rest from those settings, None where the record keeps none, so that it matches nothing)."""
+        if self._dac_last_cache is None or self._dac_last_cache[0] != str(sess.path):
+            self._dac_last_cache = (str(sess.path), {})
+        cache = self._dac_last_cache[1]
+        if rid not in cache:
+            try:
+                rec = sess.run_record(rid)
+                res = rec.get("results") or {}
+                dd = res.get("dac") or {}
+                dev = (dd.get("device") or {}).get("id") if isinstance(dd.get("device"), dict) else None
+                fmt = dd.get("format") if isinstance(dd.get("format"), str) else None
+                s = rec.get("settings") or {}
+                rig = None
+                if isinstance(s.get("dac"), dict) and isinstance(s.get("analyzer"), dict):
+                    d_id, d_fmt, rig = self._dac_key(s)
+                    dev, fmt = dev or d_id, fmt or d_fmt
+                cache[rid] = (rec.get("created"), res, (dev, fmt, rig))
+            except Exception:                          # noqa: BLE001  a run that can't be read gives no levels
+                cache[rid] = None
+        return cache[rid]
+
+    def _dac_last(self, s: Optional[dict] = None) -> Optional[Tuple[str, Optional[str], dict]]:
+        """(the lock held) The open project's last `dac` run for the device and format of settings s (those in force by
+        default): (its id, when it was made, its results), or None. Another DAC's check, or this one's at another
+        format, is not this one's ([design 9.1]: L1 and L2 are the device's own; [design 0, rule 1]), nor one made on the
+        other analyzer, output or simulated player (_dac_key)."""
+        sess = self.session
+        if sess is None:
+            return None
+        s = self.settings if s is None else s
+        want = self._dac_key(s)
+        for r in reversed(sess.runs):
+            if r.get("meas") != "dac":
+                continue
+            got = self._dac_run_read(sess, r["id"])
+            if got is not None and got[2] == want:
+                return r["id"], got[0], got[1]
+        return None
+
+    def _dac_checked_otherwise(self, s: Optional[dict] = None) -> Optional[str]:
+        """(the lock held) Where the project holds no check under _dac_key for settings s but its last check for the same
+        device and format was made otherwise: how, in words ("on the unbalanced output", "in demo mode", "with another
+        simulated DAC playing the files (“...”)"), for [design 12.6]'s refusal naming its cause; else None."""
+        sess = self.session
+        if sess is None:
+            return None
+        s = self.settings if s is None else s
+        want = self._dac_key(s)
+        for r in reversed(sess.runs):
+            if r.get("meas") != "dac":
+                continue
+            got = self._dac_run_read(sess, r["id"])
+            if got is None or got[2][:2] != want[:2] or not isinstance(got[2][2], str):
+                continue
+            was, now = got[2][2].split("|"), want[2].split("|")
+            said = []
+            if was[0] != now[0]:
+                said.append("in demo mode" if was[0] == "demo" else "on the analyzer, not in demo mode")
+            if was[1:2] != now[1:2]:
+                said.append(f"on the {was[1].lower()} output" if len(was) > 1 else "on another output")
+            if was[2:] != now[2:] and was[0] == now[0] == "demo":
+                from dac.sim.presets import DEMO_DACS
+                name = next((dev.name for dev, _ in DEMO_DACS if was[2:] and dev.id == was[2]), None)
+                said.append("with another simulated DAC playing the files" + (f" (“{name}”)" if name else ""))
+            return ", and ".join(said) or None
+        return None
+
+    def _dac_levels(self, s: Optional[dict] = None) -> Optional[dict]:
+        """(the lock held) L1 and L2 from the last `dac` run's record for the device and format of settings s
+        (aes17.max_levels; [AES17 6.2.1, 6.2.6; design 9.1]): {l1Dbfs, l2V, l2VByChannel, l2BasisRange, gainDbVfs,
+        gainDbVfsByChannel, bitsInUse}, a None inside meaning not known; None when no `dac` run was made for them. The
+        gain the check measured gives every later run's full scale in volts, as the window's (GET /state's gainDbVfs,
+        read from the same result's channels when the record has none), so a DAC compressing at L1 under full scale
+        reads the same in both."""
+        last = self._dac_last(s)
+        if last is None:
+            return None
+        res = last[2].get("dac") or {}
+        rec = res.get("record") or {}
+        chans = last[2].get("channels") or {}
+        by = rec.get("gainDbVfsByChannel") if isinstance(rec.get("gainDbVfsByChannel"), dict) else None
+        if not by:
+            by = {c: (chans.get(c) or {}).get("gainDbVfs") for c in ("L", "R")}
+            by = {c: v for c, v in by.items() if isinstance(v, (int, float)) and math.isfinite(v)} or None
+        gain = rec.get("gainDbVfs")
+        if gain is None and by:
+            gain = by.get("L", by.get("R"))
+        return {"l1Dbfs": rec.get("l1Dbfs"), "l2V": rec.get("l2V"), "l2VByChannel": rec.get("l2VByChannel"),
+                # [design 7.2 item 7]: the range whose basis each L2 is kept on (aes17.max_levels), so a later run puts
+                # it on its own tone's range by the steps between the two, never twice
+                "l2BasisRange": rec.get("l2BasisRange"),
+                "gainDbVfs": gain, "gainDbVfsByChannel": by, "bitsInUse": self._dac_bits_in_use(res)}
+
+    @staticmethod
+    def _dac_bits_in_use(res: dict) -> Optional[int]:
+        """[AES17 6.7.3 b]'s bits in use, as the `dac` run's toggle check (path.toggle) found them: its figures'
+        bitsInUse in the run's path checks; None when the check wasn't run or found none (carried into later runs'
+        context, as L1 and L2 are, for the procedures that judge against the input word length
+        [AES17 3.7, 5.1.3; design errata E8]). Only a word length the check found is carried: "confirmed" (every bit to
+        the stream's in use) or "failed" (the toggles stop in use there). With "cannot tell" or "not shown" the figure
+        is only a lower bound (the bits shown before the noise or the last toggle played), and later runs dithering at
+        it would dither too coarsely [AES17 5.1.3, 3.7], so None: they fall back as when no check was run. Each channel's
+        count stands with its own word (the check's figures "channels"): the check fails on one channel while the
+        other's count is a lower bound, so a word length is carried only where every channel's is found. This holds
+        too for a "cannot tell" whose every toggle is seen by the standard's criterion (bitsByCriterionFound) and whose
+        only doubt is that a shorter word's dither explains the later toggles: the width the noise proves is a lower
+        bound, never the input word length a run dithers at [AES17 3.7, 5.1.3, 6.7.3 b; design errata E8]."""
+        def whole(n: Any) -> bool:
+            return isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n)
+        for c in res.get("paths") or []:
+            if isinstance(c, dict) and c.get("name") == TOGGLE_CHECK:
+                figs = c.get("figures") or {}
+                per = figs.get("channels")
+                if c.get("word") not in TOGGLE_WORD_FOUND:
+                    return None
+                # [design 6.2]: nor where the check did not find it, or a channel's later toggles are what a shorter
+                # word's dither explains (a run stored before the check said so may still call that count "failed")
+                if figs.get("bitsInUseFound") is False or (isinstance(per, dict) and any(
+                        isinstance(v, dict) and v.get("ditheredFrom") is not None for v in per.values())):
+                    return None
+                if isinstance(per, dict) and per:
+                    # both channels of the stereo stream, each with its own count found: one channel's alone is not
+                    # the path's word length
+                    ns = [per.get(c).get("bitsInUse") if isinstance(per.get(c), dict)
+                          and per[c].get("word") in TOGGLE_WORD_FOUND else None for c in ("L", "R")]
+                    return int(min(ns)) if all(whole(n) for n in ns) else None
+                n = figs.get("bitsInUse")
+                if whole(n):
+                    return int(n)
+        return None
+
+    def _dac_highest_sacd(self, s: dict) -> Optional[Tuple[float, str]]:
+        """(the lock held) [design 9.2]: the highest usable level in dB SA-CD for the device and format of settings s,
+        from the open project's latest run whose record carries one: (the level, that run's id), or None.
+        [design 10.3 S2] plays above 0 dB SA-CD only in the DSD level sweep (tvl), never in the check, so the check
+        alone never gives it."""
+        sess = self.session
+        if sess is None:
+            return None
+        want = self._dac_key(s)
+        for r in reversed(sess.runs):
+            if r.get("meas") == "dac":
+                continue
+            got = self._dac_run_read(sess, r["id"])
+            if got is None or got[2] != want:
+                continue
+            v = ((got[1].get("dac") or {}).get("record") or {}).get("l1DbSacd")
+            if isinstance(v, (int, float)) and math.isfinite(v):
+                return float(v), r["id"]
+        return None
+
+    def _dac_dsd_rates(self, s: dict) -> Optional[dict]:
+        """(the lock held) [design 10.3 S10]: what the open project's earlier DSD runs for the device of settings s read
+        at each DSD rate (the dsdRateFigures each run's record keeps), merged with the latest first
+        (dac.meas.dsd.merge_rates); None when there are none. Only DSD measurements' runs are read, each once
+        (_dac_run_read)."""
+        sess = self.session
+        if sess is None:
+            return None
+        from . import dacanalyse as DA
+        from dac.meas import dsd as DSDM
+        dsd_meas = {k.split("/")[0] for k in DA.PROCEDURES if k.endswith("/dsd")}
+        dev, _, rig = self._dac_key(s)
+        figs = []
+        for r in sess.runs:
+            if r.get("meas") not in dsd_meas:
+                continue
+            got = self._dac_run_read(sess, r["id"])
+            if got is None or (got[2][0], got[2][2]) != (dev, rig):
+                continue
+            rec = ((got[1].get("dac") or {}).get("record") or {})
+            if isinstance(rec.get("dsdRateFigures"), dict):
+                figs.append(_dsd_rate_readings(rec["dsdRateFigures"], (got[1].get("dac") or {}).get("results")))
+        return DSDM.merge_rates(figs) or None
+
+    def _dac_ctx(self, job: Job, m: str, snap: dict, qa, ctx) -> Callable[[], None]:
+        """Give a DAC measurement's context what app.dacsource reads: the held stream as ctx.sink
+        (the audio-device route), the folders of DAC work, the unit's characterisation at this rate and wiring, and L1
+        and L2 from the last `dac` run. In demo mode the test-file route's prompts are answered by the simulated player
+        standing in for the person. Returns what to do once the measurement has played."""
+        from . import characterise as CH
+        from . import dacsource as DS
+        d = DS.dac_settings(snap)
+        undo: List[Callable[[], None]] = []
+        with self.lock:
+            ctx.dac_state_dir = self._dac_dir(self.DAC_DEVICES)
+            ctx.dac_files_dir = self._dac_dir(self.DAC_FILES)
+            ctx.dac_cache_dir = self._dac_dir(self.DAC_CACHE)
+            # [design 4.3]: the sets written for a player the test-file route takes its files from where one holds the
+            # whole run (app.dacsource._exported_set): the last written, then the project's default for this format
+            ctx.dac_export_dirs = [getattr(self, "_dac_exported", None)] + (
+                [self.session.path / "recordings" / f"DAC test files, {DS.format_words(d)}"] if self.session is not None else [])
+            # the lock the hookup is withdrawn (and a job stopped) under: the runner's last check of the stop and the
+            # DAC feed's start are taken under it, so no feed starts after a withdrawal has returned
+            ctx.play_gate = self.lock
+            ctx.dac_levels = self._dac_levels(snap)
+            ctx.dac_dsd_rates = self._dac_dsd_rates(snap) if d.get("format") == "DSD" else None
+            try:                                       # the serial is only ever a key in the baselines
+                ctx.characterisation = CH.kept(self.store, int(qa.sample_rate), ST.wiring(snap["path"])["in"],
+                                               unit=qa.info.serial if qa.info else "")
+            except Exception:                          # noqa: BLE001  none kept, or none readable: the run says so
+                ctx.characterisation = None
+            ctx.sink = None
+            if d.get("source") == "Audio device":
+                try:
+                    stream = self._dac_hold(snap)
+                except ApiError as e:
+                    raise DS.Refusal(e.code, e.message, **e.extra) from None
+                ctx.sink = stream
+                job.dac_stream = stream
+        if d.get("source") == "Test files" and snap["analyzer"].get("demo"):
+            from dac.sim.presets import DEMO_DACS
+            want = str(d.get("device") or "")
+            make = next((mk for dev, mk in DEMO_DACS if dev.id == want), DEMO_DACS[0][1])
+            sim = make()
+            play = DS.demo_player(ctx.dac_files_dir, sim, qa=qa)
+            asked = ctx.pause
+
+            def pause(text, info):
+                if isinstance(info, dict) and info.get("number") is not None:
+                    with self.lock:
+                        self._log("job", f"Demo: the simulated player plays file {int(info['number'])} ({text}).", job=job.id)
+                    play(int(info["number"]), Path(info["file"]).parent if info.get("file") else None)
+                    return None
+                return asked(text, info) if asked is not None else None
+            ctx.pause = pause
+            fake = getattr(qa, "transport", None)
+
+            def detach():
+                if getattr(fake, "source", None) is sim:
+                    fake.source = None
+            undo.append(detach)
+
+        def done() -> None:
+            for f in undo:
+                f()
+            job._playback()                            # the playback as it ended stays in the job's progress
+            with self.lock:
+                job.dac_stream = None
+                self._dac_settle_hold()                # the route changed while it played: the device given back now
+        return done
+
+    def audio_devices(self) -> dict:
+        """The computer's audio output devices and what each offers [design 12.6]: the simulated DACs in demo mode; on a
+        real analyzer none yet, with why (the computer's audio output waits for its bench trial [design 15.2])."""
+        with self.lock:
+            demo = bool(self.settings["analyzer"].get("demo"))
+            out = {"devices": self._dac_devices(demo), "source": (self.settings.get("dac") or {}).get("source"),
+                   "demo": demo}
+            if not demo:
+                from . import dacsource as DS
+                out["words"] = DS.NOT_BUILT_WORDS
+            return out
+
+    def dac_info(self) -> dict:
+        """The DAC as set up (GET /dac, and GET /state's `dac`) [design 12.6, 12.7]: where the signal comes from, the
+        devices, the one named, the held stream and its read-back, the last `dac` run's path checks, L1, L2, gain, clock
+        and DSD offset, the restore records waiting, the measurements in which the analyzer plays nothing (`silent`: the
+        one list the window reads, from engine.needs_tone under the settings in force) and the run's sentence."""
+        with self.lock:
+            s = self.settings
+            d = s.get("dac") or {}
+            demo = bool(s["analyzer"].get("demo"))
+            digital = ST.dac_digital(s)
+            devices = self._dac_devices(demo)
+            dev_id = self._dac_device_id(s) if digital else str(d.get("device") or "")
+            device = next((x for x in devices if x.get("id") == dev_id), None)
+            if device is None and d.get("source") == "Test files":
+                from dac.sink.files import DEVICE_ID, DEVICE_NAME
+                device = {"id": DEVICE_ID, "name": DEVICE_NAME, "transport": "file"}
+            held = self._dac_held
+            stream = held["stream"] if held is not None and not getattr(held["stream"], "closed", False) else None
+            rb = None
+            if stream is not None:
+                try:
+                    rb = stream.readback().to_json()
+                except Exception:                      # noqa: BLE001  a read-back refused: none shown
+                    rb = None
+            last = self._dac_last()
+            res = last[2] if last else {}
+            dd = res.get("dac") or {}
+            rec = dd.get("record") or {}
+            clock = dd.get("clock") or {}
+            chans = res.get("channels") or {}
+            gain = {c: (chans.get(c) or {}).get("gainDbVfs") for c in ("L", "R")}
+            out = {"source": d.get("source"), "route": d.get("source") if digital else None, "demo": demo,
+                   "devices": devices, "device": device, "open": stream is not None,
+                   "heldSince": held["since"] if stream is not None else None,
+                   "heldDevice": getattr(getattr(stream, "device", None), "id", None) if stream is not None else None,
+                   "readback": rb, "soleUse": bool((rb or {}).get("soleUse")),
+                   "checks": list(dd.get("paths") or []), "checkedAt": last[1] if last else None,
+                   "runId": last[0] if last else None,
+                   "l1Dbfs": dd.get("l1Dbfs", rec.get("l1Dbfs")), "l2V": dd.get("l2V", rec.get("l2V")),
+                   # why L1 or L2 has no figure, as the check recorded it (app.dacanalyse._levels_dashed) [design 8.4, 7.3]
+                   "l1Why": rec.get("l1Why"), "l2Why": rec.get("l2Why"),
+                   "gainDbVfs": gain["L"] if gain["L"] is not None else gain["R"], "gainDbVfsByChannel": gain,
+                   "compressionFs": next((x for x in ((chans.get(c) or {}).get("compressionFs") for c in ("L", "R"))
+                                          if x is not None), None),
+                   "ppm": clock.get("ppm"), "driftPpmPerS": clock.get("driftPpmPerS"),
+                   "dsdOffsetDb": rec.get("dsdOffsetDb", dd.get("dsdOffsetDb")),
+                   "sacdV": dd.get("sacdV", rec.get("sacdV")), "l1DbSacd": dd.get("l1DbSacd", rec.get("l1DbSacd")),
+                   "profiles": self._dac_profiles(d.get("dsdRate")),
+                   "restorePending": self._dac_pending(),
+                   "silent": [m for m in ST.MEASUREMENTS if not E.needs_tone(m, s)],
+                   "sentence": dd.get("sentence")}
+            # [design 12.6]: the format selected, from the settings, whether or not a stream is held or a check made
+            from . import dacsource as DS
+            ds = DS.dac_settings(s)
+            dsd = ds.get("format") == "DSD"
+            out["format"] = {"family": "DSD" if dsd else "PCM", "rate": int(ds["dsdRate"] if dsd else ds["rate"]),
+                             "bits": None if dsd else int(ds["bits"]), "words": DS.format_words(ds)}
+            out["l1DbSacdRunId"] = last[0] if last and out["l1DbSacd"] is not None else None
+            if out["l1DbSacd"] is None and digital and str(d.get("format") or "").upper() == "DSD":
+                hi = self._dac_highest_sacd(s)         # [design 9.2]: the level sweep's S2, as the check plays no higher
+                if hi is not None:
+                    out["l1DbSacd"], out["l1DbSacdRunId"] = hi
+            if digital and last is None:              # [design 9.1]: another DAC's or format's L1 and L2 are never this one's
+                did, fmt = self._dac_ident(s)
+                made = self._dac_checked_otherwise(s)
+                out["checkedWords"] = (f"Not checked as set up now: this project's DAC check for “{did}” at {fmt} was made "
+                                       f"{made}, so the path, L1 and L2 are not known here. Run the DAC check again."
+                                       if made else
+                                       f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path, L1 "
+                                       "and L2 are not known. Run the DAC check.")
+            if not demo and d.get("source") == "Audio device":
+                from . import dacsource as DS
+                out["words"] = DS.NOT_BUILT_WORDS
+            return out
+
+    @staticmethod
+    def _dac_profiles(rate) -> list:
+        """Each DSD modulator profile's own figures at the DSD rate set ([design 12.2, 5.5]: shown beside the choice),
+        from dac.dsd.profiles: {choice, name, highestDbSacd, snrDb (signal to noise in 20 kHz at 0 dB SA-CD)}; [] for a
+        rate with none."""
+        from dac.dsd import profiles as PR
+        from . import dacsource as DS
+        out = []
+        for choice, name in DS.PROFILE_NAMES.items():
+            try:
+                p = PR.profile(name, int(rate))
+            except (TypeError, ValueError):
+                continue
+            ok = lambda x: x if math.isfinite(x) else None     # noqa: E731  an unmeasured profile's figure: null
+            out.append({"choice": choice, "name": name, "highestDbSacd": ok(p.highest_db_sacd), "snrDb": ok(p.snr_db)})
+        return out
+
+    def dac_check(self, show: Optional[bool] = None) -> dict:
+        """Run the path verification and the guided check [design 6, 12.3, 12.6]: the `dac` measurement, as a job."""
+        return self._start_job("run", ["dac"], show)
+
+    def dac_release(self) -> dict:
+        """Give the held device back [design 12.6, 4.1]: the stream stopped and closed, its rate, format, volume, mute
+        and sole use put back as found, its restore record removed and the guard told."""
+        with self.lock:
+            self._need_idle_analyzer("release the DAC")
+            let = self._dac_let_go("released")
+            self._bump()
+            return {"released": let is not None, "device": (let or {}).get("device"),
+                    "restored": (let or {}).get("restored"), "dac": self.dac_info()}
+
+    def dac_testfiles(self, path: Optional[str] = None, measurements: Optional[List[str]] = None) -> dict:
+        """Write the test files of the measurements asked [design 4.3] (default the `dac` measurement's), each part
+        numbered with its audible header, and their manifest, into `path` or a folder in the project's recordings folder
+        named by the format. Answers the manifest (its JSON) with the folder."""
+        from . import dacsource as DS
+        from dac.errors import Refused
+        from dac.sink.files import IN_THE_WAY as FILES_IN_THE_WAY, write_set
+        ms = ["dac"] if measurements is None else measurements
+        if not isinstance(ms, list) or not ms or not all(isinstance(m, str) for m in ms):
+            raise ApiError(400, "bad_request", "measurements is the list of DAC measurements whose test files to write: "
+                                               '{"measurements": ["dac", "thd"]}.')
+        allowed = tuple(ST.DAC_ONLY) + tuple(ST.DAC_CAPABLE)
+        bad = [m for m in ms if m not in allowed]
+        if bad:
+            raise ApiError(400, "bad_measurement", f"No DAC measurement {bad[0]!r}: " + ", ".join(allowed) + ".")
+        with self.lock:
+            s = copy.deepcopy(self.settings)
+            d = DS.dac_settings(s)
+            if path is not None and not (isinstance(path, str) and not path.strip()):
+                # a whole path, as every other path the API takes: a relative one would land in the app's own folder
+                folder = self._full_path(path.strip() if isinstance(path, str) else path, "bad_path",
+                                         "the folder to write the test files into")
+            else:
+                sess = self._need_project("write test files")
+                folder = sess.path / "recordings" / f"DAC test files, {DS.format_words(d)}"
+            levels = self._dac_levels(s) or {}
+            cache = self._dac_dir(self.DAC_CACHE)
+        # the parts as a run plays them (acquire's rule): dithered at the DAC's input word length in force
+        # [AES17 5.1.3; design errata E8], stated or carried from the last check's toggle, so a file played from an
+        # outside player is the part the run reads
+        in_bits, _how = DS.input_word_length(s, levels)
+        kw: Dict[str, Any] = {"l1_dbfs": levels.get("l1Dbfs")}
+        if in_bits is not None and "input_bits" in inspect.signature(DS.plans).parameters:
+            kw["input_bits"] = in_bits          # (a stand-in for plans, as tests make, may take l1_dbfs alone)
+        plans, seen = [], {}
+        for m in ms:
+            try:
+                ps = DS.plans(m, s, **kw)
+            except (E.MeasureError, ValueError, Refused) as e:
+                raise ApiError(400, "bad_plan", f"{ST.TITLES.get(m, m)}: {getattr(e, 'words', None) or e}") from None
+            for p in ps:                               # a part two measurements share is written once
+                k = seen.get(p.name)
+                if k is None:
+                    seen[p.name] = len(plans)
+                    plans.append(p)
+                elif plans[k].spec == p.spec:
+                    # [design 4.3]: long enough for the longest reading any of them takes from one play of it: the
+                    # longer reading, three captures where either takes them, timed by pilots where either is
+                    q = plans[k]
+                    plans[k] = dataclasses.replace(q, seconds=max(q.seconds, p.seconds),
+                                                   ranges="two" if "two" in (q.ranges, p.ranges) else q.ranges,
+                                                   pilots=bool(q.pilots or p.pilots))
+        try:
+            man = write_set(folder, plans, DS.files_fmt(d), cache_dir=cache)
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write the test files into {folder}: {e}") from None
+        except Refused as e:
+            if e.code == FILES_IN_THE_WAY:
+                # a file of the caller's own in the folder (a manifest.json, or a file under a name the set would
+                # take): never deleted nor written over, and nothing written
+                raise ApiError(409, "files_in_the_way", "The test files weren't written: "
+                                                        f"{getattr(e, 'words', None) or e}") from None
+            raise ApiError(400, "bad_signal", f"The test files couldn't be made: {getattr(e, 'words', None) or e}") from None
+        except ValueError as e:
+            raise ApiError(400, "bad_signal", f"The test files couldn't be made: {getattr(e, 'words', None) or e}") from None
+        with self.lock:
+            self._dac_exported = folder               # (the test-file route takes its files from it, _dac_ctx)
+            self._log("project", f"DAC test files written to {folder}: {len(man.files)} files, {DS.format_words(d)}, "
+                                 f"for {', '.join(ST.TITLES.get(m, m) for m in ms)}")
+        out = man.to_json()
+        out.update(folder=str(folder), measurements=list(ms), format=DS.format_words(d))
+        return out
+
+    def dac_signal(self, spec: Any) -> dict:
+        """The signal a description makes, read as sent [design 5.1, 12.6] (no hardware): its description, period,
+        lines, the four level figures, notes, rounding and digest, with its THD+N, noise and strongest own lines
+        (dac.assent.report)."""
+        from dac import assent
+        from dac.errors import Refused
+        if not isinstance(spec, dict):
+            raise ApiError(400, "bad_request", 'spec is a signal description: {"kind": "sine", "rate": 48000, "bits": 24, '
+                                               '"level": -1}.')
+        try:
+            return assent.report(spec)
+        except KeyError as e:                          # a KeyError's own text is the key in quotes: say it in words
+            raise ApiError(400, "bad_signal", f"That signal can't be made: the description has no {e.args[0] if e.args else 'field it needs'} "
+                                              '(a sine needs at least kind, rate and bits: {"kind": "sine", "rate": 48000, '
+                                              '"bits": 24}).') from None
+        except (ValueError, TypeError, Refused) as e:
+            raise ApiError(400, "bad_signal", f"That signal can't be made: {getattr(e, 'words', None) or e}") from None
+
+    # -- characterising the analyzer for DAC work [design 7.6] ---------------------------------------------------------
+    def characterise(self, by: Any = None, steps: Optional[List[str]] = None) -> dict:
+        """Characterise the analyzer [design 7.6, 7.5] as a job: app.characterise.run, its prompts through the job's
+        waiting state (Continue, and an answer for the polarity), the capture rate changed inside the job for the noise
+        of each rate, the figures kept beside the unit's baselines. It plays from the analyzer's own outputs in
+        loopback, so the hookup must be confirmed with nothing between outputs and inputs. `by`: who started it, for the
+        log. `steps`: the step keys to run (default every step marked default: all but the rate wait)."""
+        from . import characterise as CH
+        with self.lock:
+            who = self._by(by, "started the characterisation") if by is not None else None
+            try:
+                keys = CH._selected(steps)
+            except (ValueError, TypeError, AttributeError) as e:
+                raise ApiError(400, "bad_request", str(e)) from None
+            self._need_qa()
+            self._need_rate_in_force()
+            self._need_idle_analyzer("characterise the analyzer")
+            if ST.dac_digital(self.settings) or self.settings["session"].get("dut") != "none":
+                raise ApiError(409, "not_loopback", "Characterising the analyzer plays from its own outputs into its inputs "
+                                                    "in loopback: choose Analyzer outputs under Where the signal comes from "
+                                                    "and nothing (loopback) under What's connected, confirm the hookup, "
+                                                    "then start it.")
+            # [design 7.6]: the loopback cable and shorting caps alone, as the run tells the driver (_bench_bare); a part
+            # the Project page names is in the hookup confirmed, and every figure would be off by it
+            parts = [w for w, v in (("Attenuator after the outputs", E.pad_db(self.settings)),
+                                    ("Gain before IN L", E.ext_db(self.settings)[0]),
+                                    ("Gain before IN R", E.ext_db(self.settings)[1])) if v]
+            if parts:
+                raise ApiError(409, "pad_in_the_way", "Characterising the analyzer plays from its own outputs straight "
+                                                      "into its inputs, nothing between them: take the attenuator or "
+                                                      "divider out of the loop and set " + " and ".join(parts) + " to 0 "
+                                                      "for the characterisation, confirm the hookup, then start it.")
+            if not self.hookup_holds():
+                raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup (loopback) before the characterisation "
+                                                            "plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. "
+                                                            f"It plays up to {self.char_armed_dbv(self.settings):+.1f} "
+                                                            "dBV into the analyzer's own inputs, the project's ceiling.")
+            self._stop_live_and_idle(None)
+            job = Job(self._next_job_id(), "characterise", [])
+            job.session = self.session
+            job.hookup_key = self._hookup_key()
+            self.job, self.jobs[job.id] = job, job
+            self.error = None
+            armed = self.char_armed_dbv(self.settings)
+            more = ("" if armed >= self.char_arm_dbv() else
+                    f" Points whose tone would pass it are left out, each saying so: a ceiling of "
+                    f"{self.char_arm_dbv():+.1f} dBV lets every step play.")
+            self._log("job", "Characterisation started: " + ", ".join(keys) + (f" (by {who})" if who else "")
+                      + f". It plays tones up to {armed:+.1f} dBV, the project's ceiling, from the analyzer's outputs "
+                        "into its own inputs (loopback): nothing else may be connected." + more, job=job.id)
+            job.thread = threading.Thread(target=self._characterise_main, args=(job, keys), name="qa403-app-job", daemon=True)
+            job.thread.start()
+            self._bump()
+            return job.public()
+
+    # the simulated bench as the person leaves it at each step's prompt (demo mode): inputs shorted, looped back, swapped
+    _CHAR_DEMO_WIRING = {"shorted": {"IN L": None, "IN R": None}, "loopback": {"IN L": "OUT L", "IN R": "OUT R"},
+                         "rate-wait": {"IN L": "OUT L", "IN R": "OUT R"}, "swap": {"IN L": "OUT R", "IN R": "OUT L"},
+                         "polarity": {"IN L": None, "IN R": None}}
+
+    def _rate_in_job(self, ctx, rate: int) -> None:
+        """ctx.set_rate for the characterisation [design 7.6]: the analyzer at another capture rate inside the job, the
+        driver made again at that rate (the simulated analyzer kept, wiring and all, in demo mode), armed as it was."""
+        from . import characterise as CH
+        with self.lock:
+            old = self.qa
+            if old is None or not old.connected:
+                raise ValueError("the analyzer isn't connected")
+            if int(rate) == int(old.sample_rate):
+                return
+            if int(rate) == P.CAPTURE_RATE and not self.capture_384:
+                raise ValueError("384 kHz capture is greyed out")
+            patch: Dict[str, Any] = {"rate": int(rate)}
+            if int(rate) == CH.CAPTURE_384_RATE:
+                patch["capture384"] = "On"
+            new_s = ST.validate_patch(self.settings, {"analyzer": patch}, capture_384=self.capture_384)
+            armed = (old.ceiling_dbv, old.output_wiring, getattr(old, "armed_channels", "LR")) if old.armed else None
+            # a block past the inputs' limit on the driver let go: said now (alert, log, hookup withdrawn), and its stop
+            # kept on the new one, so the change of rate neither loses it nor lets the outputs play again
+            over = getattr(old, "input_over", None)
+            self._input_limit_hit(old, "Characterising the analyzer", self.job)
+            fake = old.transport if isinstance(getattr(old, "transport", None), FakeAnalyzer) else None
+            settle, relock, wiring, pin = old.settle_s, old.relock_s, getattr(old, "input_wiring", None), old.output_pin
+            a = new_s["analyzer"]
+            try:
+                old.close()
+            except Exception:                          # noqa: BLE001
+                pass
+            cap = self.capture_384 and a.get("capture384") == "On"
+            if fake is not None:
+                qa = QA403(fake, sample_rate=int(rate), settle_s=settle, relock_s=relock, keepalive_s=P.KEEPALIVE_S, capture_384=cap)
+            else:
+                qa = QA403(sample_rate=int(rate), settle_s=settle, relock_s=relock, keepalive_s=P.KEEPALIVE_S, capture_384=cap)
+            qa.output_pin = pin
+            qa.on_lost = self._keepalive_lost(qa)
+            qa.connect()
+            qa.on_capture = self._on_capture
+            if wiring is not None:
+                qa.input_wiring = wiring
+            if armed is not None:
+                qa.arm(armed[0], output=armed[1], channels=armed[2])
+            if over is not None:
+                qa.input_over = over
+            self.qa = qa
+            self.settings = new_s
+            self._apply_unit(qa)
+            qa.settle_s = settle                       # the run keeps the waits it started with
+            ctx.qa = qa
+            self._log("analyzer", f"Characterisation: capture rate {int(rate) / 1000:g} kHz")
+            self._bump()
+
+    def _characterise_main(self, job: Job, keys: List[str]) -> None:
+        from . import characterise as CH
+        qa = self.qa
+        demo = bool(self.settings["analyzer"].get("demo"))
+        fake = qa.transport if demo and isinstance(getattr(qa, "transport", None), FakeAnalyzer) else None
+        wiring0 = dict(fake.wiring) if fake is not None else None
+        end: Optional[str] = None                  # the state the job ends in, given it once the cleanup is done
+        try:
+            def progress(k, n, msg):
+                with self.lock:
+                    job.step = {"measurement": "characterise", "index": 0, "of": 1, "k": int(k), "n": int(n), "message": msg}
+                    self._bump()
+
+            ctx = E.Ctx(qa, copy.deepcopy(self.settings), should_stop=job.cancel.is_set, progress=progress)
+
+            def pause(text, info):
+                job.answer = None
+                step = str(info.get("step") or "")
+                # the outputs are allowed again only after a prompt whose step plays (CH.TONE_PROMPTS): the shorted
+                # inputs' noise and the polarity check are read with them disarmed
+                self._pause(job, ctx.qa, "unbalanced", text, info, rearm=False)
+                with self.lock:                        # the loopback the run plays into is the one confirmed when it started
+                    if self.hookup is None or self.hookup["key"] != job.hookup_key:
+                        raise _HookupLost("The hookup was withdrawn or changed while the characterisation waited: nothing "
+                                          "more was played. Confirm it and start again.")
+                    if step in CH.TONE_PROMPTS:        # armed under the lock a withdrawal takes, after the look above
+                        if job.cancel.is_set():
+                            raise E.Cancelled("cancelled at the prompt")
+                        ctx.qa.arm(self.char_armed_dbv(ctx.settings), output="unbalanced", channels="LR")
+                if fake is not None and step in self._CHAR_DEMO_WIRING:
+                    fake.wiring = dict(self._CHAR_DEMO_WIRING[step])    # demo: the bench as the person leaves it
+                return job.answer
+            ctx.pause = pause
+            ctx.set_rate = lambda rate: self._rate_in_job(ctx, rate)
+            qa.input_wiring = "unbalanced"             # the steps' cabling: OUT+ to IN+, shorting caps on IN−
+            with self.lock:                            # bare loopback [design 7.6]: no attenuator or gain a run before set
+                self._bench_bare(qa)
+                # a last look at the stop and the hookup before the first prompt. Nothing is armed here: every step
+                # starts with a prompt, and the outputs are armed (never above the project's ceiling) only after the
+                # prompt of a step that plays (pause above, CH.TONE_PROMPTS), so a run of silent steps only never has
+                # them armed (docs/api.md: armed only while something is allowed to play; the program's own)
+                if job.cancel.is_set():
+                    raise E.Cancelled("cancelled")
+                if self.hookup is None or self.hookup["key"] != job.hookup_key:
+                    raise _HookupLost("The hookup was withdrawn or changed before the characterisation started: nothing "
+                                      "was played. Confirm it and start again.")
+            out = CH.run(ctx, keys)
+            q = ctx.qa
+            unit = q.info.serial if q.info else ""     # a key in the baselines only, never in the figures
+            with self.lock:
+                # the baselines file read, merged and written whole under the lock that forgetting a baseline holds,
+                # so neither undoes the other (a baseline forgotten meanwhile stays forgotten)
+                CH.keep(self.store, out["rate"], out["wiring"], out, unit=unit)
+                if getattr(self, "_baselines", None) is not None:
+                    self._baselines = None             # read again: the characterisation sits beside the baselines
+                rates = ", ".join(f"{r / 1000:g} kHz" for r in out.get("ratesRead") or []) or "none"
+                summary = (f"Characterised: {', '.join(out.get('stepsRun') or []) or 'no step'} (noise at {rates})")
+                job.results.append({"measurement": "characterise", "runId": None, "summary": summary, "verdict": None,
+                                    "checks": [{"level": "warn", "text": n} for n in out.get("notes") or []]})
+                self._log("job", summary, job=job.id)
+                end = "done"
+        except E.Cancelled:
+            with self.lock:
+                end = "cancelled"
+                why = getattr(job, "cancel_why", None)
+                self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
+        except Exception as e:                         # anything: the outputs are disarmed below
+            with self.lock:
+                if job.cancel.is_set():
+                    end = "cancelled"
+                    self._log("job", f"Cancelled: {job.cancel_why}" if job.cancel_why else "Cancelled", job=job.id)
+                else:
+                    end, job.error = "failed", str(e) or type(e).__name__
+                    self.error = f"The characterisation failed: {job.error}"
+                    if isinstance(e, Unplugged):
+                        self._lost(self.qa)
+                    self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
+        finally:
+            with self.lock:
+                try:
+                    # a block past the inputs' limit: said (alert, log, hookup withdrawn) as after any run that played,
+                    # before the cleanup below lets the driver go
+                    self._input_limit_hit(self.qa, "Characterising the analyzer", job)
+                    try:
+                        if self.qa is not None:
+                            self.qa.disarm()
+                    except Exception:                      # noqa: BLE001
+                        pass
+                    if fake is not None and wiring0 is not None:
+                        fake.wiring = wiring0
+                    job.finished = _now()
+                    job.prompt = None
+                    if job.asked and self.hookup is not None:
+                        # the person shorted, looped back, swapped and took off the cables: the confirmed hookup no longer holds
+                        self.hookup = None
+                        self._log("hookup", "Hookup withdrawn: the characterisation had the inputs shorted, looped back and "
+                                            "swapped. See that the bench is as the Project page says, then confirm the hookup "
+                                            "again.", job=job.id)
+                    try:
+                        if self.qa is not None and self.qa.connected:
+                            self._driver_from(self.qa)
+                    except Exception as e:                 # noqa: BLE001  (the job still ends: said in the log)
+                        self._log("error", f"The page's run settings couldn't be put back on the analyzer after the "
+                                           f"characterisation: {e or type(e).__name__}", job=job.id,
+                                  trace=traceback.format_exc(limit=6))
+                finally:
+                    # the job ends only now, the outputs disarmed and the hookup withdrawn under this same lock: until then
+                    # no other job is let start (_need_idle_analyzer), so none plays on the old confirmation or is disarmed
+                    job.state = end or "failed"
+                    job.done.set()
+                    self._bump()
+
+    def characterisation(self) -> dict:
+        """The analyzer's characterisation kept for the connected unit at the capture rate and input wiring in use
+        [design 7.6], or null with why; and the guided steps. The unit's serial is never in the answer."""
+        from . import characterise as CH
+        with self.lock:
+            qa = self.qa
+            rate = int(qa.sample_rate) if qa is not None and qa.connected else int(self.settings["analyzer"]["rate"])
+            wiring = ST.wiring(self.settings["path"])["in"]
+            steps = [{"key": st["key"], "ask": st["ask"], "needs": st["needs"], "default": st["default"]} for st in CH.STEPS]
+            if qa is None or not qa.connected:
+                return {"rate": rate, "wiring": wiring, "figures": None, "steps": steps,
+                        "words": "Connect the analyzer: its characterisation is kept for the unit."}
+            figures = CH.kept(self.store, rate, wiring, unit=qa.info.serial if qa.info else "")
+            out = {"rate": rate, "wiring": wiring, "figures": figures, "steps": steps}
+            if figures is None:
+                out["words"] = (f"Nothing is kept for this analyzer at {rate / 1000:g} kHz with {wiring} inputs: "
+                                "characterise it (POST /api/v1/analyzer/characterise).")
+            return out
 
     # -- Bench live mode ----------------------------------------------------------------------------------------------------
     def live_start(self, meas: str, show: Optional[bool] = None) -> dict:
@@ -6561,6 +8276,11 @@ class Controller:
             self._need_qa()
             self._need_rate_in_force()
             self._need_idle_analyzer("go live")
+            if E.live_digital_words(meas, self.settings):   # a DAC fed codes: no live mode [design 12.4], before anything plays
+                # (the words are E.LIVE_DIGITAL_WORDS', written out so the API reference lists them; a test holds them equal)
+                raise ApiError(409, "dac_live_not_offered", "Live mode isn't offered for a DAC fed from a digital source. "
+                                                            f"Where the signal comes from is {self.settings['dac']['source']}: run the "
+                                                            "measurement once with Run, or choose Analyzer outputs to go live.")
             self._need_tone_ok(meas)
             self._stop_live_and_idle(None)             # a view held from before goes: this one takes its place
             self.lives += 1
@@ -6643,47 +8363,210 @@ class Controller:
             self._bump()
             return out
 
+    BUNDLE_HOME, BUNDLE_USER, BUNDLE_SERIAL = "~", "(this computer's user)", "(the unit's serial, left out)"
+    BUNDLE_PATH = "(a folder, left out)"
+    # the folders a path on this computer starts from (a file path, not an API route such as /api/v1/state)
+    _ROOTS = ("Users", "Volumes", "private", "tmp", "var", "home", "mnt", "media", "opt", "srv", "usr", "etc",
+              "Library", "Applications", "System", "Network", "cores", "root", "run", "data")
+
+    @staticmethod
+    def _bundle_homes() -> List[str]:
+        homes = {os.path.expanduser("~")}
+        homes.add(os.path.realpath(next(iter(homes))))
+        return sorted((h for h in homes if h and h not in ("/", "~")), key=len, reverse=True)
+
+    @classmethod
+    def _bundle_known(cls, text: str, logins: List[str] = (), paths: List[str] = ()) -> str:
+        """What the program itself knows to put out of a bundle's text, before _bundle_scrubbed: the folders on this
+        computer it knows outside the home folder (`paths`: whole, spaces and all), and the sign-in names (`logins`,
+        store.recorded_logins) where the program records them (store.shared_login, and a Continue line's "by" in
+        events.log), never wherever such a word appears."""
+        from .store import LOGIN_CONTINUE, shared_login
+        homes = cls._bundle_homes()
+        for p in sorted({str(x) for x in paths if x}, key=len, reverse=True):
+            if p not in ("/", "~") and not any(p == h or p.startswith(h + os.sep) for h in homes):
+                text = re.sub(re.escape(p) + r"(?![\w.-])", cls.BUNDLE_PATH, text)
+        if logins:
+            cont = LOGIN_CONTINUE.search(text) is not None
+            text = shared_login(text, logins, cls.BUNDLE_USER)
+            if cont:                                   # the Continue's log line: its "by" too (events.log's extras)
+                for n in logins:
+                    text = text.replace(json.dumps({"by": n}, ensure_ascii=False)[1:-1],
+                                        json.dumps({"by": cls.BUNDLE_USER}, ensure_ascii=False)[1:-1])
+        return text
+
+    @classmethod
+    def _bundle_scrubbed(cls, text: str, serials: List[str]) -> str:
+        """A diagnostics bundle's text as it may be passed on (the program's own rule, as for an export [design F10
+        step 1, 5]: no user name, no file path, and the serial only when asked): this computer's home folder as ~, any
+        other path on this computer put out (one from a folder at the top of the disk; _bundle_known puts out the
+        folders the program knows first), and the analyzer's serials put out. The sign-in name: _bundle_known."""
+        for h in cls._bundle_homes():
+            text = re.sub(re.escape(h) + r"(?![\w.-])", cls.BUNDLE_HOME, text)     # the folder, not a longer name
+        try:
+            tops = set(os.listdir("/"))
+        except OSError:
+            tops = set()
+        tops = sorted((t for t in tops | set(cls._ROOTS) if t and t != "api" and re.fullmatch(r"[\w .-]+", t)),
+                      key=len, reverse=True)
+        text = re.sub(r"(?<![\w.~/:-])/(?:" + "|".join(re.escape(t) for t in tops) + r")(?=/|[\s\"'<>|,;)\]]|$)"
+                      r"[^\s\"'<>|]*", cls.BUNDLE_PATH, text)
+        for sn in sorted({str(x) for x in serials if x and len(str(x)) >= 4}, key=len, reverse=True):
+            text = text.replace(sn, cls.BUNDLE_SERIAL)
+        return text
+
+    @classmethod
+    def _bundle_json(cls, obj: Any, serials: List[str], logins: List[str], paths: List[str], said: bool = False) -> Any:
+        """A bundle member's JSON with every text value through _bundle_known and _bundle_scrubbed: a key is never
+        rewritten; the sign-in names are put out of a log entry's text only (said: this value is one), never out of a
+        setting or anything else the person wrote, and a log entry's `by` only where it is the sign-in name a Continue
+        that named no one was recorded under."""
+        if isinstance(obj, dict):
+            entry = isinstance(obj.get("text"), str) and "kind" in obj and "at" in obj     # a line of a log (_log)
+            out = {k: cls._bundle_json(v, serials, logins, paths, entry and k == "text") for k, v in obj.items()}
+            from .store import LOGIN_CONTINUE
+            if (entry and LOGIN_CONTINUE.search(obj["text"])
+                    and isinstance(obj.get("by"), str) and obj["by"] in logins):
+                out["by"] = cls.BUNDLE_USER
+            return out
+        if isinstance(obj, (list, tuple)):
+            return [cls._bundle_json(v, serials, logins, paths) for v in obj]
+        if isinstance(obj, str):
+            return cls._bundle_scrubbed(cls._bundle_known(obj, logins if said else (), paths), serials)
+        return obj
+
+    # the program's own words when a real unit connects (connect): the serial a log line may carry
+    _CONNECTED_SERIAL = re.compile(r"Connected: QA403 (\S+) at ")
+
+    @staticmethod
+    def _project_ident(sess: Optional[Session]) -> Optional[str]:
+        """A project's own mark in the app's events.log: from where its folder is, so that two projects of one name in
+        different places are told apart (the program's own)."""
+        if sess is None:
+            return None
+        import hashlib
+        try:
+            where = str(Path(sess.path).resolve())
+        except OSError:
+            where = str(sess.path)
+        return hashlib.sha256(where.encode("utf-8")).hexdigest()[:8]
+
+    @staticmethod
+    def _bundle_events(text: str, project: Optional[str], ident: Optional[str] = None) -> str:
+        """The app's events.log, as a bundle for the project open carries it: that project's lines (its name and its
+        own mark, _project_ident) and the app's own ([-]), not another project's, nor one of the same name elsewhere;
+        a line from before the mark was written cannot be told apart and is left out (a line that runs on keeps with
+        the line it follows)."""
+        keep, out = True, []
+        own = ("[-] ",) + ((f"[{project}] #{ident} ",) if project is not None and ident else ())
+        for line in text.splitlines():
+            head, sp, rest = line.partition(" ")
+            if sp and rest.startswith("[") and len(head) >= 19 and head[4:5] == "-" and head[10:11] == "T":
+                keep = rest.startswith(own)
+            if keep:
+                out.append(line)
+        return "\n".join(out)
+
+    @staticmethod
+    def _log_entries(text: str) -> List[str]:
+        """A log file's entries: in events.log a line that runs on kept with the line it follows (told as
+        _bundle_events tells them); a line that starts no entry, with none before it, an entry of its own (app.log)."""
+        out: List[str] = []
+        entry = False
+        for line in text.split("\n"):
+            head, sp, rest = line.partition(" ")
+            starts = bool(sp and rest.startswith("[") and len(head) >= 19 and head[4:5] == "-" and head[10:11] == "T")
+            if out and entry and not starts:
+                out[-1] += "\n" + line
+            else:
+                out.append(line)
+                entry = starts
+        return out
+
     def diagnostics_bundle(self, request_trace: Optional[dict] = None) -> dict:
-        """One zip of what someone helping would need: the app's log, the project's log and settings, the last runs'
-        records (no recordings), the analyzer's status and calibration, the API's recent requests, and versions."""
+        """One zip of what someone helping would need: the app's log (the open project's lines and the app's own), the
+        project's log and settings, the last runs' records (no recordings), the analyzer's status and calibration, the
+        API's recent requests, and versions; with no home folder or other folder on this computer, no serial of an
+        analyzer the program has seen, and the sign-in name put out where the program records it (_bundle_known,
+        _bundle_scrubbed, _bundle_json: a key is never rewritten)."""
         import platform
         import sys as _sys
         import zipfile
         with self.lock:
+            project = self.session.name if self.session is not None else None
+            ident = self._project_ident(self.session)
+            serials = [self.qa.info.serial] if self.qa is not None and getattr(self.qa, "info", None) else []
+            # every unit the program has seen (its labels' table), connected or not [design F10 step 1, 5]
+            try:
+                from . import export as XP
+                serials += list(XP._read_labels(self.store))
+            except (OSError, ValueError, TypeError):
+                pass
+            # the folders on this computer the program knows: the project's, the projects', its own and the recent ones
+            paths = [self.store.root, self.store.config_dir, CONFIG_DIR]
+            if self.session is not None:
+                paths += [self.session.path, self.session.path.parent]
+            try:
+                paths += [e.get("path") for e in self.store.recent()]
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass
+            paths = [str(p) for p in paths if p] + [os.path.realpath(str(p)) for p in paths if p]
             stamp = _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
             where = (self.session.reports_dir() if self.session else self.store.root) / f"diagnostics_{stamp}.zip"
             parts = {
                 "about.json": {"app": APP_VERSION, "python": _sys.version, "platform": platform.platform(),
                                "machine": platform.machine(), "numpy": np.__version__, "made": _now()},
-                "status.json": self.status(),
+                # without the unit's export label: beside the serial it would pair the two, which stay on the owner's
+                # machine alone [design F10 step 1, 5]
+                "status.json": {k: v for k, v in self.status().items() if k != "unitLabel"},
                 "settings.json": self.settings,
                 "alerts.json": self.alerts,
                 "live.json": self.live.public() if self.live else None,
                 "app_log.json": self.app_log,
-                "requests.json": {k: (list(v.values()) if isinstance(v, dict) else v) for k, v in (request_trace or {}).items()},
+                "requests.json": {k: (list(v.values()) if isinstance(v, dict) else list(v) if isinstance(v, list) else v)
+                                  for k, v in (request_trace or {}).items()},
             }
             try:
                 parts["calibration.json"] = self.calibration() if self.qa is not None and self.qa.connected else None
             except Exception as e:
                 parts["calibration.json"] = {"error": str(e)}
             runs = []
+            older: List[str] = []                      # the project's older logs' lines: a Continue's may be there
             if self.session:
                 parts["project.json"] = {k: v for k, v in self.session.data.items()}
+                older = [str(e.get("text", "")) for e in self.session.archived_log()]
                 for info in self.session.runs[-5:]:
                     try:
                         runs.append(self.session.run_record(info["id"]))
                     except KeyError:
                         pass
+            # taken under the lock, as the runs were chosen: the settings, alerts, logs and index the zip carries are
+            # those of that moment, not what a run kept while it is written makes them (the program's own way)
+            objs = json.loads(json.dumps(dict(parts, **{f"runs/{rec['id']}.json": rec for rec in runs}), default=str))
         where.parent.mkdir(parents=True, exist_ok=True)
         log_dir = self.store.config_dir or CONFIG_DIR
+        serials += [(r.get("analyzer") or {}).get("serial") for r in runs if isinstance(r.get("analyzer"), dict)]
+        logs = {}
+        for name in ("events.log", "app.log"):           # what the app did, and what it printed: the last of each
+            if (log_dir / name).exists():
+                text = (log_dir / name).read_text(encoding="utf-8", errors="replace")
+                if name == "events.log":
+                    text = self._bundle_events(text, project, ident)
+                logs[name] = "\n".join(text.splitlines()[-3000:])
+        # the log texts the program wrote: the serials its connections named, and the sign-in names Continues that
+        # named no one were recorded under (store.recorded_logins)
+        said = [str(e.get("text", "")) for e in (objs.get("app_log.json") or []) + ((objs.get("project.json") or {})
+                                                                                     .get("log") or [])
+                if isinstance(e, dict)] + list(logs.values()) + older
+        serials += [m.group(1) for t in said for m in self._CONNECTED_SERIAL.finditer(t)]
+        from .store import recorded_logins
+        logins = recorded_logins(said)
         with zipfile.ZipFile(where, "w", zipfile.ZIP_DEFLATED) as z:
-            for name, obj in parts.items():
-                z.writestr(name, json.dumps(obj, indent=1, default=str))
-            for rec in runs:
-                z.writestr(f"runs/{rec['id']}.json", json.dumps(rec, indent=1, default=str))
-            for name in ("events.log", "app.log"):       # what the app did, and what it printed: the last of each
-                if (log_dir / name).exists():
-                    z.writestr(name, "\n".join((log_dir / name).read_text(encoding="utf-8", errors="replace").splitlines()[-3000:]))
+            for name, obj in objs.items():
+                z.writestr(name, json.dumps(self._bundle_json(obj, serials, logins, paths), indent=1))
+            for name, text in logs.items():                # an entry at a time: a Continue's `by` is put out of its own
+                z.writestr(name, self._bundle_scrubbed("\n".join(self._bundle_known(r, logins, paths)
+                                                                for r in self._log_entries(text)), serials))
         with self.lock:
             self._log("diagnostics", f"Diagnostics bundle: {where}")
         return {"path": str(where), "bytes": where.stat().st_size, "runs": len(runs)}
@@ -6820,6 +8703,8 @@ class Controller:
         that run showed nothing past the load's rating, a divider's limit or the analyzer's inputs' (engine.parts_checks)."""
         if self.settings["session"].get("dut") == "jig":
             return "the impedance jig is connected"
+        if ST.dac_digital(self.settings):              # [design 12.3]: in DAC work the analyzer's outputs are unconnected and stay silent
+            return "the signal comes from a DAC"
         last = job.results[-1] if job.results else None
         if last is None or last.get("cancelled"):
             return "the job made no run"
@@ -6862,8 +8747,8 @@ class Controller:
     def _start_idle(self, job: Job) -> None:
         """Generator between runs, Keep playing: after a Level & distortion run, its tone carries on (_idle_refusal says
         when it doesn't, and the log says why)."""
-        if self.qa is None:
-            return
+        if self.qa is None or getattr(self, "_closing", False) or job.cancel.is_set():
+            return                                      # quitting, or stopped as it ended: nothing arms or plays
         why = self._idle_refusal(job)
         if why:
             self._log("outputs", f"The tone between runs wasn't started: {why}.", job=job.id)
@@ -6947,7 +8832,7 @@ class Controller:
         """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw.
         overlays: run ids to lay on it (True: the ones on the window's graph); zoom {x0, x1, y0, y1}; title: instead of
         the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text."""
-        from .plots import VIEW_MAP, VIEWS, render_png
+        from .plots import VIEW_MAP, render_png, views_of
         if theme not in ("light", "dark", "bw"):
             raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
         with self.lock:
@@ -6959,9 +8844,10 @@ class Controller:
             meas = rec["meas"]
             res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
             settings = copy.deepcopy(self.settings)
-            key = view if view in VIEWS[meas] else VIEW_MAP[meas].get(view or "")
+            have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
+            key = view if view in have else VIEW_MAP[meas].get(view or "")
             if view and key is None:                   # never another graph in its place
-                raise ApiError(400, "bad_view", f"{ST.TITLES[meas]} has no view {view!r}: one of {', '.join(VIEWS[meas])} "
+                raise ApiError(400, "bad_view", f"{ST.TITLES[meas]} has no view {view!r}: one of {', '.join(have)} "
                                                 f"(or the setting's label: {', '.join(k for k in VIEW_MAP[meas] if k)}).")
             out = self.session.reports_dir() / "graphs"
             ov_ids = list(self.overlays.get(meas) or []) if overlays is True else [str(x) for x in (overlays or [])][:4]
@@ -7013,14 +8899,33 @@ class Controller:
             twin = k[:i] + "R" + k[i + 1:]
             if (twin in raw.arrays and raw.arrays[twin].shape == a.shape and a.ndim in (1, 2) and a.size >= 16
                     and np.issubdtype(a.dtype, np.floating)):
-                parts[{"": "main", "s": "sweeps"}.get(k[:i] + k[i + 1:], k[:i] + k[i + 1:])] = (k, twin)
+                name = {"": "main", "s": "sweeps"}.get(k[:i] + k[i + 1:], k[:i] + k[i + 1:])
+                # a name of one plain piece only (an imported run keeps its archive's names): it goes into the default
+                # file name and the WAV's notes, so never a folder, "..", or a separator [design F10 step 1, 5]
+                if _PART_NAME.fullmatch(name):
+                    parts[name] = (k, twin)
         return parts
 
-    def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
+    def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False, *, scale: str = "volts",
+                  serial: bool = False):
         """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
         for 1 V at the device, as the readings are: any gain before the inputs (path.extL, extR: `extDb`) taken out, so
         behind a -20 dB divider 1.0 is 0.1 V at the analyzer's input (or 1.0 for the recording's peak, normalised). part: "main" or another pair the
-        run kept (without it: "main", or the first there is); blocks and steps follow one another."""
+        run kept (without it: "main", or the first there is); blocks and steps follow one another.
+        scale "range": 1.0 is the input range's full-scale peak at the device instead (an outside tool that clips at
+        1.0 reads a run over 1 V whole), the factor back to volts in the notes. The file carries its notes
+        [design F10 step 1, 5] (app.export) in a LIST/INFO chunk after the data: the volts at 1.0, the range, the rate,
+        the measurement, run and part, and the analyzer unit's random label; the unit's serial number only when serial
+        is True, each time asked; never a host name, user name or path."""
+        wav, info, _text = self._run_audio(rid, part, normalise, scale, serial)
+        return wav, info
+
+    def _run_audio(self, rid: str, part: Optional[str], normalise: bool, scale: str, serial: bool):
+        from . import export as XP
+        if scale not in XP.SCALES:
+            raise ApiError(400, "bad_scale", f"scale is one of {', '.join(XP.SCALES)}, not {scale!r}.")
+        if normalise and scale == "range":
+            raise ApiError(400, "bad_scale", "Normalise and the range form are two scales for 1.0: ask for one of them.")
         with self.lock:
             rec = self.run_record(rid)
             try:
@@ -7030,6 +8935,8 @@ class Controller:
         # Readings over time keeps a row of readings for each channel, not sound: a run of 16 readings or more looked
         # like a recording to the pairing below, and came out as a WAV 196 bytes long (found on the bench, 11 Nov 2026).
         parts = {} if rec["meas"] == "trend" else self._audio_parts(raw)
+        if not parts and part and rec["meas"] != "trend":
+            raise ApiError(400, "bad_part", f"{rid} has no recording {str(part)!r} that can be exported.")
         if not parts:
             raise ApiError(409, "no_recording", f"{ST.TITLES[rec['meas']]} keeps readings, not a recording: {rid} has no audio to export.")
         name = str(part or ("main" if "main" in parts else sorted(parts)[0]))
@@ -7037,29 +8944,125 @@ class Controller:
             raise ApiError(400, "bad_part", f"{rid} has no recording {name!r}: it has " + ", ".join(sorted(parts)) + ".")
         left, right = (np.asarray(raw.arrays[k], dtype=np.float64).ravel() for k in parts[name])
         peak = float(max(np.abs(left).max(initial=0.0), np.abs(right).max(initial=0.0)))
-        scale = 1.0 / peak if normalise and peak > 0 else 1.0
-        data = (np.stack([left, right], axis=1) * scale).astype("<f4")
+        # the gain before IN L, IN R the driver divided the samples by: as the Raw records it (the THD run's meta does),
+        # else from the settings the run was taken with (set_bench gives the driver path.extL, extR from them; a DAC
+        # run's Raw doesn't record it, and behind a 10:1 divider its samples reach ten times the range's full scale)
+        got = raw.meta.get("ext_db")
+        ext = [float(x) for x in (got if got else E.ext_db(rec.get("settings") or {}))]
+        ranges = XP.run_ranges(raw.meta, rec.get("results") or {}, name)
+        who_rec = rec.get("analyzer") or raw.meta.get("analyzer") or {}
+        adc = who_rec.get("adcPeakV")
+        ch = None
+        if adc is None and isinstance(raw.meta.get("characterisation"), dict):    # a DAC run keeps the unit's [design 7.6] figures
+            try:
+                from dac.capture import Characterisation
+                ch = Characterisation.from_json(raw.meta["characterisation"])
+            except Exception:
+                ch = None
+        if scale == "range":
+            full = XP.range_scale_v(ranges, ext, adc, ch)
+            if full is None:
+                raise ApiError(409, "no_range", f"{rid} has no input range recorded with it, so it can't be scaled to the range: export it in volts.")
+        else:
+            full = peak if normalise and peak > 0 else 1.0
+        who = who_rec.get("serial") or ""
+        # the unit's label: an export never fails for it (a table that can't be written gives a label for this export
+        # alone; one that can't be read is set aside, never written over), and what happened is said
+        label, kept, said = XP.export_label(self.store, who)
+        if said:
+            with self.lock:
+                for w in said:
+                    self._log("project", w)
+        pairs = XP.notes(run_id=rid, measurement=rec["meas"], title=ST.TITLES.get(rec["meas"], rec["meas"]), part=name,
+                         rate=int(raw.fs), volts_at_one=full, scale=scale, ranges=ranges, ext_db=ext, label=label,
+                         normalised=bool(normalise and peak > 0), serial=who if serial else None, adc=adc, ch=ch,
+                         label_kept=kept)
+        try:
+            wav = XP.wav_bytes(left, right, int(raw.fs), full, pairs, f"{rid} {rec['meas']} {name}")
+        except ValueError as e:                       # longer than a WAV's 32-bit sizes hold (XP.wav_riff_size)
+            raise ApiError(409, "too_long", str(e)) from None
         info = {"runId": rid, "measurement": rec["meas"], "part": name, "parts": sorted(parts), "rate": int(raw.fs), "frames": int(len(left)),
-                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6),
-                "extDb": [float(x) for x in (raw.meta.get("ext_db") or [0.0, 0.0])]}      # the gain before IN L, IN R the samples were divided by
-        return _wav_header(int(raw.fs), len(left)) + data.tobytes(), info
+                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(full, 6),
+                "extDb": ext,                         # the gain before IN L, IN R the samples were divided by
+                "scale": scale, "voltsAtOne": float(full), "inputRange": ranges, "unitLabel": label, "serialIncluded": bool(serial and who),
+                "unitLabelKept": bool(kept), "unitLabelWords": list(said)}
+        return wav, info, XP.notes_text(pairs)
 
-    def export_run_audio(self, rid: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> dict:
-        """Write a run's recording to a WAV file: in the project's recordings folder unless a path is given."""
-        wav, info = self.run_audio(rid, part, normalise)
+    def export_run_audio(self, rid: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False, *,
+                         scale: str = "volts", serial: bool = False) -> dict:
+        """Write a run's recording to a WAV file: in the project's recordings folder unless a path is given; its notes
+        (run_audio's) also in a text file of the same name beside it, for tools that drop a WAV's chunks."""
+        from . import export as XP
+        wav, info, text = self._run_audio(rid, part, normalise, scale, serial)
         with self.lock:
             sess = self._need_project("export a recording")
-            p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"{rid}_{info['measurement']}{'' if info['part'] == 'main' else '_' + info['part']}.wav"
+            tail = ("" if info["part"] == "main" else "_" + info["part"]) + ("_range" if scale == "range" else "")
+            given = path is not None and not (isinstance(path, str) and not path.strip())
+            if given:
+                # a whole path, as every other path the API takes: a relative one would land in the app's own folder
+                p = self._full_path(path.strip() if isinstance(path, str) else path, "bad_path", "the WAV file to write")
+            else:
+                p = sess.path / "recordings" / f"{rid}_{info['measurement']}{tail}.wav"
+                if p.parent != sess.path / "recordings" or p.name in (".", ".."):   # a file right in it, never elsewhere
+                    raise ApiError(400, "bad_part", f"{rid}'s recording {info['part']!r} has no name a file can take.")
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
-        try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(wav)
-        except OSError as e:
-            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
+        notes = p.with_suffix(".txt")
+        # [design F10 step 1, 5]: the WAV and its notes are one export, the serial in both or in neither. Both are
+        # written beside their names first and only then put in place, one export at a time: a file that can't be
+        # written leaves the pair there before as it was, and two exports to one name never leave one's WAV beside the
+        # other's notes (the program's own way)
+        with self._publish_lock:
+            # a folder at the WAV's or the notes' name is never moved aside for it, nor answered as someone's file: the
+            # export is refused before anything is written or moved
+            if p.is_dir() or notes.is_dir():
+                raise ApiError(400, "bad_path", f"{p if p.is_dir() else notes} is a folder, so a recording isn't written "
+                               "there: give the WAV file's own name.")
+            # the notes' name is one nobody asked for: a text file of that name that isn't an earlier export's notes is
+            # someone's own, and is never written over (asked before anything is written, so nothing is left half done)
+            # (a link is never one, and notes are an export's only while the WAV beside them carries them word for word)
+            if (notes.is_symlink() or notes.exists()) and not XP.is_notes(notes, p):
+                raise ApiError(409, "notes_in_the_way",
+                               f"{notes.name} beside {p.name} is not an export's notes, so it isn't written over: choose "
+                               "another name for the WAV, or move that file.")
+            # the WAV's name in the recordings folder is the program's choice too: only an earlier export is written over
+            if not given and (p.is_symlink() or p.exists()) and XP.wav_notes(p) is None:
+                raise ApiError(409, "wav_in_the_way",
+                               f"{p.name} in the recordings folder is not an export's WAV, so it isn't written over: give "
+                               "the export a path, or move that file.")
+            present = {f for f in (p, notes) if f.is_symlink() or f.exists()}
+            staged: List[Tuple[Path, Path]] = []
+            stage: Optional[Path] = None
+            try:
+                # written first in a folder of the export's own beside the names, made new for it (no file of anyone
+                # else's is in it, so none is written over), and set aside there too (the program's own way)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                import tempfile
+                stage = Path(tempfile.mkdtemp(prefix=f".{p.stem}.", suffix=".partial", dir=p.parent))
+                for final, data in ((p, wav), (notes, text)):
+                    tmp = stage / final.name
+                    staged.append((tmp, final))
+                    if isinstance(data, bytes):
+                        tmp.write_bytes(data)
+                    else:
+                        tmp.write_text(data, encoding="utf-8")
+            except OSError as e:
+                for tmp, _ in staged:
+                    tmp.unlink(missing_ok=True)
+                if stage is not None:
+                    with contextlib.suppress(OSError):
+                        stage.rmdir()
+                what = (f"Couldn't write its notes, {notes}" if len(staged) == 2 else f"Couldn't write {p}")
+                raise ApiError(400, "bad_path", f"{what}: {e}. Nothing was written: what was there before is as it was.")
+            try:
+                _publish_pair(staged, present)
+            finally:
+                # removed only when empty: an earlier file that couldn't be put back stays in it, never deleted
+                with contextlib.suppress(OSError):
+                    stage.rmdir()
         with self.lock:
             self._log("project", f"{rid}'s recording ({info['part']}, {info['seconds']:g} s) written to {p}")
-        return dict(info, path=str(p), bytes=len(wav))
+        return dict(info, path=str(p), bytes=len(wav), notesPath=str(notes))
 
     def tvf_testfile(self, path: Optional[str] = None) -> dict:
         """A WAV file of the frequency sweep's tones (its From, To and Points), each held tvf.fileTone seconds with
@@ -7156,8 +9159,13 @@ class Controller:
                 raw = self.session.raw(rid)
             except KeyError:
                 raise ApiError(404, "no_run", f"No run {rid} in this project.")
-            if not (raw.meta.get("steps") and rec["meas"] in ("tvf", "tvl")):
+            digital = E.is_digital_raw(raw)
+            # the analogue refusal first in the source, so the API reference (which takes a code's first message) gives it
+            if not digital and not (raw.meta.get("steps") and rec["meas"] in ("tvf", "tvl")):
                 raise ApiError(400, "not_stepped", f"{rid} isn't a stepped sweep: previews are for the frequency and level sweeps.")
+            if digital:                                # its own words: the page is a sweep's, the run a DAC's
+                raise ApiError(400, "not_stepped", f"{rid} is a DAC's, played from a digital source: it has no step previews. "
+                                                   f"Its parts are in its readings and its graphs (GET /api/v1/runs/{rid}/plot.png).")
             win = (self.settings.get(rec["meas"]) or {}).get("win", "Hann")
         try:
             return E.step_preview(raw, i, win)
@@ -7185,6 +9193,9 @@ class Controller:
         for k, f in ST.SCHEMA[m].items():
             if f.kind in ("analysis", "view"):
                 snap[m][k] = self.settings[m][k]
+        if ST.dac_reads(m, snap):                      # a digital run is read with the dac group's analysis fields too
+            for k in ST.DAC_ANALYSIS_KEYS:
+                snap.setdefault("dac", {})[k] = self.settings["dac"][k]
         snap["limits"] = copy.deepcopy(self.settings["limits"])
         snap.setdefault("session", {})["name"] = self.settings["session"].get("name")      # a label: today's
         snap.setdefault("noise", {})["mains"] = self.settings["noise"]["mains"]           # the bench's, whatever the page
@@ -7288,6 +9299,9 @@ class Controller:
             rec = self.run_record(rid)
             if rec["meas"] != m:
                 raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
+            if E.is_generic(rec.get("results")):       # never analysed again for a zoom it can't give
+                raise ApiError(409, "no_spectrum", f"Run {rid} is a DAC's, played from a digital source: its spectra are views of "
+                                                   f"its own (GET /api/v1/runs/{rid}/plot.png?view=spectrum), with no zoomed spectrum.")
             s = self._analysis_settings(m, rid)
             s["_zoom"] = (float(fmin), float(fmax))
             try:
@@ -7347,6 +9361,7 @@ class Controller:
             m = rec["meas"]
             settings = self._analysis_settings(m, rid)
             limits = copy.deepcopy(self.settings["limits"])
+            more = copy.deepcopy(self.settings.get("moreLimits"))     # with the limits, in one read: one set graded
             try:
                 raw = self.session.raw(rid)
             except Exception as e:
@@ -7356,7 +9371,7 @@ class Controller:
         except Exception as e:
             raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
         return {"runId": rid, "measurement": m, "created": rec["created"], "results": res,
-                "verdict": _graded(m, res, limits, self.settings.get("moreLimits"), marginal=((rec.get("recipe") or {}).get("marginal") is not False))}
+                "verdict": _graded(m, res, limits, more, marginal=((rec.get("recipe") or {}).get("marginal") is not False))}
 
     def open_run(self, rid: str, settings: str = "page") -> dict:
         """Put a run on show. settings "page" (the default): analysed with the page's analysis settings, as they stand.
@@ -7389,8 +9404,45 @@ class Controller:
             self._bump()
             return self.results(m)
 
+    @contextlib.contextmanager
+    def _files_still(self):
+        """The controller's lock, taken once no archive is being written: a move of a project's files waits for the
+        archives taken before it (export_project, export_runs), so each archive is one state of the project. The wait is
+        made without the lock, so nothing else waits with it; another project opened meanwhile refuses the move, which
+        was asked of the one open then (the program's own arrangement)."""
+        asked_of = self.session
+        while True:
+            with self._exports_cv:
+                while self._exports:
+                    self._exports_cv.wait()
+            self.lock.acquire()
+            if not self._exports:                      # an export starts only with the lock held: none can start now
+                break
+            self.lock.release()
+        try:
+            if self.session is not asked_of:
+                raise ApiError(409, "project_changed", "Another project was opened while this waited for an archive "
+                                                       "being written: nothing was done. Send it again if it is meant "
+                                                       "for the project open now.")
+            yield
+        finally:
+            self.lock.release()
+
+    @contextlib.contextmanager
+    def _exporting(self):
+        """An archive being written: the moves of the project's files (_files_still) wait until it ends. Entered with
+        the lock held."""
+        with self._exports_cv:
+            self._exports += 1
+        try:
+            yield
+        finally:
+            with self._exports_cv:
+                self._exports -= 1
+                self._exports_cv.notify_all()
+
     def delete_run(self, rid: str) -> dict:
-        with self.lock:
+        with self._files_still():
             sess = self._need_project("delete a run")
             try:
                 rec = sess.run_record(rid)
@@ -7409,7 +9461,7 @@ class Controller:
             return {"deleted": rid, "trash": True}
 
     def restore_run(self, rid: str) -> dict:
-        with self.lock:
+        with self._files_still():
             sess = self._need_project("restore a run")
             try:
                 info = sess.restore_run(rid)
@@ -7423,7 +9475,7 @@ class Controller:
             return info
 
     def empty_trash(self) -> dict:
-        with self.lock:
+        with self._files_still():
             sess = self._need_project("empty the trash")
             n = sess.empty_trash()
             if n:
@@ -8281,6 +10333,9 @@ class Controller:
             # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
             self._noise_limit_as()
             self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
+        if self.session is not None and self.session is not sess:
+            # the project left is no longer in use here: let go now, not when the last job that refers to it goes
+            self.session.release()
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         left = []
@@ -8357,13 +10412,27 @@ class Controller:
                 "prefs": self.store.prefs()}
 
     # -- setups: every setting but the device's identity, to export, import and keep as templates ----------------------
-    SETUP_SKIP = {("session", "name"), ("session", "serial"), ("session", "operator"), ("session", "notes"), ("analyzer", "demo")}
+    # and what belongs to this computer (ST.SETUP_PRIVATE: the DAC's audio device), kept in the project only
+    # [design 12.2]
+    SETUP_SKIP = {("session", "name"), ("session", "serial"), ("session", "operator"), ("session", "notes"), ("analyzer", "demo")} \
+        | set(ST.SETUP_PRIVATE)
 
-    def setup(self) -> dict:
+    @staticmethod
+    def _local_file(v: Any) -> bool:
+        """A file named by where it lies on this computer (an absolute path, ~ included): the Generator's file as chosen
+        here, which a setup or recipe written out to share leaves out [design 12.2]. The program's own rule."""
+        t = v.strip() if isinstance(v, str) else ""
+        # "~" or "~name" (a home folder, even one of an account this computer hasn't), a Windows drive or share
+        return bool(t) and (t.startswith(("/", "~")) or re.match(r"^([A-Za-z]:[\\/]|[\\/]{2})", t) is not None)
+
+    def setup(self, local: bool = False) -> dict:
+        """Every setting but the device's identity and what belongs to this computer (SETUP_SKIP), to export or share;
+        the Generator's file too, where it is a path on this computer, unless `local` (a template, kept here)."""
         with self.lock:
             return {"format": "qa403-setup", "version": 1, "app": APP_VERSION, "made": _now(),
                     "from": self.settings["session"].get("name", ""),
-                    "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP}
+                    "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP
+                                     and (local or (g, k) != ("gen", "file") or not self._local_file(v))}
                                  for g, grp in self.settings.items() if g in ST.SCHEMA},
                     "userWeighting": copy.deepcopy(self.settings.get("userWeighting")),
                     "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
@@ -8396,7 +10465,7 @@ class Controller:
                         ignored.append(f"{g}.{k}: 384 kHz capture is greyed out for now")
                         continue
                     try:
-                        new = ST.validate_patch(new, {g: {k: v}})
+                        new = ST.validate_patch(new, {g: {k: v}}, capture_384=self.capture_384)
                         applied += 1
                     except ST.SettingsError as e:
                         ignored.append(f"{g}.{k}: {e}")
@@ -8509,7 +10578,7 @@ class Controller:
             raise ApiError(400, "bad_request", "A template needs a name.")
         with self.lock:
             self._need_project("save a template")
-            self.store.save_template(name, self.setup())
+            self.store.save_template(name, self.setup(local=True))
             self._log("project", f"Saved as the template {name!r}")
             self._bump()
         return {"templates": self.templates()}
@@ -8523,37 +10592,98 @@ class Controller:
             self._bump()
         return {"templates": self.templates()}
 
-    def export_project(self, path: str) -> dict:
-        with self.lock:
-            sess = self._need_project("export the project")
+    def _archive_serial(self, serial: Any) -> Optional[List[str]]:
+        """An archive's `serial` (/project/export, /runs/export): True (or left out), the analyzer's serial goes as the
+        project keeps it (None); False, it is left out: the serials of every unit the program has seen, connected or
+        not, beside those the archive's own records name (app.store.write_project) [design F10 step 1, 5]."""
+        if not isinstance(serial, bool):
+            raise ApiError(400, "bad_request", "serial is true (the archive carries the analyzer's serial number as "
+                                               "the project keeps it) or false (left out).")
+        if serial:
+            return None
+        known = [self.qa.info.serial] if self.qa is not None and getattr(self.qa, "info", None) else []
         try:
-            dest = self.store.export_project(sess, self._written_path(path, "the project's archive"))
-        except OSError as e:
-            raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
+            from . import export as XP
+            known += list(XP._read_labels(self.store))
+        except (OSError, ValueError, TypeError):
+            pass
+        return [str(x) for x in known if x]
+
+    def _read_taken(self, take, files):
+        """The files an archive took (take(read)), read without the lock (app.store.read_taken); taken again with the
+        lock held when one changed meanwhile, and after three such tries read with the lock held, so the archive is
+        always one state of the project (the program's own way)."""
+        for _ in range(3):
+            got = read_taken(files)
+            if got is not None:
+                return got
+            with self.lock:
+                files = take(False)
         with self.lock:
-            self._log("project", f"Exported to {dest}")
-        return {"path": str(dest), "bytes": dest.stat().st_size}
+            return take(True)
+
+    def export_project(self, path: str, serial: Any = True) -> dict:
+        # the project file written and read and the project's files listed with the lock held: a run moved to the
+        # trash meanwhile waits for the archive (_files_still), so the archive is one state of the project and an
+        # older index is never written back over the move. The other files are read (_read_taken) and the archive,
+        # every recording compressed again, written without the lock, so Stop, Outputs off and withdrawing the hookup
+        # never wait for them (the program's own way)
+        with contextlib.ExitStack() as held:
+            with self.lock:
+                sess = self._need_project("export the project")
+                serials = self._archive_serial(serial)
+                dest = self._written_path(path, "the project's archive")
+                try:
+                    files = self.store.take_project(sess, read=False)
+                except OSError as e:
+                    raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
+                held.enter_context(self._exporting())
+            try:
+                files = self._read_taken(lambda read: self.store.take_project(sess, read=read), files)
+                dest = self.store.write_project(files, dest, serials)
+            except OSError as e:
+                raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
+        with self.lock:
+            if self.session is sess:
+                self._log("project", f"Exported to {dest}")
+        return {"path": str(dest), "bytes": dest.stat().st_size, "serialIncluded": serials is None}
 
     # -- runs between projects -----------------------------------------------------------------------------------------
-    def export_runs(self, run_ids, path: str) -> dict:
-        """Write the named runs of the open project, recordings and all, to a .qa403runs.zip another project can import."""
+    def export_runs(self, run_ids, path: str, serial: Any = True) -> dict:
+        """Write the named runs of the open project, recordings and all, to a .qa403runs.zip another project can import
+        (serial: _archive_serial)."""
         if not isinstance(run_ids, list) or not run_ids:
             raise ApiError(400, "bad_request", "runIds is a list of this project's runs.")
         ids = list(dict.fromkeys(str(r) for r in run_ids))
-        with self.lock:
-            sess = self._need_project("export runs")
-            have = {r["id"] for r in sess.runs}
-            for rid in ids:
-                if rid not in have:
-                    raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
-            if not str(path or "").strip():
-                raise ApiError(400, "bad_path", "path says where the archive goes.")
+        with contextlib.ExitStack() as held:           # the runs taken with the lock held, written without it, as export_project
+            with self.lock:
+                sess = self._need_project("export runs")
+                have = {r["id"] for r in sess.runs}
+                for rid in ids:
+                    if rid not in have:
+                        raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
+                if not str(path or "").strip():
+                    raise ApiError(400, "bad_path", "path says where the archive goes.")
+                serials = self._archive_serial(serial)
+                try:
+                    taken = self.store.take_runs(sess, ids, APP_VERSION, read=False)
+                except OSError as e:
+                    raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
+                held.enter_context(self._exporting())
             try:
-                dest = self.store.export_runs(sess, ids, Path(str(path)).expanduser(), APP_VERSION)
+                latest = [taken]                       # the runs' list in runs.json as they were taken last
+
+                def take(read):
+                    latest[0] = self.store.take_runs(sess, ids, APP_VERSION, read=read)
+                    return latest[0][1]
+                files = self._read_taken(take, taken[1])
+                dest = self.store.write_runs((latest[0][0], files), Path(str(path)).expanduser(), serials)
             except OSError as e:
                 raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
-            self._log("project", f"Exported {len(ids)} run{'s' if len(ids) != 1 else ''} to {dest}")
-            return {"path": str(dest), "bytes": dest.stat().st_size, "runs": ids}
+        with self.lock:
+            if self.session is sess:
+                self._log("project", f"Exported {len(ids)} run{'s' if len(ids) != 1 else ''} to {dest}")
+        return {"path": str(dest), "bytes": dest.stat().st_size, "runs": ids, "serialIncluded": serials is None}
 
     def _runs_source(self, path: str):
         if not str(path or "").strip():
@@ -8672,6 +10802,8 @@ class Controller:
                 sess = self.store.open_project(path)
             except KeyError:
                 raise ApiError(404, "no_such_project", f"No project at {path}.")
+            except ProjectInUse as e:                  # held by another running process: readable, but not here
+                raise ApiError(409, "project_in_use", str(e))
             except SessionUnreadable as e:
                 raise ApiError(409, "session_unreadable", str(e))
             self._switch(sess)
@@ -8710,7 +10842,7 @@ class Controller:
             return {"closed": True}
 
     def delete_project(self, confirm: str) -> dict:
-        with self.lock:
+        with self._files_still():
             sess = self._need_project("delete it")
             if confirm != sess.name:
                 raise ApiError(400, "confirm_name", f"To delete the project and everything in it, send its name as "
@@ -8782,20 +10914,71 @@ class Controller:
                     "quitAsk": self.quit_ask,
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
-                    "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
+                    "dac": self.dac_info(),
+                    "trash":[{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
                     if self.session else [],
                     "error": self.error}
 
+    SHUTDOWN_WAIT_S = 10.0              # how long shutdown waits for the job and the relock measurement to end
+
     def shutdown(self) -> None:
-        self._closing = True
-        self._reconnect_stop.set()
+        """Stop everything and let the analyzer and the DAC go. Nothing new starts from the first moment
+        (_need_idle_analyzer); the job running is stopped with its outputs silenced at once and, waiting at a prompt,
+        woken to end; the relock measurement is stopped, as withdrawing the hookup does; live and the tone between runs
+        stop at once. They are waited for, without the lock, for up to SHUTDOWN_WAIT_S; one still running then (live's
+        reader among them) keeps what it uses (the analyzer, the DAC and its files are not let go under it, and the
+        process's end lets them go) (the program's own way)."""
         with self.lock:
-            if self.job is not None and self.job.state in ("running", "waiting"):
-                self.job.cancel_why = "the app is quitting"
-                self.job.cancel.set()
+            self._closing = True
+            self._reconnect_stop.set()
+            job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
+            if job is not None:
+                job.cancel_why = "the app is quitting"
+                job.cancel.set()
+                job.resume.set()                       # a job waiting at a prompt wakes, to end
+                self._silence_job(job)                 # nothing more plays from here
+            live = self.live
+            self._stop_live_and_idle(None)             # live and the tone between runs stop at once: a settings change
+                                                       # meanwhile restarts nothing
+            relock = self._relocking
+            if relock is not None:                     # the relock measurement's tone stops too
+                relock.set()
+                if self.qa is not None:
+                    try:
+                        self.qa.disarm()
+                    except Exception:
+                        pass
+        until = time.monotonic() + self.SHUTDOWN_WAIT_S
         if self.job is not None and self.job.thread is not None:
-            self.job.thread.join(timeout=10)
+            self.job.thread.join(timeout=max(0.0, until - time.monotonic()))
+        while self._relocking is not None and time.monotonic() < until:
+            time.sleep(0.05)                           # its own ending lets go of it (measure_relock's finally)
+        reader = live.reader if live is not None else None
+        if reader is not None and reader is not threading.current_thread():
+            reader.join(timeout=max(0.0, until - time.monotonic()))
+        while self.reports_writing and time.monotonic() < until:
+            time.sleep(0.05)                           # a report of the project ends with its log line (app.report)
+        while self._exports and time.monotonic() < until:
+            time.sleep(0.05)                           # an archive of the project ends once written (_exporting)
         with self.lock:
+            busy = ((self.job is not None and self.job.thread is not None and self.job.thread.is_alive())
+                    or self._relocking is not None or (reader is not None and reader.is_alive()))
+            writing = self.reports_writing > 0 or self._exports > 0    # a report or an archive still writing keeps
+                                                                        # the project: not the analyzer
             self._stop_live_and_idle(None)
-            self._close_qa()
+            if busy:
+                self._log("app", "Quitting with a measurement still ending: the analyzer and the DAC are left to the "
+                                 "process's end rather than let go under it.")
+            else:
+                self._dac_let_go("the app is quitting")    # [design 4.1]: the DAC's settings put back, its record removed, the guard told
+                self._close_qa()
             self._save_log_now()                       # the log lines not yet in the project file
+            if self._dac_tmp is not None and not busy:
+                shutil.rmtree(self._dac_tmp, ignore_errors=True)
+                self._dac_tmp = None
+            if self.session is not None and not busy and not writing:
+                # the project let go once nothing uses it: a controller kept in hand after quitting no longer holds
+                # it, nor writes to it (the program's own way)
+                sess, self.session = self.session, None
+                sess.log_later = None
+                sess.release()

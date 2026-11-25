@@ -1,0 +1,778 @@
+# Changes
+
+Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
+to the window, the settings or the interface that leave every reading as it was are not listed here.
+
+## 25 November 2026: quitting while an archive is written, the report's log page, what archives carry, the WAV download's normalise, the widened-notch check's suggestion, and prefixed figures in the window
+
+**What changed.** Seven things.
+
+- Quitting waited for a report being written into the open project, but not for an archive of it (`/project/export`,
+  `/runs/export`), which reads the project's files while nothing else is held: the project was let go while the
+  archive still read them, and the export was left unanswered. Quitting now waits for an archive within the same
+  10 s, and one still writing when the wait ends keeps the project held.
+- Report, the Project log page: the name this computer's user signs in under, which a Continue that named no one is
+  recorded under and a later hookup line repeats ("confirmed by Continue (<name>)"), was known only from the project
+  file's log. Once the Continue's line had moved to an older log, the name was printed. The names are now read from
+  the older logs as well, as a shared archive reads them.
+- The project's and the runs' archives: a Generator file under another account's home (`~name/...`) made the export
+  end in an internal error where this computer has no such account, and one on a Windows share
+  (`\\server\share\...`) went into the archive. Both are now left out as paths on a computer, by the rule a
+  shared setup already used.
+- The archives with `serial` false: a known analyzer serial typed into the project's own words (its name, the
+  device's name, a capture's notes) went into `runs.json` and the captures' notes as it was, and a project file or run
+  record holding one was left out of the archive whole, so the archive could not be imported. Every known serial (of
+  four characters or more) is now put out of every text value of the program's JSON files, the older logs,
+  `runs.json` and the captures' notes, keys untouched; those files always go, and only a file not of the program's
+  own JSON that still holds a serial is left out.
+- The WAV download (`GET /runs/{id}/audio.wav`): `?normalise=` was read leniently, so `False`, `no` or `off` gave a
+  file scaled to its peak. Now `1` or `true` (any case) normalise, `0`, `false` (any case) or none keep the volts, and
+  any other value is refused, 400 `bad_query`.
+- Level & distortion, the check that THD+N's notch was widened, for a tone read by Resample through a window that
+  does not leak (Kaiser 14, say): its closing "Hann keeps it at" gave Hann's lobe and a bin at the blocks' rate and
+  length (±4.39 Hz at 32,768 points and 48 kHz), while a Hann reading of the same capture states the width on the
+  resampled spectrum THD+N is read on (±4.43 Hz). It now gives that width.
+- The window's figures with a prefix (m, µ, n, p: the impedance tiles' henries and farads, a pop's energy, a half
+  cycle's time, the DAC's volts) were rounded with an exact tie taken up (1.125 V read 1.13 V while the API and the
+  report wrote 1.12 V). They now round a tie to even, on every tile, analogue ones included, as the app's own words do.
+
+**Why.** Quitting should not let a project go while something still reads it. A report is made to be passed on, and
+so is an archive: neither should name this computer's user, and an archive made without the serial should still
+import. An export should not take "False" for yes. The suggestion should name the notch Hann really gives. The window
+should print a figure as the report does.
+
+**How far readings move.** No reading moves. Only the widened-notch check's closing figure changes (±4.39 Hz to
+±4.43 Hz in the case above), and the window's prefixed figures move by one in the last digit shown on an exact tie.
+
+## 24 November 2026: the widened-notch check at the largest FFT sizes, a kept run analysed again after another project was opened, what archives carry, a shared File step, quitting while a report is written
+
+**What changed.** Six things.
+
+- Level & distortion, the check that THD+N's notch was widened for a leaking tone: the notch read is kept to
+  0.001 Hz and was compared with the stated notch unrounded. Through Rectangle at 262,144 and 1,048,576 points, with
+  the tone read by Resample, the lobe and a bin (0.3666 and 0.0916 Hz) are kept as 0.367 and 0.092 Hz, more than
+  0.1 % over, so the check said the tone leaked ten times over the noise with nothing leaking. Both are now compared
+  as kept, as the readings' "THD+N notch, either side" row already did. The same happened under the AES17-2020 notch
+  to a tone on a bin through Hann, the default window, at 524,288 points and 48 kHz (1,048,576 at 96 kHz): its lobe
+  and a bin, 0.2747 Hz, kept as 0.275 Hz.
+- Impedance with an added mass, analysed again (`/runs/{id}/analyse`): a run whose record names no free-air run was
+  paired by the rule as it stood when the analysis ran, so with another project opened meanwhile it took that
+  project's free-air resonance. It is now paired in the project it was read from.
+- The project's and the runs' archives (`/project/export`, `/runs/export`) take `serial`: left out or true, the
+  archive is the full copy it was; false leaves the analyzer's serial number out (run records, captures' notes, the
+  runs list and the log's connection lines), with any other file that still holds it and, for a project, its reports.
+  The diagnostics bundle now puts the sign-in name out of the logs' entries only, an entry at a time, so a setting or
+  another event that happened to hold the same words keeps them, and finds the names in the project's older logs too.
+- A recipe's File step whose base is the app's defaults put the Generator's file back to empty each time it started,
+  so a recipe written out to share, whose File step leaves the file out to play the one chosen on the Generator page
+  where it runs, stopped with no file chosen. The defaults no longer clear the file chosen on this computer. A file
+  under another account's home (`~name/...`) or on a Windows share (`\\server\share\...`) is now left out of a
+  shared setup or recipe as a path on a computer; before, the first made the export fail and the second was kept.
+- Quitting while a report is being written into the open project waits for it with the rest (up to the same 10 s),
+  and a report still writing then keeps the project held, where before the project was let go under it.
+- A run's recording asked for by a `part` on a run that offers no part to export is 400 `bad_part`, as documented;
+  it was 409 `no_recording`.
+
+**Why.** A check should not say a tone leaks where nothing does. A run analysed again is read with what its own project
+holds. A copy sent to someone else need not name the unit. A shared File step is meant to play the file chosen where it
+runs. A report should be finished before the project it writes into is let go.
+
+**How far readings move.** No reading moves. The widened-notch check is no longer given for a clean tone through
+Rectangle at 262,144 and 1,048,576 points, nor for a tone on a bin through Hann under the AES17-2020 notch at
+524,288 points and 48 kHz or 1,048,576 at 96 kHz; a tone that leaks is still said to widen the notch. An added-mass run
+analysed again after another project was opened reads the free-air resonance of its own project's run, as it did when
+it was made.
+
+## 24 November 2026: exporting a project or runs no longer holds up Stop or Outputs off, and a kept run analysed again with stored DAC values
+
+**What changed.** Two things.
+
+- The whole-project archive (`/project/export`) and the selected-runs archive (`/runs/export`) were written with the
+  rest of the program held while every recording was compressed into them, so Outputs off, live Stop, withdrawing the
+  hookup, cancelling a run and the state all waited for the export, with the tone still playing. The project's files
+  are now taken as one state of the project, and the archive is written without holding anything else up. Moving a
+  run to the trash or back, emptying the trash and deleting the project wait for an archive being written, so each
+  archive is still one state of the project.
+- A saved run analysed again (`/runs/{id}/analyse`) was checked against the limits a digital DAC source sets (an upper
+  band-edge at most half a PCM stream's rate, a digital sweep's To under 0.49 of the DAC's rate) on the whole of its
+  kept settings, so a run kept with DAC values those limits now refuse could not be analysed again with any change,
+  analogue ones included. As for a change of settings, they are now checked only where the change names the DAC page
+  or, for a To, that sweep.
+
+**Why.** Stopping the outputs should never wait for an archive, and a value kept for the DAC page should not stop an
+analogue run being analysed again.
+
+**How far readings move.** No reading moves.
+
+## 24 November 2026: the count of averages of a run taken in several records, and THD+N's stated notch for a tone read by Resample
+
+**What changed.** Two things.
+
+- Level & distortion, count of averages: a run of more than 2^22 frames (64 × 128k, 8 × 1M, 100 × 64k, 32 × 256k,
+  16 × 512k, for example) is taken in several records, each starting at the same frames, and none of them writes
+  which blocks it holds. Since the pairwise count of the entries below, the blocks at one start were taken as one block
+  overlapping wholly, so such a run counted half its blocks: 64 × 128k read "0–100 %: 32 averages in effect, of 64
+  blocks", and the median floors, the noise density and the harmonic, hum and spur tests were taken at 32. A block
+  whose start is not after the one before it now begins a new record, and such a run reads "0 %: 64 averages, each
+  block its own capture", as it did before 24 November. Live blocks, whose starts only rise, keep their count.
+- Level & distortion, THD+N's notch with a tone read by Resample: the tone is analysed on a few hundred frames fewer, at
+  its own rate, so its lobe and a bin are a little wider than the blocks'. The notch was compared with the blocks'
+  width, so the check that THD+N's notch was widened for a leaking tone, and the readings' "THD+N notch, either side"
+  row, were given where nothing leaked. The stated notch is now the lobe and a bin of the spectrum THD+N was read on.
+
+**Why.** Each block of such a run is its own capture, and the count of averages is the number set; halving it was
+not intended. A notch is widened only past the notch of the spectrum it is read on.
+
+**How far readings move.**
+
+- Count of averages: only for a run of more than 2^22 frames, which returns to the count it had before 24 November:
+  64 × 128k from 32 back to 64 averages, overlap 0 %; the median floors, the noise density, the harmonic, hum and spur
+  tests and how finely the density is printed move back with it (at 1M × 8 the median floors read about 0.18 dB high,
+  taken at 4, and now read that much lower, taken at 8). A kept run analysed again returns to its kept figures.
+- THD+N's stated notch: THD+N does not move; only the check and the row are no longer given where nothing leaked
+  (AES17-2020 notch, Hann, 32,768 points, a 1000.37 Hz tone: ±4.43 Hz against a stated ±4.39 Hz; under the ±10 Hz notch,
+  at 8192 points and fewer). `notchNominalHz` reads the resampled spectrum's width, 4.433 Hz in that case. A tone that
+  really leaks is still said to widen the notch.
+
+## 24 November 2026: settings refused on stored DAC values, the diagnostics bundle and shared archives, Connect switching demo mode, and the audio export's normalise
+
+**What changed.** Four things.
+
+- Settings: the limits a digital DAC source sets (an upper band-edge at most half a PCM stream's rate, a digital
+  sweep's To under 0.49 of the DAC's rate) were checked on every change, so a project saved with values those limits
+  now refuse (a 24 kHz band-edge at 44.1 kHz, accepted before them) refused every change on every page, analogue ones
+  included, until the DAC page was put right. They are now checked only when a change names the DAC page, or for a
+  To, that sweep; such a change is still refused.
+- The diagnostics bundle picked the open project's lines of `events.log` by its name, so a project of the same name
+  elsewhere brought its lines too; each line of `events.log` now carries a mark of the project's folder (`[name]
+  #xxxxxxxx`), and the bundle keeps the open project's by it. Folders on this computer outside the home folder went out
+  as they were; they now show as `(a folder, left out)`. Only the connected unit's serial and the last runs' were left
+  out; every unit the program has seen now is. The name this computer's user signs in under was replaced wherever it
+  stood as a word, keys and settings included, in the bundle and in the project and selected-runs archives, so a
+  sign-in name that is also a word the program uses ("dac", "gen") rewrote settings and results; it is now replaced
+  only where the program records it (a Continue that named no one, and a recipe's hookup confirmed by it), in a
+  project's older logs too, and no key or setting is rewritten.
+- Connect (`POST /connect`) that turned demo mode on or off left a DAC held in demo shown as held, and did not try the
+  restore records waiting for a device, as the same switch on the Analyzer page does. Both are now done.
+- The audio export (`POST /runs/{id}/audio`): `normalise` was read by truthiness, so `"false"` or `"0"` gave a
+  normalised file. Any value other than `true`, `false` or none is now refused, 400 `bad_request`, nothing written.
+
+**Why.** A value kept for the DAC page should not stop changes on the pages that don't read it. A bundle is for the
+project in question, and what is passed on should name no folder, unit or person of this computer, without touching
+the settings and results it carries. Switching demo mode should do the same whichever way it is asked for, and an
+export should not take the string "false" for yes.
+
+**How far readings move.** No reading moves.
+
+## 24 November 2026: a recipe run that can't be kept, the report's log page, and the audio export's parts and put-back
+
+**What changed.** Three things.
+
+- A recipe run whose record couldn't be kept in the project (the project file not written) ended `done`. It now ends
+  `failed`, its error saying "The recipe run couldn't be kept" and why, and the rest of its ending goes on: the hookup
+  a bench change made stale is withdrawn and the job's end is signalled, where before both were skipped and a script
+  waiting on the job waited out its time.
+- Report, the Project log page: the name this computer's user signs in under was left out only in a Continue's own
+  line, though the hookup a recipe's Continue confirms repeats it ("confirmed by Continue (<name>)"); a path in quotes
+  kept its folders; a path in the middle of a sentence took the words after it, up to a later slash, for its folders;
+  and any line holding " Noted: " printed what followed as typed, path and all. The names Continues were recorded under
+  are now left out wherever they stand in brackets, a path's folders are taken only up to its last slash (its file's
+  name and the words after it stay), and only a Continue's line has a typed answer.
+- The audio export (`/runs/{id}/audio`): a recording's parts are named from the arrays its run keeps, and a run
+  imported from an archive keeps that archive's names, so a name holding a folder or ".." was offered and went into
+  the default file name, outside the recordings folder, and into the WAV's notes. Only a plain one-piece name is a part
+  now (letters, digits, `_`, `.`, `:`, `+`, `-`): another is not listed, and asking for it is refused, 400 `bad_part`.
+  Every part an analogue run keeps is named so. Where the WAV and its notes couldn't both be put in place, the files
+  that stood there were put back with any failure ignored, and the answer said that what was there before was as it
+  was; a file that can't be put back is now kept where it was set aside, and the answer says which and where.
+
+**Why.** A run not kept has not ended as it should, and saying it is done hides that. A report is made to be passed on,
+so it should not name the person or the folders of this computer, yet keep the words around a path. An export should
+write only into the folder it names, and say so when it leaves a file other than where it was.
+
+**How far readings move.** No reading moves.
+
+## 24 November 2026: the tone between runs at quitting, the project at quitting, what an archive carries, the audio export's refusals, and a capture's progress
+
+**What changed.** Five things.
+
+- Quitting: a run that ended under Keep playing after quitting had begun still started the tone between runs, arming
+  the outputs and playing, and left it playing where the wait ran out; and live and that tone were stopped only after
+  the wait, so a settings change meanwhile could start live again. Now live and the tone stop at the first moment of
+  quitting, the tone is never started once quitting has begun, nor after a run that a Stop reached after its last
+  block, and live's reader still running after the wait keeps the analyzer as a running measurement does.
+- Quitting left the open project held in use. Once nothing still runs, the project is now let go.
+- The project archive (`/project/export`) and the selected-runs archive (`/runs/export`) copied the project file and
+  the run records with the Generator's file as a path on this computer, and with this computer's home folder and the
+  name its user signs in under (which a Continue that named no one is recorded under) in their text. In the archive's
+  copies the Generator's file is now left out where it is such a path, the home folder shows as `~` and the user name
+  as `(this computer's user)`. The files kept in the project are left as they are.
+- The audio export: a recording too long for one WAV file is now answered 409 `too_long` with its plain words, for
+  the download and the written export alike. A folder at the notes' name, or at the WAV's own name in the recordings
+  folder, answered 409 `notes_in_the_way` or `wav_in_the_way`; it is now refused with 400 `bad_path` first, and a
+  file that became a folder while the export was written is put back, not moved aside, and the export refused.
+- A capture that began just as the per-second updates of the one before ended got none, so the progress shown stood
+  still for that whole capture. It now gets them.
+
+**Why.** Quitting should stop what plays at once and start nothing, and a Stop should leave nothing playing. A project
+let go at quitting can be opened by the next process. An archive is made to be passed on, so it should carry nothing
+that names this computer or its user. A refusal should name what is wrong in the words the API gives for it, and the
+progress should move while a capture runs.
+
+**How far readings move.** No reading moves.
+
+## 24 November 2026: the diagnostics bundle, live mode's Stop, keeping a run analysed again, and the audio export
+
+**What changed.** Four things.
+
+- The diagnostics bundle copied the app's whole `events.log`, so another project's events went with it, and its logs,
+  status, run records and request trace carried this computer's home folder, the name its user signs in under and the
+  analyzer's serial. It now keeps the open project's lines of `events.log` and the app's own, shows the home folder as
+  `~`, and leaves the user name and the serial out of every member.
+- Live mode: a block read that failed as Stop ended the session held Stop up for the three seconds Stop gives the
+  reader, and then published the stale failure: an "unplugged" withdrew the hookup and marked the analyzer lost. Such a
+  failure now neither holds Stop up nor is said once its session has ended.
+- A saved run analysed again and kept, whose source went to the trash during the analysis: the keep failed with an
+  internal error after the run count had already moved on. It is now refused (409 `no_such_run`), nothing is kept and
+  no run number is used.
+- The audio export: a table of unit labels (`units.json`) holding a label not of the app's own form (the unit's serial
+  kept as its own label, say) was taken as the table, so an export said to leave the serial out carried it as the
+  unit's label, in the WAV and in its notes. Such a table is now set aside and a new one started, as one that can't be
+  read is. A recording too long for a WAV's 32-bit sizes now fails before any sample is packed, not after.
+
+**Why.** A bundle is made to be passed on, so it should carry the project in question and nothing that names the
+person, the computer or the unit. Stop ends what it stops, and a failure it caused is not a lost analyzer. A run in
+the trash is not there to be kept from. An export that leaves the serial out must leave it out wherever it would go.
+
+**How far readings move.** No reading moves.
+
+## 24 November 2026: the blocks' overlap under the graph for unevenly spaced live blocks
+
+**What changed.** Noise, live, with some blocks dropped (starts 0, h, h + N, h + 2N, h an eighth of the block): the
+line under the graph's title gave the blocks' overlap as "0 %: ... each block its own capture", where the tile and the
+readings gave the range, "0–87.5 %: ... averages in effect, of 4 blocks". It now gives the range as they do. The noise
+method of Frequency response prints a channel's range in its line the same way, where a channel carries one.
+
+**Why.** The graph, the tile and the readings describe the same blocks and must say the same of them.
+
+**How far readings move.** No reading moves; only the line under the graph's title.
+
+## 24 November 2026: a recipe's load stops and the hookup, a job's ending, quitting, and the audio and project exports
+
+**What changed.** Five things.
+
+- A recipe's stop to connect a load, or to take one off: Continue confirmed the hookup for the page as it stood
+  afterwards, whatever else had changed at the stop. An attenuator after the outputs changed while the job waited
+  (which lets the confirmation lapse) was confirmed by that Continue, and a recipe started with no confirmation gained
+  one, so on a page that only listened the step after the stop played through the new attenuator. The confirmation is
+  now carried across the load change only where it still holds at the stop; otherwise none is made, the log says the
+  load changed with no hookup confirmed, and a step that plays is refused for want of one.
+- A job, a sequence, a recipe or a Repeat was said to have ended (done, cancelled, failed) before its ending was done:
+  disarming after a failure, withdrawing the hookup where the bench was changed, keeping the recipe's run. Live, another
+  run or a change of project could start in between. It is now said to have ended only once that is done, and a failed
+  job disarms first.
+- Quitting: the running job's outputs stayed armed until it noticed, a job waiting at the bench was not woken, the
+  relock measurement was not stopped, and new runs could still start. Now nothing new starts once quitting begins; the
+  job is silenced at once and woken, the relock stopped, and both are waited for. One still running after the wait keeps
+  the analyzer, which is let go at the process's end rather than under it.
+- A run's recording exported as a WAV: the WAV and its notes were staged, and the files they replace set aside, under
+  fixed hidden names beside the destination, so a file of one's own under one of those names was written over or
+  removed, and a folder at the WAV's name was moved aside and left hidden. Both are now done in a folder made new for
+  the export beside the names, removed once empty, and a folder at the WAV's or the notes' name is refused before
+  anything is written or moved.
+- The whole-project archive (`/project/export`) and a saved run analysed again: the archive is now written as one state
+  of the project (a run moved to the trash meanwhile waits for it; since the entry above, without holding up Stop or
+  Outputs off), and a run analysed again is graded against the
+  measurement's limits and the limits on readings as read together, never half of each where the setup changed during
+  the analysis.
+
+**Why.** Continue is the person's word that the load is as asked, never a confirmation of anything else that changed
+while the job waited. Nothing should see a run ended, or start on the analyzer, while that run is still silencing its
+outputs and putting the bench's record right, and quitting should stop what plays at once. An export should touch no
+file but its own.
+
+**How far readings move.** No reading moves.
+
+## 24 November 2026: the THD+N tile's AES17-2020 notch, the tiles' CCIR-RMS, and what a report and a project archive carry
+
+**What changed.** Four things.
+
+- Level & distortion, THD+N tile and checks: the engine kept each channel's AES17-2020 notch in words (its Q, shape
+  and the band removed, `notchWords`), but the tile's foot left them out unless the notch had been widened, and then
+  gave only its width. It now prints them for each channel whose THD+N is given. Where the combined Q falls outside
+  the 1.2 to 3 of AES17-2020 5.2.8, a warning in the checks now names the combined Q and the limit, and says THD+N and
+  SNR depart from the standard's notch; before, only the notch's words said so.
+- Weighting menu on the THD+N, Noise, THD+N vs frequency and THD+N vs level tiles: CCIR-RMS, one of the weightings
+  the setting takes, was missing, so with it set no option was marked and the menu showed Unweighted beside a
+  CCIR-RMS reading. It is now listed, and shown selected.
+- Report, the settings line (on by default): a Generator run played from a file gave the file's whole path on this
+  computer. It now names the signal, File, and the file by its name alone.
+- Whole-project archive (`/project/export`): a diagnostics bundle written into the project's reports went with it. It
+  is now left out.
+
+**Why.** A reading taken through a notch outside the standard's limits must say so where the reading is shown, not
+only in its details, and a menu must show the weighting in force. A report and a project archive are made to be
+passed on; the folders of this computer are not the reader's business, and a diagnostics bundle is made for one
+request for help.
+
+**How far readings move.** No reading moves. A 20.5 Hz tone through Hann at 16384 points, 48 kHz, has its lobe
+removed ±8.79 Hz: with the second-order notch of Q 3 the combined Q is 1.17, under the 1.2 the standard allows. Its
+tile now prints "notch Q 3, second-order" with the combined Q, 1.17, and the checks carry a warning naming 1.17 and
+1.2.
+
+## 24 November 2026: the leakage message's sums and readings, the overlap of unevenly spaced blocks, and the AES17-2020 notch's Q and hum check
+
+**What changed.** Six things.
+
+- Leakage message, Level & distortion and Noise & hum: THD+N under a weighting (with any notch) or under the
+  AES17-2020 notch, and the hiss under a weighting, were tested on unweighted sums of the tone's leak and of the floor.
+  Each bin's leak and floor now go through the reading's own power gain there (the weighting under every notch, and
+  the AES17-2020 notch's response). Under the one-octave notch the bins from
+  f × (1 − 1/√2) up to f × √2, which the residual leaves out, were counted; the whole span it leaves out is now left
+  out of the test.
+- Leakage message, which readings it names: on an input the generator did not play into (Level & distortion), and for
+  a file, noise or a signal that is not one steady tone (Generator page), THD+N, the harmonics and the density are
+  withheld, but the message still named them. It now keeps only the readings that stand, and a message left with none
+  is removed. Noise & hum made the message before a 50 Hz mains on a project left at 60 (or the reverse) withheld the
+  hiss; it is now made after that, from the readings that stand and the bins the density is read from.
+- Noise & hum's leakage message took the tallest bin as the tone; it now takes the line whose lobe holds the most
+  power, its peak bin within that lobe.
+- Overlap of the blocks averaged, Level & distortion and Noise & hum: live blocks starting at 0, h, h + N and h + 2N
+  (h an eighth of a block N) took a whole block as the median step, so the overlap was printed as 0 % with the words
+  "each block its own capture", where the first two overlap by 87.5 %. Where neighbouring blocks overlap unevenly the
+  result now carries `overlapRangePct`, [least, most] percent, and the readings and the tile print that range.
+- Level & distortion, AES17-2020 notch: the combined Q was held only to 1.2 from below. It is now held to both limits
+  of AES17 5.2.8, 1.2 to 3, with a rounding tolerance: a Q of 1.2 on a narrow cut (computed 1.1999999999999997) was
+  called a departure and now keeps the standard's name, and a combined Q over 3 departs and names the limit it passed.
+  A cut widened over the tone's skirt was called the tone's lobe; it now reads as the band removed round the tone, with
+  the lobe it was widened from. The hum check weighed only the mains multiple nearest the tone against the notch's
+  response, and none where the tone sat in the band removed outright; each of the first six multiples is now held
+  against it, and a frequency is suggested instead only where all six are clear.
+- Window costs (`windowCosts`) at an odd length: the search for the highest side lobe stopped half a bin short of
+  n/2, where |W| mirrors.
+
+**Why.** A notch or a weighting takes most of a leak out of the reading it weights, so the leak must be judged after
+it, and only on the bins the reading reads. A message about a reading that was withheld speaks of nothing on the
+page. A line half a bin off peaks under its power. Blocks a whole step apart on the median can still hold a pair that
+overlaps, and that pair is not its own capture. AES17 sets the notch's Q from above as well as from below, and hum at
+a multiple the notch weights is read low whichever multiple it is.
+
+**How far readings move.**
+
+- Leakage message: the readings do not move; only the message does. A Hann tone 0.0008 bin off was said to leak
+  -94.8 dBc into THD+N where the Q 3 notched residual holds -122.7 dBc of it, and is no longer flagged. Under the
+  one-octave notch a louder 1351 Hz line beside a 1 kHz tone was said to leak -39.5 dBc where the bins THD+N reads
+  hold -100.4 dBc. Through Rectangle a 60 Hz line on its bin at -20 dBV outranked a line 2 dB stronger half a bin off
+  (which peaks 3.9 dB under its power), and the message was missed; it is now said.
+- Overlap: no figure moves (the count in effect was already taken pair by pair); the words do. Those blocks print
+  "0–87.5 %: 2.84 averages in effect, of 4 blocks". Evenly spaced blocks print as before and carry no
+  `overlapRangePct`.
+- AES17-2020 notch: THD+N does not move; only its words and the hum warning change. A 1 kHz tone between bins at
+  32,768 points through Hann read "the tone's lobe ±189 Hz removed" for a lobe of ±4.39 Hz and now reads "±189 Hz
+  round the tone removed (its lobe ±4.39 Hz, …)". A 330 Hz tone on 50 Hz mains weights the 300 Hz hum 6.07 dB down
+  at Q 3, so THD+N reads that hum that much low, and this is now said; the frequency suggested instead (275 Hz for
+  260 Hz) could itself weight a multiple 3 dB or more down, and is no longer offered.
+- Window costs: only at an odd length, which Level & distortion's and Noise & hum's FFT sizes never are; asked of the
+  windows route at an odd length, a window whose highest side lobe lies at n/2 moves. A symmetric 25-point Hann times
+  1 + 0.8(−1)^j read its highest side lobe as -2.94 dB at 12.06 bins and now reads -1.94 dB at 12.5; a plain Hann,
+  whose highest side lobe is its first, is unchanged.
+
+## 24 November 2026: what a report's log page, a shared setup or recipe, and the bench scripts carry of this computer
+
+**What changed.** Three things.
+
+- Report, the optional log page: a Continue that named no one was printed with the name this computer's user signs in
+  under, and every export, recording and test file with its absolute path. The log page now prints such a Continue as
+  by this computer's user, without the name, and a file the program wrote by its name alone (`…/name`). What the
+  person typed after `Noted:` is printed as typed. The project's own log is unchanged, so older entries are printed
+  the same way.
+- Exported setup, `GET /api/v1/setup` and exported recipe: the Generator's file stays in the settings after the
+  signal goes back to Sine, and its absolute path travelled with them. Where it is a path on this computer it is now
+  left out of the shared setup and of an exported recipe's steps (one saved before with the path included too); a
+  template, kept on this computer, keeps it. A File step exported so plays the file chosen on the Generator page where
+  the recipe is run. The recipe creator's Take the page's settings takes the file only while the page plays one.
+- Bench scripts (`app_api_check`, `bench_pass`, `glitch_check`, and the drive, IMD and wave checks): the report,
+  project and recording paths they write or print are given from the folder that holds the project (or by the
+  project's folder name), where they named the home or temporary folder they ran in.
+
+**Why.** A report, a setup or recipe file and a kept summary are made to be passed on; the name someone signs in
+under and the folders of their computer are not the reader's business, and a path on one computer plays nothing on
+another.
+
+**How far readings move.** No reading moves. Only the log page's wording, what a shared setup or recipe holds, and
+the paths in the bench scripts' summaries change; the measured figures are unchanged.
+
+## 24 November 2026: what a WAV export writes over
+
+**What changed.** Two things.
+
+- WAV export, the notes beside the WAV: a `.txt` of the notes' name was taken for an earlier export's notes, and
+  written over, whenever its first line began as the notes' do. It is now taken for one only while it is a plain file
+  (not a link), every line of it has the notes' form, and the WAV beside it carries those notes word for word.
+  Otherwise the export answers 409 `notes_in_the_way`, before anything is written.
+- WAV export to the recordings folder (no path given): a file already under the WAV's name was written over whatever
+  it was. It is now written over only when it is an earlier export's WAV (a plain file carrying an export's notes);
+  otherwise the export answers 409 `wav_in_the_way`. A name found free is taken only while it still is.
+
+**Why.** Notes edited by hand, or left behind without their WAV, are someone's own text, and a file in the recordings
+folder that no export wrote is someone's own too; neither is the program's to replace.
+
+**How far readings move.** No reading, sample or note moves. Some exports that wrote over such a file before are now
+refused, and say which file is in the way.
+
+## 24 November 2026: the AES17-2020 notch's departure and hum warning, the largest tone, odd lengths, and a floor's WAV
+
+**What changed.** Six things.
+
+- Level & distortion, AES17-2020 notch: what the notch removes outright (the tone's lobe and a bin) is part of its
+  combined response, whose Q AES17 5.2.8 sets at 1.2 or more. Where that removal is wider than such a notch allows (a
+  tone a few bins up: 20.5 Hz at 16,384 points through Hann, ±8.79 Hz removed, a combined Q of 1.17), the notch's
+  words now say the reading departs from the standard's notch, and that a larger FFT narrows the lobe, instead of
+  naming the standard's notch. The hum warning beside a tone near the mains took the ±10 Hz of the other notch; under
+  the AES17-2020 notch it now takes the band really removed, and for a mains multiple past it that the notch still
+  takes 3 dB or more off it says by how much the notch weights the hum there, rather than that the hum was taken out
+  with the tone.
+- Level & distortion's leakage message: the largest tone in the capture was its tallest single bin, looked for only
+  outside THD+N's notch and a lobe more. Lines are now compared by the power of their lobes, and looked for wherever
+  their lobe clears the fundamental's own lobe (or the spread it was summed over), inside THD+N's notch too.
+- The count of averages the gates and median floors use took the effective count only when the median step between
+  block starts was under a block. It now follows the effective count wherever any two blocks of a record overlap.
+- Odd transform lengths (resampled and period-matched records): the tone's modelled leakage, each harmonic's spread
+  test and the harmonics' skirts are taken at the record's own length, where they were taken one sample short; and the
+  Equiripple window at an odd length is the symmetric design of that length, where it was a zero followed by the
+  design one sample shorter.
+- WAV export: a Noise run's floors on other ranges (parts `F<range>` and `S<range>`) were given the run's own input
+  range, so their range-form samples, the WAV's notes and the text file beside it named and scaled them to the wrong
+  range. They now take the range their part was recorded on, runs kept before included.
+- WAV export: the WAV and its notes are now written beside their names and put in place together, one export at a
+  time; a failure leaves the pair that was there as it was and says nothing was written.
+
+**Why.** A notch wider than AES17 allows should not carry its name, and hum the notch only weights is not taken out.
+A line half a bin off peaks lower than its power, and a stronger line inside the notch still leaks into the readings
+the message is about. Blocks a whole step apart on the median can still hold a pair that overlaps. A window built
+one sample short, or a zero before it, is not the window of the record it is applied to. A floor recorded on
+another range is scaled to that range. A WAV left beside the notes of an earlier export could pair an anonymous WAV
+with notes naming the serial.
+
+**How far readings move.**
+
+- AES17-2020 notch: THD+N does not move; only its words, and the hum warning, change. A tone at 125 Hz with hum at
+  120 Hz is no longer said to have taken the hum out with it; it is said to be weighted about 12 dB down (THD+N reads
+  it that much low). A tone far enough up that its lobe is narrow keeps the standard's name.
+- Hum warning, every notch: its notch now follows the window THD+N is read through, Hann for Kaiser 5, Kaiser 7 and
+  Bartlett, and for Rectangle and Hamming with a tone between bins read by Window. Kaiser 7 at 8192 points and 48 kHz,
+  ±10 Hz notch, a tone at 70 Hz and 50 Hz mains: the notch was taken as ±23.4 Hz and the hum was said to be taken out
+  with the tone; it is ±17.6 Hz, as THD+N removes, and the hum warning is not given (only the note that the tone's H2,
+  140.6 Hz, falls on the mains' third multiple is said). Rectangle with Round to the FFT Off, read by
+  Window, at 65 Hz: ±11.7 Hz and no warning before; ±17.6 Hz and a warning now.
+- Leakage message: the readings do not move; the message is said where it was missed. A line half a bin off and 1 dB
+  stronger than a fundamental on its bin (its tallest bin under the fundamental's through Hann) is now the tone
+  tested, as is a stronger line 9 bins from a 1 kHz tone under the ±10 Hz notch, or 100 bins from it under One octave.
+- Count of averages: only where blocks are dropped from a live record so that one pair overlaps among blocks a whole
+  block apart. Starts 0, h, h + N and h + 2N (h an eighth of a block N) counted 4 and now count 3 (about 2.9 in
+  effect); the median floors, the gates and how finely the density is printed move with it, as in the entry below.
+  It also, without intent, halved the count of a Level & distortion run taken in several records; that is put right
+  in the entry on the count of averages of a run taken in several records, above.
+- Odd lengths: by rounding-level amounts. A lone tone's leakage model through Hamming at 7,895 points differed from
+  the spectrum by up to about 8 × 10⁻⁶ of each bin, and now by under 10⁻⁸. The Equiripple at an odd length had its
+  centre half a sample off, which turned every line's phase; what moves in a reading through it is the difference
+  between the window of that length and the one a sample shorter, a rounding-level change no test gives a figure for.
+- Floor's WAV: the samples of the range-form WAV scale by the difference between the run's range and the floor's
+  (its full scale is that range's), and its notes and text file name that range. The readings do not move.
+- Export pairing: no reading or sample moves.
+
+## 24 November 2026: a kept run analysed again with CCIR-RMS is read RMS
+
+**What changed.** A kept run analysed again with its weighting turned to CCIR-RMS (`POST /runs/{id}/analyse`, or
+`python -m app.reanalyse` with `--set noise.weight=CCIR-RMS`) was read through the detector the run was made with,
+average-responding or quasi-peak as well as RMS. It is now read RMS, as a fresh run with that weighting already was,
+and the change of detector is listed with the other changes (`changed`). An average-responding or quasi-peak detector
+named in the same change is refused (400 `invalid_setting`), as it is when the settings are changed.
+
+**Why.** CCIR-RMS is the ARM curve read RMS (AES17-2020 5.2.7): a figure read through another meter is not comparable
+and should not carry its name.
+
+**How far readings move.** Only for a run made with the average-responding or the quasi-peak detector and analysed
+again with CCIR-RMS; a fresh run, and a run made with the RMS detector, read as before. The noise reading moves from
+that detector's figure to the RMS one: on random noise an average-responding meter reads about 1.05 dB under RMS, so
+such a reading goes up by about that much; a quasi-peak one moves by the gap between the two meters on that noise.
+
+## 24 November 2026: live blocks dropped, THD+N's make-up under the AES17-2020 and one-octave notches, and Noise & hum's leakage message
+
+**What changed.** Four things.
+
+- Live averaging: when blocks are dropped from a live record, their starts are no longer evenly spaced. The count of
+  averages in effect (`effectiveAverages`) and the noise block statistics (`effective`, `independent`) laid one
+  median hop over every block, so blocks far apart counted as neighbours. Each pair of blocks is now counted at its
+  own separation within its record, under Power and Exponential averaging alike. Evenly spaced blocks give the same
+  count as before, except a Level & distortion run taken in several records, whose count this halved without intent;
+  that is put right in the entry on the count of averages of a run taken in several records, above.
+- THD+N's make-up (how much of the residual is distortion, hum and noise): under the AES17-2020, second-order notch
+  the residual weights every bin by the Q 3 response, but the make-up counted each hum line whole and capped it at the
+  residual. A hum line, and what stands on the tone's lobe, now counts only as far as the notch passes it. A hum line
+  inside the notch is taken out of the hum by its own weighted share, not by its unweighted power.
+- THD+N's make-up under the one-octave notch: the residual leaves out everything from f/√2 to f × √2 round the tone,
+  but the make-up left out only the mains lines within f × (1 − 1/√2) of it (293 Hz at 1 kHz, the notch's lower side),
+  and counted the rest (a 1380 Hz line beside a 1 kHz tone) as hum. It now leaves out the lines the residual leaves
+  out.
+- Noise & hum's leakage message looked for the tone only in the band the noise is summed over, while the noise
+  density is read at fixed frequencies whatever the band. It now takes the tallest bin between 10 Hz (or the window's
+  lobe and a bin above DC, whichever is higher, but never above the band's own lower edge) and half the sample rate,
+  the whole capture above that, where that peak stands clear of the noise beside it, whatever the band; each reading
+  is tested on its own bins as before.
+
+**Why.** Blocks dropped between others are not overlapping neighbours, and the count set the gates and the median
+floors as if they were. The make-up should be made of what the reading holds: the AES17-2020 notch passes only part
+of a line beside the tone, and the one-octave notch none of a line in the octave it takes out. The leakage message is for a tone that leaks into a reading, whichever band the noise is summed
+over.
+
+**How far readings move.**
+
+- Live averaging: only when blocks have been dropped. Starts 0, h, 16h and 17h (h an eighth of the block) counted 1.47
+  averages through Hann and now count 2.21 (1.38 and 2.27 rectangular), and the gates' count goes from 1 to 2. What
+  that count sets moves with it: the step from a median to a mean (the noise density, the median floors, the floor
+  under a hum line, the noise taken off each harmonic), the harmonic, hum and spur gates, and how finely the density is
+  printed.
+- THD+N's make-up: the THD+N reading does not move; only its make-up does. Under the AES17-2020 notch a 960 Hz line
+  beside a 1 kHz tone read as 100 % of the residual and now reads its true share, about 18 % in the case tested. A
+  line farther from the tone, which the notch passes almost whole, moves little. Under the other notches the make-up
+  moves only where a hum line lies inside the notch and the band is weighted.
+- THD+N's make-up under the one-octave notch: the THD+N reading does not move; only its make-up does. A 1380 Hz line
+  beside a 1 kHz tone is no longer in the hum; a 1500 Hz line, past the octave and in the residual, still is.
+- Leakage message: the readings do not move; the message is said where it was missed. With a 40 to 80 Hz band, the
+  1 kHz density beside a 1000.37 Hz tone now carries the message, as it did with the full band. A tone captured above
+  0.45 of the rate (22 kHz at 48 kHz, through Rectangle) is now the tone the message names, and at 4096 points through
+  Hann, where the lobe past DC reaches 35 Hz, a 25 Hz tone is the tone judged, not its own skirt near 47 Hz.
+
+## 24 November 2026: the AES17-2020 notch's width, the Hann fallback's averaging, and the leakage message
+
+**What changed.** Four things in Level & distortion.
+
+- The THD+N notch AES17-2020, second-order removed every bin within ±10 Hz of the tone before weighting the rest by
+  the Q 3 response. It now removes only the tone's own lobe and a bin (still widened where the tone leaks, with the
+  same check), and weights every other bin by the response. Its words give that width ("notch Q 3, second-order
+  (AES17-2020), the tone's lobe ±4.39 Hz removed" through Hann at 48 kHz and 32,768 points), and the message that the
+  notch was widened for a leaking tone measures from that width and closes with it. The ±10 Hz and octave notches are
+  as they were.
+- Through Kaiser 5, Kaiser 7 and Bartlett, on a tone that is not resampled, THD+N, the noise and the SNR are read
+  through Hann instead. Under Exponential averaging that Hann spectrum was an equal power average of the blocks, with
+  its count of averages taken for equal weights. It is now the exponential average, with the exponential weights and
+  their effective count, the spectrum the harmonics were already read from. Power and synchronous averaging are as
+  they were.
+- The leakage message tested the fundamental selected; it now tests the largest tone in the capture. Where a line
+  outside the fundamental's notch holds more in its lobe than the fundamental, its frequency is fitted from the
+  window's shape and its leakage is the one tested, and the message names it.
+- A tone read under 0.001 bin off its bin is still analysed as on its bin (no leakage modelled, the notch centred on
+  the bin), but its frequency now carries the offset as read, and the leakage message tests the tone at that
+  distance.
+
+**Why.** The ±10 Hz removed what the stated Q 3 response passes: past the tone's lobe, a line within 10 Hz of it was
+taken out whole instead of weighted. The equal Hann average did not weigh the blocks as the Exponential setting shown
+says. The leakage message is meant for the tone that leaks most, which need not be the fundamental, and a tone
+under 0.001 bin off still leaks past the notch through Hann.
+
+**How far readings move.**
+
+- AES17-2020 notch: only where the tone's lobe and a bin are narrower than 10 Hz (larger FFTs, narrower windows), and
+  only by what lies between the lobe's edge and ±10 Hz, which now counts weighted. A line at -40 dBc at 29.30 Hz
+  beside a 21.97 Hz tone (48 kHz, 65,536 points), which Q 3 passes 1.23 dB down, read THD+N -140.8 dB and now reads
+  -41.23 dB. With nothing in that span THD+N moves only by the response-weighted noise of those few bins. THD is
+  unchanged.
+- Hann fallback under Exponential averaging: THD+N, the noise and the SNR now follow the newest blocks as the setting
+  weighs them. With the residual in the newest of 16 blocks at Averages 4, that block counted 1/16 instead of 0.2525,
+  and the residual read 6.06 dB low; it now reads as averaged. For a signal that stays the same over the blocks the
+  readings move only by the scatter of the average, and the floors and gates read from that spectrum follow the
+  exponential count.
+- Leakage message: the readings do not move; the message is said where it was missed. A line 10 dB over the tone,
+  8.5 bins above H2, leaks -67.35 dB a bin into H2's bins through Hann, and H2 (with Every harmonic bin) now carries
+  the message. A tone at bin 171.0005 of 8,192 through Hann leaks -98.9 dBc past the notch into a -120 dBc residual,
+  and THD+N now carries the message.
+- The fundamental's frequency carried on from a tone between bins read by Window (the harmonics' frequencies and the
+  other channel's reading with it) can now differ by the offset under 0.001 bin that was set to nought.
+
+## 23 November 2026: one count of the averages in effect
+
+**What changed.** Live listening at the Faster update rate averages blocks that overlap: at 48 kHz each block starts
+12,000 samples after the last, so blocks of 32,768 points overlap by 63 % and blocks of 65,536 by 82 %, and from
+131,072 points each starts an eighth of a block after the last (87.5 %). The noise
+statistics count such an average as fewer averages than blocks. That count sets the step that turns a median into a
+mean (the noise density, every median floor, the floor under a hum line and the spurs' floor, the noise taken off
+each harmonic), the harmonic, hum and spur gates, and how finely the density is printed. Under Power averaging it was
+1 + (N − 1) × hop / FFT, the blocks' worth of frames they hold; under Exponential averaging it was the count of an
+exponential average of separate blocks, which leaves the overlap out. It is now the effective number of averages
+from the window's own overlap correlation (Welch's count; under Exponential averaging each block weighed as the
+average weighs it), rounded: the figure the result prints beside the readings and the DAC measurements use.
+
+**Why.** The old count was wrong both ways, and the readings with it. Measured with white noise of a known density
+(10 nV/√Hz, the density at 10 kHz, 400 runs of both channels each; Power: 8 blocks; Exponential: Averages 8 holding
+32 blocks at 32,768 points, Averages 4 holding 16 at 65,536), the error of the density, before and now:
+
+| Window, FFT | Power: count | Power: density error | Exponential: count | Exponential: density error |
+|---|---|---|---|---|
+| Hann, 32,768 | 4 → 6 | +0.11 → −0.02 dB | 15 → 11 | −0.08 → −0.04 dB |
+| Hann, 65,536 | 2 → 3 | +0.25 → −0.00 dB | 7 → 3 | −0.36 → −0.08 dB |
+| Blackman-Harris, 32,768 | 4 → 8 | +0.16 → −0.02 dB | 15 → 14 | −0.04 → −0.04 dB |
+| Blackman-Harris, 65,536 | 2 → 4 | +0.37 → −0.01 dB | 7 → 4 | −0.25 → −0.09 dB |
+| Flat top, 32,768 | 4 → 8 | +0.18 → −0.00 dB | 15 → 14 | −0.03 → −0.02 dB |
+| Flat top, 65,536 | 2 → 7 | +0.51 → −0.03 dB | 7 → 6 | −0.11 → −0.07 dB |
+| Kaiser 14, 32,768 | 4 → 8 | +0.17 → −0.02 dB | 15 → 14 | −0.04 → −0.03 dB |
+| Kaiser 14, 65,536 | 2 → 5 | +0.39 → −0.06 dB | 7 → 4 | −0.23 → −0.08 dB |
+| Equiripple, 32,768 | 4 → 8 | +0.18 → −0.01 dB | 15 → 14 | −0.04 → −0.03 dB |
+| Equiripple, 65,536 | 2 → 5 | +0.44 → −0.01 dB | 7 → 5 | −0.18 → −0.10 dB |
+
+Under Power averaging the old count was too few averages, so the medians were read as means too high (+0.11 to
++0.51 dB) and the gates were stricter than they say. Under Exponential averaging it was too many, so the readings
+were low (−0.03 to −0.36 dB) and the gates let noise through: noise alone was reported as hum, where the stated rate
+is 1 %, in 19.5 % of readings through Hann at 65,536 points, 4.1 % through Blackman-Harris and 2.9 % through Kaiser 14
+at 65,536, and 1.0 % through Hann at 32,768; it is now 0.0 to 0.1 %. Noise alone counted as a harmonic of THD in
+4.4 % of readings through Hann at 65,536 (1.0 % through Blackman-Harris and Kaiser 14 there); now at most 0.3 %. Under
+Power averaging those rates were 0 % and are now 0.1 to 0.3 %. The effective number itself is right: measured from
+how each averaged bin scatters over 1,000 runs, it equals Welch's figure in all 20 cases above (Hann at 32,768 points,
+Power: 6.248 ± 0.007 against 6.248).
+
+**How far readings move.** Only live readings at the Faster rate, through every window, Hann included. The noise
+density, the THD floor and every median floor move by the difference of the two errors above: under Power averaging
+down by 0.12 to 0.54 dB, most at 65,536 points through the flat top; under Exponential averaging up by 0.01 to
+0.28 dB, most at 65,536 points through Hann. The hum, hiss, harmonic and spur decisions follow the count, so a hum
+line, a hiss reading or a harmonic that stood near its gate can appear or go (a hiss reading appeared through
+Blackman-Harris at 32,768 points on one recording). The readings that sum powers do not depend on the count: the
+level, THD+N and the SNR's noise moved by 0.0006 dB or less; the hiss, whose bins under the mains lines' skirts are
+filled from a median floor, by 0.013 dB or less, nearer the truth. The noise
+readings' block statistics count overlapping blocks the same way: 8 blocks at 50 % overlap through Hann are 7.63
+averages for a spectral bin, printed as 8 (it said 4); the band's noise readings can amount to fewer (8 rectangular
+blocks at 87.5 % overlap: 1.97 for a bin, about 1.5 for the band). Runs, whose blocks are each their own capture, do not move, and live
+listening with Live updates set otherwise than Faster, whose blocks do not overlap, does not either.
+
+**What is still not exact.** A small error remains, always low: up to 0.06 dB under Power averaging (Kaiser 14 at
+65,536 points) and up to 0.10 dB under Exponential averaging (the Equiripple at 65,536). The step that turns a median
+into a mean, (1 − 1/9K)³ for K averages, assumes the bins' powers have a chi-squared shape. An average of overlapped
+blocks has the variance of K separate ones but a longer upper tail (its third cumulant is 1.01 to 1.16 times a
+chi-squared's under Power averaging and 1.32 to 1.44 times under Exponential averaging), so its median lies lower
+under its mean than the formula says. Rounding the count to a whole number adds between −0.02 and +0.05 dB.
+
+## 23 November 2026: the Equiripple window reaches 170 dB, and one definition of leakage
+
+**What changed.** Three things, together.
+
+- **The Equiripple window** (a Dolph-Chebyshev window, every side lobe 170 dB down) is now built as a zero followed by
+  a symmetric design of one point fewer than the transform, at every transform length, even and odd. Its Chebyshev
+  samples are computed in offsets from 1, so nothing is lost to rounding at long lengths, and no length is
+  interpolated from a shorter one any more. Before, the window was the periodic form of a design one point longer
+  than the transform: the end sample it dropped, 176 dB under the window's sum, added to every side lobe, and above
+  131,072 points the window was interpolated from 131,072 points, which cut its spectrum off. It reached about 166 dB
+  at 4,096 points, 165.3 dB at 65,536 and 163.7 dB at 1,048,576. It now reaches 170.0 dB at every length.
+- **Leakage has one definition.** What a tone leaks into a bin some distance away through the window is now taken
+  from the window's own transform at the transform length in use, everywhere: in the skirt of a tone taken off
+  before noise is read beside it, in a line's level read between bins, in the hum and noise readings' masks, and in
+  the message that says a reading is limited by the window's leakage. The transform is tabulated once for each
+  window and length and kept (the least recently used tables are dropped first). The model used before treated the
+  window as very long: closed forms for the simple windows, and tables at 1,024 or 4,096 points for the Kaiser
+  windows and the Equiripple. It is retired.
+
+- **One noise bandwidth.** The noise bandwidth that turns a bin's noise into a density, the spurs' per-bin floor into
+  a tone's amplitude and the oscillation check's bin into its reference band is the window's own at the transform
+  length in use (N Σw² / (Σw)², the figure the window's costs print). It was a figure for the window by name, which
+  for the Kaiser windows and the Equiripple was taken at 4,096 points whatever the length.
+
+**Why.** A window named for a figure should reach it, and the window selector now prints each window's highest side
+lobe beside its name. A definition should exist once: with two, a reading through Kaiser 14 or the Equiripple could be
+flagged as limited by leakage while the analysis beside it took off a skirt worked out differently, by up to 3.5 dB;
+and the leakage message and the skirts took the noise bandwidth at the length in use while the density beside them
+took the 4,096-point figure.
+
+**How far readings move.** Through the Equiripple, bin by bin, only far under the analyzer's own noise and distortion:
+every change in what a tone leaks into one bin is at 164 dB under the tone and below. Not so through the Kaiser
+windows and Bartlett. For a tone on a bin at 65,536 points the largest change in one bin is 147 dB under the tone
+through Kaiser 14, 97 dB through Kaiser 7, 86 dB through Kaiser 5 and 113 dB through Bartlett, near the tone, where
+the window's own leakage is larger still (118, 61, 46 and 36 dB under the tone). Further out, the model used before
+put no leakage at all at whole-bin offsets more than 128 bins from a tone on a bin through the Kaiser windows, where
+the window's own transform leaks into every bin. Level & distortion takes every reading but the spectrum through Hann
+for Kaiser 5 and 7 and Bartlett, and readings through them did not move (below); through Kaiser 14 it does not, and
+its noise density moved (below). Summed over a band through the Equiripple the change is more than bin by bin. A tone
+and its mirror image at the negative frequency leak equally into every bin through this window, so the leakage summed
+over 20 Hz to 20 kHz swings by about 20 dB with the tone's starting phase, before and now. Its worst over the phase
+rose by up to 3.6 dB, to about 126 dB under the tone at 65,536 points, which is about 10 dB under the analyzer's own
+floor. Readings made through the Equiripple near that floor moved with it. Where a reading became a dash, the dash was
+checked against the true leakage of a pure tone; none was found to be over-cautious. Unless said, the figures below
+are from synthesized tones with white noise of known level, analysed 40 times with different noise and each time a
+tone starting at a random phase, and from Level & distortion on the simulated analyzer.
+
+- **The Equiripple, bin by bin.** The side lobes move by up to 6 dB, at 164 dB down and below. A tone on a bin leaks
+  about 173 dB under itself into each bin, against 176 dB before (the old window's dropped sample partly cancelled its
+  ripple at whole bins). Its main lobe is 12.94 bins wide at every length (12.91 to 12.98 before), and its noise
+  bandwidth moved in the fourth digit (2.516106 to 2.517335 bins at 4,096 points, 2.516116 to 2.516193 at 65,536).
+- **The Equiripple, over the band.** The old window's far side lobes fell away; the new one's stay 170 dB down to the
+  band's end, as an equiripple window's do. Summed over 20 Hz to 20 kHz outside ±10 Hz of the tone, for tones at
+  997.3, 1000 and 1234.567 Hz and one on a bin near 1 kHz, each at 64 starting phases:
+  - the tone's own leakage, without its image, rose by 2 to 4 dB: from −138.4 to −138.7 dBc to −134.8 to −136.5 dBc at
+    32,768 points, and from −135.5 to −135.7 dBc to −131.8 to −133.4 dBc at 65,536 points;
+  - with its image, as a real signal leaks, the sum depends on the phase: at 32,768 points it ran from −151.4 to
+    −132.6 dBc before and runs from −145.5 to −129.6 dBc now; at 65,536 points from −151.7 to −129.6 dBc before and
+    from −144.0 to −126.0 dBc now (the most at 1234.567 Hz). The worst phase now against the worst before is −0.1 to
+    +3.6 dB, as the frequency goes; at any one phase the change runs from −4.6 to +21.3 dB.
+
+  The analysis's model of the sum now reads within 0.2 dB of the true sum at 65,536 points and within 1 dB at 32,768,
+  at the 16 phases tried; before, it read up to 10 dB under the old window's true sum at some phases.
+- **The Equiripple: THD+N and the SNR near the floor.** Where the leakage stands over what is left, THD+N and the SNR
+  are a dash. With a −3 dBV tone (1 V peak) at 997.3 Hz, H2 at −140 dBc and the noise at −161 dBV (THD+N about −137
+  dB) at 65,536 points, THD+N is now a dash in all 40 runs; before, 31 were a dash and the other 9 read 2.0 dB high on
+  average (from 0.7 dB low to 7.3 dB high). The dash is right: the leakage summed over the band there is −126 to −137
+  dBc as the phase goes, as large as the reading or larger. Higher up, with H2 at −120 dBc and the noise at −131 dBV
+  (THD+N about −117 dB), THD+N at 997.3 Hz is now a dash in 8 runs of 40 (none before) and reads 0.10 dB high on
+  average where read (0.01 dB before); at 1234.567 Hz it is a dash in 2 runs of 40 (none before) and reads 0.03 dB
+  high on average (0.04 dB low before).
+- **The Equiripple: the noise beside a tone.** At 32,768 points, beside a −3 dBV tone at 1000 or 997.3 Hz (H2 at −100
+  dBc, the noise at −121 dBV), the noise reads +0.01 dB (1000 Hz) and −0.02 dB (997.3 Hz) from the truth on average,
+  against −0.04 and −0.03 dB before, and the SNR moves with it. At 65,536 points, with the noise at −131 dBV, 128 dB
+  under a −3 dBV tone and about as large as the tone's leakage summed over the band (−126 to −144 dBc as the phase
+  goes), the noise and the SNR are more often a dash: at 1234.567 Hz in 37 of 40 runs (22 before), and in the 3 runs
+  read the noise reads 1.05 dB high on average (before: 18 read, 0.94 dB high on average, from 0.15 dB low to 2.33 dB
+  high); at 997.3 Hz in 33 of 40 (14 before), the 7 read 2.30 dB high on average (before: 26 read, 0.88 dB high). The
+  SNR, the tone over that noise, reads as much low. Through
+  this window a tone's leakage and its mirror image's are equally large in every bin, so how they add rests on the
+  phase the analysis fits to the image from noisy bins; where the fitted phase puts the leakage well under what it is,
+  it is neither taken off nor flagged, and the noise reads high (the SNR low). That was so before too, and it is not
+  yet caught.
+- **The Equiripple: the noise density in Level & distortion** (a 0 dBV tone at 1 kHz, hum at 50 and 150 Hz). Single
+  readings at 100 Hz, 1 kHz and 10 kHz moved by −0.66 to +2.42 dB: a median over the few dozen bins of a third octave
+  scatters that much when the bins left out round the lines change (−0.45 dB at 1 kHz at 32,768 points, and +0.35 dB
+  at 100 Hz at 65,536, in the recordings first looked at). On average over 60 readings at 32,768 points they moved by
+  +0.10, +0.03 and −0.04 dB, and over 40 at 65,536 by +0.32, +0.14 and −0.06 dB. Against Hann on the same recordings
+  the Equiripple now reads +0.28 ± 0.12, +0.06 ± 0.04 and +0.04 ± 0.01 dB at 65,536 points (before −0.05, −0.08 and
+  +0.10 dB): a third octave's bins may hold leakage up to a tenth of the noise and still be read, and the new window's
+  leakage there is real. THD, THD+N, the SNR and the noise level in those runs moved by 0.004 dB or less.
+- **The Equiripple: the mains.** In one recording the old window took a 59.4 Hz bin for the mains; the new one finds
+  the 50 Hz line, as every other window does. The spurs at 50 and 150 Hz are now named mains × 1 and × 3, a warning
+  says the mains reads 50 Hz, and THD+N's make-up says "hum with noise" where it gave hum and noise apart. A
+  correction.
+- **Kaiser 14.** At 65,536 points, for a tone half-way between bins the leakage taken off more than 128 bins from the
+  tone changes by 0.3 dB at most. Nearer a bin it changes more: a tenth of a bin off, the model used before read it up
+  to 13 dB high in some bins there, and a hundredth of a bin off from 17 dB low to 26 dB high. For a tone on a bin it put no
+  leakage at all at whole-bin offsets more than 128 bins away, where the window's own transform leaks 157 dB under the
+  tone and less into each bin (157 to 162 dB in the first 40 bins past 128). Every such change is at 157 dB under the
+  tone and below, but at 65,536 points that is at the analyzer's own noise, not far under it. With a 0 dBV tone on a bin at 999.76 Hz on the simulated analyzer, Level & distortion's noise density
+  at 1 kHz is now a dash; it read 16.7 and 17.6 nV/√Hz where Hann read 15.7 and 16.1 on the same recording. The dash
+  is right: the leak of the tone and its image stands over a tenth of the noise in 293 and 297 (the two channels) of
+  the 299 bins of that third octave outside the tone's lobe (1.4 and 1.8 dB over the noise at the median), and those
+  bins read through Kaiser 14 stand 6.3 to 7.3 dB over Hann's noise, so no bins of plain noise are left. The figure
+  before was 0.5 to 0.8 dB high, leakage read as noise in bins the old model left unmasked. At 32,768 points it was a
+  dash before too.
+- **Kaiser 7.** With H2 at −120 dBc beside a 0 dBV tone between bins (1234.567 Hz, 65,536 points), the tone's skirt
+  over H2's lobe is −104 dBc, 16 dB over the harmonic. The bound on the two's cross term at H2 rose by 0.02 dB with
+  the exact transform (0.08 dB at H3, 0.14 dB at H4), which turned THD into a dash in 1 run of 8 where it read
+  −117.70 dB (the truth −117.26 dB). In other runs of the same case THD was already a dash or found no harmonic
+  before: the reading sits on the edge of the rule.
+- **The other windows.** The leakage taken off changes by hundredths of a dB at most (0.013 dB for the cosine-sum
+  windows, 0.027 dB for Bartlett). Readings through Hann, Blackman-Harris, Rectangle, Hamming, Bartlett and Kaiser 5
+  and 7 were identical on the simulated analyzer's recordings, and within 0.0000001 dB on synthesized tones; through
+  the flat top a tone's offset is now read at the length in use, which moves its readings by 0.000006 dB at most.
+- **The noise bandwidth at the length in use.** Through Kaiser 5, 7 and 14 and the Equiripple only, by 0.002 dB or
+  less: Noise & hum's density offset through the Equiripple at 32,768 points is −5.665 dB, not −5.667 dB. Through the
+  cosine-sum windows and Bartlett nothing moves. (The leakage message, a flag and not a reading, tests THD+N and the
+  hiss on the leak and the floor summed over the bins they sum, and a harmonic over the bins it was summed over
+  against the floor read beside it; the costs in a Level & distortion result are those of the window the readings were
+  read through.)
+
+**Saved results.** A run saved before this change and made through the Equiripple window will not re-analyse digit
+for digit: its readings move by the amounts above. There is no setting to keep the old window: two versions of one
+window would be worse than a documented change.

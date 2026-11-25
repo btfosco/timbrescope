@@ -1,9 +1,9 @@
 {
- "by": "Brian, in chat 11 Nov 2026: \"still connected full differential stereo loopback\"",
+ "by": "the owner, in chat 11 Nov 2026: \"still connected full differential stereo loopback\"",
  "project": {
   "id": "Bench pass 12 Nov 00.46.qa403",
   "name": "Bench pass 12 Nov 00.46",
-  "path": "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/Bench pass 12 Nov 00.46.qa403",
+  "path": "Bench pass 12 Nov 00.46.qa403",
   "created": "2026-11-12T00:46:10",
   "fields": {
    "name": "Bench pass 12 Nov 00.46",
@@ -19,7 +19,7 @@
    "loadList": "",
    "rs": 1000.0,
    "operator": "",
-   "notes": "scripts/bench_pass.py: Brian, in chat 11 Nov 2026: \"still connected full differential stereo loopback\""
+   "notes": "scripts/bench_pass.py: the owner, in chat 11 Nov 2026: \"still connected full differential stereo loopback\""
   },
   "runs": 0
  },

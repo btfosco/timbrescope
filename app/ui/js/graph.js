@@ -12,11 +12,14 @@
   const ok = (v) => v !== null && v !== undefined && isFinite(v);
 
   // -- axes ----------------------------------------------------------------------------------------------------------------
-  const niceStep = (span, n) => {
+  // unit: the step the axis unit's figures are printed to (a DAC unit's, dac.text.STEPS), or none. With one, the spacing
+  // is a whole number of steps, so each tick's label names its own value (2.5 thousandths of a dB would print 0.003)
+  const niceStep = (span, n, unit) => {
     const raw = Math.max(span, 1e-12) / (n || 6);
     const p = Math.pow(10, Math.floor(Math.log10(raw)));
-    for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= raw * (1 - 1e-9)) return k * p;
-    return 10 * p;
+    const whole = (s) => !(unit > 0) || (s >= unit * (1 - 1e-9) && Math.abs(s / unit - Math.round(s / unit)) < 1e-6);
+    for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= raw * (1 - 1e-9) && whole(k * p)) return k * p;
+    return unit > 0 ? Math.max(1, Math.ceil(raw / unit - 1e-9)) * unit : 10 * p;
   };
   const dpOf = (step) => { let dp = 0; while (dp < 6 && Math.abs(Math.round(step * Math.pow(10, dp)) - step * Math.pow(10, dp)) > 1e-6) dp++; return dp; };
   const linAxis = (lo, hi, step, fmt) => {
@@ -34,7 +37,7 @@
     (opts.include || []).forEach((v) => { if (ok(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
     if (!isFinite(lo)) { lo = -minSpan / 2; hi = minSpan / 2; }
     const mid = (lo + hi) / 2, span = Math.max(hi - lo, minSpan) * 1.15;
-    const step = niceStep(span, opts.n || 6);
+    const step = niceStep(span, opts.n || 6, opts.unitStep);
     return linAxis(Math.floor((mid - span / 2) / step + 1e-9) * step, Math.ceil((mid + span / 2) / step - 1e-9) * step, step, opts.fmt);
   };
   const logAxis = (lo, hi, fmt) => {
@@ -156,7 +159,8 @@
     const watts = !imd && S.units === 'W' && QA.loadOf(res) > 0;
     const off = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
     const unit = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
-    const win = imd ? (res.std === 'Multitone' || res.std === 'NPR' ? 'rectangular' : 'Blackman-Harris') : S.win;
+    // the window the run was made with (its result names it), else the setting's
+    const win = imd ? (res.std === 'Multitone' || res.std === 'NPR' ? 'rectangular' : 'Blackman-Harris') : res.window || S.win;
     const fAt = (i, g) => colF(g, i);
     let peak = -Infinity;
     const mins = [];
@@ -268,7 +272,10 @@
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
     // the external gain named only where the drawing takes it off (not in V, W with no load, IMD, or dBr against the measured left level)
     const egOff = !!S.extGain && !(imd || S.units === 'V' || (S.units === 'W' && !watts)) && QA.unitOff(Object.assign({}, S, { extGain: 0 }), res, page) !== QA.unitOff(S, res, page);
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + win + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + win + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '')
+      // [design F4/F5 5]: the blocks' overlap and the averages in effect, worded alike for blocks that overlap (live,
+      // Faster) and for a run's, each its own capture (QA.averagingText mirrors readings.averaging_text)
+      + (ok(res.effectiveAverages) ? ' · blocks’ overlap ' + QA.averagingText(res.overlapPct, res.effectiveAverages, res.blocksAveraged !== undefined && res.blocksAveraged !== null ? res.blocksAveraged : res.averages, res.overlapRangePct) : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
@@ -678,12 +685,19 @@
     const stepWords = tonesPlayed !== null && tonesPlayed !== undefined && drawn < tonesPlayed
       ? (drawn ? drawn + ' of ' : 'none of ') + tones(tonesPlayed) + ' drawn' + (clipped ? ' (' + (clipped === tonesPlayed ? (tonesPlayed === 1 ? 'it' : 'each') : clipped) + ' clipped the input)' : '') + (drawn ? ', dots at each' : '')
       : tones(drawn) + ', dots at each';
-    M.chip = (stepped ? 'Stepped: ' + stepWords : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+    M.chip = (stepped ? 'Stepped: ' + stepWords : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks' + frAveraging(res) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
       + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve + (res.corrected.curveOn === 'IN L' || res.corrected.curveOn === 'IN R' ? ' on ' + res.corrected.curveOn : '') : '')
       + (res.gate ? ' · gated: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
     return M;
   }
+
+  // The noise method's blocks' overlap and the averages in effect [design F4/F5 5], the first channel's that has them
+  // (both channels take the same blocks): ', overlap 50 %: 9.52 averages in effect, of 18 blocks'
+  const frAveraging = (res) => {
+    const x = ['L', 'R'].map((c) => res.channels && res.channels[c]).find((y) => y && ok(y.effectiveAverages));
+    return x ? ', overlap ' + QA.averagingText(x.overlapPct, x.effectiveAverages, x.averages, x.overlapRangePct) : '';
+  };
 
   // -- loop gain: Bode with the margins marked, Nyquist and Nichols ---------------------------------------------------------
   // res.loop[c].label is 'L over R' when the right input is the reference (one series, drawn in L's colour)
@@ -1742,7 +1756,148 @@
     return M;
   }
 
+  // -- a DAC's generic result [design 12.4, 12.7]: any view of res.graph.views, drawn from its series ------------------------------
+  // The view on show is the one app/plots.py draws for the report and a PNG under the same settings (plots.view_setting,
+  // default_view, then generic_view): the page's view setting's label names a view through plots.VIEW_MAP (copied here for
+  // the DAC's pages, checked against it by tests/test_dac_window_pages.py); the result's view of that name where it has
+  // it; else, on a DAC-capable page, the result's first view; on a DAC-only page none ("Nothing to draw", or the dac
+  // page's path checks in words). A view chosen in the graph's head (QA.S.ui.dacView) is drawn while the setting stays
+  // as it was when it was chosen. Kinds line, stem, points and band; log x where the view or a series asks;
+  // roles as app.dacviews.draw styles them: measured solid in its channel's colour, as sent dashed, the analyzer dotted,
+  // a limit as the graph's limits are drawn, a reference thin and dashed.
+  const DAC_VIEW_MAP = {
+    dac: { Checks: 'checks', Levels: 'levels', Spectrum: 'spectrum', Clock: 'clock' },
+    nmod: { 'Signal modulation': 'sigmod', 'Noise modulation': 'noisemod' },
+    oob: { Spectrum: 'spectrum', Images: 'images', Filter: 'filter', Impulse: 'impulse', Peaks: 'peaks' },
+    lowlevel: { Waveform: 'waveform', Staircase: 'staircase', Offsets: 'offsets', Autocorrelation: 'autocorr', Spectrum: 'spectrum' },
+    jtest: { Spectrum: 'spectrum', Sidebands: 'sidebands', Skirt: 'skirt' },
+  };
+  QA.DAC_VIEW_MAP = DAC_VIEW_MAP;
+  // plots.VIEW_MAP for the pages that take a digital source too (settings.DAC_CAPABLE): "" for a page with one view
+  const CAPABLE_VIEW_MAP = {
+    thd: { Spectrum: 'spectrum', Bands: 'bands', Waveform: 'waveform', Residual: 'residual', 'X–Y': 'xy', Transfer: 'transfer', Envelope: 'envelope', Spectrogram: 'spectrogram' },
+    noise: { Spectrum: 'spectrum', Bands: 'bands', Waveform: 'waveform', Hum: 'hum', Spectrogram: 'spectrogram', Envelope: 'envelope' },
+    tvf: { 'THD+N': 'thdn', Level: 'level', Gain: 'gain', Phase: 'phase', SNR: 'snr', Harmonics: 'harmonics', 'Even and odd': 'evenodd', 'THD, normalised': 'thdnorm', 'Harmonics, normalised': 'hnorm' },
+    tvl: { 'THD+N': 'thdn', 'Output level': 'output', Gain: 'gain', Harmonics: 'harmonics', 'Even and odd': 'evenodd', 'Noise modulation': 'noisemod', Linearity: 'linearity', Noise: 'noise' },
+    xtalk: { '': 'xtalk' },
+    imd: { '': 'imd', Spectrum: 'imd', 'Distortion against frequency': 'mtdist' },
+    trend: { Level: 'level', 'THD+N': 'thdn', THD: 'thd', Frequency: 'hz', DC: 'dc', Balance: 'balance' },
+  };
+  QA.GENERIC_VIEW_MAP = Object.assign({}, CAPABLE_VIEW_MAP, DAC_VIEW_MAP);
+  const dacViews = (res) => Object.keys((res && res.graph && res.graph.views) || {});
+  // plots.view_setting: the label the page's view (or show) setting holds, as QA.viewLabel reads it, of the settings given
+  const settingView = (page, S) => {
+    S = S || {};
+    if (page === 'imd') return S.std === 'Multitone' && S.mode === 'Single' && S.view === 'Distortion against frequency' ? S.view : '';
+    return page === 'xtalk' || page === 'cmrr' ? '' : String(S.view || S.show || '');
+  };
+  // plots.default_view then plots.generic_view: the result's view the page's setting stands for, or null
+  const dacNamed = (page, res, label) => {
+    const have = dacViews(res), table = QA.GENERIC_VIEW_MAP[page] || {};
+    const name = label ? table[label] : table[Object.keys(table)[0]];
+    if (name && have.indexOf(name) >= 0) return name;
+    if (QA.DAC_CAPABLE.indexOf(page) >= 0) return have[0] || null;
+    return null;
+  };
+  // the view of the result on show: the one chosen in the head (under today's setting), else the setting's
+  function dacViewOf(page, res, S) {
+    const have = dacViews(res), ui = (QA.S.ui.dacView || {})[page], label = settingView(page, S);
+    if (ui && ui.v && ui.under === label && have.indexOf(ui.v) >= 0) return ui.v;
+    return dacNamed(page, res, label);
+  }
+  // the page's view the setting would name for one of the result's views: a label of the setting's own choices, never ""
+  const dacLabelOf = (page, v) => {
+    const table = QA.GENERIC_VIEW_MAP[page] || {}, g = QA.S.schema && QA.S.schema.groups && QA.S.schema.groups[page];
+    const choices = g ? ((g.view || g.show || {}).choices || null) : null;
+    return Object.keys(table).find((k) => k && table[k] === v && (!choices || choices.indexOf(k) >= 0)) || null;
+  };
+  const DAC_ROLE = {
+    measured: (c) => ({ color: c === 'L' || c === 'R' ? chColor(c) : '--accent', width: 1.6 }),
+    'as sent': () => ({ color: '--text-3', width: 1.2, dash: [6, 4] }),
+    analyzer: (c) => ({ color: c === 'L' || c === 'R' ? chColor(c) : '--text-2', width: 1.3, dash: [2, 3] }),
+    limit: () => ({ color: '--danger', width: 1.2, dash: [6, 4] }),
+    reference: () => ({ color: '--text-3', width: 1, dash: [3, 4] }),
+  };
+  const DAC_ROLE_WORDS = { measured: 'measured solid', 'as sent': 'as sent dashed', analyzer: 'the analyzer dotted', limit: 'a limit dashed red', reference: 'a reference thin and dashed', bound: 'ringed: a bound, the figure below or above it' };
+  // a tick's label to its axis unit's step (dac.text.STEPS), as every DAC figure is printed
+  const dacTick = (v, step, unit) => QA.dacFig(Math.abs(v) < Math.abs(step) * 1e-6 ? 0 : v, unit);
+  // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
+  const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };
+  const axisWords = (a, unit) => { const l = String((a && a.label) || ''), u = String((a && a.unit) || unit || ''); return l && u && l !== u ? l + ' (' + u + ')' : l || u; };
+  function genericModel(page, res, name) {
+    const V = res && res.graph && res.graph.views ? res.graph.views[name] : null;
+    if (!V) return null;
+    const all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y));
+    const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
+    const shown = all.filter((s) => !(s.channel === 'L' || s.channel === 'R') || chOn(s.channel));
+    const xs = [], ys = [];
+    let spanOnly = false;
+    shown.forEach((s) => s.x.forEach((x, i) => {
+      if (!ok(x) || (log && !(x > 0))) return;
+      xs.push(x);
+      if (ok(s.y[i])) ys.push(s.y[i]);
+      else if (s.kind === 'band') spanOnly = true;
+    }));
+    if (!ys.length) return null;
+    const xLo = Math.min.apply(null, xs), xHi = Math.max.apply(null, xs);
+    const yMax = Math.max.apply(null, ys.map((v) => Math.abs(v)));
+    const xUnit = String((V.x && V.x.unit) || (all[0] && all[0].xUnit) || ''), yUnit = String((V.y && V.y.unit) || (all[0] && all[0].yUnit) || '');
+    const x = log ? logAxis(xLo / 1.12, Math.max(xHi * 1.12, xLo * 2), (v) => (v >= 1000 ? QA.dacFig(v / 1000) + 'k' : QA.dacFig(v, xUnit)))
+      : fitAxis(xs, Math.max(Math.abs(xHi) * 1e-3, leastSpan(xUnit)), { n: 8, unitStep: QA.dacStepFor(xUnit), fmt: (v) => dacTick(v, (xHi - xLo) / 8 || 1, xUnit) });
+    const y = fitAxis(ys, Math.max(yMax * 0.02, leastSpan(yUnit)), { unitStep: QA.dacStepFor(yUnit), fmt: (v) => dacTick(v, yMax / 6 || 1, yUnit) });
+    const M = { kind: 'dac', dacView: name, x, y, xUnit, yUnit, series: [], markers: [] };
+    const roles = {};
+    shown.forEach((s) => {
+      const role = DAC_ROLE[s.role] ? s.role : 'measured', st = DAC_ROLE[role](s.channel);
+      roles[role] = true;
+      const pts = s.x.map((xv, i) => [xv, ok(s.y[i]) ? s.y[i] : null]).filter((p) => ok(p[0]));
+      const base = Object.assign({ data: role === 'measured' && (s.channel === 'L' || s.channel === 'R') ? s.channel : undefined }, st);
+      if (s.kind === 'stem') {
+        // a line from the foot of the plot up to each value, its top marked
+        const up = [];
+        pts.forEach((p) => { if (ok(p[1])) up.push([p[0], y.lo], [p[0], p[1]], [p[0], null]); });
+        M.series.push(Object.assign({}, base, { type: 'line', pts: up }));
+        M.series.push(Object.assign({}, base, { type: 'line', pts: pts.filter((p) => ok(p[1])), width: 0.001, dots: true, dash: undefined }));
+      } else if (s.kind === 'band') {
+        M.series.push(Object.assign({}, base, { type: 'band', pts, alpha: 0.18 }));
+      } else if (s.kind === 'points') {
+        M.series.push(Object.assign({}, base, { type: 'line', pts, width: 0.001, dots: true, dash: undefined }));
+      } else {
+        M.series.push(Object.assign({}, base, { type: 'line', pts, dots: pts.length <= 60 }));
+      }
+      // a point that is a bound ("<" or ">", the series' bounds) is ringed: never drawn as a figure read
+      const bnd = Array.isArray(s.bounds) ? s.bounds : [];
+      const ringed = s.x.map((xv, i) => [xv, ok(s.y[i]) && (bnd[i] === '<' || bnd[i] === '>') ? s.y[i] : null]).filter((p) => ok(p[0]) && ok(p[1]));
+      if (ringed.length) { roles.bound = true; M.series.push(Object.assign({}, base, { type: 'line', pts: ringed, width: 0.001, dots: true, ring: true, dash: undefined })); }
+    });
+    const named = shown.filter((s) => s.y.some(ok));
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let best = null, bd = Infinity;
+      named.forEach((s) => s.x.forEach((xv, i) => { if (!ok(xv) || !ok(s.y[i])) return; const d = Math.abs(M.x.map(xv) - t); if (d < bd) { bd = d; best = xv; } }));
+      if (best === null) return null;
+      const parts = [{ t: QA.dacNum(best, xUnit), head: true }];
+      named.slice(0, 6).forEach((s) => {
+        let k = -1, kd = Infinity;
+        s.x.forEach((xv, i) => { if (ok(xv) && ok(s.y[i]) && Math.abs(xv - best) < kd) { kd = Math.abs(xv - best); k = i; } });
+        // the series' name up to its notes in brackets (the window, the averages), its channel, the value
+        const name = String(s.label || s.key || '').split(' (')[0].replace(/,\s*[LR]$/, '');
+        // each value in its own series' unit (a view kept from before may hold more than one), with its bound's sign;
+        // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
+        const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
+        const b = sign ? sign + ' ' : '', toward = sign === '<' ? 'up' : sign === '>' ? 'down' : undefined;
+        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: name + (s.channel ? ' ' + s.channel : '') + ' ' + b + QA.dacNum(s.y[k], String(s.yUnit || yUnit), false, toward), color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
+      });
+      return { x: best, parts, fx };
+    };
+    M.title = String(V.title || name);
+    M.hint = axisWords(V.y, yUnit) + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]/, (w) => w.toLowerCase()) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
+    M.chip = shown.length + ' trace' + (shown.length === 1 ? '' : 's') + ' · ' + Object.keys(roles).map((r) => DAC_ROLE_WORDS[r]).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
+    return M;
+  }
+
   function dispatch(page, res, S, ovs, cvId) {
+    if (QA.isGeneric(res)) { const v = dacViewOf(page, res, S); return v ? genericModel(page, res, v) : null; }     // a DAC run's generic result
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
     if (page === 'noise' && S.view === 'Hum') return res.graph.mains ? waveModel(page, res, false, true) : null;
     if (QA.isThd(page) && S.view === 'Transfer') return res.graph.transfer ? transferModel(res) : null;
@@ -1857,6 +2012,24 @@
         ctx.drawImage(cv, X(H.fmin), Y(H.rows * H.dt), X(H.fmax) - X(H.fmin), Y(0) - Y(H.rows * H.dt));
         return;
       }
+      if (s.type === 'band') {
+        // a band: filled from its values down to the foot of the plot; one with no value marks its span across the whole height
+        ctx.fillStyle = css(s.color);
+        const p = s.pts.filter((q) => ok(q[0]) && (!M.x.log || q[0] > 0));
+        if (p.length && !p.some((q) => ok(q[1]))) {
+          const x0 = X(Math.min.apply(null, p.map((q) => q[0]))), x1 = X(Math.max.apply(null, p.map((q) => q[0])));
+          ctx.fillRect(x0, PAD.t, Math.max(1, x1 - x0), ph);
+          return;
+        }
+        let run = [];
+        const fill = () => {
+          if (run.length) { ctx.beginPath(); ctx.moveTo(X(run[0][0]), PAD.t + ph); run.forEach((q) => ctx.lineTo(X(q[0]), Y(q[1]))); ctx.lineTo(X(run[run.length - 1][0]), PAD.t + ph); ctx.closePath(); ctx.fill(); }
+          run = [];
+        };
+        p.forEach((q) => { if (ok(q[1])) run.push(q); else fill(); });
+        fill();
+        return;
+      }
       if (s.type === 'bars') {
         // filled bars from the bottom of the plot up to each value, across [x0, x1]
         ctx.fillStyle = css(s.color);
@@ -1902,7 +2075,8 @@
         if (s.dots) {
           ctx.setLineDash([]);
           ctx.fillStyle = css(s.color);
-          s.pts.forEach((p) => { if (ok(p[1]) && (!M.x.log || p[0] > 0)) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 2.6, 0, 2 * Math.PI); ctx.fill(); } });
+          if (s.ring) { ctx.strokeStyle = css(s.color); ctx.lineWidth = 1.3; }
+          s.pts.forEach((p) => { if (ok(p[1]) && (!M.x.log || p[0] > 0)) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), s.ring ? 5 : 2.6, 0, 2 * Math.PI); if (s.ring) ctx.stroke(); else ctx.fill(); } });
         }
       }
     });
@@ -2144,8 +2318,11 @@
       legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${off ? ' (not drawn here: ' + esc(off.why) + ')' : ''}${loaded ? '' : ' …'} ✕</button>`);
     });
     let views = '';
+    const gres = res && QA.isGeneric(res) ? res : null;
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
+    // a DAC's generic result: its own views, whatever the page's setting offers
+    if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
+    else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
@@ -2213,6 +2390,18 @@
   // What a view needs that the run on show doesn't have
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
+    const gen = QA.S.results[page] && QA.S.results[page].results;
+    if (QA.isGeneric(gen)) {
+      // the dac page's Checks with no view of that name: the path checks in words, as plots._draw_dac_checks draws them
+      const named = (QA.GENERIC_VIEW_MAP[page] || {})[settingView(page, QA.settings()[page])];
+      if (page === 'dac' && named === 'checks') {
+        const paths = ((gen.dac || {}).paths || []).filter((p) => p && typeof p === 'object');
+        return paths.length ? 'The path checks: ' + paths.map((p) => QA.dacPathLabel(p.name) + ', ' + (QA.DAC_PATH_WORDS.indexOf(p.word) >= 0 ? p.word : 'without one of its four words')).join('; ') + '.'
+          : 'No path checks in this run.';
+      }
+      const have = dacViews(gen).map((k) => String(gen.graph.views[k].title || k));
+      return have.length ? 'Nothing to draw in this view for this run: it draws ' + have.join(', ') + ' (above, beside the title).' : 'This run has no graph: its readings are in the tiles and the table.';
+    }
     const frRes = page === 'fr' && QA.S.results.fr && QA.S.results.fr.results;
     if (frRes && frRes.nothingRead && FR_FREQ_VIEWS.indexOf(v) >= 0) return frRes.nothingRead + '.';
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
@@ -2283,7 +2472,7 @@
       const away = (!!busy && !growing) || arriving;
       const key = JSON.stringify([away, page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
-        QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
+        QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight, (QA.S.ui.dacView || {})[page] || null]);
       if (key !== lastKey) {
         lastKey = key;
         try { M = away ? null : model(page); } catch (e) { M = null; QA.report('graph', e); }
@@ -2313,6 +2502,13 @@
         : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
     },
     invalidate() { lastKey = null; },
+    // a DAC's generic result on a page: the view of it drawn (its own name, or null for none), the page's setting that
+    // names a view, and the label that setting holds as plots.view_setting reads it from the settings given
+    dacSettingView(page, S) { return settingView(page, S); },
+    dacView(page) { const r = QA.S.results[page]; return r && QA.isGeneric(r.results) ? dacViewOf(page, r.results, QA.settings()[page]) : null; },
+    dacViewLabel(page, v) { return dacLabelOf(page, v); },
+    // a generic result's view drawn as a model (the self-test and the tests draw each one in turn)
+    dacModel(page, res, v) { return genericModel(page, res, v); },
     drawPreview(p) {
       const a = document.getElementById('prevSpec');
       const key = JSON.stringify([p.i, p.f, p.dbv, QA.S.ui.showL, QA.S.ui.showR, QA.theme(), a.clientWidth, a.clientHeight, a.width]);

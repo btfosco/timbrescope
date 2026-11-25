@@ -1,4 +1,4 @@
-Project /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/Drive check 11 Nov 12.37.qa403
+Project Drive check 11 Nov 12.37.qa403
 Analyzer: QA403 XXXX_XXXX at 48000 Hz, firmware 60
 
 Level & distortion, 0.5 V out

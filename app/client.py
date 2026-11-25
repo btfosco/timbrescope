@@ -35,6 +35,22 @@ class ClientError(Exception):
         self.status, self.code, self.message, self.body = status, code, message, body or {}
 
 
+SERIAL_YES = ("1", "true")      # the spellings of yes the export's serial takes, as the route takes them (any case)
+                                # [design F10 step 1, 5]
+
+
+def _serial_yes(serial: Any) -> bool:
+    """Whether an export is to carry the unit's serial number: only an explicit yes (True, or the text 1 or true in
+    any case); False or None is no; anything else ("no", 0, "yes" ...) is refused, never guessed at, as the route
+    refuses it."""
+    if serial is None or serial is False:
+        return False
+    if serial is True or (isinstance(serial, str) and serial.lower() in SERIAL_YES):
+        return True
+    raise ClientError(400, "bad_query", f"serial is True (or 1 or true) to put the unit's serial number in the notes, "
+                                        f"or False; {serial!r} isn't taken.")
+
+
 class Client:
     def __init__(self, url: Optional[str] = None, token: Optional[str] = None, api_file: Path = API_FILE, timeout: float = 30.0):
         if url is None or token is None:
@@ -108,6 +124,18 @@ class Client:
     def settings(self):
         """All settings, by group."""
         return self.get("/api/v1/settings")
+
+    def windows(self, n: int, rate: Optional[float] = None, name: Optional[str] = None):
+        """What each window costs at a transform length of n points [design F4/F5 2, 3]: {n, rate, binHz, recommended,
+        windows: [{name, window, recommended, mainLobeBins, enbwBins, betweenBinsDb, worstInBinDb, highestSideLobeDb,
+        sideLobeAtBins, and with a rate mainLobeHz, enbwHz, sideLobeAtHz}]}. name: one window (Hann, Kaiser 14 ...);
+        left out, every one. The first ask at a long length takes a second or two a window."""
+        q: Dict[str, Any] = {"n": n}
+        if rate is not None:
+            q["rate"] = rate
+        if name is not None:
+            q["name"] = name
+        return self.request("GET", "/api/v1/windows", query=q, timeout=120)
 
     def set(self, **groups):
         """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"})."""
@@ -366,6 +394,72 @@ class Client:
         {rate, relockS, steady, readings, waitS}. A minute or two; the analyzer is busy throughout."""
         return self.request("POST", "/api/v1/analyzer/relock", {"by": by} if by else {}, timeout=timeout)
 
+    # -- the DAC (a DAC fed digital codes from the computer or from test files) ------------------------------------------
+    def audio_devices(self):
+        """The computer's audio output devices and what each offers [design 12.6, 4.1]: {devices: [{id, name, transport,
+        channels, rates, formats, volume, mute, dop, about}], source, demo}. The simulated DACs in demo mode; none yet
+        on a real analyzer (words says why: the computer's audio output waits for its bench trial [design 15.2])."""
+        return self.get("/api/v1/audio/devices")
+
+    def dac(self):
+        """The DAC as set up [design 12.6]: where the signal comes from, the device and whether it is held (readback,
+        soleUse), the last DAC check's path checks [design 6] (each {name, word: confirmed | not shown | cannot tell |
+        failed, detail}), L1 (l1Dbfs), L2 (l2V) [design 9.1], gainDbVfs, the clock (ppm, driftPpmPerS), dsdOffsetDb,
+        restorePending, silent, sentence."""
+        return self.get("/api/v1/dac")
+
+    def dac_check(self, show: Optional[bool] = None, wait: bool = False, timeout: float = 600):
+        """Run the DAC check (the dac measurement: the path checks, L1 and L2, the clock offset) [design 12.3, 12.4, 6],
+        as a job. It needs dac.source Audio device or Test files and the DAC hookup confirmed [design 12.3]. wait: until
+        it ends or stops to ask something (Test files: play the file it names). show: as for run."""
+        job = self.request("POST", "/api/v1/dac/check", self._shown({}, show))
+        return self.wait(job["id"], timeout) if wait else job
+
+    def dac_release(self):
+        """Give the held audio device back, its settings (rate, format, volume, mute, sole use) as they were found
+        [design 4.1]: {released, device, restored, dac}."""
+        return self.request("POST", "/api/v1/dac/release", {})
+
+    def dac_dismiss(self, device: Optional[str] = None):
+        """Dismiss the restore records an earlier session left for devices not attached (dac()'s restorePending)
+        [design 4.1]: nothing is put back for them. device: the one device's id (deviceId); left out, every one. A
+        record another running session holds is never dismissed. {dismissed: [device ids], dac}."""
+        return self.request("POST", "/api/v1/dac/dismiss", {"device": device} if device is not None else {})
+
+    def dac_testfiles(self, path: Optional[str] = None, measurements: Optional[List[str]] = None):
+        """Have the app write the test files of DAC measurements (default: the DAC check's), each with its audible
+        header, and their manifest [design 4.3], into the folder path (the project's recordings folder without one): the
+        manifest, with folder, measurements and format."""
+        body: Dict[str, Any] = {}
+        if path:
+            body["path"] = self._whole(path)
+        if measurements is not None:
+            body["measurements"] = list(measurements)
+        return self.request("POST", "/api/v1/dac/testfiles", body)
+
+    def dac_signal(self, spec: dict):
+        """A signal description read as sent [design 5.1], no hardware ({"kind": "sine", "rate": 48000, "bits": 24,
+        "level": -1}): its lines, the four level figures (figures.db), digest, and asSent (THD+N, noise, its own
+        lines)."""
+        return self.request("POST", "/api/v1/dac/signal", {"spec": spec}, timeout=120)
+
+    def characterise(self, by: Optional[str] = None, steps: Optional[List[str]] = None):
+        """Characterise the analyzer for DAC work [design 7.6, 7.5], as a job that stops at each step to have the bench
+        rewired (shorting caps, loopback, the cables swapped, a dry cell for the polarity): continue_job at each prompt,
+        once done. Loopback from the analyzer's own outputs, the hookup confirmed. by: who started it; steps: the step
+        keys (characterisation() lists them; left out, those marked default)."""
+        body: Dict[str, Any] = {}
+        if by:
+            body["by"] = by
+        if steps is not None:
+            body["steps"] = list(steps)
+        return self.request("POST", "/api/v1/analyzer/characterise", body)
+
+    def characterisation(self):
+        """The analyzer's characterisation [design 7.6] kept for this unit at the capture rate and input wiring in use:
+        {rate, wiring, figures (None: none kept), steps}."""
+        return self.get("/api/v1/analyzer/characterisation")
+
     def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and
         how; left out, the app records the project's operator, else this computer's user. answer: what they typed, where
@@ -452,7 +546,8 @@ class Client:
         return self.request("POST", "/api/v1/generator-reference", {k: v for k, v in (("dbv", dbv), ("runId", run_id), ("measurement", measurement)) if v is not None})
 
     def setup(self):
-        """The open project's setup: every setting but the device's name, serial, operator and notes."""
+        """The open project's setup: every setting but the device's name, serial, operator and notes, the DAC's audio
+        device (dac.device), and the Generator's file (gen.file) where it is a path on this computer."""
         return self.request("GET", "/api/v1/setup")
 
     def apply_setup(self, setup=None, path=None):
@@ -476,9 +571,13 @@ class Client:
         """Delete a saved template (a whole setup kept under a name)."""
         return self.request("DELETE", "/api/v1/templates/" + urllib.parse.quote(name, safe=""))
 
-    def export_project(self, path: str):
-        """Write the open project, runs and all, to a zip: {path}."""
-        return self.request("POST", "/api/v1/project/export", {"path": self._whole(path)}, timeout=300)
+    def export_project(self, path: str, serial: bool = True):
+        """Write the open project, runs and all, to a zip: {path}. serial: False leaves the analyzer's serial number
+        out (and the reports, which name it)."""
+        body = {"path": self._whole(path)}
+        if serial is not True:
+            body["serial"] = serial
+        return self.request("POST", "/api/v1/project/export", body, timeout=300)
 
     def import_project(self, path: str, folder=None):
         """Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}."""
@@ -491,9 +590,13 @@ class Client:
         """A run's note: {note} (free text; empty removes it)."""
         return self.request("PUT", f"/api/v1/runs/{run_id}/note", {"note": note})
 
-    def export_runs(self, run_ids: List[str], path: str):
-        """Runs of the open project, recordings and all, as one archive (.qa403runs.zip) another project can import."""
-        return self.request("POST", "/api/v1/runs/export", {"runIds": run_ids, "path": self._whole(path)}, timeout=300)
+    def export_runs(self, run_ids: List[str], path: str, serial: bool = True):
+        """Runs of the open project, recordings and all, as one archive (.qa403runs.zip) another project can import.
+        serial: False leaves the analyzer's serial number out."""
+        body = {"runIds": run_ids, "path": self._whole(path)}
+        if serial is not True:
+            body["serial"] = serial
+        return self.request("POST", "/api/v1/runs/export", body, timeout=300)
 
     def runs_in(self, path: str):
         """The runs in a runs archive, a project's export (.zip) or a project folder."""
@@ -631,18 +734,28 @@ class Client:
         """The project's runs; suspect: only those marked suspect (each run's `flags` says why)."""
         return self.get("/api/v1/runs", **({"suspect": 1} if suspect else {}))["runs"]
 
-    def run_audio(self, run_id: str, out: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> bytes:
+    def run_audio(self, run_id: str, out: Optional[str] = None, part: Optional[str] = None, normalise: bool = False,
+                  scale: str = "volts", serial: bool = False) -> bytes:
         """A run's recording as WAV bytes (2 channels, 32-bit float, 1.0 = 1 V at the device: any gain before the inputs
-        taken out); out: also written there."""
-        q = {k: v for k, v in (("part", part), ("normalise", 1 if normalise else None)) if v}
+        taken out), its notes in the file; out: also written there. scale "range": 1.0 for the input range's most at the
+        device instead, the factor back to volts in the notes; serial: the unit's serial number in the notes, this once
+        [design F10 step 1, 5]."""
+        q = {k: v for k, v in (("part", part), ("normalise", 1 if normalise else None),
+                               ("scale", scale if scale != "volts" else None),
+                               ("serial", 1 if _serial_yes(serial) else None)) if v}
         wav = self.request("GET", f"/api/v1/runs/{run_id}/audio.wav", query=q, raw=True, timeout=120)
         if out:
             Path(out).write_bytes(wav)
         return wav
 
-    def export_run_audio(self, run_id: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False):
-        """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
-        return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", self._whole(path)), ("part", part), ("normalise", normalise)) if v})
+    def export_run_audio(self, run_id: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False,
+                         scale: str = "volts", serial: bool = False):
+        """Have the app write a run's recording to a WAV file, its notes in a text file beside it (the project's
+        recordings folder without a path) [design F10 step 1, 5]. scale "range": 1.0 for the input range's most at the
+        device; serial: the unit's serial number in the notes, this once."""
+        return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (
+            ("path", self._whole(path)), ("part", part), ("normalise", normalise),
+            ("scale", scale if scale != "volts" else None), ("serial", True if _serial_yes(serial) else None)) if v})
 
     def run_residual(self, run_id: str, out: Optional[str] = None) -> bytes:
         """What's left of a run, to be heard, as WAV bytes (a Level & distortion or generator run's residual, an SMPTE / DIN
@@ -703,6 +816,14 @@ class Client:
         """A run analysed again with the current analysis settings."""
         return self.get(f"/api/v1/runs/{rid}/results", **({} if graph else {"graph": 0}))
 
+    def analyse_run(self, rid: str, settings: Optional[Dict[str, Dict[str, Any]]] = None, keep: bool = False,
+                    graph: bool = True):
+        """A run analysed again from its kept recording [design F10 step 1, 2] with its own settings (settings: analysis
+        and view settings to change, {group: {key: value}}; keep: keep the result as a new run naming the run it came
+        from; sent as given, the route refusing anything but true or false)."""
+        return self.request("POST", f"/api/v1/runs/{rid}/analyse", {"settings": settings or {}, "keep": keep},
+                            query=None if graph else {"graph": 0})
+
     def reveal(self, path: str):
         """Show a file the app made in the Finder: {path} (inside the data directory)."""
         return self.request("POST", "/api/v1/reveal", {"path": self._whole(path)})
@@ -710,6 +831,11 @@ class Client:
     def selftest(self):
         """The window's last self-test result, or null."""
         return self.get("/api/v1/selftest")
+
+    def selftest_report(self, report: Dict[str, Any]):
+        """Post a self-test result, as the window does (python -m app --smoke): {mode, done, ok, steps, errors?, beat?,
+        current?, peek?, visibility?, userAgent?}; done false is a progress report, done true (or left out) the end."""
+        return self.request("POST", "/api/v1/selftest", report)
 
     def quit(self):
         """Quit the app: the analyzer is left at rest, the window closes."""
@@ -842,6 +968,25 @@ def _parse_value(v: str):
         return v
 
 
+def _signal_spec(args: List[str], ap: argparse.ArgumentParser) -> dict:
+    """dac-signal's description: one JSON object, or key=value pairs (values JSON where they parse, else text)."""
+    if len(args) == 1 and args[0].lstrip().startswith("{"):
+        try:
+            spec = json.loads(args[0])
+        except json.JSONDecodeError as e:
+            ap.error(f"the description isn't JSON: {e}")
+        if not isinstance(spec, dict):
+            ap.error("the description is a JSON object: {\"kind\": \"sine\", ...}")
+        return spec
+    fields: Dict[str, Any] = {}
+    for pair in args:
+        k, eq, v = pair.partition("=")
+        if not eq or not k:
+            ap.error(f"{pair!r}: key=value (kind=sine rate=48000 bits=24 level=-1)")
+        fields[k] = _parse_value(v)
+    return fields
+
+
 def _num(x) -> str:
     """A figure to 3 significant figures, never in exponent notation: -103, -60.0, 0.0200."""
     if x is None:
@@ -972,6 +1117,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("disconnect", help="let the analyzer go: outputs off, left at rest")
     sub.add_parser("schema", help="every setting: its choices or range, unit, default, and what a change does")
     sub.add_parser("settings", help="the settings as they stand")
+    p = sub.add_parser("windows", help="what each window costs at a transform length: main lobe, noise bandwidth, error between bins, highest side lobe")
+    p.add_argument("n", type=int, help="the transform's length in points (65536)")
+    p.add_argument("--rate", type=float, help="the sample rate in Hz: widths in Hz too")
+    p.add_argument("--name", help="one window (Hann, Kaiser 14 ...); left out, every one")
     p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both")
     p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies. Values are JSON where they parse; a text setting takes what is typed as text")
     sub.add_parser("undo", help="take back the last change of settings")
@@ -1034,6 +1183,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("measurement", help=ms)
     p = sub.add_parser("run-results", help="a run on file, analysed with the settings as they stand")
     p.add_argument("run", help="the run's id (r0001)")
+    p = sub.add_parser("run-analyse", help="a run on file analysed again from its recording with its own settings, nothing played")
+    p.add_argument("run", help="the run's id (r0001)")
+    p.add_argument("--set", action="append", default=[], metavar="GROUP.KEY=VALUE",
+                   help="an analysis or view setting to read it with instead of its own (thd.win=Hann); repeat for more")
+    p.add_argument("--keep", action="store_true", help="keep the result as a new run naming the run it came from")
     p = sub.add_parser("plot", help="save a PNG of the run on show, or of a run on file")
     p.add_argument("measurement", nargs="?", help="the run on show of this measurement; or give --run")
     p.add_argument("--run", help="a run on file by its id")
@@ -1063,11 +1217,37 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("close-project", help="close the open project (back to the welcome screen)")
     sub.add_parser("selftest", help="the window's last self-test: its steps and how each ended")
     sub.add_parser("quit", help="quit the app (the analyzer is left at rest)")
+    # the DAC [design 12.6]: a DAC fed digital codes, from the computer's audio output or from test files played at
+    # the bench
+    sub.add_parser("audio-devices", help="the computer's audio output devices and what each offers (the simulated DACs in demo mode)")
+    sub.add_parser("dac", help="the DAC as set up: device, format, the last DAC check's path checks, L1, L2, the clock offset")
+    p = sub.add_parser("dac-check", help="run the DAC check (path checks, L1 and L2, the clock): needs the DAC hookup confirmed")
+    p.add_argument("--wait", action="store_true", help="wait for it (it returns early if the job stops to ask something)")
+    p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
+    sub.add_parser("dac-release", help="give the held audio device back, its settings as they were found")
+    p = sub.add_parser("dac-dismiss", help="dismiss the restore records an earlier session left for devices not attached (dac's restorePending)")
+    p.add_argument("--device", metavar="ID", help="the one device whose record to dismiss (its deviceId); left out, every one")
+    p = sub.add_parser("dac-testfiles", help="write the test files of DAC measurements, and their manifest, for a player at the bench")
+    p.add_argument("--path", help="the folder to write them into (the project's recordings folder unless given)")
+    p.add_argument("--measurement", action="append", default=None, metavar="M",
+                   help="a DAC measurement whose files to write (dac, nmod, oob, lowlevel, jtest, thd, noise, tvf, tvl, "
+                        "xtalk, imd, trend); as often as wanted; left out: dac")
+    p = sub.add_parser("dac-signal", help="a signal description read as sent, no hardware: dac-signal kind=sine rate=48000 bits=24 level=-1")
+    p.add_argument("spec", nargs="+", metavar="key=value",
+                   help="the description's fields (kind, rate, bits, level, freq, channels, dither, zero, seed, params; "
+                        "values are JSON where they parse), or the whole description as one JSON object")
+    p = sub.add_parser("characterise", help="characterise the analyzer for DAC work (loopback, the hookup confirmed): a job that stops to have the bench rewired")
+    p.add_argument("--by", help="who started it, for the log")
+    p.add_argument("--step", action="append", default=None, metavar="KEY",
+                   help="a step to run (shorted, loopback, rate-wait, swap, polarity: characterisation lists them); as "
+                        "often as wanted; left out: those marked default")
+    sub.add_parser("characterisation", help="the analyzer's characterisation kept for this unit, rate and input wiring, and its steps")
     a = ap.parse_args(argv)
     if a.cmd == "live" and a.action == "start" and not a.measurement:
         ap.error("live start needs the measurement: thd or noise")
     if a.cmd == "plot" and not a.measurement and not a.run:
         ap.error("plot needs a measurement (the run on show) or --run")
+    spec = _signal_spec(a.spec, ap) if a.cmd == "dac-signal" else None      # a bad description is said before anything is sent
     try:
         c = Client()
         if a.cmd in ("set", "window"):
@@ -1133,6 +1313,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
         elif a.cmd == "run-results":
             out = c.run_results(a.run, graph=False)
+        elif a.cmd == "run-analyse":
+            changes: Dict[str, Dict[str, Any]] = {}
+            for pair in a.set:
+                k, eq, v = pair.partition("=")
+                g, dot, key = k.partition(".")
+                if not (eq and dot and g and key):
+                    ap.error(f"{pair!r}: group.key=value")
+                changes.setdefault(g, {})[key] = _parse_value(v)
+            out = c.analyse_run(a.run, changes, keep=a.keep, graph=False)
         elif a.cmd == "plot":
             c.plot(a.measurement, run=a.run, view=a.view, out=a.out, theme=a.theme)
             out = {"saved": a.out}
@@ -1150,12 +1339,25 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = c.new_project(a.name, folder=a.location)       # --location is the folder to make it in, as its help says
         elif a.cmd == "open-project":
             out = c.open_project(a.path)
+        elif a.cmd == "dac-check":
+            out = c.dac_check(show=False if a.no_show else None, wait=a.wait)
+        elif a.cmd == "dac-dismiss":
+            out = c.dac_dismiss(a.device)
+        elif a.cmd == "dac-testfiles":
+            out = c.dac_testfiles(a.path, a.measurement)
+        elif a.cmd == "dac-signal":
+            out = c.dac_signal(spec)
+        elif a.cmd == "characterise":
+            out = c.characterise(by=a.by, steps=a.step)
+        elif a.cmd == "windows":
+            out = c.windows(a.n, rate=a.rate, name=a.name)
         else:
             out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
                               "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
                               "projects": "projects", "project": "project", "close-project": "close_project",
                               "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "recipes": "recipes",
-                              "outputs-off": "outputs_off", "front": "window_front"}[a.cmd])()
+                              "outputs-off": "outputs_off", "front": "window_front", "audio-devices": "audio_devices",
+                              "dac": "dac", "dac-release": "dac_release", "characterisation": "characterisation"}[a.cmd])()
     except ClientError as e:
         print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
         return 1

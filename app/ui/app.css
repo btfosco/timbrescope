@@ -632,3 +632,22 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .welcome .wabout { margin: -4px 0 8px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .welcome p.wpath { margin: -4px 0 6px; }
 .quit-dialog { max-width: 460px; } .quit-dialog h2 { margin: 0; font-size: 16px; } .quit-dialog p { margin: 0; color: var(--text-2); }
+/* The DAC page (specification 12.7): the DAC as set up, its path checks as word tiles, its levels and clock, what is said of it */
+.dac-card { margin-bottom: 12px; }
+.dac-card .kv + .kv { padding-top: 0; }
+.dac-sentence { margin: 0 16px 10px; font-size: 12.5px; line-height: 1.45; color: var(--text); }
+.dac-note { margin: 0 16px 10px; font-size: 12px; line-height: 1.45; }
+.dac-group { margin-bottom: 14px; }
+.dac-group-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 2px 8px; font-size: 12.5px; }
+.dac-group-head b { font-weight: 600; } .dac-group-head .muted { font-size: 12px; }
+.dac-tiles { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+/* a path check's word: one of four, each its own colour, never a figure */
+.tval.tword { font-size: 16px; letter-spacing: 0; white-space: normal; }
+.dac-word.w-confirmed .tword { color: var(--ok); }
+.dac-word.w-not-shown .tword, .dac-word.w-cannot-tell .tword { color: var(--warn); }
+.dac-word.w-failed { border-color: var(--danger); } .dac-word.w-failed .tword { color: var(--danger); }
+.dac-word .tfoot { overflow-wrap: anywhere; }
+/* the hookup of a DAC: the analyzer's outputs drawn apart, with nothing on them */
+.dac-boxes + .dac-boxes { margin-top: 6px; }
+.box.off { border-style: dashed; background: transparent; color: var(--text-3); }
+.box.warn { border-color: var(--warn); }

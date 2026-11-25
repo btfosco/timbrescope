@@ -1,0 +1,91 @@
+"""The measurement procedures, by name.
+
+Every procedure is `def name(inp: MeasInput) -> Result`, registered as "module.function" with the module's key from
+MODULES. get() finds one; a module or function not present yet raises NotBuilt naming it, so the app can name every
+procedure before all are written and show a dash saying so. run() calls one and turns a refusal into a Result whose
+reading is a dash carrying the refusal's words.
+
+The registry and its dash on refusal are the program's own [design 12.4], the dash keeping [design 0, rule 2]: a
+reading that can't be made is a dash with its reason. The families are those of [design 10.1] to [design 10.4] and
+the path checks of [design 6]."""
+from __future__ import annotations
+
+import importlib
+from typing import Callable
+
+from dac.errors import NotBuilt, Refused
+from dac.model import MeasInput, Reading, Result
+
+MODULES = {"aes17": "dac.meas.aes17", "aes17more": "dac.meas.aes17more", "spectra": "dac.meas.spectra",
+           "lowlevel": "dac.meas.lowlevel", "checks": "dac.meas.checks", "dsd": "dac.meas.dsd",
+           "turnback": "dac.clock.turnback", "path": "dac.pathcheck"}
+
+NOT_BUILT = "not built yet"
+AES17_MODULES = ("aes17", "aes17more")      # the procedures named under AES17-2020 [design 10.1] (run() marks
+                                            # supplementary results, [AES17 4.4])
+
+
+def _split(name: str):
+    """(module key, function). A name not of the form "module.function" is a bad argument (ValueError); a module key
+    not in MODULES is left to get(), which says it is not built."""
+    mod, dot, fn = str(name).partition(".")
+    if not dot or not mod or not fn or "." in fn:
+        raise ValueError(f"a procedure is named 'module.function', not {name!r}")
+    return mod, fn
+
+
+def get(name: str) -> Callable[[MeasInput], Result]:
+    """The procedure "module.function". NotBuilt when its module or function is not present, including a module key
+    MODULES does not list (a recipe naming a family not here yet shows a dash rather than stopping the run)."""
+    mod, fn = _split(name)
+    if mod not in MODULES:
+        raise NotBuilt(f"{name}: {NOT_BUILT} (no procedure module {mod!r}; the modules are "
+                       f"{', '.join(sorted(MODULES))})", procedure=name)
+    path = MODULES[mod]
+    try:
+        module = importlib.import_module(path)
+    except ModuleNotFoundError as e:
+        # Only the procedure's own module (or a package above it) being absent means "not built"; a module that is
+        # there but fails to import something else is a fault and is raised as it is.
+        if e.name and (path == e.name or path.startswith(e.name + ".")):
+            raise NotBuilt(f"{name}: {NOT_BUILT} (no module {path})", procedure=name) from None
+        raise
+    f = getattr(module, fn, None)
+    if f is None or not callable(f):
+        raise NotBuilt(f"{name}: {NOT_BUILT} (no procedure {fn} in {path})", procedure=name)
+    return f
+
+
+def grid_why(part) -> str:
+    """Why a part has no grid or no split, in the runner's words, or "" when none was recorded. dac.run.analyse_part
+    writes them to the capture's meta["analysis"]["why"], a list of sentences, the pilots' failure first."""
+    cap = getattr(part, "capture", None)
+    info = (getattr(cap, "meta", None) or {}).get("analysis") if cap is not None else None
+    why = info.get("why") if isinstance(info, dict) else None
+    if isinstance(why, str):
+        why = [why]
+    # the sentences' last full stop is left off: callers put the reason after their own words and end it themselves
+    return " ".join(w for w in (str(x).strip() for x in (why or ())) if w).rstrip(".")
+
+
+def run(name: str, inp: MeasInput) -> Result:
+    """get(name)(inp). A refusal (a missing part, a procedure not built, any Refused) becomes a Result whose reading is
+    a dash with the refusal's words, and whose record keeps the refusal."""
+    try:
+        res = get(name)(inp)
+    except Refused as e:
+        _, fn = _split(name)
+        return Result(procedure=name,
+                      readings=[Reading(key=fn, label=name, value=None, unit="", reason=e.words)],
+                      record={"refused": e.to_json()}, summary=e.words)
+    if not isinstance(res, Result):
+        raise TypeError(f"procedure {name} gave {type(res).__name__}, not a Result")
+    if not res.procedure:
+        res.procedure = name
+    if _split(name)[0] in AES17_MODULES:
+        # [AES17 4.4]: a measurement repeated at an emphasis setting other than the recommended one is marked
+        # supplementary, on every reading (not a departure)
+        mark = getattr(importlib.import_module(MODULES["aes17"]), "mark_supplementary", None)
+        if mark is not None:
+            res = mark(res, inp.settings)
+    return res

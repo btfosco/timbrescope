@@ -19,10 +19,12 @@ BEFORE = json.loads((FIX / "builtin_recipes_fd63fee.json").read_text(encoding="u
 DEFAULTS = json.loads((FIX / "defaults_fd63fee.json").read_text(encoding="utf-8"))
 SCHEMA = json.loads((FIX / "schema_fd63fee.json").read_text(encoding="utf-8"))
 
-# Every canned recipe, in the order the app offers them: the twelve of before, and the SBAF set after the headphone ones.
+# Every canned recipe, in the order the app offers them: the twelve of before, the SBAF set after the headphone ones, and
+# the four DAC recipes after the quick check.
+DAC_IDS = ("dac-aes17", "dac-quick", "dac-posting", "dac-dsd")
 CANNED = ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "headphone-sbaf",
-          "phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc", "quick"]
-NEW_IDS = {"headphone-sbaf"}
+          "phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc", "quick"] + list(DAC_IDS)
+NEW_IDS = {"headphone-sbaf"} | set(DAC_IDS)
 # What a recipe gained beside its steps when it became a file: set aside before comparing.
 NEW_KEYS = {"order", "levels", "picks", "levelText", "file"}
 
@@ -33,6 +35,10 @@ ALLOWED = {
                               "load first and level second, its 33 Ω entries saying what they come to and the rule, "
                               "\"1 mW (same power as 330 Ω)\" (Scheme B, the owner's decision of 17 Nov 2026)"),
 }
+# new: the DAC recipes of the DAC measurement design (specification 12.5, the owner's decisions of 22 Nov 2026): no recipe
+# of before is changed by them, and the fixtures stay as fd63fee gave them
+for _rid in DAC_IDS:
+    ALLOWED[(_rid, "*")] = "new: a built-in DAC recipe (specification 12.5), none of before changed by it"
 # the audit of 16 Nov 2026: the line stages' second load named and their input-overload prompt worded for a step that
 # stopped at the ceiling (W-16); the analyzer's About with the minus sign the window prints (L-F36)
 LINE_STAGE = "the line-stage recipe worded for a line stage (audit of 16 Nov 2026, W-16)"
@@ -246,7 +252,17 @@ SCHEMA_ALLOWED = {
                                  "Loudspeaker driver added last: a woofer on the impedance jig, for the driver readout on the demo (17 Nov 2026)"),
     ("imd", "maxOrder"): ({"choices": ["Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9]}, set(),
                           "RP 120 (to 400 Hz) added: SMPTE's pairs to 400 Hz as RP 120-2005 gives its meter, beside Standard's 750 Hz, Audio Precision's"),
+    ("thd", "notch"): ({"choices": ["±10 Hz (QA40x)", "One octave (AES17-2015)", "AES17-2020, second-order"]}, set(),
+                       "AES17-2020, second-order added: the standard's notch as a second-order response of Q 3 applied to the "
+                       "spectrum, its Q and shape printed (Decision 8)"),
 }
+# CCIR-RMS appended to every weighting list (the fields whose choices were the old WEIGHTS)
+_OLD_WEIGHTS = ["None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User"]
+for _g, _fields in SCHEMA.items():
+    for _k, _f in _fields.items():
+        if _f.get("choices") == _OLD_WEIGHTS:
+            SCHEMA_ALLOWED[(_g, _k)] = ({"choices": _OLD_WEIGHTS + ["CCIR-RMS"]}, set(),
+                                        "CCIR-RMS added: AES17-2020's name for the 468 curve normalised at 2 kHz, the program's ARM (Decision 13)")
 
 
 def test_the_schema_s_fields_are_what_they_were():

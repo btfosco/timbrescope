@@ -832,7 +832,7 @@ def main() -> int:
     for f in failed:
         say("  - " + f)
     (out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (out / "results.json").write_text(json.dumps({"by": a.by, "project": proj, "failed": failed, "data": data}, indent=1, default=str), encoding="utf-8")
+    (out / "results.json").write_text(json.dumps({"by": a.by, "project": dict(proj, path=Path(proj["path"]).name), "failed": failed, "data": data}, indent=1, default=str), encoding="utf-8")
     print(f"\nWrote {out}/summary.txt and results.json")
     return 1 if failed else 0
 

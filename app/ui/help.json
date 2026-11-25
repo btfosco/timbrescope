@@ -224,7 +224,7 @@
    "title": "Ceiling",
    "paras": [
     "The most the outputs may play at the device, counted at the peak: the peak of a sine at 0 dBV (1 V RMS, 1.41 V peak) unless this project raises it, on its Project page, for a device that needs more than 1 V in to reach full output (a line stage of little gain, a power amplifier of low sensitivity). It can go to +17.5 dBV (a sine of 7.5 V RMS, 10.6 V peak), half a dB under the analyzer’s largest output. Every signal is checked against it before it plays, whatever its shape: its peak may not pass that sine’s. A signal with less crest factor than a sine carries more RMS at the same peak: a square at the 0 dBV ceiling is up to +3 dBV (1.41 V RMS).",
-    "A level you type at the generator stays at or under 0 dBV whatever the project allows. Above 1 V the app only goes where it has measured the device’s gain first: a level set at the device’s output (volts or watts), a level sweep set that way, or the Maximum output search, which climbs a step at a time. So above 1 V it knows what the level will put on the analyzer’s inputs, and stops short of the 40 V peak it drives them to. A level typed at the generator plays before any gain is known: if a block of it reads more than 40.5 V peak on an input (40 V, and 0.1 dB for the reading), the outputs stop at once and the hookup is asked again, on an input range of +30 dBV and up: the lower ranges clip first, and the app then says only that the input clipped (see Input range). A run that finishes, and live mode, also say so in red past 40.5 V peak, naming the input and the largest peak they read.",
+    "A level you type at the generator stays at or under 0 dBV whatever the project allows. The one exception is the analyzer’s own characterisation, played in loopback with nothing connected: it plays its fixed tones up to a raised ceiling (at most +16.5 dBV), and at 0 dBV leaves out, saying so, the points whose tone would pass it. Above 1 V the app only goes where it has measured the device’s gain first: a level set at the device’s output (volts or watts), a level sweep set that way, or the Maximum output search, which climbs a step at a time. So above 1 V it knows what the level will put on the analyzer’s inputs, and stops short of the 40 V peak it drives them to. A level typed at the generator plays before any gain is known: if a block of it reads more than 40.5 V peak on an input (40 V, and 0.1 dB for the reading), the outputs stop at once and the hookup is asked again, on an input range of +30 dBV and up: the lower ranges clip first, and the app then says only that the input clipped (see Input range). A run that finishes, and live mode, also say so in red past 40.5 V peak, naming the input and the largest peak they read.",
     "Raising it changes the hookup check: it asks you to confirm that the device’s input takes that voltage, that each output sees 200 Ω or more, and that no terminator or shorting cap is on an output. The outputs are 100 Ω a leg and meant for high-impedance inputs: a short on one costs the analyzer’s output stage eight times the current at +18 dBV that it does at 0 dBV.",
     "Above +7.5 dBV on a leg the analyzer switches to its +18 dBV output range, the noisiest of its four: readings of a quiet device are better taken under it."
    ]
@@ -272,7 +272,7 @@
     "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same. It shapes the residual only (THD+N, SNR, noise): the tone’s level, THD and the single harmonics stay unweighted, as on an analyzer whose filter follows its notch.",
     "A: the ear at low levels. Deep bass and the top octave count much less; on one QA403’s own floor, A read about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
-    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter: choose Quasi-peak under Detector to read it so; read RMS it is a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter: Detector, Average; read RMS it is about 1 dB higher on hiss than such a meter shows.",
+    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter: choose Quasi-peak under Detector to read it so; read RMS it is a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter: Detector, Average; read RMS it is about 1 dB higher on hiss than such a meter shows. CCIR-RMS is the same curve again, under AES17-2020’s name (5.2.7): the 468 curve less 5.63 dB, read RMS, as the standard’s noise and dynamic-range figures are (“dB CCIR-RMS”): choosing it turns the noise page’s Detector to RMS, and a quasi-peak or average detector is refused with it, since a figure read with another meter isn’t comparable and never shares its name (choose 468 or ARM for those). Where AES17-2020’s text and its table disagree (at 6.3 kHz the network is 0.012 dB under the table’s 6.6 dB, just outside its ±0.01 dB tolerance), the program follows the text, which is the response of ITU-R BS.468-4’s own network. On white noise from 20 Hz to 20 kHz it reads 1.67 dB over unweighted, 468 7.30 dB over and A 2.05 dB under.",
     "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a microphone’s correction, a filter you want the readings through, a house curve); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so readings stay comparable. A file written with decimal commas (31,5;−39,4) is read as such, and cells in double quotes are read too, except a quoted number with a comma inside it (\"−1,25\"), which is refused because a decimal comma and a thousands separator can’t be told apart there; a line with another count of numbers than the curve takes is refused, naming the line, and so is a line with a decimal comma among decimal points where it shows: beside a semicolon, a tab or a space, or giving the line another count of fields. In a file whose fields are separated by commas, a decimal comma that leaves the line with as many fields as the others can’t be told from a separator and is read as one (31,5 among lines such as 20,−1.25 is read as 31 Hz, +5 dB): write every number with a decimal point. A frequency written with kHz or a k after it (1 kHz, 1k) is read in Hz, and Hz, dB and degrees written after the numbers are passed over. A line led by a number but holding other words (48 kHz 24 bit, 1 kHz = 0 dB, 20 −50.5 lower limit) may be a title or a point with a note, which can’t be told apart: the file is refused, naming the line. Start a title or a note with # (a note after # on a point’s line is passed over). A curve with a point below 1 Hz or above 200 kHz, a gain beyond ±120 dB, or two gains at one frequency is refused, saying which (a column of line numbers or Hz read as dB give those). It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with.",
     "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); RIAA inv is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. With the user curve: your own curve applied on top of the standard one chosen, for example A-weighting through a microphone’s correction. A figure read through your curve says so wherever its weighting is named: “A-weighted + your curve (its name)”, or “through your curve” with no standard one."
    ]
@@ -295,12 +295,15 @@
    "title": "Window",
    "paras": [
     "An FFT treats the block as if it repeated for ever. Unless a signal fits a whole number of cycles, the block’s ends don’t meet and its energy smears across the spectrum: leakage. A window tapers the ends to stop that, at the price of widening each peak.",
+    "Under the window’s choice the page shows what the chosen window costs at the page’s FFT size and rate, worked out from the window itself at that length: its main lobe, the width of a tone’s peak between its first nulls, in bins and Hz (two tones closer than about half of it run together); its noise bandwidth, how wide a band each bin gathers noise from, in bins and Hz (a wider one reads a higher floor per bin, never a different total); its worst error between bins, how much lower a tone half-way between two bins reads than one on a bin, in dB; and its highest side lobe, how far down its skirts stay, in dB, which says how small a line beside a big tone it can show. Once the list of windows is opened it gives each one’s side lobes and noise bandwidth as they come in, one window at a time, so the others can be compared without choosing them. A Level & distortion or Noise & hum result shows the same four figures, in the same words, for the window its readings were read through, at the length the run used, in a tile named for the window: a reader of the result sees them without opening the selector. Where that is not the window chosen (one that leaks too far is read through Hann), the tile says so.",
+    "Four are marked recommended, by the word beside their names: Hann, the general choice for noise and THD+N; Blackman-Harris, for small lines beside a big one; the flat top, for a tone’s level, which it reads within a hundredth of a dB wherever the tone falls; and the Equiripple, for side lobes 170 dB down, the smallest lines next to the largest. Each does one job the others don’t; the other six are kept because saved setups name them and some match other analyzers’ lists.",
     "Hann: the general choice, narrow peaks and skirts that fall fast. Hamming: a slightly narrower peak, skirts that stop falling. Blackman-Harris: lower skirts again and a wider peak, to see small lines beside a big one. Flat top: the widest peak, but reads a tone’s level to 0.01 dB even off-bin, the choice for level and calibration. Rectangle: no taper, the sharpest of all for tones that fit the block exactly and the worst for anything else. Bartlett (a triangle): its skirts fall slowly.",
     "On a QA403’s own 1 kHz loopback, with a tone that fits the block, Hann, Hamming, Blackman-Harris and flat top agree on THD+N within half a dB. Rectangle can read several dB worse while an input’s DC is still settling: with no taper, a drift below 1 Hz leaks up into the bottom of the band. Bartlett reads far worse (about −57 dB): its skirts spill the tone past the notch.",
-    "Kaiser windows trade the two against each other with one number, β: Kaiser 5 is close to Hamming (a narrow peak, skirts 37 dB down), Kaiser 7 close to Hann’s width with skirts 51 dB down, and Kaiser 14 is like Blackman-Harris, a wide peak with skirts 100 dB down, for small lines beside a big one.",
+    "Kaiser windows trade the two against each other with one number, β: Kaiser 5 is close to Hamming (a narrow peak, skirts 37 dB down), Kaiser 7 close to Hann’s width with skirts 51 dB down, and Kaiser 14 is like Blackman-Harris, a wide peak with skirts about 106 dB down, for small lines beside a big one.",
     "THD+N, SNR and the noise readings need a window that leaks none of the tone past its main lobe when the tone sits on a bin: Hann, Hamming, Blackman-Harris, flat top, Kaiser 14 and Equiripple do. Kaiser 5, Kaiser 7 and Bartlett spread the tone across the whole band (Kaiser 5 reads a clean loopback’s THD+N at about −50 dB), and Bartlett’s skirt stands over a low tone’s harmonics, so with one of them chosen THD, the harmonics, THD+N, SNR and the noise readings are all taken through Hann from the same blocks and the result says so; the spectrum shown keeps the window chosen. A tone between bins read by Window spreads further: through Rectangle or Hamming too far to be taken off, so those are read through Hann as well; through the others the leakage is modelled and taken off, and where it stands too far over what it leaves for the model to be trusted (ten times through Hann, whose smooth skirt the model follows closely; under what it leaves through Blackman-Harris, the flat top and Kaiser 14, whose tiny sidelobes are harder to fit), or where the model misses the bins it was fitted to, or too few stand clear of the noise to check it by (a tone only a few bins up), THD+N or SNR shows a dash rather than the model’s error. A harmonic a few bins up the skirt can’t be read by taking the skirt off at all: the two add by their phases, so where the skirt could move a harmonic by more than 0.4 dB, or hide more than a tenth of what THD counts, THD and SNR show a dash, “a harmonic beside the tone’s skirt” (Round to the FFT On, or Read the tone by Resample, reads them; a tone already on a bin has such a skirt only through a Kaiser or the Equiripple window, and Hann or Blackman-Harris reads them). The sweeps read through the window chosen: through Kaiser 5, Kaiser 7 or Bartlett the tone’s leakage is taken off, and THD+N or SNR shows a dash where the scatter taking it off leaves is more than about a dB of the figure (most often a low tone, or a device whose noise is close to that leakage). That rule doesn’t see Bartlett’s skirt over a low tone’s harmonics: on a device with distortion a Bartlett sweep’s THD+N can read several dB high in the bass, and Hann reads it right.",
-    "Equiripple (a Dolph-Chebyshev window) holds every sidelobe the same distance down, about 165 dB in use (the construction is exact at 170; fitting it to the block drops an end sample), as Audio Precision’s window of that name does (Cabot, Fundamentals of Modern Audio Measurement): the most a small line beside a big one can be resolved, at the price of a wide peak, about six and a half bins either side. For lines far under the tone that lie close to it: a low tone’s harmonics in a long block, a hum line beside a tone. Its level is true only for a tone on a bin.",
-    "A tone from outside (Level & distortion listening only, a sweep from an outside source) is resampled onto a bin by default and then read through the window as the analyzer’s own tones are: see Reading a tone from outside."
+    "Equiripple (a Dolph-Chebyshev window) holds every sidelobe the same distance down, 170 dB, at every FFT size, as Audio Precision’s window of that name does (Cabot, Fundamentals of Modern Audio Measurement): the most a small line beside a big one can be resolved, at the price of a wide peak, about six and a half bins either side. For lines far under the tone that lie close to it: a low tone’s harmonics in a long block, a hum line beside a tone. Its level is true only for a tone on a bin.",
+    "A tone from outside (Level & distortion listening only, a sweep from an outside source) is resampled onto a bin by default and then read through the window as the analyzer’s own tones are: see Reading a tone from outside.",
+    "What no window does: the skirts around −110 dBc that reach about 120 Hz either side of a large tone on the analyzer’s own loopback come from its gain wandering slowly during the capture, not from leakage. They are in the recording before any window is applied, so no window, the Equiripple included, takes them away."
    ]
   },
   "avg": {
@@ -409,7 +412,8 @@
    "paras": [
     "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (25, 40, 63, 100 Hz and on, 15 tones to 16 kHz). More points, more detail and more time. The 2/3-octave series is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the points; it starts at 25 Hz and ends at 16 kHz, and the readings at its ends are named for those tones. A tone sits on the nearest FFT bin, so an end tone can land beside its nominal frequency (the third-octave series’ 20 Hz tone plays at about 20.5 Hz): a reading named for 20 Hz or 20 kHz is then taken at that tone, and says where.",
     "Any number per octave and Any number of points take your own figure: 24 per octave for a fine curve, 200 points across a narrow span to follow a resonance.",
-    "Your own list plays exactly the frequencies you type, in the order typed, From and To aside: 20, 50, 100, 1k, 10k, 20k. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put points where a device does something."
+    "Your own list plays exactly the frequencies you type, in the order typed, From and To aside: 20, 50, 100, 1k, 10k, 20k. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put points where a device does something.",
+    "With a DAC as the source, the frequency sweep and crosstalk sweep the band AES17 names, from 20 Hz to the upper band-edge, From and To aside: the 1/3-octave choice plays AES17’s sweep by third octaves and the 2/3-octave choice its sweep by octaves; any other choice plays your points with 20 Hz and the band’s top added where missing (and 997 Hz, the reference, in the frequency sweep)."
    ]
   },
   "spacing": {
@@ -638,7 +642,7 @@
     "Everything at the input that isn’t the tone (harmonics, hum and hiss) in the band, compared with the tone. The menus under the reading pick the band and the weighting.",
     "When THD+N is well above THD, noise dominates, not distortion: on one QA403’s own loopback, THD+N read about −107 dB while THD read about −115 dB (Check the analyzer keeps your unit’s own). If it reads worse than you expect, the tile What THD+N is made of says which of the three it is (distortion, hum or noise), and each has its own cure.",
     "How it is read: all the power in the band outside a notch round the fundamental (±10 Hz or the window’s main lobe, whichever is wider, or wider still where a tone between bins read through the window leaks over the noise beyond it, at most a quarter octave: the result says how wide, and the tile’s foot names the notch), weighted if a weighting is chosen, against the fundamental. The band’s edges are sharp cuts, not a standard’s filters, so figures can differ slightly from a meter built to AES17.",
-    "THD+N notch: ±10 Hz (QA40x) notches the fundamental over ±10 Hz or the window’s main lobe, whichever is wider, as QuantAsylum’s software does. One octave (AES17-2015) takes everything within an octave round the fundamental as the signal, as QuantAsylum and REW describe the AES17-2015 method: on white noise it reads 0.16 dB lower at 1 kHz, 0.85 at 5 kHz and 1.9 dB at 10 kHz, and close sidebands (hum at ±100 or 120 Hz, jitter) are counted as the signal, not the residual, so the two can part by many dB on a device with them. The result and the readings say which was used."
+    "THD+N notch: ±10 Hz (QA40x) notches the fundamental over ±10 Hz or the window’s main lobe, whichever is wider, as QuantAsylum’s software does. One octave (AES17-2015) takes everything within an octave round the fundamental as the signal, as QuantAsylum and REW describe the AES17-2015 method: on white noise it reads 0.16 dB lower at 1 kHz, 0.85 at 5 kHz and 1.9 dB at 10 kHz, and close sidebands (hum at ±100 or 120 Hz, jitter) are counted as the signal, not the residual, so the two can part by many dB on a device with them. AES17-2020, second-order removes the fundamental’s own lobe alone (its main lobe and a bin, not ±10 Hz) and weights every other bin of the residual by a second-order notch of Q 3, so a line a few hertz from a low tone, once past that lobe and bin, is weighted by that response, not removed (AES17-2020 5.2.8; the shape the standard leaves open, chosen for the program’s DAC work): a second harmonic reads 0.21 dB lower through it, noise close to the tone a good deal lower (2.6 dB at 1.2 kHz beside a 1 kHz tone), and the THD+N with it is the one to compare with an AES17 meter’s. Here its Q is always 3; the DAC measurements’ own Notch Q chooses 1.2, 1.41 or 3 for theirs. Like ±10 Hz, it widens the lobe it removes where a tone between bins leaks over the noise, and says so. A line inside that lobe and bin is removed with the tone, and the warning for a tone on the mains says so; one past it is weighted, and where the response takes 3 dB or more off it the warning gives by how many dB. The lobe removed is part of the notch’s response, and AES17-2020 judges a notch by its whole response (5.2.8: its Q no lower than 1.2): where the lobe and a bin is wider than that allows, for a tone only a few bins up (20 Hz at an FFT of 16,384 through Hann), the reading says it departs from the standard’s notch, and a larger FFT narrows the lobe. The result and the readings say which was used, with the second-order notch’s Q and shape."
    ]
   },
   "snr": {
@@ -1550,7 +1554,7 @@
   "project_setup": {
    "title": "Setups, templates and sharing",
    "paras": [
-    "A setup is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes). Save it as a template, and Start a new project on the welcome screen can start from it: the next unit of the same amplifier begins with the same levels, ranges, sweeps and limits.",
+    "A setup is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes), nor what belongs to this computer: the DAC’s audio device, and the Generator’s file where it is a path here (a template, kept on this computer, keeps the file). Save it as a template, and Start a new project on the welcome screen can start from it: the next unit of the same amplifier begins with the same levels, ranges, sweeps and limits.",
     "Export setup writes it as a .qa403setup.json file, to keep or to send; Import setup applies one to this project. Settings that don’t fit this version of the app are left out and listed rather than guessed, and so is a weighting curve, response correction or limit that isn’t one the app can use: what was in force stays.",
     "Export the project writes the whole project, runs, trash and reports, as one .zip. Import a project, on the welcome screen, unpacks one into the projects folder (under a name of its own if that one is taken) and opens it."
    ]
@@ -1983,6 +1987,15 @@
     "Use it to lay last month’s amplifier over this month’s, to collect the best runs of several projects in one for a report, or to hand a colleague just the runs that matter."
    ]
   },
+  "run_again": {
+   "title": "A kept run analysed again",
+   "paras": [
+    "Every run keeps its recording and its record: the settings it was made and analysed with, its results and its verdict. A kept run can be analysed again from them with no analyzer connected and nothing played: through the API, or from the command line with python -m app.reanalyse, naming the project folder and the run (r0007), or a run’s .npz file on its own. The settings used are the run’s own, as its record keeps them, not the page’s of the moment.",
+    "Analysis and view settings (the weighting, the band, the window, the notch, the limits; for a DAC run the band edge, the notch’s Q and the clock gate) can be given other values for it: the result is what that setting gives from the same capture. A setting that says what was captured (the rate, the level, the signal, the range, the channel) can’t: the capture can’t be changed after the fact, and asking is refused, saying so.",
+    "Which is exact: the kept record, the run’s .json with its .npz. Analysed again with its own settings by the same version of the program, it gives the stored figures digit for digit, and says so. A WAV export of the recording is not exact: it is 32-bit float, which rounds. Every record names the version of the program that made it, and a re-analysis names both, since a later version may read the same capture otherwise. An older record that lacks a setting newer code reads (or a recording without a value it reads) is still analysed, with the program’s default for it, and the result says what was assumed. What the first analysis took beside the settings is read from the record too: the free-air run an added-mass Impedance run was paired with, the system a DAC run was played on. A DAC run’s figures made where the compiled resampler wasn’t available (or the other way round) agree to rounding, not digit for digit, and the result says so.",
+    "Kept, the result becomes a new run of the project that names the run it came from and both versions; its recording is a copy, and the original’s two files are never touched. From the command line, keeping is refused while the project is open in a running Timbrescope."
+   ]
+  },
   "tiles_choose": {
    "title": "Choosing which tiles show",
    "paras": [
@@ -2009,7 +2022,8 @@
    "title": "A run’s recording as a WAV file",
    "paras": [
     "WAV, beside PNG, writes what the inputs recorded for the run on show to a WAV file in the project’s recordings folder: left and right as they were captured, 32-bit float, 1.0 for one volt at the device, as the readings are (Gain before IN L and IN R taken out: behind a −20 dB divider 1.0 is 0.1 V at the analyzer’s input), at the run’s sample rate. Runs made of several blocks or steps have them one after another.",
-    "Open it in an editor to listen, or in another analysis program to check a reading against this one. A run that keeps readings rather than a recording (Readings over time) has none."
+    "Open it in an editor to listen, or in another analysis program to check a reading against this one. A run that keeps readings rather than a recording (Readings over time) has none.",
+    "The file carries its own notes, as a comment where audio programs show one, and again in a text file of the same name beside it for programs that drop such notes (a text file of that name that is your own, not an earlier export’s notes, is never written over: the export asks for another name): the volts that 1.0 stands for, the input range, the sample rate, the measurement, the run and a label for the analyzer. The label is a random one the app gives each analyzer the first time it sees it, kept with the analyzer’s serial number only in the app’s own settings on this Mac, so a file sent to someone names the unit without its serial; the API’s status gives the connected analyzer’s label beside its serial. The serial number goes in only when the export asks for it (the API’s serial option), each time. Neither file holds the computer’s name, your user name or a folder’s path. With 1.0 as one volt, a device over 1 V peak goes past ±1.0, where some programs clip: the range form (the API’s scale “range”) puts the most the input range records at 1.0 instead (the analyzer’s full count on that range by its calibration, at the device: Gain before IN L and IN R taken into account), and the notes give the factor back to volts. The WAV is not the run’s record: 32-bit float rounds the samples, so a reading worked out from it can differ in its last digits, while the run kept in the project, analysed again, gives its figures exactly."
    ]
   },
   "logs": {
@@ -2039,8 +2053,11 @@
   "standards": {
    "title": "Standards this app names",
    "paras": [
-    "Where a setting or a reading names a standard (AES17, IEC 60268-3, CEA-2006, ITU-R 468, SMPTE RP 120, DIN 45403), the app follows the method as it is generally described: in the makers’ application notes, in other analyzers’ manuals, in the published summaries. The standards’ own texts have not been checked against it, most being sold rather than published.",
-    "So a figure here is “after” the standard: made the same way as far as those descriptions go, and comparable with other analyzers’ figures made that way. It is not a claim of compliance. Where the app knowingly departs (a detector read RMS where the standard wants quasi-peak, a band’s sharp edges, one burst instead of a train, dynamic intermodulation read from the spectrum, a burst’s headroom set against the device’s own steady maximum), the help for that setting says so, and each result carries the conditions it was read under."
+    "For digital-to-analogue converters the program works to the texts themselves: AES17-2020 (the measurement of digital audio equipment), ITU-R BS.468-4 (weighted noise), the Super Audio CD specification’s annexes on levels (the Scarlet Book), the DoP open standard 1.1, and the DSF 1.01 and DSDIFF 1.5 file formats. They are cited by clause; none is copied into the program.",
+    "A DAC figure carries a standard’s name only where every clause it rests on was met as written. Otherwise it says which clause it departed from. Where this bench falls short of AES17-2020 the result prints it: the power-supply clause, where the supply is unknown or not the one the maker ships (4.2); the gain-control clauses, for a DAC with a volume control; dither at 32 bits (5.1.3); the high-pass filter, which should reach 200 kHz while the capture reaches 86.4 kHz at 192 kHz (5.2.6); the standard band-pass filter where a clause names it, read here as a band of stated width (5.2.9); the analyzer’s margin, the three-times rule (5.2.11); jitter susceptibility (6.6); and delay and the triggered capture (6.8.1, 6.8.2). The standard’s fast methods (multitone, the exponential sweep, its annex A) may be shown; their figures are not the standard’s.",
+    "Weighting: AES17-2020 weights noise with the curve of ITU-R BS.468-4 less 5.63 dB, read RMS, and names such a figure “CCIR-RMS” (5.2.7). The program offers its 468 curve under that name. Where the standard’s text and its table disagree (at 6.3 kHz the network is 0.012 dB under the table’s 6.6 dB, just outside its ±0.01 dB tolerance), the text governs: it is the response of the recommendation’s own network, which the table rounds. BS.468-4’s own reading is quasi-peak, and a weighted figure read RMS is not comparable with it, so the two never share a name.",
+    "DSD: AES17-2020 defines nothing for it. Levels follow the Super Audio CD specification (0 dB SA-CD, its peak and long-term limits; see dB SA-CD), and a DSD figure made by one of the standard’s methods is named “by the method of AES17-2020”, with the clause and 0 dB SA-CD as reference, never by the standard’s name alone. The streams and files the program makes follow DoP, DSF and DSDIFF as written.",
+    "For other devices, where a setting or a reading names a standard (the earlier editions of AES17, IEC 60268-3, CEA-2006, SMPTE RP 120, DIN 45403), the app follows the method as it is generally described: in the makers’ application notes, in other analyzers’ manuals, in the published summaries. ITU-R 468 is not among them: its weighting curve is checked against ITU-R BS.468-4 itself (the response of the recommendation’s own network) and its quasi-peak meter is matched to the recommendation’s tone-burst tables. Such a figure is “after” the standard: made the same way as far as those descriptions go, and comparable with other analyzers’ figures made that way. It is not a claim of compliance. Where the app knowingly departs (a detector read RMS where the standard wants quasi-peak, a band’s sharp edges, one burst instead of a train, dynamic intermodulation read from the spectrum, a burst’s headroom set against the device’s own steady maximum), the help for that setting says so, and each result carries the conditions it was read under."
    ]
   },
   "recipes": {
@@ -2580,6 +2597,30 @@
     [
      "Flutter",
      "Faster wandering of the speed, from about 6 to 200 Hz, heard as roughness rather than a waver."
+    ],
+    [
+     "DAC",
+     "Digital-to-analogue converter: codes in, a voltage out. Measured with the analyzer only listening."
+    ],
+    [
+     "dBFS",
+     "A level inside a DAC’s input, RMS, against a full-scale sine: 0 dBFS reaches the highest code. See dBFS."
+    ],
+    [
+     "dB SA-CD",
+     "A DSD level: 0 dB SA-CD is a sine whose peak is half the largest a DSD stream can carry. See dB SA-CD."
+    ],
+    [
+     "DoP",
+     "DSD carried inside 24-bit PCM frames, so it reaches a DAC over a PCM link. See DoP."
+    ],
+    [
+     "Digital zero",
+     "Silence as AES17-2020 has it: dither alone, not all-zero codes, which many DACs mute on."
+    ],
+    [
+     "L1, L2",
+     "The maximum input level (in dBFS; full scale for most DACs) and the output at it (in volts)."
     ]
    ]
   },
@@ -2751,8 +2792,26 @@
   "noise_blocks": {
    "title": "Across the blocks",
    "paras": [
-    "With four averages or more, each block’s noise is read on its own as well (in the band and weighting): the loudest, the quietest, their mean and their standard deviation. A noise reading is a succession of readings, and its spread says what a single average hides (Metzler, Audio Measurement Handbook, p.17). In live listening at the Faster update rate the blocks overlap, so their readings are correlated: the tile says about how many independent blocks they amount to.",
+    "With four averages or more, each block’s noise is read on its own as well (in the band and weighting): the loudest, the quietest, their mean and their standard deviation. A noise reading is a succession of readings, and its spread says what a single average hides (Metzler, Audio Measurement Handbook, p.17). In live listening at the Faster update rate the blocks overlap, so their readings are correlated: the tile gives the blocks’ effective number of averages for one bin of the spectrum (Welch’s count, from the window’s overlap). The band’s noise readings listed here can be more correlated than a bin, and amount to fewer: eight rectangular blocks at 87.5 % overlap are 1.97 averages for a bin and about 1.5 for the band’s noise.",
     "Steady hiss spreads a few tenths of a dB from block to block. A larger spread, or a loudest block well over the mean, is noise that comes and goes: a pop, crackle from a valve or a carbon resistor, a hum that beats against the mains, popcorn noise in an op-amp. The spectrogram view shows when it happened."
+   ]
+  },
+  "leak_limited": {
+   "title": "Limited by the window’s leakage",
+   "paras": [
+    "A window lets some of every tone into bins away from it: its leakage, which its side lobes set. Where the largest tone in the capture leaks into the bins a reading takes more than the floor read there less 10 dB, the reading says “limited by the window’s leakage”, names the window and gives the leak and the floor in dB under the tone. A reading that sums many bins (THD+N, the hiss) is tested on the leak and the floor summed over its bins, so one bin beside the tone does not flag it; a harmonic and a density point are tested bin by bin. The hiss is tested only where the tone is a mains line the hiss leaves out: a tone inside the hiss is counted in it whole, leakage and all. The readings checked are Level & distortion’s harmonics, THD+N and noise density, and, where a tone stands clear in the band, Noise & hum’s hiss and noise density.",
+    "The leak is worked out from the window’s own transform at the FFT length in use, at the tone’s frequency as fitted and with its mirror image at minus that frequency, so a tone on a bin and one between bins give different answers: through Hann, Blackman-Harris and the flat top a tone on a bin leaks nothing into other bins at all. It is a flag: no reading is changed or removed by it. Where the analysis takes a modelled skirt off before it reads the noise, the reading rests on that model.",
+    "In the window the message stands under the foot of the tile that shows the reading (THD+N, THD for the harmonics, the residual levels for the density at 1 kHz, the noise density for any density point, hum and hiss for the hiss), one part a channel: the readings it flags, the window, the tone, and the leak and the floor in dB under the tone, a bin or summed over the bins read. Nothing is shown where no reading is flagged. The readings table has a row for it too.",
+    "To read clear of it: a window with lower side lobes (Blackman-Harris, Kaiser 14, Equiripple), or the tone on a bin (Round to the FFT On, or Read the tone by Resample). No window removes the skirts close to a tone that come from the analyzer’s own gain wander."
+   ]
+  },
+  "overlap_figures": {
+   "title": "Overlap and the averages in effect",
+   "paras": [
+    "A spectrum averaged from several blocks is steadier the more blocks it holds, but only as far as they are independent. Blocks that overlap share samples, so their spectra are correlated and count for less. Beside Level & distortion’s and Noise & hum’s readings, and the noise method’s frequency response, the program prints the overlap, as a share of a block, and the effective number of averages: how many independent blocks would be as steady.",
+    "Blocks overlap in live listening at the Faster update rate (an eighth of a block or a quarter of a second apart, whichever is longer) and in the noise method’s frequency response (Hann blocks overlapping by half). The effective number comes from the window itself: Welch’s formula, with the correlation between copies of the window so many samples apart. Eight Hann blocks an eighth of a block apart are about 2.4 averages in effect. Where each block is its own capture, as in a run, the overlap is 0 % and the effective number is the number of averages set; an exponential average counts its newest blocks most, so its effective number is less than the blocks it holds.",
+    "There is no overlap setting: each window has its own recommended overlap (Hann 50 %, Blackman-Harris 66.1 %), Heinzel, Rüdiger and Schilling’s (2002) compromise between weighting every sample alike (the amplitude flatness) and not spending computation on blocks so correlated that they repeat each other. More overlap can still steady an average a little from the same length of record, at more computation: a record eight 8192-point Hann blocks long holds 15 blocks at 50 %, 14.3 averages in effect, and 29 at 75 %, 15.3. The noise statistics (the floors, the gates, the noise density’s median) take the effective number.",
+    "Where they print: in the tile Averages in effect and in the line under the graph’s title (Level & distortion, Noise & hum), in the line under the noise method’s response, and in the readings table, as “87.5 %: 2.43 averages in effect, of 8 blocks” where blocks overlap and “0 %: 4 averages, each block its own capture” where they don’t. A DAC’s run prints them for each part’s remainder (its power average after the lines are taken off, Hann blocks overlapping by half), parts that read alike named together, under the tiles and in the record’s Points of each part."
    ]
   },
   "st_regulate": {
@@ -3023,6 +3082,393 @@
     "The analyzer’s own input passes down to about 0.3 Hz, which tilts a 10 Hz square by about 9 %: that much tilt is the analyzer’s, not the amplifier’s.",
     "The response reaches 0.48 of the sample rate, 23 kHz at 48 kHz. The clip level is the output at 1 % THD+N at 1 kHz, searched up to the project’s ceiling; it reads not reached when the ceiling comes first. The readings are not graded: they are figures to compare, not passes and fails."
    ]
+  },
+  "dac_source": {
+   "title": "Where the signal comes from",
+   "paras": [
+    "Analyzer outputs: the analyzer plays the tones, as for any device. The other two are for a digital-to-analogue converter (DAC), which plays codes the program makes, while the analyzer only listens.",
+    "Audio device: the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume. Test files: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD), you play them from any player, and the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
+    "It is kept with the project. The existing per-measurement choices (an outside source, listen only) stay as they are."
+   ]
+  },
+  "dac_device": {
+   "title": "Audio device",
+   "paras": [
+    "The output the DAC is on, as this computer names it. It is chosen by the device’s own identifier, never its name, because two DACs of one model share a name.",
+    "It belongs to this computer: it is kept in the project, but left out of an exported setup, so a setup taken to another Mac never names a device that isn’t there. The demo offers simulated DACs."
+   ]
+  },
+  "dac_format": {
+   "title": "Format",
+   "paras": [
+    "PCM: integer codes at a sample rate and word length. DSD: a 1-bit stream at several megahertz, which this computer can only carry inside PCM frames (DSD over PCM, DoP).",
+    "Each check and measurement is for the format chosen; a recipe can repeat itself over several (Formats a recipe repeats over)."
+   ]
+  },
+  "dac_rate": {
+   "title": "Sample rate",
+   "paras": [
+    "The PCM rate the DAC plays at, 44.1 kHz to 768 kHz. The program sets the device to it and refuses to play if anything would convert it: a measurement made through a rate converter is a measurement of the computer.",
+    "The DAC page’s run checks the rate by measurement; the other pages’ runs don’t repeat it. It plays a tone 50 Hz under half the rate. A converter at the signal’s rate puts the tone’s image 100 Hz above it; a path that resampled puts it elsewhere (at 26.0 kHz for 44.1 kHz material resampled to 48 kHz), and the check says failed. The image where the signal’s rate puts it is confirmed, though samples repeated into a converter at a multiple of the rate leave the same image, so it doesn’t show the converter’s own rate. No image seen (a DAC that filters sharply, or resamples inside) is not shown; the tone removed by a filter in the path while the 997 Hz reference is present, or only a later image seen, is cannot tell."
+   ]
+  },
+  "dac_bits": {
+   "title": "Word length",
+   "paras": [
+    "16 or 24 bits. AES17-2020 measures a DAC at its stated input word length (5.1.3); a 16-bit run of a 24-bit DAC mostly measures the signal’s own dither, and is labelled as supplementary.",
+    "This route carries 24 bits at most: a DAC whose stated input is 32 bits is measured at 24, and the results print that departure."
+   ]
+  },
+  "dac_input_bits": {
+   "title": "The DAC’s input word length",
+   "paras": [
+    "The longest word the DAC takes at its digital input without ignoring any of its bits, as its maker states it (AES17-2020 3.7): 8 to 32 bits, or 0 when it isn’t stated. It isn’t always the word length played: a DAC may keep 16 or 20 bits of the 24 it is sent.",
+    "AES17-2020 dithers every test signal made in the digital domain with triangular dither of ±1 LSB of the DAC’s input word length (5.1.3), not of the stream’s. Played 24-bit words, a DAC that keeps 16 bits needs dither 48 dB larger than 24-bit dither, or its low-level readings are taken undithered. With 0, the word length the path check found by toggling the low bits stands in, and the results say which was used; where the two differ from the stream’s word length, the results print that departure.",
+    "PCM only: a DSD stream has no word length."
+   ]
+  },
+  "dac_dsd_rate": {
+   "title": "DSD rate",
+   "paras": [
+    "Multiples of 2.8224 MHz (DSD64, DSD128, DSD256) and of 3.072 MHz (the 48 kHz family). Over DoP each needs a PCM rate of a sixteenth of it: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256 (192, 384 and 768 kHz for the 48 kHz family). A rate above what the device accepts is out of reach on this computer, and is reported so, not as a fault."
+   ]
+  },
+  "dac_transport": {
+   "title": "DSD carried as",
+   "paras": [
+    "DoP (DSD over PCM): each 24-bit frame carries a marker in its top 8 bits and 16 DSD bits under it, the markers alternating 0x05 and 0xFA. A DAC switches to DSD after 32 unbroken markers and back on one missing, so the path must be exact: after any volume change or rate conversion the DAC plays the stream as PCM, a hiss near −50 dBFS with the test tone about 54 dB low, and the DoP check says so.",
+    "Native DSD is reserved for later; it is not on offer."
+   ]
+  },
+  "dac_dsd_file": {
+   "title": "DSD test files as",
+   "paras": [
+    "The file format DSD test files are written in, when the signal comes from test files and when they are written for a player: DSF (version 1.01, .dsf) or DSDIFF (version 1.5, .dff). The bits are the same in either; choose the one your player reads. PCM test files are always WAV.",
+    "Changing it changes the files the next run writes, so a set written before in the other format is no longer the one the run plays."
+   ]
+  },
+  "dac_dither": {
+   "title": "Dither",
+   "paras": [
+    "Triangular: ±1 LSB peak at the word length, white to the top of the band, as AES17-2020 asks (5.1.3), added fresh on each pass so it never repeats within a reading, and seeded so a run can be made again. Off: the codes as they are.",
+    "Signals whose exact codes are the point (the word-length checks, the low-level undithered tone, the staircase, the J-test, the peaks between samples) are always played without dither, whatever this says."
+   ]
+  },
+  "dac_zero": {
+   "title": "Digital zero",
+   "paras": [
+    "What the DAC plays when the signal is silence. AES17-2020’s digital zero is dither alone (3.14): the idle-channel noise under the standard’s name is read on it. All-zero codes are offered beside it, never under the standard’s name: a DAC that reads much better on them than under a −60 dB tone is muting, and the result says “mute suspected”.",
+    "Both (the default) reads the two, the standard’s first."
+   ]
+  },
+  "dac_profile": {
+   "title": "DSD modulator",
+   "paras": [
+    "How the program turns a signal into a DSD stream. Quiet: the lowest noise, for levels up to its measured highest (about +2.0 dB SA-CD at DSD64, +3.1 from DSD128 up). High level: stable to +3.10 dB SA-CD at every rate, with more noise, for finding where a DAC overloads. Each profile’s own figures (its noise in 20 kHz, its highest level) are shown beside the choice.",
+    "Modulator dither: as the profile was measured with it, or off. Off can leave idle tones in the stream itself, which then belong to the signal, not the DAC."
+   ]
+  },
+  "dac_seed": {
+   "title": "Seed",
+   "paras": [
+    "The starting point of the dither’s and the noise signals’ random numbers. The same seed makes the same codes, so a run can be repeated exactly; it is recorded with every result."
+   ]
+  },
+  "dac_level": {
+   "title": "Level, outside the AES17 set",
+   "paras": [
+    "The level of the tones shown first in the readings that are not AES17’s, in dBFS: the RMS level against a full-scale sine (AES17-2020 3.12.3). −1 dBFS by default: just under the top, the level published DAC measurements commonly use. The AES17 readings set their own levels, against the maximum input level L1."
+   ]
+  },
+  "dac_band_edge": {
+   "title": "Upper band-edge",
+   "paras": [
+    "The top of the band the AES17 readings are taken in: 20 kHz by default (AES17-2020 4.3). Its low-pass is a sum of the spectrum’s bins from 20 Hz to here, so a reading does not move with the FFT length. It can go no higher than the analyzer reads: 0.45 of the capture rate, 86.4 kHz at 192 kHz."
+   ]
+  },
+  "dac_capture": {
+   "title": "Capture rate",
+   "paras": [
+    "The rate the analyzer records at while a DAC plays. 192 kHz for all DAC work: at 48 kHz the 22 kHz band of AES17-2020 6.3.5 is out of reach and a 44.1 kHz DAC’s first images land in the analyzer’s own filter. A capture reaches 0.45 of its rate: 86.4 kHz at 192 kHz.",
+    "384 kHz would reach 172.8 kHz: the images round twice the DAC’s rate, and the noise of DSD above the audio band. It is greyed out for now, as everywhere in the program. Capture at 384 kHz has worked in loopback on one QA403, its rate as nominal as the others; its response above 86 kHz, its level calibration and its rejection of signals above 192 kHz have not been measured, and until they are, with an outside source on the bench, the program refuses it."
+   ]
+  },
+  "dac_read": {
+   "title": "Each reading lasts",
+   "paras": [
+    "The length of one reading in seconds, 1.4 s by default. Longer readings average more, at the cost of time; a test file is as long as the longest reading taken from it, so its dither never repeats."
+   ]
+  },
+  "dac_checks": {
+   "title": "Path checks",
+   "paras": [
+    "Every run proves the path by measurement before its figures count, and each check ends in one of four words: confirmed, not shown, cannot tell, failed. Only failed stops a measurement.",
+    "All: the rate, the level, continuity, and the word length three ways (the toggle of AES17-2020 6.7.3, the sub-LSB tone, and the low-level tone dithered for one bit more than the path keeps). Rate, level and continuity: the quicker set, leaving the word length unproved, which the result says. All also adds four parts to Level & distortion from a DAC: a tone carrying a known harmonic, its phase stepped through a turn (0, 90, 180 and 270 degrees), which shows how much of the harmonic read is the DAC’s and how much the analyzer’s (K4)."
+   ]
+  },
+  "dac_full_scale": {
+   "title": "The maker’s full-scale output",
+   "paras": [
+    "The output the maker states for a full-scale signal, in volts RMS (2 V is common unbalanced, 4 V balanced); 0 when not given. It is the first witness for the level check: a measured full-scale output within a dB of it is confirmed, and every later run of the same DAC is held to the first."
+   ]
+  },
+  "dac_output": {
+   "title": "Output used",
+   "paras": [
+    "The DAC’s output the analyzer is wired to, unbalanced or balanced. Recorded with every result, and part of the hookup check."
+   ]
+  },
+  "dac_control": {
+   "title": "Its volume control",
+   "paras": [
+    "How the DAC’s own level is set. With a fixed (line) mode, the set is measured in it; otherwise with the control at maximum, and that is printed as the setting, beside the departure from AES17-2020 6.2.1, which asks for the control’s lowest operational setting at the maximum input level.",
+    "Where maximum drives the output past 1 % THD+N or 0.3 dB of compression, the control is brought down to the highest setting that doesn’t, and that is printed too."
+   ]
+  },
+  "dac_shows": {
+   "title": "What it shows and how it is set",
+   "paras": [
+    "Free text, recorded with every result: the filter or mode selected, the firmware, anything the DAC’s display or menus say. Many DACs change filter with the rate, so a result is only comparable with one made at the same settings."
+   ]
+  },
+  "dac_emphasis": {
+   "title": "Its de-emphasis",
+   "paras": [
+    "Whether the DAC’s de-emphasis (the 50/15 µs treble cut some recordings were made for) was on or off, recorded with every result, as AES17-2020 4.4 asks. The standard sets emphasis to the maker’s recommended position, and off where the maker recommends none.",
+    "Not stated: nothing is known, and the results say so. No emphasis control: the DAC has none. Off, or On, as the maker recommends: the standard’s own setting. Off (supplementary), or On (supplementary): a setting other than the recommended one; the standard allows such runs only as supplementary results, reported beside those made at the recommended position, and the results are labelled so.",
+    "A player or a computer applying de-emphasis on the way is another matter: the path checks look for that."
+   ]
+  },
+  "dac_answers": {
+   "title": "What the DAC says",
+   "paras": [
+    "Before the first measurement the program asks, and records the answers: the rate the DAC’s display shows, whether it shows PCM or DSD, and its volume setting. They cost nothing and are a second witness beside the measured checks: a display showing 48 kHz while the program plays 44.1 kHz means something on the way converts the rate."
+   ]
+  },
+  "dac_power": {
+   "title": "Power",
+   "paras": [
+    "How the DAC is powered, recorded with the results as AES17-2020 4.2 asks: its supply (a plug-in adapter, USB from the computer, its own mains supply), the mains voltage if known, and whether the computer is earthed or on battery, which changes hum and ground loops.",
+    "Where the supply is unknown, the results print that departure from 4.2."
+   ]
+  },
+  "dac_warmup": {
+   "title": "Warm-up",
+   "paras": [
+    "The time a DAC needs after it is switched on or loses power before it is measured: the maker’s figure, or 5 minutes when none is given (AES17-2020 4.5). Give the warm-up the DAC had, in minutes, or 0 when it isn’t stated: it is recorded with every result as stated (the program does not time it yet), and a warm-up not stated or shorter than that period is a departure from the clause."
+   ]
+  },
+  "dac_temperature": {
+   "title": "Room temperature",
+   "paras": [
+    "The temperature of the room the DAC is measured in, in °C, as you read it (nothing on the bench measures it): 0 when not stated. Recorded with every result.",
+    "AES17-2020 4.1 measures at 23 ± 5 °C unless the maker specifies otherwise. A temperature outside 18 to 28 °C, or none stated, is a departure from that clause, unless the maker specifies other conditions: then say so under Filter, mode and firmware, where it is recorded with the results."
+   ]
+  },
+  "dac_notch": {
+   "title": "Notch Q",
+   "paras": [
+    "The Q of the notch that takes the tone out of the AES17 THD+N and dynamic-range readings. AES17-2020 allows 1.2 to 3 (5.2.8) but doesn’t fix the notch’s shape, and the shape changes the reading: a second-order notch of Q 1.41 takes 0.87 dB off a second harmonic, removed bins take nothing.",
+    "The program shows the standard’s first as a second-order response of Q 3 applied to the spectrum (0.21 dB off a second harmonic), and beside it the same Q as removed bins, and the narrow notch of the tone’s line alone. Every such figure prints its notch’s Q and shape."
+   ]
+  },
+  "dac_gate": {
+   "title": "Clock gate",
+   "paras": [
+    "A DAC runs on its own clock, and the program fits the two clocks’ difference before reading anything. What the fit leaves (the scatter of the tone’s timing, σ) is compared with what the tone’s own level and noise predict, and only the excess counts.",
+    "A reading is a dash, with the reason, when the excess is over the most excess scatter (100 ns by default: a clock being steered, as adaptive USB or a wireless link does), or when the leakage that excess implies stands within the margin (10 dB by default) of the figure being reported. Both are starting values, to be confirmed with real DACs. The gate never hides a clock: the readings about the clock itself are never gated, and a gated reading always shows σ and its leakage under the label clock, DAC plus analyzer."
+   ]
+  },
+  "dac_formats": {
+   "title": "Formats a recipe repeats over",
+   "paras": [
+    "A list of formats, commas between them, for a recipe to run once in each: a rate and word length (44.1k/16, 48k/24, 96000/24) or a DSD rate (DSD64, DSD128, DSD256; DSD64-48k and so on for the 48 kHz family). Empty: the one format set above.",
+    "Each entry is checked when it is typed; one that isn’t a format the program offers is refused, naming it."
+   ]
+  },
+  "dac_view": {
+   "title": "Graph",
+   "paras": [
+    "What the DAC page draws: the path checks with their words, the levels (L1, L2 and the gain), the spectrum of the check tone, or the clock (the offset against the analyzer’s, its drift, and what the fit leaves)."
+   ]
+  },
+  "nmod_what": {
+   "title": "Noise modulation: what to measure",
+   "paras": [
+    "Signal modulation (AES17-2020 6.4.4): a tone at 0.4999 of the upper band-edge (9998 Hz at the default 20 kHz), 5 dB under full scale, the output’s envelope read in third-octave bands from 50 to 500 Hz. The envelope is taken as the magnitude of the analytic signal round the tone, not by rectifying samples, which folds harmonics of twice the tone back into the bands.",
+    "Low-level noise modulation (6.4.5): the idle channel noise first, on digital zero (dither alone), then a 41 Hz tone from 40 dB under the maximum input level down in 10 dB steps until it is under that noise (the run plays on to 100 dB under at 16 bits and 130 dB under at 24, and the reading stops where the tone falls under it), the noise read at every third-octave frequency from 200 Hz; at each, the highest over the lowest. The result prints what unchanging noise would give at the averaging used, so a small figure is read against it. Both: the two in turn."
+   ]
+  },
+  "nmod_view": {
+   "title": "Graph",
+   "paras": [
+    "Signal modulation: the envelope’s bands. Noise modulation: the noise at each level against frequency, and the spread between them."
+   ]
+  },
+  "oob_what": {
+   "title": "Out of band: what to measure",
+   "paras": [
+    "Out-of-band noise (AES17-2020 6.4.3): digital zero through the high-pass, to what the capture reaches. Images (6.6.7): a tone swept from 20 Hz to the band-edge in third-octave steps and its images above the band, with the narrow band on each image beside the standard’s sum. Filter response: the reconstruction filter’s pass band, edge, ripple and stop band. One high tone: 19.1 kHz at −1 dBFS seen wide.",
+    "Peaks and headroom: tones whose peaks fall between samples (up to 3 dB over full scale) and the headroom signals, where the filter’s ringing clips or wraps. Impulse and step: the waveforms, peaks found by oversampling the capture. Compression against frequency: a 0 dBFS sweep against a −20 dBFS one. All: every one in turn. None of these but the first two carries the standard’s name."
+   ]
+  },
+  "oob_view": {
+   "title": "Graph",
+   "paras": [
+    "Spectrum: what lies above the band. Images: each image against its tone. Filter: the reconstruction filter’s response. Impulse: the impulse and step. Peaks: the tones between samples against the same tones 3 dB lower."
+   ]
+  },
+  "oob_peaks_readings": {
+   "title": "Peaks between samples: the readings",
+   "paras": [
+    "The peaks test plays a tone at a d-th of the rate (a quarter, a sixth, an eighth), phased so that its samples stay under the peak the wave reaches between them, once at full level and once 3.01 dB lower. A DAC whose filter has no room above full scale clips those peaks between the samples.",
+    "Line at each odd multiple (peaksLine:<d>:<h>): the level at each odd multiple h of the tone, in dB against the tone, read on the full-level copy. Each row is named for what lies there. On a linear DAC the lines there are the tone’s own images (the rate less the tone, the rate plus the tone, and so on), so the figure is the reconstruction filter’s image rejection, not distortion; a row also says where the tone’s own harmonic, half the rate or the band above half the rate lies there instead.",
+    "Products (peaksProducts:<d>): the change between the full-level copy and the copy 3.01 dB lower. The lines of the two copies are turned to one time origin through the tone’s phase as sent, the lower copy scaled up by the tone’s own ratio between the copies as read (so a flat gain step cancels too), and subtracted as vectors, so whatever a linear DAC does to both alike cancels, its images included, and what clipping between the samples adds does not. A DAC’s ordinary distortion does not scale with the tone either, so a figure there is called clipping only where it stands clear of what a smooth third-order law gives. On a linear DAC it is a “<” bound, at the noise of the difference and the test signals’ own change; without the lower copy in the run it is a dash saying so.",
+    "A pair product on an image: of the tone pairs, a product that falls on an image of either tone (a multiple of the rate, plus or less a tone) can’t be told apart from the filter’s image there, so it is a dash giving that reason, which names the image. It is left out of the pair’s summed products (pairProducts:<pair>), and that row’s notes list what was left out. When none of a pair’s products stands over the noise, pairProducts:<pair> is a “<” bound at the RMS sum of the products’ own bounds, not a dash. The image itself is read on the Images view.",
+    "In the window each of these is a tile of its own after the headline and the path checks, headed by its name as the result gives it, a row a channel: the products first, then the lines (each line’s foot says what lies there on a linear DAC), then a pair’s products on an image, each a dash with its reason in full."
+   ]
+  },
+  "lowlevel_what": {
+   "title": "Low-level signals: what to measure",
+   "paras": [
+    "Low-level tone: a 1 kHz tone at −90.31 dBFS, three code levels at 16 bits, undithered, shown as its averaged waveform. 1 kHz is also a USB frame rate, so noise from the USB frames there averages in with the tone; a frequency near 1 kHz clear of the mains and USB lines can be played instead, and the result says which was played. Staircase: a monotonicity staircase, a step at a time. Tone on an offset: a small tone (−60 dBFS) on a DC offset, its level, distortion and noise at each offset; an offset is given as a fraction of full scale, from −1.0 to +1.0, the same on both channels, and by default the tone is played at 1/2, 1/4 and 1/8 of full scale in turn, where many bits change at once. An offset whose sum with the tone would pass full scale is lowered to the largest that fits, and says so. Each result names its offset as a fraction of full scale with its LSBs, and its DC level at the output in volts where the DAC’s full scale is known (from L2 at L1, else the full scale stated): a DC-coupled output carries that DC to whatever is connected. Idle tones: a slow offset sweep alone and under a −60 dBFS tone, read as a spectrum, a waveform and an autocorrelation, for the tones a delta-sigma DAC can make near silence. Truncation: 997 Hz at −60 dBFS, dithered, averaged many times, for lines that show a word shortened inside the DAC. All: every one in turn.",
+    "None of these is an AES17 reading."
+   ]
+  },
+  "lowlevel_offsets": {
+   "title": "Offsets for the tone on an offset",
+   "paras": [
+    "The tone on an offset is a small sine added to a DC offset, to see the DAC’s low-level behaviour away from zero, at its major bit-switching points (X8). The offset is as Audio Precision’s generators have it: a fraction of full scale from −1.0 to +1.0, the same on both channels, with the sine and the offset together held within full scale.",
+    "1/2, 1/4 and 1/8 of full scale (the default): the tone is played on each of those three offsets in turn, each read on its own. One offset: only the one typed, 0.5 unless changed.",
+    "The DC level each offset comes to is said before it plays, in volts where the DAC’s full-scale output is known: a DC level at the DAC’s output reaches whatever follows it, so check that what follows takes DC.",
+    "Shown when the measurement chosen is Tone on an offset, or All."
+   ]
+  },
+  "lowlevel_tone_at": {
+   "title": "The low-level tone’s frequency",
+   "paras": [
+    "1 kHz (the default), as the low-level tone is usually played; or Near 1 kHz, clear of mains and USB lines: a frequency a few hertz away, chosen so that the mains’ harmonics (at the frequency set on Noise & hum) and the lines the USB frames make fall clear of the tone’s bins, so a line beside a tone only a few codes high isn’t taken for the DAC’s own.",
+    "The result says which frequency was played. Shown when the measurement chosen is Low-level tone, or All."
+   ]
+  },
+  "lowlevel_view": {
+   "title": "Graph",
+   "paras": [
+    "Waveform: the low-level tone averaged in step. Staircase: the steps. Offsets: the readings at each offset. Autocorrelation: a repeating pattern whose lines are too low to see in a spectrum. Spectrum: what the averaged record holds."
+   ]
+  },
+  "jtest_bits": {
+   "title": "J-test word length",
+   "paras": [
+    "The J-test signal, devised by Julian Dunn, is defined at 24 bits: a tone at a quarter of the rate, 3 dB under full scale, with a slow square wave in the lowest bit. 16 bits is made too and labelled as an adaptation. The word is never longer than the stream’s: on a 16-bit stream, 24 bits asked plays the 16-bit form, labelled so. The signal was made to provoke jitter from the data pattern on a long AES3 or S/PDIF cable; over USB that cause is absent, so what it can show here is bit activity reaching the analogue side, and it is named so, not as jitter susceptibility."
+   ]
+  },
+  "jtest_view": {
+   "title": "Graph",
+   "paras": [
+    "Spectrum: the whole J-test spectrum, with the signal’s own lines taken off as it was sent. Sidebands: each line beside the tone, with and without the square wave. Skirt: the spread round a high tone converted to jitter, as a density and its running total, an upper bound."
+   ]
+  },
+  "dbfs": {
+   "title": "dBFS",
+   "paras": [
+    "Decibels against digital full scale: the unit of a level inside a DAC’s input, used only when the signal comes from a digital source (Audio device or Test files). AES17-2020 defines full-scale level (3.12.1) as the level of a 997 Hz sine whose positive peak, undithered, just reaches the highest code, and dBFS (3.12.3) as an RMS level in decibels against it. So a full-scale sine reads 0 dBFS, a tone at −20 dBFS has a tenth of its voltage, and a square wave reaching the highest and lowest codes reads +3.01 dBFS.",
+    "dBFS is always an RMS level. A signal’s peaks are given beside its level and named as peaks: the largest sample, and the true peak, which can fall between samples and go past full scale while every sample stays inside it (a 3 kHz tone at 48 kHz whose crest lies midway between two samples reads 0.17 dB low by its samples alone). A full-level signal that is dithered is lowered so that its dithered peak just reaches full scale, as the standard asks.",
+    "Test levels are set against the maximum input level, L1, which for most DACs is full scale (see Maximum input level). The DAC’s output is given in volts, with dBV and dBu beside. With the analyzer’s outputs as the source there is no dBFS anywhere."
+   ]
+  },
+  "db_sacd": {
+   "title": "dB SA-CD",
+   "paras": [
+    "The unit of a DSD level. The Super Audio CD specification (its annex D.2) puts 0 dB SA-CD at a sine whose peak is half the largest level a DSD stream can carry, so full modulation would be +6.02 dB SA-CD. It is defined for DSD64 (2.8224 MHz); the program uses it at the other DSD rates too, by convention, and results say so.",
+    "The same annex limits a stream: its peak to +3.10 dB SA-CD (D.3.1), its long-term level to +1.51 dB SA-CD (D.3.2), and its signal and noise from 40 to 100 kHz to the RMS of a sine at −20 dB SA-CD (D.4). The program’s test streams keep to these unless a test asks otherwise. DSD levels are read after a 50 kHz low-pass of 30 dB an octave (D.1), applied in arithmetic, and say so.",
+    "How 0 dB SA-CD relates to PCM full scale is measured, not assumed. The specification recommends that a player give the same output for both (annex E.1); many DACs put DSD about 6 dB lower. The DAC page shows it as the DSD-to-PCM offset.",
+    "AES17-2020 defines nothing for DSD. A DSD figure made by one of its methods is named “by the method of AES17-2020 6.4.1, with 0 dB SA-CD as reference” (with the clause it used), never by the standard’s name alone."
+   ]
+  },
+  "dop": {
+   "title": "DoP (DSD over PCM)",
+   "paras": [
+    "The way DSD reaches a DAC over a link that carries PCM only, as a computer’s audio output does. Each 24-bit PCM frame carries 16 DSD bits for its channel, oldest first, under an 8-bit marker that alternates between two values from one frame to the next (the DoP open standard, version 1.1). The PCM rate is the DSD rate over 16: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256 (192, 384 and 768 kHz for the 48 kHz family), so the highest PCM rate the DAC accepts sets the DSD rates within reach.",
+    "A DAC switches to DSD after 32 frames in a row carry the marker on every channel, and back to PCM at one missing marker. So the program runs the markers without a break from before the signal to after it, with half a second or more of DSD’s silence pattern at each end and the signal faded in and out.",
+    "DoP needs the 24-bit path exact: any volume change or rate conversion destroys it. A DAC that doesn’t recognise the stream plays it as PCM: a hiss near −50 dBFS, with the test tone about 54 dB under full scale. That is also what “not locked” looks like, so the program’s witness is the decoded tone at its expected level, its noise and distortion beside the stream’s own as sent. The marker’s own tone, at half the PCM rate, is not used: at DSD64 only 384 kHz capture would reach it, and a DAC’s filter may remove it.",
+    "Test files for DSD are written as DSF or DSDIFF; the player sends them on as DoP. Native DSD from the program itself has a place kept for it and is not built."
+   ]
+  },
+  "digital_zero": {
+   "title": "Digital zero",
+   "paras": [
+    "What a DAC is given for silence. In AES17-2020 (3.14) digital zero is dither alone, at the level right for the word length: the standard’s idle-channel noise (6.4.2) and out-of-band noise (6.4.3) are read on it, and the undriven channels of a crosstalk reading carry it (6.5.2).",
+    "All-zero codes, every sample exactly zero, are something else: many DACs detect them and mute (one common DAC chip does so after about 21 ms of zeros, by default). The program reads idle noise on both, as the DAC group’s Digital zero says, and gives the standard’s name only to the figure read on dither alone. A DAC that reads much better on all-zero codes than under a −60 dB tone is marked “mute suspected”.",
+    "Dithered 16-bit silence is itself about −93.3 dBFS over the whole band to half the rate, and −94.1 dBFS from 20 Hz to 20 kHz at 48 kHz: a 16-bit DAC’s idle noise read this way can’t be told from that, and such a figure says it is limited by the test signal."
+   ]
+  },
+  "max_input_level": {
+   "title": "Maximum input level (L1) and maximum output level (L2)",
+   "paras": [
+    "L1 is the maximum input level of AES17-2020 (6.2.1): a 997 Hz tone is raised until THD+N reaches −40 dB, or until the output falls 0.3 dB short of following the level. A DAC that reaches neither by full scale has full scale as its L1: for a digital-to-analogue converter the standard measures the output for a full-scale input (its note on units, 5.5.2). The standard’s test levels are set against L1: −20 dB re L1 for the response and crosstalk, −60 dB for the dynamic range, and so on.",
+    "L2, the maximum output level (6.2.6), is the output at L1, in volts with dBV and dBu beside: the reference for the dynamic range and for analogue readings in dB against full scale.",
+    "The gain in dB(V/FS) comes from a tone at −20 dBFS, scaled up 20 dB; L2 less that figure is the compression at full scale, printed. The two agree unless the DAC is non-linear at full scale.",
+    "The DAC page finds L1 and L2, and later runs use them. Where L1 was only a bound (not reached), later levels are set against full scale and say so. A DAC with a volume control is measured as its output control setting says (a fixed line mode, or at maximum), and the result prints that as the setting."
+   ]
+  },
+  "dac_standing": {
+   "title": "Verified, an interval, a bound",
+   "paras": [
+    "A DAC can be better than the analyzer that measures it, so each headline figure says how far it can be trusted. AES17-2020 asks for an analyzer three times better than what it verifies (5.2.11): 9.54 dB. The analyzer’s own figure is its own unit’s, measured in loopback when the analyzer is characterised and kept with the program’s data; the program never assumes one.",
+    "Verified: the reading stands 9.54 dB or more clear of the analyzer’s own. An interval: a harmonic nearer than that. Near the analyzer’s own, harmonics add as vectors at a phase nobody knows, so the DAC’s figure lies between the difference and the sum of the reading and the analyzer’s own: at a three-times margin the reading can be 2.50 dB high or 3.52 dB low. A bound: a harmonic no larger than the analyzer’s own, shown as “<” the sum of the two. A bound is never set at the analyzer’s figure alone: equal and opposite harmonics can cancel to nothing while the DAC’s is as large as the analyzer’s.",
+    "Limited by the analyzer: noise within the three-times margin. Noise adds as powers, so the analyzer’s can only have raised the reading: the DAC’s noise is below it, its dynamic range above it, shown with “<” or “>”. On one QA403, read on the 0 dBV range, that limit is a dynamic range of about 112.5 dB for a DAC of 2 V at full scale (122 dB where the two noises are equal) and 118.5 dB for 4 V. THD+N at full level is read on a noisier range and can be verified only to about −104 to −107 dB. It is judged at all only where the characterisation read the analyzer at a tone at least as loud as the DAC’s on the same input range, and the characterisation holds the generator 8 dB under its full scale (7.6). The characterisation is made with the loopback wired unbalanced, whatever the project’s wiring, and is kept for unbalanced inputs: its tones for the harmonics reach about +10 dBV (3.2 V), and that only with the project’s ceiling raised that far. So THD+N at full level is judged for a DAC’s output up to about that level, read with unbalanced inputs. For a louder tone the headline THD+N, its harmonics, SINAD and ENOB read not judged. A run read with balanced inputs has no characterisation to be judged against (one for balanced inputs isn’t made yet), so none of its figures is judged against the analyzer. Harmonics are read bin by bin and can be followed far lower, which is why noise and harmonics are stated apart. A harmonic is marked limited by the analyzer when it stands less than 10 dB over the larger of the difference between the two ranges and the analyzer’s own in loopback at the same distance under the range (7.2): the reading on two ranges is what shows it.",
+    "Limited by the test signal: the signal’s own figure (a DSD stream’s noise and distortion as sent, or the dither of a 16-bit signal) is within 9.54 dB of the reading, so the figure may be the signal’s. Not judged: the analyzer’s own figure isn’t known here. The analyzer may not have been characterised yet (characterise it first); the run may have been read with balanced inputs, for which no characterisation is made (above); its characterisation may hold no tone as loud as the DAC’s on that range (above); or the characterisation may not measure that quantity at all: it holds no figure for the analyzer’s own gain non-linearity, so gain non-linearity (6.3.7) reads not judged on every run, and characterising doesn’t change that.",
+    "The conditions of the measurement count too. A reading is under the standard’s name only when the room’s temperature is stated and within 23 ± 5 °C (AES17-2020 4.1), the DAC’s warm-up is stated (0 minutes reads as not stated) and at least the maker’s period, or 5 minutes where the maker gives none (4.5; the warm-up is taken as stated: the program does not time it yet), and, for the maximum input and output levels and the phase between channels, the DAC’s emphasis setting is stated (4.4: those clauses report each setting of an emphasis filter, off included). Anything not stated is printed as a departure by its clause. A result measured with emphasis at another setting than the maker’s recommended one is marked supplementary on every reading (4.4 allows it, so it is no departure and the reading keeps its name), to be read beside the results at the recommended setting."
+   ]
+  },
+  "dac_path_words": {
+   "title": "Confirmed, not shown, cannot tell, failed",
+   "paras": [
+    "An audio system can convert the sample rate, scale the level, mix in other sounds or shorten the word, all without an error, and a measurement made through such a path is of the computer, not the DAC. So every run proves the path by measurement, and each check ends in one of four words.",
+    "Confirmed: the check measured what it looks for and found it as it should be (the rate-check tone’s image where the signal’s own rate puts it). Not shown: nothing wrong was found, but this check, on these signals, couldn’t show it either way (a DAC that resamples inside and filters sharply hides a rate conversion; an impulse record can’t show a slip of one sample). Cannot tell: what the check needs wasn’t there to read, and the reason is printed (a rate-check tone a filter in the path removed (the DAC’s or one before it), say, with its level against 997 Hz beside). Failed: the fault was seen. Only failed stops a measurement; the other three are printed with every result. Under the continuity check, each part played between two pilots says what its pilots found, in the same four words: confirmed where the second pilot lands within six times the scatter the clock’s fit allows (5 ns at the least) of where the first predicts it, and a slip of one frame would have shown; cannot tell where it lands further off by what is not a whole number of frames (the clock moving between the pilots), or where the pilots couldn’t show a slip of one frame; failed where it is off by a whole number of frames: a slip between the pilots. The words after it say by how much.",
+    "No word says the path is good, and none ever will. A check that found nothing has shown only what it can see, and some things no check here can see: processing at the same rate that stays clean to 24 bits, such as an equaliser, crossfeed, a polarity flip or a balance offset inside a driver. So every result carries a sentence that says how far its path was checked. Through an audio device: “path checked for rate, word length, level and continuity”. With test files: “path checked for rate and word length only”, since nothing can be read back from a player and its volume, normalisation or equaliser is invisible to every measured check. Bit-exact is claimed only where the computer has a digital way back from the same output to compare against."
+   ]
+  },
+  "dac_hookup": {
+   "title": "The DAC hookup",
+   "paras": [
+    "In a DAC measurement the analyzer plays nothing: the DAC plays, at levels the program chooses. So the rule that protects the bench for the analyzer’s own tones (no tone until the wiring is confirmed) is not enough, and a DAC hookup has its own confirmation, by the same mechanism: lines to tick, withdrawn when anything they name changes (the route, the device, PCM or DSD, the DAC’s output wiring, the analyzer’s input wiring, the DAC’s stated full-scale output). Nothing plays to the DAC until it is confirmed.",
+    "Then the first capture is always taken on the analyzer’s highest input range and stepped down, and the DAC page’s check plays a quiet tone on the left only, then the right, confirming each arrives on its own input, before it goes up to full scale."
+   ],
+   "items": [
+    "The DAC’s outputs go to the analyzer’s inputs as the Signal path says, and nothing is on the analyzer’s outputs: the reading is of the DAC alone.",
+    "Nothing else is on the DAC’s outputs (no amplifier, loudspeakers or headphones; only a load you have described with its rating): the program plays tones at full scale, signals that go past full scale between samples, and DSD streams that play as a hiss near −50 dBFS when the DAC doesn’t recognise them.",
+    "The DAC’s volume is at 0 dB for the session and put back afterwards: any other setting changes every level, and a volume turned down in software shortens the word.",
+    "The DAC’s stated output is within what the analyzer’s inputs take, and nothing connected to the analyzer is above ±50 V: the analyzer is protected only as far as its input limits.",
+    "The program may take sole use of the device and change its sample rate (with test files: the player plays each file as written, with no volume control, resampling or effects): otherwise other sounds can be mixed in and the rate converted, and the measurement would be of the computer."
+   ]
+  },
+  "recipe_dac_aes17": {
+   "title": "DAC: AES17",
+   "paras": [
+    "The measurements AES17-2020 sets out for a digital-to-analogue converter, in the order its method gives them: the warm-up (as the maker says, or 5 minutes); the DAC page’s check (the path, L1 and L2); gain stability, an hour at −6 dB re L1 read at most a minute apart (6.2.5), the first measurement after the check, since its tone is set from the L1 the check finds, and left out unless you choose it on the recipe’s card; THD+N, dynamic range and polarity; the response and THD+N against frequency; THD+N and gain non-linearity against level; idle-channel noise and power-line products; crosstalk; the two intermodulation pairs; noise modulation; and what lies out of band. Steps that need your hands ask first: swapping the cables left for right, which measures the analyzer’s own channel balance and phase, and putting them back. The DAC’s idle noise is read with it fed digital zero, so the set has no shorting-caps step; the analyzer’s characterisation, which the figures are judged against, asks for shorting caps itself.",
+    "Each figure carries the standard’s name only where every clause it rests on was met, and says which clause it departed from where one wasn’t (the high-pass filter’s reach, the analyzer’s margin, an unknown supply and the others listed under Standards). No limits are built in: the figures are to read and compare. With Formats filled in on the DAC group, the recipe runs once for each format."
+   ]
+  },
+  "recipe_dac_quick": {
+   "title": "DAC: quick look",
+   "paras": [
+    "A first look at a DAC in a few minutes: the DAC page’s check (the path, L1 and L2), THD+N and its spectrum at −1 dB re L1 (−1 dBFS for a DAC that reaches full scale), idle noise, and a short frequency sweep. It is not the standard’s set, and its figures don’t carry the standard’s name where a clause was skipped; DAC: AES17 is the full set."
+   ]
+  },
+  "recipe_dac_posting": {
+   "title": "DAC: posting set",
+   "paras": [
+    "The spectra and pictures a DAC review on a forum usually shows, after the set used on the Super Best Audio Friends forum (SBAF): the spectrum at −1 dBFS and at −90 dBFS, a 19.1 kHz tone seen as wide as the capture reaches, the impulse response, the reconstruction filter’s response, and the J-test. They are pictures to compare, not graded, and none carries the standard’s name."
+   ]
+  },
+  "recipe_dac_dsd": {
+   "title": "DAC: DSD",
+   "paras": [
+    "The DSD measurements, at each DSD rate in the DAC group’s Formats: the output at 0 dB SA-CD and the offset against PCM full scale; THD+N and harmonics at 0, −20 and −60 dB SA-CD and against frequency; the dynamic range and idle noise, with the modulator fed zero and the silence pattern reported apart (a DAC may mute on the pattern); the noise above the audio band; the DAC’s filter, from the modulator’s own noise; the response; the level sweep, with the highest usable level and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream’s artefacts from the DAC’s, with the low-level tones again; the two tone pairs; polarity (a one should give a rising voltage). Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (the DSD renderer takes no offset yet).",
+    "Every figure stands beside the stream’s own as sent: one within 9.54 dB of it is limited by the test signal. AES17-2020 defines nothing for DSD, so a figure made by its method is named “by the method of AES17-2020”, with the clause and 0 dB SA-CD as reference. Without a low-pass filter ahead of the analyzer to compare against, each result says that the analyzer’s own reaction to the DAC’s ultrasonic noise is not ruled out. DSD reaches the DAC as DoP."
+   ]
   }
  },
  "guides": {
@@ -3054,7 +3500,7 @@
    ]
   },
   "tvf": {
-   "what": "Steps a steady tone through the band at one level and measures every step like a single reading: level, gain, THD and THD+N, both channels.",
+   "what": "Steps a steady tone through the band at one level and measures every step like a single reading: level, gain, THD and THD+N, both channels. Fed from a DAC, it steps from 20 Hz to the band-edge at 20 dB and 1 dB under L1 (AES17-2020 6.2.3, 6.3.2), 997 Hz among the steps; the ISO points are AES17’s own sweep by octaves or third octaves, whatever From and To say, and points of your own have 20 Hz, 997 Hz and the band-edge added where missing.",
    "steps": [
     "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
     "Set the points, the level and the range",
@@ -3068,7 +3514,7 @@
    ]
   },
   "tvl": {
-   "what": "Steps the level up at one frequency and measures every step: THD+N, THD, output level and gain, both channels. It can stop by itself before the device clips.",
+   "what": "Steps the level up at one frequency and measures every step: THD+N, THD, output level and gain, both channels. It can stop by itself before the device clips. Fed from a DAC, it plays digital zero first, the idle channel noise of AES17-2020 6.3.7, then L1 down 80 dB in 10 dB steps, and 5 dB steps on down for the gain non-linearity.",
    "steps": [
     "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
     "Set the levels and a stop limit; the input range follows the level",
@@ -3156,7 +3602,7 @@
    ]
   },
   "imd": {
-   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency.",
+   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or Test files), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level L1 (6.3.5, 6.3.6), three other pairs at the DAC group’s level, and the multitone 20 dB under L1 (6.8.3).",
    "steps": [
     "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Multitone or NPR for a load like music",
     "At one level for the spectrum, against level or against frequency for a curve",
@@ -3168,7 +3614,7 @@
    ]
   },
   "xtalk": {
-   "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways.",
+   "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways. Fed from a DAC, each channel plays alone from 20 Hz to the band-edge, at 20 dB under L1 (AES17-2020 6.5.2) and at L1, the other channel carrying dither.",
    "steps": [
     "Short or terminate the device’s inputs on the channel that listens (both, really: each listens in turn)",
     "Load both outputs as in use",
@@ -3279,6 +3725,74 @@
     "The headline is the weighted two-sigma peak (IEC/DIN) unless you choose another; all the figures are in the readings.",
     "A line in the spectrum names a part: 0.556 Hz is once a turn at 33⅓ rpm.",
     "To check the bench, have the analyzer play the tone with a cable from its outputs to its inputs: with Flutter added it should read back what it played."
+   ]
+  },
+  "dac": {
+   "what": "Checks a digital-to-analogue converter (DAC) and the path to it, before anything else is measured: the analyzer only listens while the DAC plays a quiet tone on each channel in turn, a rate-check tone, a ladder of levels up to full scale and digital zero, and with Path checks at All the word-length signals. It finds the maximum input level (L1, in dBFS) and the output there (L2, in volts), the gain in dB(V/FS), the DAC’s clock against the analyzer’s and, for DSD, the offset against PCM; each check of the path ends in one of four words.",
+   "steps": [
+    "In the DAC group, choose where the signal comes from (Test files now; Audio device once its trial on the bench is done), the format, rate and word length; describe the DAC’s output, its control and what it shows",
+    "Wire the DAC’s outputs to IN L and IN R, nothing on the analyzer’s outputs and nothing else on the DAC’s; confirm the DAC hookup’s lines when asked",
+    "Press Once. With Test files, the program writes the files and asks you to play them from your player in order; it recognises each by the short header it starts with",
+    "Read the path checks first, then L1, L2 and the offsets; answer what the DAC’s display shows (its rate, PCM or DSD, its volume)"
+   ],
+   "reading": [
+    "Confirmed, not shown, cannot tell, failed: only failed stops a measurement, and the other three are printed with every result. No word says the path is good (see Confirmed, not shown, cannot tell, failed).",
+    "L1 is full scale for a DAC that neither reaches −40 dB THD+N nor falls 0.3 dB short of following by then. Every later level is set against it.",
+    "The clock offset is in parts per million: the DAC’s clock and the analyzer’s are never locked, and every run fits one against the other.",
+    "Every result says how far the path was checked: through an audio device, “path checked for rate, word length, level and continuity”; with test files, “path checked for rate and word length only”, since a player’s volume or equaliser is invisible to every measured check. Either way, processing at the same rate that stays clean to 24 bits (an equaliser, a polarity flip) is something no check here can see."
+   ]
+  },
+  "nmod": {
+   "what": "Does the DAC’s noise change with the signal? Two measurements of AES17-2020 for converters: signal modulation noise (6.4.4), a tone at 0.4999 of the upper band-edge (9998 Hz at the default 20 kHz), 5 dB under full scale, whose envelope is read in third-octave bands from 50 to 500 Hz, and low-level noise modulation (6.4.5), a 41 Hz tone from 40 dB under L1 down in 10 dB steps until it is under the idle channel noise, which is read first on digital zero, with the noise read at every third-octave frequency from 200 Hz. The analyzer only listens.",
+   "steps": [
+    "Run the DAC page’s check first, so L1 is known and the path is checked",
+    "Choose what to measure; a longer Each reading lasts (DAC group) narrows the noise modulation figure",
+    "Press Once and read the bands"
+   ],
+   "reading": [
+    "Signal modulation: the envelope is taken as the magnitude of the analytic signal round the tone, not by rectifying samples, which would fold harmonics of twice the tone back into the bands.",
+    "Noise modulation: at each frequency, the highest noise over the lowest across the levels. The result prints what unchanging noise would give at the averaging used, so read a figure against it: one close to it says the noise didn’t move.",
+    "These carry the standard’s name only where every clause was met; the result lists any departure."
+   ]
+  },
+  "oob": {
+   "what": "What the DAC puts out above the audio band, and what its reconstruction filter does: the out-of-band noise of digital zero (AES17-2020 6.4.3), images of a tone swept from 20 Hz to the band-edge in third-octave steps (6.6.7), the filter’s pass band, edge, ripple and stop band, one high tone seen wide, peaks between samples and the headroom signals, the impulse and step, and compression at full scale against frequency. The analyzer only listens.",
+   "steps": [
+    "Run the DAC page’s check first",
+    "Choose what to measure (All runs each in turn) and press Once",
+    "Read each figure with its reach: the band the capture covered is printed beside it"
+   ],
+   "reading": [
+    "The capture reaches 86.4 kHz at 192 kHz; AES17-2020’s high-pass runs to 200 kHz (5.2.6), so the out-of-band and image figures are in part and say so. Images round twice the DAC’s rate need 384 kHz capture, which stays greyed out for now.",
+    "There is no filter ahead of the analyzer’s input: a DAC’s ultrasonic noise reaches it at full strength and can raise figures in the audio band. A result that rests on that says so.",
+    "Peaks between samples can go past full scale while every sample is inside it; a filter whose ringing clips or wraps there shows in the peaks and headroom figures."
+   ]
+  },
+  "lowlevel": {
+   "what": "How the DAC behaves near silence and at its smallest steps: a low-level tone (−90.31 dBFS, three code levels at 16 bits, undithered, at 1 kHz or near it) as an averaged waveform, a monotonicity staircase, a small tone on DC offsets given as fractions of full scale (1/2, 1/4 and 1/8 by default), the slow offset sweep for idle tones, and a test for a word shortened inside the DAC. The analyzer only listens.",
+   "steps": [
+    "Run the DAC page’s check first",
+    "Choose what to measure; these readings are long, as they average many periods to get under the DAC’s noise",
+    "Press Once and read the waveform first, then the other views"
+   ],
+   "reading": [
+    "A clean low-level waveform shows its three steps evenly; a DAC whose smallest steps are unequal shows them unequal, and the staircase gives each step’s size.",
+    "Idle tones: a delta-sigma DAC can make tones near silence that move with a small DC offset; the sweep looks for them in the spectrum, the waveform and the autocorrelation, and a DAC without them is not accused.",
+    "Truncation: lines that appear with averaging under a dithered −60 dBFS tone show a word shortened inside the DAC.",
+    "None of these is a reading of AES17-2020."
+   ]
+  },
+  "jtest": {
+   "what": "The J-test, devised by Julian Dunn: a tone at a quarter of the DAC’s rate, 3 dB under full scale, with a slow square wave in the lowest bit, and with it a high tone (and the same tone 20 dB lower, to see whether its sidebands scale with it) and a mid-band one, whose sidebands are read as jitter, and digital zero, so that a line that stays there is not called jitter. The analyzer only listens.",
+   "steps": [
+    "Run the DAC page’s check first",
+    "Choose the word length (24 bits is the test as defined; 16 bits is labelled an adaptation) and press Once",
+    "Read the spectrum, then the sidebands and the skirt"
+   ],
+   "reading": [
+    "The J-test was made to provoke jitter from the data pattern on a long AES3 or S/PDIF cable. Over USB that cause is absent, so what it shows here is the bit activity reaching the analogue side, named so, not jitter susceptibility.",
+    "A sideband is converted to jitter: 500 ps peak to peak on a 20 kHz tone gives each sideband at −96.1 dB. The skirt round a high tone, as jitter, is an upper bound: the analyzer’s own clock is in it too.",
+    "Lines of the signal itself, as sent, are taken off the spectrum before anything is read."
    ]
   }
  },

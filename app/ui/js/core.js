@@ -125,19 +125,95 @@ window.QA = (() => {
   QA.lowerFirst = (t) => { const s = String(t || ''); return /^([A-Z][a-z]|A\s)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
+    dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
-  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf'];
+  // the last five measure a DAC fed digital codes (the app's DAC_ONLY): their pages draw the generic result (QA.DAC_ONLY)
+  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf',
+    'dac', 'nmod', 'oob', 'lowlevel', 'jtest'];
+  QA.DAC_ONLY = ['dac', 'nmod', 'oob', 'lowlevel', 'jtest'];
+  // the app's DAC_CAPABLE and DAC_DIGITAL: these pages play digital codes to a DAC when dac.source is a digital one
+  QA.DAC_CAPABLE = ['thd', 'noise', 'tvf', 'tvl', 'xtalk', 'imd', 'trend'];
+  QA.DAC_DIGITAL = ['Audio device', 'Test files'];
+  // engine.dac_run: whether `meas` plays to a DAC (the analyzer's outputs silent) under the settings S
+  QA.dacRun = (meas, S) => QA.DAC_ONLY.indexOf(meas) >= 0
+    || (QA.DAC_CAPABLE.indexOf(meas) >= 0 && !!S && !!S.dac && QA.DAC_DIGITAL.indexOf(S.dac.source) >= 0);
+  QA.isGeneric = (r) => !!r && r.generic === 'dac';     // a digital run's generic result (its own tiles and views)
+  // dac.model.WORDS: a path check ends in one of these four, exactly [design 6, 12.7]; nothing says "passed"
+  // [design 0, rule 2]
+  QA.DAC_WORDS = ['confirmed', 'not shown', 'cannot tell', 'failed'];
+  QA.isDigital = (S) => !!S && !!S.dac && QA.DAC_DIGITAL.indexOf(S.dac.source) >= 0;
+  // The measurements in which the analyzer plays nothing, as the app works them out under the settings in force (GET
+  // /state's dac.silent, from engine.needs_tone): the one list, never a copy kept here [design 12.4]
+  QA.silent = () => { const d = QA.S.server && QA.S.server.dac; return d && Array.isArray(d.silent) ? d.silent : []; };
+  // Python's round(a, dp) as text, a > 0 and dp possibly negative: worked on the double's exact decimal expansion
+  // (toFixed is exact to 100 places), half to even on an exact tie, as Python rounds; toPrecision rounds a tie up, so
+  // 100.5 read 101 here and 100 in the report. null where the expansion isn't to hand (1e21 and over). The program's own
+  // arithmetic, matching Python's documented rounding.
+  const roundText = (a, dp) => {
+    if (!(a < 1e21) || dp > 99) return null;
+    const s = a.toFixed(100), dot = s.indexOf('.'), D = s.slice(0, dot) + s.slice(dot + 1), cut = dot + dp;
+    if (cut < 0) return '0';
+    const keep = D.slice(0, cut), first = D.charAt(cut), tail = D.slice(cut + 1);
+    const odd = +(keep.charAt(keep.length - 1) || '0') % 2 === 1;
+    const up = first > '5' || (first === '5' && (/[1-9]/.test(tail) || odd));
+    let k = (BigInt(keep || '0') + BigInt(up ? 1 : 0)).toString();
+    if (dp <= 0) return k === '0' ? '0' : k + '0'.repeat(-dp);
+    k = k.padStart(dp + 1, '0');
+    return k.slice(0, k.length - dp) + '.' + k.slice(k.length - dp);
+  };
+  // A figure to n significant figures (3 unless said), plain decimals, trailing zeros dropped, the minus sign U+2212 and,
+  // signed, a plus before a positive one: as dac.text.sig writes it ("−0.5", "+6", "123000"), its ties included
+  QA.sig = (v, n, signed) => {
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    n = n || 3;
+    if (+v === 0) return '0';
+    const a = Math.abs(+v), e = Math.floor(Math.log10(a));
+    let dp = n - 1 - e, t = roundText(a, dp);
+    if (t !== null && +t !== 0 && Math.floor(Math.log10(+t)) > e) t = roundText(a, --dp);      // 9.996 to 3 figures is 10.0, not 10.00
+    if (t === null) { const r = Number(a.toPrecision(n)); t = r.toFixed(Math.min(100, Math.max(0, n - 1 - Math.floor(Math.log10(r))))); }
+    if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, '');
+    if (+t === 0) return '0';
+    return (v < 0 ? '−' : signed ? '+' : '') + t;
+  };
+  QA.dbuOf = (volts) => (volts > 0 ? 20 * Math.log10(volts / Math.sqrt(0.6)) : NaN);     // 0 dBu: 0.775 V RMS, a milliwatt in 600 Ω; a D/A output in dBu as [AES17 5.5.2, Table 4] recommends
+  const finite = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
+  // A DAC's full-scale output, volts RMS of a full-scale sine [design 9.1; AES17 3.12.1]: from the gain its check
+  // measured (the −20 dBFS tone's output scaled up 20 dB, in dB(V/FS)) where there is one, else L2 raised by L1's
+  // distance under 0 dBFS, which carries whatever compression L1 was found by [AES17 6.2.1] and so is said as such (from 'L1 and L2', L2 the
+  // output at L1 [AES17 6.2.6]); null while neither is known
+  QA.dacFullScale = (gain, l1, l2) => {
+    if (finite(gain)) return { v: Math.pow(10, +gain / 20), from: 'gain' };
+    if (finite(l1) && l2 > 0) return { v: l2 * Math.pow(10, -l1 / 20), from: 'L1 and L2' };
+    return null;
+  };
+  // A format as the app names it (app.dacsource.format_words): "PCM 48 kHz 24-bit", "DSD64 (2.8224 MHz) over DoP"
+  // [DoP 1.1 §2]
+  QA.dacFormat = (d) => {
+    if (!d) return '';
+    if (d.format === 'DSD') {
+      const rate = +d.dsdRate, base = rate % 44100 === 0 ? 44100 : 48000;
+      return 'DSD' + Math.floor(rate / base) + ' (' + String(+(rate / 1e6).toFixed(4)) + ' MHz) over ' + (d.transport || 'DoP');
+    }
+    return 'PCM ' + String(+(+d.rate / 1000).toFixed(1)) + ' kHz ' + (+d.bits) + '-bit';
+  };
+  QA.dsdName = (rate) => { const base = rate % 44100 === 0 ? 44100 : 48000; return 'DSD' + Math.floor(rate / base) + (base === 48000 ? ' (48 kHz family)' : ''); };
+  // The audio device the dac settings name, as the app lists it (GET /state's dac.devices), or null
+  QA.dacDevice = (S) => {
+    const d = QA.S.server && QA.S.server.dac, id = S && S.dac ? S.dac.device : '';
+    return (d && (d.devices || []).find((x) => x.id === id)) || null;
+  };
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
-  // 3 significant figures with the prefix chosen after rounding (0.9998 µF reads 1 µF, not 1000 nF), the sign kept as a minus
+  // 3 significant figures with the prefix chosen after rounding (0.9998 µF reads 1 µF, not 1000 nF), the sign kept as a minus;
+  // the figure as QA.sig writes it, ties to even as app.words.si does (1.125 V reads 1.12 V) [design errata E20]
   QA.si = (v, unit) => {
     if (v === null || v === undefined || !isFinite(v)) return '—';
     if (v === 0) return '0 ' + unit;
     const st = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
     let i = st.findIndex(([k]) => Math.abs(v) >= k);
     if (i < 0) i = st.length - 1;
-    let t = +(v / st[i][0]).toPrecision(3);
-    if (i > 0 && Math.abs(t) >= 1000) { i -= 1; t = +(v / st[i][0]).toPrecision(3); }
-    return String(t).replace('-', '−') + ' ' + st[i][1] + unit;
+    let t = QA.sig(v / st[i][0], 3);
+    if (i > 0 && Math.abs(+t.replace('−', '-')) >= 1000) { i -= 1; t = QA.sig(v / st[i][0], 3); }
+    return t + ' ' + st[i][1] + unit;
   };
   QA.REPEAT = (p) => QA.MEAS.indexOf(p) >= 0 && ['thd', 'noise', 'zout', 'cmrr', 'trend', 'pop', 'wf'].indexOf(p) < 0;
   QA.timeOfDay = (iso) => (iso ? String(iso).slice(11, 19) : '');       // an ISO time as the clock read it: 14:02:11

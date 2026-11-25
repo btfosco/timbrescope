@@ -303,7 +303,7 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
 # can't touch (the tone's phase and polarity, the mains frequency, the analyzer's own floors) stays as it is.
 CLIPPED_ROW = ["The input clipped", "the analyzer's readings, not the device's: choose a higher input range", ""]
 _CLIP_KEEP = ("Gain at the probe", "Polarity", "Phase", "Phase between the channels, R−L", "  noise, generator off",
-              "Read with", "Mains frequency, as found", "Floor on +")
+              "Read with", "Mains frequency, as found", "Floor on +", "Blocks' overlap")
 _CLIP_LEAST = ("Level", "Output, volts RMS", "Fundamental", "Gain", "Positive peak", "Wideband RMS", "Peak, true (between samples)",
                "  the largest sample")
 
@@ -356,9 +356,30 @@ def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
     """(rows, raw, raw_rows, raw_least): readings_rows' rows with the raw values behind them, this call's own (last_raw,
     last_raw_rows, last_raw_least say what each holds). Rules and runs side by side read these, never a value another
     call made in between."""
+    if _generic(r):
+        # a digital run's generic result [design 12.4, 11.1]: its rows are app.dacviews', before anything analogue reads it;
+        # its cells are words already, so no raw values stand behind them
+        from . import dacviews
+        rows = [list(x) for x in dacviews.readings_rows(r)]
+        _LAST.raw, _LAST.raw_rows, _LAST.raw_least = {}, {}, {}
+        return rows, {}, {}, {}
     rows = _rows(m, r, g)
     _LAST.raw, _LAST.raw_rows, _LAST.raw_least = rows.raw, rows.raw_rows, rows.raw_least
     return list(rows), dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)
+
+
+def _generic(r) -> bool:
+    """Whether a result is a digital run's generic one (results["generic"] == "dac")."""
+    return isinstance(r, dict) and r.get("generic") == "dac"
+
+
+def _dac_source_words(r: dict) -> Optional[str]:
+    """A digital run's source in words for its CSV: the route and the device it played to."""
+    d = r.get("dac") or {}
+    dev = d.get("device") if isinstance(d.get("device"), dict) else {}
+    route = str(d.get("route") or "")
+    name = str(dev.get("name") or "")
+    return (route + (f", {name}" if name else "")) or None
 
 
 def noise_snr_label(r: dict, g: Optional[dict] = None) -> str:
@@ -410,6 +431,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR")):
             # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
             rows.append(["THD+N notch, either side"] + [_fmt(notch[c], 1, "Hz") for c in "LR"])
+        # the notch of [AES17 5.2.8] (Q from 1.2 to 3; its shape unstated there, a second-order response here): its Q and
+        # shape printed with the reading [design 10.1, Decision 8]
+        if any((ch.get(c) or {}).get("notchQ") is not None and notch[c] is not None for c in "LR"):
+            rows.append(["THD+N notch, Q and shape"] + [(ch.get(c) or {}).get("notchWords") or "—" if notch[c] is not None else "— (no THD+N or SNR read)" for c in "LR"])
         # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
         for row in rows:
             if row[0] in ("Fundamental", "THD", "THD+N", "SNR") and len(row) == 3:
@@ -1175,9 +1200,60 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             rows.append(["  retaken", W.where(again, unit, 8), ""])
         if out:
             rows.append(["  left out, not graded", W.where(out, unit, 8), ""])
+    if m in ("thd", "noise"):
+        _window_figure_rows(rows, r, ch)
+    if m == "fr" and any((ch.get(c) or {}).get("effectiveAverages") is not None for c in "LR"):
+        rows.append([AVERAGING_LABEL] + [averaging_text((ch.get(c) or {}).get("overlapPct"), (ch.get(c) or {}).get("effectiveAverages"),
+                                                        (ch.get(c) or {}).get("averages")) if ch.get(c) else "—" for c in "LR"])
     if m in ("thd", "noise") and r.get("overloaded") is True:
         return _clipped_rows(m, rows)
     return rows
+
+
+AVERAGING_LABEL = "Blocks' overlap, and the averages in effect"
+LEAK_LABEL = "Limited by the window's leakage"
+
+
+def averaging_text(overlap_pct, effective, blocks, overlap_range=None) -> str:
+    """The overlap and the effective number of averages [design F4/F5 5; Heinzel 2002, 10, eq. 27], as the readings
+    print them: "87.5 %: 2.43 averages in effect, of 8 blocks" where blocks overlap, "0 %: 4 averages, each block its own capture" where none do.
+    `overlap_range`: [least, most], percent, where neighbouring blocks overlap unevenly: "0–87.5 %: 2.84 averages in
+    effect, of 4 blocks"."""
+    if not isinstance(effective, (int, float)):
+        return "—"
+    if overlap_range and all(isinstance(v, (int, float)) for v in overlap_range) and overlap_range[1] > 0:
+        return (f"{W.sig(overlap_range[0], 3)}–{W.sig(overlap_range[1], 3)} %: {W.sig(effective, 3)} averages in effect, "
+                f"of {blocks} blocks")
+    ov = float(overlap_pct or 0.0)
+    if ov > 0:
+        return f"{W.sig(ov, 3)} %: {W.sig(effective, 3)} averages in effect, of {blocks} blocks"
+    n = W.sig(effective, 3)
+    return f"0 %: {n} average{'' if n == '1' else 's'}" + (", each block its own capture" if (blocks or 0) > 1 else "")
+
+
+def leak_text(lk: Optional[dict]) -> str:
+    """A channel's leakage message [design F4/F5 4] in its row: the readings it limits, the window, the leak and the
+    floor. The message is the program's own; the window's transform it is worked from is [Heinzel 2002, 8]."""
+    if not lk:
+        return "no"
+    from .engine import reading_name
+    names = ", ".join(reading_name(k) for k in lk.get("readings") or [])
+    if lk.get("per") == "band":          # a band reading's sums over its bins
+        return (f"{names} (through {lk.get('window')}: the tone leaks {W.sig(lk.get('leakDbc'), 3)} dBc in all into the "
+                f"bins read, the floor there {W.sig(lk.get('floorDbc'), 3)} dBc in all)")
+    return (f"{names} (through {lk.get('window')}: the tone leaks up to {W.sig(lk.get('leakDbc'), 3)} dBc a bin, the floor "
+            f"there {W.sig(lk.get('floorDbc'), 3)} dBc a bin)")
+
+
+def _window_figure_rows(rows: list, r: dict, ch: dict) -> None:
+    """Level & distortion's and Noise & hum's rows on how the spectrum was read: the overlap and the averages in effect
+    [design F4/F5 5], and, where a channel's readings are limited by the window's leakage, which and by how much
+    [design F4/F5 4]."""
+    if r.get("effectiveAverages") is not None:
+        rows.append([AVERAGING_LABEL, averaging_text(r.get("overlapPct"), r.get("effectiveAverages"),
+                                                     r.get("blocksAveraged", r.get("averages")), r.get("overlapRangePct")), ""])
+    if any((ch.get(c) or {}).get("leakLimited") for c in "LR"):
+        rows.append([LEAK_LABEL] + [leak_text((ch.get(c) or {}).get("leakLimited")) for c in "LR"])
 
 
 def as_measured_words(created, why: str = "") -> str:
@@ -1331,29 +1407,40 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
         pth = (rec.get("settings") or {}).get("path") or {}
         ext = f"{pth.get('extL') or 0:g} / {pth.get('extR') or 0:g}" if pth.get("extL") or pth.get("extR") else None
         answers = "; ".join(f"{k}: {v}" for k, v in (rec.get("answers") or {}).items() if str(v).strip())     # typed at a recipe's step
-        win = as_window(m, g)
+        generic = _generic(r)
+        win = None if generic else as_window(m, g)
         shown = None if not win else (f"in {win[0]}" + (f", less the {win[1]:g} dB external gain (input-referred)" if win[1] else "")
                                       + "; every other reading at the analyzer's inputs, in its own unit")
-        for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
-                           ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
-                           ("imported from", origin_words(rec)),
-                           ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
-                           ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
-                           ("analyzer", _describe_analyzer(a) if a else None),
-                           ("sample rate Hz", a.get("rate")),
+        # a digital run (generic result): where its codes came from and their format, in place of the analogue
+        # page's own settings (its FFT size, window, band, load and level are not what it was read with)
+        analogue = () if generic else (
                            _size_row(m, g, r), ("window", g.get("win")),
                            ("band", _band_words(g, r)), ("weighting", _weighting_words(rec, g, r)),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
                            *(_fr_rows(g, r) if m == "fr" else []),
                            # the SNR's reference, which the noise's SNR row is named with
-                           *([("SNR against", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else [])):
+                           *([("SNR against", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else []))
+        digital = (("digital source", _dac_source_words(r)), ("format", (r.get("dac") or {}).get("format"))) if generic else ()
+        for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
+                           ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
+                           ("imported from", origin_words(rec)),
+                           ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
+                           ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
+                           ("analyzer", _describe_analyzer(a) if a else None),
+                           ("sample rate Hz", a.get("rate")), *digital, *analogue):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
         w.writerow(["reading", "L", "R"])
         w.writerows(readings_rows(m, r, g))
         w.writerow([])
+        if generic:
+            # what follows the readings table is app.dacviews' (every reading at full precision, the checks, every
+            # point of every graph), never the analogue page's spectrum, which a generic result doesn't have
+            from . import dacviews
+            w.writerows(dacviews.csv_rows(r))
+            return
         if m in ("tvf", "tvl"):
             # an outside source: the analyzer played nothing, so nothing is known of the level at the device's input
             # (the cell is left empty) and the "gain" is each tone's level against the reference tone

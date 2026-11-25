@@ -47,7 +47,7 @@ def main() -> int:
         return job, time.monotonic() - t0
 
     proj = c.new_project("Drive check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
-    say(f"Project {proj['path']}")
+    say(f"Project {Path(proj['path']).name}")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
     st = c.status()
     say(f"Analyzer: {'demo' if st['demo'] else 'QA403'} at {st['rate']} Hz, firmware {st.get('firmware')}")

@@ -262,7 +262,7 @@ def test_suspect_runs_recordings_and_the_whole_log_over_http(app):
     rid = c.run("thd", wait=True)["runIds"][0]
     assert c.runs(suspect=True) == [] and [r["id"] for r in c.runs()] == [rid]
     wav = c.run_audio(rid, out=str(tmp / "run.wav"))
-    assert wav[:4] == b"RIFF" and (tmp / "run.wav").read_bytes() == wav and len(wav) == 44 + 16384 * 8
+    assert wav[:4] == b"RIFF" and (tmp / "run.wav").read_bytes() == wav and wav[40:44] == (16384 * 8).to_bytes(4, "little")
     assert c.run_audio(rid, normalise=True) != wav
     out = c.export_run_audio(rid)
     assert out["path"].endswith(f"recordings/{rid}_thd.wav") and out["bytes"] == len(wav) and "main" in out["parts"]

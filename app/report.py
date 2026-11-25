@@ -16,7 +16,7 @@ import functools
 import math
 import re
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import matplotlib
 matplotlib.use("Agg")
@@ -272,9 +272,31 @@ def _pick(ctl, run_ids, scope) -> List[str]:
     return [ctl.current[m] for m in ST.MEASUREMENTS if ctl.current[m]]
 
 
-def _views_for(m: str, settings: dict, views) -> List[str]:
+def _views_for(m: str, settings: dict, views, results: Optional[dict] = None) -> List[str]:
     """The views of a run a report draws: the one its settings show (the default, "shown"), every one ("all"), or the
-    ones named ({measurement: [view]}, by the plot's name or the setting's label; a plain list: wherever they apply)."""
+    ones named ({measurement: [view]}, by the plot's name or the setting's label; a plain list: wherever they apply).
+    A digital run (its generic result, `results`) draws each of its own views once: the page's views that stand for
+    the same one of them (a DAC-capable measurement's [design 12.4]) are drawn as the first that does, and "all" adds
+    every view of the result's own that no page view stands for (spectrum-near, thdn-frequency, ...); its own views
+    can be named too."""
+    generic = plots.is_generic(results)
+    keys = _views_wanted(m, settings, views, plots.views_of(m, results) if generic else None)
+    if not generic:
+        return keys
+    if views == "all":
+        keys += [v for v in plots.views_of(m, results) if v not in keys]
+    out, seen = [], set()
+    for v in keys:
+        to = plots.generic_view(m, results, v)
+        if to is None or to not in seen:
+            out.append(v)
+            seen.add(to)
+    return out
+
+
+def _views_wanted(m: str, settings: dict, views, own_views: Optional[List[str]] = None) -> List[str]:
+    """own_views: the views a digital run's generic result can be drawn in by name (plots.views_of), else the page's."""
+    have = own_views or list(plots.VIEWS[m])
     try:
         own = plots.default_view(m, settings)
     except ValueError as e:                            # a view with no plot: said, not drawn as another
@@ -293,10 +315,10 @@ def _views_for(m: str, settings: dict, views) -> List[str]:
         raise ApiError(400, "bad_views", 'views is "shown", "all", a list of views, or {measurement: [views]}.')
     keys = []
     for v in want:
-        key = v if v in plots.VIEWS[m] else plots.VIEW_MAP[m].get(str(v))
+        key = v if v in have else plots.VIEW_MAP[m].get(str(v))
         if key is None:
             if strict:
-                raise ApiError(400, "bad_view", f"{ST.TITLES[m]} has no view {v!r}: " + ", ".join(plots.VIEWS[m]) + ".")
+                raise ApiError(400, "bad_view", f"{ST.TITLES[m]} has no view {v!r}: " + ", ".join(have) + ".")
             continue
         if key not in keys:
             keys.append(key)
@@ -997,7 +1019,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         if how == "measured":
             for rec in recs:
                 rec["analysis"] = _as_measured(rec)
-        run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views) for rec in recs}
+        run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views, rec.get("results")) for rec in recs}
         blocks = _blocks(recs, rr, one_round=recipe_run is not None)
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
         records = _series_records(ctl, blocks, recs)
@@ -1006,6 +1028,9 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         session["devices"] = _devices(recs)
         analyzer_line = _analyzer_line(recs, ctl)
         log = list(ctl.session.data.get("log", []))[-120:]
+        # from the whole log, the older logs (log.old*.jsonl) as well: a Continue's line may be older than these, and
+        # moved out of the project file before a hookup line repeating its name (as store._project_logins reads them)
+        logins = _logins(list(ctl.session.archived_log()) + list(ctl.session.data.get("log", [])))
         base = ctl.session.reports_dir() / _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
         out_dir, k = base, 2
         while out_dir.exists():                        # two reports in the same second: never write over the first
@@ -1017,7 +1042,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         for rec in again:                              # analysed outside the lock, as an overlay is: the window goes on
             _analyse_again(ctl, rec, made)
         files, pages, grades = _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title,
-                                             session, analyzer_line, log, run_views, how, made)
+                                             session, analyzer_line, log, run_views, how, made, logins=logins)
         with ctl.lock:
             sess.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
     finally:
@@ -1047,8 +1072,8 @@ def _devices(recs: List[dict]) -> List[dict]:
 
 
 def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
-                  log, run_views, how, made):
-    """The report's files written into out_dir: (files, pages, grades)."""
+                  log, run_views, how, made, logins=()):
+    """The report's files written into out_dir: (files, pages, grades). logins: _logins of the whole project log."""
     for rec in list(recs) + list(records.values()):    # a verdict not in force (graded with limits off) is neither shown nor counted
         if not LM.in_force(rec.get("verdict"), (rec.get("settings") or {}).get("limits")):
             rec["verdict"] = None
@@ -1074,7 +1099,7 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
         job = {"recs": recs, "sec": sec, "theme": theme, "title": title, "session": session, "analyzer": analyzer_line,
                "analysis": ("Figures and verdicts: " + (_as_now_words(made)[0].lower() + _as_now_words(made)[1:] if how == "now" else
                             "as each run was measured, with the analysis settings and limits of its time") + "; each run's page says which"),
-               "log": log, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables}
+               "log": log, "logins": logins, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables}
         toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
         with PdfPages(p) as pdf:
             book = _Book(pdf, False)
@@ -1398,9 +1423,42 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         _side_by_side_pages(book, m, rs)              # the newest of them as a table, reading by reading, with what changed
     if sec["log"] and job["log"]:
         toc.append(("Project log", book.pages + 1))
-        _text_page(book, [f"{e.get('at', '').replace('T', ' ')[:16]}  {e.get('kind', '')}: {e.get('text', '')}" for e in job["log"]],
-                   "Project log")
+        _text_page(book, [_log_line(e, job.get("logins", ())) for e in job["log"]], "Project log")
     return toc
+
+
+# What the program itself writes into the project log that belongs to this computer, left out of a report's log page
+# (the log itself keeps it): the name this computer's user signs in under, taken for a Continue that named no one
+# (Controller._continued_by), and the folders of files written (exports, recordings, test files). The program's own rule.
+_LOGIN_CONTINUE = re.compile(r"^Continued by .+? \(this computer's user: (.*?)\): ")
+_LOGIN_WHO = re.compile(r"^Continued by (.+?) \(this computer's user: ")
+# a path's folders: from a "/", "~/" or drive letter that starts a word or follows a quote or bracket, each folder's
+# name up to its "/" (no ": ", ", " or quote in it, and not ending in a space, so the words of a sentence after a path
+# are never taken for its folders); the name after the last "/" is kept
+_ABS_PATH = re.compile(r"(?<![^\s'\"“‘(\[])(?:~?/|[A-Za-z]:[\\/])"
+                       r"(?:(?:[^/\\\n:,'\"“”‘’]|[:,](?! ))*[^/\\\s:,'\"“”‘’][/\\])+")
+
+
+def _logins(entries: Any) -> List[str]:
+    """The sign-in names Continues that named no one were recorded under, as the project log's own lines say
+    (Controller.continue_job's "Continued by <name> (this computer's user: ...)"), longest first."""
+    names = {m.group(1) for e in entries or [] for m in [_LOGIN_WHO.match(str((e or {}).get("text", "")))] if m}
+    return sorted(names, key=len, reverse=True)
+
+
+def _log_line(e: dict, logins: Any = ()) -> str:
+    """A project log entry as the report prints it: its time, kind and text, with the sign-in name a Continue that
+    named no one was recorded under (`logins`, _logins: also where a recipe's hookup line repeats it, "confirmed by
+    Continue (<name>)"), and the folders of the paths the program wrote, left out. What the person typed (a Continue's
+    answer, after "Noted: ") is printed as typed."""
+    text = str(e.get("text", ""))
+    head, sep, typed = text.partition(" Noted: ") if text.startswith("Continued by ") else (text, "", "")
+    head = _LOGIN_CONTINUE.sub(lambda m: f"Continued by this computer's user (its sign-in name left out of the report; "
+                                         f"{m.group(1)}): ", head)
+    for who in logins:
+        head = head.replace(f"({who})", "(this computer's user)")
+    head = _ABS_PATH.sub("…/", head)
+    return f"{e.get('at', '').replace('T', ' ')[:16]}  {e.get('kind', '')}: {head}{sep}{typed}"
 
 
 def _page_title(fig, text: str) -> None:
@@ -1590,7 +1648,15 @@ def _setting_words(f, v) -> str:
     return f"{W.sig(x, 6) if x != round(x) else str(int(round(x)))}" + (f" {u}" if u else "")
 
 
+def _file_name(v: str) -> str:
+    """A file's name without its folders, whichever system's separators name them: a report is made to be shared, and
+    a path on this computer is left out of it as from a setup or recipe written out to share. The program's own rule."""
+    return re.split(r"[\\/]", v.strip().rstrip("\\/"))[-1]
+
+
 def _settings_text(rec: dict, m: str) -> str:
+    if plots.is_generic(rec.get("results")):
+        return _dac_settings_text(rec, m)
     s = rec["settings"]
     g = s.get(m, {})
     keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
@@ -1604,9 +1670,51 @@ def _settings_text(rec: dict, m: str) -> str:
         if win and k == "extGain" and g.get("extGain"):
             return " (taken off no reading: it falls out of dBr against the left channel’s level)"
         return ""
-    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], g.get(k))}{said(k)}" for k in keys)
+    def value(k):                                       # the Generator's file by its name, not where it lies on this computer
+        v = g.get(k)
+        return _file_name(v) if (m, k) == ("gen", "file") and isinstance(v, str) and v.strip() else v
+    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], value(k))}{said(k)}" for k in keys)
     w = ST.wiring(s["path"])
     return f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting + "."
+
+
+def _dac_settings_text(rec: dict, m: str) -> str:
+    """A digital run's settings at the foot of its page: the inputs' wiring (the analyzer's outputs play nothing), the
+    dac group's run and analysis settings that apply, and the measurement's own group for a DAC-only one (for a
+    DAC-capable one, what its digital run reads of it: ST.DAC_GROUP_READS), as [AES17 5.5.1] asks every setting that
+    can affect a result to be stated [design 11.1]. An analogue page's own settings (its FFT size, window, level) are
+    not what a digital run was read with, so they are left out."""
+    s = rec["settings"]
+    groups = (["dac"] if m == "dac" else [m, "dac"]) if m in ST.DAC_ONLY else [m, "dac"] if m in ST.DAC_GROUP_READS else ["dac"]
+    said = []
+    for grp in groups:
+        g = s.get(grp) or {}
+        # a DAC-capable page's own group: only what its digital run reads of it (the tones stepped, how long it ran)
+        only = ST.DAC_GROUP_READS.get(grp) if grp == m and m in ST.DAC_CAPABLE else None
+        for k, f in (ST.SCHEMA.get(grp) or {}).items():
+            if f.kind not in ("run", "analysis") or (only is not None and k not in only):
+                continue
+            try:
+                if f.relevant is not None and not f.relevant(g):
+                    continue
+            except (KeyError, TypeError):              # settings kept before the group had what the rule reads
+                pass
+            if k in g:
+                said.append(f"{f.label} {_setting_words(f, g.get(k))}")
+    w = ST.wiring(s["path"])
+    return f"Wiring: inputs {w['in']}; the analyzer's outputs play nothing.  Settings: " + ", ".join(said) + "."
+
+
+def _dac_rows(r: dict) -> list:
+    """A digital run's readings for the report: app.dacviews' sections, each its title and its rows, then its notes;
+    a title or a note is a line across the table (a row of one cell)."""
+    from . import dacviews
+    rows: list = []
+    for b in dacviews.report_section(r):
+        rows.append([str(b.get("title") or "")])
+        rows += [list(x) for x in b.get("rows") or []]
+        rows += [["    " + str(n)] for n in b.get("notes") or [] if str(n).strip()]
+    return rows
 
 
 READ_SIZE = 8.5
@@ -1616,7 +1724,10 @@ READ_GAP = 0.012
 
 def _reading_lines(row) -> tuple:
     """A readings row laid out: (name lines, L lines, R lines, spans). A row with nothing under R holds one figure for
-    the pair (or the only channel): it spans both columns."""
+    the pair (or the only channel): it spans both columns. A row of one cell is a line across the whole table (a
+    digital run's section title or note)."""
+    if len(row) == 1:
+        return _wrap(str(row[0]), READ_COLS[3] - READ_COLS[0], READ_SIZE), [], [], True
     name, lv, rv = (list(row) + ["", ""])[:3]
     span = (str(rv) == "" and str(lv) != "")
     nw = READ_COLS[1] - READ_COLS[0] - READ_GAP
@@ -1625,14 +1736,28 @@ def _reading_lines(row) -> tuple:
     return (_wrap(name, nw, READ_SIZE), _wrap(lv, lw, READ_SIZE), [] if span else _wrap(rv, rw, READ_SIZE), span)
 
 
-def _reading_rows_drawn(fig, y: float, rows, bottom: float) -> tuple:
+def _reading_rows_drawn(fig, y: float, rows, bottom: float, fresh: bool = False) -> tuple:
     """As many readings rows as fit above `bottom`, from y down (a row wraps within its columns). Returns (y after,
-    the rows that didn't fit)."""
+    the rows that didn't fit). fresh: y is the top of a page of its own, so a row taller than all of it (a digital
+    run's record entry can wrap to more lines than a page holds) is drawn as far as it fits and goes on, marked as
+    continued, at the top of the next page: never a row that fits nowhere."""
     pitch, extra = 0.019, _line_h(READ_SIZE)
+    rows = list(rows)
     for k, row in enumerate(rows):
-        a, b, c, _ = _reading_lines(row)
+        a, b, c, span = _reading_lines(row)
         n = max(len(a), len(b), len(c) or 1)
         h = pitch + extra * (n - 1)
+        if y - h < bottom and fresh and k == 0:
+            keep = max(1, int((y - pitch - bottom) / extra) + 1)
+            more = ["(continued) " + " ".join(a[keep:]).strip()] + [" ".join(x[keep:]).strip() for x in (b, c)]
+            if len(row) == 1:                          # a line across the table goes on as one
+                more = [" ".join(a[keep:]).strip()]
+            elif span:                                 # one figure across both columns goes on across them
+                more[2] = ""
+            y -= pitch
+            for x, lines in ((READ_COLS[0], a[:keep]), (READ_COLS[1], b[:keep]), (READ_COLS[2], c[:keep])):
+                _put(fig, x, y, lines, READ_SIZE, extra)
+            return y - extra * (keep - 1), [more] + rows[1:]
         if y - h < bottom:
             return y, rows[k:]
         y -= pitch
@@ -1707,7 +1832,8 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     rest = []
     on_page = BOTTOM + below < y - 0.15                # room for them at the foot of this page, under some readings
     if sec["readings"]:
-        rows = readings_rows(m, r, s.get(m))
+        # a digital run's generic result: app.dacviews' sections, before anything analogue reads it
+        rows = _dac_rows(r) if plots.is_generic(r) else readings_rows(m, r, s.get(m))
         y -= 0.01
         _reading_head(fig, y)
         y, rest = _reading_rows_drawn(fig, y, rows, BOTTOM + below if on_page else BOTTOM)
@@ -1730,7 +1856,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         book.save(fig)
         fig, y = cont_page(name)
         _reading_head(fig, y)
-        y, rest = _reading_rows_drawn(fig, y, rest, BOTTOM)
+        y, rest = _reading_rows_drawn(fig, y, rest, BOTTOM, fresh=True)
         name = name if name.endswith("(continued)") else name + " (continued)"
     if pending:
         if y - below - 0.02 < BOTTOM:

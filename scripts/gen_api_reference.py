@@ -3,6 +3,7 @@
     python scripts/gen_api_reference.py          tests/test_docs.py fails when the file is out of date"""
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 import re
@@ -57,28 +58,90 @@ def when(fn) -> str:
     return text.replace(" and ", " and ")
 
 
+def plain(x: float) -> str:
+    """A bound written out in full, never in exponent notation (a seed's 2147483647, not 2.14748e+09; 0.00001, not 1e-05)."""
+    return str(int(x)) if float(x).is_integer() else f"{x:.10f}".rstrip("0").rstrip(".")
+
+
 def values(f: ST.Field) -> str:
     if f.choices:
         return ", ".join("null" if c is None else json.dumps(c) for c in f.choices)
     if f.type == "number":
-        return f"{f.lo:g} … {f.hi:g}" if f.lo is not None and f.hi is not None else "any number"
+        return f"{plain(f.lo)} … {plain(f.hi)}" if f.lo is not None and f.hi is not None else "any number"
     if f.type == "text":
         return "text, up to 500 characters"
     return "true, false"
 
 
+def _tidy(text: str) -> str:
+    """A message as the table shows it: what is filled in when it is said as …, a | escaped."""
+    text = text.replace("|", "\\|").strip()
+    return re.sub(r"\{\{|\}\}", "", re.sub(r"(?<!\{)\{[^{}]*\}(?!\})", "…", text))
+
+
+# Functions of app/reanalyse.py that only its command line calls: their refusals are never an API answer.
+REANALYSE_COMMAND_LINE_ONLY = ("main", "analyse_file", "parse_sets")
+
+
+def reanalyse_refusals() -> list:
+    """[(status, code, message)] for each Refused app/reanalyse.py raises on the way to POST /api/v1/runs/{id}/analyse,
+    which for_app answers as an error of the same code and status (400 unless it says otherwise). The message is the
+    literal, f-string or module-level words (as WORDS or WORDS.format(...)) it is made from; a message made otherwise
+    (str(e)) is left for another place to give."""
+    src = (ROOT / "app" / "reanalyse.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    words = {t.id: n.value.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+             and isinstance(n.value.value, str) for t in n.targets if isinstance(t, ast.Name)}
+
+    def message(node) -> str:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.JoinedStr):
+            return "".join(v.value if isinstance(v, ast.Constant) else "{x}" for v in node.values)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+            node = node.func.value
+        return words.get(node.id, "") if isinstance(node, ast.Name) else ""
+
+    out = []
+
+    def visit(node, inside: str) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            inside = node.name if node.name in REANALYSE_COMMAND_LINE_ONLY else inside
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Refused" and not inside
+                and len(node.args) >= 2 and isinstance(node.args[0], ast.Constant)):
+            status = next((k.value.value for k in node.keywords if k.arg == "status"), 400)
+            out.append((str(status), node.args[0].value, message(node.args[1])))
+        for child in ast.iter_child_nodes(node):
+            visit(child, inside)
+
+    visit(tree, "")
+    return out
+
+
+# a code whose first message in the code is not the one a person usually meets: the example is the first message that
+# begins so (busy: the quitting check comes first in Controller._need_idle_analyzer, a running measurement is the usual;
+# project_changed: the wait for an archive being written comes first in the controller, a run analysed again is the usual)
+USUAL = {"busy": "A measurement is running", "project_changed": "The project was closed or opened again"}
+
+
 def errors() -> dict:
-    """{code: (statuses, the first message said with it)} for every refusal the app's code spells out."""
+    """{code: (statuses, the first message said with it, or for a code in USUAL the first that begins as it says)} for
+    every refusal the app's code spells out: the controller's and the server's ApiErrors, and the re-analysis refusals
+    the API answers with (reanalyse_refusals)."""
     found: dict = {}
     rx = re.compile(r'(?:ApiError|_error)\(\s*(\d{3}),\s*"([a-z_0-9]+)"\s*,\s*f?("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')')
+    said = []
     for path in sorted((ROOT / "app").glob("*.py")):
-        for status, code, text in rx.findall(path.read_text(encoding="utf-8")):
-            text = text[1:-1].replace("\\\"", '"').replace("|", "\\|").strip()
-            text = re.sub(r"\{\{|\}\}", "", re.sub(r"(?<!\{)\{[^{}]*\}(?!\})", "…", text))
-            st, first = found.get(code, ([], text))
-            if status not in st:
-                st.append(status)
-            found[code] = (st, first)
+        said += [(s, c, t[1:-1].replace("\\\"", '"')) for s, c, t in rx.findall(path.read_text(encoding="utf-8"))]
+    for status, code, text in said + reanalyse_refusals():
+        text = _tidy(text)
+        st, first = found.get(code, ([], text))
+        if status not in st:
+            st.append(status)
+        usual = USUAL.get(code)
+        if usual and not (first or "").startswith(usual) and text.startswith(usual):
+            first = text
+        found[code] = (st, first or text)
     return {code: (", ".join(sorted(st)), text) for code, (st, text) in found.items()}
 
 
@@ -109,7 +172,7 @@ def render() -> str:
     L += ["## Errors", "",
           "Every refusal is JSON, `{\"error\": {\"code\", \"message\", ...}}`, with the status below. The message is written to be shown",
           "to a person and says what to do; the code is for a script. Gathered from the code: each code with its status and the",
-          "first message that goes with it (… stands for what is filled in when it is said).", "",
+          "first message that goes with it, or the usual one where the first is a rarer case (… stands for what is filled in when it is said).", "",
           "| Code | Status | For example |", "|---|---|---|"]
     for code, (status, text) in sorted(errors().items()):
         L.append(f"| `{code}` | {status} | {text} |")

@@ -7,11 +7,12 @@ from app import settings as ST
 from qa403 import measure as M
 
 
-@pytest.mark.parametrize("n", [8192, 65536, 1048576])
-def test_every_sidelobe_stays_160_db_down_at_any_size(n):
+@pytest.mark.parametrize("n", [8191, 8192, 65536, 1048576])
+def test_every_sidelobe_stays_170_db_down_at_any_size(n):
+    # 165 dB down at up to 131,072 points and 163.7 dB at 1,048,576 before decision 1A (160 was the bound here)
     w = M.window("equiripple", n)
     W = np.abs(np.fft.rfft(w, 4 * n))
-    assert 20 * np.log10(W[4 * 8:].max() / W[0]) < -160 and abs(w.max() - 1) < 1e-9 and w.min() > -1e-4
+    assert 20 * np.log10(W[4 * 8:].max() / W[0]) < -169.9 and abs(w.max() - 1) < 1e-9 and w.min() > -1e-4
 
 
 def test_it_reads_a_line_150_db_down_beside_a_low_tone():

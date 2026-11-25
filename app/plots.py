@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import io
 import math
-from typing import Optional
+from typing import List, Optional
 
 import matplotlib
 matplotlib.use("Agg")
@@ -45,6 +45,15 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
             "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx", "Into a loudspeaker": "spk"}}
+# The DAC's own measurements [design 12.4]: their views are the generic result's, by name (app.dacviews draws them)
+DAC_VIEW_MAP = {"dac": {"Checks": "checks", "Levels": "levels", "Spectrum": "spectrum", "Clock": "clock"},
+                "nmod": {"Signal modulation": "sigmod", "Noise modulation": "noisemod"},
+                "oob": {"Spectrum": "spectrum", "Images": "images", "Filter": "filter", "Impulse": "impulse", "Peaks": "peaks"},
+                "lowlevel": {"Waveform": "waveform", "Staircase": "staircase", "Offsets": "offsets", "Autocorrelation": "autocorr",
+                             "Spectrum": "spectrum"},
+                "jtest": {"Spectrum": "spectrum", "Sidebands": "sidebands", "Skirt": "skirt"}}
+VIEW_MAP.update(DAC_VIEW_MAP)
+VIEWS.update({m: tuple(table.values()) for m, table in DAC_VIEW_MAP.items()})
 
 
 def view_setting(m: str, settings: dict) -> str:
@@ -139,6 +148,8 @@ def _volts_scale(peak: float):
 def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light",
          annotations: Optional[list] = None) -> str:
     """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn."""
+    if is_generic(results):                        # a digital run: the generic result's own views [design 12.4]
+        return _draw_generic(ax, m, results, settings, view, theme, annotations)
     if m == "gen":                                 # the generator's page shows what came back as Level & distortion does
         from . import gen as _gen
         view = view or default_view("gen", settings)
@@ -765,6 +776,19 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         for ln in ax.get_lines():
             if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":
                 ln.set_linestyle((0, (4, 2)))
+    _annotate(ax, t, m, view, annotations)
+    if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
+        row = m == "imd" and view == "mtdist"
+        leg = ax.legend(loc="lower center" if row else "upper right" if m in ("thd", "noise") or legend_top else "best", fontsize=8, frameon=False,
+                        ncol=5 if row else len(ax.get_legend_handles_labels()[0]) if legend_top else 1)
+        for txt in leg.get_texts():
+            txt.set_color(t["muted"])
+    ax.set_title(title, color=t["text"], fontsize=10, loc="left")
+    return view
+
+
+def _annotate(ax, t, m: str, view: str, annotations: Optional[list]) -> None:
+    """The run's annotations made on this view, numbered as the window numbers them: by view, in order."""
     label = view_label(m, view)
     k = 0
     for a in annotations or []:
@@ -782,14 +806,95 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.annotate(f"{k}. " + str(a.get("text", ""))[:200], (float(a["x"]), float(a["y"])), xytext=(10, 12), textcoords="offset points",
                     fontsize=7.5, color=t["text"], arrowprops={"arrowstyle": "-", "color": t["muted"], "lw": 0.7},
                     bbox={"boxstyle": "round,pad=0.25", "fc": t["bg"], "ec": t["muted"], "lw": 0.5})
-    if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
-        row = m == "imd" and view == "mtdist"
-        leg = ax.legend(loc="lower center" if row else "upper right" if m in ("thd", "noise") or legend_top else "best", fontsize=8, frameon=False,
-                        ncol=5 if row else len(ax.get_legend_handles_labels()[0]) if legend_top else 1)
-        for txt in leg.get_texts():
-            txt.set_color(t["muted"])
-    ax.set_title(title, color=t["text"], fontsize=10, loc="left")
+
+
+def is_generic(results) -> bool:
+    """Whether a result is a digital run's generic one [design 12.4, 11.1]: app.dacviews draws it."""
+    return isinstance(results, dict) and results.get("generic") == "dac"
+
+
+def generic_view(m: str, results: dict, view: str) -> Optional[str]:
+    """The generic result's view that the page's view `view` shows [design 12.4, 12.7]: the view of that name where the
+    result has it; for a DAC-capable measurement's own views (Level & distortion's Bands, ...) the result's first view;
+    None for a DAC-only measurement's view the run holds nothing for (its procedures weren't asked, or aren't built)."""
+    from . import dacviews
+    have = dacviews.views(results)
+    if view in have:
+        return view
+    if m in ST.DAC_CAPABLE and have:
+        return have[0]
+    return None
+
+
+def views_of(m: str, results) -> List[str]:
+    """The views a run of `m` can be drawn in: the page's (VIEWS[m]), and for a digital run's generic result every view
+    of its own as well, by its own name (spectrum-near, thdn-frequency, ...), so none of them is out of reach when the
+    page's views all stand for others of them."""
+    out = list(VIEWS[m])
+    if is_generic(results):
+        from . import dacviews
+        out += [v for v in dacviews.views(results) if v not in out]
+    return out
+
+
+GENERIC_EMPTY = "Nothing to draw in this view for this run"
+
+
+def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str], theme: str,
+                  annotations: Optional[list]) -> str:
+    """A digital run's graph: the generic result's view drawn by app.dacviews (whose title it keeps), the dac page's
+    Checks as the path checks in words, and a view the run holds nothing for said so, with the views it has. Returns
+    the view drawn, as draw() does. The path checks' four words are [design 6]'s."""
+    from . import dacviews
+    t = THEMES.get(theme, THEMES["light"])
+    view = view or default_view(m, settings)
+    if view not in views_of(m, results):
+        raise ValueError(f"view for {m} is one of {', '.join(views_of(m, results))}")
+    gv = generic_view(m, results, view)
+    if gv is not None:
+        dacviews.draw(ax, results, gv, theme)
+    elif view == "checks":
+        _draw_dac_checks(ax, t, results)
+    else:
+        _style(ax, t)
+        table = (results.get("graph") or {}).get("views") or {}
+        have = [str((table.get(v) or {}).get("title") or view_label(m, v) or v) for v in dacviews.views(results)]
+        why = GENERIC_EMPTY + (": it draws " + ", ".join(have) if have else "")
+        ax.text(0.5, 0.5, why, transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9, wrap=True)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title(f"{ST.TITLES[m]} · {view_label(m, view) or view}", color=t["text"], fontsize=10, loc="left")
+    if view in VIEWS[m]:                              # notes are kept by the page's view label: a view of the result's own has none
+        _annotate(ax, t, m, view, annotations)
     return view
+
+
+CHECK_LINES = 14                                       # the path checks drawn as words: at most this many lines
+
+
+def _draw_dac_checks(ax, t, results: dict) -> None:
+    """The path checks of a digital run as words on the plot (the dac page's Checks view): each check's name and word,
+    then what was seen, shortened to a line."""
+    import textwrap
+    _style(ax, t)
+    ax.grid(False)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    paths = [p for p in ((results.get("dac") or {}).get("paths") or []) if isinstance(p, dict)]
+    lines = []
+    for p in paths:
+        name = str(p.get("name") or "check")
+        lines.append((f"{name[:1].upper() + name[1:]}: {p.get('word') or ''}", t["text"]))
+        detail = W.minus(str(p.get("detail") or ""))
+        if detail:
+            lines.append(("    " + textwrap.shorten(detail, 110, placeholder=" ..."), t["muted"]))
+    if not lines:
+        lines = [("No path checks in this run", t["muted"])]
+    if len(lines) > CHECK_LINES:
+        lines = lines[:CHECK_LINES - 1] + [(f"and {len(lines) - CHECK_LINES + 1} more lines: see the readings", t["muted"])]
+    for i, (text, colour) in enumerate(lines):
+        ax.text(0.02, 0.95 - i * (0.9 / CHECK_LINES), text, transform=ax.transAxes, ha="left", va="top", color=colour, fontsize=8)
+    ax.set_title("The path checks", color=t["text"], fontsize=10, loc="left")
 
 
 def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:

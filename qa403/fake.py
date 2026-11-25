@@ -6,7 +6,17 @@ It also logs every register write, and can be absent, busy or unplugged. Continu
 latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out).
 Paced (realtime), a stream takes as long as the real analyzer's would; realtime=n paces it n times faster (the self-test's
 shards that don't watch the clock), with the same data: only the waits shorten (see speed). Each stream's noise is its
-own (from the seed and the stream's number), so what one holds never depends on how long the streams before it ran."""
+own (from the seed and the stream's number), so what one holds never depends on how long the streams before it ran.
+
+An injected source (`source`, None by default: then nothing here changes) stands for a device on its own clock whose
+outputs feed the inputs while the analyzer's outputs are unconnected, as in DAC work [design 12.9, 13.1] (a simulated
+DAC, dac.sim.dac: anything with volts(channel, fs, t0_s, n)). The arrangement is the program's own simulation, not a
+model from a publication. Each input then reads source.volts("L" or "R", fs, t0, n) for every frame
+streamed, lead-in and tail included, in place of what the outputs drive (the wiring, the device chain and the loop's
+delay play no part); the analyzer's own side stays as it is: its input distortion, coupling, hum, noise per range,
+pops, thumps, the burst and the ADC's clipping. The source's time base (`source_time_s`, seconds) runs across
+records: a single acquisition starts at it and moves it on by its frames over the rate plus `source_gap_s` (the time
+between two records); a continuous stream moves it on chunk by chunk, and by the gap when it closes."""
 from __future__ import annotations
 
 import functools
@@ -59,6 +69,11 @@ def band_limited(v: np.ndarray, law, oversample: int) -> np.ndarray:
     return v + np.fft.irfft(d, m)[:n]
 
 
+# The simulated time between two records on an injected source's time base, seconds: what the program spends between
+# acquisitions (range changes, analysis), so two records in a row are not one continuous span [design 12.9: a time
+# base that runs across records]. A judgement of the build, not a measured figure.
+SOURCE_GAP_S = 0.05
+
 # Noise floor per input range, 20 Hz-20 kHz, dBV: 0, +6 and +42 measured (tube-bench trial); the rest interpolated.
 FLOOR_DBV = {0: -116.7, 6: -113.0, 12: -109.0, 18: -105.0, 24: -95.0, 30: -89.0, 36: -83.0, 42: -77.1}
 
@@ -70,7 +85,8 @@ class FakeAnalyzer(Transport):
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime=False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
-                 dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None):
+                 dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None,
+                 source=None, source_time_s: float = 0.0, source_gap_s: float = SOURCE_GAP_S):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -121,7 +137,13 @@ class FakeAnalyzer(Transport):
         self._last_out: Optional[bytes] = None
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         self.noise = noise
-        self._whole_buffer = False          # set while stream() works out a whole acquisition (see _process)
+        # An injected source on its own time base [design 12.9] (see the module's docstring): None, the inputs read the
+        # outputs.
+        self.source = source
+        self.source_time_s = float(source_time_s)
+        self.source_gap_s = float(source_gap_s)
+        self.voiced_with_source = 0     # buffers whose outputs weren't all zeros while a source was set (DAC work: none)
+        self._whole_buffer = False         # set while stream() works out a whole acquisition (see _process)
         # Pace streams to the sample rate, as the real analyzer does (demo mode): True at real time, a number n > 0 that
         # many times faster, False not at all (each stream returns as soon as it is worked out). See speed.
         self.realtime = realtime
@@ -266,21 +288,30 @@ class FakeAnalyzer(Transport):
         played = self._spoilt(out) if self.spoil else out
         self._last_out = played                  # as played: a stale block twice is the tone before, twice
         self._whole_buffer = True
+        t0 = self.source_time_s
+        fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
         try:
-            data = self._process(played, {}, started, 0, self._noise_for(self.streams))
+            # the source's time only when there is a source: subclasses in tests override _process without it
+            extra = {} if self.source is None else {"source_t0": t0}
+            data = self._process(played, {}, started, 0, self._noise_for(self.streams), **extra)
         finally:
             self._whole_buffer = False
-        self._pace(started, len(out) / P.FRAME_BYTES / P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)])
+        if self.source is not None:      # the source runs on between records: this one's frames, then the gap
+            self.source_time_s = t0 + len(out) / P.FRAME_BYTES / fs + self.source_gap_s
+        self._pace(started, len(out) / P.FRAME_BYTES / fs)
         return data
 
     def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int,
-                 rng: np.random.Generator) -> bytes:
+                 rng: np.random.Generator, source_t0: Optional[float] = None) -> bytes:
         """Outputs -> inputs for one buffer. `delay` holds the volts at each input still in the delay line from the
         previous buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous.
         `rng`: the stream's own noise (_noise_for). A whole acquisition (stream(), self._whole_buffer set, not a chunk
         of a continuous stream) has the device's clipping and distortion band-limited (band_limited), as the
         analyzer's anti-alias filter would leave them; a continuous stream's chunks take them sample by sample, and
-        their products above the Nyquist frequency fold back onto the band."""
+        their products above the Nyquist frequency fold back onto the band. With a source set, the inputs read it
+        from source_t0 (its time base, seconds) instead (see _from_source)."""
+        if self.source is not None:
+            return self._from_source(out, started, frames_before, rng, source_t0)
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
         whole_buffer = self._whole_buffer
         total = self.latency
@@ -342,28 +373,61 @@ class FakeAnalyzer(Transport):
             delay[name] = full[len(full) - held:] if held else np.zeros(0)
             # whole frames, and the fraction through the filter (its own half frames come out of the whole ones)
             v = full[:n] if taps is None else np.convolve(full, taps, "valid")[:n]
-            if self.input_coupling is not None:
-                v = self.input_coupling.apply(v, fs, self._coupling_state, "in " + name)
-            if self.hum and src is not None:
-                t = (frames_before + np.arange(n)) / fs
-                for hz, rms in self.hum:
-                    v = v + rms * np.sqrt(2) * np.sin(2 * np.pi * hz * t + (0.7 if name == "IN R" else 0.0))
-            if self.noise:
-                v = v + rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
-            if self._risky_switch_at is not None:
-                k = int((self._risky_switch_at + 1.0 - started) * fs) - frames_before   # about 1 s after the change
-                if -2048 < k < n:
-                    seg = np.arange(max(k, 0), min(k + 2048, n))
-                    v[seg] += 0.0891 * np.sin(2 * np.pi * 300 * (seg - k) / fs)
-            for frame, volts in self.pops:
-                if frames_before <= frame < frames_before + n:
-                    v[frame - frames_before] += volts
-            for frame, volts, tau in self.thumps:      # a switch-on thump: a step that decays with time constant tau
-                k = frames_before + np.arange(n) - frame
-                on = (k >= 0) & (k < 12 * tau * fs)
-                if on.any():
-                    v[on] += volts * np.exp(-k[on] / (tau * fs)) * (-1.0 if name == "IN R" else 1.0)
-            result.append(P.volts_to_adc(v, in_range, adc_db))
+            result.append(self._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, src is not None))
+        return P.interleave_in(result[0], result[1])
+
+    def _at_input(self, v: np.ndarray, name: str, fs: int, in_range: int, adc_db: float, started: float,
+                  frames_before: int, rng: np.random.Generator, connected: bool) -> np.ndarray:
+        """The analyzer's own side of one input, from the volts arriving at it to ADC counts: its coupling, hum (on a
+        connected input), noise per range, the burst after a risky range change, pops and thumps, and the ADC's
+        clipping."""
+        n = len(v)
+        if self.input_coupling is not None:
+            v = self.input_coupling.apply(v, fs, self._coupling_state, "in " + name)
+        if self.hum and connected:
+            t = (frames_before + np.arange(n)) / fs
+            for hz, rms in self.hum:
+                v = v + rms * np.sqrt(2) * np.sin(2 * np.pi * hz * t + (0.7 if name == "IN R" else 0.0))
+        if self.noise:
+            v = v + rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
+        if self._risky_switch_at is not None:
+            k = int((self._risky_switch_at + 1.0 - started) * fs) - frames_before   # about 1 s after the change
+            if -2048 < k < n:
+                seg = np.arange(max(k, 0), min(k + 2048, n))
+                v[seg] += 0.0891 * np.sin(2 * np.pi * 300 * (seg - k) / fs)
+        for frame, volts in self.pops:
+            if frames_before <= frame < frames_before + n:
+                v[frame - frames_before] += volts
+        for frame, volts, tau in self.thumps:      # a switch-on thump: a step that decays with time constant tau
+            k = frames_before + np.arange(n) - frame
+            on = (k >= 0) & (k < 12 * tau * fs)
+            if on.any():
+                v[on] += volts * np.exp(-k[on] / (tau * fs)) * (-1.0 if name == "IN R" else 1.0)
+        return P.volts_to_adc(v, in_range, adc_db)
+
+    def _from_source(self, out: bytes, started: float, frames_before: int, rng: np.random.Generator,
+                     source_t0: Optional[float]) -> bytes:
+        """The inputs for one buffer when a source is set: the source's volts at its own time base from source_t0
+        (in DAC work the analyzer's outputs are unconnected, so what they play reaches nothing), then the analyzer's
+        own side (its input distortion and _at_input). The outputs are only checked: a buffer that wasn't silent is
+        counted in voiced_with_source [design 12.3: in DAC work the analyzer plays nothing]."""
+        fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        n = len(out) // P.FRAME_BYTES
+        if out.count(0) != len(out):
+            self.voiced_with_source += 1
+        if fs == P.CAPTURE_RATE and out.count(0) != len(out):
+            self.voiced_at_384 += 1
+        t0 = self.source_time_s if source_t0 is None else float(source_t0)
+        in_range = P.INPUT_RANGES_DBV[self.registers.get(P.REG_INPUT_RANGE, 7)]
+        adc_l, adc_r = self.cal.adc_db[in_range]
+        result = []
+        for name, ch, adc_db in (("IN L", "L", adc_l), ("IN R", "R", adc_r)):
+            v = np.array(self.source.volts(ch, fs, t0, n), dtype=float)
+            if v.shape != (n,):
+                raise ValueError(f"the source gave {v.shape} volts for {n} frames")
+            if self.a2 or self.a3:              # the analyzer's own input distortion still applies
+                v = band_limited(v, self._law, 2) if self._whole_buffer else self._law(v)
+            result.append(self._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, True))
         return P.interleave_in(result[0], result[1])
 
     def _clip(self, v: np.ndarray) -> np.ndarray:
@@ -454,6 +518,7 @@ class _FakeStream(Stream):
         self.started = fake._clock()
         self.frames = 0
         self.closed = False
+        self.source_t0 = fake.source_time_s     # an injected source's time at this stream's first frame
         with fake._io:
             fake.write_register(P.REG_STREAM, P.STREAM_START)
             fake.streaming = True
@@ -473,8 +538,12 @@ class _FakeStream(Stream):
         if f.speed and self.frames >= self.depth * P.CHUNK_FRAMES:
             # Paced: the queue holds `depth` chunks; each further one waits for a chunk's worth of playing.
             f._pace(self.started, (self.frames - self.depth * P.CHUNK_FRAMES) / P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)])
-        self.inputs.append(f._process(chunk, self.delay, self.started, self.frames, self.rng))
+        fs = P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)]
+        extra = {} if f.source is None else {"source_t0": self.source_t0 + self.frames / fs}
+        self.inputs.append(f._process(chunk, self.delay, self.started, self.frames, self.rng, **extra))
         self.frames += P.CHUNK_FRAMES
+        if f.source is not None:            # the source's time base moves on chunk by chunk
+            f.source_time_s = self.source_t0 + self.frames / fs
         self.stats.chunks += 1
 
     def get(self, timeout: float = 2.0) -> bytes:
@@ -488,6 +557,8 @@ class _FakeStream(Stream):
             return
         self.closed = True
         with self.fake._io:
+            if self.fake.source is not None:
+                self.fake.source_time_s += self.fake.source_gap_s
             self.fake.streaming = False
             if self.fake.is_open:
                 self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)

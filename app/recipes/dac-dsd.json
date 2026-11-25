@@ -1,0 +1,191 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 160,
+ "name": "DAC: DSD",
+ "device": "dac",
+ "about": "A DAC fed DSD over DoP (10.3 of the design), once for each DSD rate in the DAC page's list, or once at the page's DSD rate: the DAC check, with the output at 0 dB SA-CD and the DSD-to-PCM offset; THD+N and harmonics at 0, −20 and −60 dB SA-CD with polarity; dynamic range and idle noise, the modulator fed zero and the silence pattern apart; the DSD filter from the modulator's own noise; the response; the level sweep, with the highest usable level (up to +3.10 dB SA-CD) and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream's artefacts from the DAC's, with the low-level tones again; the tone pairs; the noise above the band. Every figure stands beside what the stream as sent carries, and none takes AES17's name. Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (the DSD renderer takes no offset yet). No limits are built in.",
+ "needs": "A DAC that takes DSD over DoP, fed from the computer's audio output (or test files played at the bench) with its outputs to the analyzer's inputs, and the DAC hookup confirmed on the DAC page with DSD chosen.",
+ "session": {
+  "dut": "device"
+ },
+ "everyFormat": "DSD",
+ "steps": [
+  {
+   "name": "DAC check in DSD: the output at 0 dB SA-CD and the DSD-to-PCM offset",
+   "meas": "dac",
+   "settings": {
+    "dac": {
+     "format": "DSD",
+     "checks": "All"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Switch the DAC on and let it warm up as its maker says, or 5 minutes (AES17 4.5). Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set (AES17 4.4).",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "THD+N and harmonics, 0 to −60 dB SA-CD, and polarity",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 1,
+     "band": "20-20k",
+     "drive": "Generator",
+     "fft": 131072,
+     "freq": 1000.0,
+     "level": 0.0,
+     "outV": 1.0,
+     "outW": 1.0,
+     "range": 6,
+     "release": "Off",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "On"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Dynamic range and idle noise",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 1,
+     "band": "20-20k",
+     "fft": 32768,
+     "floors": "Off",
+     "grade": "Level",
+     "input": "Not stated",
+     "outputs": "Off",
+     "range": 0,
+     "settleTime": "Off",
+     "snrRef": 0.0,
+     "weight": "None"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Frequency response",
+   "meas": "tvf",
+   "settings": {
+    "tvf": {
+     "drive": "Generator",
+     "emph": "None",
+     "fft": 32768,
+     "level": 0.0,
+     "outV": 1.0,
+     "outW": 1.0,
+     "pts": "1",
+     "range": "Auto",
+     "settle": 0.05,
+     "source": "The analyzer",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Level sweep",
+   "meas": "tvl",
+   "settings": {
+    "tvl": {
+     "drive": "Generator",
+     "fft": 32768,
+     "freq": 1000.0,
+     "fromV": 0.01,
+     "fromW": 0.01,
+     "plan": "Steps",
+     "range": "Auto",
+     "step": 2.0,
+     "stopAt": "Off",
+     "toV": 1.0,
+     "toW": 10.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Low-level tones, and the same tone from two modulator profiles",
+   "meas": "lowlevel",
+   "settings": {
+    "lowlevel": {
+     "what": "Low-level tone"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Tone pairs",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "ccifRef": "Both, RMS",
+     "drive": "Generator",
+     "f1": 60.0,
+     "f2": 7000.0,
+     "fft": 65536,
+     "kind": "Sidebands",
+     "mode": "Single",
+     "outV": 1.0,
+     "outW": 1.0,
+     "range": "Auto",
+     "ratio": 4.0,
+     "std": "SMPTE"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Noise above the band",
+   "meas": "oob",
+   "settings": {
+    "oob": {
+     "what": "Out-of-band noise"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}
