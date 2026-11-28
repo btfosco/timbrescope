@@ -6,7 +6,7 @@ import math
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import protocol as P
 from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, TransferError, Unplugged
@@ -71,9 +71,10 @@ class Transport:
     def read_register(self, reg: int) -> int:
         raise NotImplementedError
 
-    def stream(self, out: bytes, in_flight: Optional[int] = None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None) -> bytes:
         """Play `out` (whole CHUNK_BYTES chunks) and return the same number of bytes from the inputs. in_flight: how
-        many output chunks to keep queued (OUT_IN_FLIGHT unless given; more at 384 kHz, where a chunk lasts 5 ms)."""
+        many output chunks to keep queued (OUT_IN_FLIGHT unless given; more at 384 kHz, where a chunk lasts 5 ms).
+        started: told once the samples flow (QA403.on_started), with the frames already past and the time seen."""
         raise NotImplementedError
 
     def open_stream(self, depth: int) -> Stream:
@@ -91,9 +92,6 @@ class Transport:
         return lock if lock is not None else _NO_LOCK
 
     ping_in_streams = False          # may the LINK ping run while samples are streaming?
-    # set by QA403 for one acquisition: called once its samples are flowing, with the frames already past
-    # (QA403.on_started)
-    on_started: Optional[Callable[[int], None]] = None
     last_ping = -1e9                 # time.monotonic() of the last ping, wherever it came from
 
     def ping(self) -> bool:
@@ -106,6 +104,42 @@ class Transport:
             ok = self.read_register(P.REG_SCRATCH) == value
             self.last_ping = time.monotonic()
             return ok
+
+
+class StartNotice:
+    """One acquisition's notice that its samples flow (QA403.on_started), told from a thread of its own: signal(), from
+    the USB event pump, only stamps the time and wakes it, so whatever the listener does (start a player, take a lock)
+    never holds up the pump or the acquisition's teardown. Told once; a fault of the listener's is its own."""
+
+    def __init__(self, listener: Callable[..., None]):
+        self._listener = listener
+        self._event = threading.Event()
+        self._done = threading.Event()
+        self._stamp: Optional[Tuple[int, float]] = None
+        self._thread = threading.Thread(target=self._run, name="qa403-started", daemon=True)
+        self._thread.start()
+
+    def signal(self, frames_before: int) -> None:
+        if self._stamp is None:
+            self._stamp = (int(frames_before), time.monotonic())
+            self._event.set()
+
+    def _run(self) -> None:
+        while not self._done.is_set():
+            if self._event.wait(timeout=0.05):
+                frames, at = self._stamp
+                try:
+                    self._listener(frames, at=at)
+                except Exception:              # noqa: BLE001  a listener's fault never breaks the acquisition
+                    pass
+                return
+
+    def close(self) -> None:
+        """No more to tell: a notice signalled is told first (briefly waited for), one never signalled is dropped."""
+        if self._stamp is None:
+            self._done.set()
+        self._thread.join(timeout=1.0)
+        self._done.set()
 
 
 class UsbTransport(Transport):
@@ -262,11 +296,11 @@ class UsbTransport(Transport):
         return self.continuous
 
     # -- streaming --------------------------------------------------------------------------------------------------
-    def stream(self, out: bytes, in_flight: Optional[int] = None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None) -> bytes:
         with self._io:
-            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)))
+            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started)
 
-    def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT) -> bytes:
+    def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT, started: Optional[Callable[..., None]] = None) -> bytes:
         usb1 = self._usb1
         h = self._handle()
         if not out or len(out) % P.CHUNK_BYTES:
@@ -286,13 +320,8 @@ class UsbTransport(Transport):
                 errors.append(status)
             elif ep == P.EP_DATA_IN:
                 received[idx] = bytes(t.getBuffer()[:t.getActualLength()])
-                if idx == 0:
-                    told = self.on_started
-                    if told is not None:       # the first input chunk is back: the samples are flowing
-                        try:
-                            told(P.CHUNK_FRAMES)
-                        except Exception:      # noqa: BLE001  a listener's fault never breaks the acquisition
-                            pass
+                if idx == 0 and notice is not None:
+                    notice.signal(P.CHUNK_FRAMES)  # the first input chunk is back: a stamp and a signal, nothing more
             if ep == P.EP_DATA_OUT:
                 free_out.release()
             with cv:
@@ -322,6 +351,7 @@ class UsbTransport(Transport):
                 raise self._usb_error(e, "queueing a transfer") from None
 
         stop = threading.Event()
+        notice = StartNotice(started) if started is not None else None
 
         def pump():
             while not stop.is_set():
@@ -365,6 +395,8 @@ class UsbTransport(Transport):
             finally:
                 stop.set()
                 worker.join()
+                if notice is not None:
+                    notice.close()
         if errors:
             if usb1.TRANSFER_NO_DEVICE in errors or self._gone():
                 raise Unplugged("The analyzer was unplugged during an acquisition.")

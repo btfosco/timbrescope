@@ -184,9 +184,10 @@ class QA403:
         # line that moves inside a long capture: on_capture(seconds) then on_capture(None).
         self.on_capture: Optional[Callable[[Optional[float]], None]] = None
         # Told once a block's samples are flowing (the transport's first input chunk back, or the simulated one's start),
-        # with how many frames of the block had already passed then: what starts at this moment plays into the block
-        # (a test file's player). Called from the transport's own thread on the real analyzer: it must not block.
-        self.on_started: Optional[Callable[[int], None]] = None
+        # with how many frames of the block had already passed then and, from the real transport, the monotonic time it
+        # saw them (at=): what starts at this moment plays into the block (a test file's player). On the real analyzer
+        # it is called from a thread of its own, never the USB event pump; a fault of its own never breaks the block.
+        self.on_started: Optional[Callable[..., None]] = None
         self.relock_s = relock_s              # how long acquisitions wait after a sample-rate change (0: not at all)
         self.rate_changed_at: Optional[float] = None
         self.keepalive_s = keepalive_s        # also keep LINK lit from a background thread this often (None: only
@@ -690,18 +691,18 @@ class QA403:
             told(len(out_l) / fs)                      # the block plays and records in real time: this long, near enough
         if playing:
             self._playing_until = time.monotonic() + len(out_l) / fs / self.pace
+        # this acquisition's own notice of its samples flowing, given to its stream alone (never a field of the shared
+        # transport, which another caller could replace or clear), and to none other: not the flush after a failed tone
         started = self.on_started
-        if started is not None:
-            self.transport.on_started = started
+        kw = {} if started is None else {"started": started}
         try:
-            data_in = self.transport.stream(data_out, stream_depth(fs)) if self.capture_only else self.transport.stream(data_out)
+            data_in = (self.transport.stream(data_out, stream_depth(fs), **kw) if self.capture_only
+                       else self.transport.stream(data_out, **kw))
         except QA403Error:
             if playing:
                 self._after_failed_tone()
             raise
         finally:
-            if started is not None:
-                self.transport.on_started = None
             self._playing_until = None
             if told is not None:
                 told(None)

@@ -271,12 +271,20 @@ class FakeAnalyzer(Transport):
     def is_streaming(self) -> bool:
         return self.streaming
 
-    def stream(self, out: bytes, in_flight: Optional[int] = None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None) -> bytes:
+        """As the real transport's: started (one acquisition's own notice, QA403.on_started) is told once, when the
+        samples flow, here at the stream's start on the source's time base; a fault of its own never breaks the
+        acquisition."""
         self.in_flight_asked = in_flight
-        with self._io:
-            return self._stream(out)
+        with self._io:                    # the acquisition's own, held under the acquisition's lock
+            self._notice = started
+            try:
+                return self._stream(out)
+            finally:
+                self._notice = None
 
     def _stream(self, out: bytes) -> bytes:
+        notice, self._notice = getattr(self, "_notice", None), None
         self._check()
         if not out or len(out) % P.CHUNK_BYTES:
             raise ValueError("stream length is not a whole number of chunks")
@@ -290,10 +298,12 @@ class FakeAnalyzer(Transport):
         self._whole_buffer = True
         t0 = self.source_time_s
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
-        told = getattr(self, "on_started", None)
-        if told is not None:              # the samples flow from t0 on the source's time base (QA403.on_started)
-            told(0)
         try:
+            if notice is not None:        # the samples flow from t0 on the source's time base (QA403.on_started)
+                try:
+                    notice(0)
+                except Exception:         # noqa: BLE001  as the real transport: the listener's fault is its own
+                    pass
             # the source's time only when there is a source: subclasses in tests override _process without it
             extra = {} if self.source is None else {"source_t0": t0}
             data = self._process(played, {}, started, 0, self._noise_for(self.streams), **extra)
