@@ -2808,6 +2808,12 @@ class _FileListener:
             kind = "nothing" if held <= 0 else "short" if held < PILOT_HELD_LEAST_S else "header"
             raise _Again(f"File {entry.number} was not heard: {hr.words}", kind, t,
                          reason=str(hr.words).split(": " + _H.NAMED_BY_USER)[0])
+        if hr.number is None and self.player is not None:
+            # [design 4.3]: a part the program played is taken from its own header alone, read whole; a pilot with no
+            # number after it (symbols cut short, silent, unclear, failing the check, or a tone that wasn't a
+            # header) is played again. Only the person, asked for a file, may name it by the manifest's order
+            raise _Again(f"File {entry.number} was not heard: {hr.words}", "header", t,
+                         reason=str(hr.words).split(": " + _H.NAMED_BY_USER)[0])
         if hr.number is not None and int(hr.number) != int(entry.number):
             raise _Again(WRONG_FILE_WORDS.format(heard=hr.number, number=entry.number, name=plan.name), "wrong", t,
                          reason=f"the header of another part was heard (number {hr.number}, where {entry.number} "
