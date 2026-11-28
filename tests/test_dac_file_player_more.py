@@ -120,3 +120,81 @@ def test_a_kept_check_with_no_player_counts_as_played_by_the_person(ctl):
         assert ctl._dac_key(old) == ctl._dac_key(ctl.settings)
         ctl.settings["dac"]["player"] = "This computer"
         assert ctl._dac_key(old) != ctl._dac_key(ctl.settings)
+
+
+# ---- C: every reading lies wholly in the settled signal, placed on the acquisition clock ------------------------------
+
+def _plans_as_planned(monkeypatch, meas, names, s):
+    """The measurement's own plans for these parts, as it makes them (their seconds and their ranges, "two" for the
+    harmonics' parts), and no others."""
+    keep = [p for p in DS.plans(meas, s) if p.name in names]
+    monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: keep)
+    return keep
+
+
+def _quarters_db(x, fs, hz):
+    """The tone's level at hz in each quarter of a capture, dB re 1 V (a fit of a sine and cosine at hz)."""
+    x = np.asarray(x, float)
+    out = []
+    for q in np.array_split(x, 4):
+        t = np.arange(len(q)) / fs
+        a = 2.0 * np.mean(q * np.cos(2 * np.pi * hz * t))
+        b = 2.0 * np.mean(q * np.sin(2 * np.pi * hz * t))
+        out.append(20 * np.log10(max(np.hypot(a, b), 1e-12)))
+    return out
+
+
+def _all_steady(raw, row, hz=997.0, fs=48000):
+    """Every capture of the part (its own, one range up, the first again) holds the steady tone throughout: no quarter
+    of it lies in the header's idle, the closing pilot or the silence after the file."""
+    got = {}
+    for tag in ("", "@up", "@again"):
+        key = row["name"] + tag + ":L"
+        if key in raw.arrays:
+            q = _quarters_db(raw.arrays[key], fs, hz)
+            got[tag or "first"] = q
+            assert max(q) - min(q) < 0.5, (row["name"], tag, q)
+    return got
+
+
+@pytest.mark.parametrize("settle", [0.3, 1.5, 2.0])     # 1.5 s: settle_s with no release time kept
+@pytest.mark.parametrize("known", [True, False])
+def test_readings_on_the_normal_range_sequence_lie_in_the_settled_signal(tmp_path, monkeypatch, settle, known):
+    """Level & distortion's t60 on its own plan (the range, one up, the first again), the analyzer waiting `settle`
+    for its relays at each change while the DAC plays on: each reading taken is the steady tone throughout, and one
+    that can't be placed whole in the signal is not taken (said so), never taken past the file's end. With the DAC's
+    level not known the header is recorded on the highest range and every reading is a further record."""
+    from tests.test_dac_file_player import _analyzer as mk
+    fake, qa = mk(settle_s=settle, gap_s=0.1, settling=True)
+    s = _settings(readS=0.5)
+    plan = _plans_as_planned(monkeypatch, "thd", ("t60",), s)[0]
+    assert plan.ranges == "two"
+    ctx = _ctx(qa, s, tmp_path)
+    if known:
+        ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}
+    ctx.dac_player = DP.SimulatedPlayer(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    row = raw.meta["parts"][0]
+    got = _all_steady(raw, row)
+    assert "first" in got
+    notes = " ".join(row["meta"].get("notes") or [])
+    if not row["up"]:
+        assert "was not taken" in notes
+    if row["up"] and not row["again"]:
+        assert "The first range read again (7.2 item 3) was not taken" in notes
+    _silent_outputs(fake)
+
+
+def test_a_reading_whose_header_ended_late_is_not_taken_from_the_header_idle(tmp_path, monkeypatch):
+    """The player starting late: the header is read near the end of the span, the reading taken after it on its own
+    range lies in the signal, not in the half second of dither after the symbols."""
+    from tests.test_dac_file_player import _analyzer as mk
+    fake, qa = mk(settle_s=0.3, gap_s=0.1, settling=True)
+    s = _settings(readS=0.5)
+    _plans_as_planned(monkeypatch, "thd", ("t60",), s)
+    monkeypatch.setattr(DS, "PLAY_AFTER_S", 0.6)          # the player sounds late in the span's allowance
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = DP.SimulatedPlayer(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    _all_steady(raw, raw.meta["parts"][0])
+    _silent_outputs(fake)

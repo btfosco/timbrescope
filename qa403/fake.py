@@ -290,6 +290,9 @@ class FakeAnalyzer(Transport):
         self._whole_buffer = True
         t0 = self.source_time_s
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        told = getattr(self, "on_started", None)
+        if told is not None:              # the samples flow from t0 on the source's time base (QA403.on_started)
+            told(0)
         try:
             # the source's time only when there is a source: subclasses in tests override _process without it
             extra = {} if self.source is None else {"source_t0": t0}

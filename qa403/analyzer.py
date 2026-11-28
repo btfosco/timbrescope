@@ -183,6 +183,10 @@ class QA403:
         # Told when a block starts streaming (how many seconds it should take) and when it ends (None), for a progress
         # line that moves inside a long capture: on_capture(seconds) then on_capture(None).
         self.on_capture: Optional[Callable[[Optional[float]], None]] = None
+        # Told once a block's samples are flowing (the transport's first input chunk back, or the simulated one's start),
+        # with how many frames of the block had already passed then: what starts at this moment plays into the block
+        # (a test file's player). Called from the transport's own thread on the real analyzer: it must not block.
+        self.on_started: Optional[Callable[[int], None]] = None
         self.relock_s = relock_s              # how long acquisitions wait after a sample-rate change (0: not at all)
         self.rate_changed_at: Optional[float] = None
         self.keepalive_s = keepalive_s        # also keep LINK lit from a background thread this often (None: only
@@ -686,6 +690,9 @@ class QA403:
             told(len(out_l) / fs)                      # the block plays and records in real time: this long, near enough
         if playing:
             self._playing_until = time.monotonic() + len(out_l) / fs / self.pace
+        started = self.on_started
+        if started is not None:
+            self.transport.on_started = started
         try:
             data_in = self.transport.stream(data_out, stream_depth(fs)) if self.capture_only else self.transport.stream(data_out)
         except QA403Error:
@@ -693,6 +700,8 @@ class QA403:
                 self._after_failed_tone()
             raise
         finally:
+            if started is not None:
+                self.transport.on_started = None
             self._playing_until = None
             if told is not None:
                 told(None)

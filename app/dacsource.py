@@ -2234,7 +2234,8 @@ class _FileListener:
     lower range, two ranges and overload retakes are further records of the same play, placed by estimate.
 
     Every record of one play is placed on the time line of its span: capture frame k counts from the span's first
-    frame, records after it are taken to follow on (self._at), and the header's fit gives the file frame of any k. The
+    frame, each record after it is placed by when it really began on the acquisition's clock (_further), and the
+    header's fit gives the file frame of any k. The
     header is the one [design 4.3] defines; listening for it, and placing the records, are the program's own method."""
 
     def __init__(self, ctx: Any, characterisation, mains: float, folder: Path, player: Any = None):
@@ -2399,36 +2400,95 @@ class _FileListener:
                 work[i:j] = 0.0
         return 0.0, None
 
-    def _record_timed(self, n: int, start: Optional[Callable[[], None]] = None) -> Tuple[Any, float, Optional[float]]:
-        """A record, (it, when it began on time.monotonic(), when on the player's clock): `start` is called as the
-        analyzer begins it (qa.on_capture, once its relays have settled), so what it starts plays into the record."""
-        qa = self.qa
-        began: List[Tuple[float, Optional[float]]] = []
+    def _clock_now(self) -> float:
+        """The acquisition's clock, seconds: on the simulated analyzer its source time (the time base the DAC plays
+        on), else the computer's monotonic clock. Every record of a play is placed on it [design 4.3]."""
+        fake = _fake_of(self.qa)
+        return float(fake.source_time_s) if fake is not None else time.monotonic()
 
-        def mark() -> None:
+    def _record_timed(self, n: int, start: Optional[Callable[[], None]] = None) -> Tuple[Any, float, Optional[float],
+                                                                                            Optional[float]]:
+        """A record, (it, when it began on time.monotonic(), when on the player's clock, when its first kept frame
+        played on the acquisition's clock (_clock_now)). `start` is called once the analyzer's samples are flowing
+        (qa.on_started: after its relays have settled and the transport has begun), so what it starts plays into the
+        record; it must not block. The last is None for an analyzer that can't say when its samples flow."""
+        qa = self.qa
+        began: List[Tuple[float, Optional[float], float]] = []
+
+        def flowing(frames_before: int = 0) -> None:
             if not began:
-                began.append((time.monotonic(), self.player.clock() if self.player is not None else None))
+                began.append((time.monotonic(), self.player.clock() if self.player is not None else None,
+                              self._clock_now() - float(frames_before) / self.fs))
                 if start is not None:
                     start()
-        if not hasattr(qa, "on_capture"):
+        if not hasattr(qa, "on_started"):
+            # an analyzer that can't say when its samples flow (a stand-in): its records are taken to follow on
             self.ctx.check()
-            mark()
-            return (self._record(n),) + began[0]
-        prev = qa.on_capture
-
-        def hook(seconds):
-            if prev is not None:
-                prev(seconds)
-            if seconds is not None:
-                mark()
-        qa.on_capture = hook
-        try:
+            flowing()
             rec = self._record(n)
-        finally:
-            qa.on_capture = prev
-        if not began:
-            began.append((time.monotonic(), None))
-        return (rec,) + began[0]
+            return rec, began[0][0], began[0][1], None
+        else:
+            prev = qa.on_started
+            qa.on_started = flowing
+            try:
+                rec = self._record(n)
+            finally:
+                qa.on_started = prev
+        if not began:                          # a transport that never said: its start is the best known
+            began.append((time.monotonic(), None, self._clock_now() - len(rec.left) / self.fs))
+        mono, on_player, t_stream = began[0]
+        lead = getattr(rec, "block_start", None)
+        if lead is None:
+            from qa403 import signals as _QS
+            lead = _QS.lead_frames(self.fs)
+        return rec, mono, on_player, t_stream + float(lead) / self.fs
+
+    def _k_of(self, t: float) -> float:
+        """Where a frame played at acquisition time t lies on the span's time line (capture frames from the span's
+        first)."""
+        return (float(t) - float(self._t_span)) * self.fs
+
+    def _settle_left_s(self) -> float:
+        """The most the analyzer may yet wait for its relays before its next record starts (qa403.analyzer settle_s
+        from the last change of range)."""
+        qa = self.qa
+        try:
+            return max(0.0, float(getattr(qa, "settle_s", 0.0) or 0.0) - (float(qa.clock()) - float(qa.input_changed_at)))
+        except (AttributeError, TypeError, ValueError):
+            return float(getattr(qa, "settle_s", 0.0) or 0.0)
+
+    def _further(self, rng: int, seq: List[int], n_read: int) -> Optional[Tuple[Any, int, float]]:
+        """A further record of the play on range rng that holds a whole reading of n_read frames inside the settled
+        signal (from READ_LEAD_S into the signal to its proper end, _steady_frames), placed on the acquisition's
+        clock through the header's fit [design 4.3]: (the record, where the reading starts in it, where that is on
+        the span's time line), or None when it can't be placed so. It is recorded early enough that the settled
+        signal's start (where the play is still in the header) is in it, and its place is read from when it really
+        began, every gap between records counted (the analyzer's relays, its round trips, the header's reading)."""
+        from qa403 import signals as _QS
+        self._set_range(int(rng), seq)
+        if getattr(self, "_t_span", None) is None:
+            # no clock to place it by: it is taken to follow on from the record before, as near as can be known
+            k = float(self._at)
+            if self._file_frame(k + n_read) > float(self._steady):
+                return None
+            rec = self._record(n_read)
+            self._at = k + len(rec.left)
+            return rec, 0, k
+        lead_s = _QS.lead_frames(self.fs) / float(self.fs)
+        now = self._clock_now()
+        k_settled = float(self._hr.capture_frame(float(self._entry.signal_at) + READ_LEAD_S * self._rate))
+        k_lo = self._k_of(now + lead_s)                                   # the earliest it can begin
+        k_hi = self._k_of(now + self._settle_left_s() + lead_s + ROUND_TRIP_S)   # the latest, near enough
+        if self._file_frame(max(k_settled, k_hi) + n_read) > float(self._steady):
+            return None
+        pre = max(0, int(math.ceil(k_settled - k_lo)))
+        rec, _, _, t_first = self._record_timed(_chunks(n_read + pre))
+        k = self._k_of(t_first)
+        self._at = k + len(rec.left)
+        off = max(0, int(math.ceil(k_settled - k)))
+        if off + n_read > len(rec.left) or self._file_frame(k + off + n_read) > float(self._steady):
+            return None
+        return rec, off, k + off
 
     def _listen(self, seq: List[int], before: Optional[float]) -> float:
         """Probe until the pilot's onset; the onset probe's peak volts. The onset is a probe holding 997 Hz after one
@@ -2485,11 +2545,6 @@ class _FileListener:
             return int(sent.bits.shape[0]) - int(sent.lead) - int(sent.tail)
         return int(entry.signal_frames) - (int(entry.signal_at) - int(entry.header_frames))
 
-    def _ends_past(self, k: float, n_read: int) -> bool:
-        """A record of n_read frames from capture frame k would end after the file's signal proper: its end placed by
-        the header's fit, the DAC's clock ratio with it."""
-        return self._file_frame(k + n_read) > float(self._steady)
-
     def _file_frame(self, k: float) -> float:
         """The file frame, counted from the signal's first, playing at capture frame k of the span's time line."""
         return float(self._hr.fit.dac_time(np.array([float(k)]))[0]) * self._rate - float(self._entry.signal_at)
@@ -2526,9 +2581,12 @@ class _FileListener:
         n_p = int(round(_T.PILOT_S * rate))
         end = hr.capture_frame(float(at + n_p)) + CLOSING_LATE_S * fs
         self._set_range(self._span_rng, [])
-        k_rec = self._at
-        rec = self._record(_chunks(max(end - k_rec, 2048)))
-        self._at += len(rec.left)
+        from qa403 import signals as _QS
+        timed = getattr(self, "_t_span", None) is not None
+        k_lo = self._k_of(self._clock_now() + _QS.lead_frames(fs) / float(fs)) if timed else float(self._at)
+        rec, _, _, t_first = self._record_timed(_chunks(max(end - k_lo, 2048)))
+        k_rec = self._k_of(t_first) if timed and t_first is not None else k_lo   # where it really began
+        self._at = k_rec + len(rec.left)
         left_all, right_all = np.asarray(rec.left, float), np.asarray(rec.right, float)
         env, blk = _pilot_envelope(left_all, right_all, fs, float(_T.PILOT_HZ))
         runs: List[Tuple[int, int]] = []
@@ -2732,7 +2790,7 @@ class _FileListener:
         self._set_range(span_rng, seq)
         t["range"] = span_rng
         n = _chunks((_H.header_seconds() + READ_LEAD_S) * self.fs + (n_read if planned else 0))
-        rec, began, _ = self._record_timed(n)
+        rec, began, _, self._t_span = self._record_timed(n)
         t["recordS"] = _secs(began - t0)
         return self._after_span(plan, entry, sent, seq, n_read, periods, read_s, rec, span_rng, planned,
                                 lambda: self._lift(self._range_for(pilot, sent, with_pilot=False)))
@@ -2764,7 +2822,7 @@ class _FileListener:
 
         def start() -> None:
             self.player.play(path, lead=kind, lead_s=float(lead_s), after_s=PLAY_AFTER_S)
-        rec, began, on_player = self._record_timed(n, start)
+        rec, began, on_player, self._t_span = self._record_timed(n, start)
         t["recordS"] = _secs(began - t0)
         st = self.player.status() or {}
         at = st.get("startedAt")
@@ -2830,7 +2888,7 @@ class _FileListener:
         self._needs_pilots = False
         lead = int(round(READ_LEAD_S * rate))
         k0 = max(0, int(round(hr.capture_frame(float(entry.signal_at + lead)))))
-        if whole and k0 + n_read <= len(rec.left):
+        if whole and k0 + n_read <= len(rec.left) and self._file_frame(k0 + n_read) <= float(self._steady):
             cap = self._capture(plan, sent, rec, k0, k0 + n_read, seq, periods, read_s, self._file_frame(k0))
             return cap, k0, [], hr
         # [design 4.3]: a reading is never cut short, as the runner never cuts one on the direct route. It is taken
@@ -2841,16 +2899,14 @@ class _FileListener:
                                               span=_X.num(span_rng, "dBV", signed=True))]
         else:
             notes = [LATE_HEADER_WORDS if planned else (further or FURTHER_WORDS)]
-        self._set_range(read_rng, seq)
-        k = self._at
-        if self._ends_past(k, n_read):
+        got = self._further(read_rng, seq, n_read)
+        if got is None:
             raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended", t,
-                         reason="the part would end before its reading could be taken whole")
-        rec2 = self._record(n_read)
-        self._at += len(rec2.left)
-        cap = self._capture(plan, sent, rec2, 0, len(rec2.left), seq, periods, read_s, self._file_frame(k))
+                         reason="the reading could not be placed whole inside the settled signal")
+        rec2, off, k = got
+        cap = self._capture(plan, sent, rec2, off, off + n_read, seq, periods, read_s, self._file_frame(k))
         cap.meta["playedFromWords"] = ESTIMATED_WORDS
-        return cap, k, notes, hr
+        return cap, int(round(k)), notes, hr
 
     def _own_fit_ok(self, cap: _M.Capture, sent: Any, rate: int) -> bool:
         from dac.clock.fit import fit as _fit
@@ -2886,13 +2942,11 @@ class _FileListener:
         again, or a retake one range up), placed by estimate (ESTIMATED_WORDS) and carrying the play's file, header and
         pilots; None, with nothing recorded, when it would end past the file's signal proper ([design 4.3]: a reading
         is taken whole)."""
-        k = self._at
-        if self._ends_past(k, n_read):
-            return None
-        self._set_range(int(rng), seq)
         notes = list(notes)
-        rec = self._record(n_read)
-        self._at += len(rec.left)
-        cap = self._capture(plan, sent, rec, 0, len(rec.left), seq if seq else [int(rng)], periods, read_s,
+        got = self._further(int(rng), seq, n_read)
+        if got is None:
+            return None
+        rec, off, k = got
+        cap = self._capture(plan, sent, rec, off, off + n_read, seq if seq else [int(rng)], periods, read_s,
                             self._file_frame(k))
-        return self._stamp(cap, k, True, notes)
+        return self._stamp(cap, int(round(k)), True, notes)

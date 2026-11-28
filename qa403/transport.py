@@ -6,7 +6,7 @@ import math
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from . import protocol as P
 from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, TransferError, Unplugged
@@ -91,6 +91,9 @@ class Transport:
         return lock if lock is not None else _NO_LOCK
 
     ping_in_streams = False          # may the LINK ping run while samples are streaming?
+    # set by QA403 for one acquisition: called once its samples are flowing, with the frames already past
+    # (QA403.on_started)
+    on_started: Optional[Callable[[int], None]] = None
     last_ping = -1e9                 # time.monotonic() of the last ping, wherever it came from
 
     def ping(self) -> bool:
@@ -283,6 +286,13 @@ class UsbTransport(Transport):
                 errors.append(status)
             elif ep == P.EP_DATA_IN:
                 received[idx] = bytes(t.getBuffer()[:t.getActualLength()])
+                if idx == 0:
+                    told = self.on_started
+                    if told is not None:       # the first input chunk is back: the samples are flowing
+                        try:
+                            told(P.CHUNK_FRAMES)
+                        except Exception:      # noqa: BLE001  a listener's fault never breaks the acquisition
+                            pass
             if ep == P.EP_DATA_OUT:
                 free_out.release()
             with cv:
