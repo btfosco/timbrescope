@@ -76,3 +76,47 @@ def test_a_play_never_identified_leaves_the_part_out(tmp_path, monkeypatch):
     assert raw.meta["leftOut"][0]["name"] == "t60"
     assert all(m["kind"] == "header" for m in raw.meta["leftOut"][0]["missed"])
     _silent_outputs(fake)
+
+
+# ---- B: who plays the files is part of the hookup and of the DAC check it counts under ---------------------------------
+
+from tests.test_dac_controller import checked, confirm, ctl  # noqa: E402,F401  (ctl: the fixture)
+
+
+def test_switching_who_plays_the_files_withdraws_the_hookup(ctl):
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "I play them"}})
+    person = ctl.hookup_info()["key"]
+    assert person.startswith("dac|Test files|test-files|PCM|") and "|player I play them" in person
+    confirm(ctl)
+    assert ctl.hookup_info()["confirmed"]
+    ctl.patch_settings({"dac": {"player": "This computer"}})
+    info = ctl.hookup_info()
+    assert not info["confirmed"] and info["key"] != person and "|player This computer" in info["key"]
+    assert "who plays the files, from I play them to This computer" in ctl.log()[-1]["text"]
+    assert "this computer's sound output" in " ".join(info["checks"])
+    # the audio-device route names no player: its key is as it was
+    ctl.patch_settings({"dac": {"source": "Audio device"}})
+    assert "player" not in ctl.hookup_info()["key"]
+
+
+def test_a_dac_check_made_with_the_other_player_is_not_this_ones(ctl):
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "I play them"}})
+    rid = checked(ctl, l1=-0.5, l2=1.99)
+    with ctl.lock:
+        assert ctl._dac_last()[0] == rid
+    ctl.patch_settings({"dac": {"player": "This computer"}})
+    with ctl.lock:
+        assert ctl._dac_last() is None
+        assert "with the files played by you" in (ctl._dac_checked_otherwise() or "")
+    assert ctl.dac_info()["l1Dbfs"] is None
+
+
+def test_a_kept_check_with_no_player_counts_as_played_by_the_person(ctl):
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "I play them"}})
+    with ctl.lock:
+        old = {k: (dict(v) if isinstance(v, dict) else v) for k, v in ctl.settings.items()}
+    old["dac"].pop("player")                    # a check kept before who plays the files was a setting
+    with ctl.lock:
+        assert ctl._dac_key(old) == ctl._dac_key(ctl.settings)
+        ctl.settings["dac"]["player"] = "This computer"
+        assert ctl._dac_key(old) != ctl._dac_key(ctl.settings)

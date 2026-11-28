@@ -105,7 +105,7 @@ def test_the_dac_hookup_key_follows_route_device_format_and_output_and_lapses_wh
         assert not info["confirmed"] and info["key"] not in keys     # another key: the confirmation is withdrawn
         keys.append(info["key"])
         assert words in ctl.log()[-1]["text"]                        # and the log names what changed
-    assert keys[-1] == "dac|Test files|test-files|DSD|Balanced|in balanced|demo"
+    assert keys[-1] == "dac|Test files|test-files|DSD|Balanced|in balanced|player This computer|demo"
     assert "player" in ctl.hookup_info()["checks"][4]
     # a confirmation sent with the key of checks read before a change is refused, naming the part that changed
     stale = ctl.hookup_info()["key"]
@@ -392,6 +392,7 @@ def test_in_demo_the_test_file_route_is_played_by_the_simulated_player(ctl, monk
     assert ctl.jobs[j["id"]].dac_player is None
     # with the person playing the files (dac.player "I play them") the demo's player stands in for them at each ask
     ctl.patch_settings({"dac": {"player": "I play them"}})
+    checked(ctl)                               # a check counts for the player it was made with (and the hookup too)
     confirm(ctl)
     j = wait_state(ctl, ctl.run("noise")["id"], ("done", "failed", "cancelled"))
     assert j["state"] == "done", j

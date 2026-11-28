@@ -2375,6 +2375,8 @@ class Controller:
         if ST.dac_digital(settings):
             d = cls._dac_hookup_parts(settings)
             return (f"dac|{d['route']}|{d['device']}|{d['family']}|{d['output']}|in {d['in']}"
+                    # who plays the test files: this computer's sound output is another destination than a player's
+                    + (f"|player {d['player']}" if d["player"] else "")
                     # the stated output exactly as set: two that the checks show differently never share a key
                     + (f"|fs {d['fs']!r}" if d["fs"] is not None else "") + ("|demo" if d["demo"] else ""))
         p = cls._hookup_parts(settings)
@@ -2433,7 +2435,16 @@ class Controller:
     # -- the DAC's hookup [design 12.3] --------------------------------------------------------------------------------
     _DAC_PART_WORDS = {"route": "where the signal comes from", "device": "the DAC", "family": "the format",
                        "output": "the DAC's output", "in": "the analyzer's inputs' wiring",
-                       "fs": "the DAC's stated full-scale output", "demo": "demo mode"}
+                       "player": "who plays the files", "fs": "the DAC's stated full-scale output", "demo": "demo mode"}
+
+    @staticmethod
+    def _dac_player_of(settings: dict) -> Optional[str]:
+        """Who plays the test files (dac.player) where the signal comes from them, else None. Settings kept before it
+        was a setting have the person playing them, as every run then did [design 4.3]."""
+        d = settings.get("dac") or {}
+        if d.get("source") != "Test files":
+            return None
+        return str(d.get("player") or "I play them")
 
     @staticmethod
     def _dac_device_id(settings: dict) -> str:
@@ -2472,6 +2483,7 @@ class Controller:
         fs = float(d.get("fullScaleV") or 0.0)
         return {"route": str(d.get("source") or "Analyzer outputs"),
                 "device": cls._dac_device_id(settings) if ST.dac_digital(settings) else "",
+                "player": cls._dac_player_of(settings),
                 "family": "DSD" if d.get("format") == "DSD" else "PCM",
                 "output": str(d.get("output") or "Unbalanced"), "in": ST.wiring(settings["path"])["in"],
                 "fs": fs if fs > 0 else None, "demo": bool(settings["analyzer"].get("demo"))}
@@ -2501,7 +2513,9 @@ class Controller:
                     return str(v)
             return str(v)
         moved = [f"{cls._DAC_PART_WORDS[k]}, from {say(k, a.get(k))} to {say(k, b.get(k))}"
-                 for k in cls._DAC_PART_WORDS if a.get(k) != b.get(k)]
+                 for k in cls._DAC_PART_WORDS if a.get(k) != b.get(k)
+                 # who plays the files belongs to the test-file route: a change of route says it all
+                 and not (k == "player" and a.get("route") != b.get("route"))]
         return "; ".join(moved) if moved else "the hookup these settings need is another"
 
     @classmethod
@@ -2707,11 +2721,12 @@ class Controller:
         if demo:
             bits = bits[:-1]
         fs = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("fs ") else None
+        player = bits.pop()[7:] if len(bits) > 5 and bits[-1].startswith("player ") else None
         wiring = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("in ") else None
         if len(bits) < 5:
             return None
         return {"route": bits[1], "device": "|".join(bits[2:-2]), "family": bits[-2], "output": bits[-1], "in": wiring,
-                "fs": fs, "demo": demo}
+                "player": player, "fs": fs, "demo": demo}
 
     @classmethod
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
@@ -7297,6 +7312,11 @@ class Controller:
             from dac.sim.presets import DEMO_DACS
             want = str(d.get("device") or "")
             rig += "|" + next((dev.id for dev, _ in DEMO_DACS if dev.id == want), DEMO_DACS[0][0].id)
+        player = self._dac_player_of(s)
+        if player:
+            # [design 4.3]: who played the files: a check made with the other player is not this one's (another
+            # destination, another chain), and one kept before it was a setting was the person's
+            rig += f"|player {player}"
         return self._dac_ident(s) + (rig,)
 
     def _dac_not_checked(self, m: str, s: dict, checked_here: bool = False) -> Optional[str]:
@@ -7644,6 +7664,12 @@ class Controller:
                 continue
             was, now = got[2][2].split("|"), want[2].split("|")
             said = []
+            pw = next((x[7:] for x in was if x.startswith("player ")), None)
+            pn = next((x[7:] for x in now if x.startswith("player ")), None)
+            was, now = [x for x in was if not x.startswith("player ")], [x for x in now if not x.startswith("player ")]
+            if pw != pn and pw:
+                said.append("with the files played by you" if pw == "I play them" else
+                            "with the files played by this computer")
             if was[0] != now[0]:
                 said.append("in demo mode" if was[0] == "demo" else "on the analyzer, not in demo mode")
             if was[1:2] != now[1:2]:

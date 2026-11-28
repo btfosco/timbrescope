@@ -1807,11 +1807,15 @@ between samples and, for DSD that isn't recognised, a hiss near −50 dBFS are p
 for the session and put back afterwards (with test files: the player's and the DAC's volume at 0 dB, put back by the
 person); the DAC's stated output is within the analyzer's inputs and the ±50 V rule; and the app may take sole use of
 the device and change its rate (with test files: the player plays each file as written, with no volume control,
-resampling or effects). Its `key` is `dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then
+resampling or effects; with `dac.player` `"This computer"`: the DAC is this computer's sound output, set to the
+files' rate and word length, and this computer's volume is at full). Its `key` is
+`dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then with test files `|player <dac.player>`,
 `|fs <volts>` when `dac.fullScaleV` is given (the volts exactly as set, `|fs 2.5`), and `|demo` in demo mode
-(`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`):
-changing the source, the device, the format family, `dac.output`, the analyzer's input wiring (the Signal path's) or
-`dac.fullScaleV` makes the confirmation lapse, as each is stated in the checks. It is confirmed as any hookup is
+(`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
+`dac|Test files|test-files|PCM|Unbalanced|in balanced|player This computer`): changing the source, the device, the
+format family, `dac.output`, the analyzer's input wiring (the Signal path's), who plays the test files or
+`dac.fullScaleV` makes the confirmation lapse, as each is stated in the checks. A DAC check counts for later runs only
+with the same `dac.player` (one kept from before the setting counts as `"I play them"`). It is confirmed as any hookup is
 (`POST /hookup/confirm` with the checks, the key read and `by`), and nothing plays to a DAC without it: 409
 `dac_hookup_not_confirmed`.
 
