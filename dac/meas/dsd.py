@@ -809,7 +809,7 @@ def s2_highest(inp: MeasInput) -> Result:
     # interpolated across: the sweep stops under it
     gone = sorted(lv for lv in (_level(str(x.get("name"))) for x in ((inp.record or {}).get("leftOut") or [])
                                 if isinstance(x, dict) and str(x.get("name", "")).startswith("dsd:lvl:"))
-                  if lv is not None)
+                  if lv is not None and lv >= S3_FREQ_LEVEL_DB)      # the levels S2 reads, as the points above
     if not pts:
         res.readings = _absent("dsdHighest", label, "dB SA-CD")
         res.summary = f"{label}: {NOT_MEASURED}."
@@ -823,9 +823,9 @@ def s2_highest(inp: MeasInput) -> Result:
         stopped: Optional[float] = None
         for lvl, n, p in pts:
             gap = next((g for g in gone if (prev is None or g > prev[0]) and g < lvl), None)
-            if gap is not None and found is None:
+            if gap is not None and found is None and stopped is None:
+                # the threshold is not searched for across the gap; the levels above it are read all the same
                 stopped = gap
-                break
             try:
                 t = _thdn(inp, p, ch)
             except _Dash as e:
@@ -855,8 +855,10 @@ def s2_highest(inp: MeasInput) -> Result:
             elif ref_v is None:
                 res.readings.append(_M.dash(f"compression:{_key_num(lvl)}", "Compression against level", "dB",
                                             ref_how, channel=ch))
-            if found is None and prev is None and (thdn >= _T.L1_THDN_DB
-                                                   or (comp is not None and comp <= -_T.L1_SHORTFALL_DB)):
+            if stopped is not None:
+                pass
+            elif found is None and prev is None and (thdn >= _T.L1_THDN_DB
+                                                     or (comp is not None and comp <= -_T.L1_SHORTFALL_DB)):
                 # already reached at the lowest level read: where it was crossed is not known, a "<" bound at that
                 # level, never a number, as L1 [design 9.1, 9.2; design 0, rule 2]
                 found = (lvl, _W.minus(f"already reached at the lowest level read, "
@@ -892,17 +894,26 @@ def s2_highest(inp: MeasInput) -> Result:
         elif found is not None:
             res.readings.append(Reading("dsdHighest", label, found[0], "dB SA-CD", channel=ch,
                                         bound="<" if under else None, notes=tuple([found[1]] + notes)))
+        elif stopped is not None or any(g > max(levels) for g in gone):
+            # a level left out of the run (not heard) stops the search: the level lies at least at the last one
+            # read under it, and nothing over the gap says more
+            gap = stopped if stopped is not None else min(g for g in gone if g > max(levels))
+            under_gap = [lv for lv in levels if lv < gap]
+            why = _W.minus(f"the level at {_W.db(gap, 'dB SA-CD', signed=True)} was left out of the run (not heard)")
+            if not under_gap:
+                res.readings.append(_M.dash("dsdHighest", label, "dB SA-CD", f"{why}, and no level under it was read",
+                                            channel=ch))
+            else:
+                res.readings.append(Reading("dsdHighest", label, max(under_gap), "dB SA-CD", channel=ch, bound=">",
+                                            notes=tuple([_W.minus(f"neither reached by the levels read up to "
+                                                                  f"{_W.db(max(under_gap), 'dB SA-CD', signed=True)}: "
+                                                                  f"{why}, so the search stops there: at least "
+                                                                  "this")] + notes)))
         elif max(levels) >= TOP_DB_SACD - 1e-6:
             res.readings.append(Reading("dsdHighest", label, TOP_DB_SACD, "dB SA-CD", channel=ch,
                                         notes=tuple(["neither reached by the format's highest level: it is that "
                                                      "level (as 9.1 for a DAC that reaches neither by full scale)"]
                                                     + notes)))
-        elif stopped is not None or (found is None and any(g > max(levels) for g in gone)):
-            gap = stopped if stopped is not None else min(g for g in gone if g > max(levels))
-            res.readings.append(Reading("dsdHighest", label, max(levels), "dB SA-CD", channel=ch, bound=">",
-                                        notes=tuple([_W.minus(f"neither reached by the levels read, up to the one at "
-                                                              f"{_W.db(gap, 'dB SA-CD', signed=True)} left out of the "
-                                                              "run (not heard): at least this")] + notes)))
         else:
             res.readings.append(Reading("dsdHighest", label, max(levels), "dB SA-CD", channel=ch, bound=">",
                                         notes=tuple(["neither reached by the highest level the profiles can play: "

@@ -509,3 +509,33 @@ def test_the_dac_pages_steps_follow_who_plays_the_files():
     root = Path(__file__).resolve().parents[1]
     steps = " ".join(json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["guides"]["dac"]["steps"])
     assert "plays each one itself" in steps and "I play them" in steps
+
+
+# ---- round two -------------------------------------------------------------------------------------------------------
+
+def test_a_check_with_no_levels_of_its_own_never_reads_an_earlier_checks_as_this_runs(tmp_path, monkeypatch):
+    """Within the same check: once max_levels found no L1 or L2, no later procedure (path.level among them) takes the
+    earlier check's as this run's full-scale output; the earlier one is named only as the earlier one."""
+    gone = tuple(f"ladder:{x:g}" for x in DS.LADDER_DBFS)
+    raw, res = _check_run(tmp_path, monkeypatch, gone, levels={"l1Dbfs": -0.5, "l2V": 1.99})
+    level = next(p for p in res["dac"]["paths"] if p["name"] == "level")
+    assert level["figures"].get("l2V") != 1.99, level
+    assert not level["detail"].startswith("Full-scale output 1.99 V"), level["detail"]
+
+
+@pytest.mark.parametrize("proc, gone, downgraded", [
+    ("path.level", "lvl:0", True),               # the level sweep's full-scale step: path.level reads it
+    ("path.level", "lvl:-40", False),            # a step it never reads
+    ("path.dop", "dsd:silence", False),          # the silence pattern: DoP reads the decoded tones alone
+    ("path.dop", "dsd:t20", True),
+    ("path.deemphasis", "f:1000:-1", False),     # de-emphasis reads the response at -20 dB alone
+    ("path.deemphasis", "f:1000:-20", True),
+])
+def test_a_path_check_is_qualified_by_the_parts_it_reads_and_no_others(proc, gone, downgraded):
+    from app import dacanalyse as DA
+    from dac import model as M
+    pc = M.PathCheck(proc.split(".")[1], "confirmed", "As read.", {})
+    res = M.Result(procedure=proc, checks=[pc], record={"path": {pc.name: pc.to_json()}})
+    DA._left_out_paths(res, proc, {"leftOut": [{"name": gone}], "l1Dbfs": 0.0})
+    assert (res.checks[0].word == "cannot tell") is downgraded, res.checks[0]
+    assert (gone in res.checks[0].detail) is downgraded

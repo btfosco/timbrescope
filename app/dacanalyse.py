@@ -1924,18 +1924,40 @@ def _clock_series(rep: Any, part: Optional[_M.Part]) -> List[_M.Series]:
                       x_unit="s", y_unit="ns", kind="points")]
 
 
-# [design 4.3, 6.2]: the parts each path check reads, by name ("x:" a family), so that one the run left out (never
-# heard) is named by the check that would have read it, and its "confirmed" holds for the records it read alone.
-# path.continuity reads every part, and says so itself (dac.pathcheck)
+# [design 4.3, 6.2]: the parts each path check reads, by name, beside the selection the check itself makes
+# (dac.pathcheck), so that one the run left out (never heard) is named by the check that would have read it, and its
+# "confirmed" holds for the records it read alone. path.continuity reads every part, and says so itself
+def _f_at(level: str):
+    return lambda n, rec: n.startswith("f:") and n.split(":")[-1] == level and n.count(":") == 2
+
+
+def _level_reads(n: str, rec: Dict[str, Any]) -> bool:
+    # path.level: the ladder (this run's L2, _levels_now), the full-scale parts ladder:0, t0 and the level sweep's lvl:0
+    # (_proc_level), and the sweep's step at L1 (_l2_at_drive)
+    if n.startswith("ladder:") or n in ("t0", "lvl:0"):
+        return True
+    l1 = rec.get("l1Dbfs")
+    if n.startswith("lvl:") and isinstance(l1, (int, float)):
+        try:
+            return abs(float(n.split(":")[1]) - round(float(l1))) < 1e-9
+        except ValueError:
+            return False
+    return False
+
+
 _PATH_PARTS = {
-    "path.rate": ("ratecheck", "t20", "t0", "t1", "t6", "left", "right"),
-    "path.level": ("ladder:", "t20", "t0", "t1", "left", "right"),
-    "path.toggle": ("toggle:", "zero", "zero:codes"),
-    "path.sublsb": ("sublsb",),
-    "path.dither": ("n1", "n", "lowbits:", "sublsb"),
-    "path.channels": ("left", "right", "pcm:t0"),
-    "path.dop": ("pcm:t0", "dsd:"),
-    "path.deemphasis": ("f:",),
+    # the rate-check tone and the 997 Hz reference it is read against (_proc_rate, _REFERENCE_PARTS)
+    "path.rate": lambda n, rec: n in ("ratecheck", "t20", "t0", "t1", "t6", "left", "right"),
+    "path.level": _level_reads,
+    "path.toggle": lambda n, rec: n.startswith("toggle:") or n in ("zero", "zero:codes"),
+    "path.sublsb": lambda n, rec: n == "sublsb",
+    "path.dither": lambda n, rec: n in ("n1", "n", "sublsb") or n.startswith("lowbits:"),
+    "path.channels": lambda n, rec: n in ("left", "right", "pcm:t0"),
+    # the decoded DSD tones (_proc_dop: parts whose stream carries a tone), and PCM's full scale from pcm:t0; never the
+    # silence pattern or digital zero
+    "path.dop": lambda n, rec: n == "pcm:t0" or (n.startswith("dsd:") and n not in ("dsd:silence", "dsd:zero")),
+    # the response at -20 dB alone (_proc_deemphasis)
+    "path.deemphasis": _f_at("-20"),
 }
 
 
@@ -1946,7 +1968,7 @@ def _left_out_paths(res: Any, name: str, record: Dict[str, Any]) -> None:
     gone = [str(x.get("name")) for x in (record.get("leftOut") or []) if isinstance(x, dict)]
     if not reads or not gone or not getattr(res, "checks", None):
         return
-    mine = [g for g in gone if any(g.startswith(r) if r.endswith(":") else g == r for r in reads)]
+    mine = [g for g in gone if reads(g, record)]
     if not mine:
         return
     from dac import pathcheck as _PCK
@@ -2194,10 +2216,14 @@ def analyse(raw: Any, s: dict) -> dict:
             if "l2BasisRange" not in res.record:
                 # nor the basis an earlier check's L2 was on [design 7.2 item 7]
                 record.pop("l2BasisRange", None)
-            if res.record.get("l1Dbfs") is not None:
-                inp.l1_dbfs = float(res.record["l1Dbfs"])
-            if res.record.get("l2V") is not None:
-                inp.l2_v = float(res.record["l2V"])
+            # this check's own, None included: an earlier check's levels never stand in for them in the procedures
+            # after this one (they are named only as the earlier check's, from the record's dacLevels)
+            if "l1Dbfs" in res.record:
+                v = res.record.get("l1Dbfs")
+                inp.l1_dbfs = float(v) if v is not None else None
+            if "l2V" in res.record:
+                v = res.record.get("l2V")
+                inp.l2_v = float(v) if v is not None else None
             # [design 9.1]: the gain this check measured (the t20 tone scaled up to full scale), by channel: full scale
             # in volts comes from it, not from L2 raised by L1, which a DAC compressing at L1 under full scale gets
             # wrong
