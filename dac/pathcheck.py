@@ -2914,6 +2914,23 @@ def _captures_status(parts) -> Optional[Dict[str, Any]]:
     return {"underruns": under, "overloads": over, "where": where} if seen else None
 
 
+LEFT_OUT_CHECK_WORDS = ("{parts} {were} left out of the run (not heard), so {it} could not be checked: the check "
+                        "holds for the records it read, not for the run.")
+
+
+def left_out_check(pc: PathCheck, gone: Sequence[str]) -> PathCheck:
+    """A path check that did not see the parts `gone` (left out of the run): it names them, keeps them in its figures
+    ("leftOut"), and a "confirmed" for the records it read is "cannot tell" for the run [design 6.2, 4.3]."""
+    import dataclasses as _dc
+    gone = list(dict.fromkeys(str(g) for g in gone))
+    words = LEFT_OUT_CHECK_WORDS.format(parts=", ".join(gone), were="was" if len(gone) == 1 else "were",
+                                        it="it" if len(gone) == 1 else "they")
+    figs = dict(pc.figures or {})
+    figs["leftOut"] = gone
+    word = "cannot tell" if pc.word == "confirmed" else pc.word
+    return _dc.replace(pc, word=word, detail=f"{pc.detail.rstrip()} {words}".strip(), figures=figs)
+
+
 def _proc_continuity(inp: MeasInput) -> Result:
     proc = "path.continuity"
     if not inp.parts:
@@ -2930,6 +2947,11 @@ def _proc_continuity(inp: MeasInput) -> Result:
         st = {"underruns": max(u, caps["underruns"]), "overloads": max(o, caps["overloads"]),
               "where": caps["where"] + ([["the run's last play", u, o]] if u or o else [])}
     pc = _continuity(list(inp.parts.values()), st)
+    gone = [str(x.get("name")) for x in ((inp.record or {}).get("leftOut") or []) if isinstance(x, Mapping)]
+    if gone:
+        # [design 4.3]: a part left out of the run (never heard) was not checked: the run as a whole is not shown
+        # clear, whatever its other records show
+        pc = left_out_check(pc, gone)
     slip = pc.figures.get("smallestSlipS")
     # the dash's reason is the check's own: "none was played between pilots" only where that is so
     why = "no record carries a tone strong enough to time, and none was played between pilots"

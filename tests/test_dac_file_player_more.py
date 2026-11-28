@@ -198,3 +198,67 @@ def test_a_reading_whose_header_ended_late_is_not_taken_from_the_header_idle(tmp
     raw = DS.acquire(ctx, "thd")
     _all_steady(raw, raw.meta["parts"][0])
     _silent_outputs(fake)
+
+
+# ---- D: a part left out never passes for a whole run ---------------------------------------------------------------
+
+class _DeafTo(DP.SimulatedPlayer):
+    """The demo's player, playing nothing for the files of the parts named (as a DAC that never woke for them)."""
+
+    def __init__(self, sim, qa, parts=(), **kw):
+        super().__init__(sim, qa, **kw)
+        self.parts = tuple(parts)
+
+    def play(self, path, **kw):
+        name = Path(path).stem.split("-", 1)[1] if "-" in Path(path).stem else ""
+        from dac.sink.files import _slug
+        if any(name == _slug(p) for p in self.parts):
+            self.stop()
+            return
+        super().play(path, **kw)
+
+
+def _check_run(tmp_path, monkeypatch, gone, levels=None):
+    """A DAC check of t20 and the ladder alone, the parts in `gone` never heard; analysed."""
+    from app import dacanalyse as DA
+    fake, qa = _analyzer()
+    s = _settings(readS=0.3)
+    names = ("t20",) + tuple(f"ladder:{x:g}" for x in DS.LADDER_DBFS)
+    _plans_as_planned(monkeypatch, "dac", names, s)
+    monkeypatch.setattr(DS, "LEAD_INS", (("", 0.0),))
+    monkeypatch.setattr(DS, "PLAYED_TRIES", 1)
+    ctx = _ctx(qa, s, tmp_path)
+    if levels:
+        ctx.dac_levels = levels
+    ctx.dac_player = _DeafTo(_dac(), qa, parts=gone)
+    raw = DS.acquire(ctx, "dac")
+    assert sorted(x["name"] for x in raw.meta.get("leftOut") or []) == sorted(gone)
+    return raw, DA.analyse(raw, s)
+
+
+def test_a_ladder_step_left_out_is_never_interpolated_across(tmp_path, monkeypatch):
+    raw, res = _check_run(tmp_path, monkeypatch, ("ladder:-3",))
+    rec = res["dac"]["record"]
+    # the sharp DAC reaches neither -40 dB THD+N nor the shortfall by full scale: with every step read, L1 is full
+    # scale; with -3 dBFS missing nothing above -6 dBFS is known, so L1 is not known, and says why
+    assert rec["l1Dbfs"] is None and "ladder:-3" in (rec.get("l1Why") or ""), rec.get("l1Why")
+    assert "left out" in rec["l1Why"]
+    # the path check that reads the ladder names the step it did not see, and does not read "confirmed" for the run
+    level = next(p for p in res["dac"]["paths"] if p["name"] == "level")
+    assert level["word"] != "confirmed" and "ladder:-3" in level["detail"], level
+
+
+def test_a_check_whose_ladder_was_left_out_hands_on_no_earlier_levels(tmp_path, monkeypatch):
+    gone = tuple(f"ladder:{x:g}" for x in DS.LADDER_DBFS)
+    raw, res = _check_run(tmp_path, monkeypatch, gone, levels={"l1Dbfs": -0.5, "l2V": 1.99})
+    rec = res["dac"]["record"]
+    assert rec["l1Dbfs"] is None and rec["l2V"] is None, (rec.get("l1Dbfs"), rec.get("l2V"))
+    assert "left out" in (rec.get("l1Why") or "")
+
+
+def test_continuity_says_which_parts_it_did_not_see(tmp_path, monkeypatch):
+    raw, res = _check_run(tmp_path, monkeypatch, ("ladder:-10",))
+    cont = next(p for p in res["dac"]["paths"] if p["name"] == "continuity")
+    assert cont["word"] != "confirmed", cont
+    assert "ladder:-10" in cont["detail"] and "left out" in cont["detail"]
+    assert cont["figures"]["leftOut"] == ["ladder:-10"]

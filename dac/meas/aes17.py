@@ -2610,6 +2610,24 @@ def _cross(x0: float, x1: float, v0: float, v1: float, crit: float) -> float:
     return x0 + (x1 - x0) * (crit - v0) / (v1 - v0)
 
 
+def _left_out_names(inp: MeasInput) -> List[str]:
+    """The parts the run left out (the test-file route's record "leftOut": never heard), by name."""
+    gone = (inp.record or {}).get("leftOut") if isinstance(inp.record, dict) else None
+    return [str(x.get("name")) for x in gone or [] if isinstance(x, dict) and x.get("name")]
+
+
+def _left_out(inp: MeasInput, prefix: str) -> List[Tuple[float, str]]:
+    """(the level, the name) of each part named prefix<level> the run left out."""
+    out = []
+    for n in _left_out_names(inp):
+        if n.startswith(prefix):
+            try:
+                out.append((float(n[len(prefix):]), n))
+            except ValueError:
+                continue
+    return out
+
+
 def max_levels(inp: MeasInput) -> Result:
     """[design 9.1] and [AES17 6.2.1, 6.2.6], with the rule of [design 9.3, Decision 12] for a volume control.
 
@@ -2626,6 +2644,10 @@ def max_levels(inp: MeasInput) -> Result:
     res = Result(procedure="aes17.max_levels")
     ladder = sorted(((float(p.spec.level), n, p) for n, p in inp.parts_like("ladder:").items()
                      if p.spec.level is not None), key=lambda x: x[0])
+    # [design 4.3]: a step of the ladder left out of the run (on the test-file route, never heard) is a step not read,
+    # as one that could not be read: L1 is never interpolated across it, and nothing over it is known
+    gone = _left_out(inp, "ladder:")
+    walk = sorted(ladder + [(lvl, n, None) for lvl, n in gone], key=lambda x: x[0])
     control = str(ctx.dac.get("control") or "No volume control")
     rule = _volume_rule(ctx, control)
     res.record["volumeRule"] = rule
@@ -2634,6 +2656,7 @@ def max_levels(inp: MeasInput) -> Result:
     # the gain, from t20 (else the lowest ladder step)
     gain: Dict[str, Optional[float]] = {}
     gain_src = inp.part("t20") if inp.has("t20") else (ladder[0][2] if ladder else None)
+    gain_from_ladder = not inp.has("t20") and "t20" in _left_out_names(inp) and gain_src is not None
     for ch in CHANNELS:
         key, label = "gainDbVfs", "Gain"
         if gain_src is None:
@@ -2654,12 +2677,18 @@ def max_levels(inp: MeasInput) -> Result:
         res.readings.append(Reading(key=key, label=label, value=g, unit="dB(V/FS)", channel=ch,
                                     notes=(_W.minus(f"the output for the tone at {_W.db(lvl, 'dBFS')}, scaled up "
                                                     f"{_W.db(-lvl)} (9.1)"), "the tone's level as its fitted line",
-                                           "dB re 1 V at full scale")))
+                                           "dB re 1 V at full scale")
+                                    + (("t20 was left out of the run (not heard): this is the ladder's lowest step's",)
+                                       if gain_from_ladder else ())))
     if not ladder:
         for key, label, unit in (("l1Dbfs", "Maximum input level (L1)", "dBFS"),
                                  ("l2V", "Maximum output level (L2)", "V")):
             res.readings.extend(_absent(key, label, unit, channel=c) for c in CHANNELS)
         res.summary = f"Maximum levels: the ladder was {NOT_MEASURED}."
+        # this check's own levels are none: an earlier check's never stand in for them [design 9.1]
+        why = (f"the ladder's steps were left out of the run ({', '.join(n for _, n in gone)}), not heard" if gone
+               else f"the ladder was {NOT_MEASURED}")
+        res.record.update({"l1Dbfs": None, "l2V": None, "l1Why": why, "l2Why": why})
         return res
     l1: Dict[str, Tuple[Optional[float], Optional[str], List[str]]] = {}
     under: Dict[str, bool] = {}       # L1 already passed at the lowest step: it lies somewhere under that step
@@ -2681,7 +2710,10 @@ def max_levels(inp: MeasInput) -> Result:
         rows = []          # (level dBFS, THD+N dB, shortfall dB, output dBV of the tone)
         row_deps: List[List[str]] = []
         why = None
-        for lvl, name, part in ladder:
+        for lvl, name, part in walk:
+            if part is None:
+                why = f"{name}: it was left out of the run, not heard"
+                break
             try:
                 t = _thdn(ctx, part, ch)
             except _Dash as e:
@@ -2744,8 +2776,8 @@ def max_levels(inp: MeasInput) -> Result:
         # [design 7.2 item 7; AES17 5.2.11]: the shortfall takes each step's output against the gain, as read where a
         # range's step is not characterised
         as_read = (_as_read_departures(
-            [p.capture.input_range for _, _, p in ladder[:used]] + [gain_src.capture.input_range],
-            [p.capture.input_range for _, n, p in ladder[:used] if steps_db[n] is None]
+            [p.capture.input_range for _, _, p in walk[:used]] + [gain_src.capture.input_range],
+            [p.capture.input_range for _, n, p in walk[:used] if steps_db[n] is None]
             + ([gain_src.capture.input_range] if _basis_step_db(ctx, gain_src) is None else []))
             if gain[ch] is not None else [])
         ch_deps[ch] = list(dict.fromkeys([d for ds in row_deps[:used] for d in ds] + g_deps + as_read))
@@ -2828,10 +2860,10 @@ def max_levels(inp: MeasInput) -> Result:
         l2s[ch] = 10.0 ** (dbv / 20.0)
         # [design 7.2 item 7]: the basis L2 is kept on: that of the steps it is interpolated between (the lowest
         # range's, or a step's own range where its step from the lowest is not characterised); None where they differ
-        near = [n for x, (_, n, _) in zip(xs, ladder) if abs(x - overall) <= 1e-9]
+        near = [n for x, (_, n, _) in zip(xs, walk) if abs(x - overall) <= 1e-9]
         if not near:
             j = int(np.searchsorted(xs, overall))
-            near = [ladder[j - 1][1], ladder[j][1]]
+            near = [walk[j - 1][1], walk[j][1]]
         bases = {_T.RANGES_DBV[0] if steps_db[n] is not None else int(part_of[n].capture.input_range) for n in near}
         l2_basis[ch] = bases.pop() if len(bases) == 1 else None
         # [design 7.2 item 7; AES17 5.2.11]: interpolated between steps on two ranges as read
@@ -2855,6 +2887,12 @@ def max_levels(inp: MeasInput) -> Result:
     res.record["l1Dbfs"] = None if overall_under else overall
     if overall_under:
         res.record["l1UnderDbfs"] = overall
+    if overall is None and gone:
+        # [design 9.1]: why this check gives no L1, where a step left out of the run is the cause
+        why = withheld or next((w for _, w, _ in l1.values() if w and "left out" in w), None)
+        if why:
+            res.record["l1Why"] = why
+            res.record["l2Why"] = "L1 was not found: " + why
     # compression at full scale: the output at 0 dBFS less the gain [Dunn AN-5 p. 95]. [design 9.1] words it as L2 less
     # the gain, which is the
     # same where L1 is full scale; where L1 is under full scale, L2 less the gain holds L1 itself as well, so the

@@ -1924,6 +1924,40 @@ def _clock_series(rep: Any, part: Optional[_M.Part]) -> List[_M.Series]:
                       x_unit="s", y_unit="ns", kind="points")]
 
 
+# [design 4.3, 6.2]: the parts each path check reads, by name ("x:" a family), so that one the run left out (never
+# heard) is named by the check that would have read it, and its "confirmed" holds for the records it read alone.
+# path.continuity reads every part, and says so itself (dac.pathcheck)
+_PATH_PARTS = {
+    "path.rate": ("ratecheck", "t20", "t0", "t1", "t6", "left", "right"),
+    "path.level": ("ladder:", "t20", "t0", "t1", "left", "right"),
+    "path.toggle": ("toggle:", "zero", "zero:codes"),
+    "path.sublsb": ("sublsb",),
+    "path.dither": ("n1", "n", "lowbits:", "sublsb"),
+    "path.channels": ("left", "right", "pcm:t0"),
+    "path.dop": ("pcm:t0", "dsd:"),
+    "path.deemphasis": ("f:",),
+}
+
+
+def _left_out_paths(res: Any, name: str, record: Dict[str, Any]) -> None:
+    """A path check whose parts the run left out (record "leftOut") names them and holds for the records it read
+    alone (dac.pathcheck.left_out_check)."""
+    reads = _PATH_PARTS.get(name)
+    gone = [str(x.get("name")) for x in (record.get("leftOut") or []) if isinstance(x, dict)]
+    if not reads or not gone or not getattr(res, "checks", None):
+        return
+    mine = [g for g in gone if any(g.startswith(r) if r.endswith(":") else g == r for r in reads)]
+    if not mine:
+        return
+    from dac import pathcheck as _PCK
+    res.checks = [_PCK.left_out_check(pc, mine) for pc in res.checks]
+    if isinstance(res.record, dict) and isinstance(res.record.get("path"), dict):
+        for pc in res.checks:
+            if pc.name in res.record["path"]:
+                res.record["path"][pc.name] = pc.to_json()
+    res.summary = "; ".join(f"{pc.name}: {pc.word}. {pc.detail}" for pc in res.checks) or res.summary
+
+
 def analyse(raw: Any, s: dict) -> dict:
     """A digital run's Raw (as app.dacsource writes it) analysed into the program's common result shape with the
     DAC's block added (see the module's docstring)."""
@@ -2072,6 +2106,7 @@ def analyse(raw: Any, s: dict) -> dict:
                                                               f"the procedure failed: {type(e).__name__}: {e}")],
                             summary=f"{name}: the procedure failed.")
             pre_checks.append({"level": "bad", "text": f"The procedure {name} failed: {type(e).__name__}: {e}."})
+        _left_out_paths(res, name, record)
         as_run = list(res.readings)
         summary0 = res.summary
         if (broken or glitched) and (not name.startswith(_UNGATED_FAMILIES) or name in _WITHHELD_PATHS):

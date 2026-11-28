@@ -805,6 +805,11 @@ def s2_highest(inp: MeasInput) -> Result:
             if lvl is not None and lvl >= S3_FREQ_LEVEL_DB:
                 pts.append((lvl, n, p))
     pts.sort()
+    # [design 4.3]: a level the run left out (on the test-file route, never heard) is a gap the level is never
+    # interpolated across: the sweep stops under it
+    gone = sorted(lv for lv in (_level(str(x.get("name"))) for x in ((inp.record or {}).get("leftOut") or [])
+                                if isinstance(x, dict) and str(x.get("name", "")).startswith("dsd:lvl:"))
+                  if lv is not None)
     if not pts:
         res.readings = _absent("dsdHighest", label, "dB SA-CD")
         res.summary = f"{label}: {NOT_MEASURED}."
@@ -815,7 +820,12 @@ def s2_highest(inp: MeasInput) -> Result:
         found: Optional[Tuple[float, str]] = None
         under = False
         prev: Optional[Tuple[float, float, float]] = None
+        stopped: Optional[float] = None
         for lvl, n, p in pts:
+            gap = next((g for g in gone if (prev is None or g > prev[0]) and g < lvl), None)
+            if gap is not None and found is None:
+                stopped = gap
+                break
             try:
                 t = _thdn(inp, p, ch)
             except _Dash as e:
@@ -887,6 +897,12 @@ def s2_highest(inp: MeasInput) -> Result:
                                         notes=tuple(["neither reached by the format's highest level: it is that "
                                                      "level (as 9.1 for a DAC that reaches neither by full scale)"]
                                                     + notes)))
+        elif stopped is not None or (found is None and any(g > max(levels) for g in gone)):
+            gap = stopped if stopped is not None else min(g for g in gone if g > max(levels))
+            res.readings.append(Reading("dsdHighest", label, max(levels), "dB SA-CD", channel=ch, bound=">",
+                                        notes=tuple([_W.minus(f"neither reached by the levels read, up to the one at "
+                                                              f"{_W.db(gap, 'dB SA-CD', signed=True)} left out of the "
+                                                              "run (not heard): at least this")] + notes)))
         else:
             res.readings.append(Reading("dsdHighest", label, max(levels), "dB SA-CD", channel=ch, bound=">",
                                         notes=tuple(["neither reached by the highest level the profiles can play: "
