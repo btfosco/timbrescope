@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import APP_VERSION, CONFIG_DIR
+from . import APP_VERSION, CONFIG_DIR, app_build
 from . import jsonin
 from . import recipes as RC
 from . import settings as ST
@@ -316,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
     # -- the API -------------------------------------------------------------------------------------------------------
     @route("GET", r"/api/v1/?", "This list: the API's version and every endpoint.")
     def api_index(self):
-        self._json(200, {"version": APP_VERSION, "api": "v1", "docs": "docs/api.md",
+        self._json(200, {"version": APP_VERSION, "build": app_build(), "api": "v1", "docs": "docs/api.md",
                          "endpoints": [{"method": m, "path": p, "doc": d} for m, p, _, d in ROUTES]})
 
     @route("GET", r"/api/v1/state", "The whole app state; ?after=REV&timeout=S waits until it changes.")
@@ -1385,7 +1385,7 @@ class AppServer:
             self.api_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.api_file.with_suffix(".tmp")
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"url": self.url, "token": self.token, "pid": os.getpid(), "version": APP_VERSION,
+                json.dump({"url": self.url, "token": self.token, "pid": os.getpid(), "version": APP_VERSION, "build": app_build(),
                            "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "dataDir": str(self.ctl.store.root)}, f, indent=1)
             os.chmod(tmp, 0o600)
             os.replace(tmp, self.api_file)

@@ -40,7 +40,7 @@ from qa403 import measure as M
 from qa403.fake import FakeAnalyzer
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
-from . import APP_VERSION, CONFIG_DIR
+from . import APP_VERSION, CONFIG_DIR, app_build
 from . import baseline as BL
 from . import canned
 from . import engine as E
@@ -10894,7 +10894,7 @@ class Controller:
         with self.lock:
             info = self.project_info()
             recipes, unreadable = self._recipe_listing()
-            return {"rev": self.rev, "app": {"version": APP_VERSION, "dataDir": str(self.store.root),
+            return {"rev": self.rev, "app": {"version": APP_VERSION, "build": app_build(), "dataDir": str(self.store.root),
                                              "projectsFolder": str(self.store.root)},
                     "analyzer": self.status(), "project": info, "session": info, "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),

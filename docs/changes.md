@@ -3,6 +3,12 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.2.0, 25 November 2026: DAC measurements
+
+The first version with a number of its own: measurements of DACs (PCM and DSD, AES17-2020) were added, and every entry
+below came with it. Earlier changes were not recorded here; the program before them is version 0.1.0 (tag `v0.1.0`).
+From now on each release to `main` has a version heading here, over its entries, and a tag `v<version>`.
+
 ## 25 November 2026: quitting while an archive is written, the report's log page, what archives carry, the WAV download's normalise, the widened-notch check's suggestion, and prefixed figures in the window
 
 **What changed.** Seven things.

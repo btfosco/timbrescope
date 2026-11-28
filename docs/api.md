@@ -187,9 +187,13 @@ script that opens the analyzer itself, and see that neither QuantAsylum's applic
 Each start writes `~/.timbrescope/api.json` (readable by you only):
 
 ```json
-{"url": "http://127.0.0.1:8403", "token": "9f2c…", "pid": 35836, "version": "0.1.0",
+{"url": "http://127.0.0.1:8403", "token": "9f2c…", "pid": 35836, "version": "0.2.0", "build": "3f0439d",
  "started": "2026-11-10T03:11:02", "dataDir": "/Users/you/Documents/Timbrescope"}
 ```
+
+`version` is the program's version (`docs/changes.md` has a heading for each); `build` the checkout's short commit,
+with "modified" when its tracked files differ from it and "on <branch>" off `main`, or null outside a git checkout.
+`GET /api/v1` and the state's `app` block carry the same two.
 
 Every `/api/...` request needs the token: `Authorization: Bearer <token>` (or `X-QA403-Token: <token>`). The token
 changes every time the app starts, so read the file each time rather than keeping the token.
