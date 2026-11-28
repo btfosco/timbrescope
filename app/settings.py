@@ -717,6 +717,7 @@ for _k in ("emph", "level", "drive", "outV", "outW", "regulate", "approach", "dw
 # ...). The group's layout is the program's own; each field's source is beside it.
 DAC_SOURCES = ("Analyzer outputs", "Audio device", "Test files")
 DAC_DIGITAL = ("Audio device", "Test files")           # the sources that play digital codes to a DAC
+DAC_PLAYERS = ("This computer", "I play them")         # who plays the test files (dac.player)
 # The PCM rates of [design 4.2], 44.1 kHz to 768 kHz (dac.sink.files.PCM_RATES is the same list; a test keeps them in
 # step)
 DAC_RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
@@ -744,6 +745,10 @@ _digital = cond('source in ("Audio device", "Test files")', lambda g: g.get("sou
 SCHEMA["dac"] = {
     "source": E("run", "Analyzer outputs", "Where the signal comes from", DAC_SOURCES, "dac_source"),
     "device": T("", "Audio device", "dac_device", "run", cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
+    # [design 4.3]: who plays the test files: this computer, to its sound output, as each part comes up (nobody asked),
+    # or the person, file by file when asked (a player the computer can't drive: a streamer, a disc player)
+    "player": E("run", DAC_PLAYERS[0], "Who plays the files", DAC_PLAYERS, "dac_player",
+                relevant=cond('source == "Test files"', lambda g: g.get("source") == "Test files")),
     "format": E("run", "PCM", "Format", ("PCM", "DSD"), "dac_format", relevant=_digital),
     "rate": E("run", 48000, "Sample rate", DAC_RATES, "dac_rate", "Hz", relevant=_pcm),
     "bits": E("run", 24, "Word length", DAC_BITS, "dac_bits", "bits", relevant=_pcm),

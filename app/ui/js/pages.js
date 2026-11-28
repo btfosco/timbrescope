@@ -32,11 +32,11 @@
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above ' + QA.ceilingText() + ' at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (QA.dacRun(meas, S)) {
-      // a DAC plays [design 12.3, 12.4]: codes to the device, or test files the person plays, never the analyzer's
-      // outputs; a DAC's own page before a digital source is chosen says one is needed
+      // a DAC plays [design 12.3, 12.4]: codes to the device, or test files this computer (or the person) plays, never
+      // the analyzer's outputs; a DAC's own page before a digital source is chosen says one is needed
       const d = S.dac, dev = QA.dacDevice(S);
       return (!QA.isDigital(S) ? 'codes to a DAC once a digital source is chosen under Signal from'
-        : d.source === 'Test files' ? 'test files you play to the DAC, ' + QA.dacFormat(d)
+        : d.source === 'Test files' ? (d.player === 'I play them' ? 'test files you play to the DAC, ' : 'signals this computer plays to the DAC, ') + QA.dacFormat(d)
           : 'codes to ' + (dev ? dev.name : 'the audio device, once one is chosen under Signal from') + ', ' + QA.dacFormat(d)) + '; the analyzer’s outputs stay silent';
     }
     if (meas === 'noise') return 'nothing: the outputs stay off';
@@ -293,7 +293,7 @@
   function dacNavLine(S) {
     const d = S.dac, dev = QA.dacDevice(S);
     if (!QA.isDigital(S)) return 'Not in use · the analyzer plays';
-    return (d.source === 'Test files' ? 'Test files' : dev ? dev.name : 'No device chosen') + ' · ' + QA.dacFormat(d);
+    return (d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files' : 'This computer') : dev ? dev.name : 'No device chosen') + ' · ' + QA.dacFormat(d);
   }
 
   // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
@@ -305,7 +305,7 @@
       // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
       // inputs, the analyzer's outputs stay unconnected and silent; read at the DAC capture rate
       const dev = QA.dacDevice(S), d = S.dac;
-      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal from)' : d.source === 'Test files' ? 'Test files you play, ' + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
+      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal from)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
       return [from, 'its ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading'].join(arrow);
     }
@@ -1076,7 +1076,7 @@
     const wire = (x1, y1, x2, y2, c, dash) => `<path d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}" style="fill: none; stroke: ${c}; stroke-width: 1.6${dash ? '; stroke-dasharray: 4 3' : ''}"></path>`;
     if (dac) {
       const d = s.dac || {}, dev = QA.dacDevice(s), dacBal = d.output === 'Balanced';
-      const from = !QA.isDigital(s) ? 'no digital source chosen' : d.source === 'Test files' ? 'test files you play' : 'played by this computer';
+      const from = !QA.isDigital(s) ? 'no digital source chosen' : d.source === 'Test files' ? (d.player === 'I play them' ? 'test files you play' : 'played by this computer') : 'played by this computer';
       g += box(8, 22, 112, 190, 'QA403 outputs', 'unconnected');
       ['L', 'R'].forEach((c) => {
         const y = yOf[c], cc = col[c];

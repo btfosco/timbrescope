@@ -275,7 +275,8 @@ The app enforces these; a script must also respect them in what it asks for.
    device or Test files), where the analyzer plays nothing, holds its records to the same limit: the first that reads
    past it ends the run `failed` and withdraws the hookup, as for the analyzer's own outputs ("IN L read 70.9 V peak,
    more than the 40 V peak this app lets the analyzer's inputs take: the DAC's stream was stopped, and nothing more
-   plays to it." on Audio device; on Test files the error ends "stop the player now; no other file is asked for."). Nothing plays again until the
+   plays to it." on Audio device; on Test files the error ends "stop the player now; no other file is asked for.", or,
+   where this computer plays them, "the player was stopped, and nothing more plays."). Nothing plays again until the
    hookup is confirmed afresh. Only the +30 dBV input range and up read that far: on +24 dBV and lower the input clips
    first (at about 22 V peak on +24 dBV), and then nothing is stopped for it: the run's `overloaded` and its check say
    only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on.
@@ -1759,7 +1760,9 @@ the bench plays.
 
 **Where the signal comes from** is `dac.source`: `"Analyzer outputs"` (as for everything else, the default),
 `"Audio device"` (the computer plays the codes to the DAC named by `dac.device`) or `"Test files"` (the app writes
-files, a player at the bench plays them one by one when asked, the app listens). The `dac` group holds the rest:
+files and plays them itself, one by one, to this computer's sound output; or a player at the bench plays them when
+asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` (`"This computer"`, the default, or
+`"I play them"`: who plays the test files, shown with the Test files source),
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` and `transport` (DoP), `dsdFile` (`DSF`, the
 default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
@@ -2061,12 +2064,40 @@ To measure from them, set `dac.source` `"Test files"`, confirm the DAC hookup an
 files from the set written for the player (the last `POST /dac/testfiles`, else the project's default folder for the
 format) where that set holds every part it plays as written (the same signal in this format's container, long enough
 for its reading, with its closing pilot where the part needs one), and asks and listens for those files by their
-numbers; otherwise it writes its own set, numbered from 1. The job stops at each
-file (`state` `waiting`, its `prompt` `{text: "Play file 1, zero, on the player now", n, file, number, name,
-seconds}`); the person starts the player and the script sends `POST /jobs/{id}/continue` once they have; the app
-listens for the header and reads the file. A file not heard after its tries ends the job failed (`dac_file_not_heard`'s
-words in `error`), as does a run with nobody to ask (`dac_no_person`). In demo mode a simulated player plays each file
-at once, and nobody is asked.
+numbers; otherwise it writes its own set, numbered from 1.
+
+Who plays them is `dac.player`. With `"This computer"` (the default) the app plays each file itself, nobody asked:
+as each part of the measurement comes up it begins the analyzer's record on the range the pilot's level asks for (from
+the last DAC check's L1 and L2, or the header of a part before it in the run; else the highest range), starts macOS's
+`afplay` 0.1 s into that record, to the sound output the computer has selected, and reads the header from the same
+record, so the record holds the whole pilot whatever the player's delay; the range changes only after the header has
+been read. One file plays at a time: the play is stopped when its part has been taken, on a Stop, on Outputs off, when
+the hookup is withdrawn and when the job ends. A part not heard is played again at once, up to `5` plays in all, each
+after a longer lead-in, a copy of the file with quiet signal in front of it in a temporary folder of the app's own (the
+set and its manifest are untouched): none, then 1.5 s and 3 s of noise at −80 dBFS, then 3 s and 5 s of a 200 Hz tone
+at −60 dBFS (never digital zero, which a DAC may mute on). A part still not heard is left out: the result's `checks`
+say so in one line (`"Tone at −60 dB was left out: it was not heard in 5 plays (…)."`), its `dac.record.leftOut` keeps
+every play's timings and words, and the rest of the measurement is read. If the run's first two parts gave no pilot at
+all in any play, the job ends failed (`dac_file_not_heard`: "Nothing was heard from the DAC …"). `dac.record.plays`
+counts them: `{tries, retried: {part: plays again}, leftOut}`; each part's `meta.play` gives its `tries`, the plays
+that `missed` (`{play, leadIn, leadInS, kind, why, timings, words}`, `kind` one of `nothing`, `short` (the record
+began too late in the pilot), `header`, `wrong`, `ended`, `player`, `listen`) and the timings of the play that was
+read (`listenS`, `onsetS`, `rangeS`, `recordS`, `playerS`, `playerAfterS`: seconds from the play's start, or from the
+record's for the player; `pilotHeldS`, the pilot the record held; `range`). The job's progress names the part in plain
+words ("Rate check", "Level step −20 dBFS", "Word length, bit 17", "Silence (idle noise)"), never a file; retries are
+counted in the record, not shown. This computer's player plays PCM only: with DSD the run is refused
+(`dac_format_not_offered`), and `"I play them"` is the choice. The DAC must be the Mac's sound output, its format set
+in Audio MIDI Setup to the files' rate and word length, and the Mac's volume and the DAC's at full. In demo mode a
+simulated player plays them the same way through the demo's DAC.
+
+With `"I play them"` (a player the computer can't drive: a streamer, a disc player) the job stops at each file
+(`state` `waiting`, its `prompt` `{text: "Play file 1, zero, on the player now", n, file, number, name, seconds}`);
+the person starts the player and the script sends `POST /jobs/{id}/continue` once they have; the app listens for the
+header's pilot in short probes and records the header on the range it was heard on (changing range first only where
+the analyzer's wait for its relays leaves the pilot whole), then reads the file. A file not heard is asked for again,
+up to 3 times; one still not heard is left out as above, and a run in which nothing is heard ends the job failed
+(`dac_file_not_heard`'s words in `error`), as does a run with nobody to ask (`dac_no_person`). In demo mode a
+simulated player plays each file when asked, and nobody is asked.
 
 ### Characterising the analyzer
 
@@ -4497,11 +4528,11 @@ shown to a person.
 | 409 | `dac_not_checked` | a DAC measurement with no DAC check in the project for the device and format in force (run `POST /dac/check`, or `dac` first in the same sequence or recipe), or its latest DAC check failed a path check other than word length |
 | 409 | `dac_path_not_exact` | the audio device didn't read back as set: `condition` says which (`rate`, `format`, `volume`, `sole_use`, `transport`) |
 | 409 | `dac_device_busy`, `dac_device_gone` | the audio device is held by another program or session, or isn't attached |
-| 400 | `dac_format_not_offered` | the device doesn't take the format asked (DSD to a device without DoP) |
+| 400 | `dac_format_not_offered` | the device doesn't take the format asked (DSD to a device without DoP; DSD test files with `dac.player` `"This computer"`, whose player plays PCM only) |
 | 409 | `dop_not_locked` | the DAC didn't lock to a DoP stream |
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
-| 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) a file not heard after its tries; nobody to ask to play the files |
+| 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |
 | 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force (the message names the measurement and why) |

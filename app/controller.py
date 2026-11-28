@@ -221,6 +221,7 @@ class Job:
         # a DAC measurement playing to an audio device [design 12.6]: the held stream it plays on, and its playback as
         # last read ({device, seconds, underruns}), kept once the stream is no longer the job's
         self.dac_stream = None
+        self.dac_player = None                         # the player of the test files the program plays (app.dacplayer)
         self.playback: Optional[dict] = None
         self.dac_switched: Optional[dict] = None       # the analyzer switched to the DAC capture rate for it [design 7.1]: {fromHz, toHz}
 
@@ -2509,6 +2510,8 @@ class Controller:
         volume, its output within the analyzer's limits, and sole use of the device."""
         d = s.get("dac") or {}
         files = d.get("source") == "Test files"
+        # [design 4.3]: the files played by this computer, to its sound output (dac.player), or by the person
+        computer = files and str(d.get("player") or "This computer") == "This computer"
         dev = cls._dac_device_name(s)
         Dev = dev[:1].upper() + dev[1:]
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
@@ -2520,13 +2523,18 @@ class Controller:
             f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
             "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
             "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
-            (f"The player's and {dev}'s volume are at 0 dB for the session, and you put them back as they were afterwards."
+            (f"This computer's volume and {dev}'s are at full (0 dB) for the session, and you put them back as they were "
+             "afterwards." if computer else
+             f"The player's and {dev}'s volume are at 0 dB for the session, and you put them back as they were afterwards."
              if files else
              f"{Dev}'s volume will be set to 0 dB for the session and put back as it was found afterwards (when it is "
              "released, when the program quits, or at its next start if it stops unexpectedly)."),
             f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
             + " is within what the analyzer's inputs take, and nothing connected to the analyzer is above +/-50 V.",
-            ("The player plays each file as written, at its own rate and word length, with no volume control, "
+            (f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the files' rate and word length, with no "
+             "effects or other sounds between it and the DAC: the program's player sends each file to it as written." if computer
+             else
+             "The player plays each file as written, at its own rate and word length, with no volume control, "
              "resampling or effects between it and the DAC." if files else
              f"The program may take sole use of {dev} and change its sample rate."),
         ]
@@ -7218,6 +7226,13 @@ class Controller:
                 st.stop()
             except Exception:                          # noqa: BLE001  a stream already closed under it: nothing plays
                 pass
+        # the test files the program plays [design 4.3]: the play is stopped now, and nothing more plays in this job
+        pl = getattr(job, "dac_player", None) if job.state in ("running", "waiting") else None
+        if pl is not None:
+            try:
+                pl.halt()
+            except Exception:                          # noqa: BLE001  a player already gone: nothing plays
+                pass
 
     # -- DAC work [design 12.3, 12.4, 12.6, 4.1]: the hookup's refusals, the held stream and its restore, the DAC's
     # jobs and methods -------------------------------------------------------------------------------------------------
@@ -7783,11 +7798,32 @@ class Controller:
                     raise DS.Refusal(e.code, e.message, **e.extra) from None
                 ctx.sink = stream
                 job.dac_stream = stream
-        if d.get("source") == "Test files" and snap["analyzer"].get("demo"):
-            from dac.sim.presets import DEMO_DACS
-            want = str(d.get("device") or "")
-            make = next((mk for dev, mk in DEMO_DACS if dev.id == want), DEMO_DACS[0][1])
-            sim = make()
+        player = None
+        if d.get("source") == "Test files":
+            # [design 4.3]: the program plays the files itself (dac.player "This computer"): this computer's player,
+            # or in demo the simulated one through the demo's DAC; nobody is asked
+            sim = None
+            if snap["analyzer"].get("demo"):
+                from dac.sim.presets import DEMO_DACS
+                want = str(d.get("device") or "")
+                sim = next((mk for dev, mk in DEMO_DACS if dev.id == want), DEMO_DACS[0][1])()
+            player = DS.file_player(snap, qa, sim_dac=sim)
+            if player is not None:
+                ctx.dac_player = player
+                with self.lock:
+                    job.dac_player = player
+                    self._log("job", ("Demo: the simulated player plays each part as it comes up."
+                                      if sim is not None else
+                                      "This computer plays each part to its sound output as it comes up."), job=job.id)
+
+                def let_go(p=player):
+                    with self.lock:
+                        job.dac_player = None
+                    p.close()
+                    if hasattr(p, "detach"):
+                        p.detach()
+                undo.append(let_go)
+        if player is None and d.get("source") == "Test files" and snap["analyzer"].get("demo"):
             play = DS.demo_player(ctx.dac_files_dir, sim, qa=qa)
             asked = ctx.pause
 

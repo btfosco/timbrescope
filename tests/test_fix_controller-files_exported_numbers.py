@@ -49,7 +49,7 @@ def test_a_run_plays_the_numbers_of_the_set_written_for_the_player(ctl, monkeypa
     assert zero["number"] == 2
     meta = _noise_run(ctl, monkeypatch)
     assert meta["header"]["number"] == 2 and meta["file"]["number"] == 2, meta["file"]
-    assert any("simulated player plays file 2" in e["text"] for e in ctl.log())
+    assert any("simulated player plays each part" in e["text"] for e in ctl.log())   # nobody asked: the program played it
     # the set written for the player is as it was: nothing of it rewritten or renumbered
     assert Manifest.read(Path(out["folder"])).order() == [f["number"] for f in out["files"]]
 

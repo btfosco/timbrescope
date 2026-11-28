@@ -114,10 +114,45 @@ def test_a_test_file_past_the_inputs_limit_stops_before_another_file_is_asked_fo
             return dac
         return made
     monkeypatch.setattr(PR, "DEMO_DACS", [(dev, loud(mk)) for dev, mk in PR.DEMO_DACS])
-    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.25}, "analyzer": {"rate": 192000}})
+    # the person plays the files: asked for file by file (the demo's player stands in for them)
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "I play them", "readS": 0.25},
+                        "analyzer": {"rate": 192000}})
     _checked(ctl)
     _confirm(ctl)
     j = _wait(ctl, ctl.run("noise", show=False)["id"])
     _withdrawn(ctl, j)
     asked = [e for e in ctl.log() if "simulated player plays file" in e["text"]]
     assert len(asked) == 1, [e["text"] for e in asked]          # file 2 was never asked for
+
+
+def test_a_test_file_the_program_plays_past_the_inputs_limit_stops_the_player_and_plays_nothing_more(ctl, monkeypatch):
+    from app import dacplayer as DP
+    _two_loud_parts(monkeypatch)
+    monkeypatch.setitem(E.ACQUIRE, "noise", lambda ctx: DS.acquire(ctx, "noise"))
+
+    def loud(make):
+        def made():
+            dac = make()
+            dac.full_scale_v = LOUD_V
+            return dac
+        return made
+    monkeypatch.setattr(PR, "DEMO_DACS", [(dev, loud(mk)) for dev, mk in PR.DEMO_DACS])
+    plays, stops = [], []
+    play, stop = DP.SimulatedPlayer.play, DP.SimulatedPlayer.stop
+
+    def counted(self, path, **kw):
+        plays.append(path)
+        return play(self, path, **kw)
+
+    def stopped(self):
+        stops.append(len(plays))
+        return stop(self)
+    monkeypatch.setattr(DP.SimulatedPlayer, "play", counted)
+    monkeypatch.setattr(DP.SimulatedPlayer, "stop", stopped)
+    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.25}, "analyzer": {"rate": 192000}})
+    _checked(ctl)
+    _confirm(ctl)
+    j = _wait(ctl, ctl.run("noise", show=False)["id"])
+    _withdrawn(ctl, j)
+    assert "the player was stopped, and nothing more plays" in j["error"]
+    assert len(plays) == 1 and stops and stops[-1] == 1          # the second part never played; the first was stopped

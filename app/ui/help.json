@@ -3087,8 +3087,16 @@
    "title": "Where the signal comes from",
    "paras": [
     "Analyzer outputs: the analyzer plays the tones, as for any device. The other two are for a digital-to-analogue converter (DAC), which plays codes the program makes, while the analyzer only listens.",
-    "Audio device: the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume. Test files: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD), you play them from any player, and the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
+    "Audio device: the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume. Test files: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD) and plays each one itself, through this computer’s sound output, as its part of the measurement comes up; or, with Who plays the files set to I play them, you play them from any player when asked. Either way the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
     "It is kept with the project. The existing per-measurement choices (an outside source, listen only) stay as they are."
+   ]
+  },
+  "dac_player": {
+   "title": "Who plays the files",
+   "paras": [
+    "This computer: the program plays each test file itself, to the sound output the Mac has selected (System Settings, Sound), as its part of the measurement comes up. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. Choose the DAC as the Mac’s output, set its format in Audio MIDI Setup to the rate and word length on this page, and put the Mac’s volume and the DAC’s at full. PCM only: DSD needs a player that sends DoP untouched.",
+    "A part that isn’t heard is played again at once, up to five times in all, each time after a longer lead-in (none, then 1.5 s and 3 s of very quiet noise, then a quiet 200 Hz tone), for a DAC that mutes or takes a while to lock when a stream starts. A part still not heard is left out, and the result says which and why in one line; the rest of the measurement stands. The run’s record keeps every play’s timings. If nothing at all is heard in the first two parts, the run stops and says so.",
+    "I play them: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue."
    ]
   },
   "dac_device": {

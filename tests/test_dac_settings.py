@@ -29,6 +29,7 @@ HELP = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"
 DAC = {
     "source": ("enum", "run", "Analyzer outputs", ("Analyzer outputs", "Audio device", "Test files"), "dac_source"),
     "device": ("text", "run", "", None, "dac_device"),
+    "player": ("enum", "run", "This computer", ("This computer", "I play them"), "dac_player"),   # [design 4.3]
     "format": ("enum", "run", "PCM", ("PCM", "DSD"), "dac_format"),
     "rate": ("enum", "run", 48000, (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000), "dac_rate"),
     "bits": ("enum", "run", 24, (16, 24), "dac_bits"),

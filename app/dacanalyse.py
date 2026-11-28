@@ -1515,6 +1515,12 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
         # [design 11.1]: the files' layout, not where on this computer the folder was (a path names the person)
         hdr = _plain(meta["header"])
         rec["header"] = {k: v for k, v in hdr.items() if k != "folder"} if isinstance(hdr, dict) else hdr
+    if isinstance(meta.get("plays"), dict):
+        # [design 4.3]: the test-file route's plays (how many, the parts played again, those left out), and each part
+        # left out with every play's timings and words
+        rec["plays"] = _plain(meta["plays"])
+    if meta.get("leftOut"):
+        rec["leftOut"] = _plain(meta["leftOut"])
     rec["notes"] = notes
     return rec
 
@@ -1938,6 +1944,11 @@ def analyse(raw: Any, s: dict) -> dict:
     notes: List[str] = []
     pre_checks: List[Dict[str, str]] = []
     route = str(meta.get("route") or dac.get("source") or "")
+    # [design 4.3]: a part of the test-file route never heard is left out of the run, said in one line each; the rest
+    # is read
+    for gone in meta.get("leftOut") or []:
+        if isinstance(gone, dict) and gone.get("words"):
+            pre_checks.append({"level": "warn", "text": _W.minus(str(gone["words"]))})
 
     # steps 1 to 4: every part rebuilt, analysed and checked block by block, the session's fit carried as the runner did
     parts: Dict[str, _M.Part] = {}

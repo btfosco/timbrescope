@@ -411,7 +411,7 @@ class Client:
     def dac_check(self, show: Optional[bool] = None, wait: bool = False, timeout: float = 600):
         """Run the DAC check (the dac measurement: the path checks, L1 and L2, the clock offset) [design 12.3, 12.4, 6],
         as a job. It needs dac.source Audio device or Test files and the DAC hookup confirmed [design 12.3]. wait: until
-        it ends or stops to ask something (Test files: play the file it names). show: as for run."""
+        it ends or stops to ask something (Test files the person plays: play the file it names). show: as for run."""
         job = self.request("POST", "/api/v1/dac/check", self._shown({}, show))
         return self.wait(job["id"], timeout) if wait else job
 

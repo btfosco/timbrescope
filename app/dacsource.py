@@ -8,12 +8,18 @@ Where the signal comes from (the `dac` settings group) [design 12.2]:
   demo's simulated DACs (dac.sim.presets.demo_sink): opening a device attaches its DAC as the simulated analyzer's
   source. On a real analyzer it is refused: the computer's audio output waits for its bench trial with a real DAC
   [design 15.2], and Test files work now.
-- "Test files": each part is written as a numbered file with its audible header (dac.sink.files), the person is asked
-  to play each one (ctx.pause), and the program listens for the onset of the header's pilot, records the header and
-  the reading in one span, reads the header (dac.files.header.read_header) and cuts the part from the span
-  [design 4.3]; a reading that belongs on a lower range than the pilot's [design 7.2 item 1], or that the span
-  doesn't hold whole, is a further record of the same play, placed by estimate. How the onset is heard and the span
-  laid out is the program's own method.
+- "Test files": each part is written as a numbered file with its audible header (dac.sink.files). With dac.player
+  "This computer" the program plays each one itself (ctx.dac_player, app.dacplayer: afplay to the computer's sound
+  output, or the demo's simulated player), started just after the analyzer's record of it has begun on the range for
+  the pilot's known level, so the record holds the whole pilot; a play that isn't heard is played again at once with
+  a longer lead-in (LEAD_INS), nobody asked. With "I play them" the person is asked to play each one (ctx.pause), and
+  the program listens for the onset of the header's pilot and records the span on the range the onset was heard on
+  (or on the one it asks for, where the analyzer's wait for its relays leaves the pilot whole). Either way the header
+  and the reading are recorded in one span, the header read (dac.files.header.read_header) and the part cut from the
+  span [design 4.3]; a reading that belongs on a lower range than the pilot's [design 7.2 item 1], or that the span
+  doesn't hold whole, is a further record of the same play, placed by estimate. A part never heard is left out of the
+  run, said in one line (meta "leftOut"), and the rest taken; a run in which nothing is heard ends. How the files are
+  played and heard, and the span laid out, is the program's own method.
 - "Analyzer outputs": no digital source. A DAC-capable measurement doesn't come here; a DAC-only one is refused.
 
 plans(meas, s) lists the parts a measurement plays, by the part names app.dacanalyse's procedures read, each a
@@ -70,7 +76,8 @@ SOURCE_NEEDED_WORDS = ("{title} measures a DAC fed a digital signal: under Where
                        "Audio device or Test files (the analyzer's own outputs play nothing in it).")
 NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its bench trial with a real DAC "
                    "(specification 15.2): it is not built yet. Test files work now: choose Test files under Where the "
-                   "signal comes from, and play each file on the DAC's own player when asked.")
+                   "signal comes from, and the program plays each one to this computer's sound output itself (or you "
+                   "play them on the DAC's own player when asked, with Who plays the files set to I play them).")
 FORMAT_NOT_OFFERED_WORDS = ("{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD.")
 NO_PERSON_WORDS = ("Test files are played by someone at the bench, file by file, when asked: this run has no one to "
                    "ask, so it can't use them.")
@@ -89,7 +96,7 @@ INPUT_OVER_DIRECT_WORDS = ("{read}, more than the {limit:g} V peak this app lets
                            "stream was stopped, and nothing more plays to it.")
 INPUT_OVER_FILES_WORDS = ("{read}, more than the {limit:g} V peak this app lets the analyzer's inputs take: stop the "
                           "player now; no other file is asked for.")
-ESTIMATED_WORDS = ("Where this record starts in the file is estimated from the header's fit at the end of the record "
+ESTIMATED_WORDS = ("Where this record starts in the signal is estimated from the header's fit at the end of the record "
                    "before it: the time between two records is not known on this route.")
 
 # The error codes a refusal here carries, each naming its cause [design 12.6] (the controller and the API map them to
@@ -220,6 +227,9 @@ FURTHER_WORDS = ("The pilot's onset suggested a lower range for the reading than
                  "showed the reading belongs on the span's range after all, and it was taken as a further record of "
                  "the same play.")
 FILE_ENDED_WORDS = "File {number} would end before its reading could be taken whole"
+UNKNOWN_LEVEL_WORDS = ("The DAC's level was not known before this play (no DAC check has measured it, and no part "
+                       "before it in the run), so the header was recorded on the highest range and the reading taken "
+                       "after it as a further record of the same play.")
 STAB_FILE_TIME_WORDS = ("Its time from the first reading is from the computer's clock, as each reading was taken: on the "
                         "test-file route the person plays each file, and no stream counts the time between plays.")
 STAB_FILE_DEMO_TIME_WORDS = ("Its time from the first reading is from the simulated analyzer's time base, on which the "
@@ -230,8 +240,8 @@ STAB_FILE_DEMO_TIME_WORDS = ("Its time from the first reading is from the simula
 CLOSING_PILOT_S = 0.15                 # the closing pilot is fitted this far clear of each end of where it is heard
 CLOSING_LATE_S = 0.5                   # and recorded until this long after the header's fit places its end (the
                                        # records' placement is an estimate: ESTIMATED_WORDS)
-CLOSING_PILOT_WORDS = ("Timed by the header's pilot and the file's closing pilot (8.5): the ratio interpolated between "
-                       "them; it moved by {moved} from one to the other, which bounds the drift over the part.")
+CLOSING_PILOT_WORDS = ("Timed by the header's pilot and the closing pilot after the part (8.5): the ratio interpolated "
+                       "between them; it moved by {moved} from one to the other, which bounds the drift over the part.")
 NO_CLOSING_PILOT_WORDS = ("The file has no closing pilot (it was written before files carried one), and the header's "
                           "pilot alone can't bound the DAC's drift over the part (8.5): write the test files again")
 # a part not planned between pilots whose tone proves too weak to time: its file is written with the header's pilot alone
@@ -245,8 +255,146 @@ CLOSING_PILOT_MISSED_WORDS = ("The file's closing pilot could not time the DAC's
 # it can start (ESTIMATED_WORDS: a gap between two records only makes it later)
 NOT_TAKEN_WORDS = ("{what} was not taken: even at the earliest it could start, it would run past the end of the file's "
                    "signal.")
-OVERLOAD_REPLAY_WORDS = ("An earlier play of this file overloaded the {rng} range, and its retake one range up would "
-                         "have run past the end of the file's signal: the reading is from this play, on the {up} range.")
+OVERLOAD_REPLAY_WORDS = ("An earlier play of this part overloaded the {rng} range, and its retake one range up would "
+                         "have run past the end of its signal: the reading is from this play, on the {up} range.")
+
+# Who plays the files (dac.player) [design 4.3]: this computer, to its current sound output (app.dacplayer), started by
+# the program as it begins to listen; or the person, file by file when asked. How the program plays them, and every
+# figure below, are the program's own.
+PLAYERS = tuple(getattr(ST, "DAC_PLAYERS", ("This computer", "I play them")))
+# Each play of a file the program plays, in turn: a lead-in before the file (app.dacplayer.with_lead), longer, then of
+# another kind, for a DAC that mutes or locks late when a stream starts (quiet noise first; then a quiet low tone far
+# from the pilot and the header's tones; never digital zero)
+LEAD_INS: Tuple[Tuple[str, float], ...] = (("", 0.0), ("noise", 1.5), ("noise", 3.0), ("tone", 3.0), ("tone", 5.0))
+PLAYED_TRIES = len(LEAD_INS)           # a file the program plays is played at most this many times, nobody asked
+PLAY_AFTER_S = 0.1                     # the player is started this long after the analyzer's record has begun
+PLAY_START_MOST_S = 2.0                # the record allows the player this long again to start sounding
+NOTHING_HEARD_PARTS = 2                # a run whose first parts, this many, gave no pilot at all in any play ends there
+# The person's plays: the onset is heard in a probe, and the span recorded after it. A change of range between the two
+# waits for the analyzer's input relays (qa403.analyzer settle_s) while the DAC plays on, so it is made only when the
+# pilot left after it still holds what the header reader needs (dac.files.header STEADY_BEFORE_S) with this to spare;
+# otherwise the span is recorded on the range the onset was heard on, and the reading on its own range after the header.
+ROUND_TRIP_S = 0.1                     # what a record takes beyond its frames (the program's estimate)
+PILOT_SPARE_S = 0.1
+PILOT_HELD_LEAST_S = 0.45              # a record holding less pilot than this before its end began too late in it
+NOTHING_HEARD_WORDS = ("Nothing was heard from the DAC in {plays} plays of {parts} parts: no 997 Hz pilot in any "
+                       "record. Check that the DAC is this computer's sound output, that its volume and the DAC's are "
+                       "at full, and that the DAC's outputs reach the analyzer's inputs.")
+LEFT_OUT_WORDS = "{part} was left out: it was not heard in {plays} plays ({why})."
+PLAYER_FAILED_WORDS = ("This computer's player played nothing: {why}. Choose I play them under Who plays the files to "
+                       "play them on another player.")
+COMPUTER_NO_DSD_WORDS = ("This computer's player plays PCM only: DSD by DoP needs a player that sends it untouched. "
+                         "Choose I play them under Who plays the files, and play the files on such a player.")
+INPUT_OVER_PLAYED_WORDS = ("{read}, more than the {limit:g} V peak this app lets the analyzer's inputs take: the "
+                           "player was stopped, and nothing more plays.")
+STAB_PLAYED_TIME_WORDS = ("Its time from the first reading is from the computer's clock, as each reading was taken: no "
+                          "stream counts the time between the parts' plays.")
+# A play that gave no reading, by what went wrong: its words in the run's record
+MISS_WORDS = {
+    "nothing": "no 997 Hz pilot at all was heard in the record",
+    "short": "the record held only {held} of the pilot, where {need} is needed: it began too late in it",
+    "header": "the pilot was heard but the header was not read: {reason}",
+    "wrong": "{reason}",
+    "ended": "{reason}",
+    "player": "{reason}",
+    "listen": "{reason}",
+}
+
+
+def _db_words(x: Any) -> str:
+    v = float(x)
+    if v == 0:
+        return "0"
+    return ("+" if v > 0 else "−") + f"{abs(v):g}"
+
+
+def _hz_words(x: Any) -> str:
+    v = float(x)
+    return f"{v / 1000.0:g} kHz" if v >= 1000.0 else f"{v:g} Hz"
+
+
+def _pair_hz_words(x: str) -> str:
+    x = str(x).strip()
+    return _hz_words(float(x[:-1]) * 1000.0) if x.lower().endswith("k") else _hz_words(float(x))
+
+
+_SIMPLE_PART_WORDS = {
+    "left": "Left channel", "right": "Right channel", "ratecheck": "Rate check", "zero": "Silence (idle noise)",
+    "zero:codes": "Silence (all-zero codes)", "silence": "Silence (DSD silence pattern)",
+    "sublsb": "Tone under one LSB", "n1": "Word length, dithered at N + 1 bits", "n": "Word length, dithered at N bits",
+    "lowbits:offset": "Low bits, on an offset", "lowbits:plain": "Low bits", "sigmod": "Signal modulation noise",
+    "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Peaks between samples, "
+    "reference", "impulse": "Impulse", "square": "Square wave", "over": "Over full scale", "lowtone": "Low-level tone",
+    "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor "
+    "under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control",
+    "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone",
+    "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair",
+}
+
+
+def part_words(name: str) -> str:
+    """A part of a measurement named in plain words, as the window's progress line says it while the part plays: its
+    plan name (dac.run.Plan.name: "ladder:-20", "toggle:17", "xt:20:L") turned into "Level step −20 dBFS", "Word
+    length, bit 17", "Crosstalk 20 Hz, left driven". A name it doesn't know comes back with its colons as spaces."""
+    nm = str(name)
+    if nm in _SIMPLE_PART_WORDS:
+        return _SIMPLE_PART_WORDS[nm]
+    head, _, rest = nm.partition(":")
+    bits = rest.split(":") if rest else []
+    try:
+        if head == "dsd" and rest:
+            return part_words(rest)
+        if head == "pcm" and rest:
+            w = part_words(rest)
+            return "PCM, " + w[:1].lower() + w[1:]
+        if head == "profile2" and rest:
+            w = part_words(rest)
+            return "Second modulator, " + w[:1].lower() + w[1:]
+        if not rest and len(nm) > 1 and nm[0] == "t" and nm[1:].isdigit():
+            return f"Tone at {_db_words(-float(nm[1:]))} dB"
+        if head == "ladder" and len(bits) == 1:
+            return f"Level step {_db_words(bits[0])} dBFS"
+        if head == "toggle" and len(bits) == 1:
+            return f"Word length, bit {int(bits[0])}"
+        if head == "lowmod" and len(bits) == 1:
+            return f"Noise modulation {_db_words(bits[0])} dB"
+        if head == "image" and len(bits) == 1:
+            return f"Images {_hz_words(bits[0])}"
+        if head == "filter" and len(bits) == 1:
+            return f"Filter {_hz_words(bits[0])}"
+        if head == "peaks" and len(bits) == 1:
+            return f"Peaks between samples, rate ÷ {int(bits[0])}"
+        if head == "peaks" and len(bits) == 2 and bits[0] == "ref":
+            return f"Peaks between samples, reference for rate ÷ {int(bits[1])}"
+        if head == "headroom" and len(bits) == 2:
+            return f"Headroom, {'square wave' if bits[0] == 'square' else 'sequence'} at {float(bits[1]):g}"
+        if head in ("sweep0", "sweep20") and len(bits) == 1:
+            return f"Sweep at {'0' if head == 'sweep0' else '−20'} dBFS, {_hz_words(bits[0])}"
+        if head == "offset" and len(bits) == 1:
+            return "Tone on an offset"
+        if head == "hi" and len(bits) in (1, 2):
+            return f"High tone {_hz_words(bits[0])}" + (f" at {_db_words(bits[1])} dB" if len(bits) == 2 else "")
+        if head == "mid" and len(bits) == 1:
+            return f"Mid-band tone {_hz_words(bits[0])}"
+        if head == "known" and len(bits) == 1:
+            return f"Known distortion, {float(bits[0]):g}°"
+        if head == "f" and len(bits) in (1, 2):
+            return f"Frequency {_hz_words(bits[0])}" + (f" at {_db_words(bits[1])} dB" if len(bits) == 2 else "")
+        if head == "lvl" and len(bits) == 1:
+            return f"Level {_db_words(bits[0])} dB"
+        if head == "lin" and len(bits) == 1:
+            return f"Gain linearity {_db_words(bits[0])} dB"
+        if head == "xt" and len(bits) in (2, 3):
+            side = {"L": "left", "R": "right"}.get(bits[1], bits[1])
+            return f"Crosstalk {_hz_words(bits[0])}, {side} driven" + (", at full level" if len(bits) == 3 else "")
+        if head == "pair" and len(bits) == 1 and "-" in bits[0]:
+            a, b = bits[0].split("-", 1)
+            return f"Two tones, {_pair_hz_words(a)} and {_pair_hz_words(b)}"
+        if head == "stab" and len(bits) == 1:
+            return f"Stability, reading {int(bits[0]) + 1}"
+    except ValueError:
+        pass
+    return nm.replace(":", " ")
 
 # Demo player: a written file starts this long after it is asked to play (the simulated sink's own play delay).
 DEMO_PLAY_DELAY_S = 0.01
@@ -1329,47 +1477,34 @@ def demo_player(folder: Path, sim_dac: Any, *, qa: Any = None, now: Optional[Cal
 
     def play(number: int, where: Optional[Path] = None) -> None:
         # where: the set's folder, when it is another (a set written for a player, the run's files taken from it)
+        from .dacplayer import play_through
         here = Path(where) if where is not None else folder
         man = Manifest.read(here)
         e = man.entry(int(number))
-        path = here / e.path
-        if e.container == "wav":
-            from dac.files.wav import read_wav
-            codes, rate, bits = read_wav(path)
-            frames, carrier, play_rate, play_bits = codes, "pcm", int(rate), int(bits)
-        else:
-            from dac.files import dop as _DOP
-            if e.container == "dsf":
-                from dac.files.dsf import read_dsf
-                bits_arr, rate = read_dsf(path)
-            else:
-                from dac.files.dsdiff import read_dsdiff
-                bits_arr, rate = read_dsdiff(path)
-            # a last word the file fills in part keeps its bits, the rest the silence pattern on its own byte grid
-            # [DoP 1.1 §2; DSF 1.01 Annotation 2; DSDIFF 1.5 §3.3]
-            bits_arr = np.asarray(bits_arr)
-            n = len(bits_arr)
-            m16 = -(-n // 16) * 16
-            words = _DOP.pack(np.vstack([bits_arr, _DOP.silence_bits(m16, bits_arr.shape[1])[n:]]))
-            # the DAC's DoP decoder looks past the end of what plays: the silence pattern follows the file
-            tail = _DOP.pack(_DOP.silence_bits(16 * 4096, words.shape[1]), _DOP.next_start(0, len(words)))
-            frames, carrier = np.vstack([words, tail]), "dop"
-            play_rate, play_bits = _DOP.carrier_rate(int(rate)), _T.DOP_WORD_BITS
-        frames = np.asarray(frames, dtype=np.int64)
-        m = len(frames)
-
-        def get(a: int, k: int) -> np.ndarray:
-            out = np.zeros((k, frames.shape[1]), dtype=np.int64)
-            j = max(0, min(k, m - a))
-            if j > 0 and a >= 0:
-                out[:j] = frames[a:a + j]
-            return out
         t = clock()
         if stop_first:
             sim_dac.stop(t)
-        sim_dac.play(rate=play_rate, bits=play_bits, frames=get, lines=[],
-                     start_s=t + (DEMO_PLAY_DELAY_S if delay_s is None else float(delay_s)), length=m, carrier=carrier)
+        # a DSD file plays as DoP words, the silence pattern after them (app.dacplayer.file_frames)
+        play_through(sim_dac, here / e.path, t + (DEMO_PLAY_DELAY_S if delay_s is None else float(delay_s)),
+                     container=e.container)
     return play
+
+
+def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any = None) -> Any:
+    """The player that plays the test files for the program under settings s (dac.player), or None when the person
+    plays them ("I play them"). "This computer": in demo (qa's transport is the simulated analyzer) the demo's
+    simulated player, through sim_dac; else this computer's (afplay, to its current sound output). `folder` holds the
+    lead-in copies (a temporary folder of the player's own when None). Making one plays nothing."""
+    from . import dacplayer as _DP
+    d = dac_settings(s)
+    if str(d.get("player") or PLAYERS[0]) != PLAYERS[0]:
+        return None
+    if _fake_of(qa) is not None:
+        if sim_dac is None:
+            from dac.sim.presets import DEMO_DACS
+            sim_dac = DEMO_DACS[0][1]()
+        return _DP.SimulatedPlayer(sim_dac, qa, folder=folder)
+    return _DP.ComputerPlayer(folder=folder)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1515,6 +1650,8 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
             parts = _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains)
     except _RUN.InputOver as e:
         words = INPUT_OVER_FILES_WORDS if route == "Test files" else INPUT_OVER_DIRECT_WORDS
+        if route == "Test files" and getattr(ctx, "dac_player", None) is not None:
+            words = INPUT_OVER_PLAYED_WORDS     # the program's player was stopped (_acquire_files)
         raise E.MeasureError(words.format(read=e.over.get("read", ""), limit=E.INPUT_PEAK_LIMIT_V)) from None
     finally:
         ctx.qa.limit_silent = was
@@ -1898,8 +2035,11 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
 
 def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tuple[Plan, _M.Part]]:
     from dac.files.manifest import header_layout
-    if ctx.pause is None:
+    player = getattr(ctx, "dac_player", None)
+    if player is None and ctx.pause is None:
         raise Refusal(CODE_NO_PERSON, NO_PERSON_WORDS)
+    if player is not None and files_fmt(d) != "wav" and not getattr(player, "plays_dsd", False):
+        raise Refusal(CODE_FORMAT, COMPUTER_NO_DSD_WORDS)
     folder = getattr(ctx, "dac_files_dir", None)
     lent = getattr(ctx, "sink", None)
     if folder is None and lent is not None:
@@ -1929,18 +2069,67 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         # is kept, not where on the computer they were: the raw record goes into the archives a run is shared in
         # [design 11.1]
         meta["header"] = {"manifest": "manifest.json", "reads": {}, "layout": header_layout()}
-        fl = _FileListener(ctx, characterisation, mains, folder)
+        fl = _FileListener(ctx, characterisation, mains, folder, player=player)
         fl.dc = dict(meta.get("dcWords") or {})
         fl.full_scale_v = fit_full_scale(d, getattr(ctx, "dac_levels", None))
+        fl.levels = getattr(ctx, "dac_levels", None)
+        fl.d = d
         clock, time_words = file_clock(ctx)
+        if player is not None and time_words == STAB_FILE_TIME_WORDS:
+            time_words = STAB_PLAYED_TIME_WORDS
         fl.clock = clock
         stab0: Optional[float] = None
         out = []
+        left: List[Dict[str, Any]] = []
+        plays = {"tries": 0, "retried": {}, "leftOut": 0}
+        meta["plays"] = plays
+        heard = False                   # a pilot was heard in some play of the run
         try:
             for i, (plan, (entry, sent)) in enumerate(zip(ps, written)):
                 ctx.check()
-                ctx.progress(i, len(ps), f"File {entry.number} of the set: {plan.name}")
-                part, hr = fl.part(plan, entry, sent)
+                words = part_words(plan.name)
+                if player is not None:
+                    # [design errata, "Decisions made after version 1.12"]: a part's DC level is told as it plays
+                    dc = fl.dc.get(plan.name)
+                    ctx.progress(i, len(ps), f"{words}. {dc}" if dc else words)
+                else:
+                    ctx.progress(i, len(ps), f"File {entry.number} of the set: {words}")
+                try:
+                    part, hr = fl.part(plan, entry, sent)
+                except _NotHeard as e:
+                    # [design 4.3]: a part never heard is left out, the rest of the measurement taken; a run in which
+                    # nothing at all is heard ends (the DAC, or its connections, are not as the hookup says)
+                    tries = len(e.missed)
+                    plays["tries"] += tries
+                    if tries > 1:
+                        plays["retried"][plan.name] = tries - 1
+                    heard = heard or e.heard
+                    left.append({"name": plan.name, "part": words, "number": int(entry.number), "plays": tries,
+                                 "missed": e.missed, "why": e.why.rstrip(".") + ".",
+                                 "words": LEFT_OUT_WORDS.format(part=words, plays=tries,
+                                                                why=e.missed[-1]["why"] if e.missed else "")})
+                    plays["leftOut"] = len(left)
+                    meta["leftOut"] = left
+                    if player is not None:
+                        player.stop()
+                    if (not heard and len(left) >= NOTHING_HEARD_PARTS) or (not out and len(left) == len(ps)):
+                        if player is None:              # the person is told which file, as they were asked
+                            first = left[0]
+                            raise Refused(CODE_NOT_HEARD, NOT_HEARD_WORDS.format(
+                                number=first["number"], name=first["name"], why=first["why"]))
+                        last = (left[-1]["missed"] or [{}])[-1]
+                        if not heard and last.get("kind") == "player":
+                            raise Refused(CODE_NOT_HEARD, PLAYER_FAILED_WORDS.format(why=last.get("why", "")))
+                        if not heard:
+                            raise Refused(CODE_NOT_HEARD, NOTHING_HEARD_WORDS.format(
+                                plays=sum(x["plays"] for x in left), parts=len(left)))
+                        raise Refused(CODE_NOT_HEARD, " ".join(x["words"] for x in left))
+                    continue
+                heard = True
+                tries = int(part.capture.meta.get("play", {}).get("tries", 1))
+                plays["tries"] += tries
+                if tries > 1:
+                    plays["retried"][plan.name] = tries - 1
                 # [AES17 6.2.5; design 10.2 X18]: every part's time from the run's first, at its first record's first
                 # frame (as on the direct route, where its clock fit gives its offset). The person plays each file when
                 # asked, and nothing on this route counts the time between plays but a clock (no stream plays here)
@@ -1958,6 +2147,11 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
             raise E.MeasureError(f"The test files could not be read back: {e}") from None
         return out
     finally:
+        if player is not None:
+            try:
+                player.stop()                   # nothing plays on once the run has ended, however it ended
+            except Exception:                   # noqa: BLE001  a player already gone: nothing plays
+                pass
         _remove(tmp)
 
 
@@ -1980,11 +2174,58 @@ def _shift(fit: _M.ClockFit, k0: int, t0: float = 0.0, source: Optional[str] = N
 
 
 class _Again(Exception):
-    """This play of the file gave no reading: the person is asked again, with these words."""
+    """This play of the file gave no reading: it is played again (the person asked again, with these words). kind: what
+    went wrong (MISS_WORDS), timings: when each step of the play came (_miss), detail: MISS_WORDS's own fields."""
 
-    def __init__(self, why: str):
+    def __init__(self, why: str, kind: str = "header", timings: Optional[Dict[str, Any]] = None, **detail: Any):
         super().__init__(why)
-        self.why = why
+        self.why, self.kind, self.timings, self.detail = why, kind, dict(timings or {}), detail
+
+
+class _NotHeard(Exception):
+    """No play of the part gave a reading: why (the last play's words), missed (each play's record, _miss), heard (a
+    pilot was heard in one of them at least)."""
+
+    def __init__(self, why: str, missed: List[Dict[str, Any]]):
+        super().__init__(why)
+        self.why, self.missed = why, missed
+        self.heard = any(m.get("kind") not in ("nothing", "player") for m in missed)
+
+
+def _secs(x: Optional[float]) -> Optional[float]:
+    return None if x is None else round(float(x), 3)
+
+
+def _miss(n: int, e: _Again, lead: Tuple[str, float] = ("", 0.0)) -> Dict[str, Any]:
+    """A play that gave no reading, as the run's record keeps it: its number, the lead-in it had, what went wrong
+    (kind, why: MISS_WORDS), its timings (seconds from the play's start: listenS when listening began, onsetS when the
+    pilot's onset was heard, rangeS when the range was last set, recordS when the record began, playerS when the
+    player started, pilotHeldS the pilot the record held; None where a step didn't come) and its words, plainly."""
+    t = dict(e.timings)
+    detail = dict(e.detail)
+    if e.kind == "short":
+        detail.setdefault("held", _X.num(float(t.get("pilotHeldS") or 0.0), "s"))
+        detail.setdefault("need", _X.num(PILOT_HELD_LEAST_S, "s"))
+    detail.setdefault("reason", e.why.rstrip("."))
+    try:
+        why = MISS_WORDS.get(e.kind, "{reason}").format(**detail)
+    except (KeyError, IndexError):
+        why = e.why.rstrip(".")
+    said = []
+    for key, what in (("listenS", "listening began"), ("onsetS", "the onset was heard"),
+                      ("rangeS", "the range was set"), ("recordS", "the record began"),
+                      ("playerS", "the player started")):
+        if t.get(key) is not None:
+            said.append(f"{what} at {_X.num(float(t[key]), 's')}")
+    if t.get("range") is not None:
+        said.append(f"on the {_X.num(int(t['range']), 'dBV', signed=True)} range")
+    if t.get("pilotHeldS") is not None:
+        said.append(f"the record held {_X.num(float(t['pilotHeldS']), 's')} of pilot")
+    lead_kind = "quiet noise" if lead[0] == "noise" else "a quiet low tone"
+    lead_words = f" after {_X.num(float(lead[1]), 's')} of {lead_kind}" if lead[0] else ""
+    words = f"Play {n}{lead_words}: {why}" + (f" ({'; '.join(said)})" if said else "") + "."
+    return {"play": n, "leadIn": lead[0] or None, "leadInS": float(lead[1]), "kind": e.kind, "why": why,
+            "timings": t, "words": _X.minus(words)}
 
 
 class _FileListener:
@@ -1996,8 +2237,13 @@ class _FileListener:
     frame, records after it are taken to follow on (self._at), and the header's fit gives the file frame of any k. The
     header is the one [design 4.3] defines; listening for it, and placing the records, are the program's own method."""
 
-    def __init__(self, ctx: Any, characterisation, mains: float, folder: Path):
+    def __init__(self, ctx: Any, characterisation, mains: float, folder: Path, player: Any = None):
         self.ctx, self.qa, self.ch, self.mains, self.folder = ctx, ctx.qa, characterisation, mains, Path(folder)
+        self.player = player                     # app.dacplayer's, when the program plays the files; None: the person
+        self.levels: Any = None                  # the last device check's L1 and L2 (ctx.dac_levels)
+        self.d: Dict[str, Any] = {}              # the dac group
+        self._pilot_seen: Optional[float] = None   # the pilot's RMS volts as the last header of the run read it
+        self._span_top = False                   # the next span on the highest range (the last one overloaded)
         self.fs = int(ctx.qa.sample_rate)
         self.first = True
         self._at = 0
@@ -2058,12 +2304,131 @@ class _FileListener:
             peak = max(float(np.max(np.abs(left - left.mean()))), float(np.max(np.abs(right - right.mean()))))
             return self._pilot_rms(left, right, self.fs), peak, took
 
-    def _before(self, seq: List[int]) -> Optional[float]:
-        """What plays before the person is asked (the file before may play on): its 997 Hz level, or None. The first
-        file of a run is listened for on the highest range [design 12.3]."""
-        if self.first:
+    def _before(self, seq: List[int], sent: Any = None) -> Optional[float]:
+        """What plays before the person is asked (the file before may play on): its 997 Hz level, or None. The file is
+        listened for on the range the pilot's known level asks for (_pilot_peak_known), so no change of range need
+        come between its onset and the span; with none known, the first file of a run on the highest range
+        [design 12.3]."""
+        known = self._pilot_peak_known(sent) if sent is not None else None
+        if known is not None:
+            self._set_range(self._lift(self._range_for(known, sent)), seq)
+        elif self.first:
             self._set_range(int(_T.RANGES_DBV[-1]), seq)
         return self._probe(seq)[0]
+
+    def _lift(self, r: int) -> int:
+        # no lower than an earlier play's overload left room for (part)
+        return int(r) if self._least is None else max(int(r), int(self._least))
+
+    def _pilot_peak_known(self, sent: Any) -> Optional[float]:
+        """The pilot's peak volts at the analyzer before it plays: as the run's last header read it, else from the
+        last device check's L1 and L2 (the DAC's full scale; the pilot at PILOT_DBFS [design 4.3]), else None (the
+        span then on the highest range). A DSD pilot's level is not PCM's full scale's: only one read in the run."""
+        if self._span_top:
+            return None
+        if self._pilot_seen is not None:
+            return float(self._pilot_seen) * math.sqrt(2.0)
+        if isinstance(sent, _M.DsdStream):
+            return None
+        v, how = full_scale_volts(self.d or {}, self.levels if isinstance(self.levels, dict) else None)
+        if v is None or how != "levels":
+            return None
+        return float(v) * 10.0 ** (_T.PILOT_DBFS / 20.0) * math.sqrt(2.0)
+
+    def _change_keeps_pilot(self, rng: int) -> bool:
+        """Whether a change of range to rng between the onset's probe and the span leaves the span the pilot the
+        header reader needs: the probe and the lead-ins and tails of two records, the analyzer's wait for its relays
+        (settle_s; via6_s more into 0 dBV) and ROUND_TRIP_S, against the pilot less STEADY_BEFORE_S's first figure
+        and PILOT_SPARE_S."""
+        from dac.files import header as _H
+        from qa403 import signals as _QS
+        if int(self.qa.input_range) == int(rng):
+            return True
+        settle = float(getattr(self.qa, "settle_s", 0.0) or 0.0)
+        if int(rng) == 0 and getattr(self.qa, "via6_s", None):
+            settle += float(self.qa.via6_s)
+        lead = _QS.lead_frames(self.fs) / float(self.fs)
+        spent = _chunks(LISTEN_PROBE_S * self.fs) / float(self.fs) + 2.0 * lead + settle + ROUND_TRIP_S
+        return spent <= _T.PILOT_S - _H.STEADY_BEFORE_S[0] - PILOT_SPARE_S
+
+    def _pilot_held_s(self, rec, end: Optional[float] = None) -> Tuple[float, Optional[float]]:
+        """(seconds of the pilot a record holds, where it begins in the record in seconds or None): the run of its
+        997 Hz envelope over half the pilot's level that ends at `end` (the pilot's falling edge, frames, where the
+        header read it), else the longest such run over half the envelope's largest, where that stands over the
+        noise (dac.run's own test for a pilot)."""
+        from dac import run as _RN
+        left, right = np.asarray(rec.left, float), np.asarray(rec.right, float)
+        if end is not None:
+            k = int(max(0, min(len(left), float(end))))
+            left, right = left[:k], right[:k]
+        env, blk = _RN._pilot_envelope(left, right, self.fs, float(_T.PILOT_HZ))
+        if env is None or not env.max() > 0:
+            return 0.0, None
+        if end is not None:
+            j1 = max(1, len(env) - int(math.ceil(0.05 * self.fs / blk)))
+            j0 = max(0, len(env) - int(math.ceil(0.3 * self.fs / blk)))
+            level = float(np.median(env[j0:j1])) if j1 > j0 else float(env.max())
+            on = env > 0.5 * level
+            j = j1
+            while j > 0 and on[j - 1]:
+                j -= 1
+            return float((len(env) - j) * blk / self.fs), float(j * blk / self.fs)
+        floor = float(np.median(env)) * 10 ** (_RN.PILOT_ONSET_OVER_DB / 20.0)
+        work = np.array(env, dtype=float)
+        for _ in range(4):
+            # the pilot is the loudest run that ends within the record (its fall, the symbols after it) and is no
+            # longer than a pilot: a run longer, or one the record ends in, is a tone of the signal, and is set aside
+            if not work.max() > floor:
+                break
+            on = work > 0.5 * work.max()
+            runs, i = [], 0
+            while i < len(on):
+                if on[i]:
+                    j = i
+                    while j < len(on) and on[j]:
+                        j += 1
+                    runs.append((i, j))
+                    i = j
+                else:
+                    i += 1
+            fits = [(i, j) for i, j in runs if j < len(on) and (j - i) * blk / self.fs <= _T.PILOT_S + 0.1]
+            if fits:
+                i, j = max(fits, key=lambda r: r[1] - r[0])
+                return float((j - i) * blk / self.fs), float(i * blk / self.fs)
+            for i, j in runs:
+                work[i:j] = 0.0
+        return 0.0, None
+
+    def _record_timed(self, n: int, start: Optional[Callable[[], None]] = None) -> Tuple[Any, float, Optional[float]]:
+        """A record, (it, when it began on time.monotonic(), when on the player's clock): `start` is called as the
+        analyzer begins it (qa.on_capture, once its relays have settled), so what it starts plays into the record."""
+        qa = self.qa
+        began: List[Tuple[float, Optional[float]]] = []
+
+        def mark() -> None:
+            if not began:
+                began.append((time.monotonic(), self.player.clock() if self.player is not None else None))
+                if start is not None:
+                    start()
+        if not hasattr(qa, "on_capture"):
+            self.ctx.check()
+            mark()
+            return (self._record(n),) + began[0]
+        prev = qa.on_capture
+
+        def hook(seconds):
+            if prev is not None:
+                prev(seconds)
+            if seconds is not None:
+                mark()
+        qa.on_capture = hook
+        try:
+            rec = self._record(n)
+        finally:
+            qa.on_capture = prev
+        if not began:
+            began.append((time.monotonic(), None))
+        return (rec,) + began[0]
 
     def _listen(self, seq: List[int], before: Optional[float]) -> float:
         """Probe until the pilot's onset; the onset probe's peak volts. The onset is a probe holding 997 Hz after one
@@ -2241,18 +2606,27 @@ class _FileListener:
         why = ""
         dc = self.dc.get(plan.name)
         self._least = None
-        for attempt in range(FILE_TRIES):
-            words = PLAY_FILE_WORDS.format(number=entry.number, name=plan.name)
-            if why:
-                words = f"{why.rstrip('.')}. {PLAY_AGAIN_WORDS.format(number=entry.number, name=plan.name)}"
-            if dc:
-                words += ". " + dc               # the DC level it plays, said before it plays [design errata]
+        missed: List[Dict[str, Any]] = []
+        played = self.player is not None
+        for attempt in range(PLAYED_TRIES if played else FILE_TRIES):
             seq: List[int] = []
-            before = self._before(seq)
-            self.ctx.pause(words, {"file": str(self.folder / entry.path), "number": int(entry.number),
-                                   "name": plan.name, "seconds": float(entry.file_seconds)})
+            lead = LEAD_INS[min(attempt, len(LEAD_INS) - 1)] if played else ("", 0.0)
+            if not played:
+                words = PLAY_FILE_WORDS.format(number=entry.number, name=plan.name)
+                if why:
+                    words = f"{why.rstrip('.')}. {PLAY_AGAIN_WORDS.format(number=entry.number, name=plan.name)}"
+                if dc:
+                    words += ". " + dc           # the DC level it plays, said before it plays [design errata]
+                before = self._before(seq, sent)
+                self.ctx.pause(words, {"file": str(self.folder / entry.path), "number": int(entry.number),
+                                       "name": plan.name, "seconds": float(entry.file_seconds)})
             try:
-                first, k_first, notes, hr = self._take(plan, entry, sent, seq, before, n_read, periods, read_s)
+                if played:
+                    # the program plays it, nobody asked: a miss is played again at once, with a longer lead-in
+                    first, k_first, notes, hr = self._take_played(plan, entry, sent, seq, n_read, periods, read_s,
+                                                                  lead)
+                else:
+                    first, k_first, notes, hr = self._take(plan, entry, sent, seq, before, n_read, periods, read_s)
                 if self._least is not None:
                     notes = list(notes) + [OVERLOAD_REPLAY_WORDS.format(
                         rng=_X.num(_CP.RANGES_DBV[_CP.RANGES_DBV.index(self._least) - 1], "dBV", signed=True),
@@ -2276,16 +2650,24 @@ class _FileListener:
                         # [design 4.3]: the reading is taken whole; the file is played again, and read on the
                         # range up from the start
                         self._least = up
-                        raise _Again(FILE_ENDED_WORDS.format(number=entry.number))
+                        raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended",
+                                     getattr(self, "_timings", {}),
+                                     reason="the part would end before its reading could be taken whole")
                     first = more
                     retakes += 1
             except _Again as e:
                 why = e.why
+                missed.append(_miss(attempt + 1, e, lead))
+                if played:
+                    self.player.stop()
                 continue
             break
         else:
-            raise Refused(CODE_NOT_HEARD, NOT_HEARD_WORDS.format(number=entry.number, name=plan.name,
-                                                                  why=why.rstrip(".") + "."))
+            raise _NotHeard(why, missed)
+        # what the play took, for the run's record [design 4.3]: how many plays, those that missed, and this one's
+        # timings and the pilot its span held
+        first.meta["play"] = {"tries": len(missed) + 1, "missed": missed, "leadIn": lead[0] or None,
+                              "leadInS": float(lead[1]), **getattr(self, "_timings", {})}
         up_cap = again_cap = None
         if plan.ranges == "two":
             sr = _CP.second_range(int(first.input_range), self.ch)
@@ -2306,6 +2688,8 @@ class _FileListener:
             # (a file with a closing pilot is heard to its end even when its part times itself: the next file's pilot
             # is not then asked for over this one's)
             self._closing_pilot()
+        if self.player is not None:
+            self.player.stop()                  # the play ends with its last record
         if self._fsv is not None:
             # the full scale the fit was given, kept with the record, so the record analysed again is timed as here
             first.meta["fitFullScaleV"] = self._fsv
@@ -2314,37 +2698,126 @@ class _FileListener:
         return part, hr
 
     def _take(self, plan, entry, sent, seq, before, n_read, periods, read_s):
-        """One play: (the reading's capture, its first frame on the span's time line, notes, the header as read).
-        The reading is cut from the span when the span holds all of it on the reading's own range; otherwise it is
-        a further record, on that range, placed by estimate. Raises _Again when this play gave no whole reading."""
+        """One play the person started: (the reading's capture, its first frame on the span's time line, notes, the
+        header as read). The pilot's onset is heard in probes, and the span recorded on the range it was heard on,
+        or on the range the onset's peak asks for where the change leaves the pilot whole (_change_keeps_pilot).
+        Raises _Again when this play gave no whole reading."""
         from dac.files import header as _H
+        t0 = time.monotonic()
+        t: Dict[str, Any] = {"listenS": 0.0, "onsetS": None, "rangeS": None, "recordS": None, "playerS": None,
+                             "pilotHeldS": None, "range": int(self.qa.input_range)}
+        self._timings = t
         try:
             pilot = self._listen(seq, before)
         except Refused as e:
-            raise _Again(f"File {entry.number} was not heard: {e.words}") from None
+            nothing = str(e.words).startswith("no pilot")
+            raise _Again(f"File {entry.number} was not heard: {e.words}", "nothing" if nothing else "listen", t,
+                         reason=str(e.words).rstrip(".")) from None
+        t["onsetS"] = _secs(time.monotonic() - t0)
         self.first = False
-        rate = int(entry.rate)
-        least = self._least
-
-        def lift(r: int) -> int:
-            # no lower than an earlier play's overload left room for (part)
-            return int(r) if least is None else max(int(r), int(least))
-        span_rng = lift(self._range_for(pilot, sent))                # holds the header's pilot and the signal
-        self._span_rng = span_rng
+        heard_rng = int(self.qa.input_range)
+        span_rng = self._lift(self._range_for(pilot, sent))       # holds the header's pilot and the signal
         # the reading's range ([design 7.2 item 1]: the signal alone), as the onset's peak suggests it; read again below
         # from the pilot the span holds
-        planned = lift(self._range_for(pilot, sent, with_pilot=False)) == span_rng
+        read_guess = self._lift(self._range_for(pilot, sent, with_pilot=False))
+        if span_rng != heard_rng and not self._change_keeps_pilot(span_rng):
+            # the wait for the relays would eat the pilot: the span stays where the onset was heard, and holds the
+            # header (and the reading, where that is its range too)
+            planned = read_guess == heard_rng and span_rng <= heard_rng
+            span_rng = heard_rng
+        else:
+            planned = read_guess == span_rng
+        if span_rng != int(self.qa.input_range):
+            t["rangeS"] = _secs(time.monotonic() - t0)
         self._set_range(span_rng, seq)
+        t["range"] = span_rng
         n = _chunks((_H.header_seconds() + READ_LEAD_S) * self.fs + (n_read if planned else 0))
-        rec = self._record(n)
+        rec, began, _ = self._record_timed(n)
+        t["recordS"] = _secs(began - t0)
+        return self._after_span(plan, entry, sent, seq, n_read, periods, read_s, rec, span_rng, planned,
+                                lambda: self._lift(self._range_for(pilot, sent, with_pilot=False)))
+
+    def _take_played(self, plan, entry, sent, seq, n_read, periods, read_s, lead):
+        """One play the program started (self.player): the analyzer's record is begun on the range for the pilot's
+        known level (_pilot_peak_known; else the highest), and the player started PLAY_AFTER_S into it, so the record
+        the header is read from holds the whole pilot; the range changes only after the header is read. `lead`: the
+        lead-in (kind, seconds) the file is played with (LEAD_INS). As _take otherwise."""
+        from dac.files import header as _H
+        top = int(_T.RANGES_DBV[-1])
+        known = self._pilot_peak_known(sent)
+        if known is None:
+            span_rng, planned = self._lift(top), False
+        else:
+            span_rng = self._lift(self._range_for(known, sent))
+            planned = self._lift(self._range_for(known, sent, with_pilot=False)) == span_rng
+        t0 = time.monotonic()
+        t: Dict[str, Any] = {"listenS": 0.0, "onsetS": None, "rangeS": None, "recordS": None, "playerS": None,
+                             "playerAfterS": None, "pilotHeldS": None, "pilotAtS": None, "range": span_rng}
+        self._timings = t
+        if span_rng != int(self.qa.input_range):
+            t["rangeS"] = 0.0
+        self._set_range(span_rng, seq)
+        kind, lead_s = lead
+        n = _chunks((PLAY_AFTER_S + PLAY_START_MOST_S + float(lead_s) + _H.header_seconds() + READ_LEAD_S) * self.fs
+                    + (n_read if planned else 0))
+        path = self.folder / entry.path
+
+        def start() -> None:
+            self.player.play(path, lead=kind, lead_s=float(lead_s), after_s=PLAY_AFTER_S)
+        rec, began, on_player = self._record_timed(n, start)
+        t["recordS"] = _secs(began - t0)
+        st = self.player.status() or {}
+        at = st.get("startedAt")
+        if at is not None and on_player is not None:
+            t["playerAfterS"] = _secs(float(at) - float(on_player))
+            t["playerS"] = _secs(float(t["recordS"] or 0.0) + float(at) - float(on_player))
+        if rec.overloaded:
+            # the pilot's level was not as known (the DAC's volume moved?): the next span on the highest range
+            self._pilot_seen, self._span_top = None, True
+        try:
+            out = self._after_span(plan, entry, sent, seq, n_read, periods, read_s, rec, span_rng, planned,
+                                   lambda: self._lift(self._range_for(known, sent, with_pilot=False))
+                                   if known is not None else span_rng,
+                                   further=UNKNOWN_LEVEL_WORDS if known is None else None)
+        except _Again as e:
+            if st.get("words") and e.kind in ("nothing", "short"):
+                raise _Again(f"File {entry.number} was not heard: {st['words']}", "player", t,
+                             reason=st["words"]) from None
+            raise
+        return out
+
+    def _after_span(self, plan, entry, sent, seq, n_read, periods, read_s, rec, span_rng, planned, read_fallback,
+                    further: Optional[str] = None):
+        """The span recorded (on span_rng; `planned`: it holds the reading too, where that is its range): the header
+        read and checked, the reading cut from the span or taken as a further record of the same play on its own
+        range, placed by estimate. read_fallback(): the reading's range when the span's pilot can't give it;
+        `further`: the note for a further record on the span's own range (FURTHER_WORDS by default)."""
+        from dac.files import header as _H
+        t = self._timings
+        rate = int(entry.rate)
+        self._span_rng = span_rng
         hr = _H.read_header((np.asarray(rec.left, float), np.asarray(rec.right, float)), self.fs, rate)
+        held, at = self._pilot_held_s(rec, hr.pilot_end)
+        t["pilotHeldS"], t["pilotAtS"] = _secs(held), _secs(at)
+        if t.get("recordS") is not None and at is not None:
+            t["onsetS"] = t["onsetS"] if t.get("onsetS") is not None else _secs(float(t["recordS"]) + at)
         if hr.start is None or hr.fit is None:
-            raise _Again(f"File {entry.number} was not heard: {hr.words}")
+            if hr.pilot_end is None:
+                held, at = self._pilot_held_s(rec)
+                t["pilotHeldS"], t["pilotAtS"] = _secs(held), _secs(at)
+            kind = "nothing" if held <= 0 else "short" if held < PILOT_HELD_LEAST_S else "header"
+            raise _Again(f"File {entry.number} was not heard: {hr.words}", kind, t,
+                         reason=str(hr.words).split(": " + _H.NAMED_BY_USER)[0])
         if hr.number is not None and int(hr.number) != int(entry.number):
-            raise _Again(WRONG_FILE_WORDS.format(heard=hr.number, number=entry.number, name=plan.name))
+            raise _Again(WRONG_FILE_WORDS.format(heard=hr.number, number=entry.number, name=plan.name), "wrong", t,
+                         reason=f"the header of another part was heard (number {hr.number}, where {entry.number} "
+                                f"was due)")
+        self.first = False
         level = self._span_pilot_rms(rec, hr)
-        read_rng = lift(self._range_for(level * math.sqrt(2.0), sent, with_pilot=False) if level is not None
-                        else self._range_for(pilot, sent, with_pilot=False))
+        if level is not None and not rec.overloaded:
+            self._pilot_seen, self._span_top = float(level), False
+        read_rng = self._lift(self._range_for(level * math.sqrt(2.0), sent, with_pilot=False) if level is not None
+                              else read_fallback())
         whole = planned and read_rng == span_rng
         self._hr, self._entry, self._rate, self._at = hr, entry, rate, len(rec.left)
         self._steady = self._steady_frames(entry, sent)
@@ -2361,11 +2834,12 @@ class _FileListener:
             notes = [LOWER_RANGE_WORDS.format(rng=_X.num(read_rng, "dBV", signed=True),
                                               span=_X.num(span_rng, "dBV", signed=True))]
         else:
-            notes = [LATE_HEADER_WORDS if planned else FURTHER_WORDS]
+            notes = [LATE_HEADER_WORDS if planned else (further or FURTHER_WORDS)]
         self._set_range(read_rng, seq)
         k = self._at
         if self._ends_past(k, n_read):
-            raise _Again(FILE_ENDED_WORDS.format(number=entry.number))
+            raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended", t,
+                         reason="the part would end before its reading could be taken whole")
         rec2 = self._record(n_read)
         self._at += len(rec2.left)
         cap = self._capture(plan, sent, rec2, 0, len(rec2.left), seq, periods, read_s, self._file_frame(k))

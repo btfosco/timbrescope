@@ -710,6 +710,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `source` | Where the signal comes from | "Analyzer outputs", "Audio device", "Test files" | `"Analyzer outputs"` |  | run | always |
 | `device` | Audio device | text, up to 500 characters | `""` |  | run | source == "Audio device" |
+| `player` | Who plays the files | "This computer", "I play them" | `"This computer"` |  | run | source == "Test files" |
 | `format` | Format | "PCM", "DSD" | `"PCM"` |  | run | source in ("Audio device", "Test files") |
 | `rate` | Sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
 | `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |

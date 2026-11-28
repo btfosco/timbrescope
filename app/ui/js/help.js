@@ -10,7 +10,7 @@
   function dacBoxes(S) {
     const d = S.dac || {}, w = QA.wiring(S.path), dev = QA.dacDevice(S);
     const inName = 'IN L, IN R' + (w.balIn ? ' ±' : ' +');
-    const src = !QA.isDigital(S) ? ['Codes from', 'No digital source: choose one under Signal from', 'warn'] : d.source === 'Test files' ? ['Codes from', 'Test files you play'] : ['Codes from', 'This computer, to ' + (dev ? dev.name : 'the audio device chosen')];
+    const src = !QA.isDigital(S) ? ['Codes from', 'No digital source: choose one under Signal from', 'warn'] : d.source === 'Test files' ? ['Codes from', d.player === 'I play them' ? 'Test files you play' : 'This computer, to its sound output'] : ['Codes from', 'This computer, to ' + (dev ? dev.name : 'the audio device chosen')];
     const boxes = [src, ['DAC', (d.source === 'Test files' || !dev ? 'The DAC' : dev.name) + ', ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs'], ['QA403', inName]];
     // an unbalanced DAC into balanced inputs: its signal on IN+ and its return (the shield) on IN−, never IN− left open
     const dacBal = d.output === 'Balanced';

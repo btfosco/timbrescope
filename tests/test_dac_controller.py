@@ -382,12 +382,40 @@ def test_in_demo_the_test_file_route_is_played_by_the_simulated_player(ctl, monk
     confirm(ctl)
     j = wait_state(ctl, ctl.run("noise")["id"], ("done", "failed", "cancelled"))
     assert j["state"] == "done", j
-    assert "playback" not in j["progress"] and j["prompt"] is None   # nobody was asked: the player stood in
-    assert any("simulated player plays file 1" in e["text"] for e in ctl.log())
+    assert "playback" not in j["progress"] and j["prompt"] is None   # nobody was asked: the program played it
+    assert any("simulated player plays each part as it comes up" in e["text"] for e in ctl.log())
     m = raws[0].meta
     assert m["route"] == "Test files" and m["parts"][0]["meta"]["header"]["number"] == 1
+    assert m["parts"][0]["meta"]["play"]["tries"] == 1
     assert ctl.qa.transport.source is None                           # the simulated DAC let go of once it played
     assert ctl.qa.transport.voiced_with_source == 0
+    assert ctl.jobs[j["id"]].dac_player is None
+    # with the person playing the files (dac.player "I play them") the demo's player stands in for them at each ask
+    ctl.patch_settings({"dac": {"player": "I play them"}})
+    confirm(ctl)
+    j = wait_state(ctl, ctl.run("noise")["id"], ("done", "failed", "cancelled"))
+    assert j["state"] == "done", j
+    assert any("simulated player plays file 1" in e["text"] for e in ctl.log())
+    assert raws[1].meta["parts"][0]["meta"]["header"]["number"] == 1
+    assert ctl.qa.transport.source is None
+
+
+def test_a_stop_halts_the_program_s_player_at_once(ctl):
+    from app.controller import Job
+    halted = []
+
+    class Player:
+        def halt(self):
+            halted.append(True)
+    job = Job("j1", "run", ["noise"])
+    job.dac_player = Player()
+    with ctl.lock:
+        ctl._silence_job(job)                  # Stop, Outputs off and a withdrawn hookup all come here
+    assert halted == [True]
+    job.state = "done"
+    with ctl.lock:
+        ctl._silence_job(job)                  # a job no longer running: nothing more
+    assert halted == [True]
 
 
 # ---- the methods that need no hardware ------------------------------------------------------------------------------------

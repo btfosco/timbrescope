@@ -259,9 +259,10 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
         assert f'data-set="{k}"' not in ans["pcm"] and f'data-set="{k}"' in ans["dsd"], k
     for k in pcm_rows:
         assert f'data-set="{k}"' in ans["pcm"] and f'data-set="{k}"' not in ans["dsd"], k
-    # every other field of the dac group has its row on the DAC page (view is the graph's)
+    # every other field of the dac group has its row on the DAC page (view is the graph's; who plays the files is
+    # shown with test files alone, below)
     for k in ST.SCHEMA["dac"]:
-        if "dac." + k not in dsd_rows + pcm_rows + ("dac.view",):
+        if "dac." + k not in dsd_rows + pcm_rows + ("dac.view", "dac.player"):
             assert f'data-set="dac.{k}"' in ans["pcm"], k
     # 384 kHz: there, greyed out with why, not to be had; offered once the app allows it
     assert 'data-off="384000"' in ans["pcm"] and 'data-set="dac.capture" data-v="384000"' not in ans["pcm"]
@@ -275,6 +276,25 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
     assert re.findall(r'\(not offered by ([^)]*)\)', ans["pcm"]) == ["DSD-capable DAC"] * 2
     assert re.search(r'<option value="768000" disabled>768 kHz \(not offered by DSD-capable DAC\)', ans["pcm"])
     assert re.search(r'<option value="48000" selected>48 kHz</option>', ans["pcm"])
+
+
+def test_who_plays_the_files_is_a_row_with_test_files_alone(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files"})
+    st = ctl.state()
+    body = """
+      var S = QA.S.server.settings, out = {};
+      out.files = QA.panels('dac');
+      S.dac.player = 'I play them'; out.person = QA.panels('dac');
+      S.dac.player = 'This computer'; S.dac.source = 'Audio device'; out.device = QA.panels('dac');
+      return out;"""
+    ans = window_js(tmp, body, st, c.schema())
+    files = html.unescape(ans["files"])
+    assert 'data-set="dac.player" data-v="This computer"' in ans["files"]
+    assert 'data-set="dac.player" data-v="I play them"' in ans["files"]
+    assert "plays them itself, through this computer’s sound output" in files
+    assert "you play them on the DAC when asked" in html.unescape(ans["person"])
+    assert 'data-set="dac.player"' not in ans["device"]
 
 
 def test_the_level_hint_puts_volts_and_dbu_beside_dbfs_from_the_last_check(app):
@@ -346,8 +366,12 @@ def test_the_hookup_for_a_digital_source_shows_the_dac_and_the_analyzer_s_output
     sheet = html.unescape(ans["sheet"])
     assert "The DAC’s outputs to the analyzer’s inputs" in sheet and "unconnected" in sheet and "Sharp-filter DAC" in sheet
     assert "a DAC plays this measurement’s signals" in sheet
-    # test files: the DAC is still what is drawn, fed from files the person plays
+    # test files: the DAC is still what is drawn, fed by this computer (dac.player's default), or from files the person
+    # plays
     c.set(dac={"source": "Test files"})
+    ans = window_js(tmp, body, ctl.state(), c.schema())
+    assert "This computer, to its sound output" in html.unescape(ans["hook"]) and "Unconnected" in ans["hook"]
+    c.set(dac={"source": "Test files", "player": "I play them"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert "Test files you play" in html.unescape(ans["hook"]) and "Unconnected" in ans["hook"]
 
