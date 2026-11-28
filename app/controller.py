@@ -1443,6 +1443,10 @@ class Controller:
             self.hookup = None
             self._log("hookup", "Hookup withdrawn: the analyzer was unplugged. Confirm it again before anything plays.")
         job = self.job
+        if job is not None and job.state in ("running", "waiting"):
+            # nothing plays on for it: a DAC's feed or the program's player of the test files stops now, not when the
+            # job's next call to the analyzer fails
+            self._silence_job(job)
         if job is not None and job.state == "waiting":
             # a job waiting at the bench ends here, as revoke_hookup ends one: cancelled, saying why (a running one fails on
             # its own next call to the analyzer). Else it would wait on, and the looking below would never try.
@@ -2545,8 +2549,9 @@ class Controller:
              "released, when the program quits, or at its next start if it stops unexpectedly)."),
             f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
             + " is within what the analyzer's inputs take, and nothing connected to the analyzer is above +/-50 V.",
-            (f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the files' rate and word length, with no "
-             "effects or other sounds between it and the DAC: the program's player sends each file to it as written." if computer
+            (f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC "
+             "page, with no effects or other sounds between it and the DAC: the program's player plays each part to it "
+             "as written." if computer
              else
              "The player plays each file as written, at its own rate and word length, with no volume control, "
              "resampling or effects between it and the DAC." if files else
@@ -7705,7 +7710,10 @@ class Controller:
                 # [design 7.2 item 7]: the range whose basis each L2 is kept on (aes17.max_levels), so a later run puts
                 # it on its own tone's range by the steps between the two, never twice
                 "l2BasisRange": rec.get("l2BasisRange"),
-                "gainDbVfs": gain, "gainDbVfsByChannel": by, "bitsInUse": self._dac_bits_in_use(res)}
+                "gainDbVfs": gain, "gainDbVfsByChannel": by, "bitsInUse": self._dac_bits_in_use(res),
+                # [design 4.3]: the lead-in the check's plays needed (the program playing the test files): the next
+                # run's plays start with it
+                "leadIn": (rec.get("plays") or {}).get("leadIn") if isinstance(rec.get("plays"), dict) else None}
 
     @staticmethod
     def _dac_bits_in_use(res: dict) -> Optional[int]:
@@ -7834,6 +7842,15 @@ class Controller:
                 want = str(d.get("device") or "")
                 sim = next((mk for dev, mk in DEMO_DACS if dev.id == want), DEMO_DACS[0][1])()
             player = DS.file_player(snap, qa, sim_dac=sim)
+            # [design 4.3]: every failed play's timings go to the log, and its record (at most a few to a run) into
+            # the project's diagnostics, so one failed play can be looked at afterwards
+
+            def dac_log(text: str) -> None:
+                with self.lock:
+                    self._log("dac", text, job=job.id)
+            ctx.dac_log = dac_log
+            if self.session is not None:
+                ctx.dac_diag_dir = self.session.path / "diagnostics" / "test-file plays"
             if player is not None:
                 ctx.dac_player = player
                 with self.lock:
@@ -11025,6 +11042,14 @@ class Controller:
         with self.lock:
             busy = ((self.job is not None and self.job.thread is not None and self.job.thread.is_alive())
                     or self._relocking is not None or (reader is not None and reader.is_alive()))
+            pl = getattr(self.job, "dac_player", None) if self.job is not None else None
+        if pl is not None:
+            # a job still running past the wait: its player's copies go now, its play halted already (_silence_job)
+            try:
+                pl.close()
+            except Exception:                          # noqa: BLE001
+                pass
+        with self.lock:
             writing = self.reports_writing > 0 or self._exports > 0    # a report or an archive still writing keeps
                                                                         # the project: not the analyzer
             self._stop_live_and_idle(None)

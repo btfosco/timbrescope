@@ -3740,7 +3740,7 @@
    "steps": [
     "In the DAC group, choose where the signal comes from (Test files now; Audio device once its trial on the bench is done), the format, rate and word length; describe the DAC’s output, its control and what it shows",
     "Wire the DAC’s outputs to IN L and IN R, nothing on the analyzer’s outputs and nothing else on the DAC’s; confirm the DAC hookup’s lines when asked",
-    "Press Once. With Test files, the program writes the files and asks you to play them from your player in order; it recognises each by the short header it starts with",
+    "Press Once. With Test files, the program writes the files and plays each one itself through this computer’s sound output, nobody asked (with Who plays the files at I play them, it asks you to play them from your player in order, and you start nothing until asked); it recognises each by the short header it starts with",
     "Read the path checks first, then L1, L2 and the offsets; answer what the DAC’s display shows (its rate, PCM or DSD, its volume)"
    ],
    "reading": [

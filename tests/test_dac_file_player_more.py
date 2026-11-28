@@ -262,3 +262,250 @@ def test_continuity_says_which_parts_it_did_not_see(tmp_path, monkeypatch):
     assert cont["word"] != "confirmed", cont
     assert "ladder:-10" in cont["detail"] and "left out" in cont["detail"]
     assert cont["figures"]["leftOut"] == ["ladder:-10"]
+
+
+# ---- E to N, and the bench's own findings: the player's failures, timing and housekeeping ---------------------------
+
+from tests.test_dac_file_player import _Proc, _Timer  # noqa: E402
+
+
+class _Now(_Timer):
+    """A timer that fires as it is started (the simulated record takes no time)."""
+
+    def start(self):
+        self.fire()
+
+
+def _sounding(fake, sim, log, codes=None):
+    """A stand-in for subprocess.Popen whose process sounds the file it is given through the simulated DAC, 0.12 s
+    after it is started, falls silent when killed, and ends with the codes given in turn (None: it runs on)."""
+    codes = list(codes or [])
+
+    def popen(args, **kw):
+        assert fake._whole_buffer             # started while the analyzer's samples flow
+        p = _Proc(log, args, exit_code=codes.pop(0) if codes else None,
+                  on_kill=lambda: sim.stop(float(fake.source_time_s)), **kw)
+        DP.play_through(sim, Path(args[-1]), float(fake.source_time_s) + 0.12)
+        return p
+    return popen
+
+
+def test_a_missing_player_fails_at_once_before_anything_is_recorded_or_copied(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = DP.ComputerPlayer(command=str(tmp_path / "no-such-player"), folder=tmp_path / "c")
+    streams = fake.streams
+    with pytest.raises(DS.Refusal) as e:
+        DS.acquire(ctx, "thd")
+    assert e.value.code == "dac_not_built" and "is not here" in e.value.words and "I play them" in e.value.words
+    assert fake.streams == streams and not (tmp_path / "c").exists() and not (tmp_path / "files").exists()
+
+
+@pytest.mark.parametrize("code", [1, 0])
+def test_a_play_whose_player_stopped_early_is_not_taken_from_the_silence(tmp_path, monkeypatch, code):
+    """The player sounds the header and stops (an error, or ending early): the reading after it is never taken from
+    the silence; the part is played again."""
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+    sim = _dac()
+    fake.source = sim
+    log = []
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = DP.ComputerPlayer(popen=_sounding(fake, sim, log, codes=[code]), timer=_Now,
+                                       folder=tmp_path / "c")
+    raw = DS.acquire(ctx, "thd")
+    play = raw.meta["parts"][0]["meta"]["play"]
+    assert play["tries"] == 2 and play["missed"][0]["kind"] == "player", play["missed"]
+    assert ("exit code 1" if code else "before its part had played through") in play["missed"][0]["why"]
+    ctx.dac_player.close()
+
+
+def test_a_player_that_starts_late_gets_a_longer_allowance_on_the_retry(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+
+    class Late(DP.SimulatedPlayer):           # sounds 2 s after it is started, every time
+        def _begin(self, src, after_s, gen):
+            super()._begin(src, after_s + 2.0, gen)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = Late(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    play = raw.meta["parts"][0]["meta"]["play"]
+    assert play["tries"] >= 2, play
+    assert play["missed"][0]["timings"]["startAllowS"] == pytest.approx(DS.PLAY_START_S)
+    assert play["startAllowS"] > DS.PLAY_START_S
+
+
+def test_the_lead_in_copy_is_made_before_the_record_begins(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+    made = []
+    was = DP.with_lead
+
+    def watched(*a, **k):
+        made.append(fake._whole_buffer)
+        return was(*a, **k)
+    monkeypatch.setattr(DP, "with_lead", watched)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = _Deaf(_dac(), qa, deaf=(1,))
+    DS.acquire(ctx, "thd")
+    assert made == [False]                    # one copy, for the retry, and not inside the record
+
+
+def test_a_player_that_cannot_be_stopped_is_said_and_no_other_is_started(tmp_path):
+    from tests.test_dac_file_player import _wav
+
+    class Stuck(_Proc):
+        def kill(self):
+            self.log.append(("kill", self.args[-1]))      # it stays running
+
+        def wait(self, timeout=None):
+            import subprocess
+            raise subprocess.TimeoutExpired(self.args, timeout)
+    a = tmp_path / "a.wav"
+    _wav(a)
+    log = []
+    p = DP.ComputerPlayer(popen=lambda args, **kw: Stuck(log, args, **kw), folder=tmp_path / "c")
+    p.play(a)
+    p.stop()
+    assert "could not be stopped" in p.status()["words"]
+    p.play(a)
+    assert [w for w, _ in log].count("start") == 1      # never two at once
+    assert "could not be stopped" in p.status()["words"]
+
+
+def test_a_file_written_again_after_the_run_took_it_never_plays_as_the_part(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = DP.SimulatedPlayer(_dac(), qa)
+
+    def progress(k, n, msg):
+        if k == 0:                            # someone writes the file again just before it plays
+            wav = next((tmp_path / "files").glob("0001-*.wav"))
+            codes, rate, bits = read_wav(wav)
+            write_wav(wav, np.asarray(codes, np.int64) // 2, rate, bits)
+    ctx.progress = progress
+    from app import engine as E
+    with pytest.raises(E.MeasureError) as e:
+        DS.acquire(ctx, "thd")
+    assert "changed after the run took it" in str(e.value)
+
+
+def test_readings_over_time_keep_their_step_when_the_program_plays(tmp_path, monkeypatch):
+    """[AES17 6.2.5]: the trend's readings are taken their step apart, first frame to first frame, as the plan has
+    them, not one straight after the other."""
+    fake, qa = _analyzer()
+    s = _settings(readS=0.3)
+    s["trend"].update(by="Time", duration=30.0, every=10)
+    ps = DS.plans("trend", s)
+    step = DS._stab(s, 0.3).step_s
+    assert step == pytest.approx(10.0)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = DP.SimulatedPlayer(_dac(), qa)
+    raw = DS.acquire(ctx, "trend")
+    at = [r["meta"]["atS"] for r in raw.meta["parts"] if r["name"].startswith("stab:")]
+    assert len(at) == len([p for p in ps if p.name.startswith("stab:")]) >= 3
+    gaps = np.diff(at)
+    # never more than the step apart; after the first wait has learnt how long a play takes to its reading, near it
+    assert np.all(gaps <= step + 0.05) and np.all(gaps[1:] >= step - 0.5), gaps
+
+
+def test_a_run_where_nothing_is_heard_keeps_every_plays_timings_in_the_log_and_the_record(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t0", "t60"), s)
+    monkeypatch.setattr(DS, "LEAD_INS", (("", 0.0), ("noise", 0.5)))
+    monkeypatch.setattr(DS, "PLAYED_TRIES", 2)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = _Deaf(_dac(), qa, deaf=("all",))
+    said = []
+    ctx.dac_log = said.append
+    ctx.dac_diag_dir = tmp_path / "diag"
+    with pytest.raises(DS.Refusal) as e:
+        DS.acquire(ctx, "thd")
+    assert len(said) == 4 and all("Play " in w and "listening began" in w for w in said), said
+    gone = e.value.details["leftOut"]
+    assert [g["name"] for g in gone] == ["t0", "t60"] and all(m["timings"] for g in gone for m in g["missed"])
+    # each failed play's record is kept, to be looked at afterwards
+    kept = sorted((tmp_path / "diag").glob("*.npz"))
+    assert len(kept) == 4
+    z = np.load(kept[0])
+    assert z["left"].dtype == np.float32 and int(z["fs"]) == 48000 and "listenS" in str(z["play"])
+
+
+def test_a_dac_that_needs_a_lead_in_gets_it_from_the_first_play_of_every_later_part(tmp_path, monkeypatch):
+    """A DAC that mutes for the first 0.8 s of every stream (the bench's T+A drops to No Data between files): once a
+    lead-in has worked, the later parts start with it, and the run's record keeps it for the next run."""
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t0", "t60", "t20"), s)
+
+    class Muting(_Deaf):
+        def _begin(self, src, after_s, gen):
+            codes, rate, bits = read_wav(src)
+            codes = np.array(codes, dtype=np.int64)
+            codes[:int(0.8 * rate)] = 0
+            out = Path(src).with_name(Path(src).stem + "-muted.wav")
+            write_wav(out, codes, rate, bits)
+            super()._begin(out, after_s, gen)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = player = Muting(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    assert [(lead, secs) for _, lead, secs in player.plays] == [("", 0.0), ("noise", 1.5), ("noise", 1.5),
+                                                                ("noise", 1.5)]
+    assert raw.meta["plays"]["leadIn"] == ["noise", 1.5]
+    # the next run, with the check's record carrying it, starts there
+    ctx = _ctx(qa, s, tmp_path / "again")
+    ctx.dac_levels = {"leadIn": ["noise", 1.5]}
+    ctx.dac_player = player = Muting(_dac(), qa)
+    DS.acquire(ctx, "thd")
+    assert [lead for _, lead, _ in player.plays] == ["noise"] * 3
+
+
+def test_listening_counts_the_time_it_takes_not_the_probes_frames(tmp_path, monkeypatch):
+    fake, qa = _analyzer(gap_s=1.0)          # each probe's round trip takes a second
+    fake.source = _dac()                     # (the simulated time runs while a DAC is attached, playing nothing)
+    monkeypatch.setattr(DS, "LISTEN_MOST_S", 3.0)
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+    ctx = _ctx(qa, s, tmp_path, pause=lambda w, d: None)    # nobody plays anything
+    streams = []
+    was = DS._FileListener._probe
+
+    def probe(self, seq):
+        streams.append(1)
+        return was(self, seq)
+    monkeypatch.setattr(DS._FileListener, "_probe", probe)
+    with pytest.raises(DS.Refusal):
+        DS.acquire(ctx, "thd")
+    per_ask = len(streams) / DS.FILE_TRIES
+    assert per_ask <= 5, per_ask              # 3 s of listening at over a second a probe, not 3 s of their frames
+
+
+def test_an_unplugged_analyzer_halts_the_programs_player(ctl):
+    from app.controller import Job
+    halted = []
+
+    class Player:
+        def halt(self):
+            halted.append(True)
+    job = Job("j1", "run", ["noise"])
+    job.dac_player = Player()
+    with ctl.lock:
+        ctl.job = job
+        ctl._lost(ctl.qa)
+    assert halted == [True]
+
+
+def test_the_dac_pages_steps_follow_who_plays_the_files():
+    import json
+    root = Path(__file__).resolve().parents[1]
+    steps = " ".join(json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["guides"]["dac"]["steps"])
+    assert "plays each one itself" in steps and "I play them" in steps

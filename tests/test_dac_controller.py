@@ -298,7 +298,7 @@ def test_a_dac_run_switches_the_capture_rate_holds_the_device_and_release_puts_i
     assert got["dac_levels"] == {"l1Dbfs": -0.5, "l2V": 1.99, "l2VByChannel": {"L": 1.99, "R": 2.0},
                                  "l2BasisRange": None,
                                  "gainDbVfs": 6.02, "gainDbVfsByChannel": {"L": 6.02, "R": 6.0},
-                                 "bitsInUse": None}
+                                 "bitsInUse": None, "leadIn": None}
     assert raw.meta["gainDbVfs"] == 6.02 and raw.meta["gainDbVfsByChannel"] == {"L": 6.02, "R": 6.0}
     assert raw.meta["device"]["id"] == SLOW and raw.meta["readback"]["volumeDb"] == {"L": 0.0, "R": 0.0}
     # [design 12.6]: the job's progress carries the playback

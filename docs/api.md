@@ -1808,7 +1808,7 @@ for the session and put back afterwards (with test files: the player's and the D
 person); the DAC's stated output is within the analyzer's inputs and the ±50 V rule; and the app may take sole use of
 the device and change its rate (with test files: the player plays each file as written, with no volume control,
 resampling or effects; with `dac.player` `"This computer"`: the DAC is this computer's sound output, set to the
-files' rate and word length, and this computer's volume is at full). Its `key` is
+rate and word length on the DAC page, and this computer's volume is at full). Its `key` is
 `dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then with test files `|player <dac.player>`,
 `|fs <volts>` when `dac.fullScaleV` is given (the volts exactly as set, `|fs 2.5`), and `|demo` in demo mode
 (`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
@@ -2073,25 +2073,41 @@ numbers; otherwise it writes its own set, numbered from 1.
 Who plays them is `dac.player`. With `"This computer"` (the default) the app plays each file itself, nobody asked:
 as each part of the measurement comes up it begins the analyzer's record on the range the pilot's level asks for (from
 the last DAC check's L1 and L2, or the header of a part before it in the run; else the highest range), starts macOS's
-`afplay` 0.1 s into that record, to the sound output the computer has selected, and reads the header from the same
-record, so the record holds the whole pilot whatever the player's delay; the range changes only after the header has
-been read. One file plays at a time: the play is stopped when its part has been taken, on a Stop, on Outputs off, when
-the hookup is withdrawn and when the job ends. A part not heard is played again at once, up to `5` plays in all, each
-after a longer lead-in, a copy of the file with quiet signal in front of it in a temporary folder of the app's own (the
-set and its manifest are untouched): none, then 1.5 s and 3 s of noise at −80 dBFS, then 3 s and 5 s of a 200 Hz tone
-at −60 dBFS (never digital zero, which a DAC may mute on). A part still not heard is left out: the result's `checks`
+`afplay` 0.1 s after the analyzer's samples begin to flow, to the sound output the computer has selected, and reads
+the header from the same record, which allows the player 0.75 s to start sounding (twice as long, up to 4 s, after a
+play that started late), so the record holds the whole pilot; the range changes only after the header has been read.
+A part is taken only from a play whose header was read whole and is the part's own number, and whose player had not
+stopped with an error or before the part had played through. Every reading is placed in the file by when its record
+really began (the analyzer's clock, through the header's fit), the waits for the relays and the round trips counted:
+one that can't be placed whole inside the part's settled signal is not taken (said in the part's notes), and the
+part's own reading is played again. What plays is always a private copy of the file in a temporary folder of the
+player's own, checked against the manifest's `fileDigest` (a set written again into the folder meanwhile ends the run
+saying so, never plays as the part); the set and its manifest are untouched. One file plays at a time: the play is
+stopped when its part has been taken, on a Stop, on Outputs off, when the hookup is withdrawn, when the analyzer is
+unplugged and when the job ends. A part not heard is played again at once, up to `5` plays in all, each after a longer
+lead-in, the copy with quiet signal in front of it: none, then 1.5 s and 3 s of noise at −80 dBFS, then 3 s and 5 s of
+a 200 Hz tone at −60 dBFS (never digital zero, which a DAC may mute on). Once a lead-in has worked, the parts after it
+start with it, and the run's `dac.record.plays.leadIn` keeps it: a run after that DAC check starts there too. Readings
+over time keep their step between parts. With `afplay` not on this computer the run is refused at once
+(`dac_not_built`), before anything is written or recorded. Each failed play's timings go to the log, and its record
+(at most 20 to a run) is kept in the project's `diagnostics/test-file plays` folder (`.npz`: `left`, `right`, `fs`,
+`inputRange`, `play`). A part still not heard is left out: the result's `checks`
 say so in one line (`"Tone at −60 dB was left out: it was not heard in 5 plays (…)."`), its `dac.record.leftOut` keeps
-every play's timings and words, and the rest of the measurement is read. If the run's first two parts gave no pilot at
+every play's timings and words, and the rest of the measurement is read; no reading stands on a part left out as if
+the run were whole: L1 is never interpolated across a ladder step left out (with none found under it L1 and L2 are
+null, `l1Why` saying why, never an earlier check's), and a path check that did not see a part names it
+(`figures.leftOut`) and reads `cannot tell` where it would have read `confirmed`. If the run's first two parts gave no pilot at
 all in any play, the job ends failed (`dac_file_not_heard`: "Nothing was heard from the DAC …"). `dac.record.plays`
-counts them: `{tries, retried: {part: plays again}, leftOut}`; each part's `meta.play` gives its `tries`, the plays
-that `missed` (`{play, leadIn, leadInS, kind, why, timings, words}`, `kind` one of `nothing`, `short` (the record
-began too late in the pilot), `header`, `wrong`, `ended`, `player`, `listen`) and the timings of the play that was
-read (`listenS`, `onsetS`, `rangeS`, `recordS`, `playerS`, `playerAfterS`: seconds from the play's start, or from the
-record's for the player; `pilotHeldS`, the pilot the record held; `range`). The job's progress names the part in plain
+counts them: `{tries, retried: {part: plays again}, leftOut, leadIn?}`; each part's `meta.play` gives its `tries`,
+the plays that `missed` (`{play, leadIn, leadInS, kind, why, timings, words, kept?}`, `kind` one of `nothing`,
+`short` (the record held less of the pilot than the header reader needs), `header` (no header read whole), `wrong`,
+`ended`, `player`, `listen`) and the timings of the play that was read (`listenS`, `onsetS`, `rangeS`, `recordS`,
+`playerS`, `playerAfterS`: seconds from the play's start, or from the record's for the player; `pilotHeldS`, the pilot
+the record held; `startAllowS`; `range`). A failed job's refusal carries the parts left out too. The job's progress names the part in plain
 words ("Rate check", "Level step −20 dBFS", "Word length, bit 17", "Silence (idle noise)"), never a file; retries are
 counted in the record, not shown. This computer's player plays PCM only: with DSD the run is refused
 (`dac_format_not_offered`), and `"I play them"` is the choice. The DAC must be the Mac's sound output, its format set
-in Audio MIDI Setup to the files' rate and word length, and the Mac's volume and the DAC's at full. In demo mode a
+in Audio MIDI Setup to the rate and word length on the DAC page, and the Mac's volume and the DAC's at full. In demo mode a
 simulated player plays them the same way through the demo's DAC.
 
 With `"I play them"` (a player the computer can't drive: a streamer, a disc player) the job stops at each file

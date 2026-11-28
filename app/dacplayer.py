@@ -7,9 +7,11 @@ record has begun, so the record holds the file's whole pilot. A player plays one
 one before first, stop() ends the play, halt() ends it and refuses any later one (a Stop, Outputs off, the hookup
 withdrawn), close() halts and removes its copies.
 
-A lead-in is quiet signal played before the file, for a DAC that mutes, or locks late, when a stream starts: the
-player plays a copy of the file with the lead-in in front (with_lead), in its own temporary folder, the file's own
-samples unchanged after it and in its format; the set and its manifest are never touched. Quiet noise first; then a
+Every play is of a private copy of the file (prepare), checked against the manifest's digest, in a temporary folder
+of the player's own, so a set written again meanwhile never changes what plays. A lead-in is quiet signal played
+before the file, for a DAC that mutes, or locks late, when a stream starts: the copy then has the lead-in in front
+(with_lead), the file's own samples unchanged after it and in its format; the set and its manifest are never
+touched. Quiet noise first; then a
 quiet low tone, far from the pilot's 997 Hz and from the header's tones (1200 to 2400 Hz). Never digital zero, which a
 DAC may mute on [design 4.3]. The lead-ins' kinds, lengths and levels are the program's own.
 
@@ -18,6 +20,7 @@ play."""
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -38,8 +41,14 @@ LEAD_TONE_HZ = 200.0                # the quiet low tone: 797 Hz under the pilot
 LEAD_TONE_DBFS = -60.0              # its RMS, dB re a full-scale sine: 40 dB under the pilot
 LEAD_RAMP_S = 0.01                  # the tone is faded in and out over this long (a raised cosine): no click
 LEAD_SEED = 0x4C454144              # the noise's generator ("LEAD"): the same lead-in every time
-EXITED_WORDS = "the player stopped at once (exit code {code}), playing nothing"
-NOT_STARTED_WORDS = "the player ({command}) could not be started: {why}"
+EXITED_WORDS = "it stopped with exit code {code}, before its part had played"
+EARLY_WORDS = "it stopped before its part had played through"
+NOT_STARTED_WORDS = "{command} could not be started ({why})"
+MISSING_WORDS = ("{command}, the player this computer plays test files with, is not here (it comes with macOS). "
+                 "Choose I play them under Who plays the files, and play them on another player.")
+STUCK_WORDS = "the play before could not be stopped, so no other was started"
+KILL_FAILED_WORDS = "the player could not be stopped: {why}"
+EARLY_SLACK_S = 0.5                 # a play that ended this much or more before its copy's length ended early
 
 
 def lead_codes(kind: str, seconds: float, rate: int, bits: int, channels: int = 2) -> np.ndarray:
@@ -133,17 +142,27 @@ def play_through(sim_dac: Any, path: Path, start_s: float, container: Optional[s
 
 
 class _Player:
-    """What both players share: the lead-in copies in a folder of their own, one play at a time, halt and close."""
+    """What both players share: the private copies they play from (prepare), in a temporary folder of their own (a
+    child made in `folder` when one is given: never the folder itself), one play at a time, stop, halt and close.
+
+    Every play is of a private copy (prepare): the file as it was when the run took it, so a set written again into
+    the folder meanwhile never changes what plays, and a lead-in copy is made there too. Preparing is the slow part
+    (reading and writing the file) and is done before the analyzer's record begins and under no lock a Stop needs;
+    play() itself only starts what is prepared."""
 
     plays_dsd = False
 
     def __init__(self, folder: Optional[Path] = None):
-        self._folder = Path(folder) if folder is not None else None
+        self._root = Path(folder) if folder is not None else None
+        self._folder: Optional[Path] = None          # the player's own: made at the first copy, removed by close()
         self._lock = threading.RLock()
         self._halted = False
         self._gen = 0                        # each play and stop moves it on: a start asked for earlier is dropped
         self._started_at: Optional[float] = None
         self._words = ""
+        self._prepared: Dict[str, float] = {}    # each copy made, by path: its length in seconds
+        self._current: Optional[Path] = None     # the copy now playing (or about to)
+        self._length_s: Optional[float] = None   # ... and its length
 
     def clock(self) -> float:
         """The time the player's start is told on (status()["startedAt"])."""
@@ -151,64 +170,138 @@ class _Player:
 
     def _copies(self) -> Path:
         if self._folder is None:
-            self._folder = Path(tempfile.mkdtemp(prefix="timbrescope-play-"))
+            if self._root is not None:
+                self._root.mkdir(parents=True, exist_ok=True)
+            self._folder = Path(tempfile.mkdtemp(prefix="timbrescope-play-",
+                                                 dir=str(self._root) if self._root is not None else None))
         return self._folder
 
-    def _source(self, path: Path, lead: str, lead_s: float) -> Path:
-        if not lead or float(lead_s) <= 0:
-            return Path(path)
-        if Path(path).suffix.lower() != ".wav":
-            return Path(path)                # DSD: a lead-in is not built; the file plays as written
-        return with_lead(Path(path), lead, float(lead_s), self._copies())
+    def check(self) -> str:
+        """What keeps this player from playing anything at all, in words, or "" when nothing does."""
+        return ""
+
+    def prepare(self, path: Path, *, lead: str = "", lead_s: float = 0.0, digest: Optional[str] = None) -> Path:
+        """A private copy of `path` to play (with a lead-in of lead_s seconds of `lead` in front: with_lead; a DSD
+        file has none), in the player's own folder. `digest`: the file's bytes as the run took them (the manifest's
+        fileDigest); a copy whose bytes are otherwise is refused (ValueError), so a file written again meanwhile never
+        plays as the part. Not under the player's lock: it may take a while."""
+        from dac.files.manifest import file_digest
+        src = Path(path)
+        folder = self._copies()
+        snap = folder / src.name
+        k = 1
+        while str(snap) in self._prepared or snap.exists():
+            snap = folder / f"{src.stem}-{k}{src.suffix}"
+            k += 1
+        shutil.copyfile(src, snap)
+        if digest and file_digest(snap) != digest:
+            snap.unlink(missing_ok=True)
+            raise ValueError(f"{src.name} changed after the run took it (its bytes are not the manifest's)")
+        out = snap
+        if lead and float(lead_s) > 0 and src.suffix.lower() == ".wav":
+            out = with_lead(snap, lead, float(lead_s), folder)
+            snap.unlink(missing_ok=True)
+        length = None
+        if out.suffix.lower() == ".wav":
+            try:
+                import wave
+                with wave.open(str(out), "rb") as w:
+                    length = w.getnframes() / float(w.getframerate())
+            except Exception:                  # noqa: BLE001  a length not known: an early end is not told
+                length = None
+        with self._lock:
+            self._prepared[str(out)] = length if length is not None else -1.0
+        return out
 
     def play(self, path: Path, *, lead: str = "", lead_s: float = 0.0, after_s: float = 0.0) -> None:
-        """Play `path` (with a lead-in of lead_s seconds of `lead` in front: with_lead) after_s seconds from now; the
-        play before is stopped first. Nothing plays once halted."""
+        """Play `path` after_s seconds from now: a copy prepare() made (lead and lead_s say what it holds), else one is
+        prepared here first. The play before is stopped first. Nothing plays once halted. Starting a prepared copy
+        does nothing slow: it may be called as the analyzer's samples begin to flow."""
+        path = Path(path)
+        if str(path) not in self._prepared:
+            path = self.prepare(path, lead=lead, lead_s=lead_s)
+        reap = None
         with self._lock:
             if self._halted:
                 return
-            self._end()
+            reap = self._end()
             self._gen += 1
             self._started_at, self._words = None, ""
-            src = self._source(Path(path), lead, lead_s)
-            self._begin(src, float(after_s), self._gen)
+            self._current = path
+            got = self._prepared.get(str(path))
+            self._length_s = got if got is not None and got > 0 else None
+            self._begin(path, float(after_s), self._gen)
+        self._reap(reap, wait=False)
 
     def stop(self) -> None:
-        """End the play now (or one asked for that hasn't started)."""
+        """End the play now (or one asked for that hasn't started), and wait for it to have ended; its copy is
+        removed."""
         with self._lock:
             self._gen += 1
-            self._end()
+            reap = self._end()
+            done = self._current
+            self._current = None
+        self._reap(reap, wait=True)
+        if done is not None and self._settled():
+            self._drop(done)
 
     def halt(self) -> None:
-        """End the play and refuse any later one."""
+        """End the play and refuse any later one, waiting for nothing: what a Stop, Outputs off or a withdrawn hookup
+        asks, with other locks held. A later stop() or close() makes sure it has ended."""
         with self._lock:
             self._halted = True
-            self.stop()
+            self._gen += 1
+            reap = self._end()
+        self._reap(reap, wait=False)
 
     def close(self) -> None:
-        """Halt, and remove the lead-in copies."""
+        """Halt, make sure the play has ended, and remove the player's own folder with every copy in it."""
         self.halt()
+        self.stop()
         with self._lock:
-            if self._folder is not None:
+            if self._folder is not None and self._settled():
                 shutil.rmtree(self._folder, ignore_errors=True)
+                self._folder = None
+                self._prepared.clear()
+
+    def _drop(self, path: Path) -> None:
+        with self._lock:
+            self._prepared.pop(str(path), None)
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def status(self) -> Dict[str, Any]:
         """{running, startedAt (on clock(), None until it started), exit (the code of a play that has ended by
-        itself, or None), words (what went wrong, or "")}."""
+        itself, or None), early (it ended before its copy could have played through), words (what went wrong, or
+        "")}."""
         raise NotImplementedError
 
     # the player's own
     def _begin(self, src: Path, after_s: float, gen: int) -> None:
         raise NotImplementedError
 
-    def _end(self) -> None:
+    def _end(self) -> Any:
+        """(the lock held) Stop what plays at once; what is left to wait for (reaped by _reap), or None."""
         raise NotImplementedError
+
+    def _reap(self, what: Any, wait: bool) -> None:
+        return None
+
+    def _settled(self) -> bool:
+        """Nothing of the player's is still running."""
+        return True
 
 
 class ComputerPlayer(_Player):
     """This computer's player: afplay (`command`) plays each file to the computer's current sound output, as a
     subprocess started when asked to play (after_s later, on a timer of its own) and killed when the play is stopped.
-    `popen` and `timer` stand in for subprocess.Popen and threading.Timer (tests)."""
+    Its process is kept until it is known to have ended: while one may still be running none other is started, and
+    one that could not be stopped is said. `popen` and `timer` stand in for subprocess.Popen and threading.Timer
+    (tests)."""
+
+    WAIT_S = 2.0                             # how long a stop waits for the process to have ended
 
     def __init__(self, *, command: str = AFPLAY, popen: Optional[Callable[..., Any]] = None,
                  timer: Optional[Callable[..., Any]] = None, folder: Optional[Path] = None):
@@ -218,6 +311,14 @@ class ComputerPlayer(_Player):
         self._timer_of = timer or threading.Timer
         self._proc: Any = None
         self._timer: Any = None
+        self._dying: list = []               # processes killed and not yet known to have ended
+
+    def check(self) -> str:
+        if self._popen is not subprocess.Popen:
+            return ""                        # a stand-in (tests): it says for itself
+        if not (os.path.isfile(self.command) and os.access(self.command, os.X_OK)):
+            return MISSING_WORDS.format(command=self.command)
+        return ""
 
     def _begin(self, src: Path, after_s: float, gen: int) -> None:
         if after_s > 0:
@@ -231,11 +332,21 @@ class ComputerPlayer(_Player):
         else:
             self._start(src, gen)
 
+    def _alive(self, p: Any) -> bool:
+        try:
+            return p.poll() is None
+        except Exception:                      # noqa: BLE001  one that won't say may still be running
+            return True
+
     def _start(self, src: Path, gen: int) -> None:
         with self._lock:
             if gen != self._gen or self._halted or self._proc is not None:
                 return
             self._timer = None
+            self._dying = [p for p in self._dying if self._alive(p)]
+            if self._dying:                    # never two at once: the one before is not known to have ended
+                self._words = STUCK_WORDS
+                return
             try:
                 self._proc = self._popen([self.command, str(src)], stdin=subprocess.DEVNULL,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
@@ -244,7 +355,7 @@ class ComputerPlayer(_Player):
                 return
             self._started_at = self.clock()
 
-    def _end(self) -> None:
+    def _end(self) -> Any:
         t, self._timer = self._timer, None
         if t is not None:
             try:
@@ -253,13 +364,33 @@ class ComputerPlayer(_Player):
                 pass
         p, self._proc = self._proc, None
         if p is None:
-            return
-        try:
-            if p.poll() is None:
+            return None
+        if self._alive(p):
+            try:
                 p.kill()
-            p.wait(timeout=2.0)
-        except Exception:                      # noqa: BLE001  gone already, or won't say: nothing more to do
-            pass
+            except Exception as e:             # noqa: BLE001  said by the wait below, if it has not ended
+                self._words = KILL_FAILED_WORDS.format(why=e)
+        self._dying.append(p)
+        return p
+
+    def _reap(self, what: Any, wait: bool) -> None:
+        for p in list(self._dying):
+            try:
+                if wait:
+                    p.wait(timeout=self.WAIT_S)
+                ended = not self._alive(p)
+            except Exception:                  # noqa: BLE001  a wait that timed out or failed: not known to have ended
+                ended = False
+            with self._lock:
+                if ended and p in self._dying:
+                    self._dying.remove(p)
+                elif wait and not ended:
+                    self._words = self._words or KILL_FAILED_WORDS.format(why="it was still running after "
+                                                                              f"{self.WAIT_S:g} s")
+
+    def _settled(self) -> bool:
+        with self._lock:
+            return self._proc is None and not any(self._alive(p) for p in self._dying)
 
     def status(self) -> Dict[str, Any]:
         with self._lock:
@@ -270,9 +401,12 @@ class ComputerPlayer(_Player):
                     code = p.poll()
                 except Exception:              # noqa: BLE001
                     code = None
-            words = self._words or (EXITED_WORDS.format(code=code) if code not in (None, 0) else "")
+            early = (code is not None and self._started_at is not None and self._length_s is not None
+                     and self.clock() - self._started_at < self._length_s - EARLY_SLACK_S)
+            words = self._words or (EXITED_WORDS.format(code=code) if code not in (None, 0) else
+                                    EARLY_WORDS if early else "")
             return {"running": p is not None and code is None, "startedAt": self._started_at, "exit": code,
-                    "words": words}
+                    "early": bool(early), "words": words}
 
 
 class SimulatedPlayer(_Player):
@@ -314,4 +448,4 @@ class SimulatedPlayer(_Player):
         self._running = False
 
     def status(self) -> Dict[str, Any]:
-        return {"running": self._running, "startedAt": self._started_at, "exit": None, "words": ""}
+        return {"running": self._running, "startedAt": self._started_at, "exit": None, "early": False, "words": ""}

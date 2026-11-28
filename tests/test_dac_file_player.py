@@ -196,21 +196,27 @@ def test_the_computer_plays_with_afplay_one_play_at_a_time_and_kills_it_on_stop(
     log = []
     p = DP.ComputerPlayer(popen=_popen(log), folder=tmp_path / "copies")
     p.play(a)
-    assert log == [("start", str(a))]
+    # it plays a private copy of the file, in a folder of its own made inside the one given
+    played_a = Path(log[0][1])
+    assert log == [("start", str(played_a))] and played_a.name == "a.wav" and played_a.parent.parent == tmp_path / "copies"
     proc = p._proc
-    assert proc.args == ["/usr/bin/afplay", str(a)] == [DP.AFPLAY, str(a)]
+    assert proc.args == ["/usr/bin/afplay", str(played_a)] == [DP.AFPLAY, str(played_a)]
     assert proc.kw.get("stdin") is not None and proc.kw.get("stdout") is not None   # nothing of its own on a terminal
     p.play(b)                                       # never two at once: the first is killed before the next starts
-    assert log == [("start", str(a)), ("kill", str(a)), ("start", str(b))]
+    played_b = Path(log[2][1])
+    assert log == [("start", str(played_a)), ("kill", str(played_a)), ("start", str(played_b))]
     p.stop()
-    assert log[-1] == ("kill", str(b)) and not p.status()["running"]
+    assert log[-1] == ("kill", str(played_b)) and not p.status()["running"]
+    assert not played_b.exists()                    # a copy is removed once its play has ended
     p.stop()                                        # nothing to stop: nothing more happens
     assert len(log) == 4
     p.halt()                                        # Stop, Outputs off, the hookup withdrawn: nothing plays again
     p.play(a)
     assert len(log) == 4
     p.close()
-    assert not (tmp_path / "copies").exists()
+    # only the player's own folder goes: the one given, and the files, stay
+    assert (tmp_path / "copies").is_dir() and not any((tmp_path / "copies").iterdir())
+    assert a.is_file() and b.is_file()
 
 
 def test_a_play_started_later_is_never_started_once_stopped(tmp_path):
@@ -222,12 +228,13 @@ def test_a_play_started_later_is_never_started_once_stopped(tmp_path):
     p.play(a, after_s=0.1)
     assert log == [] and _Timer.made[-1].seconds == pytest.approx(0.1)
     _Timer.made[-1].fire()
-    assert log == [("start", str(a))]
+    first = log[0][1]
+    assert log == [("start", first)]
     p.play(a, after_s=0.1)
-    assert log[-1] == ("kill", str(a))              # the play before is stopped at once, the next one later
+    assert log[-1] == ("kill", first)               # the play before is stopped at once, the next one later
     p.stop()
     _Timer.made[-1].fire()                           # its timer fires after the stop: nothing starts
-    assert log == [("start", str(a)), ("kill", str(a))]
+    assert log == [("start", first), ("kill", first)]
     p.close()
 
 
@@ -257,8 +264,8 @@ def test_a_player_that_cannot_be_started_says_so_and_the_run_ends(tmp_path, monk
     with pytest.raises(DS.Refusal) as e:
         DS.acquire(ctx, "thd")
     assert e.value.code == "dac_file_not_heard"
-    assert e.value.words.startswith("This computer's player played nothing: the player (/usr/bin/afplay) could not "
-                                    "be started") and "I play them" in e.value.words
+    assert e.value.words.startswith("This computer's player played nothing: /usr/bin/afplay could not be started") \
+        and "I play them" in e.value.words
     _silent_outputs(fake)
 
 
@@ -370,7 +377,8 @@ def test_a_miss_is_played_again_silently_with_a_longer_lead_in(tmp_path, monkeyp
         assert {"listenS", "rangeS", "recordS", "playerS", "pilotHeldS", "range"} <= set(t)
         assert t["pilotHeldS"] == 0.0
     # the run's record counts the retries; nothing was shown as a banner (nobody asked)
-    assert raw.meta["plays"] == {"tries": 3, "retried": {"t60": 2}, "leftOut": 0}
+    # (and the lead-in that worked, which the next part and the next run start with)
+    assert raw.meta["plays"] == {"tries": 3, "retried": {"t60": 2}, "leftOut": 0, "leadIn": ["noise", 3.0]}
     assert row["meta"]["header"]["number"] == 1
     _silent_outputs(fake)
 
@@ -448,6 +456,7 @@ def test_this_computer_plays_its_files_end_to_end_through_a_stand_in_for_afplay(
     deaf = {"n": 0}
 
     def popen(args, **kw):
+        assert fake._whole_buffer                 # started while the analyzer's samples flow, never before
         deaf["n"] += 1
         # the first play is not heard; a killed play falls silent
         return _Proc(log, args, sound=None if deaf["n"] == 1 else sound,
@@ -463,8 +472,9 @@ def test_this_computer_plays_its_files_end_to_end_through_a_stand_in_for_afplay(
     starts = [p for what, p in log if what == "start"]
     assert len(starts) == 3, [m["words"] for r in raw.meta["parts"] for m in r["meta"]["play"]["missed"]]
     assert Path(starts[0]).name == "0001-t0.wav"
-    assert Path(starts[1]).parent == tmp_path / "copies"     # the retry plays a lead-in copy
-    assert Path(starts[2]).name == "0002-t60.wav"
+    assert Path(starts[1]).parent.parent == tmp_path / "copies" and "noise" in Path(starts[1]).name  # a lead-in copy
+    # the next part starts with the lead-in that worked for this DAC
+    assert Path(starts[2]).name == "0002-t60-noise-1500ms.wav"
     # each start comes after its record began, and each play is killed before the next starts
     assert events[0] == "capture"
     running = 0
@@ -475,7 +485,7 @@ def test_this_computer_plays_its_files_end_to_end_through_a_stand_in_for_afplay(
     assert [r["name"] for r in raw.meta["parts"]] == ["t0", "t60"]
     assert raw.meta["parts"][0]["meta"]["play"]["tries"] == 2
     player.close()
-    assert not (tmp_path / "copies").exists()
+    assert not any((tmp_path / "copies").iterdir())
     _silent_outputs(fake)
 
 
