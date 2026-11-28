@@ -222,6 +222,9 @@ class Job:
         # last read ({device, seconds, underruns}), kept once the stream is no longer the job's
         self.dac_stream = None
         self.dac_player = None                         # the player of the test files the program plays (app.dacplayer)
+        # [design 4.3]: the parts a test-file run left out unheard, with every play's timings, where the run ended
+        # without a result to carry them (a failed run, a recipe's step that couldn't run): {measurement, step?, leftOut}
+        self.left_out: List[dict] = []
         self.playback: Optional[dict] = None
         self.dac_switched: Optional[dict] = None       # the analyzer switched to the DAC capture rate for it [design 7.1]: {fromHz, toHz}
 
@@ -293,6 +296,8 @@ class Job:
                                  # to its own level, else null
                                  "referred": [{"round": self.once_in[i], "after": i in self.after} if i in self.refer else None
                                               for i in range(len(self.recipe["steps"]))]}
+        if self.left_out:
+            out["leftOut"] = [dict(x) for x in self.left_out]
         if self.state == "cancelled" and self.cancel_why:
             out["cancelReason"] = self.cancel_why       # stopped by something other than a Stop: the hookup withdrawn, the app quitting
         return out
@@ -1209,6 +1214,11 @@ class Controller:
         # quitting), a folder made for it when the store has no config folder, the last `dac` run read, and the restore
         # records an earlier session left, applied now where their device is attached
         self._dac_held: Optional[dict] = None
+        # [design 12.6]: DAC checks that could not be made, by their key (_dac_key): (when, why); one kept since clears it
+        self._dac_check_failed: Dict[tuple, Tuple[str, str]] = {}
+        # [design 4.3]: a player of test files whose process could not be confirmed to have ended: no other plays
+        # until it has
+        self._dac_stuck_player: Any = None
         self._dac_tmp: Optional[Path] = None
         self._dac_last_cache: Optional[tuple] = None
         self._dac_restore_at_start(bool(demo))
@@ -1829,6 +1839,14 @@ class Controller:
                 if not by_recipe:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
                                         "Confirm it again before anything plays.")
+                    job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
+                    if job is not None and getattr(job, "dac_player", None) is not None:
+                        # [design 4.3]: the program plays test files to what the confirmation named: with it gone (who
+                        # plays them, the route, the DAC) the run stops and its player with it, as a withdrawal does
+                        job.cancel_why = job.cancel_why or self.WITHDRAWN
+                        job.cancel.set()
+                        job.resume.set()
+                        self._silence_job(job)
             if self._dac_held is not None:
                 # the held DAC given back once nothing plays to it (in demo it is the simulated analyzer's source, which
                 # analogue runs would otherwise read); a job playing on it lets go at its end
@@ -2529,7 +2547,7 @@ class Controller:
         d = s.get("dac") or {}
         files = d.get("source") == "Test files"
         # [design 4.3]: the files played by this computer, to its sound output (dac.player), or by the person
-        computer = files and str(d.get("player") or "This computer") == "This computer"
+        computer = files and cls._dac_player_of(s) == "This computer"     # one default for both (_dac_player_of)
         dev = cls._dac_device_name(s)
         Dev = dev[:1].upper() + dev[1:]
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
@@ -6841,6 +6859,13 @@ class Controller:
                         dac_done = self._dac_ctx(job, m, snap, qa, ctx) if self._dac_run(m, snap) else None
                         try:
                             raw = E.ACQUIRE[m](ctx)
+                        except Exception as e:
+                            if m == "dac":
+                                # [design 12.6]: a fresh DAC check that could not be made stands against its key: the
+                                # steps after it never pass on an older check for the same DAC and format
+                                with self.lock:
+                                    self._dac_check_failed[self._dac_key(snap)] = (_now(), str(e) or type(e).__name__)
+                            raise
                         finally:
                             if dac_done is not None:
                                 dac_done()
@@ -6896,6 +6921,8 @@ class Controller:
                                 if E.load_ohms(snap):  # the load the step had connected (the run's title in a report says it)
                                     extra["load"] = E.load_ohms(snap)
                             info = self.session.add_run(m, snap, raw, results, verdict, extra)
+                            if m == "dac":
+                                self._dac_check_failed.pop(self._dac_key(snap), None)
                             if len(variants) > 1:
                                 nested.append(info["id"])
                                 self.overlays[m] = nested[:-1][-4:]
@@ -6950,6 +6977,9 @@ class Controller:
                             job.gains.append({"load": float(pr.get("loadOhms") or 0.0), "hz": float(pr["probeHz"]),
                                               "gain": max(float(g) for g in pr["gainDb"].values())})
                         job.couldnt[(pi, i)] = why
+                        gone = (getattr(e, "details", None) or {}).get("leftOut")
+                        if gone:
+                            job.left_out.append({"measurement": rstep.get("meas"), "step": i, "leftOut": gone})
                         where = (f"Round {pi + 1} of {len(job.passes)}, at {job.recipe['levelText'].get(job.every, '')}: "
                                  if job.in_series() else "")
                         self._log("error", f"{where}Step {i + 1}, {rstep['name']}, couldn't run: {why}", job=job.id)
@@ -6989,6 +7019,9 @@ class Controller:
                     self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
                 else:
                     job.state, job.error = "failed", str(e) or type(e).__name__
+                    gone = (getattr(e, "details", None) or {}).get("leftOut")
+                    if gone:
+                        job.left_out.append({"measurement": job.step.get("measurement"), "leftOut": gone})
                     self.error = f"{ST.TITLES.get(job.step.get('measurement') or '', 'The measurement')} failed: {job.error}"
                     if isinstance(e, Unplugged):
                         self._lost(qa)
@@ -7328,10 +7361,18 @@ class Controller:
         """(the lock held) [design 12.6]'s "the DAC has not been checked": why DAC measurement m can't play under
         settings s, or None. The `dac` check itself always may; another needs a `dac` run in the project for the device
         and format in force, or (checked_here) the `dac` check run earlier in the same job."""
-        if m == "dac" or checked_here or not self._dac_run(m, s):
+        if m == "dac" or not self._dac_run(m, s):
             return None
         dev, fmt = self._dac_ident(s)
+        failed = getattr(self, "_dac_check_failed", {}).get(self._dac_key(s))
         last = self._dac_last(s)
+        if failed is not None and (last is None or str(last[1] or "") <= failed[0]):
+            # the latest check for this DAC and format could not be made: an older one doesn't stand for it
+            return (f"the latest DAC check for “{dev}” at {fmt} could not be made ({failed[1].rstrip('.')}), so its L1 "
+                    f"and L2 and the path aren't known as they are now. Put right what it found, then run the DAC "
+                    f"check again.")
+        if checked_here:
+            return None
         made = self._dac_checked_otherwise(s) if last is None else None
         if made:
             return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its L1 and L2 and the path aren't "
@@ -7841,6 +7882,13 @@ class Controller:
                 from dac.sim.presets import DEMO_DACS
                 want = str(d.get("device") or "")
                 sim = next((mk for dev, mk in DEMO_DACS if dev.id == want), DEMO_DACS[0][1])()
+            with self.lock:
+                stuck = self._dac_stuck_player
+                if stuck is not None and not stuck.stuck():
+                    self._dac_stuck_player = stuck = None
+            if stuck is not None:
+                # [design 4.3]: a player that could not be stopped may still be playing: none other starts beside it
+                raise DS.Refusal(DS.CODE_BUSY, DS.PLAYER_STUCK_WORDS)
             player = DS.file_player(snap, qa, sim_dac=sim)
             # [design 4.3]: every failed play's timings go to the log, and its record (at most a few to a run) into
             # the project's diagnostics, so one failed play can be looked at afterwards
@@ -7850,6 +7898,7 @@ class Controller:
                     self._log("dac", text, job=job.id)
             ctx.dac_log = dac_log
             if self.session is not None:
+                ctx.dac_diag_root = self.session.path
                 ctx.dac_diag_dir = self.session.path / "diagnostics" / "test-file plays"
             if player is not None:
                 ctx.dac_player = player
@@ -7860,9 +7909,14 @@ class Controller:
                                       "This computer plays each part to its sound output as it comes up."), job=job.id)
 
                 def let_go(p=player):
+                    p.close()
                     with self.lock:
                         job.dac_player = None
-                    p.close()
+                        if hasattr(p, "stuck") and p.stuck():
+                            # its process could not be confirmed to have ended: held here, and no other player
+                            # starts until it has
+                            self._dac_stuck_player = p
+                            self._log("dac", DS.PLAYER_STUCK_WORDS, job=job.id)
                     if hasattr(p, "detach"):
                         p.detach()
                 undo.append(let_go)

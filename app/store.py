@@ -1632,9 +1632,12 @@ class Store:
         sess.flush()                                   # the log lines not yet written go with it
         reports = sess.path / "reports"
         files = []
+        diagnostics = sess.path / "diagnostics"
         for p in sorted(sess.path.rglob("*")):
             if p.parent == reports and DIAGNOSTICS_FILE.fullmatch(p.name):
                 continue
+            if diagnostics in p.parents:
+                continue                               # this computer's own evidence (failed plays' records): never shared
             if p.is_file() and p.name != IN_USE_FILE:
                 info = zipfile.ZipInfo.from_file(p, Path(sess.path.name) / p.relative_to(sess.path))
                 if p.suffix == ".npz":

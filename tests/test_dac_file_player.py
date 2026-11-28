@@ -64,6 +64,12 @@ def _analyzer(settle_s=0.02, gap_s=0.05, settling=False):
         qa._sleep = types.MethodType(sleep, qa)
         # and the analyzer's clock, which times those waits, is the DAC's time base too: both are real time there
         qa.clock = types.MethodType(lambda self: float(fake.source_time_s), qa)
+        # and so is the simulation's own clock, which times a too-quick change of range into 0 dBV (its burst)
+        fake._clock = lambda: float(fake.source_time_s)
+        # the times the analyzer kept on the wall clock before (at connecting) put on the same time base, or its
+        # first wait would be the machine's uptime
+        qa._input_changed_at = qa.clock()
+        qa._attenuator_out_at = qa.clock() - 10.0
     return fake, qa
 
 
@@ -455,8 +461,11 @@ def test_this_computer_plays_its_files_end_to_end_through_a_stand_in_for_afplay(
     log = []
     deaf = {"n": 0}
 
+    played = []
+
     def popen(args, **kw):
         assert fake._whole_buffer                 # started while the analyzer's samples flow, never before
+        played.append(read_wav(args[-1])[0])     # what it was given to play, as it was then
         deaf["n"] += 1
         # the first play is not heard; a killed play falls silent
         return _Proc(log, args, sound=None if deaf["n"] == 1 else sound,
@@ -473,8 +482,13 @@ def test_this_computer_plays_its_files_end_to_end_through_a_stand_in_for_afplay(
     assert len(starts) == 3, [m["words"] for r in raw.meta["parts"] for m in r["meta"]["play"]["missed"]]
     assert Path(starts[0]).name == "0001-t0.wav"
     assert Path(starts[1]).parent.parent == tmp_path / "copies" and "noise" in Path(starts[1]).name  # a lead-in copy
-    # the next part starts with the lead-in that worked for this DAC
-    assert Path(starts[2]).name == "0002-t60-noise-1500ms.wav"
+    # what each play was given: file 1 as written; then file 1 behind its lead-in; then file 2 behind the lead-in that
+    # worked (the next part starts with it), its own samples unchanged
+    f1, f2 = (read_wav(next((tmp_path / "files").glob(f"000{k}-*.wav")))[0] for k in (1, 2))
+    assert np.array_equal(played[0], f1)
+    assert len(played[1]) > len(f1) and np.array_equal(played[1][-len(f1):], f1)
+    assert len(played[2]) == len(f2) + int(1.5 * 48000) and np.array_equal(played[2][-len(f2):], f2)
+    assert not np.array_equal(played[2][-len(f1):], f1) if len(f1) <= len(played[2]) else True
     # each start comes after its record began, and each play is killed before the next starts
     assert events[0] == "capture"
     running = 0

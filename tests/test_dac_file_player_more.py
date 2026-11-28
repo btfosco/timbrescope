@@ -18,6 +18,8 @@ from app import dacsource as DS
 from dac.files import header as H
 from dac.files.wav import read_wav, write_wav
 
+from dac.run import Plan
+from qa403.fake import FakeAnalyzer
 from tests.test_dac_file_player import (_Deaf, _analyzer, _ctx, _dac, _native_dir, _only, _settings,  # noqa: F401
                                         _settling, _silent_outputs)
 
@@ -144,9 +146,13 @@ def _quarters_db(x, fs, hz):
     return out
 
 
-def _all_steady(raw, row, hz=997.0, fs=48000):
-    """Every capture of the part (its own, one range up, the first again) holds the steady tone throughout: no quarter
-    of it lies in the header's idle, the closing pilot or the silence after the file."""
+def _all_steady(raw, row, hz=997.0, fs=48000, full_scale_v=2.0):
+    """Every capture of the part (its own, one range up, the first again) holds the steady tone throughout, at the
+    level it was sent at (the sharp DAC's 2 V at full scale): no quarter of it lies in the header's idle, the closing
+    pilot or the silence after the file, and silence throughout never passes."""
+    from dac.model import SignalSpec
+    level = float(SignalSpec.from_json(row["spec"]).level)
+    want = 20 * np.log10(full_scale_v * 10 ** (level / 20.0) * np.sqrt(2.0))      # the tone's peak, dB re 1 V
     got = {}
     for tag in ("", "@up", "@again"):
         key = row["name"] + tag + ":L"
@@ -154,6 +160,7 @@ def _all_steady(raw, row, hz=997.0, fs=48000):
             q = _quarters_db(raw.arrays[key], fs, hz)
             got[tag or "first"] = q
             assert max(q) - min(q) < 0.5, (row["name"], tag, q)
+            assert all(abs(x - want) < 1.0 for x in q), (row["name"], tag, q, want)
     return got
 
 
@@ -430,7 +437,8 @@ def test_a_run_where_nothing_is_heard_keeps_every_plays_timings_in_the_log_and_t
     ctx.dac_diag_dir = tmp_path / "diag"
     with pytest.raises(DS.Refusal) as e:
         DS.acquire(ctx, "thd")
-    assert len(said) == 4 and all("Play " in w and "listening began" in w for w in said), said
+    plays = [w for w in said if "Play " in w]
+    assert len(plays) == 4 and all("listening began" in w for w in plays), said   # each miss, as it happened
     gone = e.value.details["leftOut"]
     assert [g["name"] for g in gone] == ["t0", "t60"] and all(m["timings"] for g in gone for m in g["missed"])
     # each failed play's record is kept, to be looked at afterwards
@@ -539,3 +547,202 @@ def test_a_path_check_is_qualified_by_the_parts_it_reads_and_no_others(proc, gon
     DA._left_out_paths(res, proc, {"leftOut": [{"name": gone}], "l1Dbfs": 0.0})
     assert (res.checks[0].word == "cannot tell") is downgraded, res.checks[0]
     assert (gone in res.checks[0].detail) is downgraded
+
+
+class _DiesAt(_Proc):
+    """A stand-in process that sounds its file and then stops by itself (exit `code`) once the analyzer has begun its
+    `after`-th record after the play's own."""
+
+    def __init__(self, log, args, fake=None, after=1, code=1, **kw):
+        super().__init__(log, args, **kw)
+        self.fake, self.at, self.code = fake, fake.streams + after, code
+
+    def poll(self):
+        if self.returncode is None and self.fake.streams > self.at:
+            self.returncode = self.code
+        return self.returncode
+
+
+@pytest.mark.parametrize("code", [1, 0])
+def test_a_player_that_stops_during_the_range_up_has_the_part_played_again(tmp_path, monkeypatch, code):
+    """Level & distortion's t60 on its own plan (the range, one up, the first again): the player stops while the
+    reading one range up is recorded (an error, or its own early end): that record is never kept as a reading; the
+    part is played again."""
+    fake, qa = _analyzer()
+    s = _settings(readS=0.5)
+    _plans_as_planned(monkeypatch, "thd", ("t60",), s)
+    sim = _dac()
+    fake.source = sim
+    log, n = [], {"k": 0}
+
+    def popen(args, **kw):
+        n["k"] += 1
+        DP.play_through(sim, Path(args[-1]), float(fake.source_time_s) + 0.12)
+        if n["k"] == 1:
+            return _DiesAt(log, args, fake=fake, after=1, code=code,
+                           on_kill=lambda: sim.stop(float(fake.source_time_s)), **kw)
+        return _Proc(log, args, on_kill=lambda: sim.stop(float(fake.source_time_s)), **kw)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}          # the reading cut from the span: the range up is the next
+    ctx.dac_player = DP.ComputerPlayer(popen=popen, timer=_Now, folder=tmp_path / "c")
+    raw = DS.acquire(ctx, "thd")
+    row = raw.meta["parts"][0]
+    play = row["meta"]["play"]
+    assert play["tries"] == 2 and play["missed"][0]["kind"] == "player", play["missed"]
+    assert row["up"]
+    _all_steady(raw, row)
+    ctx.dac_player.close()
+
+
+def test_a_miss_is_logged_when_it_happens_though_the_retry_is_heard(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = _Deaf(_dac(), qa, deaf=(1,))
+    said = []
+    ctx.dac_log = said.append
+    raw = DS.acquire(ctx, "thd")
+    assert raw.meta["parts"][0]["meta"]["play"]["tries"] == 2
+    assert len(said) == 1 and said[0].startswith("Tone at −60 dB: Play 1:") and "listening began" in said[0]
+
+
+def test_a_part_left_out_after_unread_headers_is_never_said_named_by_the_user(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t0", "t60"), s)
+    monkeypatch.setattr(DS, "LEAD_INS", (("", 0.0), ("noise", 0.5)))
+    monkeypatch.setattr(DS, "PLAYED_TRIES", 2)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = _Garbled(_dac(), qa, files=("0002",))
+    raw = DS.acquire(ctx, "thd")
+    gone = raw.meta["leftOut"][0]
+    assert "named by the user" not in gone["why"] and "named by the user" not in gone["words"], gone["why"]
+    assert all("named by the user" not in m["why"] for m in gone["missed"])
+
+
+def test_with_no_notice_of_its_start_a_record_places_no_reading_by_estimate(tmp_path, monkeypatch):
+    """A transport that never says when its samples flowed (the person playing the files, as nothing the program
+    starts can wait on it): the reading in the header's own span stands (the header places it), but none of a further
+    record is placed by a guess at when it began: the readings one range up and the first again are not taken."""
+    class Silent(FakeAnalyzer):
+        def stream(self, out, in_flight=None, started=None):
+            return super().stream(out, in_flight)          # the notice is never given
+    from qa403.analyzer import QA403
+    fake = Silent(realtime=False, seed=5)
+    qa = QA403(fake, sample_rate=48000, settle_s=0.02, relock_s=0.0)
+    qa.connect()
+    s = _settings(readS=0.5, player="I play them")
+    _plans_as_planned(monkeypatch, "thd", ("t60",), s)
+    folder = tmp_path / "files"
+    player = DS.demo_player(folder, _dac(), qa=qa, stop_first=True)
+    ctx = _ctx(qa, s, tmp_path, pause=lambda w, d: player(d["number"]))
+    ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}
+    raw = DS.acquire(ctx, "thd")
+    row = raw.meta["parts"][0]
+    assert not row["up"] and "was not taken" in " ".join(row["meta"].get("notes") or [])
+    _all_steady(raw, row)
+
+
+def test_the_closing_pilot_is_looked_for_in_its_own_interval_alone(tmp_path, monkeypatch):
+    """A part between pilots whose own body is a 997 Hz tone (t20, at the pilot's level), its closing pilot muted: the
+    body is never taken for the closing pilot; the part has no pilots' fit, and says why."""
+    fake, qa = _analyzer()
+    s = _settings(readS=0.3)
+    by = {p.name: p for p in DS.plans("thd", s)}
+    monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: [
+        Plan("t20", by["t20"].spec, seconds=0.3, ranges="one", pilots=True)])
+
+    class Muted(DP.SimulatedPlayer):
+        def _begin(self, src, after_s, gen):
+            from dac.files.manifest import Manifest
+            e = Manifest.read(tmp_path / "files").entry(1)
+            codes, rate, bits = read_wav(src)
+            codes = np.array(codes, dtype=np.int64)
+            at = len(codes) - (e.frames - e.closing_pilot_at)
+            codes[at:at + int(H.PILOT_S * rate)] = 0
+            out = Path(src).with_name(Path(src).stem + "-muted.wav")
+            write_wav(out, codes, rate, bits)
+            super()._begin(out, after_s, gen)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = Muted(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    meta = raw.meta["parts"][0]["meta"]
+    assert "closingPilot" not in meta, meta.get("closingPilot")
+    assert "closing pilot" in meta["pilots"]["why"]
+
+
+def test_a_pilot_still_sounding_at_the_records_end_grows_the_allowance(tmp_path, monkeypatch):
+    fake, qa = _analyzer()
+    s = _settings()
+    _only(monkeypatch, "thd", ("t60",), s)
+
+    class Late(DP.SimulatedPlayer):           # sounds 2.9 s after it is started: its pilot still on as the record ends
+        def _begin(self, src, after_s, gen):
+            super()._begin(src, after_s + 2.9, gen)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_player = Late(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    play = raw.meta["parts"][0]["meta"]["play"]
+    assert play["tries"] <= DS.PLAYED_TRIES and play["startAllowS"] > DS.PLAY_START_S
+
+
+def test_a_parts_time_is_its_readings_own_first_frame_whatever_the_waits_after_it(tmp_path, monkeypatch):
+    """[AES17 6.2.5; design 10.2 X18]: a part's time from the run's first is that of its reading's first frame on the
+    acquisition clock, not reckoned back from the end of its last record: the relays' waits for the readings one range
+    up and the first again (1.5 s each here) never move it. The truth is where the simulated DAC played the frame."""
+    from tests.test_dac_file_player import _analyzer as mk
+    fake, qa = mk(settle_s=1.5, gap_s=0.1, settling=True)
+    s = _settings(readS=0.5)
+    by = {p.name: p for p in DS.plans("thd", s)}
+    monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: [
+        Plan("t60", by["t60"].spec, seconds=0.5, ranges="two"), Plan("t0", by["t0"].spec, seconds=0.5, ranges="one")])
+    starts = []
+
+    class Told(DP.SimulatedPlayer):
+        def _begin(self, src, after_s, gen):
+            super()._begin(src, after_s, gen)
+            starts.append((Path(src).name, self._started_at))
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}
+    ctx.dac_player = Told(_dac(), qa)
+    raw = DS.acquire(ctx, "thd")
+    from dac.files.manifest import Manifest
+    man = Manifest.read(tmp_path / "files")
+    truth = []
+    for row, (name, at) in zip(raw.meta["parts"], starts):
+        e = man.by_name(row["name"])
+        truth.append(at + (e.signal_at + row["meta"]["playedFrom"]) / e.rate)
+    got = [row["meta"]["atS"] for row in raw.meta["parts"]]
+    assert got[1] - got[0] == pytest.approx(truth[1] - truth[0], abs=0.01), (got, truth)
+
+
+def test_a_dsd_retry_reports_and_keeps_no_lead_in_it_never_played(tmp_path, monkeypatch):
+    from tests.test_dac_dsd_meas import native  # noqa: F401
+    from qa403.analyzer import QA403
+    fake = FakeAnalyzer(realtime=False, seed=5)
+    qa = QA403(fake, sample_rate=192000, settle_s=0.02, relock_s=0.0)   # DSD's header read at the DAC capture rate
+    qa.connect()
+    s = _settings(format="DSD")
+    keep = [p for p in DS.plans("thd", s) if p.name == "dsd:t60"]
+    monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: keep)
+    ctx = _ctx(qa, s, tmp_path)
+    ctx.dac_cache_dir = tmp_path / "cache"
+    from dac.sim.presets import DEMO_DACS
+    dsd_dac = next(make for dev, make in DEMO_DACS if getattr(dev, "dop", False))()      # one that takes DoP
+    ctx.dac_player = player = _Deaf(dsd_dac, qa, deaf=(1,))
+    raw = DS.acquire(ctx, "thd")
+    play = raw.meta["parts"][0]["meta"]["play"]
+    assert play["tries"] == 2 and play["leadIn"] is None and play["leadInS"] == 0.0
+    assert "leadIn" not in raw.meta["plays"]
+
+
+def test_a_player_closed_prepares_and_plays_nothing(tmp_path):
+    from tests.test_dac_file_player import _popen, _wav
+    a = tmp_path / "a.wav"
+    _wav(a)
+    log = []
+    p = DP.ComputerPlayer(popen=_popen(log), folder=tmp_path / "c")
+    p.close()
+    p.play(a)                                 # as the transport's notice might, after a shutdown closed it
+    assert log == [] and not any((tmp_path / "c").glob("*")) if (tmp_path / "c").exists() else log == []

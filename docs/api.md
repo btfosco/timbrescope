@@ -2088,10 +2088,20 @@ unplugged and when the job ends. A part not heard is played again at once, up to
 lead-in, the copy with quiet signal in front of it: none, then 1.5 s and 3 s of noise at −80 dBFS, then 3 s and 5 s of
 a 200 Hz tone at −60 dBFS (never digital zero, which a DAC may mute on). Once a lead-in has worked, the parts after it
 start with it, and the run's `dac.record.plays.leadIn` keeps it: a run after that DAC check starts there too. Readings
-over time keep their step between parts. With `afplay` not on this computer the run is refused at once
-(`dac_not_built`), before anything is written or recorded. Each failed play's timings go to the log, and its record
-(at most 20 to a run) is kept in the project's `diagnostics/test-file plays` folder (`.npz`: `left`, `right`, `fs`,
-`inputRange`, `play`). A part still not heard is left out: the result's `checks`
+over time keep their step between parts, each part's time being its reading's own first frame on the acquisition
+clock. A record whose start the analyzer could not tell gives no reading placed by estimate; the closing pilot is
+looked for in its own interval of the file alone. A play is a miss whenever its player stops (with an error, or
+before its part has played through) during any record of it: the readings one range up and the first range again
+included. With `afplay` not on this computer the run is refused at once (`dac_not_built`), before anything is
+written or recorded; a player whose process could not be confirmed to have ended holds back every later run
+(`dac_device_busy`) until it has. Each miss goes to the log as it happens, its timings with it, and its record (at
+most 20 and 256 MiB to a run, the folder held to 512 MiB with its oldest dropped) is kept in the project's
+`diagnostics/test-file plays` folder (`.npz`: `left`, `right`, `fs`, `inputRange`, `play`: the part, the play, its
+kind, lead-in and timings), never through a link out of the project, and never in an archive of the project. A
+hookup that lapses while the program plays the files (who plays them changed, the route, the DAC) stops the job,
+`cancelled`, and its player with it. A DAC check that could not be made (nothing heard, refused) stands against the
+DAC and format: later measurements are refused (`dac_not_checked`) as after a failed check, until one is made. A
+part still not heard is left out: the result's `checks`
 say so in one line (`"Tone at −60 dB was left out: it was not heard in 5 plays (…)."`), its `dac.record.leftOut` keeps
 every play's timings and words, and the rest of the measurement is read; no reading stands on a part left out as if
 the run were whole: L1 is never interpolated across a ladder step left out (with none found under it L1 and L2 are
@@ -2103,7 +2113,8 @@ the plays that `missed` (`{play, leadIn, leadInS, kind, why, timings, words, kep
 `short` (the record held less of the pilot than the header reader needs), `header` (no header read whole), `wrong`,
 `ended`, `player`, `listen`) and the timings of the play that was read (`listenS`, `onsetS`, `rangeS`, `recordS`,
 `playerS`, `playerAfterS`: seconds from the play's start, or from the record's for the player; `pilotHeldS`, the pilot
-the record held; `startAllowS`; `range`). A failed job's refusal carries the parts left out too. The job's progress names the part in plain
+the record held; `startAllowS`; `range`). A failed job, and a recipe's step that couldn't run, keep the parts left
+out with every play in the job's `leftOut` (`[{measurement, step?, leftOut}]`). The job's progress names the part in plain
 words ("Rate check", "Level step −20 dBFS", "Word length, bit 17", "Silence (idle noise)"), never a file; retries are
 counted in the record, not shown. This computer's player plays PCM only: with DSD the run is refused
 (`dac_format_not_offered`), and `"I play them"` is the choice. The DAC must be the Mac's sound output, its format set
