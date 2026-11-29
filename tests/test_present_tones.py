@@ -1,0 +1,153 @@
+"""A DAC's Level & distortion run plays several tones: each is drawn from the run's raw capture for display (the
+columns the analogue spectrum is drawn from, in dBFS), never changing a reading; zoomed at the tone asked for, under
+the page's analysis mode; pictured, put in a CSV and in a report at the tone asked for, each tone's picture named by its
+level. A run whose raw capture is gone draws what it kept, the remainder floor and fitted lines, and says so."""
+import math
+
+import pytest
+
+from app import dacdisplay as DD
+from app import engine as E
+from app import present as PR
+from app.controller import ApiError, Controller
+from app.store import Store
+
+import dac.native as N
+
+
+@pytest.fixture(scope="module")
+def ctl(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("tones")
+    mp = pytest.MonkeyPatch()
+    mp.setenv(N.ENV_DIR, str(tmp / "native"))
+    N.reset()
+    c = Controller(Store(tmp / "d", config_dir=tmp / "c"), demo=True, fake_realtime=False)
+    c.new_project("Tones", {"dut": "none"})
+    c.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the tones test")
+    c.patch_settings({"dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25}})
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the tones test")
+    for m in ("dac", "thd"):
+        assert c.wait_job(c.run(m)["id"], 600)["state"] == "done"
+    yield c
+    c.shutdown()
+    N.reset()
+    mp.undo()
+
+
+def _col(sp, hz):
+    n = sp["cols"]
+    return min(range(n), key=lambda k: abs(math.log(sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((k + 0.5) / n) / hz)))
+
+
+def test_every_tone_is_drawn_from_the_raw_capture_at_its_level_and_no_reading_moves(ctl):
+    rid = ctl.current["thd"]
+    stored = ctl.session.run_record(rid)["results"]
+    got = ctl.results("thd")
+    assert got["results"] == stored                                       # as measured: the readings as kept
+    shown = got["display"]["spectrum"]
+    levels = {x["id"]: x["level"]["value"] for x in PR.dac_stimuli(stored) if x["level"]}
+    assert {"t0", "t1", "t60", "t90"} <= set(shown)
+    for part, sp in shown.items():
+        top = sp["Lmx"][_col(sp, sp["toneHz"])] / 10
+        assert levels[part] - 1.5 <= top <= levels[part] + 0.1, (part, top)        # a Hann window's scallop at most
+        assert sp["unit"] == "dBFS" and sp["display"] is True
+    spec = next(v for v in got["present"]["views"] if v["id"] == "spectrum")
+    assert spec["trace"] == "full" and spec["per"]["t1"] == "full"
+
+
+def test_a_tone_is_zoomed_where_asked_and_never_analysed_again(ctl, monkeypatch):
+    def refuse(*a, **k):
+        raise AssertionError("analysed again")
+    monkeypatch.setitem(E.ANALYSE, "thd", refuse)
+    z = ctl.spectrum_zoom("thd", 900.0, 1100.0, stimulus="t60")
+    assert z["stimulus"] == "t60" and z["analysis"] == "as measured" and z["spectrum"]["fmax"] == 1100.0
+    assert -61.5 <= max(z["spectrum"]["Lmx"]) / 10 <= -59.9
+    assert ctl.spectrum_zoom("thd", 900.0, 1100.0)["stimulus"] == "t1"                    # the default tone
+    with pytest.raises(ApiError) as e:
+        ctl.spectrum_zoom("thd", 900.0, 1100.0, stimulus="t7")
+    assert e.value.status == 400
+
+
+def test_a_run_whose_raw_capture_is_gone_draws_what_it_kept_and_says_so(ctl, monkeypatch):
+    rid = ctl.current["thd"]
+    def gone(r):
+        raise KeyError(r)
+    monkeypatch.setattr(ctl.session, "raw", gone)
+    ctl._display_cache.clear()
+    got = ctl.results("thd")
+    assert "display" not in got
+    spec = next(v for v in got["present"]["views"] if v["id"] == "spectrum")
+    assert spec["trace"] == "reduced" and spec["reduced"] == "remainder floor and fitted lines"
+    with pytest.raises(ApiError) as e:
+        ctl.spectrum_zoom("thd", 900.0, 1100.0, stimulus="t1")
+    assert e.value.status == 409 and "remainder floor and fitted lines" in e.value.message
+    st = ctl.picture_stimulus("thd", rid, got["results"], "t60")
+    assert st["spectrum"] is None and st["name"] == "−60 dBFS"
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    fig = plt.figure()
+    ax = fig.add_subplot(111)
+    plots.draw(ax, "thd", got["results"], ctl.get_settings(), "spectrum", "light", None, st)
+    assert "−60 dBFS" in ax.get_title(loc="left") and plots.REDUCED_NOTE in ax.get_title(loc="left")
+    plt.close(fig)
+    ctl._display_cache.clear()
+
+
+def test_pictures_of_two_tones_have_two_names_and_an_analogue_run_has_no_tone(ctl):
+    a = ctl.export_png(None, "thd", "spectrum", stimulus="t1")
+    b = ctl.export_png(None, "thd", "spectrum", stimulus="t60")
+    assert a["path"] != b["path"] and "-1dBFS" in a["path"] and "-60dBFS" in b["path"]
+    assert ctl.export_png(None, "thd", "spectrum")["path"] == a["path"]                     # the default tone's
+    with pytest.raises(ApiError) as e:
+        ctl.picture_stimulus("thd", "r0001", {"channels": {}}, "t1")
+    assert e.value.status == 400
+
+
+def test_the_csv_adds_the_tone_on_show_and_keeps_the_whole_run(ctl):
+    rid = ctl.current["thd"]
+    whole = ctl.run_csv(rid, "measured")
+    one = ctl.run_csv(rid, "measured", "t60")
+    assert "the spectrum on show" not in whole
+    assert one.startswith(whole.rstrip("\r\n")[:2000]) and "the spectrum on show,−60 dBFS,\"drawn from the raw capture" in one
+
+
+def test_the_report_draws_the_default_tone_the_tone_on_screen_or_every_tone(ctl):
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    one = make_report(ctl, "pdf", [rid], analysis="measured", sections={"harmonics": False})
+    every = make_report(ctl, "pdf", [rid], analysis="measured", tones="every", sections={"harmonics": False})
+    shown = make_report(ctl, "pdf", [rid], analysis="measured", tones="shown", stimulus="t60", sections={"harmonics": False})
+    assert one["tones"] == "default" and every["pages"] > one["pages"] and shown["pages"] == one["pages"]
+    with pytest.raises(ApiError):
+        make_report(ctl, "pdf", [rid], tones="all")
+    with pytest.raises(ApiError):
+        make_report(ctl, "pdf", [rid], tones="shown", stimulus="t7")
+
+
+def test_the_display_is_the_painter_s_own_shape():
+    # the columns are app.engine.spectrum_graph's, so the window's one spectrum painter draws both sources
+    import numpy as np
+
+    class Raw:
+        fs = 48000
+        arrays = {"t1:L": np.sin(2 * np.pi * 1000 * np.arange(48000) / 48000), "t1:R": np.zeros(48000)}
+        meta = {"parts": [{"name": "t1", "spec": {"kind": "sine", "freq": 1000.0, "level": -3.0},
+                           "meta": {"fitFullScaleV": {"L": 1 / math.sqrt(2), "R": 1 / math.sqrt(2)}}}]}
+    sp = DD.part_spectrum(Raw(), "t1", {"thd": {"win": "Hann", "fft": 16384}})
+    assert {"fmin", "fmax", "cols", "lin", "binHz", "Lmx", "Lmn", "Lav", "Rmx", "Rmn", "Rav"} <= set(sp) and sp["cols"] == E.COLS
+    assert -1.5 < max(sp["Lmx"]) / 10 <= 0.05                                 # a full-scale sine at 0 dBFS
+    assert DD.part_spectrum(Raw(), "t2", {}) is None
+
+
+def test_the_evidence_of_a_run_made_today_names_each_record_by_its_stimulus(ctl):
+    got = ctl.results("thd")
+    codes = {x["id"] for x in PR.dac_stimuli(got["results"])}
+    rows = [r for k in got["present"]["checks"] for r in ((k.get("evidence") or {}).get("rows") or [])]
+    assert rows                                                               # a run made today keeps its evidence
+    for r in rows:
+        for cell in r:
+            assert not any(c in str(cell).split() for c in codes), r

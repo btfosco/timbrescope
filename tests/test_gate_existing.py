@@ -222,12 +222,18 @@ GOLDEN = {
 }
 
 
+CHECK_FIELDS = ("id", "outcome", "affects", "channel")
+
+
 def _digest(case):
     meas, win, f0, noise_v = case[:4]
     raw = _thd_raw(f0, noise_v, *case[4:]) if meas == "thd" else _noise_raw()
     s = ST.validate_patch(ST.defaults(), {meas: {"win": win, "fft": 32768, "avg": 2}})
     r = E.ANALYSE[meas](raw, s)
-    text = json.dumps(r, sort_keys=True, default=_jd)
+    # what each check bears on (its id, outcome, the figures and channel it affects) is said beside it, never a figure:
+    # hashed as before it was given
+    kept = dict(r, checks=[{k: v for k, v in c.items() if k not in CHECK_FIELDS} for c in r.get("checks") or []])
+    text = json.dumps(kept, sort_keys=True, default=_jd)
     return hashlib.sha256(text.encode()).hexdigest(), r
 
 

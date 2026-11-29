@@ -24,7 +24,7 @@ from dac import text as T  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "app" / "ui" / "js"
-FILES = ("core.js", "panels.js", "tiles.js", "graph.js", "pages.js", "help.js", "creator.js", "main.js")
+FILES = ("core.js", "panels.js", "tiles.js", "present.js", "graph.js", "pages.js", "help.js", "creator.js", "main.js")
 HELP = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
 
 # The page as far as the scripts need it to load and draw into strings: elements that take what is put in them, no
@@ -50,6 +50,14 @@ var fetch = function () { return new Promise(function () {}); };
 var ResizeObserver = function () { return { observe: function () {}, disconnect: function () {} }; };
 """
 
+
+
+def tiles_run(r):
+    """A Level & distortion run as a page without its presentation draws it: by the tiles (the builder the Generator page
+    and a run of another version still use). The page drawn from the presentation is tests/test_present_page.py's."""
+    r = dict(r)
+    r.pop("present", None)
+    return r
 
 def window_js(tmp_path: Path, body: str, state: dict, schema: dict, ui: dict | None = None):
     """Run `body` (a function body that returns something JSON can carry) with the window's scripts loaded, the state
@@ -400,7 +408,7 @@ def test_with_limits_off_no_tile_shows_a_verdict_and_with_them_on_it_does(app):
     c.run("noise", wait=True)
     thd, noise = c.results("thd"), c.results("noise")
     assert thd["verdict"]["pass"] is False and thd["verdict"]["limitsOn"] is False      # graded all the same, and kept out
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; QA.S.results.noise = " + json.dumps(noise)
               + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
     for m in ("thd", "noise"):
         assert 'class="fv ' not in ans[m] and "tile fail" not in ans[m] and "tval num fail" not in ans[m], m
@@ -408,7 +416,7 @@ def test_with_limits_off_no_tile_shows_a_verdict_and_with_them_on_it_does(app):
     c.run("thd", wait=True)
     thd = c.results("thd")
     assert thd["verdict"]["limitsOn"] is True
-    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; return QA.tiles('thd');")
     assert re.search(r'<span class="fv fail" title="Limit: THD\+N -100">FAIL</span>', t) and "tile fail" in t
 
 
@@ -730,7 +738,7 @@ def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
     c.run("fr", wait=True)
     c.run("thd", wait=True)
     fr, thd = c.results("fr"), c.results("thd")
-    ans = run(tmp, c, ctl, "QA.S.results.fr = " + json.dumps(fr) + "; QA.S.results.thd = " + json.dumps(thd) + "; return { fr: QA.tiles('fr'), thd: QA.tiles('thd') };")
+    ans = run(tmp, c, ctl, "QA.S.results.fr = " + json.dumps(fr) + "; QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; return { fr: QA.tiles('fr'), thd: QA.tiles('thd') };")
     assert "Bandwidth, ±1 dB" in ans["fr"] and "Inside the ±1.0 dB limit" in ans["fr"] and "Within ±" not in ans["fr"]
     assert "on the curve smoothed to 1/24 octave" in ans["fr"]
     assert "distortion\u00a0&lt;1\u00a0%" in ans["thd"]                       # a share in the tile never splits from its %
@@ -2059,7 +2067,7 @@ SEQUENCE = [
     "every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash",
     # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
     "DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts",
-    "Level & distortion played from the DAC: each headline figure with its standing in words, every view of its result drawn",
+    "Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn",
     "Noise modulation from the DAC, quick: its tiles readable, every view of its result drawn",
     "Out of band from the DAC, quick: its tiles readable, every view of its result drawn",
     "Low-level signals from the DAC, quick: its tiles readable, every view of its result drawn",
@@ -2123,7 +2131,7 @@ def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
     c.run("noise", wait=True)
     thd, noise = c.results("thd"), c.results("noise")
     assert thd["results"]["channels"]["L"]["harmonicsUnread"] and noise["results"]["channels"]["L"]["humCoarse"]
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; QA.S.results.noise = " + json.dumps(noise)
               + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
     assert ans["thd"].count("too few bins up: a larger FFT reads it") >= 3 and "no harmonic above the noise" not in ans["thd"]
     assert "bins too coarse: a larger FFT" in ans["noise"] and "not told apart" in ans["noise"] and "no hum line found" not in ans["noise"]
@@ -2133,7 +2141,7 @@ def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
     c.run("thd", wait=True)
     coarse = c.results("thd")
     assert coarse["results"]["channels"]["L"]["made"]["humCoarse"]
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(coarse) + "; return QA.tiles('thd');")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(coarse)) + "; return QA.tiles('thd');")
     made = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans.split('data-tile="thdn_made"')[1].split('data-tile=')[0]))
     assert "hum and noise" in made and "too coarse to tell hum from noise: a larger FFT" in made and "noise 100" not in made
 
@@ -2209,7 +2217,7 @@ def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f
     for m in ("thd", "gen"):
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
         c.run(m, wait=True)
-        ans = run(tmp, c, ctl, "QA.S.results." + m + " = " + json.dumps(c.results(m)) + "; return QA.tiles('" + m + "');")
+        ans = run(tmp, c, ctl, "QA.S.results." + m + " = " + json.dumps(tiles_run(c.results(m))) + "; return QA.tiles('" + m + "');")
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
         for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
             i = text.find(" " + name + " L ")
@@ -2228,7 +2236,7 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     c.run("thd", wait=True)
     thd = c.results("thd")
     assert thd["results"]["match"] is None and thd["results"]["channels"]["R"]["polarity"] is None
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; return QA.tiles('thd');")
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
@@ -2248,7 +2256,7 @@ def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
     assert r["tone"]["channels"] == "LR"
     r["channels"]["L"].update(phase=-177.8, polarity="inverted")
     r["channels"]["R"].update(phase=2.3, polarity="same")
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; return QA.tiles('thd');")
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "L Inverted" in pol and "R Normal" in pol
@@ -2285,7 +2293,7 @@ def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_do
     assert r["tone"]["channels"] == "LR"
     r["live"] = {"seq": 1, "index": 0, "averaged": 1, "of": 1, "segment": 1, "peakBlocks": 1}
     r["crosstalk"] = None
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; return QA.tiles('thd');")
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
     i = text.find("Crosstalk L→R")
     xt = text[i:i + 200]
@@ -2768,7 +2776,7 @@ def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
     for ch in thd["results"]["channels"].values():
         ch["made"] = {"thd": None, "humNoise": -80.0, "hum": None, "noise": None, "share": {"thd": 0.0, "humNoise": 1.0, "hum": None, "noise": None},
                       "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.6, "mains": 60.0}
-    ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(thd)
+    ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(tiles_run(thd))
               + "; return { noise: QA.tiles('noise'), thd: QA.tiles('thd') };")
     t = ans["noise"].replace("−", "-")
     assert "mains reads 50 Hz: set Mains · hum and hiss -" in t and "The mains reads 50 Hz, not the project’s 60: set Mains under Hum" in t
@@ -2918,7 +2926,7 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     NOISE = ("A- and C-weighted", "Hum and hiss", "Noise in three bands", "Largest hum line", "Above the audio band")
     body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
     c.set(thd={"extGain": 20.0}, noise={"extGain": 20.0})
-    ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
+    ans = run(tmp, c, ctl, body % (json.dumps(tiles_run(c.results("thd"))), json.dumps(c.results("noise"))))
     ft, fn = _foots(ans["thd"]), _foots(ans["noise"])
     for k in THD:
         assert AT in ft[k], (k, ft[k])
@@ -2927,12 +2935,12 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     assert "input-referred" in ft["Level"] and AT not in ft["Level"]
     assert "input-referred" in next(v for k, v in fn.items() if k.startswith("Noise,") or k == "Noise") and AT not in fn.get("Noise", "")
     assert AT not in fn["Noise density at 1 kHz"] and AT not in fn["Offset at the inputs"]
-    tables = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+    tables = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(c.results("thd"))) + "; return QA.pages.harmonics('thd');")
     assert "dBV " + AT in tables
     c.set(thd={"extGain": 0.0}, noise={"extGain": 0.0})
-    ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
+    ans = run(tmp, c, ctl, body % (json.dumps(tiles_run(c.results("thd"))), json.dumps(c.results("noise"))))
     assert AT not in ans["thd"] and AT not in ans["noise"]
-    assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+    assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(c.results("thd"))) + "; return QA.pages.harmonics('thd');")
 
 
 def _xtalk_dir(f, db, floor, bound):
@@ -3395,14 +3403,14 @@ def test_the_noise_density_tiles_print_no_finer_than_the_reading_resolves(app):
         ch["density"] = {"at": {"100": 260.4, "1000": 141.7, "10000": 139.2}, "input": {"1000": None, "100": None, "10000": None},
                          "atHw": {"100": 150.0, "1000": 87.0, "10000": 9.0}, "inputHw": {"1000": None, "100": None, "10000": None}}
     body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
-    ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
+    ans = run(tmp, c, ctl, body % (json.dumps(tiles_run(th)), json.dumps(nz)))
     t = _tile(ans["noise"], "Noise density at 1 kHz")
     assert ">140<" in t and "141.7" not in t and "at 100 Hz 300 · at 10 kHz 139" in t, t
     assert "· 140 nV/√Hz" in _tile(ans["thd"], "Residual levels")
     # an older run without the half-widths: three figures
     for ch in (nz["results"]["channels"]["L"], th["results"]["channels"]["L"]):
         del ch["density"]["atHw"], ch["density"]["inputHw"]
-    ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
+    ans = run(tmp, c, ctl, body % (json.dumps(tiles_run(th)), json.dumps(nz)))
     assert ">142<" in _tile(ans["noise"], "Noise density at 1 kHz") and "· 142 nV/√Hz" in _tile(ans["thd"], "Residual levels")
 
 
@@ -3481,8 +3489,8 @@ def test_the_thdn_tile_names_a_notch_widened_past_the_one_stated(app):
     assert res["notchNominalHz"] is not None and res["channels"]["L"]["notchHz"] == pytest.approx(res["notchNominalHz"], abs=0.01)
     wide = json.loads(json.dumps(thd))
     wide["results"]["channels"]["L"]["notchHz"] = 86.4
-    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; var a = QA.tiles('thd'); QA.S.results.thd = "
-            + json.dumps(wide) + "; return [a, QA.tiles('thd')];")
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; var a = QA.tiles('thd'); QA.S.results.thd = "
+            + json.dumps(tiles_run(wide)) + "; return [a, QA.tiles('thd')];")
     assert "notch ±" not in t[0] and "notch ±86.4 Hz" in t[1]
 
 
@@ -3501,7 +3509,7 @@ def test_the_octave_notch_is_not_said_as_a_widened_one(app):
     res = thd["results"]
     assert res["channels"]["L"]["notchHz"] > res["notchNominalHz"] * 1.001          # the octave's lower side, past ±10 Hz
     assert not [r for r in RD.readings_rows("thd", res, None) if "notch" in r[0].lower()]
-    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; return QA.tiles('thd');")
     assert "notch ±" not in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
 
 
@@ -3557,7 +3565,7 @@ def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_l
         c.run("thd", wait=True)
         res = c.results("thd")
         assert res["results"]["channels"]["L"]["thd"] == pytest.approx(-40.0, abs=0.2)
-        out = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res)
+        out = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(tiles_run(res))
                   + "; return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
         assert _foot(out["tiles"], "thd").startswith("H2 to H200")                       # it said H2 to H99
         hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Harmonics counted"))
@@ -3590,7 +3598,7 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
         res = c.results("thd")
         assert res["results"]["overloaded"] is True and res["verdict"] is None
         assert res["headline"]["text"].startswith("The analyzer’s input clipped")
-        ans = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        ans = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(tiles_run(res)) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
         assert "FAIL" not in ans and "PASS" not in ans
         tiles = {}
         for t in re.split(r'<div class="tile[^"]*" data-tile=', ans)[1:]:
@@ -3630,7 +3638,7 @@ def test_a_clipped_run_s_tiles_and_hints_quote_no_figure_or_key_of_the_device_s(
         thdn = res["results"]["channels"]["L"]["thdn"]
 
         def look(r):
-            return run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(r)
+            return run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(tiles_run(r))
                        + "; QA.S.ui.tilesAll = { thd: true }; return { tiles: QA.tiles('thd'), panels: QA.panels('thd') };")
         out = look(res)
         assert _foot(out["tiles"], "harm_groups") == "Even harmonics / odd harmonics, against the tone"
@@ -3695,7 +3703,7 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
     bench(c, ctl)
     c.run("thd", wait=True)
     res = c.results("thd")
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd';"
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(res)) + "; QA.S.server.view.page = 'thd';"
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
     assert said in ans, ans
@@ -3713,7 +3721,7 @@ def test_a_pass_with_a_channel_not_graded_says_which_channel_it_covers(app):
     res = c.results("thd")
     why = "L: the worst crosstalk L→R is only known to be under -124 dB and at least -129.0 dB: whether it is under the -127 dB limit can't be told, so L is not graded."
     res["verdict"] = dict(res["verdict"], **{"pass": True, "values": {"R": -131.4}, "perChannel": {"R": True}, "unsure": {"L": why}})
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd'; var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1];"
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(res)) + "; QA.S.server.view.page = 'thd'; var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1];"
               " k.steps[0].ungraded = { L: " + json.dumps(why) + " }; var card = QA.recipeRunCard(st), line = QA.recipeLine(st);"
               " return { tiles: QA.tiles('thd'), card: card, line: line };")
     assert re.search(r'<span class="fv pass" title="[^"]*L is not graded\.">PASS on R</span>', ans["tiles"]), ans["tiles"]
@@ -3868,7 +3876,7 @@ def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is
     g = np.where(cyc < on, 1.0, 0.1 * np.where(t_after < 150.0, 0.01, 1.0))
     x = 0.4472 * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(1).normal(0, 2e-6, len(k))
     thd["results"]["recovery"] = RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, 20.0, "LR")
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
     assert "Back within 1 dB after" in t and "Burst squashed by" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t
 
 
@@ -3889,7 +3897,7 @@ def test_a_figure_through_the_user_curve_names_it_wherever_its_weighting_is_name
         c.set(thd={"weight": wt, "weightUser": user}, noise={"weight": wt, "weightUser": user})
         thd, noise = c.results("thd"), c.results("noise")
         assert noise["results"]["weightingUserName"] == ("Mic" if user == "On" or wt == "User" else None)
-        ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+        ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(thd)) + "; QA.S.results.noise = " + json.dumps(noise)
                   + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
         assert title in ans["noise"], (wt, user)
         assert "20 Hz – 20 kHz" + foot in ans["thd"], (wt, user)
@@ -3941,7 +3949,7 @@ def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_
         c.run("thd", wait=True)
         res = c.results("thd")
         assert res["results"]["noSignal"] is True
-        ans = run(tmp_path, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        ans = run(tmp_path, c, ctl, "QA.S.results.thd = " + json.dumps(tiles_run(res)) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
         eo = text[text.find("Even, odd and group"):text.find("Residual levels")]
         assert eo.count("— no signal found") == 2 and "both below the noise" not in text and BELOW_FOOT not in eo, eo[:200]

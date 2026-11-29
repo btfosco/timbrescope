@@ -358,9 +358,10 @@
       if (vals.filter((v) => v !== '—').length < 6) throw new Error('tiles: ' + vals.join(' | '));
       const M = QA.graph.model();
       if (!M || M.kind !== 'spectrum') throw new Error('no spectrum');
-      // what the THD+N is made of: three shares that add up, the largest named on its tile
-      const made = r.results.channels.L.made, mt = $('[data-tile="thdn_made"]');
-      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/%\s*(noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
+      // what the THD+N is made of: three shares that add up, the largest named on its card where no standing needs the line
+      const said = (e) => e && (/analyzer/.test(e.textContent) || /%\s*(noise|distortion|hum)/.test(e.textContent));
+      const made = r.results.channels.L.made, mt = await until('the THD+N card', () => (said($('#tiles .pc[data-fig="thdn"] .pc-foot .pc-why')) ? $('#tiles .pc[data-fig="thdn"]') : null), 5000).catch(() => null);
+      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
     def('the spectrum on a linear frequency axis, and back', async () => {
@@ -489,7 +490,14 @@
       await click('[data-act="axes-toggle"]');
       await click('[data-set="thd.view"][data-v="Spectrum"]');
       await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
-      const pol = $('[data-tile="polarity"]'), pk = $('[data-tile="peaks"]');
+      // polarity on its card; the two peaks among every reading (the page drawn from its presentation), or their tiles
+      const pol = $('[data-tile="polarity"], #tiles .pc[data-fig="polarity"]');
+      let pk = $('[data-tile="peaks"]');
+      if (!pk && $('#tiles [data-act="present-detail"][data-fig="*"]')) {
+        await click('#tiles [data-act="present-detail"][data-fig="*"]');
+        pk = await until('every reading', () => $$('#tiles .detail tr').find((tr) => /The two peaks/.test(tr.textContent)), 5000).catch(() => null);
+        await click('#tiles .detail [data-act="present-detail"][data-fig="*"]');
+      }
       if (!pol || !/Normal/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
       return 'ok';
     });
@@ -770,7 +778,7 @@
       const t = await runOnce('thd');
       const d = t.results.drive;
       if (!d || Math.abs(d.generatorDbv + 6.02) > 0.1) throw new Error('thd drive: ' + JSON.stringify(d));
-      await until('the output tile', () => $('[data-tile="drive"]'));
+      await until('the output card', () => $('[data-tile="drive"], #tiles .pc[data-fig="output"]'));
       await click('[data-set="thd.drive"][data-v="Generator"]');
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
@@ -1923,7 +1931,7 @@
       return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
     def('tiles: one hidden, remembered, and all back', async () => {
-      await nav('thd');
+      await nav('noise');                                            // (Level & distortion has cards: its own step)
       // the run on show may still be arriving (its tile against the analyzer's baseline with it): count once it has stood still
       let n0 = -1, since = 0;
       await until('the tiles to stand still', () => { const n = $$('#tiles .tile').length; if (n !== n0) { n0 = n; since = Date.now(); } return n > 0 && Date.now() - since > 800; });
@@ -1934,12 +1942,12 @@
       await until('marked hidden', () => $('#tiles .tile.off') && !$('#tiles [data-act="tiles-all"]').disabled);
       await click('#tiles .tiles-bar [data-act="tiles-edit"]');
       await until('one tile fewer', () => $$('#tiles .tile').length === n0 - 1 && !$('#tiles [data-act="tile-toggle"]') && /1 hidden/.test($('#tiles .tiles-choose').textContent));
-      await nav('noise');
       await nav('thd');
+      await nav('noise');
       // judged by the page's own count of hidden tiles: the number of tiles can move while late results arrive (the tile against the analyzer's own)
       await until('the page remembers: 1 hidden', () => /1 hidden/.test(($('#tiles .tiles-choose') || {}).textContent || ''), 4000);
       let kept = null;
-      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.thd; } catch (e) { /* private mode */ }
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.noise; } catch (e) { /* private mode */ }
       await click('#tiles [data-act="tiles-edit"]');
       await click('#tiles [data-act="tiles-all"]');
       await click('#tiles .tiles-bar [data-act="tiles-edit"]');
@@ -2046,18 +2054,18 @@
       const bad = [];
       for (const pg of pages) {
         await nav(pg);
-        await until('its tiles', () => $('#tiles .tile'));
+        await until('its tiles', () => $('#tiles .tile, #tiles .pc'));
         const box = $('#tiles');
         box.classList.remove('clamped');                                         // the readings past the first eight too
         box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';               // the least a tile is ever given (app.css)
         await frame();
-        n += $$('#tiles .tile').length;
+        n += $$('#tiles .tile, #tiles .pc').length;
         QA.unreadable().forEach((x) => bad.push(pg + ': ' + x));
         // and with every reading the analysis can flag limited by the window's leakage [design F4/F5 4]: its message
         // under the tile's foot is the longest line these pages' tiles carry. Planted on the result on show, then taken
         // off.
         const C = ((QA.S.results[pg] || {}).results || {}).channels;
-        if ((pg === 'thd' || pg === 'noise') && C) {
+        if ((pg === 'thd' || pg === 'noise') && C && !(QA.present && QA.present.of(pg))) {
           const keys = ['thdn', 'H2', 'H3', 'H5', 'hiss', 'density:100', 'density:1000', 'density:10000'], was = {};
           ['L', 'R'].filter((c) => C[c]).forEach((c) => {
             const each = {};
@@ -2144,12 +2152,26 @@
       const vs = await dacViewsDrawn();
       return t.words.length + ' path checks (' + t.words.join(', ') + '); ' + vs.length + ' views';
     });
-    def('Level & distortion played from the DAC: each headline figure with its standing in words, every view of its result drawn', async () => {
+    def('Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn', async () => {
       const r = await dacRun('thd');
-      const t = await dacTilesRead(r);
-      if (!t.judged) throw new Error('no headline figure says its standing');
-      const vs = await dacViewsDrawn();
-      return t.heads + ' headline tiles, ' + t.judged + ' figures with their standing; ' + vs.length + ' views';
+      await until('its cards', () => $('#tiles .pc') && $('#tiles .checks'));
+      const cards = $$('#tiles .pc'), judged = $$('#tiles .pc .stand').length, named = $$('#tiles .pc .pc-stim').length;
+      const bad = QA.unreadable();
+      if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
+      if (!judged) throw new Error('no card says its standing');
+      // every tone of the spectrum, chosen in turn: drawn by the one spectrum painter, from the raw capture
+      const tones = $$('#graphHead [data-act="present-stim"]').map((b) => b.getAttribute('data-v'));
+      for (const t of tones) {
+        await click('#graphHead [data-act="present-stim"][data-v="' + CSS.escape(t) + '"]');
+        await until('the tone ' + t, () => { const M = QA.graph.model(); return M && M.kind === 'spectrum' && M.yUnit === 'dBFS' && (QA.present.stim('thd') || {}).id === t; });
+      }
+      const vs = $$('#graphHead [data-act="present-view"]').map((b) => b.getAttribute('data-v'));
+      for (const v of vs) {
+        await click('#graphHead [data-act="present-view"][data-v="' + CSS.escape(v) + '"]');
+        await until('the view ' + v, () => QA.present.view('thd') === v && (QA.graph.model() || /^Nothing to draw|No run/.test(($('#plotEmpty') || {}).textContent || '')));
+      }
+      await click('#graphHead [data-act="present-view"][data-v="spectrum"]');
+      return cards.length + ' cards, ' + named + ' naming their stimulus, ' + judged + ' with their standing; ' + tones.length + ' tones, ' + vs.length + ' views';
     });
     [['nmod', 'Noise modulation'], ['oob', 'Out of band'], ['lowlevel', 'Low-level signals']].forEach(([page, title]) => {
       def(title + ' from the DAC, quick: its tiles readable, every view of its result drawn', async () => {
@@ -2542,7 +2564,7 @@
       dac: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed',
                      async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
         'DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts',
-        'Level & distortion played from the DAC: each headline figure with its standing in words, every view of its result drawn',
+        'Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn',
       ] },
       dacmore: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed, the DAC checked',
                          async () => {

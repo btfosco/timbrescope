@@ -256,11 +256,18 @@
     if (['thd', 'noise', 'gen', 'imd'].indexOf(page) < 0 || (QA.S.live && QA.S.live.measurement === page)) return;
     const key = QA.zoomDataKey(page), box = QA.zoomBox(page), r = QA.S.results[page];
     QA.S.zoomData = QA.S.zoomData || {};
-    if (!key || !box || !r || !r.runId || !QA.S.resultsKey[page] || QA.isGeneric(r.results)) return;     // (a DAC's generic graph has no spectrum to fetch finer)
+    // a DAC's generic graph has no spectrum to fetch finer, but its page drawn from its presentation has one tone's,
+    // drawn from its raw capture where it was kept
+    const P = QA.present && QA.present.of(page), st = P && P.source === 'dac' ? QA.present.stim(page) : null;
+    if (!key || !box || !r || !r.runId || !QA.S.resultsKey[page]) return;
+    if (QA.isGeneric(r.results) && !(st && r.display && r.display.spectrum && r.display.spectrum[st.id])) return;
     if ((QA.S.zoomData[page] && QA.S.zoomData[page].key === key) || zoomBusy[page] === key) return;
     zoomBusy[page] = key;
     try {
-      const z = await QA.get('/api/v1/results/' + page + '/spectrum', { fmin: box.x0, fmax: box.x1 });
+      const q = { fmin: box.x0, fmax: box.x1 };
+      if (P) q.analysis = P.mode.analysis;
+      if (st) q.stimulus = st.id;
+      const z = await QA.get('/api/v1/results/' + page + '/spectrum', q);
       if (QA.zoomDataKey(page) === key) { QA.S.zoomData[page] = { key, sp: z.spectrum }; QA.graph.invalidate(); }
     } catch (e) { QA.S.zoomData[page] = { key, sp: null }; }
     if (zoomBusy[page] === key) delete zoomBusy[page];
@@ -276,12 +283,13 @@
     if (!QA.isMeas(page)) return;
     const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
     if (!ov.length || !st.current[page]) { delete QA.S.compare[page]; return; }
-    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov, resultsKey(st, page)]);   // analysed again as the tiles are
+    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov, resultsKey(st, page), QA.present ? QA.present.mode(page) : null]);   // as the page shows its run
     const c = QA.S.compare[page];
     if (c && c.key === key) return;
     QA.S.compare[page] = { key, t: c ? c.t : null };
     try {
-      const t = await QA.get('/api/v1/compare/' + page);
+      const P = QA.present && QA.present.of(page);
+      const t = await QA.get('/api/v1/compare/' + page, P && P.mode.analysis === 'as measured' ? { analysis: 'measured' } : undefined);
       if (QA.S.compare[page] && QA.S.compare[page].key === key) QA.S.compare[page].t = t;
     } catch (e) { QA.report('compare', e); }
     QA.render();
@@ -289,12 +297,15 @@
   async function syncOverlays(page) {
     if (!QA.isMeas(page)) return;
     const st = QA.S.server;
-    const key = resultsKey(st, page);
+    const mode = QA.present ? QA.present.mode(page) : null;
+    const key = resultsKey(st, page) + '|' + (mode || '');
     (st.overlays[page] || []).forEach((id) => {
       const o = QA.S.overlayData[id];
       if (o && (o.key === key || o.loading === key)) return;
       QA.S.overlayData[id] = Object.assign({}, o || {}, { loading: key });
-      QA.get('/api/v1/runs/' + id + '/results').then((r) => {
+      // an overlay as the page shows its own run: as measured, or analysed again
+      QA.get('/api/v1/runs/' + id + '/results', mode === 'as measured' ? { analysis: 'measured' } : undefined).then((r) => {
+        if (QA.S.overlayData[id] && QA.S.overlayData[id].loading !== key) return;          // a reply for a mode since left
         QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results };
         QA.render();
       }).catch((e) => { QA.report('overlay', e); });
@@ -956,7 +967,7 @@
   // (opened from a recipe run's card, it offers that run and its series as what to report, and starts on one of them)
   const openReport = (one) => {
     const prev = QA.S.ui.report || {}, mine = (x) => x === 'recipeRun' || x === 'series';
-    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', title: prev.title || '',
+    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', tones: prev.tones || 'default', title: prev.title || '',
       sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
     if (one) Object.assign(QA.S.ui.report, { recipeRun: one.recipeRun, series: one.series || null, nRun: one.nRun, nSeries: one.nSeries, rounds: one.rounds });
     QA.render();
@@ -975,7 +986,9 @@
   QA.on('rs-make', async () => {
     const rs = QA.S.ui.report, el = document.querySelector('[data-rs-title]');
     if (el) rs.title = el.value;
-    const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title, views: rs.views };
+    const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title, views: rs.views, tones: rs.tones || 'default' };
+    // the tone on screen, page by page, as the window shows it (a run that played several tones)
+    if (body.tones === 'shown') { const st = {}; QA.MEAS.forEach((m) => { const s = QA.present && QA.present.of(m) ? QA.present.stim(m) : null; if (s) st[m] = s.id; }); body.stimulus = st; }
     if (rs.scope === 'pick') body.runIds = Object.keys(rs.pick).filter((k) => rs.pick[k]);
     else if (rs.scope === 'recipeRun') body.recipeRun = rs.recipeRun;
     else if (rs.scope === 'series') body.series = rs.series;
@@ -1133,6 +1146,14 @@
     }
     if (name === 'channel') { if (a.channel !== 'L' && a.channel !== 'R') return false; const k = a.channel === 'L' ? 'showL' : 'showR'; ui[k] = flip(ui[k], a.shown); QA.graph.invalidate(); QA.render(); return true; }
     if (name === 'snap') { ui.snap = flip(ui.snap !== false, a.on); QA.render(); return true; }
+    if (name === 'stimulus' || name === 'graph-view' || name === 'fitted') {    // a page drawn from its presentation: the graph's stimulus, view, fitted tones
+      const pg = QA.page();
+      if (!QA.present || !QA.present.of(pg)) return false;
+      if (name === 'stimulus') { if (!QA.present.stimuli(pg).some((s) => s.id === a.stimulus)) return false; QA.present.pickStim(pg, a.stimulus); syncZoom(pg); }
+      else if (name === 'graph-view') { const p = QA.present.of(pg); if (!(p.views || []).some((v) => v.id === a.view)) return false; (ui.presentView || (ui.presentView = {}))[pg] = a.view; }
+      else { (ui.presentFitted || (ui.presentFitted = {}))[pg] = flip(!!(ui.presentFitted || {})[pg], a.on); }
+      QA.graph.invalidate(); QA.render(); return true;
+    }
     if (name === 'plot-height') { const h = +a.px; if (!isFinite(h)) return false; ui.plotFill = false; ui.plotH = Math.max(200, Math.min(1600, Math.round(h))); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (name === 'topic-close') { if (!ui.topic) return false; ui.topic = null; QA.render(); return true; }
     if (name === 'cursor' || name === 'cursor-clear' || name === 'pin' || name === 'pin-remove' || name === 'pins-clear' || name === 'marker' || name === 'marker-close') {
@@ -1536,6 +1557,20 @@
     QA.render();
   });
   QA.on('tiles-all', () => { delete QA.S.ui.tilesOff[QA.page()]; QA.saveUi(); QA.render(); });
+  // a page drawn from its run's presentation (present.js): each selection kept for its page and run
+  const presentToggle = (k, page, val) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); const cur = u[page]; u[page] = cur && cur.run === val.run && cur[val.f] === val[val.f] ? null : val; };
+  QA.on('present-detail', (t) => { const pg = QA.page(); presentToggle('presentDetail', pg, { run: (QA.S.results[pg] || {}).runId, fig: t.dataset.fig, f: 'fig' }); QA.render(); });
+  QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !u[pg]; QA.render(); });
+  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.render(); });
+  QA.on('present-card', (t) => {
+    const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), i = cur.indexOf(t.dataset.fig);
+    if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.fig);
+    u[pg] = cur; QA.saveUi(); QA.render();
+  });
+  QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });
+  QA.on('present-view', (t) => { (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[QA.page()] = t.dataset.v; QA.graph.invalidate(); QA.render(); });
+  QA.on('present-fitted', () => { const pg = QA.page(), u = QA.S.ui.presentFitted || (QA.S.ui.presentFitted = {}); u[pg] = !u[pg]; QA.graph.invalidate(); QA.render(); });
+  QA.on('present-mode', (t) => call(() => QA.post('/api/v1/results/' + QA.page() + '/analysis', { mode: t.dataset.v })));
   QA.on('sort', (t) => {
     const s = QA.S.ui.sort || (QA.S.ui.sort = {}), cur = s[t.dataset.table];
     s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above|[LR]thdn$)/.test(t.dataset.key) ? -1 : 1) };
@@ -1681,7 +1716,10 @@
     const z = QA.zoom && QA.zoom.stack ? (() => { const M = QA.graph.model(); return M && M.zoomed ? { x0: M.x.lo, x1: M.x.hi, y0: M.y.lo, y1: M.y.hi } : null; })() : null;
     // a DAC's generic result: the view of it on show, by its own name (export/png takes it as plots.views_of gives them)
     const view = QA.isGeneric(r.results) ? QA.graph.dacView(page) || QA.viewLabel(page) : QA.viewLabel(page);
-    const out = await call(() => QA.post('/api/v1/export/png', { runId: r.runId, view, theme: t.dataset.theme, overlays: (QA.S.server.overlays[page] || []), zoom: z, stamp: true }));
+    const body = { runId: r.runId, view, theme: t.dataset.theme, overlays: (QA.S.server.overlays[page] || []), zoom: z, stamp: true };
+    const P = QA.present && QA.present.of(page);
+    if (P) { body.analysis = P.mode.analysis; const st = P.source === 'dac' ? QA.present.stim(page) : null; if (st) { body.stimulus = st.id; body.fitted = QA.present.fitted(page); } }
+    const out = await call(() => QA.post('/api/v1/export/png', body));
     if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // A stepped sweep's step: fetched once, then drawn small under the table

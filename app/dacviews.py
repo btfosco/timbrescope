@@ -1264,10 +1264,22 @@ def _axis_words(meta: Any, units: Sequence[str]) -> str:
     return _words(lab or unit)
 
 
-def draw(ax, res: dict, view: str, theme: str = "light") -> str:
+def of_part(key: Any, part: Optional[str], parts: Iterable[str] = ()) -> bool:
+    """Whether a series (by its key, "<view>:<part>:<channel>:<what>") is of part `part`: its key names that part, or
+    names none of the run's parts (`parts`: a series of every part); no part asked, every series."""
+    if not part:
+        return True
+    k = ":" + str(key or "") + ":"
+    if f":{part}:" in k:
+        return True
+    return not any(f":{p}:" in k for p in parts)
+
+
+def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = None, note: str = "") -> str:
     """Draw every Series of the view on ax (matplotlib), styled by role: measured solid in its channel's colour, as
     sent dashed grey, the analyzer dotted, a limit in the limit colour, a reference thin and dash-dotted; a log x axis
-    where the series or the view says; the axes labelled with their units. Returns the title."""
+    where the series or the view says; the axes labelled with their units. part: only that part's series (one tone of
+    a spectrum, a graph per tone); note: words after the title (the tone, what the trace is). Returns the title."""
     import numpy as np
     from app import plots as P
 
@@ -1276,9 +1288,10 @@ def draw(ax, res: dict, view: str, theme: str = "light") -> str:
     if view not in table:
         raise ValueError(f"this result's views are {', '.join(table) or 'none'}, not {view!r}")
     meta = table[view]
-    series = [_json(s) for s in (meta.get("series") or [])]
+    codes = list((((res.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
+    series = [_json(s) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)]
     P._style(ax, t)
-    title = _words(meta.get("title") or (series[0].get("label") if series else "") or view)
+    title = _words(meta.get("title") or (series[0].get("label") if series else "") or view) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}
     log_x = bool((isinstance(xmeta, dict) and xmeta.get("log")) or any(s.get("logX") for s in series))
     pts = []
@@ -1379,10 +1392,11 @@ def _csv_num(v: Any) -> str:
     return np.format_float_positional(f, trim="-")
 
 
-def csv_rows(res: dict) -> List[List[str]]:
+def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
     """The run's CSV after its readings table: every reading at full precision (key, channel, value, unit, bound,
     reason, standing, interval, name, departures, notes), what every AES17 result states once (aes17_notes), every
-    check, then every point of every graph."""
+    check, then every point of every graph; stimulus {id, name, spectrum?}: then the graph on show at that tone, its
+    spectrum's columns as drawn from the raw capture for display, or what the run kept of it, named so."""
     from dac.meas import aes17 as A17
     rows: List[List[str]] = [["readings at full precision"],
                              ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
@@ -1425,4 +1439,36 @@ def csv_rows(res: dict) -> List[List[str]]:
             rows += [[_csv_num(x), _csv_num(y)] + ([str((bounds[i] if i < len(bounds) else None) or "")]
                                                    if bounds else [])
                      for i, (x, y) in enumerate(zip(s.get("x") or [], s.get("y") or []))]
+    if stimulus:
+        rows += _tone_rows(res, stimulus)
     return rows
+
+
+def _tone_rows(res: dict, stimulus: dict) -> List[List[str]]:
+    """The spectrum on show at one tone: its columns (each column's centre, loudest and power-mean bin, per channel),
+    drawn from the raw capture for display, never a reading; or, where the raw capture is gone, the tone's kept series,
+    the remainder floor and fitted lines, said so."""
+    import numpy as np
+    sp = stimulus.get("spectrum")
+    name = str(stimulus.get("name") or "")
+    if sp:
+        n = int(sp["cols"])
+        lin = bool(sp.get("lin"))
+        f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
+             else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
+        unit = str(sp.get("unit") or "dBFS")
+        out = [[], ["the spectrum on show", name, "drawn from the raw capture, for display: not a reading"],
+               ["Hz"] + [f"{c} {w} {unit}" for c in "LR" for w in ("loudest bin", "power mean")]]
+        for i in range(n):
+            out.append([_csv_num(float(f[i]))] + [_csv_num(sp[c + k][i] / 10.0) for c in "LR" for k in ("mx", "av")])
+        return out
+    codes = list(((_dac(res).get("record") or {}).get("testLevels") or {}))
+    out = [[], ["the spectrum on show", name, "remainder floor and fitted lines (the raw capture was not kept)"]]
+    for s in ((_view_table(res).get("spectrum") or {}).get("series") or []):
+        s = _json(s)
+        if not of_part(s.get("key"), stimulus.get("id"), codes):
+            continue
+        out += [["series", str(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
+                [str(s.get("xUnit") or "x"), str(s.get("yUnit") or "y")]]
+        out += [[_csv_num(x), _csv_num(y)] for x, y in zip(s.get("x") or [], s.get("y") or [])]
+    return out

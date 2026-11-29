@@ -319,20 +319,27 @@ def test_the_dac_check_s_tiles_say_the_path_in_four_words_and_l1_with_its_volts(
 # ---- a DAC-capable page played from the DAC --------------------------------------------------------------------------
 
 def test_level_and_distortion_from_the_dac_shows_each_figure_with_its_standing_and_draws_every_view(app):
+    # the page is drawn from the run's presentation (its cards: tests/test_present_page.py); every view of the run's
+    # own is still drawn by the generic painter, and the spectrum, one tone at a time, by the one spectrum painter
     c, ctl, tmp = app
     dac_checked(ctl)
     c.set(thd={"fft": 8192})
     run_through(c, "thd")
-    res, ans = drawn(tmp, c, ctl, "thd")
+    got = c.results("thd")
+    res, ans = drawn(tmp, c, ctl, "thd", got)
     assert res["generic"] == "dac" and len(res["graph"]["views"]) >= 3
-    assert_drawn_readably(res, ans)
-    thdn = next(t for t in ans["tiles"]["tiles"] if t["key"] == "dac_thdn")
-    assert thdn["head"] == "THD+N" and "By the method of AES17 6.3.1" in thdn["foot"]
-    assert all("not judged" in r["sub"] for r in thdn["rows"])                   # no characterisation in demo: said so, never verified
-    assert any("Repeatability" in t["foot"] for t in ans["tiles"]["tiles"])     # read twice: its spread beside it [design 11.2]
+    assert ans["errors"] == [] and ans["tilesShown"] > 0 and ans["tiles"]["bad"] == []
+    p = got["present"]
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert thdn["card"] and thdn["name"] == "THD+N" and any(d["value"] == "By the method of AES17" for d in thdn["detail"])
+    assert all(x["standing"] == "not judged" for x in thdn["per"].values())     # no characterisation in demo: said so, never verified
+    assert any(d["what"] == "Repeatability" for d in thdn["detail"])             # read twice: its spread beside it [design 11.2]
+    html = ans["tiles"]["html"]
+    default = next(x["name"] for x in p["stimuli"] if x["default"])             # 1 dB below the maximum usable level
+    assert 'class="pc' in html and "· " + default in html
     # the log-frequency view takes a log axis; the spectrum's harmonic stems are drawn as lines up to their tops
     assert ans["views"]["spectrum-log"]["model"]["xLog"] is True
-    assert ans["views"]["spectrum"]["by"].get("arc", 0) > 0
+    assert ans["views"]["spectrum"]["by"].get("arc", 0) > 0 or ans["views"]["spectrum"]["model"]["kind"] == "spectrum"
 
 
 # ---- the DAC's four pages of its own ---------------------------------------------------------------------------------

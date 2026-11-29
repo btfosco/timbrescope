@@ -16,6 +16,7 @@ settings), said on the page. None for a page not built on it yet."""
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from dac import names as NM
@@ -42,7 +43,29 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured") -> Optional[
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out)
     out["line"], out["problems"] = _line(out)
-    return out
+    return _public(out)
+
+
+# what the page prints names a standard, never its clause numbers, and no design reference: a citation is left out of
+# the words, never a qualification a claim needs ("relative to an unverified input" stays whole)
+_CITED = re.compile(r"\s*\((?:\d+\.\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)* item \d+)(?:[;,] (?:\d+\.\d+(?:\.\d+)*(?: item \d+)?))*\)")
+_CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+(?:(?:,| and) \d+(?:\.\d+)+)*")
+_KEEP = ("id", "family", "stimulus", "check", "affects", "measurement", "runId", "created", "source", "metric", "figure")
+
+
+def public(text: str) -> str:
+    """Words as the page prints them: a standard named without its clause numbers, no design reference in brackets."""
+    return _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", text))
+
+
+def _public(v: Any, key: str = "") -> Any:
+    if isinstance(v, str):
+        return v if key in _KEEP else public(v)
+    if isinstance(v, dict):
+        return {k: _public(x, k) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_public(x, key) for x in v]
+    return v
 
 
 # -- small words -------------------------------------------------------------------------------------------------------
@@ -183,6 +206,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = dash(r)
         elif _ok(x.get("thdBound")):
             per[c] = cell(x["thdBound"], "<" + _m(_outward(x["thdBound"], 1, True), 1), "dB", "ratio", bound="<",
+                          alt=_pct(_outward(x["thdBound"], 1, True), "<"),
                           standing="below the noise", why="no harmonic above the noise")
         else:
             per[c] = dash("no harmonic above the noise", "below the noise")
@@ -203,6 +227,19 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = cell(x["thdn"], _m(x["thdn"], 1), "dB", "ratio", standing=st or "measured", why=why, alt=_pct(x["thdn"]))
         else:
             per[c] = dash(r or "no reading")
+    # a notch that departs from the one stated: said beside the figure, its words whole (the detail has every notch's)
+    for c in "LR":
+        w = str((C.get(c) or {}).get("notchWords") or "")
+        if per.get(c) and per[c].get("value") is not None and "departs" in w:
+            per[c]["why"] = "; ".join(x for x in (per[c].get("why"), w) if x)
+    # what it is mostly made of, in the card's reason line where no standing needs that line ("94 % noise")
+    for c in "LR":
+        d = (C.get(c) or {}).get("made")
+        if per.get(c) and per[c].get("value") is not None and not per[c].get("why") and isinstance(d, dict) and d.get("most"):
+            names = MADE_COARSE if d.get("humCoarse") or d.get("humOther") else MADE
+            share = (d.get("share") or {}).get(d["most"])
+            if _ok(share) and d["most"] in names:
+                per[c]["why"] = f"{_made_pct(share)} % {names[d['most']]}"
     figures.append(_figure("thdn", "THD+N", per, True, 3, stim_id, graded=True, detail=_thdn_detail(res, own)))
 
     # SNR
@@ -272,8 +309,15 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     # the rest: in "All readings"
     rest = [("sinad", "SINAD", "sinad", "db", 1), ("enob", "ENOB", "enob", "bits", 2), ("noiseLevel", "Noise", "noiseLevel", "level", 1),
             ("thdnLevel", "THD+N as a level", "thdnLevel", "level", 1), ("asym", "The two peaks", "asym", "db", 2),
-            ("rmsWide", "Wideband level", "rmsWide", "level", 2), ("crest", "Crest factor", "crest", "db", 2)]
+            ("rmsWide", "Wideband level", "rmsWide", "level", 2), ("crest", "Crest factor", "crest", "db", 2),
+            ("thdEven", "Even harmonics", "thdEven", "ratio", 1), ("thdOdd", "Odd harmonics", "thdOdd", "ratio", 1),
+            ("thdGroup", "Harmonic group", "thdGroup", "ratio", 1),
+            ("snrMeasured", "SNR, measured with the generator off", "snrMeasured", "db", 1),
+            ("dynamicRange", "Dynamic range, the tone 60 dB down", "dynamicRange", "db", 1)]
+    below = ("thdEven", "thdOdd", "thdGroup")             # none read: every harmonic of the group under the noise
     for i, (fid, name, key, kind, dp) in enumerate(rest):
+        if not any(key in (C.get(c) or {}) for c in "LR"):
+            continue                                      # a reading this run did not make (generator off, ...)
         per = {}
         for c in "LR":
             x = C.get(c) or {}
@@ -282,9 +326,20 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             elif _ok(x.get(key)):
                 unit = {"level": "dBV", "bits": "bits"}.get(kind, "dB")
                 per[c] = cell(x[key], (_sg if fid == "asym" else _m)(x[key], dp), unit, kind, standing="measured")
+            elif fid in below and key in x and _ok(x.get("thd") if x.get("thd") is not None else x.get("thdBound")):
+                per[c] = dash("below the noise", "below the noise")
             else:
                 per[c] = dash(reason(x, c, key) or "no reading")
         figures.append(_figure(fid, name, per, False, 20 + i, stim_id))
+    # the noise's density at 1 kHz, printed no finer than it is known (tiles.js QA.density)
+    if any(((C.get(c) or {}).get("density") or {}).get("at", {}).get("1000") is not None for c in "LR"):
+        per = {}
+        for c in "LR":
+            dn = (C.get(c) or {}).get("density") or {}
+            v = (dn.get("at") or {}).get("1000")
+            per[c] = (cell(float(v), _density(float(v), (dn.get("atHw") or {}).get("1000")), "nV/√Hz", "density", standing="measured")
+                      if _ok(v) else dash(reason(C.get(c) or {}, c, "density") or "no reading"))
+        figures.append(_figure("density:1000", "Noise density at 1 kHz", per, False, 40, stim_id))
     if tone and (res.get("drive") or res.get("loadOhms")):
         per = {}
         for c in "LR":
@@ -300,10 +355,10 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                               bound=">" if clipped else None, why=("at least: " + CLIPPED_WHY) if clipped else "")
             else:
                 per[c] = dash("no reading")
-        figures.insert(1, _figure("output", "Output power" if res.get("loadOhms") else "Output level", per, False, 9, stim_id))
+        figures.insert(1, _figure("output", "Output power" if res.get("loadOhms") else "Output level", per, True, 1.5, stim_id))
 
     checks = [_analogue_check(i, c) for i, c in enumerate(res.get("checks") or [])]
-    missing = [{"id": f["id"], "name": f["name"]} for f in figures if f["card"] and all(
+    missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" for x in f["per"].values())]
     return {"source": "analogue", "stimuli": stimuli, "views": _analogue_views(res), "figures": figures,
             "missing": missing, "checks": checks}
@@ -320,12 +375,37 @@ def _secs(s: float) -> str:
     return T.num(s * 1e6, "µs") if s < 1e-3 else T.num(s * 1e3, "ms")
 
 
-def _pct(db: Optional[float]) -> str:
+def _plain(x: float, n: int) -> str:
+    """x to n significant figures, fixed point (the window's QA.plain)."""
+    if x == 0:
+        return f"{0:.{max(0, n - 1)}f}"
+    return f"{x:.{min(100, max(0, n - 1 - math.floor(math.log10(abs(x)))))}f}"
+
+
+MADE = {"thd": "distortion", "hum": "hum", "noise": "noise"}          # tiles.js MADE, MADE_COARSE
+MADE_COARSE = {"thd": "distortion", "humNoise": "hum and noise"}
+
+
+def _made_pct(x: float) -> str:
+    return "100" if x >= 0.995 else "<1" if x < 0.005 else f"{100 * x:.0f}"
+
+
+def _density(v: float, hw: Optional[float]) -> str:
+    """A noise density no finer than it is known (tiles.js QA.density, readings.density_text)."""
+    if v == 0:
+        return _m(0, 0)
+    e = math.ceil(math.log10(hw / 10) - 1e-9) if _ok(hw) and hw > 0 else math.floor(math.log10(abs(v))) - 2
+    st = 10.0 ** e
+    return _m(math.floor(v / st + 0.5) * st, max(0, -e))
+
+
+def _pct(db: Optional[float], bound: str = "") -> str:
+    """A ratio in dB as a percentage, as the window's tiles print it (QA.pct); a bound with its sign, rounded outward."""
     if not _ok(db):
         return ""
     p = 100 * 10 ** (float(db) / 20)
-    t = (f"{p:.5f}" if p < 0.01 else f"{p:.4f}" if p < 1 else f"{p:.2f}")
-    return t + " %"
+    t = _plain(p, 2) if p < 0.001 else f"{p:.5f}" if p < 0.01 else f"{p:.4f}" if p < 1 else f"{p:.2f}"
+    return bound + t + " %"
 
 
 def _harm_detail(res: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -458,11 +538,19 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         name = NM.reading_name(k)
         if k.startswith("polarity"):
             name = "Polarity"
-        figures.append(_figure(k, name, per, k in cards, i + 1, stim, detail=_dac_detail(rs, levels)))
+        rep = ((d.get("repeat") or {}).get(k)) or {}             # read more than once: its spread, as the run worded it
+        again = [{"what": "Repeatability", "channel": "" if c == "both" else c, "value": str(x.get("words") or ""), "note": ""}
+                 for c, x in rep.items() if isinstance(x, dict) and x.get("words")]
+        figures.append(_figure(k, name, per, k in cards, i + 1, stim, detail=_dac_detail(rs, levels) + again))
     checks = _dac_checks(res)
-    missing = [{"id": f["id"], "name": f["name"]} for f in figures if f["card"] and all(
+    named = {x["id"]: x["name"] for x in stimuli}
+    for k in checks:
+        ev = k.get("evidence") or {}
+        if ev.get("rows"):                         # a copy: the run's own record is never touched
+            k["evidence"] = dict(ev, rows=[[_by_name(x, named) if isinstance(x, str) else x for x in r] for r in ev["rows"]])
+    missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("text") in ("—", "") for x in f["per"].values())]
-    return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli), "figures": figures, "missing": missing,
+    return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display")), "figures": figures, "missing": missing,
             "checks": checks}
 
 
@@ -474,6 +562,13 @@ def _unit_of(results: Sequence[Dict[str, Any]], key: str) -> Optional[str]:
     return None
 
 
+def dac_stimuli(res: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """A digital run's stimuli, as its page names them (the tones, levels and pairs it played)."""
+    d = (res or {}).get("dac") or {}
+    record = d.get("record") or {}
+    return _dac_stimuli(record.get("testLevels") or {}, d.get("l1Dbfs"), record)
+
+
 def _dac_stimuli(tests: Dict[str, Any], l1: Optional[float], record: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Each part played, by its real level: {id (private), name, level, re, hz, default}; the default the tone 1 dB
     below the maximum usable level (L1)."""
@@ -483,7 +578,9 @@ def _dac_stimuli(tests: Dict[str, Any], l1: Optional[float], record: Dict[str, A
         lvl = (t or {}).get("level")
         spec = ((sig.get(part) or {}).get("spec")) or {}
         fmt = spec.get("fmt") or "pcm"
-        out.append({"id": part, "name": NM.level_name(lvl, fmt), "kind": spec.get("kind"),
+        kind = spec.get("kind")
+        what = "" if kind in (None, "sine") else ", " + str(kind).replace("-", " ").replace("_", " ")
+        out.append({"id": part, "name": NM.level_name(lvl, fmt) + what, "kind": kind,
                     "level": None if lvl is None else {"value": float(lvl), "unit": "dB SA-CD" if fmt == "dsd" else "dBFS"},
                     "re": None if (t or {}).get("levelRe") is None else {"value": float(t["levelRe"]), "unit": "dB re L1"},
                     "hz": spec.get("freq"), "default": False})
@@ -517,8 +614,14 @@ def _dac_stimulus_of(r: Dict[str, Any], tests: Dict[str, Any], l1: Optional[floa
     if len(parts) == 1:
         return parts[0]
     if r.get("procedure") in NM.HIGHEST_UNSUFFIXED and parts and ":" not in key:
-        return max(parts, key=lambda p: float((tests.get(p) or {}).get("level") or -1e9))
+        def lvl(p):                                  # a part at 0 dBFS is the loudest, not one with no level
+            x = (tests.get(p) or {}).get("level")
+            return float(x) if _ok(x) else -1e9
+        return max(parts, key=lvl)
     return None
+
+
+PCT_KEYS = ("thdn", "thd")
 
 
 def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any]:
@@ -545,9 +648,11 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
                     why="; ".join(x for x in (q, why) if x), word=word, degrees=float(v))
     text = (f"{b} " if b else "") + (T.num(float(v), unit, toward=T.TOWARD.get(b)) if not b else T.bound(b, float(v), unit).split(" ", 1)[1])
     vv = levels.volts(float(v), unit, str(r.get("channel") or ""), T.TOWARD.get(b)) if unit in DV.LEVEL_UNITS else None
+    alt = ((f"{b} " if b else "") + vv) if vv else ""
+    if not alt and unit == "dB" and str(r.get("key") or "").split(":")[0] in PCT_KEYS:     # THD and THD+N: % beside dB
+        alt = _pct(_outward(float(v), 2, b == "<") if b else float(v), f"{b} " if b else "")
     return cell(float(v), text, unit, "dac", bound=b, interval=[None if iv[0] is None else float(iv[0]), float(iv[1])] if iv else None,
-                standing=standing if standing in STANDINGS else (standing and "not judged"), why=why,
-                alt=((f"{b} " if b else "") + vv) if vv else "")
+                standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt)
 
 
 def _dac_detail(rs: Sequence[Dict[str, Any]], levels: Any) -> List[Dict[str, Any]]:
@@ -563,26 +668,55 @@ def _dac_detail(rs: Sequence[Dict[str, Any]], levels: Any) -> List[Dict[str, Any
     return out
 
 
-def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The graph's views and, for each, the stimuli it holds a trace of: "full" where the run's views hold one, "reduced"
-    where only its procedures' series do (an older run), "none" for a stimulus with no trace kept."""
+REDUCED = "remainder floor and fitted lines"
+REDUCED_WHY = "the raw capture was not kept: what the run kept is drawn, the floor left after the fitted tones and each tone as a stem"
+
+
+def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Optional[Dict[str, Any]] = None
+               ) -> List[Dict[str, Any]]:
+    """The graph's views and, for each, what it holds of each stimulus: "full" where the spectrum can be drawn from
+    the raw capture (display, by part: a display product), "reduced" where only what the run kept is there (the
+    remainder floor and fitted lines, from its views or, older, its procedures' series), "none" for a stimulus with no
+    trace kept. The views of an older run's own names (spectrum-near, spectrum-log) are the one spectrum zoomed or on a
+    log axis: they are not views of their own here."""
     views = ((res.get("graph") or {}).get("views")) or {}
     procs = (res.get("dac") or {}).get("results") or []
-    names = {"spectrum": "Spectrum", "spectrum-near": "Spectrum, near the tone", "spectrum-log": "Spectrum, log frequency",
-             "density": "Density", "checks": "Checks", "methods": "Methods", "clock": "Clock"}
+    shown = ((display or {}).get("spectrum")) or {}
+    names = {"spectrum": "Spectrum", "density": "Density", "checks": "Checks", "methods": "Methods", "clock": "Clock"}
     out = []
     for vid, name in names.items():
-        keys = [s.get("key") or "" for s in (views.get(vid) or {}).get("series") or []]
-        trace = "full" if keys else "none"
+        own = [vid] + (["spectrum-near", "spectrum-log"] if vid == "spectrum" else [])
+        keys = [s.get("key") or "" for v in own for s in (views.get(v) or {}).get("series") or []]
         if not keys:
-            keys = [s.get("key") or "" for p in procs for s in p.get("series") or [] if s.get("view") == vid]
-            trace = "reduced" if keys else "none"
-        have = [s["id"] for s in stimuli if any(f":{s['id']}:" in k or k.endswith(f":{s['id']}") for k in keys)]
-        if keys or vid in ("spectrum",):
-            out.append({"id": vid, "name": name, "trace": trace, "stimuli": have if vid.startswith("spectrum") or vid == "density" else None,
-                        "per": {s["id"]: ("none" if s["id"] not in have else trace) for s in stimuli}
-                        if vid.startswith("spectrum") or vid == "density" else None})
+            keys = [s.get("key") or "" for p in procs for s in p.get("series") or [] if s.get("view") in own]
+        kept = [s["id"] for s in stimuli if any(f":{s['id']}:" in k or k.endswith(f":{s['id']}") for k in keys)]
+        per_stim = vid in ("spectrum", "density")
+        if per_stim:
+            per = {s["id"]: ("full" if vid == "spectrum" and shown.get(s["id"]) else "reduced" if s["id"] in kept else "none")
+                   for s in stimuli}
+            have = [k for k, v in per.items() if v != "none"]
+            trace = "full" if any(v == "full" for v in per.values()) else "reduced" if have else "none"
+        else:
+            per, have, trace = None, None, ("reduced" if keys else "none")
+        if keys or have or vid == "spectrum":
+            out.append({"id": vid, "name": name, "trace": trace, "stimuli": have, "per": per,
+                        "reduced": REDUCED if trace == "reduced" or (per and "reduced" in per.values()) else None})
     return out
+
+
+def _one_why(f: Dict[str, Any]) -> str:
+    """A figure's reason in one: the channels' own where they agree, else each named."""
+    ws = [(c, (x or {}).get("why") or "") for c, x in f["per"].items()]
+    if len({w for _, w in ws}) == 1:
+        return ws[0][1]
+    return "; ".join(f"{c}: {w}" for c, w in ws if w)
+
+
+def _by_name(text: str, named: Dict[str, str]) -> str:
+    """A record's name with each part's code put as the stimulus it played ("t1 one range up": "−1 dBFS one range up")."""
+    for code in sorted(named, key=len, reverse=True):
+        text = re.sub(r"(?<![\w:])" + re.escape(code) + r"(?![\w:])", named[code], text)
+    return text
 
 
 def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -640,22 +774,67 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
         return None
     if not v:
         return {"state": "ungraded", "metric": None, "figure": None, "channels": {}, "why": " ".join(str(x) for x in (ungraded or {}).values())}
-    per = v.get("perChannel") or {}
     unsure = v.get("unsure") or {}
-    state = "fail" if v.get("pass") is False else "marginal" if v.get("marginal") else "partial" if (v.get("pass") and unsure) else "pass"
-    fig = _METRIC_FIGURE.get(str(v.get("metric") or ""))
+    rules, curve = v.get("more") or [], v.get("curve")
+    # the page's own limit apart from the limits on other readings and the curve (limits.grade folds them into pass and
+    # perChannel, and keeps the own limit's in `own`): the chip on the figure says the own limit's state only
+    own = v.get("own") if "own" in v else v.get("pass")
+    if own is None:
+        state = None
+    elif own is False:
+        state = "fail"
+    elif unsure:
+        state = "partial"
+    elif v.get("marginal") and not rules:
+        state = "marginal"
+    else:
+        state = "pass"
+    overall = "fail" if v.get("pass") is False else "marginal" if v.get("marginal") else "pass"
+    fig = _METRIC_FIGURE.get(str(v.get("metric") or "")) if own is not None else None
     if fig and not any(f["id"] == fig for f in out.get("figures") or []):
         fig = None
-    return {"state": state, "metric": v.get("metric"), "figure": fig, "limit": v.get("limit"), "qualifier": v.get("qualifier"),
+    per = (v.get("perChannel") or {}) if not rules and not curve else {}
+    return {"state": state or overall, "own": state, "overall": overall, "metric": v.get("metric"), "figure": fig,
+            "limit": v.get("limit"), "qualifier": v.get("qualifier"),
             "channels": per, "unsure": unsure, "inForce": v.get("limitsOn") is not False, "atLeast": bool(v.get("atLeast")),
             "rules": [{"name": x.get("label") or x.get("reading"), "state": x.get("state"), "channels": x.get("passes")}
                       for x in v.get("more") or []],
             "curve": None if not v.get("curve") else {"pass": v["curve"].get("pass")}}
 
 
+WEAKEST = ("failed", "cannot tell", "not shown", "noted", "confirmed", "not applicable")
+
+
+def check_rows(checks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The checks grid's rows: one per check by its plain name, its verdict the weakest of the stimuli it was made at
+    (each stimulus's own in its evidence), material where any of them is, the figures each bears on together."""
+    rows: List[Dict[str, Any]] = []
+    by: Dict[Any, Dict[str, Any]] = {}
+    for k in checks:
+        key = (k.get("family") or k["id"], k["name"])
+        r = by.get(key)
+        if r is None:
+            r = by[key] = {"id": k["id"], "name": k["name"], "family": k.get("family"), "verdict": k["verdict"], "at": [],
+                           "members": [], "material": False, "affects": []}
+            rows.append(r)
+        r["members"].append(k["id"])
+        if k.get("stimulus") and k["stimulus"] not in r["at"]:
+            r["at"].append(k["stimulus"])
+        if WEAKEST.index(k["verdict"]) < WEAKEST.index(r["verdict"]):
+            r["verdict"] = k["verdict"]
+        r["material"] = r["material"] or bool(k.get("material"))
+        r["affects"] += [a for a in k.get("affects") or [] if a not in r["affects"]]
+    for r in rows:
+        r["symbol"] = VERDICTS[r["verdict"]]
+        r["coverage"] = ", ".join(r["at"]) if r["at"] else "the whole run"
+    return rows
+
+
 def _line(out: Dict[str, Any]) -> (Dict[str, Any], List[Dict[str, Any]]):
-    """The page's one verdict line and its problem lines (material checks only, one line each)."""
-    checks = out.get("checks") or []
+    """The page's one verdict line and its problem lines (material checks only, one line each): the checks counted
+    as the grid has them, a row a check."""
+    out["checkRows"] = check_rows(out.get("checks") or [])
+    checks = out["checkRows"]
     counts: Dict[str, int] = {}
     for c in checks:
         counts[c["verdict"]] = counts.get(c["verdict"], 0) + 1
@@ -665,10 +844,15 @@ def _line(out: Dict[str, Any]) -> (Dict[str, Any], List[Dict[str, Any]]):
     said = ", ".join(f"{n} {w}" for w, n in sorted(counts.items(), key=lambda t: list(VERDICTS).index(t[0])))
     g = out.get("grade") or {}
     limit = ""
-    if g.get("state") == "fail" and g.get("inForce"):
-        limit = f" · limit failed: {g.get('metric')}"
-    elif g.get("state") == "partial" and g.get("inForce"):
-        limit = f" · limit passed on some channels only: {g.get('metric')}"
+    if g.get("inForce"):
+        # every limit that failed, by name: the page's own, a limit on another reading, the curve
+        failed_limits = ([g.get("metric")] if g.get("own") == "fail" else []) + \
+            [r.get("name") for r in g.get("rules") or [] if r.get("state") == "fail"] + \
+            (["the limit curve"] if (g.get("curve") or {}).get("pass") is False else [])
+        if failed_limits:
+            limit = f" · limit failed: {', '.join(str(x) for x in failed_limits)}"
+        elif g.get("own") == "partial":
+            limit = f" · limit passed on some channels only: {g.get('metric')}"
     if failed:
         head = f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed" + (f" · {withheld} figure{'s' if withheld > 1 else ''} withheld" if withheld else "")
         line = {"level": "bad", "head": head, "text": f"{len(checks)} checks: {said}{limit}"}
@@ -677,6 +861,14 @@ def _line(out: Dict[str, Any]) -> (Dict[str, Any], List[Dict[str, Any]]):
     else:
         line = {"level": "bad" if limit else "ok", "head": "Measured cleanly" if not limit else "Measured cleanly, but",
                 "text": f"{len(checks)} check{'s' if len(checks) != 1 else ''}: {said or 'none made'} · none affects the figures above{limit}"}
-    problems = [{"check": c["id"], "text": f"{c['name']}: {c['verdict']}" + (f" ({c['coverage']})" if c.get("coverage") and c["coverage"] != "the whole run" else "")}
-                for c in material]
+    every = {c["id"]: c for c in out.get("checks") or []}
+    problems = []
+    for row in material:
+        for cid in row["members"]:
+            c = every[cid]
+            if not c.get("material"):
+                continue
+            problems.append({"check": row["id"], "level": "bad" if c["verdict"] == "failed" else "warn",
+                             "text": f"{c['name']}: " + ((c.get("evidence") or {}).get("words") or c["verdict"])
+                             + (f" ({c['coverage']})" if c.get("coverage") and c["coverage"] != "the whole run" else "")})
     return line, problems

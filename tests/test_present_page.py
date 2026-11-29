@@ -1,0 +1,174 @@
+"""Level & distortion drawn from its run's presentation, as the window draws it: every card's figure, bound and
+standing the presentation's (so the run's own), at most eight, each naming its stimulus, the percentage beside a ratio,
+nothing cut off; every reading in one table; the checks once, one verdict line. A DAC run's spectrum one tone per
+graph through the one spectrum painter, drawn from its raw capture, its fitted tones as stems only when asked; with the
+raw capture gone, what the run kept under its true name. The plotted points are the 0.4.0 page's for the same run."""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from present_claims import FIXTURES, load  # noqa: E402
+from test_dac_window_pages import QUICK_DAC, app, dac_checked, run_through, window  # noqa: E402,F401
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="the window's scripts run in JavaScriptCore (macOS)")
+
+CARDS = r"""
+function __cards(page) {
+  var html = QA.tiles(page), body = __lay(html);
+  var cards = __select(body, '#tiles .pc').map(function (t) {
+    return { fig: t.getAttribute('data-fig'), head: (t.querySelector('.tile-head span') || {}).textContent || '',
+             stim: (t.querySelector('.pc-stim') || {}).textContent || '',
+             vals: t.querySelectorAll('.tval').map(function (x) { return x.textContent; }),
+             units: t.querySelectorAll('.tunit').map(function (x) { return x.textContent; }),
+             alts: t.querySelectorAll('.pc-alt').map(function (x) { return x.textContent; }),
+             stand: (t.querySelector('.stand') || {}).textContent || '', why: (t.querySelector('.pc-why') || {}).textContent || '' };
+  });
+  return { cards: cards, bad: QA.unreadable(), text: html };
+}
+"""
+
+
+def _got(rec, display=None):
+    from app import headline as HL
+    from app import present as PR
+    got = {"measurement": "thd", "runId": rec.get("id") or "r0001", "results": rec["results"], "verdict": rec.get("verdict"),
+           "own": rec.get("own"), "headline": HL.headline("thd", rec["results"], rec.get("own")), "analysis": "as measured"}
+    if display:
+        got["display"] = display
+    got["present"] = PR.present("thd", got, "as measured")
+    return got
+
+
+def _drawn(tmp_path, got, js, ui=None):
+    from app.client import Client
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    import tempfile
+    tmp_path = Path(tempfile.mkdtemp(dir=tmp_path))
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        ctl.new_project("Page", {"dut": "none"})
+        if got["results"].get("generic"):
+            ctl.patch_settings({"dac": {"source": "Audio device"}})
+        return window(tmp_path, CARDS + "QA.S.results.thd = " + json.dumps(got) + "; QA.S.server.view.page = 'thd';" + js,
+                      ctl.state(), cl.schema(), ui)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_every_card_is_the_presentation_s_figure_named_by_its_stimulus(tmp_path, name):
+    got = _got(load(name))
+    p = got["present"]
+    ans = _drawn(tmp_path, got, " return __cards('thd');")
+    cards = ans["cards"]
+    assert ans["bad"] == [], ans["bad"]                                       # nothing cut off or out of its card
+    none = [x["id"] for x in p["missing"]]                                   # said in one line, not a card each
+    want = [f for f in sorted(p["figures"], key=lambda f: f["order"]) if f["card"] and f["id"] not in none][:8]
+    assert [c["fig"] for c in cards] == [f["id"] for f in want] and len(cards) <= 8
+    names = {s["id"]: s["name"] for s in p["stimuli"]}
+    for c, f in zip(cards, want):
+        assert c["head"] == f["name"]
+        assert c["stim"] == ("· " + names[f["stimulus"]] if f.get("stimulus") in names else "")
+        for ch, cell in f["per"].items():
+            shown = " ".join(c["vals"])
+            if cell["bound"]:                                                  # a bound shown on the card, with its sign
+                assert cell["bound"] in shown, (f["id"], shown)
+            if cell["text"] == "—":
+                assert "—" in c["vals"] and c["why"], (f["id"], c)           # a dash beside its reason
+        word = next((x["standing"] for x in f["per"].values() if x["standing"]), None)
+        if word and word != "measured":
+            assert c["stand"].startswith(word), (f["id"], c["stand"], word)
+        if f["id"] in ("thd", "thdn") and any(x["value"] is not None for x in f["per"].values()):
+            assert c["alts"] and all(a.endswith("%") for a in c["alts"])       # the percentage beside the dB
+    assert "measured" not in [c["stand"] for c in cards if not any(c["units"])]   # no mark on a count or a word
+
+
+def test_the_checks_line_says_a_failed_limit_and_the_chip_sits_on_the_figure_graded(tmp_path):
+    got = _got(load("analogue_thd_failed"))
+    ans = _drawn(tmp_path, got, " return __cards('thd');")
+    assert "limit failed: THD+N" in ans["text"]
+    graded = [c for c in ans["cards"] if "FAIL" in json.dumps(c)]
+    assert re.findall(r'class="verdict fail"', ans["text"]) and all(c["fig"] == "thdn" for c in graded)
+
+
+def test_every_reading_and_check_opens_in_one_table_without_a_code(tmp_path):
+    from test_present_claims import said_wrongly as wrong
+    got = _got(load("dac_thd"))
+    n = len(got["present"]["figures"])
+    ans = _drawn(tmp_path, got, " QA.S.ui.presentDetail = { thd: { run: 'r0001', fig: '*' } }; QA.S.ui.presentChecks = { thd: true };"
+                 " return { html: QA.tiles('thd'), bad: QA.unreadable() };")
+    text = re.sub(r"<[^>]*>", " ", ans["html"])
+    assert f"All {n} readings" in text or "Fewer readings" in text
+    assert text.count("Continuity") == 1                                     # a path check listed once
+    assert not wrong(text) and ans["bad"] == []
+
+
+def test_the_dac_spectrum_is_one_tone_drawn_by_the_one_painter_and_the_fitted_tones_only_when_asked(tmp_path):
+    rec = load("dac_thd")
+    # one tone drawn from a capture, as app.dacdisplay gives it (its shape is the analogue spectrum's)
+    sp = {"fmin": 10.0, "fmax": 24000.0, "cols": 4, "lin": False, "binHz": 1.0, "unit": "dBFS", "toneHz": 997.0,
+          "window": "Hann", "points": 131072, "averages": 1, "display": True}
+    for c in "LR":
+        sp[c + "mx"], sp[c + "mn"], sp[c + "av"] = [-1500, -10, -1500, -1500], [-1600, -20, -1600, -1600], [-1550, -15, -1550, -1550]
+    got = _got(rec, {"spectrum": {"t1": sp, "t60": dict(sp, Lmx=[-1500, -600, -1500, -1500])}})
+    js = (" QA.graph.render('thd'); var a = QA.graph.model(), ha = document.getElementById('graphHead').innerHTML;"
+          " QA.S.ui.presentFitted = { thd: true }; QA.graph.invalidate(); QA.graph.render('thd'); var b = QA.graph.model();"
+          " QA.present.pickStim('thd', 't60'); QA.graph.invalidate(); QA.graph.render('thd'); var c = QA.graph.model();"
+          " return { a: [a.kind, a.yUnit, a.title, a.series.length, a.hint, a.markers.length], b: b.series.length, c: c.hint, head: ha, key: QA.zoomDataKey('thd') };")
+    ans = _drawn(tmp_path, got, js)
+    kind, unit, title, n, hint, marks = ans["a"]
+    assert (kind, unit, title) == ("spectrum", "dBFS", "Spectrum") and "−1 dBFS" in hint and "raw capture" in hint
+    assert ans["b"] > n                                                        # the fitted tones, as stems, when asked
+    assert ans["c"].startswith("−60 dBFS")                                    # another tone: its own picture
+    assert 'data-act="present-stim"' in ans["head"] and "Fitted tones" in ans["head"]
+    assert "spectrum-near" not in ans["head"] and "spectrum-log" not in ans["head"]
+
+
+def test_a_dac_run_without_its_raw_capture_draws_the_kept_points_of_0_4_0_s_page_under_their_name(tmp_path):
+    rec = load("dac_thd")
+    got = _got(rec)
+    # the 0.4.0 page: the run's spectrum view, every series; the new page: that tone's series of it, the same points
+    # (on a log frequency axis, the page's default, what was kept for the log view; else the linear one's)
+    js = (" var log = QA.settings().thd.fscale !== 'Linear', old = QA.graph.dacModel('thd', QA.S.results.thd.results, log ? 'spectrum-log' : 'spectrum');"
+          " QA.graph.render('thd'); var now = QA.graph.model();"
+          " return { old: old.series.map(function (s) { return s.pts; }), now: now.series.map(function (s) { return s.pts; }),"
+          " hint: now.hint, keys: QA.S.results.thd.results.graph.views.spectrum.series.map(function (s) { return s.key; }) };")
+    ans = _drawn(tmp_path, got, js)
+    assert "remainder floor and fitted lines" in ans["hint"] and "−1 dBFS" in ans["hint"]
+    # every floor plotted is one 0.4.0 plotted, point for point (a stem's foot is the axis', which the tone sets)
+    floors = [pts for pts in ans["now"] if len(pts) > 10]
+    assert floors and all(pts in ans["old"] for pts in floors)
+    kept = [k for k in ans["keys"] if ":t1:" in k]
+    assert len(ans["now"]) >= len(kept)
+
+
+def test_the_analogue_spectrum_plots_the_points_0_4_0_s_page_plotted(tmp_path):
+    rec = load("analogue_thd")
+    got = _got(rec)
+    old = dict(got)
+    old.pop("present")
+    js = (" QA.graph.render('thd'); var now = QA.graph.model(); var a = JSON.stringify(now.series.map(function (s) { return [s.type, s.c, s.pts || null, s.g ? [s.g.Lmx, s.g.Rmx] : null]; }));"
+          " QA.S.results.thd = " + json.dumps(old) + "; QA.graph.invalidate(); QA.graph.render('thd'); var was = QA.graph.model();"
+          " var b = JSON.stringify(was.series.map(function (s) { return [s.type, s.c, s.pts || null, s.g ? [s.g.Lmx, s.g.Rmx] : null]; }));"
+          " return { same: a === b, n: now.series.length, kind: now.kind };")
+    ans = _drawn(tmp_path, got, js)
+    assert ans["same"] and ans["n"] >= 2 and ans["kind"] == "spectrum"
+
+
+def test_the_run_line_says_how_the_run_is_shown_and_offers_the_other(tmp_path):
+    got = _got(load("analogue_thd"))
+    a = _drawn(tmp_path, got, " return QA.tiles('thd');")
+    assert "As measured" in a and 'data-v="analysed again"' in a and "Analyse again now" in a
+    got["present"]["mode"]["analysis"] = "analysed again"
+    b = _drawn(tmp_path, got, " return QA.tiles('thd');")
+    assert "Analysed again under today’s settings" in b and "Show as measured" in b

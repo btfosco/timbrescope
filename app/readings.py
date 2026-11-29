@@ -1395,9 +1395,10 @@ def origin_words(rec: dict) -> str:
     return ", its ".join(str(x) for x in (o.get("project") or "another project", o.get("id")) if x)
 
 
-def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
+def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, stimulus: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
-    reading, then every point of its graphs at full precision."""
+    reading, then every point of its graphs at full precision; a digital run that played several tones, the spectrum
+    on show at one of them after (stimulus: dacviews.csv_rows)."""
     r = rec["results"]
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -1439,7 +1440,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             # what follows the readings table is app.dacviews' (every reading at full precision, the checks, every
             # point of every graph), never the analogue page's spectrum, which a generic result doesn't have
             from . import dacviews
-            w.writerows(dacviews.csv_rows(r))
+            w.writerows(dacviews.csv_rows(r, stimulus))
             return
         if m in ("tvf", "tvl"):
             # an outside source: the analyzer played nothing, so nothing is known of the level at the device's input

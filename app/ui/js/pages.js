@@ -581,7 +581,8 @@
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const r = live || QA.S.results[page];
       // a run made before the job now running: its checks are that run's, not the new one's, and wait in its record
-      const checks = r && r.results && !QA.staleChecks(r, live) ? r.results.checks || [] : [];
+      // a page drawn from its run's presentation says its checks in its own section, a problem above its cards
+      const checks = r && r.results && !QA.staleChecks(r, live) && !(QA.present && QA.present.of(page)) ? r.results.checks || [] : [];
       checks.filter((c) => !(al.clipped && /^The input clipped/.test(c.text))).forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(c.text)}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
     }
     return out.join('');
@@ -1107,6 +1108,7 @@
       + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step graded against its recipe’s own limits</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
       + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view the window shows')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
+        + `<h3>Graphs of a run with several tones</h3>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
       + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under What goes in.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? '' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }

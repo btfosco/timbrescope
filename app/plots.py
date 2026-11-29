@@ -146,10 +146,12 @@ def _volts_scale(peak: float):
 
 
 def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light",
-         annotations: Optional[list] = None) -> str:
-    """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn."""
+         annotations: Optional[list] = None, stimulus: Optional[dict] = None) -> str:
+    """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn.
+    stimulus: for a digital run that played several tones, the one drawn ({id, name, spectrum?, fitted?}: see
+    _draw_generic)."""
     if is_generic(results):                        # a digital run: the generic result's own views [design 12.4]
-        return _draw_generic(ax, m, results, settings, view, theme, annotations)
+        return _draw_generic(ax, m, results, settings, view, theme, annotations, stimulus)
     if m == "gen":                                 # the generator's page shows what came back as Level & distortion does
         from . import gen as _gen
         view = view or default_view("gen", settings)
@@ -840,18 +842,62 @@ def views_of(m: str, results) -> List[str]:
 GENERIC_EMPTY = "Nothing to draw in this view for this run"
 
 
+REDUCED_NOTE = "remainder floor and fitted lines (the raw capture was not kept)"
+
+
+def _draw_display(ax, t, m: str, results: dict, stimulus: dict) -> None:
+    """One tone of a digital run drawn from its raw capture for display (app.dacdisplay's columns, dBFS), as the
+    analogue spectrum is drawn; its fitted tones as stems over it where asked (stimulus["fitted"])."""
+    sp = stimulus["spectrum"]
+    n = sp["cols"]
+    lin = bool(sp.get("lin"))
+    f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
+         else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
+    for c in "RL":
+        ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
+    top = math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10
+    ax.set_ylim(top - 190, top)
+    if lin:
+        from matplotlib.ticker import FuncFormatter
+        ax.set_xlim(sp["fmin"], sp["fmax"])
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+        ax.set_xlabel("Hz, linear")
+    else:
+        _freq_axis(ax, sp["fmin"], sp["fmax"])
+    ax.set_ylabel(sp.get("unit") or "dBFS")
+    if stimulus.get("fitted"):
+        from . import dacviews
+        codes = list((((results.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
+        for s in (((results.get("graph") or {}).get("views") or {}).get("spectrum") or {}).get("series") or []:
+            if s.get("kind") == "stem" and dacviews.of_part(s.get("key"), stimulus.get("id"), codes):
+                xs = [x for x, y in zip(s.get("x") or [], s.get("y") or []) if x is not None and y is not None]
+                ys = [y for x, y in zip(s.get("x") or [], s.get("y") or []) if x is not None and y is not None]
+                if xs:
+                    ax.vlines(xs, top - 190, ys, colors=t.get(s.get("channel"), t["L"]), linewidth=0.9, linestyles="dashed")
+    ax.set_title(f"{ST.TITLES[m]} · spectrum · {stimulus.get('name') or ''}, drawn from the raw capture"
+                 + (" · fitted tones as stems" if stimulus.get("fitted") else ""), color=t["text"], fontsize=10, loc="left")
+
+
 def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str], theme: str,
-                  annotations: Optional[list]) -> str:
+                  annotations: Optional[list], stimulus: Optional[dict] = None) -> str:
     """A digital run's graph: the generic result's view drawn by app.dacviews (whose title it keeps), the dac page's
     Checks as the path checks in words, and a view the run holds nothing for said so, with the views it has. Returns
-    the view drawn, as draw() does. The path checks' four words are [design 6]'s."""
+    the view drawn, as draw() does. The path checks' four words are [design 6]'s. stimulus {id, name, spectrum?,
+    fitted?}: a run that played several tones drawn at one: its spectrum from the raw capture where `spectrum` holds
+    it (a display), else what the run kept of that tone, named so; the other views' series of that tone only."""
     from . import dacviews
     t = THEMES.get(theme, THEMES["light"])
     view = view or default_view(m, settings)
     if view not in views_of(m, results):
         raise ValueError(f"view for {m} is one of {', '.join(views_of(m, results))}")
     gv = generic_view(m, results, view)
-    if gv is not None:
+    if stimulus and gv in ("spectrum", "spectrum-near", "spectrum-log") and stimulus.get("spectrum"):
+        _draw_display(ax, t, m, results, stimulus)
+    elif gv is not None and stimulus:
+        spec = gv.startswith("spectrum")
+        dacviews.draw(ax, results, gv, theme, part=stimulus.get("id") if spec or gv == "density" else None,
+                      note=(stimulus.get("name") or "") + (", " + REDUCED_NOTE if spec else "") if spec or gv == "density" else "")
+    elif gv is not None:
         dacviews.draw(ax, results, gv, theme)
     elif view == "checks":
         _draw_dac_checks(ax, t, results)
@@ -1291,7 +1337,7 @@ def _brand_px(size: float) -> float:
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
                theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
                zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
-               overlays_out: Optional[list] = None) -> bytes:
+               overlays_out: Optional[list] = None, stimulus: Optional[dict] = None) -> bytes:
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
     missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
     function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
@@ -1305,7 +1351,7 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)
-        draw(ax, m, results, settings, view, theme, annotations)
+        draw(ax, m, results, settings, view, theme, annotations, stimulus)
         own = (ax.get_xlim(), ax.get_ylim())           # the main run's own scales, before any zoom
         if zoom:                                       # first: the overlays are judged against the scales drawn
             z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}

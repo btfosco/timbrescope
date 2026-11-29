@@ -2370,8 +2370,10 @@ below say, measurement by measurement, what is in it and which settings shape it
   "dac"), mode {analysis, runId, created}, stimuli [{id, name, level, re, hz, default}] (each part by its real level,
   "−1 dBFS", never its code; the default 1 dB below L1), views [{id, name, trace ("full", "reduced": only what an older
   run kept, "none"), stimuli, per}], figures [{id, name, card, order, stimulus, per {L, R | LR | R−L | L→R, R→L: cell},
-  standing, why, detail, graded}], missing, checks [{id, family, name, verdict, symbol, stimulus, coverage, affects,
-  material, evidence {head, rows}}], grade {state ("pass", "marginal", "partial", "fail", "ungraded"), metric, figure,
+  standing, why, detail, graded}], missing [{id, name, why}] (a card's figure with nothing read: one line, not a card),
+  checks [{id, family, name, verdict, symbol, stimulus, coverage, affects, material, evidence {head, rows}}] (each as
+  its producer made it, once), checkRows [{id, name, verdict, symbol, at, coverage, members, material, affects}] (the
+  grid's rows: a check a row, its verdict the weakest of the stimuli it was made at, `members` its checks), grade {state ("pass", "marginal", "partial", "fail", "ungraded"), metric, figure,
   channels, unsure, limit, qualifier, inForce, rules}, line {level, head, text}, problems}`. A cell is `{value, text,
   unit, kind, bound, interval, standing, why, alt}`: the value, bound, interval and standing copied from the reading
   (never judged again), a bound and an interval's ends rounded outward, the reason a claim needs kept in `why` whatever
@@ -2381,6 +2383,19 @@ below say, measurement by measurement, what is in it and which settings shape it
   confirmed, not shown, cannot tell, failed, noted (an after-run note explaining a figure: an analogue check's "ok"
   is never read as confirmed) or not applicable, each with its sign. Against the analyzer's own, each channel stands on
   its own margin, and a figure under a weighting or detector the baseline has none of has no such standing.
+  The page's words name a standard without its clause numbers and a record by its stimulus, never its code. An overlay
+  on such a page is read as the page reads its run: `GET /runs/{id}/results?analysis=measured` gives a run as it was
+  made, and the comparison table follows the same way (`?analysis=measured`).
+  A DAC's run plays several tones: `display {spectrum: {tone: columns}}` holds each one's spectrum drawn from the run's
+  raw capture, for display only (the columns `graph.spectrum` has on an analogue run, in dBFS against the DAC's full
+  scale as the run found it; the run's own window and FFT size, as measured); none where the raw capture is gone, and
+  `present`'s spectrum view then says `trace: "reduced"`, the remainder floor and fitted lines the run kept. A tone is
+  named by its real level everywhere a person reads it; the code (`t1`) is what a script sends as `stimulus` to `GET
+  /results/thd/spectrum` (a zoom of that tone, from the raw capture; 409 where it is gone), `GET .../plot.png`, `POST
+  /export/png` (the file named by the tone's level, so two tones never overwrite each other; `fitted: true` adds the
+  fitted tones as stems), `GET /runs/{id}/data.csv` (the spectrum on show at that tone after the whole run) and `POST
+  /report` with `tones: "shown"`. A report draws a run of several tones at the default tone with the others' figures
+  in a table under it (`tones: "default"`), the tone on screen (`"shown"`) or once per tone (`"every"`).
   `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)
@@ -4626,6 +4641,9 @@ when none answered), and the command `looks` asks for that alone.
 | `channel` | `{channel: "L"\|"R", shown?}` | a channel's trace shown or hidden (left out: flipped) |
 | `snap` | `{on?}` | whether the cursor snaps to peaks |
 | `plot-height` | `{px}` | the graph's height, 200 to 1600 |
+| `stimulus` | `{stimulus}` | on a page drawn from its presentation (Level & distortion), the graph's tone or level, by its code (`t60`) |
+| `graph-view` | `{view}` | the same page's graph view, by the presentation's id (a DAC run: `spectrum`, `density`, `checks`, ...) |
+| `fitted` | `{on?}` | a DAC run's spectrum: its fitted tones as stems over it, or not |
 | `dates` | `{format: "Auto"\|"ISO"\|"Day first"\|"Month first"}` | how dates are written |
 | `fold` | `{panel: "thd:Generator", folded?}` | a settings panel folded or opened, by page and title |
 | `tile` | `{tile, shown?}` | a reading's tile on the page on show (`window.tiles` lists the keys); `tiles-all` brings all back |

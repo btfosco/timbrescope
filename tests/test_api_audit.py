@@ -265,6 +265,8 @@ ACTIONS = {
     "step-close": LOOKS, "step-open": "POST /runs/r0001/open", "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "listen": "GET /runs/r0001/residual.wav", "listen-stop": LOOKS, "listen-save": "POST /runs/r0001/residual", "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
+    "present-mode": "POST /results/thd/analysis", "present-detail": LOOKS, "present-checks": LOOKS, "present-check": LOOKS,
+    "present-card": LOOKS, "present-stim": LOOKS, "present-view": LOOKS, "present-fitted": LOOKS,
     "toast-act": LOOKS, "toggle-ch": LOOKS, "topic-close": LOOKS,
     "trash-empty": "DELETE /trash", "trash-restore": "POST /trash/r0001/restore", "trash-toggle": LOOKS,
     "weight-clear": "PUT /weighting", "weight-import": "POST /dialog; PUT /weighting",
@@ -284,7 +286,9 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
             "hookup-why": None, "note-cancel": None, "rs-cancel": None, "step-close": None, "stretch-close": None, "listen-stop": None, "tiles-edit": None,
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None,
-            "char-cancel": None, "char-view-close": None, "char-end-close": None}
+            "char-cancel": None, "char-view-close": None, "char-end-close": None,
+            "present-stim": "stimulus", "present-view": "graph-view", "present-fitted": "fitted", "present-detail": None,
+            "present-checks": None, "present-check": None, "present-card": None}
 
 
 def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():

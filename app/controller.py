@@ -10025,10 +10025,14 @@ class Controller:
 
     def export_png(self, rid: Optional[str], m: Optional[str], view: Optional[str], theme: str = "light",
                    width: int = 1800, height: int = 780, overlays=None, zoom: Optional[dict] = None,
-                   title: Optional[str] = None, stamp=None) -> dict:
+                   title: Optional[str] = None, stamp=None, stimulus: Optional[str] = None,
+                   analysis: Optional[str] = None, fitted: bool = False) -> dict:
         """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw.
         overlays: run ids to lay on it (True: the ones on the window's graph); zoom {x0, x1, y0, y1}; title: instead of
-        the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text."""
+        the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text. On a page
+        built on `present`: analysis "as measured" (the run's stored results) or "analysed again" (the page's mode by
+        default); a digital run's tone (stimulus, the default tone by default; fitted: its fitted tones as stems),
+        named in the file's name, so pictures of different tones never overwrite each other."""
         from .plots import VIEW_MAP, render_png, views_of
         if theme not in ("light", "dark", "bw"):
             raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
@@ -10039,8 +10043,15 @@ class Controller:
                 raise ApiError(409, "nothing_on_show", "No run to export: run the measurement first.")
             rec = self.run_record(rid)
             meas = rec["meas"]
-            res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
+            if analysis is not None and analysis not in PR.MODES:
+                raise ApiError(400, "bad_request", f"analysis is one of {', '.join(PR.MODES)}.")
+            mode = analysis or (self.analysis_mode.get(meas) if self.current.get(meas) == rid else "as measured")
+            if meas in PR.PAGES and mode == "as measured":
+                res = (self._as_measured(meas, rid) or {}).get("results") or rec["results"]
+            else:
+                res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
             settings = copy.deepcopy(self.settings)
+            stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted)
             have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
             key = view if view in have else VIEW_MAP[meas].get(view or "")
             if view and key is None:                   # never another graph in its place
@@ -10067,11 +10078,12 @@ class Controller:
         done = []
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
-                         title=title, stamp=stamp, overlays_out=done)
+                         title=title, stamp=stamp, overlays_out=done, stimulus=stim)
         ids = [i for i in ov_ids if i != rid]
         laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
         off = [i for i, (_, ok, _w) in zip(ids, done) if not ok]  # and those left out apart: never the plain export's name
-        p = out / (f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(laid) if laid else ''}"
+        tone = "_" + re.sub(r"[^0-9A-Za-z.+-]+", "", stim["name"].replace("\u2212", "-")) if stim else ""
+        p = out / (f"{rid}_{meas}{'_' + key if key else ''}{tone}_{theme}{'_with_' + '_'.join(laid) if laid else ''}"
                    f"{'_without_' + '_'.join(off) if off else ''}.png")
         p.write_bytes(png)
         answer = {"path": str(p), "bytes": len(png)}
@@ -10489,6 +10501,10 @@ class Controller:
                 if measured is not None:
                     out["gradedNow"] = measured["gradedNow"]
                     out["drawnAgain"] = measured["drawnAgain"]
+                if E.is_generic(res) and rid:
+                    disp = self._display(m, rid, res, out["analysis"])
+                    if disp:
+                        out["display"] = disp
                 out["present"] = PR.present(m, out, out["analysis"])
             return out
 
@@ -10521,6 +10537,70 @@ class Controller:
                 pass
         return {"results": res, "verdict": v, "gradedNow": not same_limits, "drawnAgain": drawn}
 
+    def _display_settings(self, m: str, rid: str, mode: str) -> dict:
+        """The settings a display of run `rid` is drawn under: as measured, the run's own with today's view settings
+        (how the page draws, never how the run is read); analysed again, the page's analysis settings of today."""
+        if mode != "as measured":
+            return self._analysis_settings(m, rid)
+        snap = copy.deepcopy(self.session.run_record(rid).get("settings") or {})
+        snap.setdefault(m, {})
+        for k, f in ST.SCHEMA[m].items():
+            if f.kind == "view":
+                snap[m][k] = self.settings[m][k]
+        return snap
+
+    def _display(self, m: str, rid: str, res: dict, mode: str, part: Optional[str] = None,
+                 zoom: Optional[Tuple[float, float]] = None) -> Optional[dict]:
+        """A digital run's tones drawn from its raw capture, for display only (app.dacdisplay): {spectrum: {part:
+        columns}} for every tone a spectrum is kept of, or one part's columns zoomed; None where the raw capture is gone
+        (an older run, a run imported without its recordings): the page then draws what the run kept, and says so."""
+        from . import dacdisplay as DD
+        try:
+            raw = self.session.raw(rid)
+        except (KeyError, OSError, ValueError, AttributeError):
+            return None
+        s = self._display_settings(m, rid, mode)
+        lin = (s.get(m) or {}).get("fscale") == "Linear"
+        g = s.get(m) or {}
+        key = (rid, mode, g.get("win"), g.get("fft"), lin, part, zoom)
+        if key in self._display_cache:
+            return self._display_cache[key]
+        parts = DD.kept(raw)
+        if part is not None:
+            out = DD.part_spectrum(raw, part, s, zoom, lin) if part in parts else None
+        else:
+            wanted = [x.get("id") for x in PR.dac_stimuli(res)]
+            got = {p: DD.part_spectrum(raw, p, s, None, lin) for p in parts if p in wanted}
+            out = {"spectrum": {k: v for k, v in got.items() if v}} if any(got.values()) else None
+        if len(self._display_cache) > 64:
+            self._display_cache.clear()
+        self._display_cache[key] = out
+        return out
+
+    def picture_stimulus(self, m: str, rid: Optional[str], res: Optional[dict], stimulus: Optional[str] = None,
+                         analysis: Optional[str] = None, fitted: bool = False) -> Optional[dict]:
+        """The tone a picture of a digital run that played several is drawn at: {id, name, spectrum, fitted} (the
+        default tone unless `stimulus` names one; its spectrum drawn from the raw capture, for display, where kept,
+        under the page's analysis mode unless `analysis` names one), for plots.draw; None for a run with no tones to
+        choose from (an analogue run: a stimulus named for one is 400)."""
+        if not (rid and E.is_generic(res) and m in PR.PAGES):
+            if stimulus:
+                raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
+            return None
+        if analysis is not None and analysis not in PR.MODES:
+            raise ApiError(400, "bad_request", f"analysis is one of {', '.join(PR.MODES)}.")
+        stims = PR.dac_stimuli(res)
+        part = stimulus or next((x["id"] for x in stims if x.get("default")), None)
+        pick = next((x for x in stims if x["id"] == part), None)
+        if pick is None:
+            if stimulus:
+                raise ApiError(400, "bad_stimulus", f"Run {rid} has no tone {stimulus!r}: one of {', '.join(x['id'] for x in stims)}.")
+            return None
+        mode = analysis or (self.analysis_mode.get(m) if rid == self.current.get(m) else "as measured")
+        with self.lock:
+            sp = self._display(m, rid, res, mode, part)
+        return {"id": part, "name": pick["name"], "spectrum": sp, "fitted": bool(fitted)}
+
     def set_analysis(self, m: str, mode: str) -> dict:
         """Show the run on show of a page built on `present` as measured (its stored results and grade) or analysed
         again (under today's analysis settings): the page says which, and "Show as measured" puts it back."""
@@ -10535,24 +10615,42 @@ class Controller:
             self._bump()
             return self.results(m)
 
-    def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
+    def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None, stimulus: Optional[str] = None,
+                      analysis: Optional[str] = None) -> dict:
         """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:
-        every bin of a narrow stretch, for a zoomed view."""
+        every bin of a narrow stretch, for a zoomed view. On a page built on `present` it is drawn as the page shows the
+        run (analysis: "as measured", its own settings, or "analysed again"; the page's mode by default). A digital run's
+        is one tone's (stimulus: a part's code, the default tone by default), drawn from its raw capture for display:
+        none where the raw capture wasn't kept (409: its kept points are what can be zoomed)."""
         with self.lock:
             if m not in ("thd", "noise", "gen", "imd"):
                 raise ApiError(400, "no_spectrum", "A spectrum belongs to thd, noise, gen and imd (at one level).")
             if not (math.isfinite(fmin) and math.isfinite(fmax) and 0 < fmin < fmax):
                 raise ApiError(400, "bad_range", "fmin and fmax in Hz, fmin below fmax.")
+            if analysis is not None and analysis not in PR.MODES:
+                raise ApiError(400, "bad_request", f"analysis is one of {', '.join(PR.MODES)}.")
             rid = rid or self.current[m]
             if not rid:
                 raise ApiError(409, "nothing_on_show", "No run on show: run the measurement first.")
             rec = self.run_record(rid)
             if rec["meas"] != m:
                 raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
-            if E.is_generic(rec.get("results")):       # never analysed again for a zoom it can't give
-                raise ApiError(409, "no_spectrum", f"Run {rid} is a DAC's, played from a digital source: its spectra are views of "
-                                                   f"its own (GET /api/v1/runs/{rid}/plot.png?view=spectrum), with no zoomed spectrum.")
-            s = self._analysis_settings(m, rid)
+            mode = analysis or (self.analysis_mode.get(m) if m in PR.PAGES and rid == self.current[m] else
+                                "as measured" if m in PR.PAGES else "analysed again")
+            if E.is_generic(rec.get("results")):       # never analysed again: a display of one tone's raw capture
+                stims = PR.dac_stimuli(rec["results"])
+                part = stimulus or next((x["id"] for x in stims if x.get("default")), None)
+                if part not in [x["id"] for x in stims]:
+                    raise ApiError(400, "bad_stimulus", f"Run {rid} has no tone {part!r}: one of "
+                                                        f"{', '.join(x['id'] for x in stims) or 'none'}.")
+                sp = self._display(m, rid, rec["results"], mode, part, (float(fmin), float(fmax)))
+                if not sp:
+                    raise ApiError(409, "no_spectrum", f"Run {rid}'s raw capture of that tone wasn't kept: what it kept "
+                                                       f"(the remainder floor and fitted lines) is all there is to zoom.")
+                return {"measurement": m, "runId": rid, "stimulus": part, "analysis": mode, "spectrum": sp}
+            if stimulus is not None:
+                raise ApiError(400, "bad_stimulus", f"Run {rid} plays one tone: no stimulus to choose.")
+            s = self._display_settings(m, rid, mode) if m in PR.PAGES else self._analysis_settings(m, rid)
             s["_zoom"] = (float(fmin), float(fmax))
             try:
                 res = E.ANALYSE[m](self.session.raw(rid), s)
@@ -10561,7 +10659,10 @@ class Controller:
             sp = (res.get("graph") or {}).get("spectrum")
             if not sp:
                 raise ApiError(409, "no_spectrum", "This run has no spectrum (an intermodulation sweep has one per level, not one).")
-            return {"measurement": m, "runId": rid, "spectrum": sp}
+            out = {"measurement": m, "runId": rid, "spectrum": sp}
+            if m in PR.PAGES:
+                out["analysis"] = mode
+            return out
 
     def runs(self, suspect: bool = False) -> List[dict]:
         """The open project's runs; suspect: only those marked suspect (flags)."""
@@ -10576,10 +10677,11 @@ class Controller:
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
 
-    def run_csv(self, rid: str, analysis: str = "now") -> str:
+    def run_csv(self, rid: str, analysis: str = "now", stimulus: Optional[str] = None, fitted: bool = False) -> str:
         """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs. analysis:
         "now", as the window shows it (analysed again with the analysis settings and limits in force, as the report's
-        default), or "measured", as it was made; its `analysis` row says which."""
+        default), or "measured", as it was made; its `analysis` row says which. stimulus: a digital run's tone, whose
+        spectrum on show follows (drawn from the raw capture for display, or what the run kept of it, said so)."""
         import tempfile
         from .readings import as_measured_words, as_now_words, write_csv
         if analysis not in ("now", "measured"):
@@ -10601,14 +10703,25 @@ class Controller:
             entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:
             p = Path(d) / f"{rid}.csv"
-            write_csv(p, rec["meas"], rec, entry)
+            stim = self.picture_stimulus(rec["meas"], rid, rec.get("results"), stimulus,
+                                         "as measured" if analysis == "measured" else "analysed again", fitted) if stimulus else None
+            write_csv(p, rec["meas"], rec, entry, stim)
             return p.read_text(encoding="utf-8")
 
-    def run_results(self, rid: str) -> dict:
-        """One run analysed with the current analysis settings: what an overlay of it shows."""
+    def run_results(self, rid: str, analysis: str = "now") -> dict:
+        """One run analysed with the current analysis settings: what an overlay of it shows. analysis "measured": as it
+        was measured (its stored results; its stored grade unless the limits changed since), as an overlay on a page
+        that shows its own run so (a page built on `present`)."""
+        if analysis not in ("now", "measured"):
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (analysed again) or "measured" (as it was made).')
         with self.lock:
             rec = self.run_record(rid)
             m = rec["meas"]
+            if analysis == "measured":
+                got = self._as_measured(m, rid)
+                if got is not None:
+                    return {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
+                            "verdict": got["verdict"], "analysis": "as measured"}
             settings = self._analysis_settings(m, rid)
             limits = copy.deepcopy(self.settings["limits"])
             more = copy.deepcopy(self.settings.get("moreLimits"))     # with the limits, in one read: one set graded
@@ -11518,7 +11631,8 @@ class Controller:
     WINDOW_COMMANDS = ("looks", "run", "once", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
                        "layout-A", "layout-B", "layout-C", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
                        "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
-                       "channel", "snap", "dates", "fold", "tile", "tiles-all", "sort", "plot-height", "topic-close", "topic-KEY", "page-PAGE")
+                       "channel", "snap", "dates", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",
+                       "topic-close", "topic-KEY", "page-PAGE")
 
     def ask_window(self, command: str, args: Optional[dict] = None, timeout: float = 3.0) -> dict:
         """Ask the window to do something of its own: a menu command, a Guide topic opened, a graph zoomed, a cursor
@@ -11606,6 +11720,7 @@ class Controller:
         # default, whatever was set since) or "analysed again" (under today's analysis settings, as the page asks, or
         # as a change of an analysis setting makes it); each run put on show starts as measured
         self.analysis_mode = {m: "as measured" for m in ST.MEASUREMENTS}
+        self._display_cache = {}
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
         # who measured each run (see _own): a project deleted and made again at the same folder numbers its runs from
         # r0001 again, so what was known of the last project's runs is not this one's

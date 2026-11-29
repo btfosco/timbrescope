@@ -157,8 +157,10 @@
     const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
     const imd = page === 'imd';                                   // IMD has no units or window settings: dBV, its own window
     const watts = !imd && S.units === 'W' && QA.loadOf(res) > 0;
-    const off = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
-    const unit = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
+    // columns in a unit of their own (a DAC's tone drawn from its raw capture: dBFS) are drawn in it, nothing taken off
+    const fixed = res.graph.spectrum.unit || null;
+    const off = fixed ? 0 : (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
+    const unit = fixed || (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
     // the window the run was made with (its result names it), else the setting's
     const win = imd ? (res.std === 'Multitone' || res.std === 'NPR' ? 'rectangular' : 'Blackman-Harris') : res.window || S.win;
     const fAt = (i, g) => colF(g, i);
@@ -1582,7 +1584,7 @@
     },
   };
   // What a zoomed spectrum's full-resolution data belongs to: the run's analysis and the box on show.
-  QA.zoomDataKey = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; const z = zs && zs[zs.length - 1]; return z ? JSON.stringify([QA.S.resultsKey[page], z.x0, z.x1]) : null; };
+  QA.zoomDataKey = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; const z = zs && zs[zs.length - 1]; return z ? JSON.stringify([QA.S.resultsKey[page], QA.present ? QA.present.key(page) : '', z.x0, z.x1]) : null; };
   QA.zoomBox = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; return zs ? zs[zs.length - 1] : null; };
 
   // Zoom: each page and view keeps a stack of boxes, the last on show; Back pops one, Reset empties it.
@@ -1707,6 +1709,73 @@
       + (growing ? '' : `<span class="muted">${waiting ? 'See the banner above. ' : ''}The run before is put away until this one ends; if it is cancelled, it comes back.</span>`) + `</div>`;
   }
 
+  // A DAC run's page drawn from its presentation: one tone per graph. Its spectrum drawn from the raw capture (a display,
+  // never a reading) by the one spectrum painter, the tone's harmonics marked from the run's own readings and its fitted
+  // tones as stems where asked; where the raw capture is gone, what the run kept of that tone (the remainder floor and
+  // fitted lines, the near view zoomed in, the log view on a log axis), named so; the other views, that tone's series.
+  const PART_OF = (s, id, codes) => { const k = ':' + String(s.key || '') + ':'; return k.indexOf(':' + id + ':') >= 0 || !codes.some((c) => k.indexOf(':' + c + ':') >= 0); };
+  function presentDacModel(page, r, S, ovs) {
+    const P = QA.present, res = r.results, v = P.view(page), st = P.stim(page), p = r.present;
+    if (!v) return null;
+    const codes = (p.stimuli || []).map((s) => s.id);
+    const only = (name) => { const V = res.graph && res.graph.views && res.graph.views[name]; return V && st ? Object.assign({}, res, { graph: Object.assign({}, res.graph, { views: Object.assign({}, res.graph.views, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => PART_OF(s, st.id, codes)) }) }) }) }) : res; };
+    if (v !== 'spectrum') {
+      const M = genericModel(page, v === 'density' ? only('density') : res, v);
+      if (M && st && v === 'density') M.title += ' · ' + st.name;
+      return M;
+    }
+    if (!st) return null;
+    const disp = r.display && r.display.spectrum && r.display.spectrum[st.id];
+    if (disp) {
+      // the tone's figures as the run read them, for the markers and the head: its level, THD+N and each harmonic in dBc
+      const fig = (id) => (p.figures || []).find((f) => f.id === id && f.stimulus === st.id);
+      const chans = {};
+      ['L', 'R'].forEach((c) => {
+        const at = (f) => (f ? f.per[c] || f.per.LR || null : null);
+        const hs = [];
+        for (let n = 2; n <= 10; n++) {
+          const x = at(fig('h' + n));
+          if (!x) continue;
+          const dbc = x.value !== null && x.value !== undefined && !x.bound ? x.value : null;
+          hs.push({ n, hz: n * disp.toneHz, dbc: dbc === null ? (x.bound === '<' ? x.value : null) : dbc, dbv: dbc === null ? null : (st.level ? st.level.value : 0) + dbc, floorDbc: x.bound === '<' ? x.value : null });
+        }
+        chans[c] = { fundamental: st.level ? st.level.value : null, harmonics: hs };
+      });
+      const pseudo = { graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages };
+      const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
+      // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
+      M.hint = st.name + ' · dBFS per bin, drawn from the raw capture for display: no reading is read from it · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + disp.window + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
+      const th = fig('thdn') || fig('sinad:' + (st.re ? String(st.re.value) : ''));
+      const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
+      const hsText = ['L', 'R'].map((c) => c + ' ' + (chans[c].harmonics.filter((h) => h.n <= 5).map((h) => (h.floorDbc !== null ? '<' : '') + QA.m(h.dbc, 1)).join(', ') || '—')).join(' · ');
+      M.chip = st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
+      if (P.fitted(page)) {
+        const V = res.graph && res.graph.views && res.graph.views.spectrum;
+        ((V && V.series) || []).filter((s) => s.kind === 'stem' && PART_OF(s, st.id, codes) && (!(s.channel === 'L' || s.channel === 'R') || chOn(s.channel))).forEach((s) => {
+          const up = [];
+          s.x.forEach((x, i) => { if (ok(x) && ok(s.y[i])) up.push([x, M.y.lo], [x, s.y[i]], [x, null]); });
+          M.series.push({ type: 'line', pts: up, color: chColor(s.channel), width: 1.2, dash: [3, 2] });
+        });
+        M.chip += ' · dashed stems: the fitted tones';
+      }
+      M.presentKey = P.key(page);
+      return M;
+    }
+    // the raw capture is gone: what the run kept, under its true name
+    const name = S.fscale !== 'Linear' && res.graph && res.graph.views && res.graph.views['spectrum-log'] ? 'spectrum-log' : 'spectrum';
+    const M = genericModel(page, only(name), name);
+    if (!M) return null;
+    M.title = 'Spectrum';                             // one spectrum, its log axis a way of drawing it, never a view of its own
+    M.hint = st.name + ' · remainder floor and fitted lines: the raw capture was not kept, so the floor left after the fitted tones is drawn, each tone a stem · ' + M.hint;
+    const zs = QA.zoom.stack(page, M), zb = zs.length ? zs[zs.length - 1] : null;
+    if (zb) {
+      let n = 0;
+      M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zb.x0 && pt[0] <= zb.x1) n++; }));
+      if (n < 40) M.hint += ' · zoomed past the kept points: ' + n + ' of them here, none finer kept';
+    }
+    return M;
+  }
+
   function model0(page, view, cvId) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
@@ -1717,6 +1786,7 @@
     const res = r ? r.results : null;
     if (!res) return null;
     const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
+    if (!live && !view && QA.present && QA.present.dac(page)) return presentDacModel(page, r, S, []);
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
@@ -2321,7 +2391,8 @@
     const gres = res && QA.isGeneric(res) ? res : null;
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     // a DAC's generic result: its own views, whatever the page's setting offers
-    if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
+    if (gres && QA.present && QA.present.dac(page)) views = QA.present.viewSeg(page);
+    else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
     else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
@@ -2384,6 +2455,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left to a WAV file in the project’s recordings folder">Save it</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+      + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
       + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
   }
 
@@ -2472,7 +2544,8 @@
       const away = (!!busy && !growing) || arriving;
       const key = JSON.stringify([away, page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
-        QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight, (QA.S.ui.dacView || {})[page] || null]);
+        QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight, (QA.S.ui.dacView || {})[page] || null,
+        QA.present ? QA.present.key(page) : '']);
       if (key !== lastKey) {
         lastKey = key;
         try { M = away ? null : model(page); } catch (e) { M = null; QA.report('graph', e); }
@@ -2505,7 +2578,7 @@
     // a DAC's generic result on a page: the view of it drawn (its own name, or null for none), the page's setting that
     // names a view, and the label that setting holds as plots.view_setting reads it from the settings given
     dacSettingView(page, S) { return settingView(page, S); },
-    dacView(page) { const r = QA.S.results[page]; return r && QA.isGeneric(r.results) ? dacViewOf(page, r.results, QA.settings()[page]) : null; },
+    dacView(page) { const r = QA.S.results[page]; return r && QA.isGeneric(r.results) ? (QA.present && QA.present.dac(page) ? QA.present.view(page) : dacViewOf(page, r.results, QA.settings()[page])) : null; },
     dacViewLabel(page, v) { return dacLabelOf(page, v); },
     // a generic result's view drawn as a model (the self-test and the tests draw each one in turn)
     dacModel(page, res, v) { return genericModel(page, res, v); },

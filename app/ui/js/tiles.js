@@ -415,6 +415,10 @@
     return w && w !== 'None' ? ' · ' + w + '-weighted' + (user ? ' + your curve' + (name ? ' (' + name + ')' : '') : '') : '';
   };
   const wtOf = (res) => wtText(res.weighting, res.weightingUser === true, res.weightingUserName);
+  // the band and weighting a run's THD+N and SNR were read in, and the menus that set them (the cards of a page drawn
+  // from its presentation say them as the tiles do)
+  QA.bandWords = (res) => (res && res.band ? bandText(res.band) + wtOf(res) : '');
+  QA.tileMenus = (meas, S) => menus(meas, S);
   // THD+N's notch where it was widened past the one stated (a tone between bins whose leakage stands over the noise): what
   // the figure leaves out is named with it
   const notchText = (res) => {
@@ -1669,6 +1673,11 @@
   QA.tiles = (page) => {
     const settings = QA.settings();
     if (!settings || !T[page]) return '';
+    // a page drawn from its run's presentation: its cards, detail and checks (present.js); every other as before
+    const pres = QA.present ? QA.present.page(page) : null;
+    const box = document.getElementById('tiles');
+    if (box) box.classList.toggle('present-on', pres !== null);
+    if (pres !== null) { if (box) box.classList.remove('clamped', 'stale'); return pres; }
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? { results: live.results, verdict: live.verdict } : QA.S.results[page];
     const res = r ? r.results : null;

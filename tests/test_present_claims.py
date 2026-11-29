@@ -68,8 +68,8 @@ def test_the_patterns_find_what_they_are_for():
     assert not said_wrongly("THD+N −116.2 dB at −1.0 dBFS · H2 to H10 · 20 Hz – 20 kHz · 0.00016 %")
 
 
-# where the page as it stands still says one of these (the DAC's checks, by their codes and parts): the target
-TODAY_FAILS = {"dac_thd", "dac_thd_old_readings", "dac_thd_old_series", "dac_thd_old_records"}
+# where the page still says one of these: none (the page drawn from the presentation names none of them)
+TODAY_FAILS = set()
 
 
 def _page_text(tmp_path, name):
@@ -88,11 +88,18 @@ def _page_text(tmp_path, name):
         if rec["results"].get("generic"):
             ctl.patch_settings({"dac": {"source": "Audio device"}})
         st, schema = ctl.state(), cl.schema()
+        from app import present as PR
         got = {"measurement": "thd", "runId": rec.get("id") or "r0001", "results": rec["results"], "verdict": rec.get("verdict"),
-               "own": rec.get("own"), "headline": HL.headline("thd", rec["results"], rec.get("own"))}
+               "own": rec.get("own"), "headline": HL.headline("thd", rec["results"], rec.get("own")), "analysis": "as measured"}
+        got["present"] = PR.present("thd", got, "as measured")
+        # the page as it opens, then with every reading and every check open, each check's evidence too
         body = ("QA.S.results.thd = " + json.dumps(got) + "; QA.S.server.view.page = 'thd';"
                 " var t = __tilesRead('thd'); QA.graph.render('thd');"
-                " return { tiles: t.html, banners: QA.pages.banners(), head: document.getElementById('graphHead').innerHTML };")
+                " var first = { tiles: t.html, banners: QA.pages.banners(), head: document.getElementById('graphHead').innerHTML };"
+                " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: '*' } }; QA.S.ui.presentChecks = { thd: true };"
+                " var all = QA.tiles('thd'), ev = (QA.S.results.thd.present.checks || []).map(function (k) {"
+                "   QA.S.ui.presentCheck = { thd: { run: QA.S.results.thd.runId, id: k.id } }; return QA.tiles('thd'); }).join(' ');"
+                " return { tiles: first.tiles, banners: first.banners, head: first.head, all: all, evidence: ev };")
         from tests.test_window_js import HELP  # noqa: F401  (loaded by window)
         ans = window(tmp_path, body, st, schema)
     finally:

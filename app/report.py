@@ -161,6 +161,10 @@ SCOPES = ("shown", "latest", "all")
 # what a run's figures and verdict are: "now", analysed again with the analysis settings, view and limits in force (as
 # the window shows a run, its own on show and any opened or laid over it), or "measured", as they were when it was made
 ANALYSES = ("now", "measured")
+# A run that played several tones (a DAC's Level & distortion): its spectrum drawn at the default tone with the others'
+# figures in a table under it (the default), at the tone on show in the window, or once per tone
+TONES = ("default", "shown", "every")
+TONE_WORDS = {"default": "The default tone, the others in a table", "shown": "The tone on screen", "every": "Every tone"}
 # how a recipe run ended, in words: an execution state never reads as a verdict ("couldn't run", not "failed"; a run
 # stopped by a step that failed its limit says so)
 STATE_WORDS = {"done": "ran through", "failed": "couldn't run", "stopped": "stopped at a step that failed its limit", "cancelled": "cancelled"}
@@ -950,12 +954,17 @@ def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str
 def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
                 sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
                 margin_db: Optional[float] = None, recipe_run: Optional[str] = None, series: Optional[str] = None,
-                analysis: Optional[str] = None) -> dict:
+                analysis: Optional[str] = None, tones: Optional[str] = None, stimulus=None) -> dict:
     """The runs: those listed (run_ids), a scope (on show, the latest of each measurement, every run), one recipe run's
     (recipe_run, its q id) or a series' (series: the job id its rounds were kept under); one way only. analysis: "now"
     (the default for runs listed or a scope: each run as the window shows it, analysed again with the analysis settings,
     view and limits in force) or "measured" (as each run was made and graded; always so for a recipe run or a series,
-    whose steps were graded against their recipe's own limits)."""
+    whose steps were graded against their recipe's own limits). tones: how a run that played several tones has its
+    spectrum drawn (TONES: "default", the default tone with the others' figures in a table under it; "shown", the
+    tone on show, `stimulus` naming it as the window does, a tone or {measurement: tone}; "every", one graph per tone);
+    its CSV holds every tone's points whatever this is."""
+    if tones is not None and tones not in TONES:
+        raise ApiError(400, "bad_request", f"tones is one of {', '.join(TONES)}.")
     if fmt not in ("pdf", "csv", "both"):
         raise ApiError(400, "bad_format", "format is pdf, csv or both")
     named = [k for k, v in (("runIds", run_ids), ("scope", scope), ("recipeRun", recipe_run), ("series", series)) if v is not None]
@@ -1020,6 +1029,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             for rec in recs:
                 rec["analysis"] = _as_measured(rec)
         run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views, rec.get("results")) for rec in recs}
+        tone_mode = tones or "default"
         blocks = _blocks(recs, rr, one_round=recipe_run is not None)
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
         records = _series_records(ctl, blocks, recs)
@@ -1041,15 +1051,56 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     try:
         for rec in again:                              # analysed outside the lock, as an overlay is: the window goes on
             _analyse_again(ctl, rec, made)
+        run_tones = {rec["id"]: _tones_of(ctl, rec, tone_mode, stimulus, how) for rec in recs}
         files, pages, grades = _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title,
-                                             session, analyzer_line, log, run_views, how, made, logins=logins)
+                                             session, analyzer_line, log, run_views, how, made, logins=logins,
+                                             tones={k: v for k, v in run_tones.items() if v})
         with ctl.lock:
             sess.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
     finally:
         with ctl.lock:
             ctl.reports_writing -= 1
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
-            "pages": pages, "grades": grades, "views": run_views, "analysis": how}
+            "pages": pages, "grades": grades, "views": run_views, "analysis": how, "tones": tone_mode}
+
+
+def _tones_of(ctl, rec: dict, mode: str, stimulus, how: str) -> Optional[dict]:
+    """How a run's spectrum is drawn at its tones ({draw: [stimulus for plots.draw], others: [lines]}), for a run that
+    played several (a DAC's Level & distortion); None for any other."""
+    from . import present as PR
+    res = rec.get("results")
+    if not (plots.is_generic(res) and rec["meas"] in PR.PAGES):
+        return None
+    stims = PR.dac_stimuli(res)
+    pres = PR.present(rec["meas"], {"results": res}) or {}
+    spec = next((v for v in pres.get("views") or [] if v["id"] == "spectrum"), None) or {}
+    analysis = "as measured" if how == "measured" else "analysed again"
+    shown = {x["id"]: ctl.picture_stimulus(rec["meas"], rec["id"], res, x["id"], analysis) for x in stims}
+    drawable = [x for x in stims if (shown.get(x["id"]) or {}).get("spectrum") or (spec.get("per") or {}).get(x["id"], "none") != "none"]
+    if not drawable:
+        return None
+    default = next((x for x in drawable if x.get("default")), drawable[0])
+    asked = stimulus.get(rec["meas"]) if isinstance(stimulus, dict) else stimulus
+    if mode == "shown" and asked is not None and asked not in [x["id"] for x in stims]:
+        raise ApiError(400, "bad_stimulus", f"Run {rec['id']} has no tone {asked!r}: one of {', '.join(x['id'] for x in stims)}.")
+    if mode == "default":
+        pick = [default]
+    elif mode == "shown":
+        pick = [x for x in drawable if x["id"] == asked] or [default]
+    else:
+        pick = drawable
+    others = []
+    if mode == "default":
+        for x in stims:
+            if x["id"] == default["id"]:
+                continue
+            figs = [f for f in pres.get("figures") or [] if f.get("stimulus") == x["id"]][:5]
+            words = []
+            for f in figs:
+                per = f.get("per") or {}
+                words.append(f["name"] + " " + " / ".join(f"{c} {p['text']}" if c != "LR" else p["text"] for c, p in per.items()))
+            others.append(f"{x['name']}: " + ("; ".join(words) if words else "no figure of its own in this run"))
+    return {"draw": [shown[x["id"]] for x in pick if shown.get(x["id"])], "others": others}
 
 
 from .readings import device_words as _device_words   # noqa: E402  (a run's device under test, in words)
@@ -1072,7 +1123,7 @@ def _devices(recs: List[dict]) -> List[dict]:
 
 
 def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
-                  log, run_views, how, made, logins=()):
+                  log, run_views, how, made, logins=(), tones=None):
     """The report's files written into out_dir: (files, pages, grades). logins: _logins of the whole project log."""
     for rec in list(recs) + list(records.values()):    # a verdict not in force (graded with limits off) is neither shown nor counted
         if not LM.in_force(rec.get("verdict"), (rec.get("settings") or {}).get("limits")):
@@ -1099,7 +1150,8 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
         job = {"recs": recs, "sec": sec, "theme": theme, "title": title, "session": session, "analyzer": analyzer_line,
                "analysis": ("Figures and verdicts: " + (_as_now_words(made)[0].lower() + _as_now_words(made)[1:] if how == "now" else
                             "as each run was measured, with the analysis settings and limits of its time") + "; each run's page says which"),
-               "log": log, "logins": logins, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables}
+               "log": log, "logins": logins, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables,
+               "tones": tones or {}}
         toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
         with PdfPages(p) as pdf:
             book = _Book(pdf, False)
@@ -1416,7 +1468,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             _series_page(book, draw[1], draw[2])
         else:
             rec = draw[1]
-            _run_pages(book, rec, sec, theme, job["views"][rec["id"]], draw[2], draw[3])
+            _run_pages(book, rec, sec, theme, job["views"][rec["id"]], draw[2], draw[3], (job.get("tones") or {}).get(rec["id"]))
     for m, rs in together:
         toc.append((f"{ST.TITLES[m]}: {len(rs)} runs together", book.pages + 1))
         _together_page(book, m, rs, theme)
@@ -1603,7 +1655,7 @@ BRAND_W = 0.13                                      # the Timbrescope mark above
 TITLE_SIZE = 8.5                                    # a graph's title in a report, wrapped to the frame
 
 
-def _graph(book, fig, box, m, r, s, view, theme, notes) -> None:
+def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None) -> None:
     """One view of a run in a box of the page; a view with nothing to draw says so rather than stopping the report. The
     graph's title is wrapped inside the frame, clear of the mark above its right corner."""
     if book.dry:
@@ -1611,7 +1663,7 @@ def _graph(book, fig, box, m, r, s, view, theme, notes) -> None:
     ax = fig.add_axes(box)
     plots.brand(fig, theme, x=box[0] + box[2], y=box[1] + box[3] + 0.004, anchor="right", size=7.0)      # above the graph's top right corner
     try:
-        plots.draw(ax, m, r, s, view, theme, notes)
+        plots.draw(ax, m, r, s, view, theme, notes, stimulus)
     except Exception as e:                             # noqa: BLE001  (a view this run has no data for)
         ax.clear()
         ax.set_axis_off()
@@ -1775,7 +1827,7 @@ def _reading_head(fig, y: float) -> float:
 
 
 def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: Optional[List[str]] = None,
-               entry: Optional[dict] = None) -> None:
+               entry: Optional[dict] = None, tones: Optional[dict] = None) -> None:
     """A run's pages: its title (a recipe's step: the step's name, the measurement and the step's place in its recipe
     run on the line under it; the first run of a recipe run headed by it, `band`), then whichever of graph, readings,
     checks, settings and note were chosen; readings that didn't fit continue on pages of their own; further views two
@@ -1821,9 +1873,14 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     if sec["notes"] and rec.get("note"):
         y = _put(fig, LEFT, y, _wrap("Note: " + str(rec["note"]), width, 8.5, style="italic"), 8.5, style="italic") + _line_h(8.5) - 0.016
     notes = rec.get("annotations") if sec["notes"] else None
+    drawn = list(tones["draw"]) if tones else []
+    first = drawn[0] if drawn else None              # the tone every graph of the run is drawn at (one per tone: more)
     if sec["graph"]:
-        _graph(book, fig, [0.1, y - 0.375, 0.85, 0.325], m, r, s, views[0], theme, notes)
+        _graph(book, fig, [0.1, y - 0.375, 0.85, 0.325], m, r, s, views[0], theme, notes, first)
         y -= 0.42
+        if tones and tones.get("others"):          # the other tones' figures, a line each, under the graph
+            lines = [ln for o in ["The other tones, not drawn:"] + tones["others"] for ln in _wrap(o, width, 8, indent="   ")]
+            y = _put(fig, LEFT, y + 0.02, lines, 8) + _line_h(8) - 0.02
     # what goes under the readings, at the foot of the page: the checks and the settings, wrapped
     chk = [("✓ " if c["level"] == "ok" else "! ") + c["text"] for c in r.get("checks", [])] if sec["checks"] else []
     chk_lines = [ln for t in chk for ln in _wrap(t, width, 8, indent="   ")]
@@ -1865,12 +1922,14 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         foot_block(fig, y)
     book.save(fig)
     name = f"{head}  ·  {rec['id']}"
-    more = views[1:] if sec["graph"] else []
+    more = [(v, first) for v in views[1:]] if sec["graph"] else []
+    if sec["graph"] and len(drawn) > 1:            # every tone: the first view again at each of the others
+        more = [(views[0], d) for d in drawn[1:]] + more
     for k in range(0, len(more), 2):                   # further views of the run, two to a page
         fig = plt.figure(figsize=(PAGE_W, PAGE_H))
         _page_title(fig, name + ": more views")
-        for j, view in enumerate(more[k:k + 2]):
-            _graph(book, fig, [0.1, 0.53 - 0.44 * j, 0.85, 0.35], m, r, s, view, theme, notes)
+        for j, (view, st) in enumerate(more[k:k + 2]):
+            _graph(book, fig, [0.1, 0.53 - 0.44 * j, 0.85, 0.35], m, r, s, view, theme, notes, st)
         book.save(fig)
     if sec["harmonics"]:
         _harmonics_page(book, rec, theme, name)

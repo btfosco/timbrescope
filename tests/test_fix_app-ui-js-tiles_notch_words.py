@@ -21,7 +21,9 @@ def test_the_thdn_tile_prints_the_notch_shape_q_and_its_departure(app):
     thd = _low_q_run(c, ctl)
     words = thd["results"]["channels"]["L"]["notchWords"]
     assert "combined Q, 1.17" in words and "departs" in words, words
-    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; var h = QA.tiles('thd');"
+    # the tiles' builder (the Generator page's, a run without a presentation's) prints it in the THD+N tile
+    old = {k: v for k, v in thd.items() if k != "present"}
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(old) + "; var h = QA.tiles('thd');"
               " document.getElementById('tiles').innerHTML = h; return { html: h, bad: QA.unreadable() };")
     m = re.search(r'data-tile="thdn".*?(?=<div class="tile[ "])', ans["html"], re.S)
     assert m, ans["html"]
@@ -29,6 +31,14 @@ def test_the_thdn_tile_prints_the_notch_shape_q_and_its_departure(app):
     assert "notch Q 3, second-order" in tile, tile
     assert "combined Q, 1.17" in tile and "departs from its notch" in tile, tile
     assert not ans["bad"], ans["bad"]
+    # the page drawn from its presentation: the departure beside the THD+N figure, the notch's words in its detail
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; var card = QA.tiles('thd');"
+              " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: 'thdn' } }; var d = QA.tiles('thd');"
+              " document.getElementById('tiles').innerHTML = d; return { card: card, detail: d, bad: QA.unreadable() };")
+    assert not ans["bad"], ans["bad"]
+    card = re.search(r'data-fig="thdn".*?(?=<div class="pc[ "])', ans["card"], re.S).group(0)
+    assert "departs from its notch" in card, card
+    assert "combined Q, 1.17" in ans["detail"] and "departs from its notch" in ans["detail"]
 
 
 def test_the_checks_say_the_combined_q_departs_from_the_standard(app):

@@ -680,11 +680,14 @@ class Client:
         return self.request("PUT", f"/api/v1/runs/{run_id}/annotations", {"annotations": annotations})
 
     def export_png(self, run_id=None, measurement=None, view=None, theme="light", width=None, height=None, overlays=None,
-                   zoom=None, title=None, stamp=None):
-        """overlays: run ids, or True for the ones on the window's graph; zoom {x0, x1, y0, y1}; stamp: True or text."""
+                   zoom=None, title=None, stamp=None, stimulus=None, analysis=None, fitted=None):
+        """overlays: run ids, or True for the ones on the window's graph; zoom {x0, x1, y0, y1}; stamp: True or text;
+        analysis: "as measured" or "analysed again" (Level & distortion); stimulus: a DAC run's tone, fitted: its
+        fitted tones as stems."""
         return self.request("POST", "/api/v1/export/png", {k: v for k, v in (
             ("runId", run_id), ("measurement", measurement), ("view", view), ("theme", theme), ("width", width), ("height", height),
-            ("overlays", overlays), ("zoom", zoom), ("title", title), ("stamp", stamp)) if v is not None})
+            ("overlays", overlays), ("zoom", zoom), ("title", title), ("stamp", stamp), ("stimulus", stimulus),
+            ("analysis", analysis), ("fitted", fitted)) if v is not None})
 
     def step_preview(self, run_id: str, i: int):
         """One step of a stepped sweep on file as it was recorded: its spectrum and waveform. i counts from 0."""
@@ -725,11 +728,14 @@ class Client:
         results and grade) or "analysed again" (under today's analysis settings); the results as results() gives them."""
         return self.request("POST", f"/api/v1/results/{measurement}/analysis", {"mode": mode})
 
-    def spectrum(self, measurement: str, fmin: float, fmax: float, run: Optional[str] = None):
-        """The spectrum of the run on show between fmin and fmax Hz at full resolution (thd, noise, gen, imd)."""
+    def spectrum(self, measurement: str, fmin: float, fmax: float, run: Optional[str] = None,
+                 stimulus: Optional[str] = None, analysis: Optional[str] = None):
+        """The spectrum of the run on show between fmin and fmax Hz at full resolution (thd, noise, gen, imd); a DAC
+        run's at one tone (stimulus), drawn from its raw capture; analysis: as measured or analysed again."""
         q = {"fmin": fmin, "fmax": fmax}
-        if run:
-            q["run"] = run
+        for k, v in (("run", run), ("stimulus", stimulus), ("analysis", analysis)):
+            if v:
+                q[k] = v
         return self.request("GET", f"/api/v1/results/{measurement}/spectrum", query=q)
 
     def compare(self, measurement: str, runs=None, csv: bool = False, analysis=None):
@@ -751,11 +757,13 @@ class Client:
         return self.get(f"/api/v1/results/{measurement}/readings")
 
     def plot(self, measurement: Optional[str] = None, run: Optional[str] = None, view: Optional[str] = None,
-             width: int = 1200, height: int = 520, theme: str = "light", out: Optional[str] = None) -> bytes:
+             width: int = 1200, height: int = 520, theme: str = "light", out: Optional[str] = None,
+             stimulus: Optional[str] = None, fitted: Optional[bool] = None) -> bytes:
         """A PNG of the run on show of a measurement, or of a run on file (run): the bytes, written to `out` when given.
-        view: which of its graphs; theme: light, dark or bw."""
+        view: which of its graphs; theme: light, dark or bw; stimulus: a DAC run's tone (fitted: its fitted tones)."""
         path = f"/api/v1/runs/{run}/plot.png" if run else f"/api/v1/results/{measurement}/plot.png"
-        q = {k: v for k, v in {"view": view, "width": width, "height": height, "theme": theme}.items() if v is not None}
+        q = {k: v for k, v in {"view": view, "width": width, "height": height, "theme": theme, "stimulus": stimulus,
+                                "fitted": (1 if fitted else None)}.items() if v is not None}
         png = self.request("GET", path, query=q, raw=True, timeout=60)
         if out:
             Path(out).write_bytes(png)
@@ -809,10 +817,13 @@ class Client:
         """Have the app write a WAV file of the frequency sweep's tones, for an outside source to play (tvf.file* settings)."""
         return self.request("POST", "/api/v1/tvf/testfile", {"path": self._whole(path)} if path else {})
 
-    def run_csv(self, run_id: str, out: Optional[str] = None, analysis: Optional[str] = None) -> str:
+    def run_csv(self, run_id: str, out: Optional[str] = None, analysis: Optional[str] = None,
+                stimulus: Optional[str] = None) -> str:
         """A run's data as CSV text (details, readings, every graph point); out: also written there. analysis: "now" (as
-        the window shows it, the default) or "measured" (as it was made)."""
-        text = self.request("GET", f"/api/v1/runs/{run_id}/data.csv", query={"analysis": analysis} if analysis else None,
+        the window shows it, the default) or "measured" (as it was made); stimulus: a DAC run's tone, whose spectrum on
+        show follows."""
+        q = {k: v for k, v in (("analysis", analysis), ("stimulus", stimulus)) if v}
+        text = self.request("GET", f"/api/v1/runs/{run_id}/data.csv", query=q or None,
                             raw=True, timeout=120).decode("utf-8")
         if out:
             Path(out).write_text(text, encoding="utf-8")
@@ -843,9 +854,12 @@ class Client:
         """One run: the settings it was taken with, its results, its verdict."""
         return self.get(f"/api/v1/runs/{rid}")
 
-    def run_results(self, rid: str, graph: bool = True):
-        """A run analysed again with the current analysis settings."""
-        return self.get(f"/api/v1/runs/{rid}/results", **({} if graph else {"graph": 0}))
+    def run_results(self, rid: str, graph: bool = True, analysis: Optional[str] = None):
+        """A run analysed again with the current analysis settings; analysis "measured": as it was made."""
+        q = {} if graph else {"graph": 0}
+        if analysis:
+            q["analysis"] = analysis
+        return self.get(f"/api/v1/runs/{rid}/results", **q)
 
     def analyse_run(self, rid: str, settings: Optional[Dict[str, Dict[str, Any]]] = None, keep: bool = False,
                     graph: bool = True):
@@ -972,14 +986,16 @@ class Client:
     def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
                sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
                margin_db: Optional[float] = None, recipe_run: Optional[str] = None, series: Optional[str] = None,
-               analysis: Optional[str] = None):
-        """views: "shown" (each run's own view), "all", a list of views, or {measurement: [views]}; analysis: "now" (each
+               analysis: Optional[str] = None, tones: Optional[str] = None, stimulus=None):
+        """tones: a run that played several tones (a DAC's Level & distortion) drawn at the default tone with the others
+        in a table ("default"), the tone on screen ("shown", stimulus naming it) or every tone ("every").
+        views: "shown" (each run's own view), "all", a list of views, or {measurement: [views]}; analysis: "now" (each
         run as the window shows it, the default) or "measured" (as it was made; a recipe run's or series' always); sections also take
         grades, contents, harmonics and combined; margin_db: how close to its limit a pass counts as marginal. The runs:
         run_ids, a scope, one recipe run (recipe_run, "q0003") or a series (series, its rounds' job, "j0004"): one of them."""
         body = {"format": fmt, "theme": theme}
         for k, v in (("runIds", run_ids), ("scope", scope), ("recipeRun", recipe_run), ("series", series), ("sections", sections),
-                     ("title", title), ("views", views), ("analysis", analysis)):
+                     ("title", title), ("views", views), ("analysis", analysis), ("tones", tones), ("stimulus", stimulus)):
             if v is not None and v != "":              # an empty list is sent: runIds [] is refused, not taken for the runs on show
                 body[k] = v
         if margin_db is not None:

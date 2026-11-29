@@ -75,7 +75,7 @@ def test_a_dac_figure_is_its_reading_copied(name):
                 continue
             seen += 1
             if r["value"] is None:
-                assert c["value"] is None and c["why"] == r["reason"]
+                assert c["value"] is None and c["why"] == PR.public(r["reason"])
                 continue
             assert c["value"] == pytest.approx(r["value"], rel=0, abs=0) and c["bound"] == r["bound"]
             assert c["interval"] == r["interval"]                                   # the lower end's None kept
@@ -178,17 +178,30 @@ def test_each_check_once_in_its_producer_s_word():
     assert all(k["verdict"] != "not applicable" for k in a["checks"] + p["checks"])
 
 
+def test_a_figure_read_at_the_loudest_tone_names_that_tone_even_at_0_dbfs():
+    # an older run's unsuffixed SINAD and ENOB are the loudest part's (0 dBFS here), never the default tone's
+    p = PR.present("thd", _got("dac_thd"))
+    by = {f["id"]: f for f in p["figures"]}
+    assert by["sinad"]["stimulus"] == "t0" and by["enob"]["stimulus"] == "t0"
+    assert by["enob"]["per"]["L"]["value"] == by["enob:0"]["per"]["L"]["value"]
+    assert by["thdn"]["stimulus"] == "t1"
+
+
 def test_the_stimuli_are_named_by_their_real_level_and_the_default_is_one_db_below_l1():
     p = PR.present("thd", _got("dac_thd"))
     names = [s["name"] for s in p["stimuli"]]
     assert "−1 dBFS" in names and not any(n.startswith("t") for n in names)
     assert [s["id"] for s in p["stimuli"] if s["default"]] == ["t1"]
     spec = next(v for v in p["views"] if v["id"] == "spectrum")
-    assert spec["trace"] == "full" and "t1" in spec["stimuli"]
+    assert spec["trace"] == "reduced" and spec["reduced"] == "remainder floor and fitted lines" and "t1" in spec["stimuli"]
+    assert not any(v["id"] in ("spectrum-near", "spectrum-log") for v in p["views"])      # the one spectrum, zoomed or log
+    got = dict(_got("dac_thd"), display={"spectrum": {"t1": {"cols": 960}}})
+    spec = next(v for v in PR.present("thd", got)["views"] if v["id"] == "spectrum")
+    assert spec["trace"] == "full" and spec["per"]["t1"] == "full" and spec["per"]["t60"] == "reduced"
     old = next(v for v in PR.present("thd", _got("dac_thd_old_series"))["views"] if v["id"] == "spectrum")
     assert old["trace"] == "reduced"                                        # what survives, under its true name
     none = next(v for v in PR.present("thd", _got("dac_thd_old_records"))["views"] if v["id"] == "spectrum")
-    assert none["trace"] == "none"
+    assert none["trace"] == "none" and set(none["per"].values()) == {"none"}
 
 
 # -- the read path ----------------------------------------------------------------------------------------------------
@@ -234,3 +247,35 @@ def test_an_analysis_setting_changed_shows_it_analysed_again_and_as_measured_put
     assert got["analysis"] == "as measured" and got["gradedNow"] is True and got["verdict"]["pass"] is False
     with pytest.raises(Exception):
         ctl.set_analysis("thd", "now")
+
+
+def test_the_grid_has_a_row_a_check_its_verdict_the_weakest_and_the_line_counts_the_rows():
+    p = PR.present("thd", _got("dac_thd"))
+    rows = p["checkRows"]
+    assert len({(r["family"], r["name"]) for r in rows}) == len(rows) and len(rows) < len(p["checks"])
+    every = {k["id"]: k for k in p["checks"]}
+    for r in rows:
+        words = [every[m]["verdict"] for m in r["members"]]
+        assert r["verdict"] == min(words, key=PR.WEAKEST.index)                  # never better than its worst stimulus
+    assert p["line"]["text"].startswith(f"{len(rows)} checks:")
+    assert sorted(m for r in rows for m in r["members"]) == sorted(every)      # every check of the run in one row
+
+
+def test_a_record_in_the_evidence_is_named_by_its_stimulus_never_its_code():
+    rec = load("dac_thd")
+    p = PR.present("thd", _got("dac_thd"))
+    codes = set((rec["results"]["dac"]["record"].get("testLevels") or {}))
+    for k in p["checks"]:
+        for row in (k.get("evidence") or {}).get("rows") or []:
+            for cell in row:
+                assert not any(c in str(cell).split() for c in codes), (k["name"], row)
+    names = [s["name"] for s in p["stimuli"]]
+    assert len(names) == len(set(names))                                       # two tones and a burst at one level: told apart
+
+
+def test_a_limit_on_another_reading_that_fails_is_named_and_the_figure_s_chip_keeps_its_own():
+    got = _got("analogue_thd_failed")
+    v = dict(got["verdict"], own=True, more=[{"reading": "Gain", "label": "Gain", "state": "fail", "passes": {"L": False}}])
+    p = PR.present("thd", dict(got, verdict=v))
+    assert p["grade"]["own"] == "pass" and p["grade"]["overall"] == "fail"
+    assert "limit failed: Gain" in p["line"]["text"] and "THD+N" not in p["line"]["text"].split("limit failed:")[1]

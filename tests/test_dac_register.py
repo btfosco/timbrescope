@@ -345,10 +345,14 @@ def test_a_dac_capable_measurement_runs_from_an_audio_device_and_gives_all_its_d
         assert c.plot(m, view=view, width=500, height=300)[:4] == b"\x89PNG", view
     drawn = RP._views_for(m, c.settings(), "all", r)   # a report with every view draws each of the result's own once
     assert {plots.generic_view(m, r, v) for v in drawn} >= set(own), (m, drawn, own)
-    if m == "thd":                                   # a zoomed spectrum: refused in words of its own, nothing re-analysed
-        with pytest.raises(ClientError) as e:
-            c.spectrum(m, 100.0, 2000.0)
-        assert e.value.status == 409 and "DAC" in str(e.value) and "intermodulation" not in str(e.value)
+    if m == "thd":                                   # a zoomed spectrum: one tone's, drawn from the raw capture, no reading moved
+        before = c.results(m)["results"]
+        z = c.spectrum(m, 100.0, 2000.0)
+        assert z["stimulus"] and z["spectrum"]["unit"] == "dBFS" and z["spectrum"]["fmax"] == 2000.0
+        assert c.results(m)["results"] == before
+        with pytest.raises(ClientError) as e:         # a tone it didn't play: refused in words of its own
+            c.spectrum(m, 100.0, 2000.0, stimulus="t7")
+        assert e.value.status == 400 and "no tone" in str(e.value)
     if m == "tvf":                                   # a step preview: the run is a DAC's, not "not a stepped sweep"
         with pytest.raises(ClientError) as e:
             c.step_preview(rid, 0)
