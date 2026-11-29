@@ -101,7 +101,9 @@ def _characterise(c, steps):
         j = wait_state(c, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":
             return j
-        c.continue_job(job["id"], by="test", answer=None, prompt=j["prompt"]["n"])
+        # the polarity's prompt needs a choice (a plain Continue is never one): left for another time, as before
+        c.continue_job(job["id"], by="test", prompt=j["prompt"]["n"],
+                       choice="skip" if j["prompt"].get("needs") == "choice" else None)
         wait_state(c, job["id"], ("running", "done", "failed", "cancelled"))
 
 

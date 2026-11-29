@@ -237,7 +237,7 @@ ACTIONS = {
     "char-open": "GET /analyzer/characterisation", "char-tick": "draft: POST /analyzer/characterise",
     "char-wiring": "draft: POST /analyzer/characterise", "char-check": "draft: POST /analyzer/characterise",
     "char-cancel": LOOKS, "char-start": "POST /analyzer/characterise", "char-view": "GET /analyzer/characterisation",
-    "char-view-close": LOOKS, "char-end-close": LOOKS, "hookup-why": LOOKS,
+    "char-view-close": LOOKS, "char-end-close": LOOKS, "before-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
     "hookup-confirm": "POST /hookup/confirm", "hookup-wiring": "PUT /view", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue", "job-choose": "POST /jobs/j0001/continue",
     "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
     "dac-view": "PATCH /settings",                   # a view of a DAC's generic result: the page's view set where it names one
