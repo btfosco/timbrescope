@@ -1099,73 +1099,150 @@
       + `<div style="display: flex; gap: 8px"><button type="button" class="small-btn" data-act="xfer-all" data-v="1">Tick all</button><button type="button" class="small-btn" data-act="xfer-all" data-v="0">Untick all</button></div>`
       + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export…' : 'Import ' + n}</button></div></div>`;
   }
-  // The hookup, drawn: the analyzer's outputs, what they feed, and its inputs, as the Signal path and Project pages
-  // have it. A DAC fed codes (dac true) [design 12.3]: its outputs to the analyzer's inputs, the analyzer's outputs
-  // drawn unconnected.
-  function hookupSvg(dac) {
-    const s = QA.settings(), p = s.path, ss = s.session;
-    const mixed = p.mode === 'Mixed', outBal = (mixed ? p.out : p.mode) === 'Balanced', inBal = (mixed ? p.in : p.mode) === 'Balanced';
-    const play = { Left: 'L', Right: 'R', Both: 'LR' }[p.chan] || 'LR';
-    const dut = ss.dut, load = dut === 'device' ? +ss.load || 0 : 0, ext = [+p.extL || 0, +p.extR || 0], pad = Math.max(0, +p.pad || 0);
-    const W = 620, H = 236, col = { L: 'var(--trace-l)', R: 'var(--trace-r)' };
-    const yOf = { L: [52, 78], R: [150, 176] };
-    let g = '';
-    // a title too long for its box goes onto a second and third line, at word breaks (the last line cut only past three)
-    const lines = (t, n) => {
-      const out = [];
-      String(t).split(/\s+/).filter(Boolean).forEach((w) => { const k = out.length - 1; if (k >= 0 && (out[k] + ' ' + w).length <= n) out[k] += ' ' + w; else out.push(w.length > n ? w.slice(0, n - 1) + '…' : w); });
-      if (out.length > 3) { out.length = 3; out[2] = (out[2].length > n - 1 ? out[2].slice(0, n - 1) : out[2]) + '…'; }
-      return out.length ? out : [''];
+  // The hookup, drawn from the app's own description of it (hookup.drawing, app/hookupdraw.py: made from the parts the
+  // hookup's key and checks are made from, so nothing is drawn that the confirmation does not name). One drawing for the
+  // hookup sheet, the guide and a prompt that changes the bench, in two arrangements of the same boxes: across the page
+  // where its box is 700 px or wider, down it below that (CSS container query, .hk-fit). Every word is 12 units, in a
+  // drawing 760 units across (shown from 700 px) or 280 down (shown at its width up to 340 px), so no word is under 11 px
+  // in any box from 257 px up (the guide's, 304, and the hookup sheet's on a window 380 px wide, 304), and nothing is cut.
+  const HK_FS = 12, HK_CH = 6.6;                     // the drawing's text size, and a character's width at it
+  const hkColour = (ch) => (ch === 'L' ? 'var(--trace-l)' : ch === 'R' ? 'var(--trace-r)' : 'var(--text-2)');
+  const hkWrap = (t, n) => {                         // words onto lines of at most n characters, never cut
+    const out = [];
+    String(t || '').split(/\s+/).filter(Boolean).forEach((w) => { const k = out.length - 1; if (k >= 0 && (out[k] + ' ' + w).length <= n) out[k] += ' ' + w; else out.push(w); });
+    return out.length ? out : [''];
+  };
+  const HK_STATE = { cap: ' · 50 Ω cap', short: ' · shorting cap', term: ' · terminated', open: ' · open', listens: ' · listens' };
+  const hkPinWords = (p, mark) => p.label + (HK_STATE[p.state] || '') + (mark ? ' · ' + mark : '');
+  const hkText = (x, y, t, o) => { o = o || {}; return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${o.a || 'start'}" style="fill: ${o.c || 'var(--text-2)'}; font-size: ${o.fs || HK_FS}px${o.b ? '; font-weight: 600' : ''}">${esc(t)}</text>`; };
+  const hkBox = (x, y, w, h, b, lines, dashed) => {
+    const st = dashed ? 'fill: none; stroke: var(--line-strong); stroke-dasharray: 5 4' : 'fill: var(--panel-2); stroke: ' + (b.changed ? 'var(--warn)' : 'var(--line-strong)') + (b.changed ? '; stroke-width: 2' : '');
+    let g = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="8" style="${st}"></rect>`;
+    lines.title.forEach((l, i) => { g += hkText(x + w / 2, y + 18 + i * 15, l, { a: 'middle', c: dashed ? 'var(--text-3)' : 'var(--text)', b: true }); });
+    lines.sub.forEach((l, i) => { g += hkText(x + w / 2, y + 18 + lines.title.length * 15 + i * 15, l, { a: 'middle', c: b.changed ? 'var(--warn)' : 'var(--text-3)' }); });
+    return g;
+  };
+  const hkTerm = (x, y, p) => {
+    if (p.state === 'cap' || p.state === 'short' || p.state === 'term') return `<rect x="${(x - 7).toFixed(1)}" y="${(y - 6).toFixed(1)}" width="14" height="12" rx="3" style="fill: var(--text-3); stroke: var(--text-2)"></rect>`;
+    const on = p.state === 'used' || p.state === 'listens';
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" style="fill: ${on ? hkColour(p.ch) : 'var(--panel)'}; stroke: ${on ? hkColour(p.ch) : 'var(--line-strong)'}; stroke-width: 1.4"></circle>`;
+  };
+  const hkLeadStyle = (x) => `fill: none; stroke: ${hkColour(x.ch)}; stroke-width: ${x.changed ? 2.8 : 1.8}${x.dashed ? '; stroke-dasharray: 5 4' : ''}`;
+  const hkCaption = (d, x, y) => ((d.leads || []).some((l) => l.changed) || d.blocks.some((b) => b.changed) ? hkText(x, y, 'Drawn heavier: what changes now.', { c: 'var(--warn)', b: true }) : '');
+  // across: the boxes left to right, each pin on the edge it faces, a lead from pin to pin; pins line up by row
+  function hkAcross(d) {
+    const W = 760, ROW = 28;
+    const widthOf = (b) => {
+      if (!b.pins.length) return 124;
+      let need = 0;
+      [0, 1, 2, 3].forEach((r) => { const L = b.pins.find((p) => p.side === 'l' && p.row === r), R = b.pins.find((p) => p.side === 'r' && p.row === r);
+        need = Math.max(need, (L ? hkPinWords(L).length : 0) * HK_CH + (R ? hkPinWords(R).length : 0) * HK_CH + (L && R ? 40 : 24)); });
+      return Math.min(250, Math.max(150, need));
     };
-    const box = (x, y, bw, bh, title, sub) => `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8" style="fill: var(--panel-2); stroke: var(--line-strong)"></rect><text x="${x + bw / 2}" y="${y + 16}" text-anchor="middle" style="fill: var(--text); font-size: 11px; font-weight: 600">${lines(title, Math.floor(bw / 6.6)).map((l, i) => `<tspan x="${x + bw / 2}" dy="${i ? 13 : 0}">${esc(l)}</tspan>`).join('')}</text>${sub ? `<text x="${x + bw / 2}" y="${y + bh - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc(sub)}</text>` : ''}`;
-    const term = (x, y, label, on, side, c) => `<circle cx="${x}" cy="${y}" r="4" style="fill: ${on ? c : 'var(--panel)'}; stroke: ${on ? c : 'var(--line-strong)'}"></circle><text x="${side === 'r' ? x - 9 : x + 9}" y="${y + 3.5}" text-anchor="${side === 'r' ? 'end' : 'start'}" style="fill: ${on ? 'var(--text-2)' : 'var(--text-3)'}; font-size: 10px; opacity: ${on ? 1 : 0.55}">${label}</text>`;
-    const wire = (x1, y1, x2, y2, c, dash) => `<path d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}" style="fill: none; stroke: ${c}; stroke-width: 1.6${dash ? '; stroke-dasharray: 4 3' : ''}"></path>`;
-    if (dac) {
-      const d = s.dac || {}, dev = QA.dacDevice(s), dacBal = d.output === 'Balanced';
-      const from = !QA.isDigital(s) ? 'no digital source chosen' : d.source === 'Test files' ? (d.player === 'I play them' ? 'test files you play' : 'played by this computer') : 'played by this computer';
-      g += box(8, 22, 112, 190, 'QA403 outputs', 'unconnected');
-      ['L', 'R'].forEach((c) => {
-        const y = yOf[c], cc = col[c];
-        g += term(120, y[0], 'OUT ' + c + '+', false, 'r', cc) + term(120, y[1], 'OUT ' + c + '−', false, 'r', cc);
-        g += term(W - 120, y[0], 'IN ' + c + '+', true, 'l', cc) + term(W - 120, y[1], 'IN ' + c + '−', inBal, 'l', cc);
-        if (!inBal) g += `<path d="M${W - 124} ${y[1]} H${W - 134}" style="fill: none; stroke: var(--text-2); stroke-width: 1.4"></path><rect x="${W - 176}" y="${y[1] - 8}" width="42" height="16" rx="4" style="fill: var(--panel); stroke: var(--text-2)"></rect><text x="${W - 155}" y="${y[1] + 3.5}" text-anchor="middle" style="fill: var(--text-2); font-size: 9.5px">50 Ω</text>`;
-        g += wire(232 + 156, y[0], W - 124, y[0], cc);
-        // balanced into balanced: its − leg to IN−; unbalanced into balanced: its return (the shield) to IN−, dashed,
-        // so IN− is never left open
-        if (inBal) g += wire(232 + 156, y[1], W - 124, y[1], cc, !dacBal);
+    const ws = d.blocks.map(widthOf);
+    const links = d.links || [];
+    const linked = (i) => links.some((k) => k.from === d.blocks[i].id && k.to === (d.blocks[i + 1] || {}).id);
+    const gaps = d.blocks.slice(0, -1).map((_, i) => (linked(i) ? 74 : 0));
+    const free = Math.max(0, W - 8 - ws.reduce((a, b) => a + b, 0) - gaps.reduce((a, b) => a + b, 0));
+    const nLead = gaps.filter((g) => !g).length;
+    const lines = d.blocks.map((b, i) => ({ title: hkWrap(b.title, Math.floor((ws[i] - 16) / 7.4)), sub: hkWrap(b.sub, Math.floor((ws[i] - 16) / HK_CH)) }));
+    const top = 12 + Math.max.apply(null, lines.map((l) => (l.title.length + l.sub.length) * 15)) + 12;
+    const rows = Math.max(1, 1 + Math.max.apply(null, d.blocks.map((b) => Math.max(-1, ...b.pins.map((p) => p.row)))));
+    const y0 = 8, yRow = (r) => y0 + top + 10 + r * ROW, hBox = top + 10 + rows * ROW;
+    const pos = {}, xs = [];
+    let x = 4, g = '';
+    d.blocks.forEach((b, i) => {
+      xs.push(x);
+      const pinless = !b.pins.length;
+      const by = pinless ? y0 + (hBox - Math.max(64, top + 8)) / 2 : y0, bh = pinless ? Math.max(64, top + 8) : hBox;
+      g += hkBox(x, by, ws[i], bh, b, lines[i]);
+      b.pins.forEach((p) => {
+        const px = p.side === 'r' ? x + ws[i] : x, py = yRow(p.row);
+        pos[p.id] = [px, py, p.side];
+        g += hkTerm(px, py, p);
+        g += hkText(p.side === 'r' ? px - 10 : px + 10, py + 4, hkPinWords(p), { a: p.side === 'r' ? 'end' : 'start', c: p.state === 'open' ? 'var(--text-3)' : 'var(--text-2)' });
       });
-      g += box(232, 36, 156, 162, d.source === 'Test files' ? 'The DAC' : dev ? dev.name : 'The DAC', (dacBal ? 'balanced' : 'unbalanced') + ' outputs');
-      g += `<text x="310" y="${H - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc('fed codes: ' + from)}</text>`;
-      g += `<text x="64" y="${H - 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 9.5px">nothing on them</text>`;
-      return `<svg class="hookup-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="The DAC’s outputs to the analyzer’s inputs; the analyzer’s outputs unconnected">${g}</svg>`;
-    }
-    g += box(8, 22, 112, 190, 'QA403 outputs', outBal ? 'balanced' : 'unbalanced');
-    g += box(W - 120, 22, 112, 190, 'QA403 inputs', inBal ? 'balanced' : 'unbalanced');
-    const midX = 232, midW = 156;
-    const midTitle = dut === 'device' ? (ss.device || 'The device') : dut === 'jig' ? 'Impedance jig' : 'Cables only';
-    g += dut === 'none' ? `<text x="${W / 2}" y="${H / 2 + 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 11px">cables only: each output to its input</text>`
-      : box(midX, 36, midW, 162, midTitle, dut === 'jig' ? 'series resistor ' + ss.rs + ' Ω' : load ? 'load ' + load + ' Ω' + (+ss.loadWatts ? ', ' + ss.loadWatts + ' W' : '') + ' on each output' : 'no load named');
-    ['L', 'R'].forEach((c) => {
-      const on = play.indexOf(c) >= 0, y = yOf[c], cc = col[c];
-      g += term(120, y[0], 'OUT ' + c + '+', on, 'r', cc) + term(120, y[1], 'OUT ' + c + '−', on && outBal, 'r', cc);
-      const listens = dut !== 'jig' || true;
-      g += term(W - 120, y[0], 'IN ' + c + '+', listens, 'l', cc) + term(W - 120, y[1], 'IN ' + c + '−', listens && inBal, 'l', cc);
-      // unbalanced inputs: the unused half of each pair wears a 50 Ω terminator, drawn on it
-      if (!inBal) g += `<path d="M${W - 124} ${y[1]} H${W - 134}" style="fill: none; stroke: var(--text-2); stroke-width: 1.4"></path><rect x="${W - 176}" y="${y[1] - 8}" width="42" height="16" rx="4" style="fill: var(--panel); stroke: var(--text-2)"></rect><text x="${W - 155}" y="${y[1] + 3.5}" text-anchor="middle" style="fill: var(--text-2); font-size: 9.5px">50 Ω</text>`;
-      const x0 = 124, x3 = W - 124, a = dut === 'none' ? x3 : midX, b = dut === 'none' ? x0 : midX + midW;
-      if (on) { g += wire(x0, y[0], a, y[0], cc); if (outBal) g += wire(x0, y[1], a, dut === 'none' && !inBal ? y[0] : y[1], cc, !inBal && dut === 'none'); }
-      // an attenuator after the outputs: drawn on the lead, at the device's end, with what it takes away
-      if (on && pad && dut !== 'jig') { const px = (dut === 'none' ? x0 + 40 : a - 52); g += `<rect x="${px}" y="${y[0] - 9}" width="46" height="${outBal ? 44 : 18}" rx="4" style="fill: var(--panel); stroke: var(--warn)"></rect><text x="${px + 23}" y="${y[0] + (outBal ? 17 : 4)}" text-anchor="middle" style="fill: var(--warn); font-size: 10px">−${pad} dB</text>`; }
-      if (dut !== 'none') {
-        g += wire(b, y[0], x3, y[0], cc, !on); if (inBal) g += wire(b, y[1], x3, y[1], cc, !on);
-        const e = ext[c === 'L' ? 0 : 1];
-        if (e) g += `<rect x="${x3 - 62}" y="${y[0] - 9}" width="46" height="${inBal ? 44 : 18}" rx="4" style="fill: var(--panel); stroke: var(--warn)"></rect><text x="${x3 - 39}" y="${y[0] + (inBal ? 17 : 4)}" text-anchor="middle" style="fill: var(--warn); font-size: 10px">${e > 0 ? '+' : '−'}${Math.abs(e)} dB</text>`;
-      }
-      if (!on) g += `<text x="${midX + midW / 2}" y="${(y[0] + y[1]) / 2 + 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${c === 'L' ? 'left' : 'right'}: not playing, input listens</text>`;
+      x += ws[i] + (i < gaps.length ? (gaps[i] || free / Math.max(1, nLead)) : 0);
     });
-    if (!outBal) g += `<text x="64" y="${H - 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 9.5px">shells are ground</text>`;
-    return `<svg class="hookup-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="The hookup as the Signal path and Project pages have it">${g}</svg>`;
+    links.forEach((k) => {
+      const i = d.blocks.findIndex((b) => b.id === k.from);
+      if (i < 0) return;
+      const x1 = xs[i] + ws[i], x2 = xs[i + 1], yy = y0 + hBox / 2;
+      g += `<path d="M${x1.toFixed(1)} ${yy.toFixed(1)} H${x2.toFixed(1)}" style="stroke: var(--text-2); stroke-width: 2"></path>` + hkText((x1 + x2) / 2, yy - 7, k.label, { a: 'middle', c: 'var(--text-3)' });
+    });
+    (d.leads || []).forEach((l) => {
+      const a = pos[l.from], b = pos[l.to];
+      if (!a || !b) return;
+      const x1 = a[0] + (a[2] === 'r' ? 5 : -5), x2 = b[0] + (b[2] === 'l' ? -5 : 5), mx = (x1 + x2) / 2;
+      g += `<path d="M${x1.toFixed(1)} ${a[1].toFixed(1)} C${mx.toFixed(1)} ${a[1].toFixed(1)}, ${mx.toFixed(1)} ${b[1].toFixed(1)}, ${x2.toFixed(1)} ${b[1].toFixed(1)}" style="${hkLeadStyle(l)}"></path>`;
+      if (l.mark) {
+        const tw = l.mark.length * HK_CH + 14, my = (a[1] + b[1]) / 2;
+        g += `<rect x="${(mx - tw / 2).toFixed(1)}" y="${(my - 10).toFixed(1)}" width="${tw.toFixed(1)}" height="20" rx="4" style="fill: var(--panel); stroke: var(--warn)"></rect>` + hkText(mx, my + 4, l.mark, { a: 'middle', c: 'var(--warn)' });
+      }
+    });
+    let H = y0 + hBox + 10;
+    (d.apart || []).forEach((ap) => {
+      const i = d.blocks.length - 1, aw = Math.max(ws[i], ap.sub.length * HK_CH + 20);
+      const ax = Math.max(4, xs[i] + ws[i] - aw);
+      g += hkBox(ax, H, aw, 50, {}, { title: [ap.title], sub: [ap.sub] }, true);
+      H += 60;
+    });
+    const cap = hkCaption(d, 6, H + 6);
+    if (cap) { g += cap; H += 18; }
+    return `<svg class="hk-across" viewBox="0 0 ${W} ${Math.ceil(H)}" role="img" aria-label="${esc(d.label)}">${g}</svg>`;
   }
+  // down: the boxes one under another, every pin on the right edge, each lead out to a lane of its own beside the
+  // boxes and in to its pin, so that no lead crosses a word
+  function hkDown(d) {
+    const W = 280, BX = 6, BW = 204, PX = BX + BW, ROW = 24, LINE = 15;
+    const marks = {};
+    (d.leads || []).forEach((l) => { if (l.mark) marks[l.to] = l.mark; });
+    const pos = {};
+    let y = 6, g = '';
+    const tops = [];
+    d.blocks.forEach((b, i) => {
+      const title = hkWrap(b.title, 24), sub = hkWrap(b.sub, 28);
+      const pins = b.pins.slice().sort((p, q) => (p.side === q.side ? p.row - q.row : p.side === 'l' ? -1 : 1));
+      const pl = pins.map((p) => hkWrap(hkPinWords(p, marks[p.id]), 27));
+      const head = 12 + (title.length + sub.length) * LINE;
+      const h = head + 8 + pl.reduce((a, l) => a + ROW + (l.length - 1) * LINE, 0) + 2;
+      tops.push(y);
+      g += hkBox(BX, y, BW, Math.max(h, 52), b, { title, sub });
+      let py = y + head + 14;
+      pins.forEach((p, k) => {
+        pos[p.id] = [PX, py];
+        g += hkTerm(PX, py, p);
+        pl[k].forEach((l, j) => { g += hkText(PX - 11, py + 4 + j * LINE, l, { a: 'end', c: p.state === 'open' ? 'var(--text-3)' : 'var(--text-2)' }); });
+        py += ROW + (pl[k].length - 1) * LINE;
+      });
+      y += Math.max(h, 52);
+      const link = (d.links || []).find((k) => k.from === b.id);
+      if (i < d.blocks.length - 1) {
+        if (link) { g += `<path d="M${BX + BW / 2} ${y} V${y + 36}" style="stroke: var(--text-2); stroke-width: 2"></path>` + hkText(BX + BW / 2 + 10, y + 22, link.label, { c: 'var(--text-3)' }); y += 36; } else y += 30;
+      }
+    });
+    // lanes: a lead takes the first lane free over its span (spans apart by a few units share one)
+    const lanes = [];
+    const leads = (d.leads || []).map((l) => ({ l, a: pos[l.from], b: pos[l.to] })).filter((x) => x.a && x.b)
+      .sort((p, q) => Math.min(p.a[1], p.b[1]) - Math.min(q.a[1], q.b[1]));
+    leads.forEach((x) => {
+      const lo = Math.min(x.a[1], x.b[1]) - 4, hi = Math.max(x.a[1], x.b[1]) + 4;
+      let k = lanes.findIndex((end) => end < lo);
+      if (k < 0) { k = lanes.length; lanes.push(hi); } else lanes[k] = hi;
+      const lx = PX + 13 + 10 * k;
+      g += `<path d="M${PX + 5} ${x.a[1].toFixed(1)} H${lx} V${x.b[1].toFixed(1)} H${PX + 5}" style="${hkLeadStyle(x.l)}"></path>`;
+    });
+    (d.apart || []).forEach((ap) => {
+      y += 14;
+      const sub = hkWrap(ap.sub, 28);
+      g += hkBox(BX, y, BW, 24 + (1 + sub.length) * LINE, {}, { title: [ap.title], sub }, true);
+      y += 24 + (1 + sub.length) * LINE;
+    });
+    const cap = hkCaption(d, BX, y + 20);
+    if (cap) y += 26;
+    return `<svg class="hk-down" viewBox="0 0 ${W} ${Math.ceil(y + 6)}" role="img" aria-label="${esc(d.label)}">${g}${cap}</svg>`;
+  }
+  QA.hookupDraw = (d) => (d && Array.isArray(d.blocks) && d.blocks.length ? `<div class="hk-fit">${hkAcross(d)}${hkDown(d)}</div>` : '');
   // What the page will play, at its loudest, in words: the level at the device, in volts too, and against the ceiling.
   function playLine(meas) {
     const s = QA.settings(), top = QA.ceiling ? QA.ceiling() : 0;
@@ -1315,7 +1392,7 @@
     const before = sh.before ? `<div class="before-box"><h3 class="char-h">Before it starts</h3><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label></div>` : '';
     return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone && !dacRun ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
-      + before + hookupSvg(dacHk)
+      + before + QA.hookupDraw(hk.drawing)
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
@@ -2014,6 +2091,8 @@
     const mins = parts.reduce((n, x) => n + x.minutes, 0), est = parts.some((x) => !x.measured);
     const time = parts.length ? `<p class="muted">The ticked parts take about ${Math.max(1, Math.round(mins))} minute${Math.round(mins) === 1 ? '' : 's'} with the rewiring${est ? ' (an estimate: this unit’s own times are used once it has run them)' : ' (from this unit’s last run)'}.</p>` : '';
     const any = ticked.length > 0, all = sh.checks.every(Boolean);
+    // the cabling the first of them asks for, drawn as its prompt will draw it (each step's own wiring, the app's)
+    const firstDrawing = stages.length && stages[0].drawing ? `<h3 class="char-h">The first cabling</h3>${QA.hookupDraw(stages[0].drawing)}` : '';
     const greyed = C.sheet.levels.find((x) => x.enabled === false);
     const levels = `<div class="seg char-levels" role="group" aria-label="How loud it may play">${C.sheet.levels.map((x) => `<button type="button" data-act="char-level" data-v="${x.dbv}" class="${x.dbv === lv.dbv ? 'on' : ''}" aria-pressed="${x.dbv === lv.dbv}"${x.enabled === false ? ' disabled title="' + esc(x.why || '') + '"' : ''}>${esc(x.label)}</button>`).join('')}</div><p class="muted">${esc(lv.adds)}</p>`
       + (greyed ? `<p class="muted char-level-why">${esc(greyed.why)}</p>` : '');
@@ -2025,6 +2104,7 @@
       + `<h3 class="char-h">How loud it may play</h3>${levels}`
       + `<h3 class="char-h">What the ticked parts need, in the order they are asked for</h3>`
       + (stages.length ? `<ol class="char-stages">${stages.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`) + time
+      + firstDrawing
       + `<h3 class="char-h">Before Start</h3><p>${esc(hk.lead)}</p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}>Start</button></div></div>`;

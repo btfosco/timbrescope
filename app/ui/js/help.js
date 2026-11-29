@@ -3,38 +3,31 @@
 (() => {
   const QA = window.QA, esc = QA.esc;
 
-  const arrow = '<span style="align-self: center; color: var(--text-3)">→</span>';
-  const boxHtml = (b) => `<div class="box${b[2] ? ' ' + b[2] : ''}"><small>${esc(b[0])}</small><b>${esc(b[1])}</b></div>`;
-  // A DAC fed codes [design 12.3]: what plays the codes, the DAC, its outputs to the analyzer's inputs; the
-  // analyzer's outputs unconnected (it plays nothing), drawn apart with nothing leading from them
-  function dacBoxes(S) {
-    const d = S.dac || {}, w = QA.wiring(S.path), dev = QA.dacDevice(S);
-    const inName = 'IN L, IN R' + (w.balIn ? ' ±' : ' +');
-    const src = !QA.isDigital(S) ? ['Codes from', 'No digital source: choose one under Signal from', 'warn'] : d.source === 'Test files' ? ['Codes from', d.player === 'I play them' ? 'Test files you play' : 'This computer, to its sound output'] : ['Codes from', 'This computer, to ' + (dev ? dev.name : 'the audio device chosen')];
-    const boxes = [src, ['DAC', (d.source === 'Test files' || !dev ? 'The DAC' : dev.name) + ', ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs'], ['QA403', inName]];
+  // The hookup in the guide: the drawing the hookup sheet shows (QA.hookupDraw, from the app's own description of the
+  // hookup to be confirmed), and a few words on what it doesn't say. A DAC fed codes [design 12.3]: its outputs to the
+  // analyzer's inputs, the analyzer's outputs apart with nothing on them.
+  function dacNote(S) {
+    const d = S.dac || {}, w = QA.wiring(S.path), dacBal = d.output === 'Balanced';
     // an unbalanced DAC into balanced inputs: its signal on IN+ and its return (the shield) on IN−, never IN− left open
-    const dacBal = d.output === 'Balanced';
-    const note = 'The DAC’s outputs go to the analyzer’s inputs, ' + (!w.balIn ? 'each on IN+ with a 50 Ω terminator on IN−. '
+    return 'The DAC’s outputs go to the analyzer’s inputs, ' + (!w.balIn ? 'each on IN+ with a 50 Ω terminator on IN−. '
       : dacBal ? 'each across IN+ and IN−. ' : 'each signal on IN+ and its return (the shield) on IN−. ')
       + 'Nothing else is on the DAC’s outputs: no amplifier, loudspeakers or headphones, only a load described with its rating. The analyzer’s outputs stay unconnected: it plays nothing in a DAC measurement.';
-    return `<div class="boxes dac-boxes">${boxes.map((b, i) => boxHtml(b) + (i < 2 ? arrow : '')).join('')}</div><div class="boxes dac-boxes">${boxHtml(['QA403 outputs', 'Unconnected', 'off'])}</div><p>${esc(note)}</p>`;
   }
 
   function hookupBoxes(page) {
-    const S = QA.settings(), w = QA.wiring(S.path), s = S.session;
-    if (QA.dacRun(page, S)) return dacBoxes(S);
+    const S = QA.settings(), w = QA.wiring(S.path), s = S.session, hk = (QA.S.server && QA.S.server.hookup) || {};
+    if (QA.dacRun(page, S)) {
+      if (!hk.dac) return `<p class="hint warn">${esc('No digital source: choose Audio device or Test files under Signal from, and the DAC’s hookup is drawn here.')}</p>`;
+      return QA.hookupDraw(hk.drawing) + `<p>${esc(dacNote(S))}</p>`;
+    }
     const none = s.dut === 'none';
-    const dev = none ? 'Cables only' : [s.device || 'The device', s.tubes].filter(Boolean).join(' · ');
-    const outName = (w.outs.length === 2 ? 'OUT L, OUT R' : 'OUT ' + w.outs[0]) + (w.bal ? ' ±' : ' +');
-    const inName = 'IN L, IN R' + (w.balIn ? ' ±' : ' +');
-    const boxes = page === 'noise'
-      ? [['Device inputs', 'Terminated'], [none ? 'Nothing in between' : 'Device under test', none ? 'Outputs silent' : dev + ', powered'], ['QA403', inName]]
-      : [['QA403', outName], [none ? 'Nothing in between' : 'Device under test', dev + (w.bal || w.balIn ? ', balanced' : '')], ['QA403', inName]];
     const note = page === 'noise' ? 'Terminate the device’s inputs with their usual source impedance, or short them. Terminate any analyzer input pair with nothing on it.'
       : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
         + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
         + 'Both inputs are measured; terminate a pair with nothing on it.' + (none ? ' This session is a loopback: ' + (w.bal && w.balIn ? 'each output leg to the input leg of the same name.' : 'OUT L+ to IN L+ and OUT R+ to IN R+.') : '');
-    return `<div class="boxes">${boxes.map((b, i) => `<div class="box"><small>${esc(b[0])}</small><b>${esc(b[1])}</b></div>${i < 2 ? '<span style="align-self: center; color: var(--text-3)">→</span>' : ''}`).join('')}</div><p>${esc(note)}</p>`;
+    // Noise & hum's own wiring where there is a device: its inputs terminated, nothing from the analyzer's outputs
+    const drawn = page === 'noise' && hk.drawings && hk.drawings.noise ? hk.drawings.noise : hk.drawing;
+    return (hk.dac ? '' : QA.hookupDraw(drawn)) + `<p>${esc(note)}</p>`;
   }
 
   // A topic of the guide, as the guide shows it (and the recipe creator, which covers the window, beside its fields)

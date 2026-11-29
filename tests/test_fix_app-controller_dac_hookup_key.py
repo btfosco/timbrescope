@@ -32,7 +32,7 @@ def _confirm(c):
 
 
 @pytest.mark.parametrize("patch, said, words", [
-    ({"path": {"mode": "Unbalanced"}}, "(unbalanced: left to IN L", "the analyzer's inputs' wiring, from balanced to unbalanced"),
+    ({"path": {"mode": "Unbalanced"}}, "unbalanced inputs: left to IN L+", "the analyzer's inputs' wiring, from balanced to unbalanced"),
     ({"dac": {"fullScaleV": 2.5}}, "(2.5 V RMS at full scale)", "the DAC's stated full-scale output, from not given to 2.5 V"),
 ])
 def test_a_change_to_a_condition_the_dac_checks_state_withdraws_the_confirmation(ctl, patch, said, words):

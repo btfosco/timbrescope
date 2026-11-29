@@ -775,8 +775,16 @@ All three are kind `run`.
 
 ## The hookup check
 
-- `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
-  checks are written for the current `path` and `session` settings: what must be connected where. `ceilingDbv` is
+- `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], drawing, ceilingDbv, confirmedAt, confirmedBy, lead}`.
+  The checks are written for the current `path` and `session` settings: what must be connected where. `drawing` is the
+  same hookup as the window draws it, made from the very parts the key and the checks are made from (so it shows no
+  connection the checks don't name): `blocks` in the chain's order, each `{id, title, sub, pins: [{id, label, side,
+  ch, row, state}], changed}` (`state`: `used`, `open`, `cap` for a 50 Ω terminator, `listens` for an input on a
+  channel that isn't played); `links` (plain cables between two boxes, `{from, to, label}`: a computer's USB to a
+  DAC); `leads` `{from, to, ch, dashed, mark, changed}` from pin to pin (`mark`: an attenuator, a gain or a resistor on
+  the lead); `apart` (boxes with nothing on them: the analyzer's outputs in a DAC's hookup); and `label`, the whole
+  hookup in one sentence. A prompt that asks for the bench to be changed carries a drawing of the same form, of the
+  state to reach, with what changes marked `changed`. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
   an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
@@ -1831,7 +1839,9 @@ be tried with nothing connected. Test files work on a real analyzer now.
 ### The DAC hookup
 
 With a digital source `GET /api/v1/hookup` gives the DAC's checks in place of the analogue ones, and `dac: true`: the
-DAC's outputs go to the analyzer's inputs as the Signal path says and nothing is on the analyzer's outputs; nothing
+DAC's outputs go to the analyzer's inputs as the Signal path has them, pin by pin (on unbalanced inputs a 50 Ω
+terminator on IN L− and IN R−; on balanced ones an unbalanced DAC's return on IN−), and nothing is on the analyzer's
+outputs; nothing
 else is on the DAC's outputs (no amplifier, loudspeakers or headphones: full-scale tones, signals past full scale
 between samples and, for DSD that isn't recognised, a hiss near −50 dBFS are played); the DAC's volume is set to 0 dB
 for the session and put back afterwards (with test files: the player's and the DAC's volume at 0 dB, put back by the

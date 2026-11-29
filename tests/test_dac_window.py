@@ -352,28 +352,32 @@ def test_the_hookup_for_a_digital_source_shows_the_dac_and_the_analyzer_s_output
       return { hook: hook, sheet: QA.pages.sheet() };"""
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert "OUT L" in ans["hook"] and "DAC" not in ans["hook"]          # the analyzer's outputs play, as ever
-    assert "QA403 outputs" in ans["sheet"] and "unconnected" not in ans["sheet"]
+    assert "QA403 outputs" in ans["sheet"] and "leave unconnected" not in ans["sheet"]
     c.set(dac={"source": "Audio device", "device": DEVICE})
     hk = c.hookup()
     assert hk.get("dac") is True
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    boxes = re.findall(r'<div class="box[^"]*"><small>(.*?)</small><b>(.*?)</b></div>', ans["hook"])
-    boxes = [(html.unescape(a), html.unescape(b)) for a, b in boxes]
-    ins = "IN L, IN R " + ("±" if c.settings()["path"]["mode"] == "Balanced" else "+")      # the inputs as Signal path has them
-    assert boxes == [("Codes from", "This computer, to Sharp-filter DAC"), ("DAC", "Sharp-filter DAC, unbalanced outputs"),
-                     ("QA403", ins), ("QA403 outputs", "Unconnected")]
-    assert "OUT L" not in ans["hook"] and "nothing in a DAC measurement" in html.unescape(ans["hook"])
+    # the guide draws what the sheet draws: the app's own description of the hookup (hookup.drawing), the whole chain
+    hook = html.unescape(ans["hook"])
+    across = hook[hook.index('<svg class="hk-across"'):hook.index("</svg>")]
+    words = [html.unescape(t) for t in re.findall(r">([^<>]+)</text>", across)]
+    assert words[:5] == ["This computer", "plays the codes", "Sharp-filter DAC", "unbalanced outputs", "(RCA)"], words   # the line wraps in its box
+    ins = "IN L−" if c.settings()["path"]["mode"] == "Balanced" else "IN L− · 50 Ω cap"      # the inputs as Signal path has them
+    assert "USB" in words and "OUT L" in words and "IN L+" in words and ins in words
+    assert words[-2:] == ["QA403 outputs", "OUT L±, R±: leave unconnected"]
+    assert "OUT L+" not in words and "nothing in a DAC measurement" in hook
     sheet = html.unescape(ans["sheet"])
-    assert "The DAC’s outputs to the analyzer’s inputs" in sheet and "unconnected" in sheet and "Sharp-filter DAC" in sheet
+    assert "leave unconnected" in sheet and "Sharp-filter DAC" in sheet
     assert "a DAC plays this measurement’s signals" in sheet
     # test files: the DAC is still what is drawn, fed by this computer (dac.player's default), or from files the person
     # plays
     c.set(dac={"source": "Test files"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    assert "This computer, to its sound output" in html.unescape(ans["hook"]) and "Unconnected" in ans["hook"]
+    assert ">This computer<" in ans["hook"] and ">plays the test signals<" in ans["hook"] and "leave unconnected" in ans["hook"]
     c.set(dac={"source": "Test files", "player": "I play them"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    assert "Test files you play" in html.unescape(ans["hook"]) and "Unconnected" in ans["hook"]
+    assert ">Your player<" in ans["hook"] and ">digital<" in ans["hook"] and "leave unconnected" in ans["hook"]
+    assert "file" not in ans["hook"].split("</svg>")[0].lower()           # the drawing names no file
 
 
 def test_a_digital_run_on_show_is_named_by_its_format_on_every_page_a_dac_can_play(app):
@@ -667,15 +671,17 @@ def test_an_unbalanced_dac_into_balanced_inputs_has_its_return_on_in_minus(app):
       QA.S.ui.sheet = { meas: 'thd', action: 'check', checks: [], key: '' };
       return { hook: hook, sheet: QA.pages.sheet() };"""
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    svg = ans["sheet"][ans["sheet"].index('<svg class="hookup-svg"'):]
-    leads = re.findall(r'<path d="M388 (\d+(?:\.\d+)?) C[^"]*" style="([^"]*)"', svg)
+    svg = ans["sheet"][ans["sheet"].index('<svg class="hk-across"'):]
+    svg = svg[:svg.index("</svg>")]
+    leads = re.findall(r'<path d="M[\d.]+ [\d.]+ C[^"]*" style="([^"]*)"', svg)
     assert len(leads) == 4, leads                                     # L and R: the signal to IN+, the return to IN−
-    assert sum("stroke-dasharray" in s for _, s in leads) == 2          # the returns drawn dashed
+    assert sum("stroke-dasharray" in s for s in leads) == 2           # the returns drawn dashed
     hook = html.unescape(ans["hook"])
     assert "each signal on IN+ and its return (the shield) on IN−" in hook and "across IN+ and IN−" not in hook
     c.set(dac={"output": "Balanced"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    svg = ans["sheet"][ans["sheet"].index('<svg class="hookup-svg"'):]
-    leads = re.findall(r'<path d="M388 (\d+(?:\.\d+)?) C[^"]*" style="([^"]*)"', svg)
-    assert len(leads) == 4 and not any("stroke-dasharray" in s for _, s in leads)
+    svg = ans["sheet"][ans["sheet"].index('<svg class="hk-across"'):]
+    svg = svg[:svg.index("</svg>")]
+    leads = re.findall(r'<path d="M[\d.]+ [\d.]+ C[^"]*" style="([^"]*)"', svg)
+    assert len(leads) == 4 and not any("stroke-dasharray" in s for s in leads)
     assert "each across IN+ and IN−" in html.unescape(ans["hook"])

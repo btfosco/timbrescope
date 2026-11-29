@@ -354,7 +354,7 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     assert "It stops to ask for a second load of 100 kΩ (ten times the first, 10 kΩ) at step 9." in sheet   # Output impedance's swap
     assert sheet.count("never above") == 1                              # the ceiling once, in the lead
     assert 'data-act="hookup-wiring"' in sheet and "Change the wiring…" in sheet
-    assert "would not fit the box" in sheet and "…" not in sheet.split("hookup-svg")[1].split("</svg>")[0]   # the name wraps, whole
+    assert "would not fit the box" in sheet and "…" not in sheet.split("hk-across")[1].split("</svg>")[0]   # the name wraps, whole
     # the loads a recipe stops for, worked out against the project's load; with none named, said against it
     c.set(session={"load": 8})
     plays = run(tmp, c, ctl, "return ['amp-valve', 'amp-solid', 'headphone-sbaf'].map(function (id) { return QA.recipePlays(QA.recipeOf(id)); });")
@@ -2049,6 +2049,7 @@ SEQUENCE = [
     "the Guide: searched, browsed, the tutorial and the glossary",
     "the list: Find narrows it by name and by setting; a recipe opens from it",
     "Check: the hookup drawn and confirmed without running anything",
+    "the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut",
     "the three arrangements: settings on the right, on the left, above",
     "tiles: one hidden, remembered, and all back",
     "the steps table sorted by a heading, and back",
@@ -2093,7 +2094,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 116        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 117        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:

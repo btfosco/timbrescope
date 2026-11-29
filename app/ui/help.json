@@ -81,7 +81,8 @@
    "paras": [
     "The analyzer can’t see what its connectors are wired to. A tone into the wrong place (a device’s output, a powered circuit, the high-voltage side of a valve stage, a bridged amplifier’s live terminal) can damage the device or the analyzer. So the outputs stay off until you’ve ticked every line.",
     "The list follows Signal path and the Project page: change the wiring, what’s connected or the load’s rating and the check comes up again before the next tone. Putting the setting back, by hand or with Undo, doesn’t bring the confirmation back: tick the lines again. If the hookup changes while the check is open (a script changing a setting, say), its lines start again unticked as they now are, and a confirmation of lines that have since changed is refused.",
-    "One line is about the inputs that carry no signal: wired unbalanced, IN L− and IN R− each want a 50 Ω terminator (or the device’s ground), or they pick up hum and noise that is read as the device’s. The drawing shows them."
+    "One line is about the inputs that carry no signal: wired unbalanced, IN L− and IN R− each want a 50 Ω terminator (or the device’s ground), or they pick up hum and noise that is read as the device’s. The drawing shows them.",
+    "The drawing is made from the same description as the lines, so it shows nothing the lines don’t say. It is laid across where there is room and down the window where there is not, so its words stay readable at any width; for a DAC it shows the whole chain, from what plays the codes to the analyzer’s input pins, with the analyzer’s outputs apart and nothing on them. A prompt that asks you to change something at the bench shows the same drawing as it is to be, what changes drawn heavier."
    ]
   },
   "steps_table": {
@@ -3457,7 +3458,7 @@
     "Then the first capture is always taken on the analyzer’s highest input range and stepped down, and the DAC page’s check plays a quiet tone on the left only, then the right, confirming each arrives on its own input, before it goes up to full scale."
    ],
    "items": [
-    "The DAC’s outputs go to the analyzer’s inputs as the Signal path says, and nothing is on the analyzer’s outputs: the reading is of the DAC alone.",
+    "The DAC’s outputs go to the analyzer’s inputs as the Signal path has them, pin by pin as the drawing shows (on unbalanced inputs a 50 Ω terminator on IN L− and IN R−), and nothing is on the analyzer’s outputs: the reading is of the DAC alone.",
     "Nothing else is on the DAC’s outputs (no amplifier, loudspeakers or headphones; only a load you have described with its rating): the program plays tones at full scale, signals that go past full scale between samples, and DSD streams that play as a hiss near −50 dBFS when the DAC doesn’t recognise them.",
     "The DAC’s volume is at 0 dB for the session and put back afterwards: any other setting changes every level, and a volume turned down in software shortens the word.",
     "The DAC’s stated output is within what the analyzer’s inputs take, and nothing connected to the analyzer is above ±50 V: the analyzer is protected only as far as its input limits.",

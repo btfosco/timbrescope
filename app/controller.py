@@ -45,6 +45,7 @@ from . import baseline as BL
 from . import canned
 from . import engine as E
 from . import headline as HL
+from . import hookupdraw as HD
 from . import jsonin
 from . import levels as LV
 from . import limits as LM
@@ -2540,15 +2541,40 @@ class Controller:
     def _dac_device_name(cls, settings: dict) -> str:
         """The DAC's name as the checks word it: a simulated DAC's own name in demo mode, else what identifies it."""
         d = settings.get("dac") or {}
-        if d.get("source") == "Test files":
+        return cls._dac_name_of({"route": str(d.get("source") or ""), "device": cls._dac_device_id(settings),
+                                 "demo": bool(settings["analyzer"].get("demo"))})
+
+    @staticmethod
+    def _dac_name_of(parts: Dict[str, Any]) -> str:
+        """The DAC's name from the parts of its hookup (_dac_hookup_parts: the route, the device's id, demo mode), so
+        the checks and the drawing name it from what the key holds."""
+        if parts.get("route") == "Test files":
             return "the DAC"
-        dev = cls._dac_device_id(settings)
-        if settings["analyzer"].get("demo"):
+        dev = str(parts.get("device") or "")
+        if parts.get("demo"):
             from dac.sim.presets import DEMO_DACS
             for device, _ in DEMO_DACS:
                 if device.id == dev:
                     return device.name
         return dev or "the DAC"
+
+    @classmethod
+    def hookup_drawing_of(cls, settings: dict, bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """The hookup a set of settings needs, drawn (app/hookupdraw.py): made from the same parts as its key
+        (hookup_key_of), so it shows nothing the key and its checks do not hold. `bench`: a change a prompt asks for at
+        the bench, drawn as the state to reach with the change marked."""
+        if ST.dac_digital(settings):
+            p = cls._dac_hookup_parts(settings)
+            return HD.dac(p, cls._dac_name_of(p), bench)
+        return HD.analogue(cls._hookup_parts(settings), bench)
+
+    @classmethod
+    def hookup_drawings_of(cls, settings: dict) -> Dict[str, Any]:
+        """The drawings a page draws in place of the hookup's own where its measurement wires the bench otherwise:
+        Noise & hum's, the device's inputs terminated and nothing from the analyzer's outputs (a device only)."""
+        if ST.dac_digital(settings) or settings["session"]["dut"] != "device":
+            return {}
+        return {"noise": HD.analogue(cls._hookup_parts(settings), {"terminated": True})}
 
     @classmethod
     def _dac_hookup_parts(cls, settings: dict) -> Dict[str, Any]:
@@ -2607,9 +2633,14 @@ class Controller:
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
         w = ST.wiring(s["path"])
         stated = float(d.get("fullScaleV") or 0.0)
+        # the pins as the drawing has them (hookupdraw.dac): each lead, and the cap on each unused leg
+        pins = ("left across IN L+ and IN L-, right across IN R+ and IN R-" if bal and w["in"] == "balanced" else
+                "left to IN L+ with its return (the shield) on IN L-, right to IN R+ with its return on IN R-"
+                if w["in"] == "balanced" else
+                "left to IN L+, right to IN R+, with a 50 ohm terminator on IN L- and another on IN R-")
         return [
-            f"{Dev}'s {'balanced' if bal else 'unbalanced'} outputs go to the analyzer's inputs as the Signal path says "
-            f"({w['in']}: left to IN L, right to IN R), and nothing is connected to the analyzer's outputs.",
+            f"{Dev}'s {'balanced' if bal else 'unbalanced'} outputs go to the analyzer's {w['in']} inputs: {pins}; "
+            "nothing is connected to the analyzer's outputs.",
             f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
             "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
             "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
@@ -2719,11 +2750,12 @@ class Controller:
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             if ST.dac_digital(s):                     # a DAC's hookup [design 12.3]: the DAC plays, the analyzer's outputs stay silent
                 return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top, "dac": True,
+                        "drawing": self.hookup_drawing_of(s),
                         "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
                         "lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay "
                                 "silent: the DAC plays the test signals, at levels up to its full scale."}
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
-                    "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
+                    "drawing": self.hookup_drawing_of(s), "drawings": self.hookup_drawings_of(s), "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
                     "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "
                             f"counted at the peak: no signal goes past {math.sqrt(2) * 10 ** (top / 20):.3g} V peak, a sine's at that level"
                             + (" (half of it on each output leg)." if bal_out else ".")
@@ -8709,6 +8741,9 @@ class Controller:
             def pause(text, info):
                 job.answer = None
                 step = str(info.get("step") or "")
+                drawn = HD.characterisation(step)        # its own wiring, whatever the project's, drawn with the steps
+                if drawn is not None and "drawing" not in info:
+                    info = dict(info, drawing=drawn)
                 # the outputs are allowed again only after a prompt whose step plays (CH.TONE_PROMPTS): the shorted
                 # inputs' noise and the polarity check are read with them disarmed
                 self._pause(job, ctx.qa, "unbalanced", text, info, rearm=False)
@@ -8986,7 +9021,8 @@ class Controller:
             cs = self._char_settings()                 # with no project open: defaults, never the last project's
             wiring = ST.wiring(cs["path"])["in"]
             steps = [{"key": st["key"], "ask": st["ask"], "needs": st["needs"], "default": st["default"],
-                      "do": list(st["do"]), "reads": st["reads"]} for st in CH.STEPS]
+                      "do": list(st["do"]), "reads": st["reads"], "drawing": HD.characterisation(st["key"])}
+                     for st in CH.STEPS]
             allb = self.store.baselines()
             serials = sorted({k for k in allb if k != BL.CHARACTERISATIONS}
                              | set((allb.get(BL.CHARACTERISATIONS) or {}).keys()))
@@ -9099,6 +9135,8 @@ class Controller:
                                   "IN R+ and OUT R− to IN R− (the shorting caps off)"},
                         {"stage": "polarity", "for": ["polarity"], "words": "The cables off both inputs, and a 1.5 V "
                                                                             "dry cell held on each in turn"}]}})
+            for stage in (out.get("sheet") or {}).get("stages") or []:
+                stage["drawing"] = HD.characterisation(stage["stage"])      # drawn as its prompt will draw it
             return out
 
     # -- Bench live mode ----------------------------------------------------------------------------------------------------

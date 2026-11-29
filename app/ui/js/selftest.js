@@ -81,6 +81,8 @@
   };
   const resultsFor = (page, runId) => until(page + ' results', () => { const r = QA.S.results[page]; return r && r.results && (!runId || r.runId === runId) ? r : null; }, 15000);
   const tileValues = () => $$('#tiles .tval').map((e) => e.textContent);
+  // the hookup drawing a container shows: of its two arrangements, the one its width calls for (the other is hidden)
+  QA.selftestDrawn = (el) => (el ? Array.prototype.slice.call(el.querySelectorAll('.hk-fit svg')).find((e) => getComputedStyle(e).display !== 'none') : null);
   const confirmSheet = async () => {
     await until('the hookup sheet', () => $('#sheet:not(.hidden) .dialog'));
     // tick every check until Confirm enables (the list can change under it when the hookup's state arrives)
@@ -1774,20 +1776,24 @@
       await until('the hookup withdrawn, Check offered', () => !QA.S.server.hookup.confirmed && $('.bar [data-act="check"]') && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
       const runs0 = QA.S.server.session.runs, job0 = QA.S.server.job ? QA.S.server.job.id : null;
       await click('.bar [data-act="check"]');
-      await until('the sheet with its drawing', () => $('#sheet:not(.hidden) .hookup-svg') && $$('#sheet .hookup-svg circle').length === 8 && /At most/.test($('#sheet').textContent));
-      const svgText = $('#sheet .hookup-svg').textContent;
+      // the drawing as the window shows it, the app's own description of the hookup: across the sheet where it is 700 px
+      // wide or more, down it where it is narrower
+      const shown = () => QA.selftestDrawn($('#sheet:not(.hidden)'));
+      const fits = (svg) => svg.classList.contains(svg.closest('.hk-fit').clientWidth >= 700 ? 'hk-across' : 'hk-down');
+      await until('the sheet with its drawing', () => shown() && fits(shown()) && /At most/.test($('#sheet').textContent));
+      const svgText = shown().textContent;
+      const wires = shown().querySelectorAll('path').length;
       if (!/QA403 outputs/.test(svgText) || !/QA403 inputs/.test(svgText) || !/OUT L\+/.test(svgText) || !/IN R−/.test(svgText)) throw new Error('the drawing: ' + svgText);
       await confirmSheet();
       await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
       if (QA.S.server.session.runs !== runs0 || (QA.S.server.job ? QA.S.server.job.id : null) !== job0) throw new Error('Check ran something');
-      const wires = $$('.hookup-svg path').length;
       if (/50 Ω/.test(svgText) || /terminator is on IN L-/.test($('#sheet').textContent)) throw new Error('balanced inputs were drawn or listed with terminators');
       // unbalanced: the unused half of each input pair wears a 50 Ω terminator, drawn on it, with a box of its own to tick
       const mode0 = QA.settings().path.mode;
       await QA.api('PATCH', '/api/v1/settings', { path: { mode: 'Unbalanced' } });
       await until('unbalanced: the hookup to be checked again', () => QA.settings().path.mode === 'Unbalanced' && !QA.S.server.hookup.confirmed && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
       await click('.bar [data-act="check"]');
-      await until('the terminators drawn on IN L− and IN R−, and asked about', () => { const s = $('#sheet:not(.hidden) .hookup-svg'); return s && (s.textContent.match(/50 Ω/g) || []).length === 2
+      await until('the terminators drawn on IN L− and IN R−, and asked about', () => { const s = shown(); return s && (s.textContent.match(/50 Ω/g) || []).length === 2
         && $$('#sheet [data-act="hookup-check"]').some((c) => /50 ohm terminator is on IN L- and another on IN R-/.test(c.closest('label, .check-row, div').textContent)); });
       await confirmSheet();
       await until('confirmed', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
@@ -1797,6 +1803,58 @@
       await confirmSheet();
       await until('confirmed as before', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
       return 'drawn with ' + wires + ' wires; confirmed without a run; unbalanced, two terminators drawn and ticked';
+    });
+    // The drawing at the widths it is shown at, in the containers it is shown in: a box of 300 (under 330), 380, 640 and
+    // 900 px, the guide's own (304 px of content), and the hookup sheet's. In each, the arrangement the width calls for
+    // (down under 700 px, across from 700), every word drawn at 11 px or more and inside the drawing, the drawing no
+    // wider than its box; for the analogue hookup and a DAC's.
+    def('the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut', async () => {
+      const said = [];
+      const judge = (svg, what, w) => {
+        if (!svg) throw new Error(what + ': no drawing shown');
+        const r = svg.getBoundingClientRect(), scale = r.width / svg.viewBox.baseVal.width;
+        if (w && r.width > w + 0.5) throw new Error(what + ': the drawing is ' + r.width.toFixed(0) + ' px wide in ' + w + ' px');
+        let least = 99;
+        svg.querySelectorAll('text').forEach((t) => {
+          const px = parseFloat(getComputedStyle(t).fontSize) * scale, b = t.getBoundingClientRect();
+          least = Math.min(least, px);
+          if (px < 11) throw new Error(what + ': “' + t.textContent + '” at ' + px.toFixed(1) + ' px');
+          if (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5) throw new Error(what + ': “' + t.textContent + '” cut at the edge');
+        });
+        return (svg.classList.contains('hk-across') ? 'across' : 'down') + ' ' + least.toFixed(1) + ' px';
+      };
+      const box = document.createElement('div');
+      document.getElementById('app').appendChild(box);
+      const look = async (what) => {
+        for (const w of [300, 380, 640, 900]) {
+          box.style.cssText = 'position: fixed; left: 0; top: 0; z-index: 99; width: ' + w + 'px; background: var(--bg)';
+          box.innerHTML = QA.hookupDraw(QA.S.server.hookup.drawing);
+          await frame(); await frame();
+          const svg = QA.selftestDrawn(box);
+          if (!svg || svg.classList.contains(w >= 700 ? 'hk-down' : 'hk-across')) throw new Error(what + ' at ' + w + ' px: ' + (svg ? svg.getAttribute('class') : 'no drawing'));
+          said.push(what + ' ' + w + ': ' + judge(svg, what + ' at ' + w + ' px', w));
+        }
+        box.innerHTML = '';
+        // the guide's own column
+        const was = QA.S.ui.guide;
+        QA.S.ui.guide = true; QA.render();
+        const g = await until('the guide with its drawing', () => QA.selftestDrawn($('#guide')));
+        said.push(what + ' guide: ' + judge(g, what + ' in the guide', $('#guide').clientWidth));
+        QA.S.ui.guide = was; QA.render();
+      };
+      try {
+        await nav('thd');
+        await look('analogue');
+        await settings({ dac: { source: 'Audio device' } });
+        await until('the DAC as the source, its hookup drawn', () => QA.S.server.hookup.dac && QA.S.server.hookup.drawing && QA.S.server.hookup.drawing.blocks[0].id === 'src');
+        await look('DAC');
+      } finally {
+        box.parentNode.removeChild(box);
+        await settings({ dac: { source: 'Analyzer outputs' } });
+        await until('the analyzer’s outputs the source again', () => !QA.S.server.hookup.dac);
+        await confirmHookup();
+      }
+      return said.join('; ');
     });
     def('the three arrangements: settings on the right, on the left, above', async () => {
       await nav('thd');
@@ -2427,6 +2485,7 @@
         'the Guide: searched, browsed, the tutorial and the glossary',
         'the list: Find narrows it by name and by setting; a recipe opens from it',
         'Check: the hookup drawn and confirmed without running anything',
+        'the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut',
         'the three arrangements: settings on the right, on the left, above',
         'tiles: one hidden, remembered, and all back',
         'the steps table sorted by a heading, and back',

@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_dac_window import DEVICE, window_js, app     # noqa: E402,F401  (app: the fixture)
 
-DAC_SVG = "The DAC’s outputs to the analyzer’s inputs; the analyzer’s outputs unconnected"
+# the drawing of a DAC's hookup (pages.js QA.hookupDraw, from hookup.drawing): the analyzer's outputs drawn apart
+DAC_SVG = "OUT L±, R±: leave unconnected"
 
 
 def _sheet(c, ctl, tmp, action, meas, recipe=None):
