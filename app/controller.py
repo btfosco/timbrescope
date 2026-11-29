@@ -8607,6 +8607,19 @@ class Controller:
                 return E.Choice(job.choice) if job.choice is not None else job.answer
             ctx.pause = pause
             ctx.set_rate = lambda rate: self._rate_in_job(ctx, rate)
+            ctx.own_level = bool(job.own_hookup)       # its notes name the level chosen on the sheet, not a project's ceiling
+
+            def part_done(partial):
+                # each part kept as soon as it is read through, not when the job ends (fix round 1, K1)
+                q = ctx.qa
+                with self.lock:
+                    try:
+                        CH.keep(self.store, partial["rate"], partial["wiring"], partial,
+                                unit=q.info.serial if q is not None and q.info else "")
+                        self._baselines = None
+                    except Exception as e:             # noqa: BLE001  (said; the job goes on, and keeps it again at its end)
+                        self._log("error", f"A finished part of the characterisation couldn't be kept yet: {e}", job=job.id)
+            ctx.part_done = part_done
             qa.input_wiring = "unbalanced"             # the steps' cabling: OUT+ to IN+, shorting caps on IN−
             with self.lock:                            # bare loopback [design 7.6]: no attenuator or gain a run before set
                 self._bench_bare(qa)
@@ -8724,7 +8737,8 @@ class Controller:
                     ending = (f"Characterisation finished and kept for this analyzer ({out['wiring']}{at}), {when}: "
                               + ", ".join(names.get(k, k) for k in ran) + "." + base_words)
                 elif keys:
-                    ending = "The characterisation finished, but no part of it was read, so nothing was kept." + base_words
+                    ending = ("The characterisation finished, but no part of it was read, so "
+                              + ("no DAC characterisation was kept." if base else "nothing was kept.") + base_words)
                 else:
                     ending = (base_words.strip() + f" {when}.") if base else "Nothing was read, so nothing was kept."
             else:
@@ -8834,12 +8848,14 @@ class Controller:
                 except (OSError, ValueError, TypeError):
                     return None
 
-            def standing_of(serial, r):
-                return [CH.standing(CH.kept(self.store, r, w, unit=serial) if w in CH.BUILT_WIRINGS else None, w)
-                        for w in CH.WIRINGS]
+            def standing_of(serial, r, firmware=None):
+                return [CH.standing(CH.kept(self.store, r, w, unit=serial) if w in CH.BUILT_WIRINGS else None, w,
+                                    firmware=firmware) for w in CH.WIRINGS]
 
             def base_of(serial, r, w):
                 b = (allb.get(serial) or {}).get(BL.key(r, w)) if serial or serial == "" else None
+                if b and b.get("relockOnly"):          # only its relock timed: no baseline yet
+                    b = None
                 if not b:
                     return {"state": "none", "at": None, "rate": r, "wiring": w, "flags": [],
                             "words": f"{w[0].upper() + w[1:]}, {r / 1000:g} kHz: not kept."}
@@ -8863,7 +8879,7 @@ class Controller:
                 out["words"] = (f"Nothing is kept for this analyzer at {rate / 1000:g} kHz with {wiring} inputs: "
                                 "characterise it (POST /api/v1/analyzer/characterise).")
             unb = CH.kept(self.store, rate, "unbalanced", unit=mine)
-            wirings = standing_of(mine, rate)
+            wirings = standing_of(mine, rate, getattr(qa, "firmware", None))
             base = base_of(mine, rate, wiring)
             unb_st = wirings[0]
             blocked = (f"Where the signal comes from is {self.settings['dac']['source']}: the analyzer's outputs are not "

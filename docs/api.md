@@ -2189,8 +2189,15 @@ every shorted-input reading, then the unbalanced loopback (the characterisation'
 an unbalanced baseline, `prompt.step` `baseline` where the characterisation's own loopback didn't ask for it: its
 prompt arms nothing, each of its tone steps arms itself on a hookup checked again, its noise step reads with the
 outputs off), then the swap, then a balanced loopback for a balanced baseline
-(`prompt.step` `baseline-balanced`), then the cell. Each part is kept when it is finished: a run stopped part way (a
-Cancel, the hookup withdrawn, a failure) keeps the parts done and loses only the part in progress. The job's
+(`prompt.step` `baseline-balanced`), then the cell. Each part is kept as soon as it is finished, while the job still runs: a run stopped part way (a
+Cancel, the hookup withdrawn, a failure, the program's process ended) keeps the parts done and loses only the part in
+progress. The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
+genLeft}`: a part run again replaces only itself, every other part keeping its own date, firmware, level and notes; a
+figure no part holds is absent, never an empty stand-in; `made` is its oldest part's, so a record never looks newer
+than what it holds; a step asked for that read nothing says why in `unreadNotes`. `wirings[].state` `current` needs
+every required part (shorted, loopback, swap), the noise of every input range at every capture rate on both channels,
+harmonics and the inputs' difference, all made with the firmware the unit runs now; a relock timed alone is no
+baseline. The job's
 `results[0]` says how it ended, in all cases: `ending` ("Characterisation finished and kept for this analyzer
 (unbalanced, at 48, 96 and 192 kHz), 28 Nov 2026, 17:45: the shorted inputs' noise, the loopback, the swap. Baseline
 kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation stopped before it finished
@@ -2242,7 +2249,7 @@ page's section "This analyzer's own figures" and the sheet show:
 | `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
 | `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
 | `wirings` | per wiring, unbalanced then balanced: `{wiring, state, made, rates, words, short, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above +0.0 dBV not read (the ceiling); polarity not checked."); `none`; `notBuilt` (balanced inputs, not available in this version: their DAC readings run, and read `not judged`). `action`: `view`, `again`, `characterise` or null |
-| `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), stepDb, stepTo}], channelDiff {levelDb, phaseDeg}, polarity, polarityKnown, stepsRun, notRead (each thing not read and why), higherCeiling {points, needsDbv, inForceDbv, what} (what a raised ceiling would add), waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
+| `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record kept before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level the run played to, the generator's own limit, not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, words}` |
 | `others` | the other units with figures kept, by label: `{label, wirings, baseline}` |
 | `hookup` | the characterisation's own hookup, for `confirm` |

@@ -14,6 +14,7 @@ import dac.native as N
 from app import characterise as CH
 from app.controller import ApiError, Controller
 from app.store import Store
+from dac import capture as C
 
 
 @pytest.fixture(autouse=True)
@@ -174,7 +175,8 @@ def _far():
 
 
 def _fig(**over):
-    f = {"noiseDbv": {f"0|{r}": {"L": -116.0, "R": -116.5} for r in CH.CHAR_RATES},
+    # every input range at every rate on both channels: "current" needs real coverage (fix round 1, K2)
+    f = {"noiseDbv": {f"{rng}|{r}": {"L": -116.0, "R": -116.5} for rng in C.RANGES_DBV for r in CH.CHAR_RATES},
          # H2 to H20 (the last ones far under: -300 dB adds nothing to a power sum)
          "harmonics": {"0|0.5": {"L": dict(_far(), **{"2": -100.0, "3": -100.0}), "R": dict(_far(), **{"2": -110.0})},
                        "0|8": {"L": dict(_far(), **{"2": -120.0}), "R": dict(_far(), **{"2": -120.0})}},
@@ -198,7 +200,7 @@ def test_the_standing_reads_out_of_date_skipped_and_current_from_the_figures_the
     st = CH.standing(_fig(aboveCeiling=[{"step": "clip", "what": "+6 dBV", "toneDbv": 6.6}], ceilingDbv=0.0,
                           polarityKnown=False), "unbalanced")
     assert st["state"] == "skipped" and st["action"] == "view"
-    assert st["short"] == "Points above +0.0 dBV not read (the ceiling); polarity not checked."
+    assert st["short"] == "Points above +0.0 dBV not read (the level played to); polarity not checked."
     assert "characterised 25 Nov 2026, at 48, 96 and 192 kHz" in st["words"]
 
 

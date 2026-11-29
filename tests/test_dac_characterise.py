@@ -311,7 +311,8 @@ def test_the_close_in_bound_reads_a_planted_jitter_density_in_seconds_per_root_h
 
 def test_the_polarity_left_for_another_time_is_not_known(full):
     _, out = full
-    assert out["polarityKnown"] is False and out["polarity"] == {} and "polarity" not in out["stepsRun"]
+    # left for another time: no polarity figure at all (a step not read through carries none: fix round 1, K2)
+    assert out.get("polarityKnown") is not True and not out.get("polarity") and "polarity" not in out["stepsRun"]
     assert any("not checked" in n for n in out["notes"])
 
 
@@ -493,7 +494,7 @@ def test_with_no_step_the_reading_is_right_from_the_records_start_and_a_late_ste
 def test_the_rate_wait_without_a_way_to_change_rate_says_it_was_not_timed():
     fake, qa = _analyzer()
     out = CH.run(Ctx(qa, fake), ["rate-wait"])
-    assert out["waitsS"] == {} and "rate-wait" not in out["stepsRun"]
+    assert not out.get("waitsS") and "rate-wait" not in out["stepsRun"]      # (none at all: fix round 1, K2)
     assert any("wait after a change of rate was not timed" in n for n in out["notes"])
     qa.close()
 

@@ -49,3 +49,26 @@ def test_what_is_typed_belongs_to_its_prompt_and_choices_are_never_two_filled_bu
                firstFilled: /class="primary" data-act="job-choose" data-id="check"/.test(h2), noContinue: h2.indexOf('job-continue') < 0 };""",
         st, c.schema())
     assert ans == {"kept": True, "gone": True, "primaries": 1, "choiceTool": True, "firstFilled": True, "noContinue": True}
+
+
+def test_other_analyzers_rows_act_on_nothing_and_the_readout_is_tables_without_clause_numbers(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    from test_characterise_kept import _full
+    from app import characterise as CH
+    fig = _full(aboveCeiling=[{"step": "clip", "what": "+6 dBV", "toneDbv": 6.6}], ceilingDbv=0.0, notes=["x (7.2 item 1)."])
+    fig["parts"]["loopback"]["genLeft"] = [{"what": "harmonics", "where": ["0.5 dB under +12 dBV"]}]
+    char = {"connected": True, "unit": {"label": "U-1"}, "wirings": [], "baseline": {"words": "-", "state": "none"},
+            "baselines": [], "readout": CH.readout(fig),
+            "others": [{"label": "U-2", "wirings": [{"wiring": "unbalanced", "state": "current", "words": "Unbalanced: ok",
+                                                     "action": "view"}], "baseline": {"words": "-"}}]}
+    ans = window_js(tmp, """
+      QA.S.char = %s;
+      var card = QA.charCard('welcome'), others = card.split('char-others')[1] || '';
+      var ro = QA.charReadoutHtml(QA.S.char.readout);
+      return { othersActs: (others.match(/data-act=/g) || []).length, sense: ro.indexOf('L less R') >= 0,
+               table: ro.indexOf('Not read, and why') >= 0 && ro.indexOf('The level this run played to') >= 0
+                      && /The generator.{1,6}s own limit/.test(ro),
+               clause: /\\(\\d+\\.\\d+( item \\d+)?\\)/.test(ro) };""" % __import__("json").dumps(char), st, c.schema())
+    assert ans == {"othersActs": 0, "sense": True, "table": True, "clause": False}, ans
