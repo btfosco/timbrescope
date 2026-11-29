@@ -135,6 +135,7 @@ class Job:
         self.recipe: Optional[dict] = None             # a recipe job: the recipe as it stood when it started
         self.answer: Optional[str] = None              # what the person typed with the last Continue
         self.choice: Optional[str] = None              # the choice they made with it, where the prompt offered choices
+        self.last_prompt: Optional[dict] = None        # the last prompt shown (job.prompt goes once it is answered)
         self.answers: Dict[str, str] = {}              # a recipe's typed answers so far, by what was asked for
         self.note: Optional[str] = None                # how a recipe ended, when not at its last step
         self.recipe_run: Optional[str] = None          # the id the recipe's run is kept under in the project
@@ -7068,14 +7069,7 @@ class Controller:
                     if job.asked and self.hookup is not None:
                         # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
                         self.hookup = None
-                        self._log("hookup", "Hookup withdrawn: the input was rewired during the run. Put it back as it was, then confirm "
-                                            "the hookup again." if "cmrr" in (job.measurements or []) else
-                                  "Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, "
-                                  "then confirm the hookup again." if job.kind in ("sequence", "recipe") else
-                                  "Hookup withdrawn: resistors were put in series with the generator during the run. Take them out, "
-                                  "then confirm the hookup again." if job.asked_step == "series" else
-                                  "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
-                                  "then confirm the hookup again.", job=job.id)
+                        self._log("hookup", self._withdrawn_words(job), job=job.id)
                     if self.qa is qa and qa is not None and qa.connected:
                         try:
                             self._driver_from(qa)          # a change made while it ran reaches the driver now
@@ -7089,6 +7083,49 @@ class Controller:
                 if held_over:
                     self.lock.release()
 
+    def _withdrawn_words(self, job: Job) -> str:
+        """The log's words for the hookup withdrawn at the end of a job that stopped for the person at the bench, for
+        what it stopped for (the owner, 26 November: a DAC run has no load to swap): the inputs rewired (Common-mode
+        rejection), the bench changed (a sequence or a recipe), resistors in series (input impedance), the load swapped
+        (output impedance), a test file to play (a DAC run), a setting changed by hand (Readings over time by hand), or
+        else the prompt's own words."""
+        ms = job.measurements or []
+        last = getattr(job, "last_prompt", None) or {}
+        again = "then confirm the hookup again."
+        if "cmrr" in ms:
+            return f"Hookup withdrawn: the input was rewired during the run. Put it back as it was, {again}"
+        if job.kind in ("sequence", "recipe"):
+            return f"Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, {again}"
+        if job.asked_step == "series":
+            return f"Hookup withdrawn: resistors were put in series with the generator during the run. Take them out, {again}"
+        if "zout" in ms and job.asked_step is None:
+            return f"Hookup withdrawn: the load was swapped during the run. Put the first load back, {again}"
+        if str(job.hookup_key or "").startswith("dac|") or last.get("number") is not None:
+            what = (f"file {int(last['number'])}, {last.get('name') or 'a test file'}, to be played" if last.get("number")
+                    is not None else "the person at the bench")
+            return ("Hookup withdrawn: the DAC run stopped for " + what + ". Nothing at the bench was to be changed, but "
+                    "the DAC hookup is confirmed again after any stop: see that it is as the Project page says, " + again)
+        if job.asked_step == "hand":
+            what = str(last.get("note") or "the setting").strip()
+            return (f"Hookup withdrawn: the run stopped for {what[0].lower() + what[1:]} to be set by hand at each "
+                    f"reading. See that the bench is as the Project page says, {again}")
+        said = str(last.get("text") or "").strip()
+        return ("Hookup withdrawn: the run stopped for the person at the bench" + (f" (“{said}”)" if said else "")
+                + f". See that the bench is as the Project page says, {again}")
+
+    @staticmethod
+    def _when_words(at: Optional[str]) -> Optional[str]:
+        """A time the program keeps (local, ISO 8601) in the window's words: "28 Nov 2026, 17:05"; None for none."""
+        if not at:
+            return None
+        try:
+            t = _dt.datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+        except ValueError:
+            return str(at)
+        if t.tzinfo is not None:
+            t = t.astimezone().replace(tzinfo=None)
+        return f"{t.day} {t.strftime('%b %Y, %H:%M')}"
+
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:
         """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
         the outputs are allowed again afterwards (a pause inside a measurement; between measurements each arms itself)."""
@@ -7100,6 +7137,7 @@ class Controller:
         with self.lock:
             job.prompt_n += 1
             job.state, job.prompt, job.asked = "waiting", self._prompt_of(text, info, job.prompt_n), True
+            job.last_prompt = job.prompt               # what it last stopped for, for the words when the hookup goes
             job.answer, job.choice = None, None
             job.asked_step = info.get("step")
             job.resume.clear()
@@ -7427,7 +7465,9 @@ class Controller:
         last = self._dac_last(s)
         if failed is not None and (last is None or str(last[1] or "") <= failed[0]):
             # the latest check for this DAC and format could not be made: an older one doesn't stand for it
-            return (f"the latest DAC check for “{dev}” at {fmt} could not be made ({failed[1].rstrip('.')}), so its L1 "
+            when = self._when_words(failed[0])
+            return (f"the latest DAC check for “{dev}” at {fmt}" + (f", tried {when}," if when else "")
+                    + f" could not be made ({failed[1].rstrip('.')}), so its L1 "
                     f"and L2 and the path aren't known as they are now. Put right what it found, then run the DAC "
                     f"check again.")
         if checked_here:
@@ -7443,10 +7483,12 @@ class Controller:
                     f"{ST.TITLES.get(m, m)} in the same sequence or recipe.")
         bad = self._dac_failed_paths(last[2])
         if bad:
-            # [design 6]: only "failed" stops a measurement, and a measurement that depends on the check stops with it
-            return (f"the last DAC check for “{dev}” at {fmt} failed its path {'checks' if len(bad) > 1 else 'check'} "
-                    f"({', '.join(bad)}), so a measurement through that path would be of the path. Put right what it "
-                    f"found, then run the DAC check again.")
+            # [design 6]: only "failed" stops a measurement, and a measurement that depends on the check stops with it.
+            # Which check, and when, so the words can't read as a new finding (the owner, 26 November)
+            when = self._when_words(last[1])
+            return (f"the last DAC check for “{dev}” at {fmt}, run {last[0]}" + (f" of {when}" if when else "")
+                    + f", failed its path {'checks' if len(bad) > 1 else 'check'} ({', '.join(bad)}), so a measurement "
+                    "through that path would be of the path. Put right what it found, then run the DAC check again.")
         return None
 
     @staticmethod
