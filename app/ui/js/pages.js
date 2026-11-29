@@ -494,12 +494,27 @@
     const wantsTyping = needs === 'answer' || needs === 'choice or answer';
     // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
     const ans = p.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(p.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" data-key="${esc(pk)}" value="${esc(ui.jobAnswer || '')}" placeholder="${esc(p.note)}" title="${esc(p.note)}" aria-label="${esc(p.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
-    const list = (p.steps || []).length ? `<ol class="wait-steps">${p.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` + (p.reads ? `<div class="wait-reads">${esc(p.reads)}</div>` : '') : '';
+    // the connectors the steps name, set apart (the prompt's emphasis: the app's own list, never markup in its words)
+    const pins = (p.emphasis || []).map((x) => esc(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const strong = (t) => (pins.length ? esc(t).replace(new RegExp(pins.join('|'), 'g'), (x) => `<b class="conn">${x}</b>`) : esc(t));
+    const steps = p.steps || [], after = p.after || [];
+    // about how long what is read next takes: the seconds the app knows, or the window's own estimate of that
+    // measurement's share of its run
+    const nx = p.next || {};
+    const secs = isFinite(+nx.seconds) && +nx.seconds > 0 ? +nx.seconds : nx.meas && QA.estimate ? QA.estimate(nx.meas) * (+nx.share || 1) : NaN;
+    const howLong = isFinite(secs) && secs > 0 ? ' · about ' + QA.secs(secs) : '';
+    const list = steps.length ? `<ol class="wait-steps">${steps.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>`
+      + (after.length ? `<div class="wait-after">Once you press ${esc(p.continueLabel || 'Continue')}:</div><ol class="wait-steps" start="${steps.length + 1}">${after.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>` : '')
+      + (p.reads ? `<div class="wait-reads"><b>Then it reads:</b> ${esc(p.reads)}${esc(howLong)}</div>` : '') : '';
     const words = list ? '' : ' ' + esc(p.text);
+    // the bench as it is to be, drawn (the same drawing as the hookup's), what changes heavier
+    const drawn = p.drawing ? QA.hookupDraw(p.drawing) : '';
     const hasCont = needs !== 'choice';
     const choices = (p.choices || []).map((c, k) => `<button type="button" class="${k === 0 && !hasCont ? 'primary' : 'tool'}" data-act="job-choose" data-id="${esc(c.id)}"${at}>${esc(c.label)}</button>`).join('');
     const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
-    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
+    const said = `<b>${esc(head)} is waiting for you${p.head ? ': ' + esc(p.head) : ''}.</b>${words} The outputs are silent until then.`;
+    const body = drawn ? `<span class="wait-body"><span class="wait-text">${list}</span><span class="wait-drawing">${drawn}</span></span>` : list;
+    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow">${said}${body}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
   // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
   // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back

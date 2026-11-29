@@ -122,6 +122,34 @@ def _load_error_words(r1: float, r2: float) -> str:
 SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)
 
 
+def series_prompt(rs: float, balanced: bool) -> dict:
+    """The series resistors' stop as the window shows it."""
+    return {"head": f"a {rs:g} Ω resistor in series with each output",
+            "steps": [f"Put a {rs:g} Ω resistor in series with each generator leg that plays"
+                      + (" (one in OUT+ and one in OUT− of each channel)." if balanced else "."),
+                      "Fit it close to the device's input.", "Leave everything else as it is."],
+            "bench": {"series": rs}}
+
+
+def swap_prompt(r1: float, r2: float, power_w: Optional[float], device: Optional[str] = None) -> dict:
+    """The load swap's stop as the window shows it: one thing to do a line, the load's rating as one of them; the
+    rest of swap_text's words (what the result rests on) stay in the prompt's text."""
+    def name(r):
+        return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
+    rating = [f"Use a load rated for at least {W.power(2 * power_w)}."] if power_w and r2 > 0 else []
+    if r2 <= 0:
+        return {"head": f"take the {W.ohms(r1)} load off", "bench": {"load": 0.0},
+                "steps": [f"Take {name(r1)} off each measured output.", "Leave the analyzer's inputs across it."]}
+    if r1 <= 0:
+        return {"head": f"connect the {W.ohms(r2)} load", "bench": {"load": r2},
+                "steps": [f"Connect {name(r2)} across each measured output."] + rating + ["Keep the analyzer's inputs across it."]}
+    power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
+    where = "the amplifier's own output terminals" if power_amp else "the device's own output connector"
+    return {"head": f"swap the {W.ohms(r1)} load for {W.ohms(r2)}", "bench": {"load": r2},
+            "steps": [f"Swap {name(r1)} for {name(r2)} on each measured output."] + rating
+            + [f"Keep the analyzer's inputs on {where}.", "Run separate wires from there to the load."]}
+
+
 def series_text(rs: float, balanced: bool) -> str:
     return (f"Put a {rs:g} Ω resistor in series with each generator leg that plays, between the analyzer's output and the "
             "device's input" + (" (one in OUT+ and one in OUT− of each channel)" if balanced else " (in the signal conductor of each channel)")
@@ -170,7 +198,9 @@ def _acquire_input(ctx: E.Ctx) -> E.Raw:
     passes, retaken, missing = [], [], []
     for k in range(2):
         if k == 1:
-            ctx.pause(series_text(rs, w["out"] == "balanced"), {"measurement": "zout", "step": "series", "rs": rs})
+            ctx.pause(series_text(rs, w["out"] == "balanced"), dict(series_prompt(rs, w["out"] == "balanced"), measurement="zout",
+                                                                    step="series", rs=rs, reads="the pass through the resistors",
+                                                                    share=0.5))
             E._set_range(ctx, rng)
         # each pass proves its tones (the first against the gain read at 1 kHz, the second, whose level the resistor
         # lowers, against its own steps) and plays only those the pass before kept
@@ -304,8 +334,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             v1 = max([10 ** (rd.fundamental_dbv / 20) for st in passes[0].steps for rd in st.readings.values()
                       if rd is not None and rd.fundamental_dbv is not None and math.isfinite(rd.fundamental_dbv)]
                      + [10 ** ((gen + gain) / 20)])
-            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind")), w2),
-                      {"from": r1, "to": r2, "measurement": "zout"})
+            dev = device_of((s.get("session") or {}).get("kind"))
+            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, dev, w2),
+                      dict(swap_prompt(r1, r2, v1 * v1 / r2 if r2 > 0 else None, dev), **{"from": r1, "to": r2},
+                           measurement="zout", reads=f"the second pass, into {'no load' if r2 <= 0 else W.ohms(r2)}",
+                           share=0.5))
             E._set_range(ctx, rng)
         # each pass proves its tones (the first against the gain read at 1 kHz, the second, whose level the load swap
         # moves, against its own steps) and plays only those the pass before kept

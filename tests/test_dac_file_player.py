@@ -123,7 +123,7 @@ def test_the_first_file_is_heard_at_the_first_ask_though_the_analyzer_settles_fo
         player(details["number"])
     ctx = _ctx(qa, s, tmp_path, pause=pause)
     raw = DS.acquire(ctx, "thd")
-    assert asked == ["Play file 1, t0, on the player now", "Play file 2, t60, on the player now"], asked
+    assert asked == ["Play track 1, Tone at 0 dB, on the player now", "Play track 2, Tone at −60 dB, on the player now"], asked
     from dac import capture as CP
     for row in raw.meta["parts"]:
         cap = raw.arrays[row["name"] + ":L"]

@@ -61,7 +61,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Short the amplifier's inputs. Its load stays connected.",
+   "ask": "Short the amplifier's inputs:\nTake the analyzer's outputs off the amplifier's inputs.\nPut shorting plugs in the amplifier's inputs.\nLeave its load connected.",
    "note": "",
    "limit": 80.0,
    "onFail": "continue"
@@ -86,7 +86,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Connect the analyzer's outputs to the amplifier's inputs again.",
+   "ask": "Connect the amplifier again:\nTake the shorting plugs out.\nConnect the analyzer's outputs to the amplifier's inputs again.",
    "note": "",
    "limit": -46.0,
    "onFail": "continue",

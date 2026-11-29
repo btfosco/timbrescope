@@ -5190,9 +5190,10 @@ class Controller:
         if early:
             job.setup_shown = True
             with self.lock:
-                self._log("job", f"Step 1's instruction (“{setup}”) is the recipe's setup: it is shown before step {i + 1}, "
+                self._log("job", f"Step 1's instruction (“{self._flat(setup)}”) is the recipe's setup: it is shown before step {i + 1}, "
                                  f"{st['name']}, the first step the series runs, and step 1 runs later without it.", job=job.id)
-            self._ask(job, qa, out, setup, {"measurement": m, "step": "prompt", "note": None, "recipeStep": i, "setup": True}, None)
+            self._ask(job, qa, out, self._flat(setup), {"measurement": m, "step": "prompt", "note": None, "recipeStep": i, "setup": True,
+                                                        **self._ask_parts(setup, None, m, (job.recipe["steps"] or [None])[0])}, None)
         if job.restore_due is not None:
             # the step before, in this round, the round before or after the rounds, left the bench changed (Output
             # impedance's second load, the inputs rewired for common mode): put back before this step plays (L1). A load
@@ -5204,8 +5205,12 @@ class Controller:
                     self._log("job", f"“{back['text']}” wasn't asked: {where}, " + (f"connects the {W.ohms(st['load'])} load in its place"
                                      if swap else "measures into none, and its stop takes it off") + ".", job=job.id)
             else:
+                said = self._bench_prompt(back.get("head") or "put the bench back as the hookup has it",
+                                          back.get("steps") or [back["text"]], meas=m,
+                                          drawing=self.hookup_drawing_of(self.settings, {"load": float(back.get("load") or 0.0)})
+                                          if back["kind"] == "load" else self._marked(self.hookup_drawing_of(self.settings)))
                 self._pause(job, qa, out, back["text"], {"measurement": m, "step": "restore", "restore": back["kind"], "recipeStep": i,
-                                                         **({"load": back.get("load")} if back["kind"] == "load" else {})},
+                                                         **({"load": back.get("load")} if back["kind"] == "load" else {}), **said},
                             rearm=False)
                 if back["kind"] == "load":
                     job.bench_load, job.bench_by = float(back.get("load") or 0.0), None
@@ -5214,7 +5219,8 @@ class Controller:
                         job.load_named = None          # put back to one no stop named
         if again:
             # the load on now will take this step too, which the stop that connected it didn't name (N4)
-            self._pause(job, qa, out, again, {"measurement": m, "step": "load", "load": on, "again": True, "recipeStep": i}, rearm=False)
+            said = self._bench_prompt(f"check the {W.ohms(on)} load's rating", [again.replace(", then Continue.", ".")], meas=m)
+            self._pause(job, qa, out, again, {"measurement": m, "step": "load", "load": on, "again": True, "recipeStep": i, **said}, rearm=False)
             with self.lock:
                 _, more, first = self._load_reach(job, i, on)
                 job.load_named = self._named_load(job, on, more, first, job.load_named)
@@ -5224,12 +5230,14 @@ class Controller:
             # the step taken up before changed the bench, and the one whose ask puts it back doesn't come next: asked now
             gone = "couldn't run" if (job.pass_index, owed["step"]) in job.couldnt else "doesn't run next"
             with self.lock:
-                self._log("job", f"Step {owed['step'] + 1}'s instruction (“{owed['ask']}”) is shown before step {i + 1}, {st['name']}: "
+                self._log("job", f"Step {owed['step'] + 1}'s instruction (“{self._flat(owed['ask'])}”) is shown before step {i + 1}, {st['name']}: "
                                  f"it undoes what step {owed['after'] + 1} changed on the bench, and step {owed['step'] + 1} {gone}.",
                           job=job.id)
             job.answer, job.owed = None, None        # shown (a cancel at it ends the run with nothing more owed)
-            self._pause(job, qa, out, owed["ask"], {"measurement": m, "step": "prompt", "note": None, "recipeStep": i,
-                                                    "undoes": owed["after"]}, rearm=False)
+            self._pause(job, qa, out, self._flat(owed["ask"]), {"measurement": m, "step": "prompt", "note": None, "recipeStep": i,
+                                                    "undoes": owed["after"],
+                                                    **self._ask_parts(owed["ask"], None, m, job.recipe["steps"][owed["step"]])},
+                        rearm=False)
             owed = None
         ask_shown = False
         if rewire:
@@ -5240,10 +5248,15 @@ class Controller:
             with self.lock:
                 was_s = copy.deepcopy(self.settings)
                 now_s = ST.validate_patch(was_s, {"path": rewire})
-            text = self._rewire_words(was_s, now_s) + (f" {ask}" if ask else "") + " Then Continue."
+            text = self._rewire_words(was_s, now_s) + (f" {self._flat(ask)}" if ask else "") + " Then Continue."
             if i == 0 and ask:
                 job.setup_shown = True
-            self._pause(job, qa, out, text, {"measurement": m, "step": "wiring", "recipeStep": i}, rearm=False)
+            old = self.hookup_lines_of(was_s)
+            said = self._bench_prompt(f"change the wiring: {self._hookup_changed_words(was_s, now_s)}",
+                                      [x for x in self.hookup_lines_of(now_s) if x not in old]
+                                      + (self._ask_parts(ask, None, m, st)["steps"] if ask else []),
+                                      meas=m, drawing=self._drawing_moved(was_s, now_s))
+            self._pause(job, qa, out, text, {"measurement": m, "step": "wiring", "recipeStep": i, **said}, rearm=False)
             ask_shown = bool(ask)
             with self.lock:
                 held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
@@ -5269,8 +5282,12 @@ class Controller:
         if off:
             # no load on the Project page, and the round before left one connected: this step measures into none (the one
             # actually on taken off: Output impedance's second load, where it left that, L2)
+            said = self._bench_prompt(f"take the {W.ohms(on)} load off",
+                                      [f"Take the {W.ohms(on)} load off each measured output.",
+                                       "Leave the analyzer's inputs across the outputs, as the hookup has them."],
+                                      meas=m, drawing=self.hookup_drawing_of(self.settings, {"load": 0.0}))
             self._pause(job, qa, out, f"Take the {W.ohms(on)} load off each measured output, as the hookup has it, then Continue.",
-                        {"measurement": m, "step": "restore", "restore": "load", "load": 0.0, "recipeStep": i}, rearm=False)
+                        {"measurement": m, "step": "restore", "restore": "load", "load": 0.0, "recipeStep": i, **said}, rearm=False)
             job.bench_load, job.bench_by, job.load_named = 0.0, None, None
             with self.lock:
                 # Continue carries a confirmation across this one change only: one that still holds for the page as it
@@ -5313,9 +5330,14 @@ class Controller:
                 instead = f", in place of the {W.ohms(on)} one" if on > 1e-9 else ""
             with self.lock:
                 reach, named, first = self._load_reach(job, i, float(st["load"]))
+            said = self._bench_prompt(f"connect the {W.ohms(st['load'])} load",
+                                      [f"Connect the {W.ohms(st['load'])} load across each measured output{instead}.",
+                                       f"Use a load rated for {reach}.",
+                                       "Keep the analyzer's inputs across the outputs."],
+                                      meas=m, drawing=self.hookup_drawing_of(self.settings, {"load": float(st["load"])}))
             self._pause(job, qa, out, f"Connect the {W.ohms(st['load'])} load across each measured output, rated for {reach}{instead}. "
                                       "Then Continue.",
-                        {"measurement": m, "step": "load", "load": st["load"], "recipeStep": i}, rearm=False)
+                        {"measurement": m, "step": "load", "load": st["load"], "recipeStep": i, **said}, rearm=False)
             job.bench_load, job.bench_by = float(st["load"]), None
             with self.lock:                            # what it named: a step the plan later runs into it besides is asked for (N4)
                 job.load_named = self._named_load(job, float(st["load"]), named, first)
@@ -5358,19 +5380,20 @@ class Controller:
             else:
                 why = "that step didn't run just before it"
             with self.lock:
-                self._log("job", f"{where}: its instruction (“{st['ask']}”) wasn't shown: it undoes what step {i} changed on the bench, "
+                self._log("job", f"{where}: its instruction (“{self._flat(st['ask'])}”) wasn't shown: it undoes what step {i} changed on the bench, "
                                  f"and {why}.", job=job.id)
         if setup_again:
             with self.lock:
-                self._log("job", f"{where}: its instruction (“{st['ask']}”) is the recipe's setup, shown in the first round only.", job=job.id)
+                self._log("job", f"{where}: its instruction (“{self._flat(st['ask'])}”) is the recipe's setup, shown in the first round only.", job=job.id)
         if ((ask and not ask_shown) or st["note"]) and not hold:
             if i == 0 and ask:
                 job.setup_shown = True
-            text = "" if ask_shown else ask             # (shown with the wiring it changes)
+            text = "" if ask_shown else self._flat(ask)  # (shown with the wiring it changes)
             if st["note"]:
                 text = (text + " " if text else "") + self._note_words(st["note"])
             self._ask(job, qa, out, text, {"measurement": m, "step": "prompt", "note": st["note"] or None, "recipeStep": i,
-                                   "noteRequired": bool(st.get("noteRequired"))}, st["note"])
+                                   "noteRequired": bool(st.get("noteRequired")),
+                                   **self._ask_parts("" if ask_shown else ask, st["note"] or None, m, st)}, st["note"])
         # what this step's ask changed on the bench, where the recipe's next step's ask puts it back: owed from now on
         # (not where its own ask wasn't shown: the recipe's setup again, or an undo of a step that didn't run just before)
         steps = job.recipe["steps"]
@@ -5389,10 +5412,12 @@ class Controller:
                 family = (self.hookup_key_of(need), self._dac_hookup_parts(need)["family"])
                 lines = self._dac_hookup_lines(need)
         if family is not None:
+            said = self._bench_prompt(f"check the DAC hookup in {family[1]}: nothing plays until it is confirmed", lines,
+                                      meas=m, drawing=self.hookup_drawing_of(need), settings=need)
             self._pause(job, qa, out, f"The next step plays in {family[1]}, and the DAC hookup in {family[1]} is not "
                                       f"confirmed: check it at the bench before anything plays. " + " ".join(lines)
                         + " Then Continue.",
-                        {"measurement": m, "step": "hookup", "dac": True, "checks": lines, "recipeStep": i}, rearm=False)
+                        {"measurement": m, "step": "hookup", "dac": True, "checks": lines, "recipeStep": i, **said}, rearm=False)
         with self.lock:
             try:
                 with self._set_by(job, i, st):         # the page says the recipe set them, and Undo doesn't step back through them
@@ -5453,7 +5478,7 @@ class Controller:
             later = hold and E.finds_its_level(m, self.settings)
         if hold:
             info = {"measurement": m, "step": "prompt", "note": st["note"], "recipeStep": i,
-                    "noteRequired": bool(st.get("noteRequired"))}
+                    "noteRequired": bool(st.get("noteRequired")), **self._ask_parts("", st["note"], m, st)}
             if later:                                  # asked by the measurement once its level is found (Ctx.ready)
                 job.note_due = {"text": self._note_words(st["note"]), "info": info, "note": st["note"]}
             else:                                      # no level of its own to find first: asked now, as ever (the run
@@ -5493,6 +5518,75 @@ class Controller:
         old = cls.hookup_lines_of(was)
         return " ".join([f"Change the wiring for this step: {cls._hookup_changed_words(was, now)}."]
                         + [x for x in cls.hookup_lines_of(now) if x not in old])
+
+    def _bench_prompt(self, head: str, steps: List[str], meas: Optional[str] = None, reads: Optional[str] = None,
+                      drawing: Optional[Dict[str, Any]] = None, share: Optional[float] = None,
+                      seconds: Optional[float] = None, settings: Optional[dict] = None) -> Dict[str, Any]:
+        """What a prompt shows besides its words (text, kept for the API, the command line and the log): a head line,
+        the things to do in order, one to a line (steps), what is read next (reads) and about how long (next: the
+        measurement and its share of the run, for the window's own estimate, or seconds where they are known; never
+        for a DAC run, whose estimate the window doesn't make), and the drawing of the bench to reach."""
+        out: Dict[str, Any] = {"head": head, "steps": [x for x in steps if x]}
+        if reads is None and meas:
+            reads = ST.TITLES.get(meas, meas)
+        if reads:
+            out["reads"] = reads
+        if seconds is not None:
+            out["next"] = {"seconds": float(seconds)}
+        elif meas and not self._dac_run(meas, settings or self.settings):
+            out["next"] = {"meas": meas, "share": float(share or 1.0)}
+        if drawing:
+            out["drawing"] = drawing
+        return out
+
+    @classmethod
+    def _drawing_moved(cls, was: dict, now: dict, bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """The hookup the settings `now` need, drawn, with what differs from `was`'s marked changed: a lead that wasn't
+        there (or not with that mark), a box whose words moved."""
+        old, new = cls.hookup_drawing_of(was), cls.hookup_drawing_of(now, bench)
+        before = {(x["from"], x["to"], x["mark"]) for x in old["leads"]}
+        for x in new["leads"]:
+            if (x["from"], x["to"], x["mark"]) not in before:
+                x["changed"] = True
+        subs = {b["id"]: (b["title"], b["sub"]) for b in old["blocks"]}
+        for b in new["blocks"]:
+            if b["id"] in subs and subs[b["id"]] != (b["title"], b["sub"]):
+                b["changed"] = True
+        return new
+
+    def _ask_parts(self, ask: str, note: Optional[str], m: str, st: Optional[dict]) -> Dict[str, Any]:
+        """A recipe's instruction as a prompt shows it: its lines as the steps (a first line ending in a colon is the
+        head), the reading to type last, and the drawing where the step says how the bench changes (bench: "swap", the
+        leads at the analyzer's inputs crossed left for right; "swapBack", put back)."""
+        lines = [x.strip() for x in str(ask or "").split("\n") if x.strip()]
+        head = None
+        if len(lines) > 1 and lines[0].endswith(":"):
+            head, lines = lines[0][:-1].strip(), lines[1:]
+        if note:
+            lines.append(f"Type {note[0].lower() + note[1:]} to keep with the run.")
+        if head is None:
+            head = "a reading to note for this step" if note and len(lines) == 1 else "what the recipe asks at the bench"
+        bench = (st or {}).get("bench")
+        drawing = None
+        if bench == "swap":
+            drawing = self.hookup_drawing_of(self.settings, {"swap": True})
+        elif bench == "swapBack":
+            drawing = self.hookup_drawing_of(self.settings)
+            for x in drawing["leads"]:
+                x["changed"] = x["to"].startswith("IN ")
+        return self._bench_prompt(head, lines, meas=m, drawing=drawing)
+
+    @staticmethod
+    def _marked(drawing: Dict[str, Any]) -> Dict[str, Any]:
+        """A drawing with every lead marked changed (the bench put back as the hookup has it)."""
+        for x in drawing.get("leads") or []:
+            x["changed"] = True
+        return drawing
+
+    @staticmethod
+    def _flat(text: str) -> str:
+        """A recipe's instruction as one line (the API's, the command line's and the log's words)."""
+        return " ".join(x.strip() for x in str(text or "").split("\n") if x.strip())
 
     @staticmethod
     def _note_words(note: str) -> str:
@@ -6097,16 +6191,26 @@ class Controller:
                 return None
             if r1 <= 0:                                # no first load: the analyzer's inputs alone, as the hookup has it
                 return {"kind": "load", "load": 0.0,
-                        "text": f"Take the {W.ohms(r2)} load off each measured output, as the hookup has it, then Continue."}
+                        "text": f"Take the {W.ohms(r2)} load off each measured output, as the hookup has it, then Continue.",
+                        "head": f"take the {W.ohms(r2)} load off",
+                        "steps": [f"Take the {W.ohms(r2)} load off each measured output, as the hookup has it."]}
             instead = f" in place of the {W.ohms(r2)} load" if r2 > 0 else ""
             return {"kind": "load", "load": r1, "text": f"Put the {W.ohms(r1)} load back on each measured output{instead}, as the hookup "
-                                                        "has it, then Continue."}
+                                                        "has it, then Continue.",
+                    "head": f"put the {W.ohms(r1)} load back",
+                    "steps": [f"Put the {W.ohms(r1)} load back on each measured output{instead}, as the hookup has it."]}
         if info.get("measurement") == "zout" and info.get("step") == "series":
             return {"kind": "series", "text": "Take the series resistors out, so the analyzer's outputs drive the device's input "
-                                              "directly again, as the hookup has it, then Continue."}
+                                              "directly again, as the hookup has it, then Continue.",
+                    "head": "take the series resistors out",
+                    "steps": ["Take the series resistors out.",
+                              "The analyzer's outputs drive the device's input directly again, as the hookup has it."]}
         if info.get("measurement") == "cmrr":
             return {"kind": "cmrr", "text": "Put the inputs back as the hookup has them (the common-mode link and any imbalance "
-                                            "resistor out), then Continue."}
+                                            "resistor out), then Continue.",
+                    "head": "put the inputs back as the hookup has them",
+                    "steps": ["Take the common-mode link out.", "Take any imbalance resistor out.",
+                              "Put the inputs back as the hookup has them."]}
         return None
 
     def _group_after(self, job: Job, plan: List[Tuple[int, int]], at: int) -> None:
@@ -6934,8 +7038,15 @@ class Controller:
                                                       "and run it again.")
                                 qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
 
-                        def pause(text, info, w=w, snap=snap):
+                        def pause(text, info, w=w, snap=snap, m=m):
                             job.answer = None
+                            if "head" in info and "steps" in info:
+                                # the bench as the stop asks for it, drawn (bench: the change from the hookup), and the
+                                # measurement's own share of the run still to come
+                                extra = self._bench_prompt(info["head"], info["steps"], meas=m, reads=info.get("reads"),
+                                                           drawing=self.hookup_drawing_of(snap, info["bench"]) if "bench" in info else None,
+                                                           share=info.get("share"), seconds=info.get("seconds"), settings=snap)
+                                info = dict(info, **extra)
                             if job.kind == "recipe":       # what the stop leaves changed on the bench, for the next step to put back
                                 job.bench_off = self._bench_left(info, snap) or job.bench_off
                             self._pause(job, qa, w["out"], text, info)
@@ -7245,7 +7356,7 @@ class Controller:
             job.answer, job.choice = None, None
             job.asked_step = info.get("step")
             job.resume.clear()
-            self._log("job", "Waiting: " + text, job=job.id)
+            self._log("job", "Waiting: " + text, job=job.id, **({"file": info["file"]} if info.get("file") else {}))
             self._bump()
         while not job.resume.wait(0.1):
             if job.cancel.is_set():
@@ -7276,6 +7387,10 @@ class Controller:
         is to be typed (its `note` names what), "choice or answer" for both, None where only Done is asked. A plain
         Continue is never taken as an answer (the owner, 25 November): continue_job refuses one."""
         p = dict(info, text=text, n=n)
+        said = " ".join(str(x) for x in list(info.get("steps") or []) + list(info.get("after") or []))
+        pins = sorted(set(re.findall(r"\b(?:IN|OUT) [LR](?:[+\u2212-]|±)?(?![\w])", said)), key=len, reverse=True)
+        if pins:
+            p["emphasis"] = pins
         choices = [{"id": str(c["id"]), "label": str(c["label"])} for c in (info.get("choices") or [])]
         if choices:
             p["choices"] = choices
@@ -8792,13 +8907,13 @@ class Controller:
                     if not wired:                      # (its own step: its prompt arms nothing, each baseline step arms itself)
                         st = CH._step_of("loopback")
                         pause(" ".join(st["do"]) + " " + CH.BASELINE_READS,
-                              {"measurement": CH.PROMPT, "step": "baseline", "steps": list(st["do"]),
+                              {"measurement": CH.PROMPT, "step": "baseline", "head": st["head"], "steps": list(st["do"]),
                                "reads": CH.BASELINE_READS})
                     self._char_baseline(job, ctx, "unbalanced", progress)
                 elif want == "balanced" and phase == "swap":
                     pause(" ".join(CH.BALANCED_DO) + " " + CH.BASELINE_READS,
-                          {"measurement": CH.PROMPT, "step": "baseline-balanced", "steps": list(CH.BALANCED_DO),
-                           "reads": CH.BASELINE_READS})
+                          {"measurement": CH.PROMPT, "step": "baseline-balanced", "head": CH.BALANCED_HEAD,
+                           "steps": list(CH.BALANCED_DO), "reads": CH.BASELINE_READS})
                     self._char_baseline(job, ctx, "balanced", progress)
             ctx.between = between
             try:

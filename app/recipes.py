@@ -64,7 +64,10 @@ FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
 STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious",
-             "switch", "noteRequired")
+             "switch", "noteRequired", "bench")
+# a step's `bench`: how its ask changes the bench, for the prompt to draw it ("swap": the leads at the analyzer's inputs
+# crossed left for right; "swapBack": put back as the hookup has them)
+BENCH_CHANGES = ("swap", "swapBack")
 SERIES_PLACES = ("first", "last")                     # a step's `series`: where a step that doesn't follow the level runs once
 RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax", "fromL1")
 DEVICES = ("line", "amp", "headphone", "analyzer", "phono", "dac")     # a recipe's `device`: the kind it is written for
@@ -747,6 +750,15 @@ def check(recipe: Any) -> dict:
                 raise RecipeError(f"{where}: askAfterPrevious marks the step's ask (the instruction shown first) as undoing the "
                                   f"step before: give the step an ask, or leave askAfterPrevious out", i, "askAfterPrevious")
             step["askAfterPrevious"] = True
+        bench = st.get("bench")
+        if bench not in (None, ""):
+            if bench not in BENCH_CHANGES:
+                raise RecipeError(f"{where}: bench is " + " or ".join(f'"{b}"' for b in BENCH_CHANGES)
+                                  + " (how its ask changes the bench, drawn with it), or left out", i, "bench")
+            if not step["ask"]:
+                raise RecipeError(f"{where}: bench says how the step's ask changes the bench: give the step an ask, or "
+                                  "leave bench out", i, "bench")
+            step["bench"] = bench
         req = st.get("noteRequired")
         if req is not None and not isinstance(req, bool):      # (1 and 0 are not true and false here)
             raise RecipeError(f"{where}: noteRequired is true (its note must be typed before Continue is taken) or false "

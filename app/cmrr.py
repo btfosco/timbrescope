@@ -57,6 +57,38 @@ def rewire_text(w: dict, dut: str = "device", chans: str = "L") -> str:
 IEC_OHMS = 10.0
 
 
+def rewire_prompt(w: dict, dut: str = "device", chans: str = "L") -> dict:
+    """The common-mode stop as the window shows it: its head, each thing to do on its own line, and the change at the
+    bench for the drawing (the tee: one output leg to both input legs)."""
+    loop = dut == "none"
+    steps = []
+    for c in chans:
+        feed = _feed(w, c)
+        legs = f"IN {c}+ and IN {c}−" if loop else ("XLR pins 2 and 3 (+ and −)" if len(chans) == 1
+                                                     else f"the {c} input's XLR pins 2 and 3")
+        steps += [f"Put a BNC tee on {feed}.", f"Cable each side of the tee to {legs}."]
+    if w["out"] == "balanced":
+        steps.append("Leave " + " and ".join(f"OUT {c}−" for c in chans) + " with nothing on it.")
+    if not loop:
+        steps += ["Connect the device's ground (pin 1) to the analyzer's shell.",
+                  "Leave the device's output on the analyzer's inputs as it is."]
+    return {"head": "tie the two legs of the input together", "steps": steps, "bench": {"tee": True}}
+
+
+def imbalance_prompt(which: str, dut: str = "device", chans: str = "L") -> dict:
+    """The imbalance stop as the window shows it: the resistor's place, one channel at a time."""
+    other = "−" if which == "+" else "+"
+    loop, pin = dut == "none", 2 if which == "+" else 3
+    steps = []
+    for c in chans:
+        where = f"IN {c}{which}" if loop else (f"the device's {c} {which} leg (XLR pin {pin})" if len(chans) > 1
+                                               else f"the device's {which} leg (XLR pin {pin})")
+        steps.append(f"Put a {IEC_OHMS:g} Ω resistor in the cable from the tee to {where}.")
+    steps.append(f"Leave the {other} leg{'s' if len(chans) > 1 else ''} fed as before.")
+    return {"head": f"the imbalance: a {IEC_OHMS:g} Ω resistor in the {which} leg", "steps": steps,
+            "bench": {"imbalance": which}}
+
+
 def imbalance_text(which: str, dut: str = "device", chans: str = "L") -> str:
     """The resistor's place: one leg of each channel measured (both channels need it, or the one without reads the
     balanced figure again, some 20 dB too good)."""
@@ -112,11 +144,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     retaken, missing = [], []
     for k in range(4 if iec else 2):
         if k == 1:
-            ctx.pause(rewire_text(w, dut, chans), {"measurement": "cmrr", "step": "common mode"})
+            ctx.pause(rewire_text(w, dut, chans), dict(rewire_prompt(w, dut, chans), measurement="cmrr", step="common mode",
+                                                       reads="the common-mode pass", share=1.0 / (4 if iec else 2)))
         elif k == 2:
-            ctx.pause(imbalance_text("+", dut, chans), {"measurement": "cmrr", "step": "imbalance +"})
+            ctx.pause(imbalance_text("+", dut, chans), dict(imbalance_prompt("+", dut, chans), measurement="cmrr",
+                                                            step="imbalance +", reads="the pass with the + leg imbalanced",
+                                                            share=0.25))
         elif k == 3:
-            ctx.pause(imbalance_text("−", dut, chans), {"measurement": "cmrr", "step": "imbalance −"})
+            ctx.pause(imbalance_text("−", dut, chans), dict(imbalance_prompt("−", dut, chans), measurement="cmrr",
+                                                            step="imbalance −", reads="the pass with the − leg imbalanced",
+                                                            share=0.25))
         # the first pass picks its ranges as it goes; the second reads something small on the most sensitive range
         # that doesn't clip (the rejected signal: far under the first pass's level)
         # The first pass proves each tone held (the device's output carries it); a common-mode pass reads what the input

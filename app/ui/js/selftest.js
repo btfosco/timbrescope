@@ -82,6 +82,19 @@
   const resultsFor = (page, runId) => until(page + ' results', () => { const r = QA.S.results[page]; return r && r.results && (!runId || r.runId === runId) ? r : null; }, 15000);
   const tileValues = () => $$('#tiles .tval').map((e) => e.textContent);
   // the hookup drawing a container shows: of its two arrangements, the one its width calls for (the other is hidden)
+  QA.selftestJudge = (svg, what, w) => {
+    if (!svg) throw new Error(what + ': no drawing shown');
+    const r = svg.getBoundingClientRect(), scale = r.width / svg.viewBox.baseVal.width;
+    if (w && r.width > w + 0.5) throw new Error(what + ': the drawing is ' + r.width.toFixed(0) + ' px wide in ' + w + ' px');
+    let least = 99;
+    svg.querySelectorAll('text').forEach((t) => {
+      const px = parseFloat(getComputedStyle(t).fontSize) * scale, b = t.getBoundingClientRect();
+      least = Math.min(least, px);
+      if (px < 11) throw new Error(what + ': “' + t.textContent + '” at ' + px.toFixed(1) + ' px');
+      if (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5) throw new Error(what + ': “' + t.textContent + '” cut at the edge');
+    });
+    return (svg.classList.contains('hk-across') ? 'across' : 'down') + ' ' + least.toFixed(1) + ' px';
+  };
   QA.selftestDrawn = (el) => (el ? Array.prototype.slice.call(el.querySelectorAll('.hk-fit svg')).find((e) => getComputedStyle(e).display !== 'none') : null);
   const confirmSheet = async () => {
     await until('the hookup sheet', () => $('#sheet:not(.hidden) .dialog'));
@@ -1016,6 +1029,13 @@
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('the wait banner', () => $('.banner.wait [data-act="job-continue"]'), 60000);
       if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
+      // the stop as steps: its head, each thing to do numbered, what it reads next and about how long, the connectors
+      // named set apart, and the bench as it is to be, drawn (the 4 Ω load), readable in the banner
+      const wb = $('.banner.wait'), steps = wb.querySelectorAll('ol.wait-steps li').length;
+      if (steps < 3 || !/swap the 8 Ω load for 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about/.test(wb.textContent)) throw new Error('the stop: ' + wb.textContent);
+      const stopDrawn = await until('the stop’s drawing', () => QA.selftestDrawn(wb));
+      if (!/4 Ω load on each/.test(stopDrawn.textContent)) throw new Error('the stop’s drawing: ' + stopDrawn.textContent);
+      const stopSaid = QA.selftestJudge(stopDrawn, 'the stop’s drawing', wb.querySelector('.wait-drawing').clientWidth);
       await click('.banner.wait [data-act="job-continue"]');
       const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.state !== 'running' && x.state !== 'waiting' ? x : null; }, 90000);
       // into a simulated loudspeaker: worked out from the run on show, on a tile and a graph of its own
@@ -1055,7 +1075,7 @@
       await until('the output again', () => QA.settings().zout.side === 'Output');
       await QA.set('session', 'load', 0);
       await QA.set('session', 'dut', 'none');
-      return r.results.summary.slice(0, 60);
+      return r.results.summary.slice(0, 60) + ' · its stop in ' + steps + ' steps, drawn ' + stopSaid;
     });
     def('an overlay on the spectrum', async () => {
       await nav('thd');
@@ -1281,7 +1301,8 @@
       if (!/Check polarity now/.test($('#welcome .banner.wait').textContent)) throw new Error('the choice isn’t named for what it does');
       await click('#welcome .banner.wait [data-act="job-choose"][data-id="check"]');
       for (const c of ['L', 'R']) {
-        await until('IN ' + c + '’s cell, its steps as a list', () => { const j = QA.S.server.job; return j.state === 'waiting' && j.prompt.step === 'polarity:' + c && document.querySelectorAll('#welcome .banner.wait ol.wait-steps li').length === 3; }, 30000);
+        // what is done before Continue, then numbered on after it, what is done once it is pressed: the cell
+        await until('IN ' + c + '’s cell, its steps as a list, the cell after Continue', () => { const j = QA.S.server.job; return j.state === 'waiting' && j.prompt.step === 'polarity:' + c && document.querySelectorAll('#welcome .banner.wait ol.wait-steps li').length === 4 && /Once you press/.test($('#welcome .banner.wait').textContent); }, 30000);
         await click('#welcome .banner.wait [data-act="job-continue"]');
         await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.step !== 'polarity:' + c, 15000);
       }
@@ -1809,20 +1830,7 @@
     // (down under 700 px, across from 700), every word drawn at 11 px or more and inside the drawing, the drawing no
     // wider than its box; for the analogue hookup and a DAC's.
     def('the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut', async () => {
-      const said = [];
-      const judge = (svg, what, w) => {
-        if (!svg) throw new Error(what + ': no drawing shown');
-        const r = svg.getBoundingClientRect(), scale = r.width / svg.viewBox.baseVal.width;
-        if (w && r.width > w + 0.5) throw new Error(what + ': the drawing is ' + r.width.toFixed(0) + ' px wide in ' + w + ' px');
-        let least = 99;
-        svg.querySelectorAll('text').forEach((t) => {
-          const px = parseFloat(getComputedStyle(t).fontSize) * scale, b = t.getBoundingClientRect();
-          least = Math.min(least, px);
-          if (px < 11) throw new Error(what + ': “' + t.textContent + '” at ' + px.toFixed(1) + ' px');
-          if (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5) throw new Error(what + ': “' + t.textContent + '” cut at the edge');
-        });
-        return (svg.classList.contains('hk-across') ? 'across' : 'down') + ' ' + least.toFixed(1) + ' px';
-      };
+      const said = [], judge = QA.selftestJudge;
       const box = document.createElement('div');
       document.getElementById('app').appendChild(box);
       const look = async (what) => {

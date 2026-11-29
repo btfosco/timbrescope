@@ -67,7 +67,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Short the stage's inputs.",
+   "ask": "Short the stage's inputs:\nTake the analyzer's outputs off the stage's inputs.\nPut shorting plugs in the stage's inputs.",
    "note": "",
    "limit": 75.0,
    "onFail": "continue"
@@ -94,7 +94,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Connect the analyzer's outputs to the stage's inputs again.",
+   "ask": "Connect the stage again:\nTake the shorting plugs out.\nConnect the analyzer's outputs to the stage's inputs again.",
    "note": "",
    "limit": -46.0,
    "onFail": "continue",

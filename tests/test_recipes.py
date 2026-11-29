@@ -545,8 +545,9 @@ def test_an_amplifier_recipe_at_every_level_shorts_its_inputs_once_and_drives_it
     last_round = max(k for k, r in enumerate(j["results"]) if r["step"] in follow)
     assert rows and all(r["pass"] == 1 for r in rows) and j["results"].index(rows[0]) > last_round
     skipped = [e["text"] for e in c.log() if e.get("job") == j["id"] and "wasn't shown" in e["text"]]
-    assert skipped == [f"Step 2, Gain and distortion at rated power: its instruction (“Connect the analyzer's outputs to the amplifier's "
-                       "inputs again.”) wasn't shown: it undoes what step 1 changed on the bench, and that step didn't run just before it."]
+    assert skipped == [f"Step 2, Gain and distortion at rated power: its instruction (“Connect the amplifier again: Take the shorting "
+                       "plugs out. Connect the analyzer's outputs to the amplifier's inputs again.”) wasn't shown: it undoes what step 1 "
+                       "changed on the bench, and that step didn't run just before it."]
     assert not any("is shown before step" in e["text"] for e in c.log() if e.get("job") == j["id"])     # never carried: it came next
     runs = [r for r in c.recipe_runs() if r["job"] == j["id"]]
     assert [r["state"] for r in runs] == ["done", "done"]
@@ -626,7 +627,8 @@ def test_a_phono_recipe_at_every_level_puts_the_shorting_plugs_in_and_takes_them
     texts = [a["text"] for a in asked]
     # the gain and loading (and a valve stage's warm-up) are said before it starts: the first stop is the plugs going in
     assert not raw["steps"][0]["ask"] and "gain and loading" in raw["before"]
-    assert texts == [raw["steps"][1]["ask"], raw["steps"][2]["ask"]], texts       # each once, the plugs out right after in
+    flat = Controller._flat                                                    # an ask's lines, as the prompt's text joins them
+    assert texts == [flat(raw["steps"][1]["ask"]), flat(raw["steps"][2]["ask"])], texts       # each once, the plugs out right after in
     assert [(r["pass"], r["step"]) for r in j["results"]] == [(p, i) for p in (0, 1) for i in (0, 1, 2, 3, 5)] + [(1, 4)]
     log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
     assert not any("is the recipe's setup" in t for t in log) and any(t.startswith("Before it started: ") for t in log)
@@ -664,7 +666,7 @@ def test_the_line_stage_recipe_at_every_level_shorts_its_inputs_once_and_runs_fr
     assert j["state"] == "done" and not j["recipe"].get("note"), (j.get("error"), j["recipe"].get("note"))
     texts = [a["text"] for a in asked]
     short = [k for k, t in enumerate(texts) if "Short the stage's inputs" in t]
-    again = [k for k, t in enumerate(texts) if t == "Connect the analyzer's outputs to the stage's inputs again."]
+    again = [k for k, t in enumerate(texts) if t == "Connect the stage again: Take the shorting plugs out. Connect the analyzer's outputs to the stage's inputs again."]
     assert len(short) == 1 and again == [short[0] + 1], texts
     noise = [r for r in j["results"] if r["step"] == 0]
     assert [r["pass"] for r in noise] == [0, 1, 2, 3] and all(r["referred"]["run"] == noise[0]["runId"] for r in noise[1:])

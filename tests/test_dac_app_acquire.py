@@ -419,8 +419,10 @@ def test_test_files_are_played_heard_and_cut(tmp_path):
     raw = DS.acquire(ctx, "noise")
     man = Manifest.read(folder)
     assert [e.name for e in man.files] == ["zero", "t60"] and man.order() == [1, 2]
-    assert asked[0][0] == "Play file 1, zero, on the player now"
-    assert asked[1][0].startswith("File 2 was heard where file 1, zero, was asked for")
+    # the track and the test, never the file (kept in the prompt's file, for the playback and the log)
+    assert asked[0][0] == "Play track 1, Silence (idle noise), on the player now"
+    assert asked[1][0].startswith("Track 1, Silence (idle noise), was not heard: another track was heard")
+    assert all("file" not in a[0].lower() and "zero" not in a[0] for a in asked)
     assert [a[1]["number"] for a in asked] == [1, 1, 2]
     assert all(Path(a[1]["file"]).is_file() for a in asked)   # the person is told which file, where
     m = raw.meta
@@ -608,8 +610,8 @@ def test_a_play_over_a_tone_at_the_pilots_level_is_asked_for_again(tmp_path, mon
     ctx = _ctx(qa, s, tmp_path, pause=pause)
     ctx.dac_files_dir = folder
     raw = DS.acquire(ctx, "dac")
-    assert len(asked) == 3 and asked[2].startswith("File 2 was not heard")
-    assert "Stop the player, then play file 2, ladder:-20, from its start" in asked[2]
+    assert len(asked) == 3 and asked[2].startswith("Track 2, ") and " was not heard: " in asked[2]
+    assert "Stop the player, then play track 2, Level step −20 dBFS, from its start" in asked[2]
     row = raw.meta["parts"][1]
     sent = signals.make(SignalSpec.from_json(row["spec"]))
     assert row["meta"]["header"]["number"] == 2 and "notes" not in row["meta"]

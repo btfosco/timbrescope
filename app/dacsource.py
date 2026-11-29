@@ -81,10 +81,13 @@ NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its be
 FORMAT_NOT_OFFERED_WORDS = ("{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD.")
 NO_PERSON_WORDS = ("Test files are played by someone at the bench, file by file, when asked: this run has no one to "
                    "ask, so it can't use them.")
-PLAY_FILE_WORDS = "Play file {number}, {name}, on the player now"
+PLAY_FILE_WORDS = "Play track {number}, {name}, on the player now"
 # asked again: a play that begins while the file before still plays a 997 Hz tone at the pilot's level has no onset
 # to hear, so the person stops the player first
-PLAY_AGAIN_WORDS = "Stop the player, then play file {number}, {name}, from its start"
+PLAY_AGAIN_WORDS = "Stop the player, then play track {number}, {name}, from its start"
+# what a play that was not heard is said as, in the prompt that asks for it again (the file it was, and its part, are
+# the log's: the prompt names the track and the test)
+NOT_HEARD_AGAIN_WORDS = "Track {number}, {name}, was not heard: {why}"
 NOT_HEARD_WORDS = ("File {number}, {name}, was not heard: {why} Check that the player plays it from the start, and "
                    "that the DAC's outputs reach the analyzer's inputs.")
 WRONG_FILE_WORDS = "File {heard} was heard where file {number}, {name}, was asked for"
@@ -2803,14 +2806,24 @@ class _FileListener:
             lead = LEAD_INS[used] if played else ("", 0.0)
             self._last_rec = None
             if not played:
-                words = PLAY_FILE_WORDS.format(number=entry.number, name=plan.name)
+                title = part_words(plan.name)
+                words = PLAY_FILE_WORDS.format(number=entry.number, name=title)
                 if why:
-                    words = f"{why.rstrip('.')}. {PLAY_AGAIN_WORDS.format(number=entry.number, name=plan.name)}"
+                    said = missed[-1]["why"] if missed and missed[-1].get("kind") != "wrong" else "another track was heard"
+                    words = (NOT_HEARD_AGAIN_WORDS.format(number=entry.number, name=title, why=said) + ". "
+                             + PLAY_AGAIN_WORDS.format(number=entry.number, name=title))
                 if dc:
                     words += ". " + dc           # the DC level it plays, said before it plays [design errata]
                 before = self._before(seq, sent)
+                # the window shows the track and the test; the file stays the playback's own and the log's
+                steps = (["Stop the player.", f"Play track {entry.number}, {title}, from its start."] if why
+                         else [f"Play track {entry.number}, {title}, on your player."])
                 self.ctx.pause(words, {"file": str(self.folder / entry.path), "number": int(entry.number),
-                                       "name": plan.name, "seconds": float(entry.file_seconds)})
+                                       "name": plan.name, "title": title, "seconds": float(entry.file_seconds),
+                                       "head": (f"play track {entry.number} again: it was not heard" if why
+                                                else f"play track {entry.number} on your player"),
+                                       "steps": steps,
+                                       "reads": (dc + " " if dc else "") + f"{title}, as it plays"})
             try:
                 if played:
                     # the program plays it, nobody asked: a miss is played again at once, with a longer lead-in

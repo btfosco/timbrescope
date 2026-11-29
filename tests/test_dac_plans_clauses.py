@@ -487,7 +487,7 @@ def test_the_dc_level_is_told_when_the_file_is_asked_for_and_stab_files_are_time
     ctx = _ctx(qa, s, tmp_path, pause=pause)
     ctx.dac_files_dir = folder
     DS.acquire(ctx, "lowlevel")
-    assert asked == ["Play file 1, offset:1048576, on the player now. It plays a DC offset of +0.125 of full scale, "
+    assert asked == ["Play track 1, Tone on an offset, on the player now. It plays a DC offset of +0.125 of full scale, "
                      "+0.354 V DC at the DAC's output (from the maker's full scale)."]
     s = _settings(source="Test files", readS=0.3)
     s["trend"].update(duration=0.3, every=0.3)

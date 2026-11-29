@@ -88,6 +88,13 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
                 "needs": "answer"}
         if k >= 2:
             info.update(needs="choice or answer", choices=[{"id": FINISH, "label": "Finish: no more readings"}])
+        # as the window shows it: one thing to do a line, what it reads next and about how long (one reading's record)
+        set_it = f"Set {what[0].lower() + what[1:]}." if k == 0 else "Set the next one."
+        info.update(head=f"reading {k + 1}: set it, type it, take it",
+                    steps=[set_it, "Type what it now is.", "Press Take the reading."]
+                    + (["Or press Finish, with the readings so far."] if k >= 2 else []),
+                    reads=f"reading {k + 1}, the outputs off until then",
+                    seconds=n / fs + 1.0)
         try:
             ans = ctx.pause((f"Reading {k + 1}. Set {what[0].lower() + what[1:]}, type what it now is, then Take the reading."
                              if k == 0 else f"Reading {k + 1}. Set the next one and type it, then Take the reading."

@@ -835,8 +835,13 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?, choice?}`: a job in state `waiting` carries on. Its `prompt`
   `{text, n, needs, ...}` says what the person at the bench must do first (swap a load); a script sends this **only after
-  they have said they did it**. Where the prompt rewires the bench, `steps` lists each thing to do, in the order it is
-  done, and `reads` says what is read next. A plain Continue is never taken as an answer: `needs` says what the Continue
+  they have said they did it**. Every prompt has a `head` (what it asks, in a few words), `steps` (each thing to do, one to
+  a line, in the order it is done; `after`, where there is one, what to do once Continue is pressed, the polarity's
+  cell) and `reads` (what is read next); `next` gives how long that takes, as `{seconds}` where it is known or
+  `{meas, share}` (that measurement's share of its run, for the window's own estimate); `emphasis` lists the
+  connectors the steps name (IN L+, OUT R−), for the window to set them apart; and where the bench changes, `drawing`
+  is the bench as it is to be, in the form of `GET /hookup`'s, what changes marked `changed`. None of these is ever
+  needed to answer it. A plain Continue is never taken as an answer: `needs` says what the Continue
   must bring, `null` for nothing (Done), `choice` for one of the prompt's `choices` (`[{id, label}]`, each label named
   for what it does: the characterisation's polarity offers `check`, "Check polarity now", and `skip`, "Skip it"), sent as
   `choice: <id>`; `answer` for something typed (`note` names what: a reading taken by hand, a recipe step's note where the
@@ -1102,8 +1107,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
 - `noteRequired`: `true` makes the step's `note` a reading that must be typed before Continue is taken (`prompt.needs`
   `answer`); left out (the default) the note may be left empty. `true` on a step without a note is refused (400
   `bad_recipe`, `field` `noteRequired`).
+- `bench`: how the step's `ask` changes the bench, for its prompt to draw: `"swap"` (the leads at the analyzer's inputs
+  crossed, left for right) or `"swapBack"` (put back as the hookup has them). Anything else, or one on a step without an
+  `ask`, is refused (400 `bad_recipe`, `field` `bench`). The built-in DAC AES17 recipe marks its cable swap and the swap back.
 - `ask`: a line shown before the step (the job waits): for a change at the bench only (a cable swap, shorting plugs,
-  a load, a control turned). What the person must know or set before the run begins (a warm-up, the volume, the tone
+  a load, a control turned). Written on several lines (`\n` between them), each line is a step of the prompt, one thing
+  to do, in order; a first line ending in a colon is the prompt's head. The API's and the log's `text` is the lines joined. What the person must know or set before the run begins (a warm-up, the volume, the tone
   controls) is the recipe's own `before` instead (below), never a stop once the run has begun. In a run at every level the recipe's first step's `ask` is its
   setup (connect the stage as it will be used, let it warm up): it is shown the first time that step runs, in the
   first round, and not again (the log says so in each round after: "Step 1, …: its instruction (“…”) is the recipe's
@@ -2162,7 +2171,9 @@ in Audio MIDI Setup to the rate and word length on the DAC page, and the Mac's v
 simulated player plays them the same way through the demo's DAC.
 
 With `"I play them"` (a player the computer can't drive: a streamer, a disc player) the job stops at each file
-(`state` `waiting`, its `prompt` `{text: "Play file 1, zero, on the player now", n, file, number, name, seconds}`);
+(`state` `waiting`, its `prompt` `{text: "Play track 1, Silence (idle noise), on the player now", n, file, number, name,
+title, seconds, head, steps, reads, next}`: the words name the track and the test in plain words, never the file, which
+`file` locates for a script and the log keeps);
 the person starts the player and the script sends `POST /jobs/{id}/continue` once they have; the app listens for the
 header's pilot in short probes and records the header on the range it was heard on (changing range first only where
 the analyzer's wait for its relays leaves the pilot whole), then reads the file. A file not heard is asked for again,

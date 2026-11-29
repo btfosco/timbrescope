@@ -171,25 +171,33 @@ PROMPT = "characterise"         # the measurement name a prompt carries (ctx.pau
 # buttons named for what they do; a plain Continue is never taken as an answer).
 STEPS: List[Dict[str, Any]] = [
     {"key": "shorted", "needs": "shorted", "default": True,
-     "do": ["Take the loopback cables off IN L+ and IN R+ (the hookup check before this had them connected).",
-            "Fit shorting caps on all four inputs: IN L+, IN R+, IN L− and IN R−.",
+     "head": "short all four inputs",
+     "do": ["Take the loopback cables off IN L+ and IN R+.",
+            "Fit shorting caps: IN L+, IN R+, IN L−, IN R−.",
             "Leave the outputs unconnected."],
      "reads": "The noise of every input range is read next, at each capture rate."},
     {"key": "loopback", "needs": "loopback", "default": True,
+     "head": "connect the loopback, unbalanced",
      "do": ["Take the shorting caps off IN L+ and IN R+.",
-            "Connect OUT L+ to IN L+ and OUT R+ to IN R+ with the loopback cables (unbalanced).",
+            "Connect OUT L+ to IN L+ with an unbalanced loopback cable.",
+            "Connect OUT R+ to IN R+ with the other.",
             "Leave the shorting caps on IN L− and IN R−."],
      "reads": "The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its "
               "close-in skirt are read next."},
     {"key": "rate-wait", "needs": "loopback", "default": False,
+     "head": "leave the loopback as it is",
      "do": ["Leave the loopback cables as they are."],
      "reads": "The analyzer changes its sample rate and records for 87 seconds straight after each change, to time how "
               "long its readings take to come right: a few minutes in all."},
     {"key": "swap", "needs": "loopback", "default": True,
-     "do": ["Swap the cables at the inputs, left for right: OUT L+ to IN R+ and OUT R+ to IN L+.",
+     "head": "swap the cables at the inputs, left for right",
+     "do": ["Take both loopback cables off the inputs.",
+            "Connect OUT L+ to IN R+.",
+            "Connect OUT R+ to IN L+.",
             "Leave the shorting caps on IN L− and IN R−."],
      "reads": "The analyzer's own difference between its inputs is read from the two ways round."},
     {"key": "polarity", "needs": "cell", "default": True,
+     "head": "the inputs' polarity, with a 1.5 V cell, or skip it",
      "do": ["Take the cables off both inputs.", "Have a 1.5 V dry cell to hand."],
      "reads": "The inputs' absolute polarity, checked once with the cell. It can be left for another time.",
      "choices": [{"id": "check", "label": "Check polarity now"}, {"id": "skip", "label": "Skip it"}]},
@@ -202,8 +210,9 @@ STEP_KEYS = tuple(s["key"] for s in STEPS)
 BASELINE_READS = ("The analyzer's baseline for analogue readings is read next: its noise, distortion, response, low "
                   "corner and crosstalk, as Check the analyzer reads them.")
 BALANCED_DO = ["Take the loopback cables and the shorting caps off the inputs.",
-               "Connect the outputs to the inputs balanced, four connections: OUT L+ to IN L+, OUT L− to IN L−, OUT R+ "
-               "to IN R+ and OUT R− to IN R−."]
+               "Connect OUT L+ to IN L+ and OUT L− to IN L−.",
+               "Connect OUT R+ to IN R+ and OUT R− to IN R−."]
+BALANCED_HEAD = "connect the loopback balanced, four connections"
 # The prompts after which the analyzer's outputs play (the loopback's tones, the rate waits' tone, the swap's): the
 # controller arms the outputs after these only. The shorted inputs' noise and the polarity check play nothing, so they
 # are read with the outputs disarmed (docs/api.md: armed only while something is allowed to play; the program's own).
@@ -268,7 +277,7 @@ def _pause(ctx, step: str, text: str, **info) -> Optional[str]:
 def _ask(ctx, key: str) -> Optional[str]:
     """A guided step's own prompt: its words, its list of things to do and what is read next, and its choices."""
     st = _step_of(key)
-    extra = {"steps": list(st["do"]), "reads": st["reads"]}
+    extra = {"head": st["head"], "steps": list(st["do"]), "reads": st["reads"]}
     if st.get("choices"):
         extra["choices"] = [dict(c) for c in st["choices"]]
     return _pause(ctx, key, st["ask"], **extra)
@@ -1050,8 +1059,13 @@ def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
         _pause(job.ctx, f"polarity:{c}",
                f"IN {c}: after Continue, within two seconds, hold the cell's + end on the centre of IN {c}+ and its − "
                f"end on the connector's shell for a second or two, then take it away.", channel=c,
-               steps=["Press Done: continue.", f"Within two seconds, hold the cell's + end on the centre of IN {c}+ and "
-                      "its − end on the connector's shell.", "Hold it there a second or two, then take it away."],
+               # what is done before Continue, then what is done after it: the cell goes on once it is pressed
+               head=f"IN {c}'s polarity: the cell goes on after you press Continue",
+               steps=["Have the cell in your hand, nothing on the inputs."],
+               after=[f"Within two seconds, hold the cell's + end on the centre of IN {c}+.",
+                      "Hold its − end on that connector's shell.",
+                      "Take it away after a second or two."],
+               continueLabel="Continue, then the cell",
                reads=f"IN {c}'s first step from the cell tells whether it inverts.")
         qa = job.qa
         job.progress(f"Polarity of IN {c}")

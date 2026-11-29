@@ -699,3 +699,12 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-readout .table-scroll { max-height: none; }
 .banner.char-ending { flex-wrap: wrap; }
 .banner.wait > .grow { flex: 1 1 60%; min-width: 0; }
+/* a prompt that changes the bench: the steps, then the bench as it is to be, drawn beside them where there is room
+   (the drawing takes 720 px or more to be drawn across) and under them where there is not */
+.banner.wait .wait-body { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: flex-start; }
+.banner.wait .wait-text { flex: 1 1 260px; min-width: 0; }
+.banner.wait .wait-drawing { flex: 1 1 720px; max-width: 840px; min-width: 0; box-sizing: border-box; padding: 6px 8px 0; margin-top: 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.banner.wait .wait-after { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+.banner.wait b.conn { color: var(--text); font-weight: 600; }
+.banner.wait:has(.wait-steps) { align-items: flex-start; } .banner.wait:has(.wait-steps) > .dot { margin-top: 7px; }
+.banner.wait .wait-reads b { color: var(--text-2); font-weight: 600; }
