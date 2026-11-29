@@ -3,6 +3,39 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.4.0, 29 November 2026: the analyzer's characterisation in the window, and what counts as a current one
+
+**What changed.** The analyzer's characterisation (its own noise and distortion, which DAC readings are judged
+against) is now started, guided and shown in the window: a card on the welcome screen, a section on Hardware →
+Analyzer, and one sheet with tick boxes for what to read. It needs no project open. How loud it may play is chosen
+on that sheet (0, +10 or +16.5 dBV at the device) and confirmed there, where it followed the project's ceiling before;
+inside an open project a level above that project's ceiling is not offered. Each part is kept as soon as it is
+finished, with its own date, firmware and level. A prompt that needs a choice or an answer no longer takes a plain
+Continue for one. A recipe's notes for the start (warm-up, volume, tone controls) are shown once on the sheet Run
+opens, not as stops after it.
+
+**How far readings move.** No figure of any measurement is computed differently. What can change is whether a kept
+characterisation is used, and so whether a DAC reading is judged:
+
+- A characterisation counts as current only when it is whole (every input range, capture rate and channel; the
+  harmonics on both inputs; the swap's level and both phase readings) and each of those parts was made with the
+  firmware the analyzer runs now. One that is not current is no longer handed to a DAC run: the readings that lean on
+  it say "not judged" and say why, where before any kept record was used. An optional part (the wait after a rate
+  change, the polarity) made with another firmware is left out on its own. A unit whose firmware cannot be read has
+  no current record.
+- A characterisation kept by an earlier version did not record its firmware, so it reads "out of date" until it is
+  made again. Until then DAC readings that lean on it say "not judged".
+- A part run again replaces all of itself, including the figures it had kept for other capture rates and the
+  loopback's close-in skirt; they are never shown under the new date.
+- A Stop during a tone ends the run as a Stop between tones does: the reading or step cut short is dropped and the
+  ones before it are kept.
+- The built-in recipes measure exactly what they did: only where their opening notes are shown moved. The power
+  amplifier recipes still stop to let the amplifier rest before Power bandwidth.
+
+**On the interface.** `POST /analyzer/characterise` now always needs the sheet's own confirmation (fetch it from
+`GET /analyzer/characterisation`); a request without it is refused with `confirm_needed`. A Continue that lacks the
+answer its prompt needs is refused with `answer_needed`.
+
 ## Version 0.3.0, 28 November 2026: the program plays the DAC test files itself
 
 **What changed.** On the test-file route the program now plays each file to this computer's sound output itself (a new
