@@ -3,6 +3,52 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.5.0, 29 November 2026: the hookup drawn from its own parts, and every stop at the bench as numbered steps
+
+**What changed.** The hookup is now drawn from the same parts its checks are made from: the whole chain (for a DAC,
+the computer or player, the digital link, the DAC and the analyzer's inputs), each conductor, each 50 Ω cap, a load,
+a pad, a gain or divider before the inputs, and hot against return. It is shown on the hookup sheet, in the guide,
+in a prompt and on the characterisation sheet, across a wide window and down a narrow one. Where a wiring cannot be
+drawn truthfully (a loopback between balanced and unbalanced, the common-mode tee at a device, the sense wiring of a
+load) the drawing says so and the words carry it. Every stop at the bench is now a heading, what to know first, one
+thing to do a line, what is read next and about how long, with the bench drawn where it changes; the button is named
+for what was done. A recipe step can say that its stop is a cable swap (`bench`), and the swap's steps are then made
+from the pins themselves.
+
+**How far readings move.** No figure of any measurement is computed differently, and the built-in recipes measure
+exactly what they did. What is said, advised or confirmed differently:
+
+- The second load of an output-impedance reading: the rating advised is now twice the most that load can take, where
+  it was twice the least. Into a larger second load this is higher (4 Ω then 8 Ω at a level that puts 5 W into the
+  8 Ω load: it can take up to 20 W, so 40 W is advised; 10 W was advised before). What the result rests on, the
+  rating and how the inputs sense the output are now said before the swap, not after it.
+- Common-mode rejection with an attenuator after the outputs: the prompt now says where the attenuator must be (one
+  in each cable after the tee), the voltage the analyzer's output carries, and that an attenuator working only
+  between the two legs does not lower this signal. The second imbalance pass says to move each resistor and connect
+  the other leg straight again; it said to put one in before. The legs are named by what they are, with the XLR pin
+  as an example.
+- A DAC measured behind a gain or a divider at the analyzer's inputs: its hookup check now names that equipment, and
+  a confirmation lapses when it changes, as an analogue hookup's always did. A hookup without such equipment keeps
+  its confirmation.
+- A loopback from unbalanced outputs into balanced inputs (or the reverse): its hookup check is now said pin by
+  pin, with a 50 Ω cap on each IN− and the lead's shell as the return. It said "across IN+ and IN−, no
+  terminators" before, which is the wording for a device.
+- The characterisation's bench steps follow the parts actually chosen: a step no longer says to leave or take off
+  something an earlier part would have fitted when that part was not run.
+- A test signal asked for again says what happened to it (not heard; heard as another track; heard but overloaded),
+  and that it plays DC, before the instruction to play.
+- The time shown for common-mode rejection with the imbalance passes counts all four passes; the time at a recipe's
+  stop is that of the step about to run.
+- The file a person is asked to play is named by track number and a plain name; its place on the disk is in the live
+  prompt and this computer's own log only.
+- The analyzer's keep-alive can no longer write once a connection has begun to close.
+
+**On the interface.** A prompt carries `head`, `caution`, `steps`, `after`, `notes`, `reads`, `next`, `drawing`,
+`emphasis`, `continueLabel` and, for a played file, `file`. Its `text` is those parts flattened in that order, so
+the words of every stop's `text` changed: it ends "Then it reads: …" and no longer ", then Continue". `GET /hookup`
+and the state carry `drawing`. A recipe step may carry `bench` (`swap` or `swapBack`); a cable swap is a step of its
+own, so `bench` is refused on a step that also changes the wiring or the load.
+
 ## Version 0.4.0, 29 November 2026: the analyzer's characterisation in the window, and what counts as a current one
 
 **What changed.** The analyzer's characterisation (its own noise and distortion, which DAC readings are judged
