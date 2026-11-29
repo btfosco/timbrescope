@@ -33,9 +33,10 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
     for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # the power bandwidth, asked for first
         pb = [st for st in amp["steps"] if st["name"] == "Power bandwidth"]
-        # what it drives the amplifier to is said before the run starts (its `before`), not as a stop part way
-        assert len(pb) == 1 and pb[0]["settings"]["maxout"]["mode"] == "Across frequency" and "full power" in amp["before"]
-        assert not pb[0]["ask"]
+        # what it drives the amplifier to is said before the run starts (its `before`), and again at its own stop, where
+        # the amplifier and its load rest after the steps that drove them hard
+        assert len(pb) == 1 and pb[0]["settings"]["maxout"]["mode"] == "Across frequency" and "full power" in pb[0]["ask"]
+        assert "full power" in amp["before"] and "rest" in pb[0]["ask"]
     assert any(st["note"] for st in valve["steps"]) and "never" in valve["before"] and "Short" in valve["steps"][0]["ask"]
     for rid in ("line-valve", "line-solid", "headphone-valve", "headphone-solid"):       # the input's own limit, the volume turned down
         r = next(x for x in built if x["id"] == rid)
@@ -503,8 +504,8 @@ def test_an_amplifier_recipe_runs_every_step_into_8_ohms(tmp_path, rid):
     sweep = c.run_record(j["runIds"][4])
     assert sweep["meas"] == "tvl" and sweep["settings"]["tvl"]["toW"] == 88.92
     assert sweep["results"]["drive"]["target"] == 88.92 and sweep["results"]["drive"]["loadOhms"] == 8.0
-    # what the power bandwidth drives it to is said before the run starts, never a stop once it has begun
-    assert not any("driven to" in a["text"] for a in asked) and "driven to" in (j["recipe"]["before"] or "")
+    # the power bandwidth asked first, as ever: the amplifier and its load rest after the steps that drove them hard
+    assert any("driven to" in a["text"] for a in asked) and "power bandwidth" in (j["recipe"]["before"] or "")
     c.shutdown()
 
 
@@ -1034,7 +1035,9 @@ def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
         noise = by[rid]["steps"][0]
         assert noise["settings"]["noise"]["snrRef"]["else"] == pytest.approx(9.03) and noise["name"].endswith("(2.83 V if none is given)")
         pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
-        # the rate alone doesn't reach the top octaves: the band must be widened too, and the recipe says so before it starts
+        # the rate alone doesn't reach the top octaves: the band must be widened too, and the ask says so (and so does
+        # the recipe's before)
+        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in pb["ask"]
         assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in by[rid]["before"]
 
 

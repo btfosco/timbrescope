@@ -14,8 +14,8 @@ from app.controller import ApiError  # noqa: F401
 from test_recipes import confirm, controller, through  # noqa: F401
 
 # What each built-in recipe now says before it starts (its `before`), and which steps still stop to ask (a physical
-# change at the bench), by step index.
-BEFORE = {"amp-solid": [0, 1], "amp-valve": [0, 1], "headphone-solid": [0, 1, 5], "headphone-valve": [0, 1, 6],
+# change at the bench, or the rest a hot power amplifier and its load need before the power bandwidth), by step index.
+BEFORE = {"amp-solid": [0, 1, 6], "amp-valve": [0, 1, 8], "headphone-solid": [0, 1, 5], "headphone-valve": [0, 1, 6],
           "line-solid": [0, 1, 6], "line-valve": [0, 1, 6], "headphone-sbaf": [], "phono-solid": [1, 2],
           "phono-solid-mc": [1, 2], "phono-valve": [1, 2], "phono-valve-mc": [1, 2], "dac-aes17": [4, 5],
           "dac-dsd": [], "dac-posting": [], "dac-quick": []}

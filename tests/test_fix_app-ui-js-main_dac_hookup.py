@@ -102,8 +102,13 @@ def test_the_dsd_recipe_from_a_confirmed_pcm_hookup_names_the_setting_it_needs_n
         return Promise.resolve({});
       };
       await QA.actions['recipe-run']({ dataset: { id: 'dac-dsd' } }); await settle();
-      done({ sheet: !!QA.S.ui.sheet, sent: sent, toast: QA.S.ui.toast && QA.S.ui.toast.text });""" % (json.dumps(pcm), json.dumps(dict(detail, code=no["code"], message=no["message"]))),
+      // the recipe's own `before` (the warm-up, the volume) is asked first, on its own: the confirmed PCM hookup is not
+      // shown again; ticked, Run sends the run
+      var first = QA.S.ui.sheet ? { before: !!QA.S.ui.sheet.before, held: !!QA.S.ui.sheet.hookupHeld, checks: QA.S.ui.sheet.checks.length } : null;
+      if (QA.S.ui.sheet) { QA.S.ui.sheet.beforeOk = true; await QA.actions['hookup-confirm'](); await settle(); }
+      done({ first: first, sheet: !!QA.S.ui.sheet, sent: sent, toast: QA.S.ui.toast && QA.S.ui.toast.text });""" % (json.dumps(pcm), json.dumps(dict(detail, code=no["code"], message=no["message"]))),
         st, c.schema())
+    assert ans["first"] == {"before": True, "held": True, "checks": 0}, ans   # what to set first, the PCM checks not again
     assert ans["sent"] == ["/api/v1/recipes/dac-dsd/run"], ans
     assert not ans["sheet"], ans                           # the PCM sheet again would be refused again
     toast = ans["toast"] or ""

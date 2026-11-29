@@ -150,6 +150,17 @@ for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
     ALLOWED[(_rid, "about")] = "the About made true: the crosstalk step plays flat (audit of 18 Nov 2026, recipes2-6)"
 
 
+# the must-fix recipe flow (the owner, 26 November): what is to be known or set before a run (tone controls, loudness,
+# the volume, the gain and loading, a warm-up) moved from the first step's ask to the recipe's own `before`, shown on the
+# Run sheet; the first step's ask keeps only the change at the bench (the inputs shorted), and none where the hookup
+# itself is the change. Words only: no step's measurement or settings moved.
+BEFORE_SHEET = "said before the run starts (`before`, on the Run sheet), the first stop keeping only the bench change (the owner, 26 November)"
+for _rid in ("line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid",
+             "phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
+    ALLOWED[(_rid, "before")] = BEFORE_SHEET
+    ALLOWED[(_rid, "steps[0].ask")] = BEFORE_SHEET
+
+
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
     """The files half: each canned file, bound at its default levels, against the fixture minus its kind. Only the
     allowlist differs, and all of it does (so the headphone recipes differ in exactly those seven places)."""
@@ -199,7 +210,9 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         # ... and the settings pinned at their defaults, so the step reads the same whichever built-in recipe ran before
         pinned = ["steps[0].settings.noise.floors", "steps[0].settings.noise.outputs", "steps[0].settings.noise.settleTime",
                   "steps[1].askAfterPrevious", "steps[1].settings.thd.release", "steps[2].settings.fr.sweeps", "steps[2].settings.fr.target"]
-        assert [d[0] for d in diffs] == (["about", "needs", "steps[0].name"] if rid == "headphone-valve" else ["about", "steps[0].name"]) + pinned
+        # ... and what is to be set before it starts, on the Run sheet now (`before`), its first stop the bench change alone
+        assert [d[0] for d in diffs] == ["before"] + (["about", "needs", "steps[0].ask", "steps[0].name"] if rid == "headphone-valve"
+                                                      else ["about", "steps[0].ask", "steps[0].name"]) + pinned
         assert new["steps"][0]["name"] == "Noise and hum, as SNR against 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 
