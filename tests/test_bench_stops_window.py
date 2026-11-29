@@ -53,7 +53,7 @@ def test_a_mixed_loopback_in_the_guide_is_the_drawing_s_words_not_a_device_s_hoo
     c.set(path={"mode": "Mixed", "out": out, "in": inp, "chan": "Left"})
     g = html.unescape(window_js(tmp, GUIDE % "thd", ctl.state(), c.schema()))
     assert "Not drawn for this wiring: a loopback from" in g and "OUT L+ to IN L+, the cable’s shell its return" not in g
-    assert "OUT L+ to IN L+, the cable's shell its return" in g
+    assert "to IN L+, the cable's shell its return" in g
     assert "cabled as the words above say" in g and "device’s outputs" not in g and "OUT R+ to IN R+" not in g
 
 

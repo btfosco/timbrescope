@@ -293,7 +293,8 @@ def test_a_mixed_loopback_is_said_pin_by_pin_for_the_channels_that_play(tmp_path
     assert not d["blocks"] and "checks below" not in words
     for ch in "LR":
         if ch in plays:
-            assert f"OUT {ch}+ to IN {ch}+, the cable's shell its return" in words and f"nothing on OUT {ch}{M}" in words
+            src = f"OUT {ch}+ (half the voltage across the pair) to IN {ch}+" if out_bal else f"OUT {ch}+ to IN {ch}+"
+            assert src + ", the cable's shell its return" in words and f"nothing on OUT {ch}{M}" in words
             assert f"a 50 Ω cap on IN {ch}{M}" in words
         else:
             assert f"Nothing on OUT {ch}+ and OUT {ch}{M}, 50 Ω caps on IN {ch}+ and IN {ch}{M}" in words
@@ -691,4 +692,32 @@ def test_a_series_s_setup_shown_early_reads_and_times_the_step_run_next(tmp_path
     setup = next(a for a in asked if a.get("setup"))
     assert "Let it warm up" in setup["text"] and setup["reads"] == "Level & distortion"
     assert setup["next"]["meas"] == "thd"
+    c.shutdown()
+
+
+# --- the load swap's head is a name; a padded loopback's checks ---------------------------------------------------------
+
+def test_the_load_swap_s_rating_comes_before_the_first_instruction_to_swap(tmp_path):
+    c = device(tmp_path, zout={"load2": 16.0, "pts": "1", "fft": 8192})
+    job = c.run("zout")
+    j = c.wait_job(job["id"], 60)
+    p = j["prompt"]
+    assert p["head"] == "second load, 16 Ω"
+    assert p["text"].index("must be rated") < p["text"].index("Swap")
+    c.cancel_job(job["id"])
+    c.shutdown()
+
+
+@pytest.mark.parametrize("mode", [{"mode": "Unbalanced"}, {"mode": "Balanced"},
+                                  {"mode": "Mixed", "out": "Balanced", "in": "Unbalanced"}])
+def test_a_loopback_with_an_attenuator_never_says_nothing_but_cables(tmp_path, mode):
+    c = controller(tmp_path)
+    c.patch_settings({"session": {"dut": "none"}, "path": dict(mode, pad=20.0)})
+    checks = c.hookup_info()["checks"]
+    assert not any("Nothing but cables" in x for x in checks), checks
+    assert any("attenuator" in x for x in checks)
+    if mode.get("out") == "Balanced":
+        line = next(x for x in checks if x.startswith("OUT L+"))
+        # half the voltage is OUT+'s, before the attenuator, as the attenuator's own line counts it
+        assert line.index("half the voltage") < line.index("through a 20 dB attenuator"), line
     c.shutdown()

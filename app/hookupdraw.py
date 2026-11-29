@@ -151,8 +151,10 @@ def mixed_loop_lines(out_bal: bool, plays: str, pad: float = 0.0, ext: Optional[
         g = float(ext[0] if d == "L" else ext[1])
         gain = f", with the {_db(g)} before IN {d}" if g else ""
         if out_bal:
-            said.append(f"OUT {c}+{via} to IN {d}+{gain}, the cable's shell its return (IN {d}+ reads OUT {c}+ against "
-                        f"ground: half the voltage across the pair), nothing on OUT {c}{MINUS}, a 50 Ω cap on IN {d}{MINUS}.")
+            # half the voltage across the pair is OUT+'s own, before any attenuator (as the attenuator's line counts it)
+            said.append(f"OUT {c}+ (half the voltage across the pair{', before the attenuator' if pad else ''}){via} to "
+                        f"IN {d}+{gain}, the cable's shell its return (IN {d}+ reads it against ground), nothing on "
+                        f"OUT {c}{MINUS}, a 50 Ω cap on IN {d}{MINUS}.")
         else:
             said.append(f"OUT {c}+{via} to IN {d}+{gain}, the cable's shell its return, nothing on OUT {c}{MINUS}, a 50 Ω "
                         f"cap on IN {d}{MINUS} (the pair reads IN {d}+ against it).")

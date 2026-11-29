@@ -2728,7 +2728,9 @@ class Controller:
         dut = s["session"]["dut"]
         dev = s["session"]["device"].strip() or "The device"
         checks = [
-            "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device."
+            ("Only cables and the attenuator between the analyzer's outputs and its inputs: this session is a loopback check, "
+             "no device." if E.pad_db(s) else
+             "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.")
             if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
             ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
              + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else

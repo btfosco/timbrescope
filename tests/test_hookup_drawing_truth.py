@@ -88,7 +88,7 @@ def test_hot_and_return_apart_and_a_mixed_loopback_not_drawn(ctl):
     ctl.patch_settings({"dac": {"source": "Analyzer outputs"}})
     for mode in ({"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}, {"mode": "Mixed", "out": "Balanced", "in": "Unbalanced"}):
         d = _d(ctl, {"session": {"dut": "none"}, "path": mode})
-        assert d["notDrawn"] and not d["blocks"] and "is cabled: OUT L+ to IN L+, the cable's shell its return" in d["notDrawn"]
+        assert d["notDrawn"] and not d["blocks"] and "is cabled: OUT L+" in d["notDrawn"] and "to IN L+, the cable's shell its return" in d["notDrawn"]
 
 
 def test_noise_and_hum_draws_the_device_s_input_as_its_reading_has_it(ctl):

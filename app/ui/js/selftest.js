@@ -1047,7 +1047,7 @@
       const wb = $('.banner.wait'), steps = wb.querySelectorAll('ol.wait-steps li').length;
       const first = wb.querySelector('ul.wait-caution') ? wb.querySelector('ul.wait-caution').textContent : '';
       if (!(first.indexOf('The result uses the loads as given') >= 0 && first.indexOf('The result uses') < first.indexOf('must be rated') && first.indexOf('must be rated') < first.indexOf('sensing path'))) throw new Error('what to know first, in its order: ' + first);
-      if (steps < 2 || !/swap the 8 Ω load for 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about \d+ (s|min)$/m.test(wb.querySelector('.wait-reads').textContent)) throw new Error('the stop: ' + wb.textContent);
+      if (steps < 2 || !/second load, 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about \d+ (s|min)$/m.test(wb.querySelector('.wait-reads').textContent)) throw new Error('the stop: ' + wb.textContent);
       if (!wb.querySelector('ul.wait-caution') || !/must be rated for at least/.test(wb.querySelector('ul.wait-caution').textContent)
         || wb.querySelector('ul.wait-caution').compareDocumentPosition(wb.querySelector('ol.wait-steps')) !== Node.DOCUMENT_POSITION_FOLLOWING) throw new Error('the rating isn’t said before the swap: ' + wb.textContent);
       if (!/The result uses the loads as given/.test(wb.textContent) || !/Done: load swapped/.test($('.banner.wait [data-act="job-continue"]').textContent)) throw new Error('the stop’s words or its Continue: ' + wb.textContent);
