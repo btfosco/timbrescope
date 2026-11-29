@@ -2039,7 +2039,7 @@ SEQUENCE = [
     "the tone kept between runs: the output light stops it, and so does its setting",
     "recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted",
     "the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused",
-    "readings by hand: three typed and read, the balance, the table, and nothing typed ends it",
+    "readings by hand: three typed and read, the balance, the table, and Finish ends it",
     "a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed",
     "undo and redo of settings; a panel’s Defaults as one step",
     "what the menu bar is told: the commands that would do nothing, and those in force",

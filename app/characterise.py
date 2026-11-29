@@ -165,29 +165,37 @@ MAINS_HZ = _T.MAINS_HZ
 CHANNELS = _C.CHANNELS
 PROMPT = "characterise"         # the measurement name a prompt carries (ctx.pause's info)
 
-# The guided steps: key, the words for the person, what the inputs need, and whether a run does it unless asked not to.
+# The guided steps: key, what the person does at the bench (`do`: each thing on its own line, in the order it is
+# done), what is read next (`reads`), what the inputs need, and whether a run does it unless asked not to. `ask` is the
+# same as one sentence (the API's and the log's words). A step that needs a choice says so (`choices`: {id, label},
+# buttons named for what they do; a plain Continue is never taken as an answer).
 STEPS: List[Dict[str, Any]] = [
     {"key": "shorted", "needs": "shorted", "default": True,
-     "ask": "Fit shorting caps on both inputs, IN L+ and IN R+ as well as IN L− and IN R−, and leave the outputs "
-            "unconnected. The noise of every input range is read next, at each capture rate. Continue when they "
-            "are on."},
+     "do": ["Take the loopback cables off IN L+ and IN R+ (the hookup check before this had them connected).",
+            "Fit shorting caps on all four inputs: IN L+, IN R+, IN L− and IN R−.",
+            "Leave the outputs unconnected."],
+     "reads": "The noise of every input range is read next, at each capture rate."},
     {"key": "loopback", "needs": "loopback", "default": True,
-     "ask": "Take the shorting caps off IN L+ and IN R+ and connect the loopback cables: OUT L+ to IN L+ and OUT R+ "
-            "to IN R+, unbalanced, the shorting caps left on IN L− and IN R−. The analyzer's own harmonics, its low "
-            "frequencies, its modulation distortion, its range steps and its close-in skirt are read next. Continue "
-            "when they are connected."},
+     "do": ["Take the shorting caps off IN L+ and IN R+.",
+            "Connect OUT L+ to IN L+ and OUT R+ to IN R+ with the loopback cables (unbalanced).",
+            "Leave the shorting caps on IN L− and IN R−."],
+     "reads": "The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its "
+              "close-in skirt are read next."},
     {"key": "rate-wait", "needs": "loopback", "default": False,
-     "ask": "Leave the loopback cables as they are. The analyzer changes its sample rate and records for 87 seconds "
-            "straight after each change, to time how long its readings take to come right: a few minutes in all. "
-            "Continue to start."},
+     "do": ["Leave the loopback cables as they are."],
+     "reads": "The analyzer changes its sample rate and records for 87 seconds straight after each change, to time how "
+              "long its readings take to come right: a few minutes in all."},
     {"key": "swap", "needs": "loopback", "default": True,
-     "ask": "Swap the cables at the inputs, left for right: OUT L+ to IN R+ and OUT R+ to IN L+. The analyzer's own "
-            "difference between its inputs is read from the two ways round. Continue when they are swapped."},
+     "do": ["Swap the cables at the inputs, left for right: OUT L+ to IN R+ and OUT R+ to IN L+.",
+            "Leave the shorting caps on IN L− and IN R−."],
+     "reads": "The analyzer's own difference between its inputs is read from the two ways round."},
     {"key": "polarity", "needs": "cell", "default": True,
-     "ask": "Optional: the inputs' absolute polarity, checked once with a 1.5 V dry cell. Take the cables off both "
-            "inputs and have the cell to hand. Type yes and Continue to check it now, or no to leave it for "
-            "another time."},
+     "do": ["Take the cables off both inputs.", "Have a 1.5 V dry cell to hand."],
+     "reads": "The inputs' absolute polarity, checked once with the cell. It can be left for another time.",
+     "choices": [{"id": "check", "label": "Check polarity now"}, {"id": "skip", "label": "Skip it"}]},
 ]
+for _st in STEPS:
+    _st["ask"] = " ".join(_st["do"]) + " " + _st["reads"]
 STEP_KEYS = tuple(s["key"] for s in STEPS)
 # The prompts after which the analyzer's outputs play (the loopback's tones, the rate waits' tone, the swap's): the
 # controller arms the outputs after these only. The shorted inputs' noise and the polarity check play nothing, so they
@@ -235,11 +243,21 @@ def _stop(ctx) -> None:
 
 
 def _pause(ctx, step: str, text: str, **info) -> Optional[str]:
-    """Ask the person and wait for them; the answer typed with Continue (None with none, or no one to ask)."""
+    """Ask the person and wait for them; what they answered (the id of the choice made, where the prompt offers
+    choices), None with no answer, or no one to ask."""
     pause = getattr(ctx, "pause", None)
     if pause is None:
         return None
     return pause(text, dict(info, measurement=PROMPT, step=step))
+
+
+def _ask(ctx, key: str) -> Optional[str]:
+    """A guided step's own prompt: its words, its list of things to do and what is read next, and its choices."""
+    st = _step_of(key)
+    extra = {"steps": list(st["do"]), "reads": st["reads"]}
+    if st.get("choices"):
+        extra["choices"] = [dict(c) for c in st["choices"]]
+    return _pause(ctx, key, st["ask"], **extra)
 
 
 def _step_of(key: str) -> Dict[str, Any]:
@@ -965,15 +983,18 @@ def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
     """[design 7.5]: a dry cell on IN+, seen through the AC coupling: the first large excursion of each input after
     the cell touches it is upward for an input that does not invert (reported in the two words of [AES17 6.2.8], whose
     methods are for a device; a cell for the analyzer's own input is the program's own check). None when the person leaves the check for another time."""
-    ans = _pause(job.ctx, "polarity", _step_of("polarity")["ask"])
-    if not str(ans or "").strip().lower().startswith("y"):
+    ans = _ask(job.ctx, "polarity")
+    if ans != "check":
         job.note("The inputs' polarity was not checked: polarity results stay relative to an unverified input (7.5).")
         return None
     seen: Dict[str, Optional[str]] = {}
     for c, x_of in (("L", lambda r: r.left), ("R", lambda r: r.right)):
         _pause(job.ctx, f"polarity:{c}",
                f"IN {c}: after Continue, within two seconds, hold the cell's + end on the centre of IN {c}+ and its − "
-               f"end on the connector's shell for a second or two, then take it away.", channel=c)
+               f"end on the connector's shell for a second or two, then take it away.", channel=c,
+               steps=["Press Done: continue.", f"Within two seconds, hold the cell's + end on the centre of IN {c}+ and "
+                      "its − end on the connector's shell.", "Hold it there a second or two, then take it away."],
+               reads=f"IN {c}'s first step from the cell tells whether it inverts.")
         qa = job.qa
         job.progress(f"Polarity of IN {c}")
         qa.set_input_range(POLARITY_RANGE_DBV)
@@ -1042,11 +1063,11 @@ def run(ctx, steps=None) -> Dict[str, Any]:
     polarity = None
     try:
         if "shorted" in keys:
-            _pause(ctx, "shorted", _step_of("shorted")["ask"])
+            _ask(ctx, "shorted")
             _noise(job)
             job.done.append("shorted")
         if any(k in keys for k in ("loopback", "rate-wait", "swap")):
-            _pause(ctx, "loopback", _step_of("loopback")["ask"])
+            _ask(ctx, "loopback")
             job.ceiling = ceiling_dbv(job.qa)          # armed now for the tones (a silent step after it is not)
             if "loopback" in keys:
                 _harmonics(job)
@@ -1059,12 +1080,12 @@ def run(ctx, steps=None) -> Dict[str, Any]:
             if "swap" in keys:
                 straight = _swap_reading(job)
             if "rate-wait" in keys:
-                _pause(ctx, "rate-wait", _step_of("rate-wait")["ask"])
+                _ask(ctx, "rate-wait")
                 _rate_waits(job)
                 if job.readings["waits"]:
                     job.done.append("rate-wait")
         if "swap" in keys:
-            _pause(ctx, "swap", _step_of("swap")["ask"])
+            _ask(ctx, "swap")
             swapped = _swap_reading(job)
             if straight and swapped:
                 job.done.append("swap")

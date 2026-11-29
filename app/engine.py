@@ -87,6 +87,11 @@ class Ctx:
             raise Cancelled("cancelled")
 
 
+class Choice(str):
+    """What ctx.pause gives back for a prompt that offered choices: the id of the one made, told from anything typed
+    (a reading by hand typed as "finish" is a reading, not the Finish button)."""
+
+
 # -- shared helpers ---------------------------------------------------------------------------------------------------------
 def num(v, dp: int = 4) -> Optional[float]:
     if v is None:

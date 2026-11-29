@@ -3,7 +3,7 @@ import pytest
 
 from app import engine as E          # noqa: F401 (the engine first: it gathers the measurements' modules)
 from app import trend as TR
-from app.controller import Controller
+from app.controller import ApiError, Controller
 from app.readings import readings_rows
 from app.store import Store
 from qa403.fake import FakeAnalyzer
@@ -34,7 +34,19 @@ def through(c, job, answers):
         if j["state"] != "waiting":
             return j, asked
         asked.append(dict(j["prompt"]))
-        c.continue_job(j["id"], by="the test", answer=next(it, ""))
+        typed = next(it, "")
+        if typed:
+            c.continue_job(j["id"], by="the test", answer=typed)
+        else:                                       # nothing more to type: Finish, where it is offered, else a refusal
+            try:
+                if j["prompt"].get("choices"):
+                    c.continue_job(j["id"], by="the test", choice="finish")
+                else:
+                    c.continue_job(j["id"], by="the test", answer="")
+            except ApiError as e:
+                assert e.code == "answer_needed" and not j["prompt"].get("choices")
+                c.cancel_job(j["id"])
+                return c.wait_job(j["id"], 60), asked
     raise AssertionError("it never ended")
 
 
@@ -44,7 +56,7 @@ def test_a_sweep_stepped_by_hand(tmp_path):
     j, asked = through(c, c.run("trend"), ["8", "10", "12", "2 o'clock"])
     assert j["state"] == "done", j
     assert len(asked) == 5 and asked[0]["note"] == "Volume, o'clock" and asked[0]["step"] == "hand" and "outputs are off" in asked[0]["text"]
-    assert "nothing typed to finish" not in asked[1]["text"] and "nothing typed to finish" in asked[2]["text"]
+    assert not asked[1].get("choices") and asked[2]["choices"][0]["id"] == "finish" and "Or Finish" in asked[2]["text"]
     r = c.results("trend")["results"]
     h = r["hand"]
     assert h["labels"] == ["8", "10", "12", "2 o'clock"] and h["numeric"] and r["graph"]["t"] == [8.0, 10.0, 12.0, 2.0] and r["points"] == 4
@@ -60,11 +72,12 @@ def test_a_sweep_stepped_by_hand(tmp_path):
     j, asked = through(c, c.run("trend"), ["V1 Mullard", "V2 Brimar", "V3 GE"])
     r = c.results("trend")["results"]
     assert j["state"] == "done" and not r["hand"]["numeric"] and r["graph"]["t"] == [1.0, 2.0, 3.0] and r["hand"]["what"] == "Valve"
-    # nothing typed at the start: it says so, and nothing is kept
+    # nothing typed at the start: a Continue with nothing typed is refused (a plain Continue is never an answer), and
+    # stopped there nothing is kept
     n = len(c.runs())
     c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
     j, _ = through(c, c.run("trend"), [""])
-    assert j["state"] == "failed" and "Nothing was typed" in j["error"] and len(c.runs()) == n
+    assert j["state"] == "cancelled" and len(c.runs()) == n
     # stopped while it waits, three readings in: they are the run
     c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
     job = c.run("trend")

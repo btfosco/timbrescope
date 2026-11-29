@@ -51,7 +51,7 @@ def _plant(fake):
 class Ctx:
     """The job's context as the controller gives it, the person answering every prompt at once."""
 
-    def __init__(self, qa, fake, answer="no", set_rate=False, on_cell=None):
+    def __init__(self, qa, fake, answer="skip", set_rate=False, on_cell=None):
         self.qa, self.fake = qa, fake
         self.asked = []
         self.answer = answer
@@ -83,7 +83,7 @@ def full():
     """One run of every default step at 48 kHz, with the planted differences; the person leaves the polarity."""
     fake, qa = _analyzer()
     _plant(fake)
-    ctx = Ctx(qa, fake, answer="no")
+    ctx = Ctx(qa, fake, answer="skip")
     out = CH.run(ctx)
     qa.close()
     return ctx, out
@@ -327,7 +327,7 @@ def _cell(kind):
 
 def test_a_dry_cell_read_upward_on_both_inputs_makes_the_polarity_known():
     fake, qa = _analyzer()
-    ctx = Ctx(qa, fake, answer="yes", on_cell=_cell("pop"))
+    ctx = Ctx(qa, fake, answer="check", on_cell=_cell("pop"))
     out = CH.run(ctx, ["polarity"])
     assert ctx.asked == ["polarity", "polarity:L", "polarity:R"]
     assert out["polarity"] == {"L": "non-inverting", "R": "non-inverting"} and out["polarityKnown"] is True
@@ -337,12 +337,12 @@ def test_a_dry_cell_read_upward_on_both_inputs_makes_the_polarity_known():
 
 def test_an_input_that_reads_the_cell_downward_leaves_the_polarity_unknown_and_says_so():
     fake, qa = _analyzer()
-    out = CH.run(Ctx(qa, fake, answer="yes", on_cell=_cell("thump")), ["polarity"])
+    out = CH.run(Ctx(qa, fake, answer="check", on_cell=_cell("thump")), ["polarity"])
     assert out["polarity"] == {"L": "non-inverting", "R": "inverting"} and out["polarityKnown"] is False
     assert any(n.startswith("IN R read the cell's step downward") for n in out["notes"])
     # no cell at all: neither input is called anything
     fake, qa = _analyzer()
-    out = CH.run(Ctx(qa, fake, answer="y"), ["polarity"])
+    out = CH.run(Ctx(qa, fake, answer="check"), ["polarity"])
     assert out["polarity"] == {"L": None, "R": None} and out["polarityKnown"] is False
     assert any("saw no cell" in n for n in out["notes"])
     qa.close()
@@ -370,13 +370,13 @@ def _held(sign):
 def test_a_cell_held_and_taken_away_through_the_coupling_is_read_by_its_touch_not_its_removal():
     fake = FakeAnalyzer(realtime=False, seed=7, input_coupling_hz=2.0)
     _, qa = _analyzer(fake=fake)
-    out = CH.run(Ctx(qa, fake, answer="yes", on_cell=_held({"L": 1.0, "R": -1.0})), ["polarity"])
+    out = CH.run(Ctx(qa, fake, answer="check", on_cell=_held({"L": 1.0, "R": -1.0})), ["polarity"])
     qa.close()
     # the removal is as large as the touch, a second and a half later and the other way: the touch decides
     assert out["polarity"] == {"L": "non-inverting", "R": "inverting"}, out
     fake = FakeAnalyzer(realtime=False, seed=7, input_coupling_hz=2.0)
     _, qa = _analyzer(fake=fake)
-    out = CH.run(Ctx(qa, fake, answer="yes", on_cell=_held({"L": 1.0, "R": 1.0})), ["polarity"])
+    out = CH.run(Ctx(qa, fake, answer="check", on_cell=_held({"L": 1.0, "R": 1.0})), ["polarity"])
     qa.close()
     assert out["polarity"] == {"L": "non-inverting", "R": "non-inverting"} and out["polarityKnown"] is True
 

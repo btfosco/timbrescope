@@ -460,10 +460,13 @@ class Client:
         {rate, wiring, figures (None: none kept), steps}."""
         return self.get("/api/v1/analyzer/characterisation")
 
-    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None):
+    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None,
+                     choice: Optional[str] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and
         how; left out, the app records the project's operator, else this computer's user. answer: what they typed, where
-        the prompt asks for something to note down. prompt: the number of the prompt answered (the job's prompt["n"], as
+        the prompt asks for something to note down. choice: the id of the choice they made, where the prompt offers
+        choices (prompt["choices"]); a Continue without what the prompt needs (prompt["needs"]) is refused, ClientError
+        400 answer_needed, saying what is needed. prompt: the number of the prompt answered (the job's prompt["n"], as
         shown to the person), so a Continue meant for a stop already answered never answers the next one (ClientError 409
         prompt_changed, nothing carried on). Left out, the number of the last prompt this client read of the job (job(),
         wait()); never the prompt up when this is sent: with none read, it is refused here (ClientError 400 bad_request)
@@ -479,6 +482,8 @@ class Client:
             body["by"] = by
         if answer is not None:
             body["answer"] = answer
+        if choice is not None:
+            body["choice"] = choice
         return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
 
     def live_start(self, measurement: str, show: Optional[bool] = None):
@@ -1171,6 +1176,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("id", help="the job's id")
     p.add_argument("--by", help="who did it, and how they said so (left out: the project's operator, else this computer's user)")
     p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
+    p.add_argument("--choice", help="the id of the choice made, where the prompt offers choices (the job command lists "
+                                    "them: check or skip at the characterisation's polarity, finish for readings by hand)")
     p.add_argument("--prompt", type=int, required=True, help="the number of the prompt answered (the job's prompt.n, as the job "
                                                              "command showed it): refused if the job asks something else now")
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
@@ -1287,7 +1294,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "recipe-export":
             out = c.export_recipe(a.id, a.path)
         elif a.cmd == "continue":
-            out = c.continue_job(a.id, a.by, a.answer, a.prompt)
+            out = c.continue_job(a.id, a.by, a.answer, a.prompt, a.choice)
         elif a.cmd == "points":
             out = c.job_points(a.id, after=a.after)
         elif a.cmd in ("job", "wait", "cancel"):

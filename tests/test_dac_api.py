@@ -305,7 +305,7 @@ def test_the_characterisation_runs_with_its_prompts_answered_and_its_figures_com
         p = j["prompt"]
         asked.append(p["step"])
         assert p["measurement"] == "characterise" and p["text"]
-        c.continue_job(job["id"], by=BY, answer="no" if p["step"] == "polarity" else None)
+        c.continue_job(job["id"], by=BY, choice="skip" if p["step"] == "polarity" else None)
     assert j["state"] == "done", j
     assert asked == ["shorted", "loopback", "swap", "polarity"]     # every default step: all but the rate wait
     got = c.characterisation()

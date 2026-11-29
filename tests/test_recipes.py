@@ -139,14 +139,16 @@ def confirm(c, by="test"):
 
 
 def through(c, job, answers=None, limit=40):
-    """See a recipe's job through, pressing Continue at each stop; returns (the job, the prompts it showed)."""
+    """See a recipe's job through, pressing Continue at each stop; returns (the job, the prompts it showed). A stop that
+    asks for a note is answered from answers, else with "noted" (a plain Continue is never taken as one)."""
     asked = []
     for _ in range(limit):
         j = c.wait_job(job["id"], 60)
         if j["state"] != "waiting":
             return j, asked
         asked.append(dict(j["prompt"]))
-        c.continue_job(j["id"], by="the test", answer=(answers or {}).get(j["prompt"].get("note")))
+        note = j["prompt"].get("note")
+        c.continue_job(j["id"], by="the test", answer=(answers or {}).get(note, "noted" if note else None))
     raise AssertionError("the recipe never ended")
 
 

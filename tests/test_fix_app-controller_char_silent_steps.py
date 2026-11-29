@@ -62,7 +62,7 @@ def _through(ctl, steps, monkeypatch):
             return j, seen
         step["at"] = j["prompt"].get("step")
         ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"],
-                         answer="yes" if step["at"] == "polarity" else None)
+                         choice="check" if step["at"] == "polarity" else None)
         _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
 
 

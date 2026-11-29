@@ -501,7 +501,7 @@ def test_characterise_runs_as_a_job_with_its_prompts_answered_and_keeps_its_figu
             break
         asked.append(j["prompt"]["step"])
         assert j["prompt"]["text"] and j["prompt"]["measurement"] == "characterise"
-        ctl.continue_job(job["id"], by="test", answer="no" if j["prompt"]["step"] == "polarity" else None,
+        ctl.continue_job(job["id"], by="test", choice="skip" if j["prompt"]["step"] == "polarity" else None,
                          prompt=j["prompt"]["n"])
         wait_state(ctl, job["id"], ("running", "done", "failed", "cancelled"))
     assert j["state"] == "done", j

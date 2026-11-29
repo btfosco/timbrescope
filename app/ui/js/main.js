@@ -569,7 +569,10 @@
   // A job waiting for the person at the bench (a load swap): they say it's done. Recorded as the Project page's operator
   // when one is typed; else no one is named, and the app records this computer's user (the hookup's confirmation, above,
   // still names its own)
-  QA.on('job-continue', async () => {
+  // A choice a prompt offers (Check polarity now, Skip it, Finish): the Continue that carries it
+  QA.on('job-choose', (t) => QA.actions['job-continue']({ dataset: { choice: t.dataset.id } }));
+  QA.on('job-continue', async (t) => {
+    t = t || { dataset: {} };
     const j = QA.S.server.job;
     if (!j || j.state !== 'waiting') return;
     // one Continue per prompt: a second click on the banner already answered (a double click: the window's copy of the
@@ -581,8 +584,12 @@
     // the prompt on show is the one answered: if a script carried the job on meanwhile and it now asks something new,
     // the app answers prompt_changed and the new prompt stays up for the person to read
     const el = $('jobAnswer'), body = { prompt: j.prompt ? j.prompt.n : 0 };
+    const needs = (j.prompt && j.prompt.needs) || '';
+    if (needs === 'choice' && !t.dataset.choice) { QA.S.ui.continued = null; return; }       // only its own buttons answer it
+    if ((needs === 'answer' || needs === 'choice or answer') && !t.dataset.choice && !(el && el.value.trim())) { QA.S.ui.continued = null; QA.toast('Type ' + (j.prompt.note || 'the answer') + ' first.'); return; }
     if (op) body.by = op;
-    if (el) { body.answer = el.value; el.blur(); }
+    if (t.dataset.choice) body.choice = t.dataset.choice;
+    else if (el) { body.answer = el.value; el.blur(); }
     QA.S.ui.jobAnswer = '';
     const r = await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
     if (!r && QA.S.ui.continued === key) QA.S.ui.continued = null;   // not carried on: the button answers again
@@ -1170,7 +1177,12 @@
     // a note being typed: kept as it grows, so a redraw of the film strip (a run arriving, a job ending) doesn't lose it
     if (t.id === 'noteInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.text = t.value;
     if (t.id === 'nameInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.name = t.value;
-    if (t.id === 'jobAnswer') QA.S.ui.jobAnswer = t.value;         // what is being typed for a recipe's step: kept across redraws
+    if (t.id === 'jobAnswer') {                                     // what is being typed for a recipe's step: kept across redraws
+      QA.S.ui.jobAnswer = t.value;
+      // the field is left alone while it is typed into, so its Continue follows it here: greyed until something is typed
+      const b = document.querySelector('.banner.wait [data-act="job-continue"][data-needs]');
+      if (b) { b.disabled = !t.value.trim(); b.title = b.disabled ? 'Type ' + (t.getAttribute('aria-label') || 'the answer') + ' first' : ''; }
+    }
     // the creator's words, as they are typed: its name (Save follows it), about, needs, a step's name, what it asks and notes down
     if (t.dataset && t.dataset.live !== undefined && QA.S.ui.creator) {
       if (t.dataset.creator) QA.creator.field(t.dataset.creator, t.value, t);

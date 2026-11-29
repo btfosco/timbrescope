@@ -478,6 +478,23 @@
     const rd = QA.roundText(job);
     return job.recipe.name + (rd ? ', ' + rd : '') + ' · step ' + (p.index + 1) + ' of ' + p.of + ' · ' + t;
   };
+  // A job waiting for the person at the bench. What to do, each thing on its own line in the order it is done (steps),
+  // with what is read next after them (reads). A plain Continue is never an answer: a prompt that needs a choice shows
+  // its choices as buttons named for what they do, and no Continue; one that needs something typed has the field, and
+  // its Continue stays greyed until something is there (the owner, 25 November).
+  QA.waitBanner = (job) => {
+    const p = job.prompt, needs = p.needs || '', ui = QA.S.ui;
+    const head = job.kind === 'characterise' ? 'The characterisation' : job.recipe ? job.recipe.name + (QA.roundText(job) ? ', ' + QA.roundText(job) : '') + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement';
+    const typed = String(ui.jobAnswer || '').trim();
+    const wantsTyping = needs === 'answer' || needs === 'choice or answer';
+    // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
+    const ans = p.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(p.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" value="${esc(ui.jobAnswer || '')}" placeholder="${esc(p.note)}" title="${esc(p.note)}" aria-label="${esc(p.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
+    const list = (p.steps || []).length ? `<ol class="wait-steps">${p.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` + (p.reads ? `<div class="wait-reads">${esc(p.reads)}</div>` : '') : '';
+    const words = list ? '' : ' ' + esc(p.text);
+    const choices = (p.choices || []).map((c, k) => `<button type="button" class="${k === 0 ? 'primary' : 'tool'}" data-act="job-choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('');
+    const cont = needs === 'choice' ? '' : `<button type="button" class="primary" data-act="job-continue"${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
+    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
+  };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];
     const a = st.analyzer;
@@ -486,11 +503,7 @@
     }
     if (st.error && st.error !== QA.S.ui.dismissed && (a.connected || st.error !== a.error)) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
-    if (job && job.state === 'waiting' && job.prompt) {
-      // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
-      const ans = job.prompt.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(job.prompt.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" value="${esc(QA.S.ui.jobAnswer || '')}" placeholder="${esc(job.prompt.note)}" title="${esc(job.prompt.note)}" aria-label="${esc(job.prompt.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
-      out.push(`<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(job.recipe ? job.recipe.name + (QA.roundText(job) ? ', ' + QA.roundText(job) : '') + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement')} is waiting for you.</b> ${esc(job.prompt.text)} The outputs are silent until then.</span>${ans}<button type="button" class="primary" data-act="job-continue">Done: continue</button><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`);
-    }
+    if (job && job.state === 'waiting' && job.prompt) out.push(QA.waitBanner(job));
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
       out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);

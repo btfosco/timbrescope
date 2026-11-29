@@ -1002,7 +1002,8 @@
    "title": "A measurement waiting for you",
    "paras": [
     "Some measurements need a change at the bench part way: Output impedance needs the load swapped between its two passes, input impedance a resistor put in series, Common-mode rejection the inputs rewired, Readings over time by hand whatever you are stepping, and a recipe’s step may ask for a load or put a question. The outputs are silent and disarmed while it waits.",
-    "Do what the banner says (the page is brought up to it when the wait begins), then click Done: continue. Cancel stops the measurement. Either way the hookup confirmation is withdrawn afterwards, because the bench no longer matches it.",
+    "Do what the banner says, each thing on its own line in the order it is done (the page is brought up to it when the wait begins), then click Done: continue. Cancel stops the measurement. Either way the hookup confirmation is withdrawn afterwards, because the bench no longer matches it.",
+    "A plain Done: continue is never taken as an answer. Where the banner asks you to choose (check the polarity now, or skip it), the choices are its buttons, named for what they do, and there is no Continue. Where it asks you to type something (a step’s note, a reading by hand), its Continue stays greyed until something is typed.",
     "Done: continue answers the banner you read. If a script carried the measurement on first and it now asks something new, nothing is carried on: the new instruction stays up for you to read. If the analyzer is unplugged while it waits, the measurement ends, cancelled."
    ]
   },
@@ -2160,7 +2161,7 @@
   "trend_hand": {
    "title": "Readings by hand",
    "paras": [
-    "A sweep of something the analyzer can’t set: you set it, type what it now is, and Continue takes one reading. Then the next. Continue with nothing typed ends the run (after at least two readings); Stop ends it too and keeps what there is.",
+    "A sweep of something the analyzer can’t set: you set it, type what it now is, and Take the reading takes one reading. Then the next. Finish, offered from the third reading on, ends the run (Take the reading stays greyed until something is typed); Stop ends it too and keeps what there is.",
     "What it is for: a volume control’s tracking (type the position, 7 to 5 o’clock or the dial’s numbers, and read the Balance graph: the right channel’s level less the left’s at each position); the bias or the heater voltage against distortion (type the milliamps or volts, read THD+N); a batch of valves in one socket (type each one’s name, read the table for level and distortion, valve by valve).",
     "Where every entry begins with a number the graph puts each reading at that number (a unit after it is let be: 9 o’clock, 35 mA). Where they are names, or two are the same, the graph goes by reading, 1, 2, 3, and the table under it carries the names.",
     "The outputs are off while the app waits, and come back for the reading. On Auto, the input range is chosen afresh at every reading, since the level can be anything after a turn of a volume control. Because the bench was changed during the run, the hookup has to be confirmed again before the next one.",

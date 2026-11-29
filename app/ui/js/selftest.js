@@ -1516,7 +1516,7 @@
       await QA.set('session', 'dut', was.dut);
       return 'an 8 Ω, 2 W load kept and chosen; 4 W into it refused: ' + String(refused.message).slice(0, 80);
     });
-    def('readings by hand: three typed and read, the balance, the table, and nothing typed ends it', async () => {
+    def('readings by hand: three typed and read, the balance, the table, and Finish ends it', async () => {
       await nav('trend');
       await click('[data-set="trend.by"][data-v="By hand"]');
       await type('input[data-set="trend.what"]', 'Volume, o’clock');
@@ -1530,8 +1530,19 @@
         const n = ['9', '12', '3', ''].indexOf(a) + 1;
         const box = await until('it waits for reading ' + n, () => QA.S.server.job && QA.S.server.job.state === 'waiting' && QA.S.server.job.prompt.reading === n && $('#jobAnswer'), 30000);
         if (QA.S.server.analyzer.outputOn) throw new Error('an output played while it waited for reading ' + n);
+        // nothing typed yet: Take the reading is greyed (a plain Continue is never an answer)
+        box.value = '';
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        await until('Take the reading greyed with nothing typed', () => $('.banner.wait [data-act="job-continue"]:disabled'));
+        if (a === '') {                                  // the fourth: Finish, its own button, offered from the third on
+          await click('.banner.wait [data-act="job-choose"][data-id="finish"]');
+          await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.reading !== n, 15000);
+          continue;
+        }
+        if (n >= 3 !== !!$('.banner.wait [data-act="job-choose"][data-id="finish"]')) throw new Error('Finish offered at reading ' + n + ': ' + !!$('.banner.wait [data-act="job-choose"]'));
         box.value = a;
         box.dispatchEvent(new Event('input', { bubbles: true }));
+        await until('Take the reading, once typed', () => $('.banner.wait [data-act="job-continue"]:not(:disabled)'));
         await click('[data-act="job-continue"]');
         await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.reading !== n, 15000);
       }
@@ -2311,7 +2322,7 @@
       recipes: { setup: ['a project, the demo, the hookup, a response on show', async () => { await bench(); await made('fr'); }], steps: [
         'recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted',
         'the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused',
-        'readings by hand: three typed and read, the balance, the table, and nothing typed ends it',
+        'readings by hand: three typed and read, the balance, the table, and Finish ends it',
         'a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed',
       ] },
       // (by then the sequence has run Check the analyzer and kept its baseline, then a noise reading and a recipe's

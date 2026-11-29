@@ -57,11 +57,14 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
             "hz": float(hz), "dc": dc}
 
 
+FINISH = "finish"          # the choice that ends a run by hand (from the third reading's prompt on)
+
+
 def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
     """A sweep stepped by hand: the person at the bench sets something the analyzer can't (a volume control's position,
     a bias current, the next valve of a batch), types what it now is, and one reading is taken; and again, until they
-    Continue with nothing typed. The outputs are silent while it waits. What was typed is each reading's place on the
-    graph where every entry is a number, and its name otherwise. On Auto the input range is chosen afresh at every step:
+    press Finish (offered from the third reading on). The outputs are silent while it waits. What was typed is each
+    reading's place on the graph where every entry is a number, and its name otherwise. On Auto the input range is chosen afresh at every step:
     the level may be anything after a turn of a volume control."""
     s, qa = ctx.settings, ctx.qa
     g, w = s["trend"], wiring(s["path"])
@@ -78,15 +81,22 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
     while len(labels) < MAX_HAND:
         k = len(labels)
         ctx.progress(k, max(k + 1, 2), f"Reading {k + 1}: waiting for {what[0].lower() + what[1:]}")
+        # what was typed is the reading's name; a plain Continue is never taken as an answer (the controller refuses
+        # one), so from the third reading on the prompt offers Finish as a choice of its own
+        info = {"measurement": "trend", "step": "hand", "note": what, "reading": k + 1, "continueLabel": "Take the reading",
+                "needs": "answer"}
+        if k >= 2:
+            info.update(needs="choice or answer", choices=[{"id": FINISH, "label": "Finish: no more readings"}])
         try:
-            ans = ctx.pause((f"Reading {k + 1}. Set {what[0].lower() + what[1:]}, type what it now is, then Continue for a reading."
-                             if k == 0 else f"Reading {k + 1}. Set the next one and type it, then Continue."
-                             + (" Continue with nothing typed to finish." if k >= 2 else "")) + " The outputs are off while you do.",
-                            {"measurement": "trend", "step": "hand", "note": what, "reading": k + 1})
+            ans = ctx.pause((f"Reading {k + 1}. Set {what[0].lower() + what[1:]}, type what it now is, then Take the reading."
+                             if k == 0 else f"Reading {k + 1}. Set the next one and type it, then Take the reading."
+                             + (" Or Finish, with the readings so far." if k >= 2 else "")) + " The outputs are off while you do.",
+                            info)
         except E.Cancelled:
             cancelled = True                         # Stop while it waits: the readings so far are the run
             break
-        ans = str(ans or "").strip()
+        done = isinstance(ans, E.Choice) and ans == FINISH
+        ans = "" if done else str(ans or "").strip()
         if not ans:
             if k >= 2:
                 break

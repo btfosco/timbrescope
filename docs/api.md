@@ -825,8 +825,18 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   loads and questions of their own, kept under a name, are a [recipe](#recipes).
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
-- `POST /api/v1/jobs/{id}/continue` `{prompt, by?}`: a job in state `waiting` carries on. Its `prompt` `{text, n, ...}` says what the
-  person at the bench must do first (swap a load); a script sends this **only after they have said they did it**.
+- `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?, choice?}`: a job in state `waiting` carries on. Its `prompt`
+  `{text, n, needs, ...}` says what the person at the bench must do first (swap a load); a script sends this **only after
+  they have said they did it**. Where the prompt rewires the bench, `steps` lists each thing to do, in the order it is
+  done, and `reads` says what is read next. A plain Continue is never taken as an answer: `needs` says what the Continue
+  must bring, `null` for nothing (Done), `choice` for one of the prompt's `choices` (`[{id, label}]`, each label named
+  for what it does: the characterisation's polarity offers `check`, "Check polarity now", and `skip`, "Skip it"), sent as
+  `choice: <id>`; `answer` for something typed (`note` names what: a recipe step's note, a reading taken by hand), sent as
+  `answer`; `choice or answer` for either (a reading by hand from the third on also offers `finish`, "Finish: no more
+  readings"). A Continue without what `needs` asks for, a choice the prompt doesn't offer, or nothing but spaces typed is
+  `400 answer_needed`, its message saying what is needed, and the prompt stays up (a `choice` sent to a prompt that offers
+  none is `400 bad_request`). The choice made is in the log line "Continued by … Chosen: Skip it". `continueLabel`, where
+  there is one, is what the window's Continue says ("Take the reading").
   `prompt` is the number of the prompt answered, the `prompt.n` that was shown to them (each stop of a job has the next
   number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
   and a script both) is `409 prompt_changed`, its message quoting the prompt now up, and nothing is carried on, logged or
@@ -834,14 +844,14 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   message saying the job showed no such prompt; without `prompt` it is `400 bad_request`. The Python client's `continue_job` sends, when it is given no
   `prompt`, the `n` of the last prompt that client read of the job (`job()`, `wait()`, a run's `wait=True`), never the
   prompt up when it sends: a client that has read no prompt of the job is refused before anything is sent
-  (`ClientError` 400 `bad_request`). On the command line `continue` needs `--prompt`, the `prompt.n` the `job` or `wait`
-  command showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
+  (`ClientError` 400 `bad_request`); `continue_job(..., choice=...)` sends a choice. On the command line `continue` needs
+  `--prompt`, the `prompt.n` the `job` or `wait` command showed, and takes `--answer` and `--choice`. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
   kept, at most 200 characters, in the log line "Continued by …" and its `by`). A Continue without a usable one is never
   refused: it is recorded as the project's operator
   (`session.operator`, the Project page's Operator) when one is typed, else as the name this computer's user signs in
   under, and the log line says which, and why ("Continued by Sam (the project's operator: the Continue named no one):
   …"; "the name the Continue sent (“x”) is too short to say who" for one under 3 characters). The window's
-  Continue sends the `prompt.n` of the banner on show, once (a second click on that banner sends nothing; one the app refused can be sent again), and the project's operator as `by` when one is typed, else no
+  Continue sends the `prompt.n` of the banner on show, once (a second click on that banner sends nothing; one the app refused can be sent again); a prompt that needs a choice shows its choices as buttons and no Continue, and one that needs something typed has the field, its Continue greyed until something is in it. It sends the project's operator as `by` when one is typed, else no
   `by`, so the app records this computer's user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
   returns when the job starts waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup
   confirmation is withdrawn, because the bench no longer matches it.
@@ -2162,7 +2172,7 @@ a tone, and says so, until it is run again), low frequencies (the second harmoni
 and 12 dB under each range where the generator plays it cleanly and the ceiling allows), modulation distortion, range
 steps and close-in skirt), `rate-wait` (not run unless asked: how long readings take to come right after a rate change, a few
 minutes), `swap` (the cables swapped left for right: the difference between its inputs), `polarity` (with a 1.5 V dry
-cell: Continue with `answer` `yes` to check it, `no` to leave it). `steps` names the ones to run (default all but
+cell: `needs` `choice`, Continue with `choice` `check` to check it now, `skip` to leave it; a plain Continue is refused). `steps` names the ones to run (default all but
 `rate-wait`); the capture rate changes inside the job and comes back. As the bench was rewired, the hookup is withdrawn
 when it ends. `GET /api/v1/analyzer/characterisation`: `{rate, wiring, figures, steps: [{key, ask, needs, default}]}`
 for the connected unit at the capture rate and input wiring in use; `figures` null (and `words` saying what to do) when

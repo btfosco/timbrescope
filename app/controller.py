@@ -134,6 +134,7 @@ class Job:
         self.cycle = 0                                 # a repeat job: passes finished so far
         self.recipe: Optional[dict] = None             # a recipe job: the recipe as it stood when it started
         self.answer: Optional[str] = None              # what the person typed with the last Continue
+        self.choice: Optional[str] = None              # the choice they made with it, where the prompt offered choices
         self.answers: Dict[str, str] = {}              # a recipe's typed answers so far, by what was asked for
         self.note: Optional[str] = None                # how a recipe ended, when not at its last step
         self.recipe_run: Optional[str] = None          # the id the recipe's run is kept under in the project
@@ -6835,7 +6836,9 @@ class Controller:
                             self._pause(job, qa, w["out"], text, info)
                             if job.kind == "recipe" and info.get("measurement") == "zout" and info.get("to") is not None and info.get("step") is None:
                                 job.bench_load, job.bench_by = float(info["to"] or 0.0), "zout"     # its second load on now (L2)
-                            return job.answer              # what was typed with the Continue, where the prompt asked for something
+                            # what was typed with the Continue, where the prompt asked for something; the choice made,
+                            # where it offered choices (E.Choice: never mistaken for a typed word)
+                            return E.Choice(job.choice) if job.choice is not None else job.answer
                         def ready(w=w):
                             # the step's level is found: its note, held back until then, is asked now (the outputs
                             # silent meanwhile, and allowed again for the measurement to go on at that level)
@@ -7096,7 +7099,8 @@ class Controller:
         qa.disarm()
         with self.lock:
             job.prompt_n += 1
-            job.state, job.prompt, job.asked = "waiting", dict(info, text=text, n=job.prompt_n), True
+            job.state, job.prompt, job.asked = "waiting", self._prompt_of(text, info, job.prompt_n), True
+            job.answer, job.choice = None, None
             job.asked_step = info.get("step")
             job.resume.clear()
             self._log("job", "Waiting: " + text, job=job.id)
@@ -7123,13 +7127,62 @@ class Controller:
                     raise E.Cancelled("cancelled at the prompt")
                 qa.arm(armed_to, output=out_wiring, channels=armed_on)
 
-    def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None, prompt: Any = None) -> dict:
+    @staticmethod
+    def _prompt_of(text: str, info: dict, n: int) -> dict:
+        """A prompt as a job shows it: its words, its number and what it carries (info), with what a Continue must bring
+        (needs): "choice" where it offers choices ({id, label}, buttons named for what they do), "answer" where something
+        is to be typed (its `note` names what), "choice or answer" for both, None where only Done is asked. A plain
+        Continue is never taken as an answer (the owner, 25 November): continue_job refuses one."""
+        p = dict(info, text=text, n=n)
+        choices = [{"id": str(c["id"]), "label": str(c["label"])} for c in (info.get("choices") or [])]
+        if choices:
+            p["choices"] = choices
+        else:
+            p.pop("choices", None)
+        needs = info.get("needs")
+        if needs is None:
+            needs = "choice" if choices else "answer" if info.get("note") else None
+        p["needs"] = needs
+        return p
+
+    @staticmethod
+    def _answer_needed(jid: str, asked: dict, answer: Optional[str], choice: Any) -> None:
+        """(the lock held) 400 answer_needed where a Continue doesn't bring what the prompt needs (_prompt_of), saying
+        what is; 400 bad_request for a choice a prompt without choices is sent."""
+        needs = asked.get("needs")
+        choices = asked.get("choices") or []
+        ids = [c["id"] for c in choices]
+        if choice is not None and not isinstance(choice, str):
+            raise ApiError(400, "bad_request", "choice: the id of one of the prompt's choices, as text.")
+        if choice is not None and not choices:
+            raise ApiError(400, "bad_request", f"Job {jid}'s prompt offers no choices: Continue once it is done "
+                                               "(prompt, with no choice).")
+        offered = "; ".join(f"{c['id']} ({c['label']})" for c in choices)
+        typed = str(answer or "").strip()
+        what = str(asked.get("note") or "the answer it asks for")
+        if needs == "choice" and choice not in ids:
+            raise ApiError(400, "answer_needed", f"Job {jid}'s prompt needs a choice, and a plain Continue isn't taken as "
+                                                 f"one: send choice as one of {offered}. Nothing was carried on.")
+        if needs == "answer" and not typed:
+            raise ApiError(400, "answer_needed", f"Job {jid}'s prompt needs {what} typed (answer), and a Continue with "
+                                                 "nothing typed isn't taken as one. Nothing was carried on.")
+        if needs == "choice or answer" and not typed and choice not in ids:
+            raise ApiError(400, "answer_needed", f"Job {jid}'s prompt needs {what} typed (answer), or a choice: "
+                                                 f"{offered}. A plain Continue isn't taken as either. Nothing was carried on.")
+        if choice is not None and choice not in ids:
+            raise ApiError(400, "answer_needed", f"Job {jid}'s prompt offers no choice {choice!r}: send one of {offered}. "
+                                                 "Nothing was carried on.")
+
+    def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None, prompt: Any = None,
+                     choice: Optional[str] = None) -> dict:
         """The person at the bench did what the waiting job asked (only they can say so). by: who said so, and how; without
         a usable one (see _by) the Continue is recorded as the project's operator, else this computer's user, never
         refused (round three, R2: the hookup's confirmation still needs one). answer: what they typed, where the prompt
-        asked for something to note down (a recipe step's `note`). prompt: the number of the prompt answered (prompt.n,
-        as it was read): a Continue for a prompt no longer up (a second Continue for the stop before) carries nothing on
-        and leaves the new prompt standing (409 prompt_changed). Over HTTP it is required; None here answers the one up."""
+        asked for something to note down (a recipe step's `note`, a reading taken by hand). prompt: the number of the
+        prompt answered (prompt.n, as it was read): a Continue for a prompt no longer up (a second Continue for the stop
+        before) carries nothing on and leaves the new prompt standing (409 prompt_changed). Over HTTP it is required;
+        None here answers the one up. choice: the id of the choice made, where the prompt offers choices. A Continue
+        without what the prompt needs (its `needs`) is refused, 400 answer_needed, and the prompt stays up."""
         if prompt is not None and (isinstance(prompt, bool) or not isinstance(prompt, int)):
             raise ApiError(400, "bad_request", "prompt: the number of the prompt answered (prompt.n of the job), a whole number.")
         with self.lock:
@@ -7149,11 +7202,17 @@ class Controller:
                 # a number this job never showed: nothing changed, the Continue names none of its prompts
                 raise ApiError(409, "prompt_changed", f"Job {jid} has shown no prompt {prompt}: the one up is prompt {up}, "
                                                       f"which asks: {asks} Nothing was carried on.")
+            self._answer_needed(jid, job.prompt or {}, answer, choice)
             who, how = self._continued_by(by)
             job.answer = None if answer is None else str(answer).strip()[:200]
+            job.choice = choice
+            if choice is not None:
+                job.answer = None                      # a choice made: what was typed beside it isn't the answer
             job.continued_by = who
+            chose = next((c["label"] for c in (job.prompt or {}).get("choices") or [] if c["id"] == choice), None)
             self._log("job", f"Continued by {who}" + (f" ({how})" if how else "") + ": " + (job.prompt or {}).get("text", "")
-                             + (f" Noted: {job.answer}" if job.answer else ""), job=job.id, by=who)
+                             + (f" Noted: {job.answer}" if job.answer else "") + (f" Chosen: {chose}" if chose else ""),
+                      job=job.id, by=who)
             stage = getattr(self, "_demo_stage", None)
             fake = getattr(self.qa, "transport", None)
             asked = job.prompt or {}
@@ -8299,7 +8358,7 @@ class Controller:
                         ctx.qa.arm(self.char_armed_dbv(ctx.settings), output="unbalanced", channels="LR")
                 if fake is not None and step in self._CHAR_DEMO_WIRING:
                     fake.wiring = dict(self._CHAR_DEMO_WIRING[step])    # demo: the bench as the person leaves it
-                return job.answer
+                return E.Choice(job.choice) if job.choice is not None else job.answer
             ctx.pause = pause
             ctx.set_rate = lambda rate: self._rate_in_job(ctx, rate)
             qa.input_wiring = "unbalanced"             # the steps' cabling: OUT+ to IN+, shorting caps on IN−
