@@ -153,13 +153,14 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     # the Listen button plays to whatever output macOS has selected, which on a DAC bench may be the DAC itself
     assert "on the Mac's speakers" not in flat
     assert "through the Mac's sound output (whatever device macOS has selected)" in flat
-    # the characterisation keeps to the ceiling as the code does: armed to the lower of its loudest tone and the
-    # ceiling, the points above it dashes naming the ceiling that would let them play, range steps read at the ceiling
+    # the characterisation keeps to the level chosen on its sheet as the code does (fix round 2, D1, D2: its sheet is
+    # the only way to start it, and an open project's ceiling holds): the points above it dashes naming the level that
+    # would let them play, range steps read at that level
     assert "raise the ceiling for it" not in flat
-    assert "armed to the lower of its loudest tone and the project's ceiling" in flat
-    assert "says the ceiling that would let it play" in flat
-    assert "A range step above the ceiling is read with the tone at the ceiling instead" in flat
-    assert "A raised ceiling is part of the hookup it asks to be confirmed" in flat
+    assert "Its own sheet's confirmation is the only way to start it" in flat
+    assert "inside a project, never above its ceiling, which it never changes" in flat
+    assert "says the level that would let it play" in flat
+    assert "a range step above it is read with the tone at that level instead" in flat
 
 
 def test_protocol_no_longer_says_the_capture_runs_at_382_7_khz():
