@@ -49,7 +49,10 @@ def claims(rec: Dict[str, Any]) -> Dict[str, Any]:
     out["crosstalk"] = num(res.get("crosstalk"))
     out["checks"] = [[c.get("level"), c.get("text")] for c in res.get("checks") or []]
     own = rec.get("own")
-    out["own"] = None if not own else {"channels": num(own.get("channels")), "close": own.get("close"), "same": own.get("same"),
+    # (the figures each channel stands at; what is said of each channel beside them is new since 0.6.0, and kept apart)
+    out["own"] = None if not own else {"channels": {c: num({k: v for k, v in x.items() if k in ("own", "above", "alone")})
+                                                    for c, x in (own.get("channels") or {}).items()},
+                                       "close": own.get("close"), "same": own.get("same"),
                                        "least": num(own.get("least"))}
     out["series"] = _gaps((res.get("graph") or {}).get("spectrum") or {})
     return out

@@ -82,6 +82,9 @@ def run(name: str, inp: MeasInput) -> Result:
         raise TypeError(f"procedure {name} gave {type(res).__name__}, not a Result")
     if not res.procedure:
         res.procedure = name
+    # what each reading, series and check was made from, for a person to read: set here, where the result is made
+    from .. import names as _names
+    _names.stamp(res, inp)
     if _split(name)[0] in AES17_MODULES:
         # [AES17 4.4]: a measurement repeated at an emphasis setting other than the recommended one is marked
         # supplementary, on every reading (not a departure)

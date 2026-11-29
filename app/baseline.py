@@ -242,6 +242,11 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
     if meas == "noise":
         if [float(x) for x in (res.get("band") or [])] != BAND:
             return None
+        # only a figure the baseline has its own of: unweighted or A-weighted, RMS, no curve of the user's; under any
+        # other weighting or detector there is no standing to give, never the unweighted one under its name
+        if (res.get("weighting") not in (None, "None", "A") or res.get("weightingUser") is True
+                or (res.get("detector") or "RMS") != "RMS"):
+            return None
         which, k = ("a", "a") if res.get("weighting") == "A" else ("flat", "unweighted")
         what, unit = ("A-weighted noise" if which == "a" else "Noise"), "dBV"
         for c, ch in (res.get("channels") or {}).items():
@@ -255,7 +260,8 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             raw[c] = d
             chans[c] = {"own": round(own, 1), "above": shown_margin(d), "alone": None if alone is None else round(alone, 1)}
     elif meas == "thd":
-        if [float(x) for x in (res.get("band") or [])] != BAND or res.get("weighting") not in (None, "None"):
+        if ([float(x) for x in (res.get("band") or [])] != BAND or res.get("weighting") not in (None, "None")
+                or res.get("weightingUser") is True):
             return None
         what = "THD+N"
         gen = (res.get("tone") or {}).get("dbv")
@@ -270,22 +276,37 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             chans[c] = {"own": round(own, 1), "above": shown_margin(v - own), "alone": None}
     if not chans:
         return None
+    # each channel judged on its own margin, unrounded: a channel is marked only where the rule is true of it
+    for c, d in raw.items():
+        chans[c]["close"], chans[c]["same"] = d < THREE_TIMES_DB, d < SAME_DB
     # judged on the margin itself, as dac.standing judges it; shown to a tenth on its own side of each rule (shown_margin)
     margin = min(raw.values())
     least = shown_margin(margin)
-    owns = " / ".join(f"{chans[c]['own']:.1f}" for c in sorted(chans))
     about = "about " if meas == "thd" else ""
     on = f"on the {int(res['inputRange']):+d} dBV range" if res.get("inputRange") else "on the 0 dBV range"
-    if margin < SAME_DB:
-        text = (f"{what} here can't be told from the analyzer's own ({about}{owns} {unit} {on}): what is read is the analyzer, "
-                "and the device is at least that good.")
-    elif margin < THREE_TIMES_DB:
-        text = (f"{what} is only {least:.1f} dB above the analyzer's own ({about}{owns} {unit} {on}), short of three times it "
-                f"({THREE_TIMES_DB:.2f} dB): part of what is read is the analyzer's."
-                + (" A lower input range, if the signal allows one, leaves more room." if (res.get("inputRange") or 0) > 0 else ""))
-    else:      # to a tenth while the device alone may be given beside it, whole decibels from ALONE_UNDER_DB up
-        text = f"{least:.1f}" if margin < ALONE_UNDER_DB else f"{least:.0f}"
-        text += f" dB above the analyzer's own ({about}{owns} {unit} {on})."
+
+    def said(cs) -> str:
+        """The words for the channels `cs`, judged on the smaller of their margins."""
+        mg = min(raw[c] for c in cs)
+        lst = shown_margin(mg)
+        owns = " / ".join(f"{chans[c]['own']:.1f}" for c in sorted(cs))
+        if mg < SAME_DB:
+            return (f"{what} here can't be told from the analyzer's own ({about}{owns} {unit} {on}): what is read is the "
+                    "analyzer, and the device is at least that good.")
+        if mg < THREE_TIMES_DB:
+            return (f"{what} is only {lst:.1f} dB above the analyzer's own ({about}{owns} {unit} {on}), short of three times "
+                    f"it ({THREE_TIMES_DB:.2f} dB): part of what is read is the analyzer's."
+                    + (" A lower input range, if the signal allows one, leaves more room." if (res.get("inputRange") or 0) > 0 else ""))
+        # to a tenth while the device alone may be given beside it, whole decibels from ALONE_UNDER_DB up
+        return (f"{lst:.1f}" if mg < ALONE_UNDER_DB else f"{lst:.0f}") + f" dB above the analyzer's own ({about}{owns} {unit} {on})."
+
+    # where the rule says one thing of one channel and another of the other, each channel's own words, named
+    kinds = {c: (raw[c] < SAME_DB, raw[c] < THREE_TIMES_DB) for c in raw}
+    if len(set(kinds.values())) > 1:
+        text = " ".join(f"{'Left' if c == 'L' else 'Right' if c == 'R' else c}: " + said([c])[0].lower() + said([c])[1:]
+                        for c in sorted(raw))
+    else:
+        text = said(sorted(raw))
     return {"channels": chans, "what": what, "unit": unit, "close": margin < THREE_TIMES_DB, "same": margin < SAME_DB, "least": least,
             "text": text, "at": base.get("at")}
 

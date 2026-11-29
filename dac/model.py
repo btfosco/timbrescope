@@ -627,6 +627,10 @@ class Reading:
     named: str = ""
     departures: Tuple[str, ...] = ()
     notes: Tuple[str, ...] = ()
+    # what was played for it (dac.names.stimulus: the part, its public name, its level and frequency), set where the
+    # procedure's result is made (dac.meas.run); None where no one part is its stimulus. Beside the figures: never read
+    # by the analysis, and left out of the JSON while None, so a record kept before it reads as it was.
+    stimulus: Optional[Dict[str, Any]] = field(default=None, compare=False)
 
     def __post_init__(self):
         if self.bound is not None and self.bound not in BOUNDS:
@@ -659,11 +663,14 @@ class Reading:
         return _text.num(self.value, self.unit)
 
     def to_json(self) -> Dict[str, Any]:
-        return {"key": self.key, "label": self.label, "value": _f(self.value), "unit": self.unit,
-                "channel": self.channel, "bound": self.bound, "reason": self.reason,
-                "standing": self.standing.to_json() if self.standing else None,
-                "interval": [_f(self.interval[0]), _f(self.interval[1])] if self.interval else None,
-                "named": self.named, "departures": list(self.departures), "notes": list(self.notes)}
+        out = {"key": self.key, "label": self.label, "value": _f(self.value), "unit": self.unit,
+               "channel": self.channel, "bound": self.bound, "reason": self.reason,
+               "standing": self.standing.to_json() if self.standing else None,
+               "interval": [_f(self.interval[0]), _f(self.interval[1])] if self.interval else None,
+               "named": self.named, "departures": list(self.departures), "notes": list(self.notes)}
+        if self.stimulus is not None:
+            out["stimulus"] = _plain(self.stimulus)
+        return out
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "Reading":
@@ -673,7 +680,7 @@ class Reading:
                        standing=Standing.from_json(d["standing"]) if d.get("standing") else None,
                        interval=(float("-inf") if iv[0] is None else iv[0], iv[1]) if iv else None,
                        named=d.get("named", ""), departures=tuple(d.get("departures") or ()),
-                       notes=tuple(d.get("notes") or ()))
+                       notes=tuple(d.get("notes") or ()), stimulus=d.get("stimulus"))
 
 
 @dataclass
@@ -683,17 +690,24 @@ class PathCheck:
     word: str
     detail: str
     figures: Dict[str, Any] = field(default_factory=dict)
+    # what it was made from, for a person to read (dac.names.stamp: its family and plain name, the part and its
+    # stimulus, the channels, its evidence as rows); beside its figures, never read by the analysis, left out of the
+    # JSON while None
+    evidence: Optional[Dict[str, Any]] = field(default=None, compare=False)
 
     def __post_init__(self):
         if self.word not in WORDS:
             raise ValueError(f"a check ends in one of {WORDS}, not {self.word!r}")
 
     def to_json(self) -> Dict[str, Any]:
-        return {"name": self.name, "word": self.word, "detail": self.detail, "figures": _plain(self.figures)}
+        out = {"name": self.name, "word": self.word, "detail": self.detail, "figures": _plain(self.figures)}
+        if self.evidence is not None:
+            out["evidence"] = _plain(self.evidence)
+        return out
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "PathCheck":
-        return PathCheck(d["name"], d["word"], d.get("detail", ""), dict(d.get("figures") or {}))
+        return PathCheck(d["name"], d["word"], d.get("detail", ""), dict(d.get("figures") or {}), evidence=d.get("evidence"))
 
 
 @dataclass
@@ -714,17 +728,22 @@ class Series:
     # (dac.meas.aes17.linked) and read by the analysis to set each point from its own reading [design 8.4]. Not
     # serialised. The program's own link.
     reading_keys: Optional[List[Optional[str]]] = field(default=None, compare=False, repr=False)
+    # what was played for it, as a reading's (dac.names.stimulus); None where no one part is
+    stimulus: Optional[Dict[str, Any]] = field(default=None, compare=False)
 
     def to_json(self) -> Dict[str, Any]:
-        return {"key": self.key, "label": self.label, "view": self.view, "x": [_f(v) for v in self.x],
-                "y": [_f(v) for v in self.y], "xUnit": self.x_unit, "yUnit": self.y_unit, "channel": self.channel,
-                "kind": self.kind, "logX": bool(self.log_x), "role": self.role}
+        out = {"key": self.key, "label": self.label, "view": self.view, "x": [_f(v) for v in self.x],
+               "y": [_f(v) for v in self.y], "xUnit": self.x_unit, "yUnit": self.y_unit, "channel": self.channel,
+               "kind": self.kind, "logX": bool(self.log_x), "role": self.role}
+        if self.stimulus is not None:
+            out["stimulus"] = _plain(self.stimulus)
+        return out
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "Series":
         return Series(d["key"], d.get("label", ""), d.get("view", ""), list(d.get("x") or []), list(d.get("y") or []),
                       d.get("xUnit", ""), d.get("yUnit", ""), d.get("channel", ""), d.get("kind", "line"),
-                      bool(d.get("logX", False)), d.get("role", "measured"))
+                      bool(d.get("logX", False)), d.get("role", "measured"), stimulus=d.get("stimulus"))
 
 
 @dataclass

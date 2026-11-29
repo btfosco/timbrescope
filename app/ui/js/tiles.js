@@ -251,9 +251,17 @@
     if (!o) return '';
     const rows = Object.keys(o.channels).map((c) => {
       const x = o.channels[c];
-      return row(c, x.above < 1 ? '<1' : m(x.above, 1), 'dB', 'its own ' + m(x.own, 1) + ' ' + o.unit + (x.alone !== null && x.alone !== undefined ? ' · the device alone ' + m(x.alone, 1) : ''), false, o.close);
+      // the channel the rule is true of, marked; one kept before the flags came: the smaller margin's, as it was
+      const close = x.close !== undefined ? x.close : o.close;
+      return row(c, x.above < 1 ? '<1' : m(x.above, 1), 'dB', 'its own ' + m(x.own, 1) + ' ' + o.unit + (x.alone !== null && x.alone !== undefined ? ' · the device alone ' + m(x.alone, 1) : ''), false, close);
     });
-    return tile('Above the analyzer’s own', 'baseline', rows, o.same ? 'Can’t be told from the analyzer: the device is at least this good' : o.close ? 'Part of what is read is the analyzer’s' : o.what + ' against the baseline of ' + QA.fmtDay(o.at));
+    // the words for each channel where the rule says one thing of one and another of the other, the channel named
+    const said = (same, close) => (same ? 'Can’t be told from the analyzer: the device is at least this good' : close ? 'Part of what is read is the analyzer’s' : '');
+    const cs = Object.keys(o.channels), per = cs.map((c) => o.channels[c].close === undefined ? null : said(o.channels[c].same, o.channels[c].close));
+    const differ = per.every((x) => x !== null) && new Set(per).size > 1;
+    const foot = differ ? cs.map((c, i) => (c === 'L' ? 'Left' : c === 'R' ? 'Right' : c) + ': ' + (per[i] ? per[i].charAt(0).toLowerCase() + per[i].slice(1) : 'clear of it')).join(' · ')
+      : o.same ? said(true, true) : o.close ? said(false, true) : o.what + ' against the baseline of ' + QA.fmtDay(o.at);
+    return tile('Above the analyzer’s own', 'baseline', rows, foot);
   };
   // What THD+N is made of: the largest share large, the other two beside it.
   const MADE = { thd: 'distortion', hum: 'hum', noise: 'noise' };

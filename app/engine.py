@@ -1707,7 +1707,7 @@ def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: 
     if top is None or top <= lim + 0.1:
         if results.get("overloaded") is True:          # a clipped recording reads less than the output was
             least = f" (at least {10 ** (top / 20):.4g} V RMS was read)" if top is not None else ""
-            return [{"level": "warn", "text": f"The input clipped, so the level the output reached isn't known{least}: whether it "
+            return [{"level": "warn", "id": "parts.clipped_level", "outcome": "cannot tell", "affects": ["level"], "text": f"The input clipped, so the level the output reached isn't known{least}: whether it "
                                               f"stayed within {why} can't be told. Take it again on a higher input range."}]
         return []
     volts, load = 10 ** (top / 20), load_ohms(s)
@@ -1716,7 +1716,7 @@ def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: 
     clipped = results.get("overloaded") is True or any(isinstance(st, dict) and st.get("overloaded") is True
                                                        for st in (results.get("steps") or []))
     least = "at least " if clipped else ""
-    return [{"level": "bad", "text": f"The output reached {least}{volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
+    return [{"level": "bad", "id": "parts.over_rating", "outcome": "failed", "affects": ["level"], "text": f"The output reached {least}{volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
                                      + f"{span}: more than {why}" + (" (a block clipped the input, so it reads low)" if clipped else "")
                                      + ". Let the part cool, and lower the level or fit a part rated for it."}]
 
@@ -1805,17 +1805,17 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
         loopish = loopish and abs(delay_frames - ref) < 1.0
     if dut == "none":
         if loopish:
-            return [{"level": "ok", "text": f"Reads like a straight loopback: {label or 'gain'} {gain_db:+.3f} dB" + (f" ({expect:+.2f} expected for {w['out']} out into {w['in']} in)" if expect else "")
+            return [{"level": "ok", "id": "path.loopback", "outcome": "confirmed", "affects": [], "text": f"Reads like a straight loopback: {label or 'gain'} {gain_db:+.3f} dB" + (f" ({expect:+.2f} expected for {w['out']} out into {w['in']} in)" if expect else "")
                                              + (f", delay {delay_frames:.2f} frames" if delay_frames is not None else "") + "."}]
-        return [{"level": "warn", "text": f"The Project page says nothing is connected, but {label or 'the gain'} reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
+        return [{"level": "warn", "id": "path.loopback", "outcome": "cannot tell", "affects": ["gain"], "text": f"The Project page says nothing is connected, but {label or 'the gain'} reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
     if loopish and delay_known:
-        return [{"level": "warn", "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB, the analyzer's own delay): is the device in the loop?"}]
+        return [{"level": "warn", "id": "path.loopback", "outcome": "cannot tell", "affects": ["gain"], "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB, the analyzer's own delay): is the device in the loop?"}]
     if loopish:
         # the gain alone can't tell a unity-gain device (a buffer, a line stage, a volume control at 0 dB) from a cable
-        return [{"level": "ok", "text": f"{label or 'Gain'} {gain_db:+.3f} dB: unity, as a buffer or a volume control at 0 dB reads, or a bare loopback with the device "
+        return [{"level": "ok", "id": "path.loopback", "outcome": "noted", "affects": [], "text": f"{label or 'Gain'} {gain_db:+.3f} dB: unity, as a buffer or a volume control at 0 dB reads, or a bare loopback with the device "
                                         "out of the loop. A delay or phase reading (Frequency response) tells the two apart."}]
     name = label or "The device's gain"
-    return [{"level": "ok", "text": f"{name}{_at_words(at_hz)}: {gain_db:+.2f} dB."}]
+    return [{"level": "ok", "id": "path.gain", "outcome": "noted", "affects": [], "text": f"{name}{_at_words(at_hz)}: {gain_db:+.2f} dB."}]
 
 
 def loopback_checks(settings: dict, gains: Dict[str, Optional[float]], delays: Optional[Dict[str, Optional[float]]] = None,
@@ -1832,12 +1832,13 @@ def loopback_checks(settings: dict, gains: Dict[str, Optional[float]], delays: O
             out += loopback_check(settings, float(np.mean(list(gs.values()))), float(np.mean(list(ds.values()))) if ds else None, fs, at_hz)
         else:
             for c in sorted(gs):
-                out += [dict(k, text=f"IN {c}: " + k["text"][:1].lower() + k["text"][1:]) for k in loopback_check(settings, gs[c], ds.get(c), fs, at_hz)]
+                out += [dict(k, channel=c, text=f"IN {c}: " + k["text"][:1].lower() + k["text"][1:]) for k in loopback_check(settings, gs[c], ds.get(c), fs, at_hz)]
     for c in sorted(unheard or {}):
         v = (unheard or {})[c]
         fig = f" ({float(f'{v:.3g}'):+g} dB against the generator{_at_words(at_hz)}: its own noise)" if v is not None and math.isfinite(v) else ""
         left = "gain and delay checks leave" if delays is not None else "gain check leaves"      # no delay checked: none named
-        out.append({"level": "warn", "text": f"IN {c} reads no signal{fig}, so the {left} it out: is its cable in?"})
+        out.append({"level": "warn", "id": "path.unheard", "outcome": "failed", "affects": ["level", "gain"], "channel": c,
+                    "text": f"IN {c} reads no signal{fig}, so the {left} it out: is its cable in?"})
     return out
 
 
@@ -3229,9 +3230,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                and chans[c]["fundamental"] <= chans[c]["noiseLevel"] + HEARD_TONE_CLEAR_DB}
     checks = loopback_checks(s, gains, None, fs, round(float(f0), 1) if gains and f0 else None, unheard)
     if meta.get("overloaded"):
-        checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+        checks.append({"level": "bad", "id": "thd.clipped", "outcome": "failed", "affects": ["level", "thd", "thdn", "snr", "sinad", "gain", "harmonics"], "text": "The input clipped: choose a higher input range."})
     elif meta.get("reranged"):
-        checks.append({"level": "ok", "text": f"A peak the first look missed clipped the input; the reading was taken again "
+        checks.append({"level": "ok", "id": "thd.clipped_retaken", "outcome": "noted", "affects": [], "text": f"A peak the first look missed clipped the input; the reading was taken again "
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
         # the band THD+N's notch removes outright: for the AES17-2020 notch the lobe and a bin, past which hum is
@@ -3267,13 +3268,13 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # found) are marked "about": "tone", so a reading of a signal with no one tone (the generator's noise, two tones, a
     # burst) leaves them out by what they are about, not by their words
     if over and harm_hi is None and reach > hi:
-        checks.append({"level": "ok", "about": "tone", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
+        checks.append({"level": "ok", "id": "thd.thd_over_thdn", "outcome": "noted", "affects": ["thd"], "about": "tone", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
                                               f"{reach / 1000:.3g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
                                               "Harmonics counted: All in band keeps both to the band."})
     if leaky:
         how = ("leaks a tone across the whole band even on a bin (its sidelobes never vanish)" if win in LEAKY_FOR_NOISE else
                "leaks a tone between bins across the whole band, too far over the noise to be taken off")
-        checks.append({"level": "ok", "about": "tone", "text": f"{g['win']} {how}, so THD, the harmonics, THD+N, SNR and the noise readings were "
+        checks.append({"level": "ok", "id": "thd.window_chosen", "outcome": "noted", "affects": ["thd", "thdn", "snr"], "about": "tone", "text": f"{g['win']} {how}, so THD, the harmonics, THD+N, SNR and the noise readings were "
                                               "taken through Hann from the same blocks; the spectrum keeps the window chosen."})
     # the leakage against both residuals it was taken from: THD+N's, and the SNR's noise (THD+N less the harmonics);
     # where it stood too far over what it left for the window's model to be trusted, those read nothing (measure.leak_trust)
@@ -3288,7 +3289,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         whose = "" if len(skirt) == 2 else f" on the {'left' if skirt[0] == 'L' else 'right'} input"
         gone = "THD+N and SNR" if any(chans[c].get("thdn") is None for c in skirt) else "SNR"
         win_n = chans[skirt[0]].get("noiseWindow") or g["win"]
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block, and its skirt through {win_n} past THD+N's notch is more "
+        checks.append({"level": "warn", "id": "thd.skirt_past_notch", "outcome": "cannot tell", "affects": ["thdn"], "about": "tone", "text": f"The tone wanders within the block, and its skirt through {win_n} past THD+N's notch is more "
                                                 f"than a tenth of what {gone} would read{whose}: no notch holds it, so {gone} read nothing there. "
                                                 + ("A smaller FFT may read them." if win_n in ("Hann", "Blackman-Harris") else
                                                    "A window whose sidelobes fall faster (Hann, Blackman-Harris) or a smaller FFT may read them.")})
@@ -3320,7 +3321,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                               for c in noise_sps) if resampled and noise_sps else
                           notch_hz(fs, n_pts, "hann", tone_kw["notch_width"]))
             keep = f" Hann keeps it at ±{hann_keeps:.3g} Hz."
-        checks.append({"level": "ok", "about": "tone", "text": f"{what}, so THD+N's notch was widened to there: anything within it (sidebands, hum "
+        checks.append({"level": "ok", "id": "thd.notch_widened", "outcome": "noted", "affects": ["thdn"], "about": "tone", "text": f"{what}, so THD+N's notch was widened to there: anything within it (sidebands, hum "
                                               f"beside the tone) isn't in THD+N or SNR.{keep}"})
     # the AES17-2020 notch whose combined Q (the second-order notch with the band removed beside it) is outside 1.2 to
     # 3: the reading departs from the standard's notch [AES17 5.2.8; design Decision 8], said here as in notchWords
@@ -3338,7 +3339,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             has = "has a combined Q of " + " and ".join(f"{cqs[c]} on the {side[c]} input" for c in "LR" if c in departs)
         limit = (f"under the {M.AES17_NOTCH_Q_MIN:g}" if under else f"over the {M.AES17_NOTCH_Q_MAX:g}" if over_q
                  else f"outside the {M.AES17_NOTCH_Q_MIN:g} to {M.AES17_NOTCH_Q_MAX:g}")
-        checks.append({"level": "warn", "about": "tone", "text": f"THD+N's notch, second-order of Q {chans[next(iter(departs))]['notchQ']:g} "
+        checks.append({"level": "warn", "id": "thd.notch_departs", "outcome": "noted", "affects": ["thdn"], "about": "tone", "text": f"THD+N's notch, second-order of Q {chans[next(iter(departs))]['notchQ']:g} "
                                                   f"(AES17-2020) with the band round the tone removed beside it, {has}: {limit} AES17-2020 allows (5.2.8), "
                                                   "so THD+N and SNR depart from its notch."
                                                   + (" A larger FFT narrows the lobe." if under else "")})
@@ -3363,7 +3364,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         else:
             why = ("stands too far over what is left of the residual once it is taken off for its model to be trusted"
                    + (" (or its model missed the bins it was fitted to)" if missed else ""))
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone's leakage through {g['win']} {why}, so {subject} read nothing: the reading "
+        checks.append({"level": "warn", "id": "thd.leak_read_nothing", "outcome": "cannot tell", "affects": ["thdn", "snr"], "about": "tone", "text": f"The tone's leakage through {g['win']} {why}, so {subject} read nothing: the reading "
                                                 "would be the model's error."
                                                 # a tone already on a bin isn't helped by what puts one there: a cosine sum is
                                                 + (" Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between
@@ -3372,7 +3373,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # a tone already on a bin leaks only through a window whose sidelobes never vanish (Kaiser): a cosine sum leaks none
         how = ("Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between else
                f"{' or '.join(onto_bin)} keeps the tone on a bin instead." if onto_bin else "")
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
+        checks.append({"level": "warn", "id": "thd.leak_near_floor", "outcome": "cannot tell", "affects": ["thdn"], "about": "tone", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
                                                 "the residual read: what was taken off it is modelled, and THD+N and SNR are only as good as the "
                                                 f"model. {how}".rstrip()})
     spread = [chans[c]["spreadHz"] for c in "LR" if chans[c].get("spreadHz")]
@@ -3387,12 +3388,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                      if wide else "")
         if all(chans[c].get("spreadByHarmonics") for c in "LR" if chans[c].get("spreadHz")):
             # the fundamental within its lobe, its harmonics, spread h times as far, past theirs (at a small FFT)
-            checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): the "
+            checks.append({"level": "warn", "id": "thd.tone_wanders", "outcome": "cannot tell", "affects": ["thd", "thdn"], "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): the "
                                                     f"fundamental stays within {win_name}'s main lobe, but its harmonics, each spread h times as "
                                                     "far, reach past theirs, so each was summed past its lobe and its skirt counted as distortion, "
                                                     f"not noise.{notch_too} A smaller FFT keeps them within their lobes."})
         else:
-            checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
+            checks.append({"level": "warn", "id": "thd.tone_wanders", "outcome": "cannot tell", "affects": ["thd", "thdn"], "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
                                                     f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
                                                     f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
                                                     "FFT keeps it within the lobe."})
@@ -3405,21 +3406,21 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         where = ("is between bins and a few bins up, so its skirt through the window" if window_between else
                  f"is a few bins up, and {chans[beside[0]].get('noiseWindow') or g['win']} leaves a skirt even on a tone on a bin (its "
                  "sidelobes never vanish), which")
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) {where} stands over the bins of its "
+        checks.append({"level": "warn", "id": "thd.harmonics_beside", "outcome": "cannot tell", "affects": ["thd", "harmonics"], "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) {where} stands over the bins of its "
                                                 "harmonics: a harmonic there can't be told "
                                                 f"from the skirt (the two add by their phases), and {what} can't be read."
                                                 + (" Hann or Blackman-Harris reads them." if not window_between
                                                    else f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
     if spread_unread:
-        checks.append({"level": "warn", "about": "tone", "text": "The tone spreads so far that its harmonics, each spread h times as far, reach "
+        checks.append({"level": "warn", "id": "thd.spread_crowded", "outcome": "cannot tell", "affects": ["thd", "harmonics"], "about": "tone", "text": "The tone spreads so far that its harmonics, each spread h times as far, reach "
                                                 "halfway to each other and can't be told apart: THD and SNR can't be read. A smaller "
                                                 "FFT reads them."})
     if unread:
         # two causes: H2's lobe overlaps the tone's (THD+N can't be read either: any notch takes part of H2), or the
         # harmonics' lobes fill the bins between them, leaving no floor to read any of them against (THD+N still reads)
         what = "THD, THD+N and SNR" if any(chans[c].get("thdn") is None for c in unread) else "THD and SNR"
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its harmonics can't be told apart: "
+        checks.append({"level": "warn", "id": "thd.harmonics_unread", "outcome": "cannot tell", "affects": ["thd", "harmonics"], "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its harmonics can't be told apart: "
                                                 "its second harmonic's lobe overlaps its own, or its harmonics' lobes fill the bins between "
                                                 f"them. {what} can't be read. A larger FFT reads them."})
     release_s = None
@@ -3428,23 +3429,23 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         release_s = {c: num(release_time(raw.arrays["rl" + c], fs, float(meta.get("release_settle_s") or 0.0)), 2) for c in "LR"}
         worst = max((v for v in release_s.values() if v is not None), default=None)
         if worst is None:
-            checks.append({"level": "warn", "text": f"After leaving the +42 dBV range the tone hadn't settled to {RELEASE_WITHIN_DB:g} dB within "
+            checks.append({"level": "warn", "id": "thd.release_unsettled", "outcome": "cannot tell", "affects": ["level", "thd", "thdn"], "text": f"After leaving the +42 dBV range the tone hadn't settled to {RELEASE_WITHIN_DB:g} dB within "
                                                     f"{RELEASE_RECORD_S:g} s: this unit's attenuator releases slowly. A longer wait after a range change is safer."})
         else:
-            checks.append({"level": "ok", "text": f"The attenuator's release: the tone read within {RELEASE_WITHIN_DB:g} dB {worst:.2f} s after leaving the "
+            checks.append({"level": "ok", "id": "thd.release_settled", "outcome": "confirmed", "affects": [], "text": f"The attenuator's release: the tone read within {RELEASE_WITHIN_DB:g} dB {worst:.2f} s after leaving the "
                                                   "+42 dBV range (counted from the change)."})
     if no_signal:
-        checks.append({"level": "warn", "about": "tone", "text": "No tone stands clear of the noise in the band: the strongest peak, "
+        checks.append({"level": "warn", "id": "thd.no_signal", "outcome": "cannot tell", "affects": ["level", "thd", "thdn", "snr", "sinad", "gain", "harmonics"], "about": "tone", "text": "No tone stands clear of the noise in the band: the strongest peak, "
                                                 + (f"{W.sig(quiet[2])} dBV" if quiet[2] is not None else "nothing") + f" at {W.hz(quiet[1])}, is within what noise "
                                                 "alone reaches, so there is nothing to read THD, THD+N or SNR against."})
     if typed_missing:
-        checks.append({"level": "warn", "about": "tone", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
+        checks.append({"level": "warn", "id": "thd.no_tone_near_typed", "outcome": "cannot tell", "affects": ["level", "thd", "thdn", "snr", "sinad", "gain", "harmonics"], "about": "tone", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
                                                 "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
     if tone and meta.get("f") and g.get("wave") == "Sine" and g.get("freq") and abs(float(meta["f"]) / float(g["freq"]) - 1.0) > BIN_MOVE_WARN:
-        checks.append({"level": "ok", "text": f"The tone was moved onto an FFT bin: {float(meta['f']):.4g} Hz for the {float(g['freq']):g} Hz asked "
+        checks.append({"level": "ok", "id": "thd.moved_onto_bin", "outcome": "noted", "affects": [], "text": f"The tone was moved onto an FFT bin: {float(meta['f']):.4g} Hz for the {float(g['freq']):g} Hz asked "
                                                f"({100 * (float(meta['f']) / float(g['freq']) - 1):+.1f} %). A larger FFT, or Round to the FFT Off, keeps it nearer."})
     if sync_asked and not sync:
-        checks.append({"level": "warn", "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
+        checks.append({"level": "warn", "id": "thd.sync_off_bin", "outcome": "cannot tell", "affects": ["thdn"], "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
     first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
@@ -8008,7 +8009,7 @@ def step_notes(meta: dict) -> Tuple[List[dict], str]:
         else:
             asked_w, played_w = f"{W.sig(asked, 4)} {unit}", f"{W.sig(played, 4)} {unit}"
         what = "The level" + (f" ({h.get('label')})" if len(held) > 1 and h.get("label") else "")
-        checks.append({"level": "ok", "text": W.minus(f"{what} was held to the {W.sig(float(h.get('ceilingDbv') or 0.0))} dBV ceiling "
+        checks.append({"level": "ok", "id": "step.held_to_ceiling", "outcome": "noted", "affects": ["level"], "text": W.minus(f"{what} was held to the {W.sig(float(h.get('ceilingDbv') or 0.0))} dBV ceiling "
                                                       f"(asked {asked_w}, played {played_w}): a level within {CEILING_TOL_DB:g} dB "
                                                       "above the ceiling plays at it, and the readings are at the level played.")})
     tail = ""
@@ -8020,12 +8021,12 @@ def step_notes(meta: dict) -> Tuple[List[dict], str]:
         words = (f"{'sweep top' if top.get('sweep') else 'level'} {level}: the analyzer's {W.sig(float(top.get('peakV') or INPUT_PEAK_LIMIT_V))} V "
                  f"peak input; {divider} in Signal path reaches further")
         tail = " · " + words
-        checks.append({"level": "ok", "text": words[0].upper() + words[1:] + "."})
+        checks.append({"level": "ok", "id": "step.note", "outcome": "noted", "affects": [], "text": words[0].upper() + words[1:] + "."})
     ref = meta.get("referred")
     if isinstance(ref, dict) and ref.get("run"):
         r = int(ref.get("round") or 0) + 1
         what = "The noise recorded" if ref.get("meas") == "noise" else "The recording made"
-        checks.append({"level": "ok", "text": f"{what} in round {r} (run {ref['run']}), referred to this round's level: the same "
+        checks.append({"level": "ok", "id": "step.referred", "outcome": "noted", "affects": [], "text": f"{what} in round {r} (run {ref['run']}), referred to this round's level: the same "
                                               "recording, read with this round's settings."})
         tail += f" · recorded in round {r}"
     return checks, tail

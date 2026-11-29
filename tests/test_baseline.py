@@ -51,7 +51,8 @@ def test_what_the_analyzer_itself_reads():
     assert BL.own_thdn(base, 10.0, 18, "L") == pytest.approx(-109.0, abs=0.1) and BL.own_thdn(base, 0.0, 6, "L") is None
     noise = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 18, "channels": {"L": {"unweighted": -97.0, "a": -99.5}}}
     o = BL.against("noise", noise, base)
-    assert o["channels"]["L"] == {"own": -100.0, "above": 3.0, "alone": -100.0} and o["close"] and not o["same"]
+    # (each channel says whether the rule is true of it: its own margin, unrounded)
+    assert o["channels"]["L"] == {"own": -100.0, "above": 3.0, "alone": -100.0, "close": True, "same": False} and o["close"] and not o["same"]
     assert "only 3.0 dB above" in o["text"] and "+18 dBV range" in o["text"] and "lower input range" in o["text"]
     o = BL.against("noise", dict(noise, weighting="A"), base)
     assert o["what"] == "A-weighted noise" and o["channels"]["L"]["above"] == 2.5
@@ -79,7 +80,7 @@ def test_a_reading_nearer_the_analyzers_own_than_three_times_is_partly_the_analy
         v = -100.0 + above
         o = BL.against("noise", dict(noise, channels={"L": {"unweighted": v}}), base)
         alone = round(10 * math.log10(10 ** (v / 10) - 10 ** (-100.0 / 10)), 1) if above < 10 else None
-        assert o["channels"]["L"] == {"own": -100.0, "above": above, "alone": alone}, (above, o)
+        assert o["channels"]["L"] == {"own": -100.0, "above": above, "alone": alone, "close": close, "same": False}, (above, o)
         assert o["close"] is close and not o["same"] and o["least"] == above, (above, o)
         if close:
             assert o["text"] == (f"Noise is only {above:.1f} dB above the analyzer's own (-100.0 dBV on the 0 dBV range), "
@@ -92,7 +93,7 @@ def test_a_reading_nearer_the_analyzers_own_than_three_times_is_partly_the_analy
     thd = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0}
     for above, close in ((7.0, True), (9.0, True), (10.0, False)):
         o = BL.against("thd", dict(thd, channels={"L": {"thdn": -71.0 + above, "level": -29.0}}), base)
-        assert o["channels"]["L"] == {"own": -71.0, "above": above, "alone": None} and o["close"] is close, (above, o)
+        assert o["channels"]["L"] == {"own": -71.0, "above": above, "alone": None, "close": close, "same": False} and o["close"] is close, (above, o)
         assert ("part of what is read is the analyzer's" in o["text"]) is close and ("about -71.0 dB" in o["text"])
 
 

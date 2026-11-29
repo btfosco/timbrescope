@@ -237,9 +237,16 @@ def _number(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
+# what a record says a figure was made from (dac.names.stamp: a reading's or series' stimulus, a check's evidence):
+# beside the figures, never one of them; a record kept before they were made has none, and is the same for that
+BESIDE_FIGURES = ("stimulus", "evidence")
+
+
 def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -> None:
     if isinstance(a, dict) and isinstance(b, dict):
         for k in list(a) + [k for k in b if k not in a]:
+            if k in BESIDE_FIGURES and (k not in a or k not in b):
+                continue
             if k not in a or k not in b:
                 out.append(f"{path}.{k}" if path else str(k))
             else:

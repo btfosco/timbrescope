@@ -740,7 +740,8 @@ def test_a_sweep_top_the_analyzer_s_inputs_set_says_so_where_the_sweep_reached_i
     assert j["state"] == "done", j.get("error")
     rec = c.run_record(j["runIds"][0])
     assert rec["settings"]["tvl"]["toW"] == 88.92 and rec["results"]["summary"].endswith(" · " + words)
-    assert {"level": "ok", "text": "S" + words[1:] + "."} in rec["results"]["checks"]
+    # (each check also says what it bears on, beside its words)
+    assert {"level": "ok", "text": "S" + words[1:] + "."} in [{"level": x["level"], "text": x["text"]} for x in rec["results"]["checks"]]
     assert j["results"][0]["summary"].endswith(words) and c.recipe_runs()[-1]["steps"][0]["summary"].endswith(words)
     assert E.ANALYSE["tvl"](c.session.raw(j["runIds"][0]), rec["settings"])["summary"].endswith(words)     # analysed again: the same
     c.patch_settings({"session": {"rated": 2.0}})                    # sixteen times 2 W, 31.7 W, comes first: the recipe's own cap

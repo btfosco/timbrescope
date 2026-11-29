@@ -2099,7 +2099,7 @@ def analyse(raw: Any, s: dict) -> dict:
     broken_words = "; ".join(_capture_name(n, w) for n, w, _ in broken)
     withheld_why = f"withheld: a slip in the stream was found in the record of {broken_words} (7.3)"
     for n, which, text in broken:
-        pre_checks.append({"level": "bad", "text": _W.minus(
+        pre_checks.append({"level": "bad", "id": "stream.slip", "outcome": "failed", "affects": ["*"], "part": n, "text": _W.minus(
             f"A slip in the stream (7.3) was found in the record of {_capture_name(n, which)}: "
             f"{text.rstrip('.')}. The readings that depend on it are withheld.")})
     if broken:
@@ -2108,7 +2108,7 @@ def analyse(raw: Any, s: dict) -> dict:
     glitch_note = (f"holds the record of {glitch_words}, where the block check flagged a glitch with no slip in the "
                    f"stream (7.3): kept, as it may be the device's")
     for n, which, text in glitched:
-        pre_checks.append({"level": "warn", "text": _W.minus(
+        pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "affects": ["*"], "part": n, "text": _W.minus(
             f"The block check (7.3) flagged the record of {_capture_name(n, which)}: {text.rstrip('.')}. No slip in "
             f"the stream shows there and a glitch may be the device's, so the readings that hold it are kept and "
             f"flagged.")})
@@ -2127,7 +2127,8 @@ def analyse(raw: Any, s: dict) -> dict:
             res = _M.Result(procedure=name, readings=[_M.dash(name.split(".")[-1], name, "",
                                                               f"the procedure failed: {type(e).__name__}: {e}")],
                             summary=f"{name}: the procedure failed.")
-            pre_checks.append({"level": "bad", "text": f"The procedure {name} failed: {type(e).__name__}: {e}."})
+            pre_checks.append({"level": "bad", "id": "procedure.failed", "outcome": "failed", "affects": [name], "procedure": name,
+                               "text": f"The procedure {name} failed: {type(e).__name__}: {e}."})
         _left_out_paths(res, name, record)
         as_run = list(res.readings)
         summary0 = res.summary
