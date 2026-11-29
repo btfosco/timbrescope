@@ -3,6 +3,36 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.3.0, 28 November 2026: the program plays the DAC test files itself
+
+**What changed.** On the test-file route the program now plays each file to this computer's sound output itself (a new
+setting, `dac.player`: "This computer", the default, or "I play them" for a source the computer can't drive), starts
+its record before the player, and changes the input range only after the file's header is read. On a real DAC the
+old order lost files ("File N was not heard"): after hearing the pilot's onset the listener changed range, the
+relays' wait (0.3 s, or 1.5 s unmeasured) ran while the DAC played on, and less than the 0.4 s of steady pilot the
+header reader needs was left in the record. A play that is not heard is played again by the program, up to five
+times, with a growing lead-in before the file (a DAC that mutes while it locks at the start of a stream swallows the
+pilot otherwise); the lead-in that worked is kept for later parts and runs.
+
+**How far readings move.** A file that is heard is analysed as before: no figure of a heard part moves. What can
+change is which parts a run holds and what its verdicts say:
+
+- A part still unheard after its plays is left out of the run, where the whole step failed before. A figure that
+  needs that part is a dash, and the result names the part and why.
+- A path check that reads a part left out says "cannot tell" and names the parts it did not see, where a run with
+  every part present says "confirmed". Continuity names them across the whole run.
+- L1 and L2: a level step left out is treated as a step that could not be read, never interpolated across; a DAC
+  check that cannot establish them records none, and no later procedure of that check uses an earlier check's. The
+  DSD highest-level search stops at a gap in the same way, the points above it still read.
+- A DAC check that could not be made (nothing heard) now stands against its DAC and format: measurements after it
+  are refused until a check is made, where they could pass on an older check before.
+- Who plays the files is part of the hookup's and the DAC check's identity. A hookup confirmed or a check made before
+  this version counts as "I play them": with the program playing, the hookup is confirmed and the check made again.
+- With the program playing, a part is taken only from a header read whole with the file's own number; every reading
+  after the header is placed on the acquisition's clock inside the settled signal, or the part is played again; the
+  closing pilot is looked for in its own interval only (a part's own 997 Hz tone could be taken for it before).
+- The limit on listening for a file counts real time (20 s; it was about 42 s, counted in probe frames).
+
 ## Version 0.2.0, 25 November 2026: DAC measurements
 
 The first version with a number of its own: measurements of DACs (PCM and DSD, AES17-2020) were added, and every entry
