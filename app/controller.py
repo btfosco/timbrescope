@@ -2740,15 +2740,20 @@ class Controller:
             "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
             "Nothing connected to the analyzer is above +/-50 V.",
         ]
+        if dut == "none" and bal_out != bal_in:
+            # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
+            checks[1:3] = HD.mixed_loop_lines(bal_out, w["channels"], E.pad_db(s), E.ext_db(s))
         if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
             checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
                              "them, and left open they pick up hum and noise that is read as the device's.")
         pad = E.pad_db(s)
         if pad:
-            checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
-                             f"lead. The analyzer plays {pad:g} dB more than the device is to get ({10 ** (pad / 20):.3g} times the voltage): "
-                             "without the attenuator in place the device would get all of it.")
-        for x in Controller._ext_lines(s, "the device", "the device"):
+            gets = "the device" if dut != "none" else "the inputs"
+            checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and {gets}, at {gets}{"'s" if dut != 'none' else "'"} end of the "
+                             f"lead. The analyzer plays {pad:g} dB more than {gets} {'is' if dut != 'none' else 'are'} to get "
+                             f"({10 ** (pad / 20):.3g} times the voltage): without the attenuator in place {gets} would get all of it.")
+        for x in (Controller._ext_lines(s, "the device", "the device") if dut != "none" else
+                  Controller._ext_lines(s, "the cable from the outputs", "the analyzer's outputs")):
             checks.insert(3, x)
         load = E.load_ohms(s)
         if load > 0:
@@ -5239,6 +5244,13 @@ class Controller:
             first_st = (job.recipe["steps"] or [None])[0]
             parts = self._ask_parts(setup, None, first_st["meas"] if first_st else m, first_st,
                                     self._step_page(job, first_st)[0] if first_st else None)
+            # step 1's own words and drawing; what is read next, and how long it takes, the step run next's
+            nxt = self._bench_prompt("", [], meas=m, step=self._step_page(job, st)[0])
+            parts["reads"] = nxt.get("reads")
+            if nxt.get("next"):
+                parts["next"] = nxt["next"]
+            else:
+                parts.pop("next", None)
             self._ask(job, qa, out, self._ask_text(setup, parts), {"measurement": m, "step": "prompt", "note": None,
                                                                    "recipeStep": i, "setup": True, **parts}, None)
         if job.restore_due is not None:
@@ -5300,52 +5312,48 @@ class Controller:
             with self.lock:
                 was_s = copy.deepcopy(self.settings)
                 now_s = ST.validate_patch(was_s, {"path": rewire})
-            # the step as it will run (its own settings on the new wiring): a Noise & hum step whose input is shorted
-            # or terminated asks for that at a stop of its own, after this one, drawn as that reading has it
+            # one stop, as ever: the step's own instruction first, then the wiring it changes. The drawing is the bench
+            # as this Continue leaves it: the step's own settings on the new wiring (a Noise & hum step whose input is
+            # shorted or terminated: that input, the outputs off it)
             step_s = self._step_page(job, st)[0]
             try:
                 step_s = ST.validate_patch(step_s, {"path": rewire})
             except ST.SettingsError:
                 step_s = now_s
-            quiet = m == "noise" and ((step_s.get("noise") or {}).get("input") in ("Shorted", "Terminated"))
-            with_ask = bool(ask) and not quiet
-            if i == 0 and with_ask:
+            g = step_s.get("noise") or {}
+            quiet = {"noise": {"input": g["input"], "ohms": g.get("inputOhms")}} \
+                if m == "noise" and g.get("input") in ("Shorted", "Terminated") else None
+            if i == 0 and ask:
                 job.setup_shown = True
             old = self.hookup_lines_of(was_s)
-            # the bench before this Continue: the leads at the inputs crossed where the step puts them back
-            bench_now = st.get("bench") if with_ask else None
-            drawn_from = {"swap": True} if bench_now == "swapBack" else None
+            changed = self._hookup_changed_words(was_s, now_s)
+            # the bench before this Continue: the inputs shorted where the step before left them so
+            drawn_from = None
             prev_st = job.recipe["steps"][i - 1] if i > 0 else None
-            if with_ask and st.get("askAfterPrevious") and prev_st is not None and prev_st.get("meas") == "noise":
-                g = self._step_page(job, prev_st)[0].get("noise") or {}
-                if g.get("input") in ("Shorted", "Terminated"):     # the step before left the inputs shorted
-                    drawn_from = {"noise": {"input": g["input"], "ohms": g.get("inputOhms")}}
-            drawn_to = {"swap": True} if bench_now == "swap" else None
-            lines = [x.strip() for x in str(ask or "").split("\n") if x.strip()] if with_ask else []
+            if ask and st.get("askAfterPrevious") and prev_st is not None and prev_st.get("meas") == "noise":
+                pg = self._step_page(job, prev_st)[0].get("noise") or {}
+                if pg.get("input") in ("Shorted", "Terminated"):
+                    drawn_from = {"noise": {"input": pg["input"], "ohms": pg.get("inputOhms")}}
+            lines = [x.strip() for x in str(ask or "").split("\n") if x.strip()]
             head_own = lines[0][:-1].strip() if len(lines) > 1 and lines[0].endswith(":") else None
             if head_own:
                 lines = lines[1:]
             new_lines = [x for x in self.hookup_lines_of(now_s) if x not in old]
-            if bench_now in ("swap", "swapBack"):
-                # the new wiring, made with the leads at the inputs as the step wants them: never connected straight
-                # only to be crossed (or the other way)
-                new_lines.append("Connect the leads at the analyzer's inputs crossed, left for right: the left channel's "
-                                 "to IN R, the right channel's to IN L." if bench_now == "swap" else
-                                 "Connect each channel's leads at the analyzer's inputs to its own: the left channel's to "
-                                 "IN L, the right channel's to IN R.")
-                caution, steps_own = lines, []         # the recipe's own words, above the steps made from the wiring
+            if lines:
+                steps_all = lines + [f"Change the wiring for this step: {changed}."] + new_lines
+                head = head_own or "what the recipe asks, then the wiring for this step"
             else:
-                caution, steps_own = [], lines
-            heads = [x for x in (head_own, {"swap": "the cables at the analyzer's inputs swapped, left for right",
-                                            "swapBack": "the cables at the analyzer's inputs put back"}.get(bench_now)) if x]
-            said = self._bench_prompt(f"change the wiring: {self._hookup_changed_words(was_s, now_s)}"
-                                      + "".join(f"; {h}" for h in heads),
-                                      new_lines + steps_own, meas=m, settings=step_s, step=step_s,
-                                      drawing=self._drawing_moved(was_s, now_s, drawn_to, was_bench=drawn_from),
-                                      caution=caution, done="Done: rewired")
-            text = self._spoken(said, lead=f"Change the wiring for this step: {self._hookup_changed_words(was_s, now_s)}.")
+                steps_all, head = new_lines, f"change the wiring for this step: {changed}"
+            done = ("Done: rewired, inputs " + ("shorted" if quiet["noise"]["input"] == "Shorted" else "terminated")
+                    if quiet else "Done: rewired")
+            said = self._bench_prompt(head, steps_all, meas=m, settings=step_s, step=step_s,
+                                      drawing=self._drawing_moved(was_s, step_s if quiet else now_s, quiet, was_bench=drawn_from),
+                                      done=done)
+            if lines and head_own:
+                said["ownHead"] = True
+            text = self._spoken(said)
             self._pause(job, qa, out, text, {"measurement": m, "step": "wiring", "recipeStep": i, **said}, rearm=False)
-            ask_shown = with_ask
+            ask_shown = bool(ask)
             with self.lock:
                 held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
                 try:
@@ -5669,9 +5677,8 @@ class Controller:
     def _ask_text(self, ask: str, parts: Dict[str, Any]) -> str:
         """An instruction's words in one line: as written, or, where its steps are made from the drawing's pins (a
         swap), the banner's own words in its order (the recipe's words, then the steps)."""
-        if parts.pop("made", None):
-            return self._spoken(parts, then=False)
-        return self._flat(ask)
+        parts.pop("made", None)
+        return self._spoken(parts)
 
     def _ask_parts(self, ask: str, note: Optional[str], m: str, st: Optional[dict], page: Optional[dict] = None,
                    prev: Optional[dict] = None, prev_page: Optional[dict] = None) -> Dict[str, Any]:
@@ -5713,11 +5720,14 @@ class Controller:
             done = "Done: connected again"
         if note:
             lines.append(f"Type {note[0].lower() + note[1:]} to keep with the run.")
+        own_head = head is not None
         if head is None:
             head = "a reading to note for this step" if note and len(lines) == 1 else "what the recipe asks at the bench"
         out = self._bench_prompt(head, lines, meas=m, drawing=drawing, caution=caution, done=done, settings=page, step=page)
         if made:
             out["made"] = True
+        if own_head:
+            out["ownHead"] = True                      # (said as written, its colon kept, in the one-line words)
         return out
 
     @staticmethod
@@ -5728,13 +5738,35 @@ class Controller:
             x["changed"] = x["from"].startswith("OUT ")
         return drawing
 
+    # the heads a stop has where the recipe gave no heading of its own
+    HEADS_IN_PLACE = ("what the recipe asks at the bench", "a reading to note for this step",
+                      "what the recipe asks, then the wiring for this step")
+
     @staticmethod
-    def _spoken(said: Dict[str, Any], lead: Optional[str] = None, then: bool = True) -> str:
-        """A stop's words in one line (the API's `text`, the command line's and the log's) from the very parts its
-        banner shows, in their order: what to know first, each thing to do, what else it says; "Then Continue." last."""
-        bits = ([lead] if lead else []) + list(said.get("caution") or []) + list(said.get("steps") or []) \
-            + list(said.get("notes") or [])
-        return " ".join(x for x in bits if x) + (" Then Continue." if then else "")
+    def _spoken(said: Dict[str, Any]) -> str:
+        """A stop's banner flattened once into its one line (the API's `text`, the command line's and the log's): its
+        head (the recipe's heading, where it gave one), what to know first, each thing to do, what else it says, what
+        is done once Continue is pressed or the choices it offers, and what it reads next; each part once, in the
+        banner's order."""
+        def sentence(x: str) -> str:
+            x = str(x).strip()
+            return x if x.endswith((".", ":", "?", "!")) else x + "."
+        head = str(said.get("head") or "").strip()
+        # (a head that only stands in for a heading the recipe didn't give says nothing the steps don't)
+        if head and head not in Controller.HEADS_IN_PLACE:      # (the recipe's own heading as it wrote it, with its colon)
+            bits = [(head + ":") if said.get("ownHead") else sentence(head[:1].upper() + head[1:])]
+        else:
+            bits = []
+        bits += [sentence(x) for x in list(said.get("caution") or []) + list(said.get("steps") or [])
+                 + list(said.get("notes") or []) if x]
+        if said.get("after"):
+            bits.append(f"Once you press {said.get('continueLabel') or 'Continue'}:")
+            bits += [sentence(x) for x in said["after"]]
+        elif said.get("choices"):
+            bits.append("Then choose: " + " or ".join(str(c["label"]) for c in said["choices"]) + ".")
+        if said.get("reads"):
+            bits.append("Then it reads: " + sentence(said["reads"]))
+        return " ".join(bits)
 
     @staticmethod
     def _flat(text: str) -> str:
@@ -7504,6 +7536,9 @@ class Controller:
         armed_to = qa.ceiling_dbv
         armed_on = getattr(qa, "armed_channels", "LR")          # and the outputs it was armed for, the same again after
         qa.disarm()
+        if info.get("steps") is not None:          # a stop shown as steps: its words are its banner's, flattened once
+            text = self._spoken(info)
+            info = {k: v for k, v in info.items() if k != "ownHead"}
         with self.lock:
             job.prompt_n += 1
             job.state, job.prompt, job.asked = "waiting", self._prompt_of(text, info, job.prompt_n), True
@@ -9400,8 +9435,8 @@ class Controller:
                         {"stage": "shorted", "for": ["unbalanced", "shorted"], "words": "Four shorting caps, on IN L+, IN R+, IN L− "
                                                                              "and IN R− (whatever is on the inputs off first)"},
                         {"stage": "loopback", "for": ["unbalanced", "rate-wait", "baseline:unbalanced"],
-                         "words": "Two loopback cables, unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, the shorting "
-                                  "caps left on IN L− and IN R−"},
+                         "words": "Two loopback cables, unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, shorting caps "
+                                  "on IN L− and IN R−"},
                         {"stage": "rate-wait", "for": ["rate-wait"], "words": "The loopback left as it is for a few "
                                                                               "minutes"},
                         {"stage": "swap", "for": ["unbalanced"], "words": "The cables swapped left for right at the "

@@ -55,8 +55,8 @@ def test_a_sweep_stepped_by_hand(tmp_path):
     c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
     j, asked = through(c, c.run("trend"), ["8", "10", "12", "2 o'clock"])
     assert j["state"] == "done", j
-    assert len(asked) == 5 and asked[0]["note"] == "Volume, o'clock" and asked[0]["step"] == "hand" and "outputs are off" in asked[0]["text"]
-    assert not asked[1].get("choices") and asked[2]["choices"][0]["id"] == "finish" and "Or Finish" in asked[2]["text"]
+    assert len(asked) == 5 and asked[0]["note"] == "Volume, o'clock" and asked[0]["step"] == "hand" and "the outputs off" in asked[0]["text"]
+    assert not asked[1].get("choices") and asked[2]["choices"][0]["id"] == "finish" and "Then choose: Finish" in asked[2]["text"]
     r = c.results("trend")["results"]
     h = r["hand"]
     assert h["labels"] == ["8", "10", "12", "2 o'clock"] and h["numeric"] and r["graph"]["t"] == [8.0, 10.0, 12.0, 2.0] and r["points"] == 4

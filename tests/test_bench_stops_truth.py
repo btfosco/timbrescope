@@ -74,8 +74,21 @@ def _thd(name, path=None, **more):
     return st
 
 
-def _spoken(p):
-    return " ".join(list(p.get("caution") or []) + list(p.get("steps") or []) + list(p.get("notes") or []))
+def _said(p):
+    """A prompt's `text` is its banner flattened: the head, what to know first, each step, the notes, what is done once
+    Continue is pressed, what is read next; each there once, in that order. True, or an AssertionError saying what."""
+    text, at = p["text"], 0
+    head = p.get("head") if p.get("head") not in Controller.HEADS_IN_PLACE else None    # (a stand-in says nothing)
+    parts = [head] + list(p.get("caution") or []) + list(p.get("steps") or []) + list(p.get("notes") or []) \
+        + list(p.get("after") or []) + [p.get("reads")]
+    for x in [x for x in parts if x]:
+        probe = x[1:].rstrip(".:")                                   # (its first letter may be raised, its stop dropped)
+        k = text.find(probe, at)
+        assert k >= 0, (probe, text)
+        want = sum(str(y).count(probe) for y in parts if y)          # (a head a step begins with is in both)
+        assert text.count(probe) == want or len(probe) < 12, ("said more than once", probe, text)
+        at = k + len(probe)
+    return True
 
 
 # --- a wiring change and a load change in one step -----------------------------------------------------------------
@@ -90,57 +103,59 @@ def test_a_step_that_changes_the_wiring_and_the_load_stops_for_both_and_the_load
     assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1), ("load", 1)], asked
     load = asked[1]
     assert load["load"] == 16.0 and any("rated for" in x for x in load["caution"]), load
-    assert load["text"] == _spoken(load) + " Then Continue."
+    assert _said(load)
     assert c.get_settings()["session"]["load"] == 16.0
     c.shutdown()
 
 
 @pytest.mark.parametrize("bench", ["swap", "swapBack"])
-def test_a_wiring_change_with_a_swap_and_no_load_never_reaches_the_load_stop(tmp_path, bench):
-    c = device(tmp_path)
-    ask = "Mute the amplifier before you touch a lead.\nSwap the leads at the analyzer's inputs, left for right."
-    steps = [_thd("As it is")]
-    if bench == "swapBack":
-        steps.append(_thd("Crossed", ask=ask, bench="swap"))
-    steps.append(_thd("Rewired", {"pad": 20.0}, ask="Mute the amplifier before you touch a lead.\nPut the leads back.",
-                      bench=bench))
-    rid = c.save_recipe({"name": "Rewired " + bench, "session": {"dut": "device"}, "steps": steps})["id"]
-    j, asked = through(c, c.run_recipe(rid, show=False))
-    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
-    wiring = [a for a in asked if a["step"] == "wiring"]
-    assert len(wiring) == 1 and not [a for a in asked if a["step"] == "load"], asked
-    w = wiring[0]
-    # the recipe's own words above the steps, in their order; never "connect straight" then "unplug"
-    assert w["caution"][0] == "Mute the amplifier before you touch a lead.", w
-    assert not any(x.startswith("Unplug") for x in w["steps"]), w["steps"]
-    crossed = w["steps"][-1]
-    assert ("crossed, left for right" in crossed) == (bench == "swap"), crossed
-    into = {x["from"].split(":")[-1][1:2] or x["from"][-2:]: x["to"] for x in w["drawing"]["leads"] if x["to"].startswith("IN ")}
-    to_l = [x for x in w["drawing"]["leads"] if x["to"].startswith("IN L")]
-    assert all(x["ch"] == ("R" if bench == "swap" else "L") for x in to_l), w["drawing"]["leads"]
-    assert into
-    # the drawing marks what moves against the bench as it was before this Continue
-    if bench == "swapBack":
-        assert all(x["changed"] for x in w["drawing"]["leads"] if x["to"].startswith("IN ")), w["drawing"]["leads"]
-    assert w["text"].startswith("Change the wiring for this step: ") and w["text"].endswith(" Then Continue.")
-    assert w["text"].index("Mute the amplifier") < w["text"].index(crossed)
-    c.shutdown()
+@pytest.mark.parametrize("other", [{"settings": {"path": {"pad": 20.0}}}, {"load": 16.0}])
+def test_a_cable_swap_is_a_step_of_its_own(bench, other):
+    from app import recipes as RC
+    st = dict(_thd("Crossed"), ask="Swap the leads at the analyzer's inputs.", bench=bench)
+    st = dict(st, **{k: (dict(st["settings"], **v) if k == "settings" else v) for k, v in other.items()})
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check({"name": "Swap and more", "steps": [_thd("As it is"), st]})
+    assert "a cable swap is a step of its own: put the wiring or load change in the step before it" in str(e.value)
+    assert e.value.field == "bench"
 
 
-def test_a_wiring_change_before_a_shorted_noise_reading_asks_for_the_short_at_a_stop_of_its_own(tmp_path):
+# what main (0.4.0) asks for these, stop by stop: one stop for the wiring change, the step's ask in it
+AS_ON_MAIN = [
+    ("rewired, an ask", [_thd("As it is"), _thd("Rewired", {"pad": 20.0}, ask="Mute the amplifier first.\nFit the attenuator.")],
+     [("wiring", 1)]),
+    ("rewired, shorted", [_thd("As it is"),
+                          {"name": "Shorted", "meas": "noise", "limit": False,
+                           "ask": "Short the device's inputs:\nMute the amplifier first.\nShort each input.",
+                           "settings": {"noise": {"input": "Shorted", "fft": 8192, "avg": 1}, "path": {"chan": "Left"}}}],
+     [("wiring", 1)]),
+    ("rewired, terminated", [_thd("As it is"),
+                             {"name": "Terminated", "meas": "noise", "limit": False, "ask": "Fit a 600 ohm resistor across each input.",
+                              "settings": {"noise": {"input": "Terminated", "inputOhms": 600, "fft": 8192, "avg": 1},
+                                           "path": {"pad": 20.0}}}],
+     [("wiring", 1)]),
+]
+
+
+@pytest.mark.parametrize("name,steps,stops", AS_ON_MAIN, ids=[x[0] for x in AS_ON_MAIN])
+def test_a_wiring_change_with_an_ask_is_one_stop_the_recipe_s_words_first(tmp_path, name, steps, stops):
     c = device(tmp_path)
-    short = {"name": "Shorted", "meas": "noise", "base": "defaults", "limit": False,
-             "ask": "Short the device's inputs:\nTake the analyzer's outputs off the device's inputs.\nShort each input.",
-             "settings": {"noise": {"input": "Shorted", "fft": 8192, "avg": 1}, "path": {"chan": "Left"}}}
-    rid = c.save_recipe({"name": "Rewired then shorted", "session": {"dut": "device"}, "steps": [_thd("As it is"), short]})["id"]
+    rid = c.save_recipe({"name": name, "session": {"dut": "device"}, "steps": steps})["id"]
     j, asked = through(c, c.run_recipe(rid, show=False))
     assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
-    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1), ("prompt", 1)], asked
-    wiring, shorted = asked
-    assert "Short each input." not in wiring["steps"] and wiring["continueLabel"] == "Done: rewired"
-    assert any(x["from"].startswith("OUT ") for x in wiring["drawing"]["leads"])      # the new hookup, connected
-    assert shorted["continueLabel"] == "Done: inputs shorted" and shorted["head"] == "Short the device's inputs"
-    assert not any(x["from"].startswith("OUT ") for x in shorted["drawing"]["leads"])  # then the outputs off it, shorted
+    assert [(a["step"], a["recipeStep"]) for a in asked] == stops and [a["n"] for a in asked] == list(range(1, len(stops) + 1))
+    w = asked[0]
+    own = [x for x in steps[1]["ask"].split("\n") if not x.endswith(":")]
+    assert w["steps"][:len(own)] == own, w["steps"]                        # the recipe's own words first ...
+    assert w["steps"][len(own)].startswith("Change the wiring for this step: ")    # ... then the wiring
+    assert w["text"].index(own[0]) < w["text"].index("Change the wiring for this step: ")
+    quiet = steps[1]["meas"] == "noise"
+    drawn = w["drawing"]
+    if quiet:                                    # the final state: the device's inputs closed, the outputs off them
+        assert not any(x["from"].startswith("OUT ") for x in drawn["leads"]), drawn
+        assert any(q["state"] == "term" for b in drawn["blocks"] for q in b["pins"])
+    else:
+        assert any(x["from"].startswith("OUT ") for x in drawn["leads"])
     c.shutdown()
 
 
@@ -152,7 +167,7 @@ def test_a_swap_s_own_words_come_above_the_steps_made_from_the_pins_in_the_banne
     j, asked = through(c, c.run_recipe(rid, show=False))
     p = next(a for a in asked if a.get("continueLabel") == "Done: cables swapped")
     assert p["caution"] == [words] and p["steps"][0].startswith("Unplug") and "notes" not in p
-    assert p["text"] == _spoken(p) and p["text"].startswith(words)
+    assert _said(p) and p["text"].index(words) < p["text"].index(p["steps"][0])
     c.shutdown()
 
 
@@ -167,7 +182,8 @@ def test_the_second_load_is_rated_for_twice_the_most_it_can_take(r1, r2, p):
     m = re.search(r"rated for at least ([\d.]+) (µW|mW|W|kW)", said)
     watts = float(m.group(1)) * {"µW": 1e-6, "mW": 1e-3, "W": 1.0, "kW": 1e3}[m.group(2)]
     assert watts >= 2 * most * 0.995, (said, most)
-    assert ZO.swap_text(r1, r2, p, "amp" if r1 and r1 <= 16 else "line") == _spoken(sw) + " Then Continue."
+    text = ZO.swap_text(r1, r2, p, "amp" if r1 and r1 <= 16 else "line")
+    assert all(x in text for x in sw["caution"] + sw["steps"])
     if (r1, r2, p) == (4, 8, 5.0):
         assert "rated for at least 40 W" in said and "up to 20 W" in said
 
@@ -191,8 +207,8 @@ def test_the_load_swap_as_the_app_asks_for_it_draws_the_sensing_left_to_the_word
     p = j["prompt"]
     dev = next(b for b in p["drawing"]["blocks"] if b["id"] == "dev")
     assert "sensed at the output terminals, as the words say" in dev["sub"] and dev["sub"].startswith("16 Ω load")
-    assert p["text"] == _spoken(p) + " Then Continue."
-    assert p["text"].index("The result uses the loads") < p["text"].index("must be rated") < p["text"].index("Swap the")
+    assert _said(p)
+    assert p["text"].index("The result uses the loads") < p["text"].index("must be rated") < p["text"].index(p["steps"][0])
     c.cancel_job(job["id"])
     c.shutdown()
 
@@ -212,11 +228,11 @@ def test_common_mode_through_an_attenuator_keeps_one_on_each_leg_after_the_tee(t
     assert "one resistor across them" in tee["caution"][1] and "does not lower this signal" in tee["caution"][1]
     assert all("through its own 20 dB attenuator" in x for x in tee["steps"] if x.startswith("Cable each side"))
     assert tee["drawing"]["notDrawn"] and "a −20 dB pad in each cable from the tee" in tee["drawing"]["notDrawn"]
-    said = _spoken(tee)
-    assert tee["text"] == "Tie the two legs of the input together: " + said[:1].lower() + said[1:] + " Then Continue."
+    assert _said(tee)
     assert "XLR pins" not in tee["text"] and "+ leg (pin 2 on an XLR)" in tee["text"] and "− leg (pin 3 on an XLR)" in tee["text"]
     for imb in asked[1:]:
         assert "attenuator" in " ".join(imb["steps"]), imb["steps"]
+        assert imb["caution"] == tee["caution"] and _said(imb)              # the same voltage, the same pad in each cable
     shares = [a["next"]["share"] for a in asked]
     assert shares == [1 / (4 if method.startswith("IEC") else 2)] * len(asked)
     c.shutdown()
@@ -280,7 +296,7 @@ def test_a_mixed_loopback_is_said_pin_by_pin_for_the_channels_that_play(tmp_path
             assert f"OUT {ch}+ to IN {ch}+, the cable's shell its return" in words and f"nothing on OUT {ch}{M}" in words
             assert f"a 50 Ω cap on IN {ch}{M}" in words
         else:
-            assert f"nothing on OUT {ch}+ and OUT {ch}{M}, 50 Ω caps on IN {ch}+ and IN {ch}{M}" in words
+            assert f"Nothing on OUT {ch}+ and OUT {ch}{M}, 50 Ω caps on IN {ch}+ and IN {ch}{M}" in words
     assert ("half the voltage across the pair" in words) == out_bal
     c.shutdown()
 
@@ -453,7 +469,7 @@ def test_the_characterisation_s_first_bench_step_claims_nothing_no_step_did(tmp_
     p = _first_prompt(c, job)
     assert p["step"] == key and want in p["steps"], p
     assert never not in p["text"] and never not in " ".join(p["steps"] + list(p.get("caution") or []))
-    assert p["text"] == " ".join(list(p.get("caution") or []) + p["steps"] + [p["reads"]])
+    assert _said(p)
     if steps in (["swap"], ["rate-wait"]):
         assert p["text"].endswith(CH.LOOPBACK_READS[steps[0]])
     c.cancel_job(job["id"])
@@ -540,4 +556,139 @@ def test_an_undo_after_a_noise_step_whose_short_came_from_the_page_draws_the_rec
     labels = [a.get("continueLabel") for a in asked]
     assert labels == ["Done: inputs shorted", "Done: connected again"], asked
     assert any(x["changed"] and x["from"].startswith("OUT ") for x in asked[1]["drawing"]["leads"])
+    c.shutdown()
+
+
+def test_a_padded_tee_on_a_loopback_names_the_analyzer_s_inputs_not_a_device():
+    w = {"out": "balanced", "in": "balanced"}
+    for p in (CM.rewire_prompt(w, "none", "L", 20.0, -20.0), CM.imbalance_prompt("+", "none", "L", 20.0, w, -20.0)):
+        said = " ".join(p["caution"])
+        assert "in each cable from the tee to the analyzer's inputs" in said and "device" not in said, said
+    d = HD.analogue({"out": "balanced", "in": "balanced", "channels": "L", "dut": "none", "device": "", "load": 0,
+                     "watts": None, "rs": None, "ext": None, "ceiling": None, "pad": 20.0, "demo": True}, {"tee": True})
+    assert "to the analyzer's inputs" in d["notDrawn"] and "device" not in d["notDrawn"]
+
+
+# --- the one-line words of every kind of stop --------------------------------------------------------------------------
+
+def test_a_note_asked_with_an_instruction_is_said_once(tmp_path):
+    c = device(tmp_path)
+    rid = c.save_recipe({"name": "Noted", "session": {"dut": "device"},
+                         "steps": [dict(_thd("Read"), ask="Mute the amplifier first:\nSet the bias.", note="Bias current")]})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    p = asked[0]
+    assert _said(p) and p["text"].count("Type bias current to keep with the run") == 1
+    assert p["text"].startswith("Mute the amplifier first")                        # the recipe's heading, as the banner
+    c.shutdown()
+
+
+def test_the_polarity_stops_say_what_is_done_before_continue_then_after(tmp_path, monkeypatch):
+    c, ok = _char(tmp_path, monkeypatch)
+    job = c.characterise(by="test", steps=["polarity"], confirm=ok)
+    p = _first_prompt(c, job)
+    assert p["step"] == "polarity" and _said(p)
+    c.continue_job(job["id"], by="test", prompt=p["n"], choice="check")
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        j = c.job_info(job["id"])
+        if j["state"] == "waiting" and j["prompt"]["step"] == "polarity:L":
+            break
+        time.sleep(0.01)
+    cell = j["prompt"]
+    assert _said(cell) and cell["text"].index("nothing on the inputs") < cell["text"].index("Within two seconds")
+    c.cancel_job(job["id"])
+    c.shutdown()
+
+
+def test_a_track_to_play_is_said_as_its_banner(tmp_path):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Track")
+
+    class QA:
+        ceiling_dbv = None
+        armed_channels = "LR"
+
+        def disarm(self):
+            pass
+
+        def arm(self, *a, **k):
+            pass
+    job = Job("j1", "run", ["thd"])
+    with c.lock:
+        c.jobs["j1"] = job
+    info = {"file": "/x/0003.wav", "number": 3, "name": "t20", "title": "Tone", "head": "play track 3 again",
+            "caution": ["Track 3, Tone, was not heard: no pilot in 20 s of listening.", "It plays a DC offset."],
+            "steps": ["Stop the player.", "Play track 3, Tone, from its start."], "continueLabel": "Done: it is playing",
+            "reads": "Tone, as it plays"}
+    def wait():
+        try:
+            c._pause(job, QA(), "unbalanced", "words", info, rearm=False)
+        except Exception:                              # noqa: BLE001  (the Stop below ends the wait)
+            pass
+    t = threading.Thread(target=wait)
+    t.start()
+    end = time.monotonic() + 5
+    while job.state != "waiting" and time.monotonic() < end:
+        time.sleep(0.01)
+    assert _said(job.prompt)
+    job.cancel.set()
+    t.join(5)
+    c.shutdown()
+
+
+# --- a mixed loopback: its words and its checks are one description ------------------------------------------------------
+
+@pytest.mark.parametrize("out_bal", [True, False])
+@pytest.mark.parametrize("extra", [{}, {"pad": 20.0}, {"extL": -20.0}])
+def test_a_mixed_loopback_s_words_and_its_checks_say_the_same(tmp_path, out_bal, extra):
+    c = controller(tmp_path)
+    c.patch_settings({"session": {"dut": "none"}, "path": dict({"mode": "Mixed", "out": "Balanced" if out_bal else "Unbalanced",
+                                                               "in": "Unbalanced" if out_bal else "Balanced", "chan": "Left"}, **extra)})
+    hk = c.hookup_info()
+    words = hk["drawing"]["notDrawn"]
+    lines = HD.mixed_loop_lines(out_bal, "L", float(extra.get("pad") or 0), (float(extra.get("extL") or 0), 0.0))
+    for x in lines:
+        assert x.rstrip(".") in words, (x, words)
+        assert any(x in chk for chk in hk["checks"]), (x, hk["checks"])
+    joined = " ".join(hk["checks"])
+    assert "no terminators" not in joined and "go to the device's" not in joined and "The device's outputs" not in joined
+    if extra.get("pad"):
+        assert "through a 20 dB attenuator" in words
+    if extra.get("extL"):
+        assert "with the −20 dB before IN L" in words
+    swapped = c.hookup_drawing_of(c.settings, {"swap": True})["notDrawn"]
+    assert "to IN R+" in swapped and "to IN L+" not in swapped                 # the swap's own truth
+    c.shutdown()
+
+
+# --- small ones ----------------------------------------------------------------------------------------------------------
+
+def test_a_load_connected_where_there_was_none_says_how_the_inputs_sense_first():
+    sw = ZO.swap_prompt(0, 10e3, 1e-4, "line")
+    assert "sensing path reads as output impedance" in sw["caution"][-1] and sw["steps"][0].startswith("Connect")
+    assert sw["bench"] == {"load": 10e3, "sense": True}
+    text = ZO.swap_text(0, 10e3, 1e-4, "line")
+    assert text.index("sensing path") < text.index("Connect")
+
+
+def test_the_characterisation_sheet_fits_the_caps_where_no_stage_before_did(tmp_path, monkeypatch):
+    c, _ = _char(tmp_path, monkeypatch)
+    stages = {x["stage"]: x["words"] for x in c.characterisation()["sheet"]["stages"]}
+    assert "shorting caps on IN L− and IN R−" in stages["loopback"] and "left on" not in stages["loopback"]
+    c.shutdown()
+
+
+def test_a_series_s_setup_shown_early_reads_and_times_the_step_run_next(tmp_path):
+    c = device(tmp_path)
+    levels = {"level": {"label": "Measurement level", "side": "output", "default": "e0", "choices": [
+        {"id": "e0", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "e1", "label": "0.3 V", "short": "0.3 V", "volts": 0.3}]}}
+    rid = c.save_recipe({"name": "Early setup", "levels": levels, "session": {"dut": "device"}, "steps": [
+        {"name": "Response", "meas": "fr", "limit": False, "series": "last", "ask": "Let it warm up for a quarter of an hour.",
+         "settings": {"fr": {"method": "Chirp", "len": 262144, "sweeps": 4}}},
+        {"name": "At {level}", "meas": "thd", "limit": False,
+         "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192}}}]})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False, every=True))
+    setup = next(a for a in asked if a.get("setup"))
+    assert "Let it warm up" in setup["text"] and setup["reads"] == "Level & distortion"
+    assert setup["next"]["meas"] == "thd"
     c.shutdown()

@@ -851,8 +851,12 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   measurement's own, its path and its settle, where a recipe's step is about to run with settings the page doesn't
   hold yet; none where the app can't estimate it); `emphasis` lists the connectors its words name (IN L+, OUT R−), for the window to set them apart, whole;
   `continueLabel` names its Continue for what was done ("Done: load swapped"); and where the bench changes, `drawing` is
-  the bench as it is to be, in the form of `GET /hookup`'s, what changes marked `changed`. The plain `text` says all of
-  it, in the banner's order: what to know first, then each thing to do, then the rest. None of these is ever needed to answer it. A test signal a person plays names its file in the live prompt's
+  the bench as it is to be, in the form of `GET /hookup`'s, what changes marked `changed`. The plain `text` is the banner
+  flattened once, each part once, in its order: the head (the recipe's own heading, where it gives one), what to know
+  first, each thing to do, the notes, what is done once Continue is pressed or the choices offered, and "Then it reads:
+  …" ("Connect the 4 Ω load. The load must be rated for the power this step reaches. Connect the 4 Ω load across each
+  measured output, in place of the 8 Ω one. Keep the analyzer's inputs across the outputs. Then it reads: Level &
+  distortion."). None of these is ever needed to answer it. A test signal a person plays names its file in the live prompt's
   `file` and this computer's own events.log alone: never in the project's log, its archive, an export or a diagnostics
   bundle. A plain Continue is never taken as an answer: `needs` says what the Continue
   must bring, `null` for nothing (Done), `choice` for one of the prompt's `choices` (`[{id, label}]`, each label named
@@ -981,7 +985,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   or inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs), the run stops before
   the step, the outputs off (`prompt.step` `wiring`): the text says what changes and each check of the new hookup the
   old one didn't have ("Change the wiring for this step: the channels, from both to left. OUT L+ and OUT L- go to the
-  device's balanced input (…). Then Continue."), with the step's own `ask` in the same stop. The Continue is the
+  device's balanced input (…). Then it reads: …"), with the step's own `ask` in the same stop, its words first. Its
+  drawing is the bench as that Continue leaves it: a Noise & hum step whose input is shorted or terminated drawn so. The Continue is the
   person's word that it is wired so, as for a load: the Signal path is set and the confirmed hookup carried over to it
   (logged as such), and the hookup is withdrawn when the job ends, as after any stop. In a run at every level a step
   on other wiring than the first step's changes the bench, and every step names the wiring it runs on (see `every`,
@@ -1077,9 +1082,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   that drives the device to its limit. The load it
   goes in place of is the one actually on, by the job's own record of what it asked for, never the Project page's
   when they differ: after Output impedance, its second load ("… in place of the 2 Ω one."), and where that second
-  load is the value this step wants, the stop is still made ("Connect the 4 Ω load across each measured output,
-  rated for the most power steps 12 to 18 reach (…): the 4 Ω one put on for Output impedance can stay if it is rated
-  for that. Then Continue."), as Output impedance asks for its second load to be rated for its own lower power only.
+  load is the value this step wants, the stop is still made ("… The load must be rated for the most power steps 12 to 18
+  reach (…). Connect the 4 Ω load across each measured output: the 4 Ω one put on for Output impedance can stay if it
+  is rated for that. …"), as Output impedance asks for its second load to be rated for its own lower power only.
   Loads are said as the rest of the app says them: "10 kΩ", never "10000 Ω".
 - A step's stop that leaves the bench changed when the step ends (Output impedance's second load, the series resistors
   of the input's impedance, the inputs rewired for common-mode rejection) is put back before the next step that runs,
@@ -1124,8 +1129,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   crossed, left for right) or `"swapBack"` (put back as the hookup has them). Its prompt's steps are then made from the
   drawing's own pins, in the order they are done (every lead unplugged, the caps taken off where a lead goes on, each
   lead connected, a return said as such, the caps fitted where a lead came off, the caps that stay), and the ask's
-  words come first, above them, in their order (`caution`). A step that also sets other wiring (`path`) asks for the
-  new wiring with its leads at the inputs crossed (or put back) at once, never connected one way and then moved. Anything else, or one on a step without an `ask`, is refused (400 `bad_recipe`, `field`
+  words come first, above them, in their order (`caution`). A cable swap is a step of its own: `bench` on a step that
+  also sets the wiring (`settings.path`) or a load is refused (400 `bad_recipe`, `field` `bench`, "a cable swap is a step
+  of its own: put the wiring or load change in the step before it"). Anything else, or one on a step without an `ask`, is refused (400 `bad_recipe`, `field`
   `bench`). The built-in DAC AES17 recipe marks its cable swap and the swap back. The recipe creator offers it under the
   instruction, and clearing the instruction clears it. An ask before a Noise & hum step whose input is shorted or
   terminated draws that reading's wiring, and one that undoes such a step draws the hookup again.
@@ -2191,7 +2197,8 @@ in Audio MIDI Setup to the rate and word length on the DAC page, and the Mac's v
 simulated player plays them the same way through the demo's DAC.
 
 With `"I play them"` (a player the computer can't drive: a streamer, a disc player) the job stops at each file
-(`state` `waiting`, its `prompt` `{text: "Play track 1, Silence (idle noise), on the player now", n, file, number, name,
+(`state` `waiting`, its `prompt` `{text: "Play track 1 on your player. Play track 1, Silence (idle noise), on your player.
+Then it reads: Silence (idle noise), as it plays.", n, file, number, name,
 title, seconds, head, steps, reads, next}`: the words name the track and the test in plain words, never the file, which
 `file` locates for a script and this computer's own events.log keeps, never the project's log, its archive, an export
 or a diagnostics bundle);

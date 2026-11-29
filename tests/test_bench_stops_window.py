@@ -88,3 +88,35 @@ def test_the_creator_keeps_a_line_just_begun_through_a_redraw(app):  # noqa: F81
     assert ans["afterDraw"] == "Short the inputs:\n" and ans["shown"]
     assert ans["now"] == "Short the inputs:\nTake the leads off the inputs."
     assert ans["sent"] == "Short the inputs:\nTake the leads off the inputs."
+
+
+def test_an_enter_typed_first_in_the_creator_s_instruction_survives_a_redraw(app):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="device")
+    ans = window_js(tmp, """
+      QA.creator.open({}); var cr = QA.S.ui.creator;
+      cr.draft.steps = [{ meas: 'thd', name: 'One', settings: {}, ask: '', note: '' }];
+      QA.creator.stepField(0, 'ask', '\\n');
+      var v = QA.creator.view(), at = v.indexOf('id="crAsk"');
+      return { box: v.slice(v.indexOf('>', at) + 1, v.indexOf('</textarea>', at)), kept: cr.draft.steps[0].ask };""", ctl.state(), c.schema())
+    # a parser drops one newline straight after <textarea>: the one put there, so the Enter typed stays
+    assert ans == {"box": "\n\n", "kept": "\n"}, ans
+
+
+@pytest.mark.parametrize("how", ["Shorted", "Terminated", "Generator, silent", "Not stated"])
+def test_the_guide_s_noise_steps_never_contradict_its_input_setting(app, how):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Noise", dut="device", device="Line stage")
+    c.connect()
+    c.set(noise={"input": how})
+    g = html.unescape(window_js(tmp, "QA.S.server.view.page = 'noise'; var g = QA.guide(); return g.slice(g.indexOf('>Steps<'), g.indexOf('>Reading it<'));",
+                                ctl.state(), c.schema()))
+    assert "Terminate the device inputs" not in g and "as this reading’s input setting says" in g
+
+
+def test_the_dac_hookup_s_help_lists_what_makes_its_confirmation_lapse():
+    import pathlib
+    paras = json.loads((pathlib.Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    said = " ".join(paras["topics"]["dac_hookup"]["paras"]) if "topics" in paras else json.dumps(paras)
+    for w in ("who plays the test files", "a gain or divider before the analyzer’s inputs", "full-scale output", "demo mode"):
+        assert w in said, w

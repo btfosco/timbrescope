@@ -69,8 +69,12 @@ def test_with_a_balanced_project_the_prompts_and_the_run_are_both_unbalanced(ctl
     assert j["state"] == "done", j
     # the person was asked for the unbalanced cabling, word for word as the steps hold it ...
     # (the loopback from a bench no step set: whatever is on the inputs off first, the caps fitted; the swap reading next)
-    assert asked == {"loopback": " ".join(CH.bench_do("loopback", None) + [CH.LOOPBACK_READS["swap"]]),
-                     "swap": CH._step_of("swap")["ask"]}
+    # (as the banners say them: the head, the steps, then what is read next)
+    loop, swap = CH._step_of("loopback"), CH._step_of("swap")
+    assert asked == {"loopback": " ".join(["Connect the loopback, unbalanced."] + CH.bench_do("loopback", None)
+                                          + ["Then it reads: " + CH.LOOPBACK_READS["swap"]]),
+                     "swap": " ".join(["Swap the cables at the inputs, left for right."] + swap["do"] + ["Then it reads: " + swap["reads"]])}
+    assert loop["head"] == "connect the loopback, unbalanced"
     assert "unbalanced" in asked["loopback"] and "IN L−" in asked["loopback"]
     # ... and every record was taken with the inputs labelled unbalanced and the outputs played unbalanced
     assert seen and {(w_in, w_out) for _, w_in, w_out in seen} == {("unbalanced", "unbalanced")}, seen[:5]

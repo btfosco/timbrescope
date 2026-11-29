@@ -81,14 +81,19 @@ def test_the_restores_mark_only_the_leads_that_move(ctl):
 
 
 def test_the_second_imbalance_moves_the_resistor_and_says_so_in_both_words():
+    side = {"L": "left", "R": "right"}
     for chans in ("L", "LR"):
         p = CM.imbalance_prompt(M, "device", chans)
-        assert p["steps"][0].startswith("Take the 10 Ω resistor out of the cable to the device's")
-        assert p["steps"][1].startswith("Put it in the cable from the") and "Leave" not in " ".join(p["steps"])
+        for k, c in enumerate(chans):
+            tee = "the tee" if len(chans) == 1 else f"the {side[c]} channel's tee"
+            whose = "the device's " + (f"{side[c]} input's " if len(chans) > 1 else "")
+            assert p["steps"][2 * k] == (f"Take the 10 Ω resistor out of the cable to {whose}+ leg (pin 2 on an XLR) and "
+                                         f"connect that leg straight to {tee}.")
+            assert p["steps"][2 * k + 1] == f"Put it in the cable from {tee} to {whose}{M} leg (pin 3 on an XLR)."
+        assert len(p["steps"]) == 2 * len(chans) and "Leave" not in " ".join(p["steps"])
         assert p["continueLabel"].endswith("moved") and p["head"].endswith("only")
         text = CM.imbalance_text(M, "device", chans)
-        assert text.startswith("IEC 60268-3's imbalance, the other leg: take the 10 Ω resistor out of the cable to")
-        assert "and connect that leg straight to the" in text and text.endswith(" Then Continue.")
+        assert all(x[1:] in text for x in p["steps"]) and text.endswith(" Then Continue.")
     assert "Put a 10 Ω resistor" in CM.imbalance_prompt("+", "none", "L")["steps"][0]
 
 

@@ -628,7 +628,9 @@ def test_a_phono_recipe_at_every_level_puts_the_shorting_plugs_in_and_takes_them
     # the gain and loading (and a valve stage's warm-up) are said before it starts: the first stop is the plugs going in
     assert not raw["steps"][0]["ask"] and "gain and loading" in raw["before"]
     flat = Controller._flat                                                    # an ask's lines, as the prompt's text joins them
-    assert texts == [flat(raw["steps"][1]["ask"]), flat(raw["steps"][2]["ask"])], texts       # each once, the plugs out right after in
+    # (each followed by what its step reads next)
+    assert texts == [flat(raw["steps"][1]["ask"]) + " Then it reads: Noise & hum.",
+                     flat(raw["steps"][2]["ask"]) + " Then it reads: Frequency response."], texts   # each once, the plugs out right after in
     assert [(r["pass"], r["step"]) for r in j["results"]] == [(p, i) for p in (0, 1) for i in (0, 1, 2, 3, 5)] + [(1, 4)]
     log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
     assert not any("is the recipe's setup" in t for t in log) and any(t.startswith("Before it started: ") for t in log)
@@ -666,7 +668,8 @@ def test_the_line_stage_recipe_at_every_level_shorts_its_inputs_once_and_runs_fr
     assert j["state"] == "done" and not j["recipe"].get("note"), (j.get("error"), j["recipe"].get("note"))
     texts = [a["text"] for a in asked]
     short = [k for k, t in enumerate(texts) if "Short the stage's inputs" in t]
-    again = [k for k, t in enumerate(texts) if t == "Connect the stage again: Take the shorting plugs out. Connect the analyzer's outputs to the stage's inputs again."]
+    again = [k for k, t in enumerate(texts) if t.startswith("Connect the stage again: Take the shorting plugs out. Connect the "
+                                                             "analyzer's outputs to the stage's inputs again. Then it reads: ")]
     assert len(short) == 1 and again == [short[0] + 1], texts
     noise = [r for r in j["results"] if r["step"] == 0]
     assert [r["pass"] for r in noise] == [0, 1, 2, 3] and all(r["referred"]["run"] == noise[0]["runId"] for r in noise[1:])
@@ -1153,7 +1156,8 @@ def test_a_step_that_sets_the_wiring_it_needs_stops_for_it_and_continue_confirms
     assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
     assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1)], asked
     text = asked[0]["text"]
-    assert text.startswith("Change the wiring for this step: the channels, from both to left.") and text.endswith(" Then Continue.")
+    assert text.startswith("Change the wiring for this step: the channels, from both to left.")
+    assert text.endswith(" Then it reads: Level & distortion.")
     assert "OUT L+" in text and "OUT R" not in text, text
     kept = c.recipe_runs()[-1]
     assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done", "done"]
@@ -1183,7 +1187,8 @@ def test_a_step_that_fits_an_attenuator_asks_for_it_once_with_its_own_instructio
     assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
     assert len(asked) == 1 and asked[0]["step"] == "wiring" and asked[0]["recipeStep"] == 1, asked
     assert "An attenuator of 20 dB is between each output that plays and the device" in asked[0]["text"]
-    assert "Fit the 20 dB attenuator after the outputs. Then Continue." in asked[0]["text"]
+    # the step's own words first, then the wiring
+    assert asked[0]["text"].startswith("Fit the 20 dB attenuator after the outputs. Change the wiring for this step: ")
     assert [c.run_record(r)["settings"]["path"]["pad"] for r in j["runIds"]] == [0.0, 20.0]
     c.shutdown()
 

@@ -159,14 +159,14 @@ def swap_prompt(r1: float, r2: float, power_w: Optional[float], device: Optional
     if r2 <= 0:
         return {"head": f"take the {W.ohms(r1)} load off", "bench": {"load": 0.0}, "continueLabel": "Done: load taken off",
                 "steps": [f"Take {b['name1']} off each measured output.", "Leave the analyzer's inputs across it."]}
-    if r1 <= 0:
-        return {"head": f"connect the {W.ohms(r2)} load", "bench": {"load": r2}, "caution": rating,
-                "continueLabel": "Done: load connected",
-                "steps": [f"Connect {b['name2']} across each measured output.", "Keep the analyzer's inputs across it."]}
-    power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
+    power_amp = (device == "amp") if device else ((r1 if r1 > 0 else r2) <= SPEAKER_LOAD_MAX_OHM)
     keep = ("Leave the analyzer's inputs on the amplifier's own output terminals, and connect the load by its own wires."
             if power_amp else
             "Leave the analyzer's inputs on the device's own output connector, and connect the load resistor by its own lead.")
+    if r1 <= 0:                                        # a load where there was none: how the inputs sense, first
+        return {"head": f"connect the {W.ohms(r2)} load", "bench": {"load": r2, "sense": True},
+                "caution": rating + [_sensing(power_amp)], "continueLabel": "Done: load connected",
+                "steps": [f"Connect {b['name2']} across each measured output.", keep]}
     return {"head": f"swap the {W.ohms(r1)} load for {W.ohms(r2)}", "bench": {"load": r2, "sense": True},
             "caution": [b["nominal"]] + rating + [_sensing(power_amp)], "continueLabel": "Done: load swapped",
             "steps": [f"Swap {b['name1']} for {b['name2']} on each measured output.", keep]}

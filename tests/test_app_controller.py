@@ -863,10 +863,10 @@ def test_an_ask_that_undoes_the_step_before_is_put_only_right_after_it(tmp_path)
 
         rid = recipe("Paired", [0.5, 1.0])
         j, texts = run(rid, False)                         # a single run: the recipe's order, the ask put as ever
-        assert texts == ["Short the inputs.", "Connect the outputs again."]
+        assert texts == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")]
         j, texts = run(rid, "level")                       # noise runs once, in the first round: "again" right after it, once
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2)]
-        assert texts == ["Short the inputs.", "Connect the outputs again."]
+        assert texts == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")]
         assert [e["text"] for e in c.log() if e.get("job") == j["id"] and "wasn't shown" in e["text"]] == [
             "Step 3, Again at 1 W: its instruction (“Connect the outputs again.”) wasn't shown: it undoes what step 2 changed on "
             "the bench, and that step didn't run just before it."]
@@ -875,7 +875,7 @@ def test_an_ask_that_undoes_the_step_before_is_put_only_right_after_it(tmp_path)
         rid = recipe("Paired stop", [0.5, 0.0001], limit=-55)
         j, texts = run(rid, "level")
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (1, 0), (1, 1), (1, 2)]
-        assert texts == ["Short the inputs.", "Connect the outputs again."]
+        assert texts == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")]
     finally:
         c.shutdown()
 
@@ -918,7 +918,8 @@ def test_an_ask_that_undoes_the_step_before_is_shown_right_after_it_wherever_the
         # the step that puts it back runs after the last round: its ask is shown right after the shorting step
         plan, asked, ran, log = run("Pair split", [short, dict(clip, askAfterPrevious=True), gain])
         assert plan == ran == [(0, 0), (0, 2), (1, 2), (1, 1)]
-        assert asked == [(0, "Short the inputs."), (1, "Connect the outputs again.")]
+        # (shown before step 3: what that step reads, next)
+        assert asked == [(0, _reads("Short the inputs.", "noise")), (1, _reads("Connect the outputs again."))]
         assert ("Step 2's instruction (“Connect the outputs again.”) is shown before step 3, Distortion at 0.5 W: it undoes what "
                 "step 1 changed on the bench, and step 2 doesn't run next.") in log
         assert ("Step 2, Clipping: its instruction (“Connect the outputs again.”) wasn't shown: it undoes what step 1 changed on "
@@ -926,17 +927,17 @@ def test_an_ask_that_undoes_the_step_before_is_shown_right_after_it_wherever_the
         # the shorting step placed after the last round: put back right after it there, before the search that follows
         plan, asked, ran, log = run("Shorted last", [gain, dict(short, series="last"), again, dict(clip, ask="")])
         assert plan == ran == [(0, 0), (0, 2), (1, 0), (1, 2), (1, 1), (1, 3)]
-        assert asked == [(4, "Short the inputs."), (5, "Connect the outputs again.")]
+        assert asked == [(4, _reads("Short the inputs.", "noise")), (5, _reads("Connect the outputs again.", "maxout"))]
         assert sum("is shown before step 4, Clipping" in t for t in log) == 1
         # ... and where it ends the run, nothing comes after it to put back: said
         plan, asked, ran, log = run("Shorted at the end", [gain, dict(short, series="last"), again])
-        assert asked == [(4, "Short the inputs.")] and plan[-1] == (1, 1)
+        assert asked == [(4, _reads("Short the inputs.", "noise"))] and plan[-1] == (1, 1)
         assert ("Step 3's instruction (“Connect the outputs again.”) wasn't shown: the run ended after step 2, which changed the "
                 "bench, so it stays as that step left it.") in log
         # not marked (a recipe made before the field): the search keeps its place right after the shorting step
         plan, asked, ran, log = run("Unmarked", [short, clip, gain])
         assert plan == ran == [(0, 0), (0, 1), (0, 2), (1, 2)]
-        assert asked == [(0, "Short the inputs."), (1, "Connect the outputs again.")]
+        assert asked == [(0, _reads("Short the inputs.", "noise")), (1, _reads("Connect the outputs again.", "maxout"))]
         start = next(t for t in log if t.startswith("Recipe started"))
         assert ("Step 2, Clipping, stays in the first round, right after step 1, whose change to the bench its instruction may "
                 "put back (in the creator, “The instruction undoes the step before” or “Once, after the last round” moves it "
@@ -1015,7 +1016,8 @@ def test_the_steps_after_the_rounds_are_never_grouped_by_load_across_a_step_that
         assert j["state"] == "done", j.get("error")
         asked = [(x[1], x[2], x[3]) for x in seen if x[2] in J.after]
         assert [(p, k) for p, k, _ in asked] == [("load", 1), ("prompt", 2), ("load", 3), ("prompt", 3), ("prompt", 5), ("prompt", 6)]
-        assert [t for _, _, t in asked][1:] == [down, asked[2][2], used, "Connect the analyzer's outputs again.", down]
+        assert [t for _, _, t in asked][1:] == [_reads(down, "maxout"), asked[2][2], _reads(used, "noise"),
+                                                _reads("Connect the analyzer's outputs again.", "maxout"), _reads(down, "maxout")]
         assert asked[0][2].startswith("Connect the 8 Ω load") and asked[2][2].startswith("Connect the 4 Ω load")
         assert [(r["step"], r["load"]) for r in j["results"] if r["measurement"] == "maxout"] == [(1, 8.0), (2, 8.0), (5, 4.0), (6, 4.0)]
     finally:
@@ -1092,19 +1094,19 @@ def test_the_step_after_output_impedance_has_the_first_load_put_back_in_the_same
         # the next step measures into the Project page's load: the first load put back before it plays
         seen, at = run("Zout, then distortion", 2.0, {})
         assert [x[0] for x in seen] == [None, "restore"]
-        assert seen[1][1] == "Put the 8 Ω load back on each measured output in place of the 2 Ω load, as the hookup has it, then Continue."
+        assert seen[1][1] == ("Put the 8 Ω load back. Put the 8 Ω load back on each measured output in place of the 2 Ω load, "
+                              "as the hookup has it. Then it reads: Level & distortion.")
         assert at == [("thd", 8.0)]                                       # 1 W into 8 Ω, never 4 W into 2 Ω
         # the next step connects a load of its own: no put-back, its stop goes in place of the second load, the one on
         seen, at = run("Zout, then into 4 ohm", 2.0, {"load": 4.0})
         assert [x[0] for x in seen] == [None, "load"]
-        assert seen[1][1] == ("Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of "
-                              "the 2 Ω one. Then Continue.")
+        assert seen[1][1] == _load_said("4 Ω", "the power this step reaches", ", in place of the 2 Ω one")
         assert at == [("thd", 4.0)]
         # ... and where the second load is the value it wants: one rated for its power, the one on staying if it is
         seen, at = run("Zout, then into 4 ohm again", 4.0, {"load": 4.0})
         assert [x[0] for x in seen] == [None, "load"]
-        assert seen[1][1] == ("Connect the 4 Ω load across each measured output, rated for the power this step reaches: the 4 Ω "
-                              "one put on for Output impedance can stay if it is rated for that. Then Continue.")
+        assert seen[1][1] == _load_said("4 Ω", "the power this step reaches",
+                                        ": the 4 Ω one put on for Output impedance can stay if it is rated for that")
         assert at == [("thd", 4.0)]
         assert c.settings["session"]["load"] == 4.0
         log = [e["text"] for e in c.log() if e.get("job") == c.job.id]
@@ -1134,10 +1136,9 @@ def test_a_load_stop_asks_for_the_power_of_every_step_run_into_that_load(tmp_pat
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
         assert j["state"] == "done", j.get("error")
         assert [x[3] for x in seen if x[1] == "load"] == [
-            "Connect the 4 Ω load across each measured output, rated for the most power steps 2 to 4 reach (step 4, Clipping into "
-            "4 Ω, drives the device to its limit): the 4 Ω one put on for Output impedance can stay if it is rated for that. Then Continue.",
-            "Connect the 8 Ω load across each measured output, rated for the power this step reaches, in place of the 4 Ω one. "
-            "Then Continue."]
+            _load_said("4 Ω", "the most power steps 2 to 4 reach (step 4, Clipping into 4 Ω, drives the device to its limit)",
+                       ": the 4 Ω one put on for Output impedance can stay if it is rated for that", "noise"),
+            _load_said("8 Ω", "the power this step reaches", ", in place of the 4 Ω one")]
         # a run at every level, one step into another load than the page's: it stays on through both rounds
         rid = c.save_recipe({"name": "Into 4 ohm at each level", "levels": WATTS, "session": {"dut": "device"}, "steps": [
             {"meas": "thd", "name": "Into 4 Ω at {level}", "load": 4.0, "settings": {"thd": thd}}]}, None, "replace")["id"]
@@ -1146,8 +1147,7 @@ def test_a_load_stop_asks_for_the_power_of_every_step_run_into_that_load(tmp_pat
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
         assert [x[3] for x in seen if x[1] == "load"] == [
-            "Connect the 4 Ω load across each measured output, rated for the most power this step reaches in rounds 1 and 2, in "
-            "place of the 8 Ω one. Then Continue."]
+            _load_said("4 Ω", "the most power this step reaches in rounds 1 and 2", ", in place of the 8 Ω one")]
     finally:
         c.shutdown()
 
@@ -1168,10 +1168,9 @@ def test_a_load_stop_for_a_lone_clipping_search_says_it_drives_the_device_to_its
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
         assert j["state"] == "done", j.get("error")
         assert [x[3] for x in seen if x[1] == "load"] == [
-            "Connect the 2 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω one. "
-            "Then Continue.",
-            "Connect the 4 Ω load across each measured output, rated for the most power this step reaches (it drives the device "
-            "to its limit), in place of the 2 Ω one. Then Continue."]
+            _load_said("2 Ω", "the power this step reaches", ", in place of the 8 Ω one"),
+            _load_said("4 Ω", "the most power this step reaches (it drives the device to its limit)", ", in place of the 2 Ω one",
+                       "maxout")]
     finally:
         c.shutdown()
 
@@ -1223,9 +1222,8 @@ def test_the_steps_after_the_rounds_start_on_the_load_actually_on_as_the_rounds_
         swaps = [e["text"].split(" during")[0] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Load changed to")]
         assert swaps == ["Load changed to 4 Ω", "Load changed to 8 Ω", "Load changed to 4 Ω", "Load changed to 8 Ω"]
         assert played == [("maxout", 4.0), ("maxout", 8.0)]
-        assert [x[3] for x in seen if x[1] == "load"][-1] == ("Connect the 8 Ω load across each measured output, rated for the most "
-                                                              "power this step reaches (it drives the device to its limit), in "
-                                                              "place of the 4 Ω one. Then Continue.")          # (N6)
+        assert [x[3] for x in seen if x[1] == "load"][-1] == _load_said(
+            "8 Ω", "the most power this step reaches (it drives the device to its limit)", ", in place of the 4 Ω one", "maxout")
         assert any(e["text"].startswith("After the last round, the steps run once start with those into 4 Ω") for e in c.log()
                    if e.get("job") == j["id"])
     finally:
@@ -1333,6 +1331,23 @@ def test_rounds_into_two_loads_with_powers_and_voltages_mixed_run_by_the_most_po
         c.shutdown()
 
 
+def _reads(text: str, meas: str = "thd") -> str:
+    """A recipe's instruction as its stop says it: its words, then what the stop reads next."""
+    return f"{text} Then it reads: {ST.TITLES[meas]}."
+
+
+def _load_said(ohms: str, rated: str, instead: str = "", meas: str = "thd") -> str:
+    """A load stop's words: its head, the rating to know first, then connecting it and leaving the inputs, then what
+    is read next."""
+    return (f"Connect the {ohms} load. The load must be rated for {rated}. Connect the {ohms} load across each measured "
+            f"output{instead}. Keep the analyzer's inputs across the outputs. Then it reads: {ST.TITLES[meas]}.")
+
+
+def _again_said(ohms: str, words: str, meas: str = "thd") -> str:
+    """The stop that asks for a load's rating again: its head, then its words."""
+    return f"Check the {ohms} load's rating. {words} Then it reads: {ST.TITLES[meas]}."
+
+
 def _prompts(c, job, by="the series test"):
     """Carry a job through its stops: (the job, [(round, prompt step, recipe step, text)])."""
     seen = []
@@ -1373,7 +1388,7 @@ def test_a_step_that_differs_between_rounds_only_in_how_it_is_read_is_recorded_o
         assert c.jobs[job["id"]].plan == [(r, i) for r in range(3) for i in (0, 1)]
         j, seen = _prompts(c, job, "the referral test")
         assert j["state"] == "done", j.get("error")
-        assert [x[3] for x in seen] == ["Short the inputs.", "Connect the outputs again."]       # once each, in the first round
+        assert [x[3] for x in seen] == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")]   # once each
         noise = [r for r in j["results"] if r["step"] == 0]
         first = noise[0]["runId"]
         assert [r["pass"] for r in noise] == [0, 1, 2] and "referred" not in noise[0]
@@ -1407,7 +1422,8 @@ def test_a_step_that_differs_between_rounds_only_in_how_it_is_read_is_recorded_o
         # a single run: recorded as ever, nothing referred
         confirm(c)
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False), "the referral test")
-        assert [x[3] for x in seen] == ["Short the inputs.", "Connect the outputs again."] and not any(r.get("referred") for r in j["results"])
+        assert [x[3] for x in seen] == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")]
+        assert not any(r.get("referred") for r in j["results"])
     finally:
         c.shutdown()
 
@@ -1620,12 +1636,13 @@ def test_a_round_after_the_first_asks_nothing_for_a_step_that_can_t_run(tmp_path
         j, seen = _prompts(c, job, "the bench-change test")
         assert j["state"] == "done", j.get("error")
         first = [x[3] for x in seen if x[0] == 0]
-        assert first[:4] == ["Short the inputs.", "Connect the outputs again.", "Fit the network.", "Take the network out."]
+        assert first[:4] == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again."), _reads("Fit the network."),
+                             _reads("Take the network out.")]
         assert len(first) == 5 and first[4].startswith("Connect the 4 Ω load")
         # round 2, at 12 V: the 8 Ω load back for the quiet step only, its own ask, then the owed "take it out" before
         # the next step that can run; nothing for the loud steps or the 4 Ω one
         assert [(x[1], x[2]) for x in seen if x[0] == 1] == [("load", 2), ("prompt", 2), ("prompt", 4)]
-        assert [x[3] for x in seen if x[0] == 1][1:] == ["Fit the network.", "Take the network out."]
+        assert [x[3] for x in seen if x[0] == 1][1:] == [_reads("Fit the network."), _reads("Take the network out.")]
         assert [r["step"] for r in j["results"] if r["pass"] == 1] == [2, 4]
         couldnt = {s: why for (p, s), why in c.jobs[job["id"]].couldnt.items() if p == 1}
         assert sorted(couldnt) == [1, 3, 5]
@@ -1671,8 +1688,8 @@ def test_with_no_load_on_the_project_page_a_round_takes_the_load_left_connected_
         assert j["state"] == "done", j.get("error")
         assert [x[0] for x in seen] == ["load", "restore", "load"] and seen[1][1] == 8.0 and seen[1][2] is None
         log = [e for e in c.log() if e.get("job") == j["id"]]
-        assert ("Waiting: Take the 8 Ω load off each measured output, as the hookup has it, then Continue."
-                in [e["text"] for e in log])
+        assert ("Waiting: Take the 8 Ω load off. Take the 8 Ω load off each measured output. Leave the analyzer's inputs across "
+                "the outputs, as the hookup has them. Then it reads: Level & distortion." in [e["text"] for e in log])
         assert any(e["kind"] == "hookup" and e["text"].startswith("Load taken off during Unloaded, then 8 Ω, for step 1") for e in log)
         assert [r["load"] for r in j["results"]] == [None, 8.0, None, 8.0]
         rec = c.run_record(j["results"][2]["runId"])
@@ -1717,9 +1734,8 @@ def test_the_first_step_s_ask_that_the_second_undoes_is_asked_in_every_round_the
         job = c.run_recipe(rid, show=False, every="level")
         j, seen = _prompts(c, job)
         assert j["state"] == "done", j.get("error")
-        assert [(x[0], x[2], x[3]) for x in seen] == [
-            (0, 0, "Take the right channel's input lead off."), (0, 1, "Put the right channel's input lead back."),
-            (1, 0, "Take the right channel's input lead off."), (1, 1, "Put the right channel's input lead back.")]
+        off, back = _reads("Take the right channel's input lead off."), _reads("Put the right channel's input lead back.")
+        assert [(x[0], x[2], x[3]) for x in seen] == [(0, 0, off), (0, 1, back), (1, 0, off), (1, 1, back)]
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (1, 0), (1, 1)]
         assert not any("recipe's setup" in e["text"] for e in c.log() if e.get("job") == j["id"])
         # a first step whose ask the second doesn't undo: its setup, in the first round only, as before
@@ -1728,7 +1744,7 @@ def test_the_first_step_s_ask_that_the_second_undoes_is_asked_in_every_round_the
             {"meas": "thd", "name": "Second at {level}", "settings": {"thd": dict(THD_OUT, outV={"level": "V"})}}]}, None, "replace")["id"]
         confirm(c)
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
-        assert j["state"] == "done" and [(x[0], x[3]) for x in seen] == [(0, "Let the amplifier warm up.")]
+        assert j["state"] == "done" and [(x[0], x[3]) for x in seen] == [(0, _reads("Let the amplifier warm up."))]
     finally:
         c.shutdown()
 
@@ -1756,7 +1772,7 @@ def test_a_setup_whose_step_runs_after_the_rounds_is_shown_before_the_first_step
             results_at.append(len(j["results"]))
             c.continue_job(job["id"], by="the setup test")
         assert j["state"] == "done", j.get("error")
-        assert seen == [(0, 1, True, setup)] and results_at == [0]           # once, before anything played
+        assert seen == [(0, 1, True, _reads(setup))] and results_at == [0]   # once, before anything played
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 1), (1, 1), (1, 0)]
         log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
         assert (f"Step 1's instruction (“{setup}”) is the recipe's setup: it is shown before step 2, THD at 0.5 V, the first step "
@@ -2027,14 +2043,13 @@ def test_a_load_connected_where_none_was_is_asked_for_without_one_to_take_off(tm
         confirm(c)
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
-        plain = "Connect the 8 Ω load across each measured output, rated for the power this step reaches. Then Continue."
+        plain = _load_said("8 Ω", "the power this step reaches")
         assert [(x[0], x[3]) for x in seen if x[1] == "load"] == [(0, plain), (1, plain)]
         # with a load connected before it, the words say what it goes in place of, as ever
         c.patch_settings({"session": {"load": 4.0}})
         confirm(c)
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
-        assert [x[3] for x in seen] == ["Connect the 8 Ω load across each measured output, rated for the power this step reaches, "
-                                        "in place of the 4 Ω one. Then Continue."]
+        assert [x[3] for x in seen] == [_load_said("8 Ω", "the power this step reaches", ", in place of the 4 Ω one")]
     finally:
         c.shutdown()
 
@@ -2124,7 +2139,7 @@ def test_a_step_whose_level_token_does_nothing_as_the_page_stands_when_it_runs_i
                     c.patch_settings({"thd": {"drive": "Generator"}})
                 c.continue_job(job["id"], by="the test")
             assert j["state"] == "done", j
-            assert asked == ["Short the inputs.", "Connect the outputs again."][:at + 1]
+            assert asked == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")][:at + 1]
             kept = c.recipe_runs()[-1]
             assert [x["state"] for x in kept["steps"]] == ["done", "failed", "done"]
             assert kept["steps"][1]["why"] == idle + end
@@ -2147,7 +2162,7 @@ def test_a_step_s_fit_before_its_ask_takes_the_gain_read_at_its_own_frequency(tm
             None, "replace")["id"]
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
-        assert [(x[0], x[2], x[3]) for x in seen] == [(0, 1, "Check the bias."), (1, 1, "Check the bias.")]
+        assert [(x[0], x[2], x[3]) for x in seen] == [(0, 1, _reads("Check the bias.")), (1, 1, _reads("Check the bias."))]
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (1, 0), (1, 1)]
         assert not c.jobs[j["id"]].couldnt
         gains = c.jobs[j["id"]].gains
@@ -2173,9 +2188,10 @@ def test_a_step_s_fit_before_its_ask_takes_a_gain_its_probe_read_where_the_level
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
         assert [(x[0], x[1], x[2]) for x in seen] == [(0, "load", 0), (0, "load", 1), (1, "load", 1)]   # nothing asked for step 1 in round 2
-        assert seen[2][3].startswith("The 330 Ω load on now will also take step 2, Into 330 Ω at 0.4 V, in round 2, at ")
+        assert seen[2][3].startswith("Check the 330 Ω load's rating. The 330 Ω load on now will also take step 2, Into 330 Ω at "
+                                     "0.4 V, in round 2, at ")
         assert seen[2][3].endswith(", more than the steps it was connected for: make sure it is rated for the power this step "
-                                   "reaches, then Continue.")
+                                   "reaches. Then it reads: Level & distortion.")
         assert [(r["pass"], r["step"], r["load"]) for r in j["results"]] == [(0, 1, 330.0), (1, 1, 330.0)]
         why = c.jobs[j["id"]].couldnt[(1, 0)]
         assert "as the gain measured so far reads -20.0" in why and why.endswith("Nothing was asked for it, and nothing played.")
@@ -2203,7 +2219,8 @@ def test_a_square_wave_s_fit_before_a_load_is_asked_for_it_is_worked_out_too(tmp
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
         assert [(x[0], x[1], x[2]) for x in seen] == [(0, "load", 1), (1, "load", 1)]           # nothing asked for the wave in round 2
-        assert seen[1][3].startswith("The 33 Ω load on now will also take step 2, Into 33 Ω, 20 dB under 500 mW, in round 2, at ")
+        assert seen[1][3].startswith("Check the 33 Ω load's rating. The 33 Ω load on now will also take step 2, Into 33 Ω, 20 dB "
+                                     "under 500 mW, in round 2, at ")
         assert [(r["pass"], r["step"], r["load"]) for r in j["results"]] == [(0, 0, 330.0), (0, 1, 33.0), (1, 1, 33.0)]
         why = c.jobs[j["id"]].couldnt[(1, 0)]
         assert why.startswith("25.69 V peak to peak at the device's output takes") and "as the gain measured so far reads" in why
@@ -2234,8 +2251,8 @@ def test_a_note_in_a_round_after_the_first_is_asked_once_the_step_has_set_its_le
             seen.append((j["series"]["index"], j["prompt"]["text"], j["progress"]["message"]))
             c.continue_job(job["id"], by="the note test", answer=f"23{k} V")
         assert j["state"] == "done", j.get("error")
-        assert [x[:2] for x in seen] == [(0, "Type mains volts to keep with the run, then Continue."),
-                                         (1, "Type mains volts to keep with the run, then Continue.")]
+        assert [x[:2] for x in seen] == [(0, _reads("Type mains volts to keep with the run.")),
+                                         (1, _reads("Type mains volts to keep with the run."))]
         assert seen[1][2].startswith("Setting the level")              # the second round's: once the level was set
         runs = [c.run_record(r["runId"]) for r in j["results"] if r["step"] == 1]
         assert [r["answers"] for r in runs] == [{"Mains volts": "230 V"}, {"Mains volts": "231 V"}]
@@ -3490,7 +3507,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
              "settings": {"zout": dict(ZOUT_1W, outW={"level": "W"})}}]}, None, "replace")["id"]
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
                            lambda: c.patch_settings({"zout": {"load2": 1.0}}))
-        assert j["state"] == "done" and seen == ["Ready for step 1? Then Continue."]          # nothing asked for step 2
+        assert j["state"] == "done" and seen == [_reads("Ready for step 1? Then Continue.")]   # nothing asked for step 2
         assert played == []
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Output impedance at a third of rated: zout.load2 (Second load) is 1 Ω here, where "
@@ -3584,8 +3601,8 @@ def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_pla
             if seen[-1][0] == 1:
                 c.patch_settings({"thd": {"level": -3.0}})
             c.continue_job(job["id"], by="the note test", answer="230 V")
-        assert j["state"] == "done" and seen == [(0, "Type mains volts to keep with the run, then Continue."),
-            (1, "Type mains volts to keep with the run, then Continue.")]
+        assert j["state"] == "done" and seen == [(0, _reads("Type mains volts to keep with the run.")),
+            (1, _reads("Type mains volts to keep with the run."))]
         assert played == [pytest.approx(-26.02, abs=0.01)]                    # round 2 never played
         assert c.jobs[job["id"]].couldnt[(1, 0)] == (
             "thd.level (Level at its input) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "
@@ -3646,10 +3663,9 @@ def test_a_load_left_on_by_a_step_that_couldn_t_run_is_asked_for_again_where_it_
         assert j["state"] == "done", j.get("error")
         assert (1, 0) in c.jobs[job["id"]].couldnt                     # round 2's step into 8 Ω: above the ceiling
         assert [(x[0], x[2], x[3]) for x in seen if x[1] == "load"] == [
-            (0, 1, "Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω "
-                   "one. Then Continue."),
-            (1, 1, "The 4 Ω load on now will also take step 2, Into 4 Ω at 12 W, in round 2, at 12 W, more than the steps it was "
-                   "connected for: make sure it is rated for the power this step reaches, then Continue.")]
+            (0, 1, _load_said("4 Ω", "the power this step reaches", ", in place of the 8 Ω one")),
+            (1, 1, _again_said("4 Ω", "The 4 Ω load on now will also take step 2, Into 4 Ω at 12 W, in round 2, at 12 W, more than "
+                                      "the steps it was connected for: make sure it is rated for the power this step reaches."))]
         assert played == [("thd", 8.0), ("thd", 4.0), ("thd", 4.0)]
     finally:
         c.shutdown()
@@ -3686,10 +3702,10 @@ def test_a_load_left_on_is_asked_for_again_where_a_step_s_extra_levels_take_more
             "tvf": {"pts": "1", "fft": 8192, "settle": None, "drive": "Output watts", "outW": 0.5, "nest": "5"}}})
         assert (0, 1) in c.jobs[j["id"]].couldnt
         assert loads == [
-            "Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω one. "
-            "Then Continue.",
-            "The 4 Ω load on now will also take step 3, Across the band into 4 Ω at 0.5 W, also 5 W, at 5 W, more than the steps it "
-            "was connected for: make sure it is rated for the power this step reaches, then Continue."]
+            _load_said("4 Ω", "the power this step reaches", ", in place of the 8 Ω one"),
+            _again_said("4 Ω", "The 4 Ω load on now will also take step 3, Across the band into 4 Ω at 0.5 W, also 5 W, at 5 W, "
+                               "more than the steps it was connected for: make sure it is rated for the power this step reaches.",
+                        "tvf")]
         assert played == [("thd", 4.0), ("tvf", 4.0), ("tvf", 4.0)]
     finally:
         c.shutdown()
@@ -3707,15 +3723,15 @@ def test_a_load_asked_for_again_never_compares_with_a_power_not_known_before_it_
                "settings": {"thd": {"drive": "Generator", "level": -10.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}
         last = {"meas": "thd", "name": "Into 4 Ω at 0.2 W", "load": 4.0, "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=0.2)}}
         j, loads = _load_left_on(c, last, first=gen)
-        assert loads[-1] == ("The 4 Ω load on now will also take step 3, Into 4 Ω at 0.2 W, at 0.2 W, where the power of the steps "
-                             "it was connected for wasn't known before they played: make sure it is rated for the power this step "
-                             "reaches, then Continue.")
+        assert loads[-1] == _again_said("4 Ω", "The 4 Ω load on now will also take step 3, Into 4 Ω at 0.2 W, at 0.2 W, where the "
+                                               "power of the steps it was connected for wasn't known before they played: make sure "
+                                               "it is rated for the power this step reaches.")
         also = {"meas": "thd", "name": "Into 4 Ω at 0.1 W", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=0.1)}}
         j, loads = _load_left_on(c, dict(last, name="Into 4 Ω at 0.2 W, after"), first=gen, also=also)
-        assert loads[0].startswith("Connect the 4 Ω load across each measured output, rated for the most power steps 1 and 2 reach")
-        assert loads[-1] == ("The 4 Ω load on now will also take step 4, Into 4 Ω at 0.2 W, after, at 0.2 W, more than the steps it "
-                             "was connected for whose power was known before they played: make sure it is rated for the power this "
-                             "step reaches, then Continue.")
+        assert loads[0].startswith("Connect the 4 Ω load. The load must be rated for the most power steps 1 and 2 reach")
+        assert loads[-1] == _again_said("4 Ω", "The 4 Ω load on now will also take step 4, Into 4 Ω at 0.2 W, after, at 0.2 W, more "
+                                               "than the steps it was connected for whose power was known before they played: make "
+                                               "sure it is rated for the power this step reaches.")
     finally:
         c.shutdown()
 
@@ -3745,12 +3761,11 @@ def test_the_steps_after_the_rounds_regrouped_onto_a_load_are_asked_for_where_on
         assert c.jobs[job["id"]].after == [3, 2]
         loads = [(x[0], x[2], x[3]) for x in seen if x[1] == "load"]
         assert loads[-3:] == [
-            (1, 0, "Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω "
-                   "one. Then Continue."),
-            (1, 3, "The 4 Ω load on now will also take step 4, Clipping into 4 Ω, after the rounds, which drives the device to its "
-                   "limit: make sure it is rated for that, then Continue."),
-            (1, 2, "Connect the 8 Ω load across each measured output, rated for the most power this step reaches (it drives the "
-                   "device to its limit), in place of the 4 Ω one. Then Continue.")]
+            (1, 0, _load_said("4 Ω", "the power this step reaches", ", in place of the 8 Ω one")),
+            (1, 3, _again_said("4 Ω", "The 4 Ω load on now will also take step 4, Clipping into 4 Ω, after the rounds, which "
+                                      "drives the device to its limit: make sure it is rated for that.", "maxout")),
+            (1, 2, _load_said("8 Ω", "the most power this step reaches (it drives the device to its limit)",
+                              ", in place of the 4 Ω one", "maxout"))]
         assert played == [("maxout", 4.0), ("maxout", 8.0)]
     finally:
         c.shutdown()
@@ -3775,14 +3790,13 @@ def test_a_two_load_headphone_recipe_copied_with_more_entries_asks_for_a_load_le
         job = c.run_recipe(rid, show=False, every="level")
         j, seen = _prompts(c, job)
         assert j["state"] == "done", j.get("error")
-        loads = [(x[0], x[2], x[3].split(" Then Continue.")[0].split(", then Continue.")[0]) for x in seen if x[1] == "load"]
+        loads = [(x[0], x[2], x[3].split(" Then it reads: ")[0]) for x in seen if x[1] == "load"]
         assert loads == [
-            (0, 8, "Connect the 33 Ω load across each measured output, rated for the most power steps 9 to 15 reach, in place of "
-                   "the 330 Ω one."),
-            (1, 15, "The 33 Ω load on now will also take step 16, Clipping (1 % THD+N) into 33 Ω, after the rounds, which drives "
-                    "the device to its limit: make sure it is rated for that"),
-            (1, 7, "Connect the 330 Ω load across each measured output, rated for the most power this step reaches (it drives "
-                   "the device to its limit), in place of the 33 Ω one.")]
+            (0, 8, _load_said("33 Ω", "the most power steps 9 to 15 reach", ", in place of the 330 Ω one").split(" Then it reads: ")[0]),
+            (1, 15, "Check the 33 Ω load's rating. The 33 Ω load on now will also take step 16, Clipping (1 % THD+N) into 33 Ω, "
+                    "after the rounds, which drives the device to its limit: make sure it is rated for that."),
+            (1, 7, _load_said("330 Ω", "the most power this step reaches (it drives the device to its limit)",
+                              ", in place of the 33 Ω one").split(" Then it reads: ")[0])]
     finally:
         c.shutdown()
 

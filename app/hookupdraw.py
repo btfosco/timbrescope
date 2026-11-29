@@ -129,29 +129,49 @@ def _finish(d: Dict[str, Any], ext: Optional[Sequence[float]] = None, loop: bool
 
 
 TEE_PAD_WORDS = ("with the {pad} pad, the tee goes on the analyzer's output and a {pad} pad in each cable from the tee "
-                 "to the device, as the steps say")
+                 "to {dest}, as the steps say")
 TEE_DEVICE_WORDS = ("the common-mode connection (the tee on the analyzer's output, a cable from each side to the device's "
                     "+ and − legs, the device's ground to the analyzer's shell) is made as the steps say")
 NOISE_UNSTATED_WORDS = ("the device's input is not stated for this reading (Noise & hum's own setting): the analyzer's "
                         "outputs stay silent, and the input is left as you leave it")
 
 
-def mixed_loop_words(out_bal: bool, plays: str) -> str:
-    """A loopback between balanced and unbalanced, in words, pin by pin, for the channels that play: each source, its
-    return, the pins left open and the caps (an input pair with nothing on it terminated)."""
+def mixed_loop_lines(out_bal: bool, plays: str, pad: float = 0.0, ext: Optional[Sequence[float]] = None,
+                     swap: bool = False) -> List[str]:
+    """A loopback between balanced and unbalanced, in sentences, pin by pin: for each channel that plays, its source,
+    the attenuator in its cable and the gain or divider before its input where there are, where it lands, its return
+    and the cap on the input pair's other leg; then the outputs with nothing on them and the input pairs nothing
+    reaches. The hookup's checks and its drawing's words are both made from it (Controller.hookup_lines_of)."""
+    ext = ext or (0.0, 0.0)
+    dest = (lambda c: OTHER[c]) if swap else (lambda c: c)
     said = []
     for c in plays:
+        d = dest(c)
+        via = f" through a {pad:g} dB attenuator" if pad else ""
+        g = float(ext[0] if d == "L" else ext[1])
+        gain = f", with the {_db(g)} before IN {d}" if g else ""
         if out_bal:
-            said.append(f"OUT {c}+ to IN {c}+, the cable's shell its return (IN {c}+ reads OUT {c}+ against ground: half "
-                        f"the voltage across the pair), nothing on OUT {c}{MINUS}, a 50 Ω cap on IN {c}{MINUS}")
+            said.append(f"OUT {c}+{via} to IN {d}+{gain}, the cable's shell its return (IN {d}+ reads OUT {c}+ against "
+                        f"ground: half the voltage across the pair), nothing on OUT {c}{MINUS}, a 50 Ω cap on IN {d}{MINUS}.")
         else:
-            said.append(f"OUT {c}+ to IN {c}+, the cable's shell its return, nothing on OUT {c}{MINUS}, a 50 Ω cap on "
-                        f"IN {c}{MINUS} (the pair reads IN {c}+ against it)")
+            said.append(f"OUT {c}+{via} to IN {d}+{gain}, the cable's shell its return, nothing on OUT {c}{MINUS}, a 50 Ω "
+                        f"cap on IN {d}{MINUS} (the pair reads IN {d}+ against it).")
+    reached = {dest(c) for c in plays}
     for c in "LR":
-        if c not in plays:
-            said.append(f"nothing on OUT {c}+ and OUT {c}{MINUS}, 50 Ω caps on IN {c}+ and IN {c}{MINUS}")
+        if c not in plays and c not in reached:
+            said.append(f"Nothing on OUT {c}+ and OUT {c}{MINUS}, 50 Ω caps on IN {c}+ and IN {c}{MINUS}.")
+        elif c not in plays:
+            said.append(f"Nothing on OUT {c}+ and OUT {c}{MINUS}.")
+        elif c not in reached:
+            said.append(f"50 Ω caps on IN {c}+ and IN {c}{MINUS}.")
+    return said
+
+
+def mixed_loop_words(out_bal: bool, plays: str, pad: float = 0.0, ext: Optional[Sequence[float]] = None,
+                     swap: bool = False) -> str:
+    """mixed_loop_lines as the drawing's words where it isn't drawn."""
     return ("a loopback from " + ("balanced outputs into unbalanced inputs" if out_bal else "unbalanced outputs into "
-            "balanced inputs") + " is cabled: " + "; ".join(said))
+            "balanced inputs") + " is cabled: " + " ".join(mixed_loop_lines(out_bal, plays, pad, ext, swap)).rstrip("."))
 
 
 def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -205,7 +225,7 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
 
     if dut == "none":
         if tee and pad:
-            return _not_drawn(TEE_PAD_WORDS.format(pad=_db(-pad)))
+            return _not_drawn(TEE_PAD_WORDS.format(pad=_db(-pad), dest="the analyzer's inputs"))
         if tee:                                        # common mode on a loopback: one output leg to both input legs
             leads = []
             for c in plays:
@@ -214,7 +234,7 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
                     leads.append(_lead(f"OUT {c}+", f"IN {c}{leg}", c, mark=mark, changed=True))
             return _finish({"blocks": [_outputs(out_bal), ins], "links": [], "leads": leads, "apart": []}, ext, loop=True)
         if out_bal != in_bal:
-            return _not_drawn(mixed_loop_words(out_bal, plays))
+            return _not_drawn(mixed_loop_words(out_bal, plays, pad, ext, sw))
         leads = [_lead(f"OUT {c}{leg}", f"IN {dest(c)}{leg}", c, mark=out_mark(leg), changed=sw)
                  for c in plays for leg in out_legs]
         return _finish({"blocks": [_outputs(out_bal), ins], "links": [], "leads": leads, "apart": []}, ext, loop=True)
@@ -227,7 +247,7 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
     sub = (f"{_ohms(load)} load on each output" + (f", rated {watts:g} W" if watts else "")) if load > 0 else (
         "no load" if "load" in bench else "no load named")
     if tee:
-        return _not_drawn(((TEE_PAD_WORDS.format(pad=_db(-pad)) + "; ") if pad else "") + TEE_DEVICE_WORDS)
+        return _not_drawn(((TEE_PAD_WORDS.format(pad=_db(-pad), dest="the device") + "; ") if pad else "") + TEE_DEVICE_WORDS)
     noise = bench.get("noise") or {}
     if bench.get("noise") is not None and noise.get("input") not in ("Shorted", "Terminated", "Generator, silent"):
         return _not_drawn(NOISE_UNSTATED_WORDS)

@@ -2101,7 +2101,7 @@ def test_a_client_continue_answers_the_prompt_it_read_never_the_one_up_when_it_s
     assert c.request("POST", url[len(c.url):] + "/continue", {"by": "the window: the 8 ohm load is on", "prompt": 1})["state"] == "running"
     j = c.wait(job["id"], 60)
     ask = "Turn the amplifier's volume control to its lowest setting."
-    assert j["state"] == "waiting" and j["prompt"]["n"] == 2 and j["prompt"]["text"] == ask
+    assert j["state"] == "waiting" and j["prompt"]["n"] == 2 and j["prompt"]["text"] == ask + " Then it reads: Level & distortion."
     e = refused(script.continue_job, job["id"], by="the script (Sam said so in chat): the 8 ohm load is on", answer="x")
     assert (e.status, e.code) == (409, "prompt_changed") and ask in e.message
     assert c.job(job["id"])["state"] == "waiting" and ctl.jobs[job["id"]].answer is None
@@ -2160,11 +2160,11 @@ def test_a_second_continue_for_a_stop_already_answered_never_answers_the_next_pr
     assert c.request("POST", url, {"by": "the window: the 8 ohm load is on", "prompt": first})["state"] == "running"
     j = c.wait(job["id"], 60)
     ask = "Turn the amplifier's volume control to its lowest setting."
-    assert j["state"] == "waiting" and j["prompt"]["text"] == ask and j["prompt"]["n"] == 2
+    assert j["state"] == "waiting" and j["prompt"]["text"] == ask + " Then it reads: Level & distortion." and j["prompt"]["n"] == 2
     e = refused(c.request, "POST", url, {"by": "the script: the 8 ohm load is on", "answer": "x", "prompt": first})
     assert (e.status, e.code) == (409, "prompt_changed") and ask in e.message and "Nothing was carried on" in e.message
     j = c.job(job["id"])
-    assert j["state"] == "waiting" and j["prompt"]["text"] == ask and j["prompt"]["n"] == 2
+    assert j["state"] == "waiting" and j["prompt"]["text"] == ask + " Then it reads: Level & distortion." and j["prompt"]["n"] == 2
     assert not any(x["text"].startswith("Continued") and "volume control" in x["text"] for x in c.log())
     assert ctl.jobs[job["id"]].answer is None                           # nothing typed was kept for the wrong question
     # a Continue over HTTP says which prompt it answers; a prompt that isn't a number is refused the same way

@@ -3454,7 +3454,7 @@
   "dac_hookup": {
    "title": "The DAC hookup",
    "paras": [
-    "In a DAC measurement the analyzer plays nothing: the DAC plays, at levels the program chooses. So the rule that protects the bench for the analyzer’s own tones (no tone until the wiring is confirmed) is not enough, and a DAC hookup has its own confirmation, by the same mechanism: lines to tick, withdrawn when anything they name changes (the route, the device, PCM or DSD, the DAC’s output wiring, the analyzer’s input wiring, the DAC’s stated full-scale output). Nothing plays to the DAC until it is confirmed.",
+    "In a DAC measurement the analyzer plays nothing: the DAC plays, at levels the program chooses. So the rule that protects the bench for the analyzer’s own tones (no tone until the wiring is confirmed) is not enough, and a DAC hookup has its own confirmation, by the same mechanism: lines to tick, withdrawn when anything they name changes (the route, the device, PCM or DSD, the DAC’s output wiring, the analyzer’s input wiring, who plays the test files, a gain or divider before the analyzer’s inputs, the DAC’s stated full-scale output, and demo mode). Nothing plays to the DAC until it is confirmed.",
     "Then the first capture is always taken on the analyzer’s highest input range and stepped down, and the DAC page’s check plays a quiet tone on the left only, then the right, confirming each arrives on its own input, before it goes up to full scale."
    ],
    "items": [
@@ -3549,7 +3549,7 @@
   "noise": {
    "what": "Measures what your device puts out with no signal, both channels: hiss and hum. The outputs stay off.",
    "steps": [
-    "Terminate the device inputs; device outputs to IN L and IN R",
+    "Leave the device’s inputs as this reading’s input setting says (The device’s input, above); its outputs to IN L and IN R",
     "Choose the most sensitive range that doesn’t overload",
     "Press Run for live readings, or Once for a single run that is kept: nothing plays"
    ],

@@ -51,7 +51,7 @@ def _legs(c: str, chans: str, loop: bool, leg: Optional[str] = None) -> str:
     return whose + "+ and − legs (pins 2 and 3 on an XLR)"
 
 
-def _padded(pad: float, level_dbv: Optional[float], w: dict, chans: str) -> List[str]:
+def _padded(pad: float, level_dbv: Optional[float], w: dict, chans: str, loop: bool = False) -> List[str]:
     """What to know first where an attenuator sits after the outputs: where it goes on the tee (after it, one in each
     cable to the device), the voltage the analyzer's output then carries, and why an attenuator across the two legs
     alone would not lower it."""
@@ -62,11 +62,12 @@ def _padded(pad: float, level_dbv: Optional[float], w: dict, chans: str) -> List
     if level_dbv is not None:
         v = 10 ** ((float(level_dbv) + pad) / 20) * (0.5 if w["out"] == "balanced" else 1.0)
         volts = f", about {E.W.sig(v, 3)} V RMS here"
+    to = "the analyzer's inputs" if loop else "the device"
     return [f"With the {pad:g} dB attenuator after the outputs, the tee goes on the analyzer's output and the "
-            f"attenuation after it: a {pad:g} dB attenuator in each cable from the tee to the device. {feeds} carr"
-            f"{'y' if len(chans) > 1 else 'ies'} {pad:g} dB more than the device is to get{volts}.",
+            f"attenuation after it: a {pad:g} dB attenuator in each cable from the tee to {to}. {feeds} carr"
+            f"{'y' if len(chans) > 1 else 'ies'} {pad:g} dB more than {to} {'are' if loop else 'is'} to get{volts}.",
             "An attenuator that works only between the two legs (one resistor across them) does not lower this "
-            "signal, which is the same on both legs: the device would get all of it."]
+            f"signal, which is the same on both legs: {to} would get all of it."]
 
 
 def rewire_prompt(w: dict, dut: str = "device", chans: str = "L", pad: float = 0.0,
@@ -93,7 +94,7 @@ def rewire_prompt(w: dict, dut: str = "device", chans: str = "L", pad: float = 0
     out = {"head": "tie the two legs of the input together", "steps": steps, "bench": {"tee": True},
            "notes": ["Both legs are then fed from the one output together."], "continueLabel": "Done: legs tied together"}
     if pad:
-        out["caution"] = _padded(pad, level_dbv, w, chans)
+        out["caution"] = _padded(pad, level_dbv, w, chans, loop)
     return out
 
 
@@ -110,9 +111,11 @@ def rewire_text(w: dict, dut: str = "device", chans: str = "L", pad: float = 0.0
 IEC_OHMS = 10.0
 
 
-def imbalance_prompt(which: str, dut: str = "device", chans: str = "L", pad: float = 0.0) -> dict:
+def imbalance_prompt(which: str, dut: str = "device", chans: str = "L", pad: float = 0.0, w: Optional[dict] = None,
+                     level_dbv: Optional[float] = None) -> dict:
     """The imbalance stop as the window shows it: the resistor's place, one channel at a time (between the attenuator
-    and the device where one is in the cable, `pad`)."""
+    and the device where one is in the cable, `pad`), with the tee stop's caution where there is an attenuator (the
+    wiring `w` and the level at the device `level_dbv` give its voltage)."""
     other = "−" if which == "+" else "+"
     loop = dut == "none"
     steps = []
@@ -129,15 +132,19 @@ def imbalance_prompt(which: str, dut: str = "device", chans: str = "L", pad: flo
     if which == "+":
         steps.append(f"Leave the {other} leg{'s' if len(chans) > 1 else ''} fed straight from {'the tee' if len(chans) == 1 else 'their tees'}"
                      + (" through its attenuator." if pad else "."))
-    return {"head": f"the imbalance: a {IEC_OHMS:g} Ω resistor in the {which} leg" + ("" if which == "+" else " only"),
-            "steps": steps, "bench": {"imbalance": which},
-            "continueLabel": "Done: resistor" + ("s" if len(chans) > 1 else "") + (" in" if which == "+" else " moved")}
+    out = {"head": f"the imbalance: a {IEC_OHMS:g} Ω resistor in the {which} leg" + ("" if which == "+" else " only"),
+           "steps": steps, "bench": {"imbalance": which},
+           "continueLabel": "Done: resistor" + ("s" if len(chans) > 1 else "") + (" in" if which == "+" else " moved")}
+    if pad:
+        out["caution"] = _padded(pad, level_dbv, w or {"out": "unbalanced"}, chans, loop)
+    return out
 
 
-def imbalance_text(which: str, dut: str = "device", chans: str = "L", pad: float = 0.0) -> str:
+def imbalance_text(which: str, dut: str = "device", chans: str = "L", pad: float = 0.0, w: Optional[dict] = None,
+                   level_dbv: Optional[float] = None) -> str:
     """The resistor's place in one line: imbalance_prompt's words, in its order. One leg of each channel is measured
     (both channels need it, or the one without reads the balanced figure again, some 20 dB too good)."""
-    said = _line(imbalance_prompt(which, dut, chans, pad))
+    said = _line(imbalance_prompt(which, dut, chans, pad, w, level_dbv))
     return f"IEC 60268-3's imbalance{', the other leg' if which != '+' else ''}: " + said[:1].lower() + said[1:]
 
 
@@ -182,11 +189,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             ctx.pause(rewire_text(w, dut, chans, pad, gen), dict(rewire_prompt(w, dut, chans, pad, gen), measurement="cmrr", step="common mode",
                                                        reads="the common-mode pass", share=1 / (4 if iec else 2)))
         elif k == 2:
-            ctx.pause(imbalance_text("+", dut, chans, pad), dict(imbalance_prompt("+", dut, chans, pad), measurement="cmrr",
+            ctx.pause(imbalance_text("+", dut, chans, pad, w, gen), dict(imbalance_prompt("+", dut, chans, pad, w, gen), measurement="cmrr",
                                                             step="imbalance +", reads="the pass with the + leg imbalanced",
                                                             share=1 / (4 if iec else 2)))
         elif k == 3:
-            ctx.pause(imbalance_text("−", dut, chans, pad), dict(imbalance_prompt("−", dut, chans, pad), measurement="cmrr",
+            ctx.pause(imbalance_text("−", dut, chans, pad, w, gen), dict(imbalance_prompt("−", dut, chans, pad, w, gen), measurement="cmrr",
                                                             step="imbalance −", reads="the pass with the − leg imbalanced",
                                                             share=1 / (4 if iec else 2)))
         # the first pass picks its ranges as it goes; the second reads something small on the most sensitive range

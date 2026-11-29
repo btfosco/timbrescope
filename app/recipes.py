@@ -758,6 +758,9 @@ def check(recipe: Any) -> dict:
             if not step["ask"]:
                 raise RecipeError(f"{where}: bench says how the step's ask changes the bench: give the step an ask, or "
                                   "leave bench out", i, "bench")
+            if (step["settings"] or {}).get("path") or step["load"] is not None:
+                raise RecipeError(f"{where}: a cable swap is a step of its own: put the wiring or load change in the step "
+                                  "before it", i, "bench")
             step["bench"] = bench
         req = st.get("noteRequired")
         if req is not None and not isinstance(req, bool):      # (1 and 0 are not true and false here)
