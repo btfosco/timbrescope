@@ -8862,7 +8862,8 @@ class Controller:
                     kept_fig = None
             if getattr(self, "_baselines", None) is not None:
                 self._baselines = None                 # read again: the characterisation sits beside the baselines
-            when = self._when_words(_now())
+            ended_at = _now()
+            when = self._when_words(ended_at)
             base = getattr(job, "char_base_kept", None)
             base_words = (f" Baseline kept for analogue readings ({base['wiring']}, at {base['rate'] / 1000:g} kHz)"
                           + (", flagged: " + " and ".join(base["flags"]) + " failed its mark" if base.get("flags") else "")
@@ -8897,7 +8898,9 @@ class Controller:
             summary = (f"Characterised: {', '.join(stored) or 'no step'}" + (f" (noise at {rates})" if stored else "")
                        + (", and the baseline" if base else ""))
             job.results.append({"measurement": "characterise", "runId": None, "summary": summary, "verdict": None,
-                                "ending": ending, "readout": readout,
+                                # when it ended, and the words the ending used for it: the window says it in its own
+                                # date style (fix round 2, C8)
+                                "ending": ending, "endedAt": ended_at, "endedWords": when, "readout": readout,
                                 "kept": {"wiring": (out or {}).get("wiring"), "stepsRun": stored,
                                          "rates": (kept_fig or {}).get("ratesRead") or [],
                                          "baseline": dict(base) if base else None},

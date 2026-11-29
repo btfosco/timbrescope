@@ -1938,7 +1938,7 @@
     const j = QA.charJob(), ui = QA.S.ui;
     if (!j || QA.jobActive(j) || QA.charEndSeen() === QA.charEndKey(j)) return '';
     const r = (j.results || [])[0] || {};
-    const words = r.ending || (j.state === 'failed' ? 'The characterisation failed: ' + (j.error || '') : 'The characterisation ended.');
+    const words = QA.charEndWords(r) || (j.state === 'failed' ? 'The characterisation failed: ' + (j.error || '') : 'The characterisation ended.');
     const ok = j.state === 'done' && /^Characterisation finished|^Baseline kept/.test(words);
     return `<div class="banner ${ok ? 'ok' : 'warn'} char-ending"><span class="grow"><b>${esc(words)}</b></span>${r.readout ? '<button type="button" data-act="char-view" data-job="' + esc(j.id) + '">View the readout</button>' : ''}<button type="button" data-act="char-end-close">Close</button></div>`;
   };
@@ -2030,7 +2030,7 @@
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}>Start</button></div></div>`;
   }
   // The readout: figures in tables, L and R side by side; what was not read and why; what a higher ceiling adds.
-  const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '+0.0' : sg(v, 1));
+  const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '0' : sg(v, 1));   // zero: "0 dBV" (C8)
   const db2 = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.005 ? '0.00' : sg(v, 2));
   const rng = (r) => (r > 0 ? '+' : '') + r + ' dBV';
   QA.charReadoutHtml = (ro) => {
@@ -2060,12 +2060,21 @@
     return `<p class="muted num">${esc(ro.wiring || '')} inputs · made ${esc(QA.fmtDay(ro.made, true))} · capture rates ${esc(rates.map((r) => r / 1000).join(', ') || '—')} kHz</p>`
       + noise + ranges + `<div class="kv">${kv.map(([k, v]) => `<div><span class="muted">${esc(k)}</span><span class="num">${esc(v)}</span></div>`).join('')}</div>` + notRead + partsT;
   };
+  // the run's ending in the window's one date style (the Dates setting), as the readout's made line and parts table
+  // give theirs: the app says when it ended (endedAt) and the words it used for it (endedWords) (fix round 2, C8)
+  QA.charEndWords = (r) => {
+    const w = (r && r.ending) || '';
+    if (!r || !r.endedAt || !r.endedWords || w.indexOf(r.endedWords) < 0) return w;
+    const d = new Date(r.endedAt), hm = isNaN(d) ? '' : ', ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return w.replace(r.endedWords, QA.fmtDay(r.endedAt, true) + hm);
+  };
+  QA.charReadoutSheet = () => charReadoutSheet();
   function charReadoutSheet() {
     const v = QA.S.ui.charView, C = QA.S.char || {};
     const j = v.job && QA.charJob() && QA.charJob().id === v.job ? QA.charJob() : null;
     const r = j ? (j.results || [])[0] || {} : null;
     const ro = r ? r.readout : C.readout;
-    const head = r ? r.ending : 'Kept for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
+    const head = r ? QA.charEndWords(r) : 'Kept for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
     return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="The analyzer’s characterisation"><h2>The analyzer’s characterisation${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2><p><b>${esc(head || '')}</b></p>${QA.charReadoutHtml(ro)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
   QA.pages = { bar, nav, titlebar, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };

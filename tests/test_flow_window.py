@@ -214,3 +214,28 @@ def test_the_last_characterisations_ending_stays_after_a_project_is_opened(app):
                                   "readout": None}]}
     ans = window_js(tmp, "return { end: QA.charEnding() };", st, c.schema())
     assert "Characterisation finished and kept" in ans["end"], ans
+
+
+def test_the_readout_says_its_dates_in_one_style_and_zero_as_0_dbv(app):
+    """C8: the heading (the run's ending), the made line and the parts table give their dates in the window's one style
+    (the Dates setting), and a level of zero reads "0 dBV"."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    from test_characterise_kept import _full
+    from app import characterise as CH
+    fig = _full(aboveCeiling=[{"step": "clip", "what": "+6 dBV", "toneDbv": 6.6}], ceilingDbv=0.0)
+    fig["parts"]["loopback"]["ceilingDbv"] = 0.0
+    st = ctl.state()
+    st["charJob"] = {"id": "j0003", "kind": "characterise", "state": "done", "created": "2026-11-01T09:00:00",
+                     "results": [{"ending": "Characterisation finished and kept for this analyzer (unbalanced), "
+                                            "1 Nov 2026, 10:00: the loopback.",
+                                  "endedAt": "2026-11-01T10:00:00", "endedWords": "1 Nov 2026, 10:00",
+                                  "readout": CH.readout(fig)}]}
+    ans = window_js(tmp, """
+      QA.S.ui.dates = 'Month first'; QA.S.ui.charView = { job: 'j0003' };
+      var html = QA.charReadoutSheet(), end = QA.charEnding();
+      return { html: html, end: end };""", st, c.schema())
+    html = ans["html"]
+    assert "Nov 1, 2026, 10:00" in html and "1 Nov 2026" not in html, html[:600]
+    assert "made Nov 1, 2026" in html and "+0.0 dBV" not in html and "0 dBV" in html, html
+    assert "Nov 1, 2026, 10:00" in ans["end"], ans["end"]

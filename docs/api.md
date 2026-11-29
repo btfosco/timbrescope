@@ -2233,7 +2233,8 @@ against it (its `meta.characterisationWhy` says why); a relock timed alone is no
 (unbalanced, at 48, 96 and 192 kHz), 28 Nov 2026, 17:45: the shorted inputs' noise, the loopback, the swap. Baseline
 kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation stopped before it finished
 (cancelled): kept ...; not read: the swap."; a baseline-only run adds "No DAC characterisation was kept: no part of
-it was ticked."), `readout` (below), `kept {wiring, stepsRun, rates, baseline}` and the notes
+it was ticked."; `endedAt`, when it ended, and `endedWords`, the words the ending says it in, so the window can
+say it in its own date style), `readout` (below), `kept {wiring, stepsRun, rates, baseline}` and the notes
 as `checks`. The last characterisation's job stays in `GET /api/v1/state`'s `charJob`, apart from a project's
 `job`, so its ending is still there after a project is opened, until the next run starts.
 
