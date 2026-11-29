@@ -14,10 +14,18 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Optional, Tuple
 
-CLOSE_DB = 6.0           # nearer than this to the analyzer's own: the reading is partly the analyzer's
-SAME_DB = 1.0            # nearer than this: it can't be told from the analyzer's own
+# nearer than this to the analyzer's own, a reading is partly the analyzer's: the three-times rule, equipment three
+# times better than what it verifies, 20 lg 3 = 9.54 dB [AES17 5.2.11, Table 2 note (1)], the one margin the DAC
+# measurements use as well (dac.thresholds, the package that never imports the app, keeps it)
+from dac.thresholds import THREE_TIMES_DB
+
+SAME_DB = 1.0            # nearer than this: it can't be told from the analyzer's own (the program's own figure)
+ALONE_UNDER_DB = 10.0    # the device alone is given under this far above the analyzer's own, where the analyzer's share
+                         # raises the reading by 0.41 dB or more (the program's own figure; it judges nothing)
 BAND = [20.0, 20000.0]   # the band the baseline's noise is kept in
-XTALK_OWN_DB = 10.0      # a crosstalk point within this of the analyzer's own loopback curve is partly the analyzer's
+XTALK_OWN_DB = 10.0      # a crosstalk point within this of the analyzer's own loopback curve is partly the analyzer's: the
+                         # program's own figure for a line set against a line (the two add as vectors), as the DAC side's
+                         # harmonic against its loopback (dac.thresholds.LIMITED_BY_ANALYZER_DB), not the three-times rule
 
 # QuantAsylum's published figures for the QA403 (product sheet REVH, February 2022), which Check the analyzer grades
 # against with SPEC_TOL_DB of tolerance (they are typical figures, read under the sheet's own conditions: noise with the
@@ -231,7 +239,7 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             own -= ext.get(c, 0.0)                      # the analyzer's floor as it stands at the device
             d = v - own
             # the device alone, the analyzer's own taken off as powers: only where the two can be told apart
-            alone = 10 * math.log10(10 ** (v / 10) - 10 ** (own / 10)) if SAME_DB <= d < 10 else None
+            alone = 10 * math.log10(10 ** (v / 10) - 10 ** (own / 10)) if SAME_DB <= d < ALONE_UNDER_DB else None
             chans[c] = {"own": round(own, 1), "above": round(d, 1), "alone": None if alone is None else round(alone, 1)}
     elif meas == "thd":
         if [float(x) for x in (res.get("band") or [])] != BAND or res.get("weighting") not in (None, "None"):
@@ -255,13 +263,13 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
     if least < SAME_DB:
         text = (f"{what} here can't be told from the analyzer's own ({about}{owns} {unit} {on}): what is read is the analyzer, "
                 "and the device is at least that good.")
-    elif least < CLOSE_DB:
-        text = (f"{what} is only {least:.1f} dB above the analyzer's own ({about}{owns} {unit} {on}): part of what is read is "
-                "the analyzer's." + (" A lower input range, if the signal allows one, leaves more room."
-                                     if (res.get("inputRange") or 0) > 0 else ""))
+    elif least < THREE_TIMES_DB:
+        text = (f"{what} is only {least:.1f} dB above the analyzer's own ({about}{owns} {unit} {on}), short of three times it "
+                f"({THREE_TIMES_DB:.2f} dB): part of what is read is the analyzer's."
+                + (" A lower input range, if the signal allows one, leaves more room." if (res.get("inputRange") or 0) > 0 else ""))
     else:
         text = f"{least:.0f} dB above the analyzer's own ({about}{owns} {unit} {on})."
-    return {"channels": chans, "what": what, "unit": unit, "close": least < CLOSE_DB, "same": least < SAME_DB, "least": round(least, 1),
+    return {"channels": chans, "what": what, "unit": unit, "close": least < THREE_TIMES_DB, "same": least < SAME_DB, "least": round(least, 1),
             "text": text, "at": base.get("at")}
 
 

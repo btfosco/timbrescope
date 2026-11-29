@@ -66,6 +66,46 @@ def test_what_the_analyzer_itself_reads():
     assert BL.against("thd", dict(thd, weighting="A"), base) is None
 
 
+def test_a_reading_nearer_the_analyzers_own_than_three_times_is_partly_the_analyzers():
+    """One margin for the analyzer's own, the DAC side's: the three-times rule, 20 lg 3 = 9.54 dB [AES17 5.2.11,
+    Table 2 note (1)]. 7 and 9 dB above it are partly the analyzer's, 10 dB is the device's; the figures (the
+    analyzer's own, how far above it, the device alone) are the same whatever the margin."""
+    import math
+    from dac import thresholds as DT
+    assert BL.THREE_TIMES_DB is DT.THREE_TIMES_DB and not hasattr(BL, "CLOSE_DB")       # one constant, one source
+    base = {"floors": {"0": {"L": {"flat": -100.0, "a": -102.0}}}, "thd": {"L": {"thd": -116.0}}}
+    noise = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0}
+    for above, close in ((7.0, True), (9.0, True), (9.5, True), (9.6, False), (10.0, False)):
+        v = -100.0 + above
+        o = BL.against("noise", dict(noise, channels={"L": {"unweighted": v}}), base)
+        alone = round(10 * math.log10(10 ** (v / 10) - 10 ** (-100.0 / 10)), 1) if above < 10 else None
+        assert o["channels"]["L"] == {"own": -100.0, "above": above, "alone": alone}, (above, o)
+        assert o["close"] is close and not o["same"] and o["least"] == above, (above, o)
+        if close:
+            assert o["text"] == (f"Noise is only {above:.1f} dB above the analyzer's own (-100.0 dBV on the 0 dBV range), "
+                                 "short of three times it (9.54 dB): part of what is read is the analyzer's."), o["text"]
+        else:
+            assert o["text"] == f"{above:.0f} dB above the analyzer's own (-100.0 dBV on the 0 dBV range).", o["text"]
+    # THD+N: its own worked out from the floor under a tone at -29 dBV and the distortion (-71.0 dB here); no device alone
+    thd = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0}
+    for above, close in ((7.0, True), (9.0, True), (10.0, False)):
+        o = BL.against("thd", dict(thd, channels={"L": {"thdn": -71.0 + above, "level": -29.0}}), base)
+        assert o["channels"]["L"] == {"own": -71.0, "above": above, "alone": None} and o["close"] is close, (above, o)
+        assert ("part of what is read is the analyzer's" in o["text"]) is close and ("about -71.0 dB" in o["text"])
+
+
+def test_the_help_and_the_guide_say_the_three_times_rule_for_the_analyzers_own():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    topic = " ".join(json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["baseline"]["paras"])
+    assert "three times" in topic and "9.54 dB" in topic and "6 dB" not in topic and "5.2.11" not in topic, topic
+    api = (root / "docs" / "api.md").read_text(encoding="utf-8")
+    at = api.index("`close` is under")
+    said = api[at:at + 200]
+    assert "three-times" in said and "9.54 dB" in said and "6 dB" not in said, said
+
+
 def test_check_the_analyzer_keeps_a_baseline_and_results_stand_against_it(tmp_path):
     c = controller(tmp_path)
     assert c.baseline()["baseline"] is None and c.state()["baseline"] is None
