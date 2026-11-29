@@ -15,6 +15,7 @@ import qa403.analyzer as QAM
 from app import characterise as CH
 from app.controller import Controller
 from app.store import Store
+from conftest import char_confirm  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +63,7 @@ def _over_on(monkeypatch, when):
 
 def _run(ctl, steps):
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
-    job = ctl.characterise(by="test at the bench", steps=steps)
+    job = ctl.characterise(by="test at the bench", steps=steps, confirm=char_confirm(ctl))
     while True:
         j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":

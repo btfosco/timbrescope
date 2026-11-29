@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import protocol as P
-from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, TransferError, Unplugged
+from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, Silenced, TransferError, Unplugged
 
 REGISTER_TIMEOUT_MS = 1000
 TRANSFER_TIMEOUT_MS = 1000
@@ -71,10 +71,12 @@ class Transport:
     def read_register(self, reg: int) -> int:
         raise NotImplementedError
 
-    def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
+               stop: Optional[Callable[[], bool]] = None) -> bytes:
         """Play `out` (whole CHUNK_BYTES chunks) and return the same number of bytes from the inputs. in_flight: how
         many output chunks to keep queued (OUT_IN_FLIGHT unless given; more at 384 kHz, where a chunk lasts 5 ms).
-        started: told once the samples flow (QA403.on_started), with the frames already past and the time seen."""
+        started: told once the samples flow (QA403.on_started), with the frames already past and the time seen. stop:
+        asked before each chunk is handed over; True stops the stream there (Silenced), nothing more sent."""
         raise NotImplementedError
 
     def open_stream(self, depth: int) -> Stream:
@@ -296,11 +298,13 @@ class UsbTransport(Transport):
         return self.continuous
 
     # -- streaming --------------------------------------------------------------------------------------------------
-    def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
+               stop: Optional[Callable[[], bool]] = None) -> bytes:
         with self._io:
-            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started)
+            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started, stop)
 
-    def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT, started: Optional[Callable[..., None]] = None) -> bytes:
+    def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT, started: Optional[Callable[..., None]] = None,
+                stop_asked: Optional[Callable[[], bool]] = None) -> bytes:
         usb1 = self._usb1
         h = self._handle()
         if not out or len(out) % P.CHUNK_BYTES:
@@ -363,6 +367,9 @@ class UsbTransport(Transport):
         try:
             self.write_register(P.REG_STREAM, P.STREAM_START)
             for i, chunk in enumerate(chunks):
+                if stop_asked is not None and stop_asked():
+                    # its authorisation went: nothing more is handed over (the finally below takes back what's queued)
+                    raise Silenced(f"stopped at chunk {i} of {len(chunks)}: the outputs were disarmed")
                 deadline = time.monotonic() + 5
                 while not free_out.acquire(timeout=0.05):
                     if time.monotonic() > deadline:

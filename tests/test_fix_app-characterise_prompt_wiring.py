@@ -14,6 +14,7 @@ import dac.native as N
 from app import characterise as CH
 from app.controller import Controller
 from app.store import Store
+from conftest import char_confirm  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +57,7 @@ def test_with_a_balanced_project_the_prompts_and_the_run_are_both_unbalanced(ctl
             seen.append((step["at"], qa.input_wiring, qa.output_wiring if qa.armed else None))
         return real_record(qa, *a, **kw)
     monkeypatch.setattr(cls, "record", record)
-    job = ctl.characterise(by="test at the bench", steps=["swap"])
+    job = ctl.characterise(by="test at the bench", steps=["swap"], confirm=char_confirm(ctl))
     while True:
         j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":

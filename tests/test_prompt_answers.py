@@ -14,6 +14,7 @@ from app import engine as E          # noqa: F401 (the engine first: it gathers 
 from app.controller import ApiError, Controller
 from app.store import Store
 from qa403.fake import FakeAnalyzer
+from conftest import char_confirm  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +52,7 @@ def _confirm(c):
 
 def test_the_polarity_prompt_offers_its_two_choices_and_a_plain_continue_is_refused(ctl):
     _confirm(ctl)
-    job = ctl.characterise(by="test", steps=["polarity"])
+    job = ctl.characterise(by="test", steps=["polarity"], confirm=char_confirm(ctl))
     j = _wait(ctl, job["id"], ("waiting",))
     p = j["prompt"]
     assert p["step"] == "polarity" and p["needs"] == "choice"
@@ -74,7 +75,7 @@ def test_the_polarity_prompt_offers_its_two_choices_and_a_plain_continue_is_refu
 
 def test_check_polarity_now_goes_on_to_the_cell(ctl):
     _confirm(ctl)
-    job = ctl.characterise(by="test", steps=["polarity"])
+    job = ctl.characterise(by="test", steps=["polarity"], confirm=char_confirm(ctl))
     p = _wait(ctl, job["id"], ("waiting",))["prompt"]
     ctl.continue_job(job["id"], by="test", prompt=p["n"], choice="check")
     j = _wait(ctl, job["id"], ("waiting", "done", "failed"))
@@ -135,7 +136,7 @@ def test_a_typed_finish_is_a_reading_named_finish_not_the_button(ctl):
 def test_a_plain_prompt_still_takes_a_plain_continue_and_refuses_a_choice(ctl):
     """A prompt that asks only for something done at the bench (no answer read) has no choices: Done, continue."""
     _confirm(ctl)
-    job = ctl.characterise(by="test", steps=["shorted"])
+    job = ctl.characterise(by="test", steps=["shorted"], confirm=char_confirm(ctl))
     p = _wait(ctl, job["id"], ("waiting",))["prompt"]
     assert p["step"] == "shorted" and not p.get("needs") and not p.get("choices")
     with pytest.raises(ApiError) as e:
@@ -187,3 +188,13 @@ def test_a_typed_answer_must_be_text_and_a_refusal_is_logged(ctl):
     assert any(e["text"].startswith("Refused") and "answer" in e["text"] for e in ctl.log() if e.get("job") == job["id"])
     ctl.cancel_job(job["id"])
     _wait(ctl, job["id"], ("cancelled", "done"))
+
+
+@pytest.mark.parametrize("value", [1, 0, "yes", "true", None.__class__])
+def test_note_required_takes_only_true_or_false(value):
+    """Fix round 2, C6: 1 or 0 is not a yes or a no (1 used to pass the check and be dropped to optional)."""
+    from app import recipes as RC
+    step = {"meas": "noise", "name": "Required", "note": "Bias, mA", "noteRequired": value}
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check({"name": "Notes", "steps": [step]})
+    assert "noteRequired" in str(e.value)

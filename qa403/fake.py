@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from . import protocol as P
-from .errors import AnalyzerBusy, AnalyzerNotFound, Unplugged
+from .errors import AnalyzerBusy, AnalyzerNotFound, Silenced, Unplugged
 from .transport import DeviceInfo, Stream, StreamStats, Transport
 from .sweep import LOOPBACK_DELAY_FRAMES
 
@@ -271,17 +271,29 @@ class FakeAnalyzer(Transport):
     def is_streaming(self) -> bool:
         return self.streaming
 
-    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None, stop=None) -> bytes:
         """As the real transport's: started (one acquisition's own notice, QA403.on_started) is told once, when the
         samples flow, here at the stream's start on the source's time base; a fault of its own never breaks the
-        acquisition."""
+        acquisition. stop: asked before each chunk is handed over, as the real transport asks it (Silenced, nothing more
+        sent); on_chunk(i), when set, is told each chunk handed over (a test's count), and a paced simulation takes the
+        chunks' time as they go."""
         self.in_flight_asked = in_flight
         with self._io:                    # the acquisition's own, held under the acquisition's lock
+            if stop is not None:
+                n = len(out) // P.CHUNK_BYTES
+                for i in range(n):
+                    if stop():
+                        raise Silenced(f"stopped at chunk {i} of {n}: the outputs were disarmed (simulated)")
+                    hook = getattr(self, "on_chunk", None)
+                    if hook is not None:
+                        hook(i)
             self._notice = started
+            self._stop_paced = stop if self.speed > 0 else None     # paced: asked again as each chunk's time passes
             try:
                 return self._stream(out)
             finally:
                 self._notice = None
+                self._stop_paced = None
 
     def _stream(self, out: bytes) -> bytes:
         notice, self._notice = getattr(self, "_notice", None), None
@@ -311,7 +323,15 @@ class FakeAnalyzer(Transport):
             self._whole_buffer = False
         if self.source is not None:      # the source runs on between records: this one's frames, then the gap
             self.source_time_s = t0 + len(out) / P.FRAME_BYTES / fs + self.source_gap_s
-        self._pace(started, len(out) / P.FRAME_BYTES / fs)
+        stop = getattr(self, "_stop_paced", None)
+        if stop is None:
+            self._pace(started, len(out) / P.FRAME_BYTES / fs)
+        else:                            # as the real transport: its stop asked as each chunk would be handed over
+            n = len(out) // P.CHUNK_BYTES
+            for i in range(n):
+                if stop():
+                    raise Silenced(f"stopped at chunk {i} of {n}: the outputs were disarmed (simulated)")
+                self._pace(started, (i + 1) * P.CHUNK_FRAMES / fs)
         return data
 
     def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int,

@@ -9,6 +9,7 @@ import pytest
 import dac.native as N
 from app.controller import ApiError, Controller
 from app.store import Store
+from conftest import char_confirm  # noqa: E402
 
 QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -12.0, "range": 6}}
 
@@ -55,7 +56,7 @@ def test_a_failing_cleanup_still_ends_the_characterisation(ctl, monkeypatch):
             raise ValueError("the measured settings could not be read")
         return real(qa, s)
     monkeypatch.setattr(ctl, "_driver_from", driver_from)
-    job = ctl.characterise(by="test", steps=["loopback"])
+    job = ctl.characterise(by="test", steps=["loopback"], confirm=char_confirm(ctl))
     while True:
         j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":

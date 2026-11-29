@@ -13,6 +13,7 @@ import dac.native as N
 from app.controller import Controller
 from app.store import Store
 from qa403 import protocol as P
+from conftest import char_confirm  # noqa: E402
 
 QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -12.0, "range": 6}}
 CEILING_PEAK_V = np.sqrt(2.0)              # a sine at 0 dBV, the project's ceiling, at its peak
@@ -71,7 +72,7 @@ def test_the_characterisation_after_a_padded_run_plays_no_louder_than_the_bare_c
         return real_stream(out, *a, **kw)
     monkeypatch.setattr(fake, "stream", stream)
     ctl.qa.settle_s = 0.0
-    job = ctl.characterise(by="test at the bench", steps=["loopback"])
+    job = ctl.characterise(by="test at the bench", steps=["loopback"], confirm=char_confirm(ctl))
     while True:
         j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":

@@ -181,7 +181,11 @@ def _fig(**over):
          "harmonics": {"0|0.5": {"L": dict(_far(), **{"2": -100.0, "3": -100.0}), "R": dict(_far(), **{"2": -110.0})},
                        "0|8": {"L": dict(_far(), **{"2": -120.0}), "R": dict(_far(), **{"2": -120.0})}},
          "clipDbv": {"0": 0.55}, "clipByInputDbv": {"0": {"L": 0.55, "R": 0.57}}, "rangeStepsDb": {"0|6": 0.01},
-         "rangeStepRepeatDb": {}, "mainsDbv": {"0|48000": {}}, "channelDiff": {"levelDb": 0.002, "phaseDeg": {"997": 0.1}},
+         "rangeStepRepeatDb": {}, "mainsDbv": {"0|48000": {}},
+         # both swap phases, and each part's firmware known: what "current" needs (fix round 2, B2)
+         "channelDiff": {"levelDb": 0.002, "phaseDeg": {"997": 0.1, "20000": 0.3}},
+         "parts": {k: {"made": "2026-11-25T14:03:00Z", "firmware": 60, "ceilingDbv": 16.5, "notes": [], "above": []}
+                   for k in ("shorted", "loopback", "swap")},
          "stepsRun": ["shorted", "loopback", "swap"], "made": "2026-11-25T14:03:00Z", "polarityKnown": True,
          "polarity": {"L": "non-inverting", "R": "non-inverting"}, "aboveCeiling": [], "ceilingDbv": 16.5,
          "notes": [], "wiring": "unbalanced"}
@@ -200,7 +204,7 @@ def test_the_standing_reads_out_of_date_skipped_and_current_from_the_figures_the
     st = CH.standing(_fig(aboveCeiling=[{"step": "clip", "what": "+6 dBV", "toneDbv": 6.6}], ceilingDbv=0.0,
                           polarityKnown=False), "unbalanced")
     assert st["state"] == "skipped" and st["action"] == "view"
-    assert st["short"] == "Points above +0.0 dBV not read (the level played to); polarity not checked."
+    assert st["short"] == "Points above 0 dBV not read (the level played to); polarity not checked."     # (C8)
     assert "characterised 25 Nov 2026, at 48, 96 and 192 kHz" in st["words"]
 
 

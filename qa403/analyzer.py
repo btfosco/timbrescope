@@ -35,7 +35,7 @@ import numpy as np
 
 from . import protocol as P
 from . import signals
-from .errors import AboveCeiling, CaptureOnly, NotArmed, NotConnected, QA403Error, TransferError, Unplugged
+from .errors import AboveCeiling, CaptureOnly, NotArmed, NotConnected, QA403Error, Silenced, TransferError, Unplugged
 from .transport import DeviceInfo, Transport, UsbTransport, stream_depth
 
 REST_INPUT_DBV = 42
@@ -49,6 +49,16 @@ INPUT_PEAK_LIMIT_V = 40.0       # peak, DC included, on an analyzer input: they 
 INPUT_OVER_DB = 0.1             # a peak more than this over it is past it (40.5 V): a level held at it (sweeps and searches
 INPUT_OVER_MARGIN = 10 ** (INPUT_OVER_DB / 20)   # aim at it exactly) is not; the stop and every check use this one figure
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
+def _takes_stop(transport) -> bool:
+    """Whether a transport's stream() takes `stop` (the program's own transports do; a stand-in may not). Asked each
+    time: a stream can be replaced on the object or its class at any time."""
+    import inspect
+    try:
+        return "stop" in inspect.signature(transport.stream).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
 REACH_WINDOW_S = 0.2            # what a run reached (QA403.reach): the highest RMS over a Hann window this long (top_rms)
 
@@ -695,9 +705,17 @@ class QA403:
         # transport, which another caller could replace or clear), and to none other: not the flush after a failed tone
         started = self.on_started
         kw = {} if started is None else {"started": started}
+        if playing and not self.capture_only and _takes_stop(self.transport):
+            # sound stops when its authorisation goes (Stop, Cancel, Outputs off, a hookup withdrawn, a block past the
+            # inputs' limit): the rest of the tone is not handed to the analyzer, chunk by chunk (fix round 2, D3)
+            kw["stop"] = lambda: self.ceiling_dbv is None or self.input_over is not None
         try:
             data_in = (self.transport.stream(data_out, stream_depth(fs), **kw) if self.capture_only
                        else self.transport.stream(data_out, **kw))
+        except Silenced:
+            if playing:
+                self._after_failed_tone()
+            raise NotArmed("The outputs were disarmed while the tone played: the rest of it was not sent.") from None
         except QA403Error:
             if playing:
                 self._after_failed_tone()

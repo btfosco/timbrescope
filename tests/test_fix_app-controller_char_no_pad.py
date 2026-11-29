@@ -1,7 +1,8 @@
 """The characterisation plays in bare loopback [design 7.6: "none needs parts beyond the loopback cable and shorting
-caps"], and the driver is told so (Controller._bench_bare). A Project page that names an attenuator after the outputs
-or a gain before the inputs says, in the hookup the person confirms, that it is in the loop; the characterisation is
-then refused before anything plays (409 pad_in_the_way), so the analyzer's figures are never kept off by that part.
+caps"], and the driver is told so (Controller._bench_bare). The characterisation starts only on its own sheet's
+confirmation, whose first check is that nothing but the analyzer is connected (fix round 2, D1: the page's hookup,
+where a Project page's attenuator or gain was in the loop and refused it, no longer starts one); a part the Project
+page names is then never applied to what it plays or reads, so the analyzer's figures are never kept off by it.
 
 Demo mode only: a Controller over the simulated analyzer."""
 import pytest
@@ -9,6 +10,7 @@ import pytest
 import dac.native as N
 from app.controller import ApiError, Controller
 from app.store import Store
+from conftest import char_confirm  # noqa: E402
 
 QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -12.0, "range": 6}}
 
@@ -35,23 +37,29 @@ def _confirm(c):
     return c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
 
 
-@pytest.mark.parametrize("path, named", [({"pad": 20.0}, "Attenuator after the outputs"),
-                                         ({"extL": -20.0}, "Gain before IN L"),
-                                         ({"extR": 6.0}, "Gain before IN R")])
-def test_the_characterisation_is_refused_with_a_part_in_the_loop(ctl, path, named):
+@pytest.mark.parametrize("path", [{"pad": 20.0}, {"extL": -20.0}, {"extR": 6.0}])
+def test_a_part_the_project_page_names_is_never_applied_to_the_characterisation(ctl, path, monkeypatch):
+    from qa403.analyzer import QA403
+    seen, record = [], QA403.record
+
+    def spy(self, *a, **k):
+        seen.append((self.pad_db, tuple(self.ext_db)))
+        return record(self, *a, **k)
+    monkeypatch.setattr(QA403, "record", spy)
+    ctl.qa.settle_s = 0.0
     ctl.patch_settings({"path": dict({"mode": "Unbalanced"}, **path)})
-    _confirm(ctl)
-    assert ctl.hookup_holds()
-    with pytest.raises(ApiError) as e:
-        ctl.characterise(by="test at the bench", steps=["loopback"])
-    assert (e.value.status, e.value.code) == (409, "pad_in_the_way"), (e.value.status, e.value.code, str(e.value))
-    assert named in str(e.value)
-    assert ctl.job is None
+    hk = ctl.characterisation()["sheet"]["levels"][0]["hookup"]
+    assert "no device, attenuator or divider" in hk["checks"][0]
+    job = ctl.characterise(by="test at the bench", steps=["loopback"], confirm=char_confirm(ctl))
+    j = ctl.wait_job(job["id"], 60)
+    while j["state"] == "waiting":
+        ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
+        j = ctl.wait_job(job["id"], 120)
+    assert seen and set(seen) == {(0.0, (0.0, 0.0))}, set(seen)
 
 
 def test_the_characterisation_starts_in_bare_loopback(ctl):
     ctl.patch_settings({"path": {"mode": "Unbalanced", "pad": 0.0, "extL": 0.0, "extR": 0.0}})
-    _confirm(ctl)
-    job = ctl.characterise(by="test at the bench", steps=["loopback"])
+    job = ctl.characterise(by="test at the bench", steps=["loopback"], confirm=char_confirm(ctl))
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)

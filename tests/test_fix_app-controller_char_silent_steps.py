@@ -12,6 +12,7 @@ import pytest
 import dac.native as N
 from app.controller import Controller
 from app.store import Store
+from conftest import char_confirm  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +56,8 @@ def _through(ctl, steps, monkeypatch):
             seen.append((step["at"], bool(qa.armed), qa.ceiling_dbv))
         return real_record(qa, *a, **kw)
     monkeypatch.setattr(cls, "record", record)
-    job = ctl.characterise(by="test at the bench", steps=steps)
+    job = ctl.characterise(by="test at the bench", steps=steps, level=16.5,
+                           confirm=char_confirm(ctl, 16.5))
     while True:
         j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":

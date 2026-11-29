@@ -24,6 +24,7 @@ from app.controller import Controller
 from app.store import Store
 from dac.meas import aes17 as A17
 from dac.meas import aes17more as A17M
+from conftest import char_confirm  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HELP = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
@@ -76,7 +77,7 @@ def test_a_balanced_project_has_no_characterisation_to_be_judged_against(ctl):
     ctl.patch_settings({"path": {"mode": "Balanced"}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     ctl.qa.settle_s = 0.0
-    job = ctl.characterise(by="test at the bench", steps=["loopback"])
+    job = ctl.characterise(by="test at the bench", steps=["loopback"], confirm=char_confirm(ctl))
     while True:
         j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":

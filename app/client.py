@@ -451,9 +451,9 @@ class Client:
         (characterisation() lists them; left out, those marked default); baseline: "unbalanced" or "balanced" to keep
         the analyzer's baseline for analogue readings in the same job. confirm: the characterisation's own hookup at
         `level` ({key, checks}: the entry of characterisation()["sheet"]["levels"] for that level, every check true once
-        the person at the bench has read them), sent as it was shown: with it no project is needed. level: 0, 10 or
-        16.5 dBV, what the run may play up to (0 left out). Without confirm, loopback from the analyzer's own outputs,
-        the page's hookup confirmed."""
+        the person at the bench has read them), sent as it was shown: always needed (without it, 400 confirm_needed),
+        and no project is needed. level: 0, 10 or 16.5 dBV, what the run may play up to (0 left out), never above an
+        open project's ceiling."""
         body: Dict[str, Any] = {}
         if by:
             body["by"] = by
@@ -471,8 +471,9 @@ class Client:
         return self.request("POST", "/api/v1/analyzer/characterise", body)
 
     def characterise_prepare(self):
-        """Before the characterisation's sheet asks the person to disconnect anything: live mode and the tone kept
-        between runs stop, the outputs are silenced and the page's hookup is withdrawn. Answers as characterisation()."""
+        """Before the characterisation's sheet asks the person to disconnect anything: the outputs are disarmed and
+        the page's hookup withdrawn at once, live mode and the tone kept between runs stop, and it answers (as
+        characterisation()) only once nothing plays (409 still_playing if that takes too long)."""
         return self.request("POST", "/api/v1/analyzer/characterise/prepare", {})
 
     def characterisation(self):
@@ -1263,7 +1264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("spec", nargs="+", metavar="key=value",
                    help="the description's fields (kind, rate, bits, level, freq, channels, dither, zero, seed, params; "
                         "values are JSON where they parse), or the whole description as one JSON object")
-    p = sub.add_parser("characterise", help="characterise the analyzer for DAC work (loopback, the hookup confirmed): a job that stops to have the bench rewired")
+    p = sub.add_parser("characterise", help="characterise the analyzer for DAC work (its own hookup confirmed with --confirm): a job that stops to have the bench rewired")
     p.add_argument("--by", help="who started it, for the log")
     p.add_argument("--step", action="append", default=None, metavar="KEY",
                    help="a step to run (shorted, loopback, rate-wait, swap, polarity: characterisation lists them); as "
@@ -1271,8 +1272,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--baseline", choices=["unbalanced", "balanced"],
                    help="also keep the analyzer's baseline for analogue readings, for this wiring, in the same job")
     p.add_argument("--confirm", action="store_true",
-                   help="confirm the characterisation's own hookup: its checks for the level are printed first, and the "
-                        "key shown with them is the one sent (one changed since is refused); then no project is needed")
+                   help="confirm the characterisation's own hookup (always needed): with --key, the key read out to the "
+                        "person at the bench earlier (characterisation's sheet.levels); without it, its checks are shown "
+                        "here and a typed yes confirms them. Nothing is ever ticked unseen")
+    p.add_argument("--key", help="with --confirm: the hookup's key as it was read out (one changed since is refused)")
     p.add_argument("--level", type=float, default=None, choices=[0.0, 10.0, 16.5],
                    help="with --confirm: what the run may play up to, dBV (0 left out)")
     sub.add_parser("characterisation", help="the analyzer's characterisation kept for this unit, rate and input wiring, and its steps")
@@ -1384,17 +1387,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "characterise":
             conf = None
             if a.confirm:
-                # the checks read out here are the ones confirmed: the key printed with them is the one sent, so a
-                # hookup changed since (another level, another analyzer) is refused rather than confirmed unseen
+                # never ticked unseen (fix round 2, A3): the key the person was shown earlier (--key: one changed since
+                # is refused by the app), or the checks shown here and a typed yes at this terminal
                 lv = 0.0 if a.level is None else a.level
                 sheet = c.characterisation().get("sheet") or {}
                 hk = next((x["hookup"] for x in sheet.get("levels") or [] if x.get("dbv") == lv), None)
                 if hk is None:
                     raise ClientError(409, "not_connected", "No characterisation sheet: is the analyzer connected?")
-                print("Confirming, for the person at the bench (key " + hk["key"] + "):", file=sys.stderr)
-                for i, t in enumerate(hk["checks"], 1):
-                    print(f"  {i}. {t}", file=sys.stderr)
-                conf = {"key": hk["key"], "checks": [True] * len(hk["checks"])}
+                if a.key:
+                    conf = {"key": a.key, "checks": [True] * len(hk["checks"])}
+                elif sys.stdin is not None and sys.stdin.isatty():
+                    print("The characterisation's hookup (key " + hk["key"] + "), for the person at the bench:", file=sys.stderr)
+                    for i, t in enumerate(hk["checks"], 1):
+                        print(f"  {i}. {t}", file=sys.stderr)
+                    if input("Type yes once each of these holds: ").strip().lower() != "yes":
+                        raise ClientError(400, "not_confirmed", "Not confirmed: nothing was started.")
+                    conf = {"key": hk["key"], "checks": [True] * len(hk["checks"])}
+                else:
+                    raise ClientError(400, "not_confirmed", "--confirm needs --key KEY (the key read out to the person at "
+                                                            "the bench, from characterisation) or a terminal to answer at: "
+                                                            "nothing is ticked unseen, and nothing was started.")
             out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=conf, level=a.level)
         elif a.cmd == "windows":
             out = c.windows(a.n, rate=a.rate, name=a.name)

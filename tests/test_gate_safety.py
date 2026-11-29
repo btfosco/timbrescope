@@ -24,6 +24,7 @@ from app.store import Store
 from qa403 import protocol as P
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
+from conftest import char_confirm  # noqa: E402
 
 SERIAL = "FAKE_0001"                          # the simulated analyzer's
 SINE_PEAK_AT_0DBV = math.sqrt(2.0)            # volts: a sine's peak at 0 dBV, the ceiling unless a project raises it
@@ -96,7 +97,9 @@ def _spy_outputs(monkeypatch):
 
 
 def _characterise(c, steps):
-    job = c.characterise(by="test at the bench", steps=steps)
+    # the sheet's confirmation (fix round 2, D1), at the loudest level the sheet offers under the project's ceiling (D2)
+    lv = max(x["dbv"] for x in c.characterisation()["sheet"]["levels"] if x["enabled"])
+    job = c.characterise(by="test at the bench", steps=steps, level=lv, confirm=char_confirm(c, lv))
     while True:
         j = wait_state(c, job["id"], ("waiting", "done", "failed", "cancelled"))
         if j["state"] != "waiting":
@@ -112,7 +115,6 @@ def _loopback_ready(c, ceiling=None):
     if ceiling is not None:
         patch["session"] = {"ceiling": ceiling}
     c.patch_settings(patch)
-    confirm(c)
     c.qa.settle_s = 0.0
 
 
@@ -137,17 +139,19 @@ def test_at_the_default_ceiling_the_characterisation_never_arms_or_plays_above_i
     assert "0.5 dB under 0 dBV" not in harm and "0|0.5" in fig["harmonics"]
     assert {a["step"] for a in above} >= {"harmonics", "lowFreq", "imd", "rangeSteps", "clip"}
     words = " ".join(n["text"] for n in j["results"][0]["checks"])
-    assert ("Harmonics not read where the tone would pass the project's ceiling, +0.0 dBV at the device: "
+    # (fix round 2, D1, C5, C8: every run's level is the sheet's, and its notes name the sheet's level that reads them)
+    assert ("Harmonics not read where the tone would pass the level this run played to, 0 dBV at the device: "
             "0.5 dB under +6 dBV, 2 dB under +6 dBV") in words
-    assert "Raise the project's ceiling to +10.0 dBV" in words           # what would let those harmonics play
-    assert "Clip points not read" in words and "Raise the project's ceiling to +15.0 dBV" in words
+    assert "The level +10.0 dBV, chosen on the sheet, reads them" in words   # what would let those harmonics play
+    assert "Clip points not read" in words and "The level +16.5 dBV, chosen on the sheet, reads them" in words
+    assert "project's ceiling" not in words
     # the points that fit ran as before: the lower distances on the lower ranges were read
     assert {"0|2", "6|8", "12|14", "18|20"} <= set(fig["harmonics"])
     # the range steps above the ceiling were read with the tone at the ceiling, and say so
     steps = [a for a in above if a["step"] == "rangeSteps"]
     assert steps and all(a["readAtDbv"] == 0.0 for a in steps) and "12|18" in fig["rangeStepsDb"]
     started = next(e["text"] for e in ctl.log() if "Characterisation started" in e["text"])
-    assert "up to +0.0 dBV" in started and "whatever" not in started
+    assert "up to 0 dBV" in started and "whatever" not in started          # (C8: zero said "0 dBV")
 
 
 def test_with_the_ceiling_raised_and_the_hookup_confirmed_for_it_every_step_plays(ctl, monkeypatch):
@@ -166,17 +170,18 @@ def test_with_the_ceiling_raised_and_the_hookup_confirmed_for_it_every_step_play
 
 
 def test_a_ceiling_raised_part_way_lets_the_steps_that_fit_play_and_dashes_the_rest(ctl, monkeypatch):
+    # (fix round 2, D2: the sheet's levels are 0, +10 and +16.5 dBV, each held to an open project's ceiling: a ceiling
+    # of +10 dBV lets the +10 dBV level play, the points above it dashed)
     armed, peaks = _spy_outputs(monkeypatch)
-    _loopback_ready(ctl, ceiling=6.0)
+    _loopback_ready(ctl, ceiling=10.0)
     j = _characterise(ctl, ["loopback"])
     assert j["state"] == "done", j
     fig = ctl.characterisation()["figures"]
-    assert max(armed) == pytest.approx(6.0) and max(peaks) <= math.sqrt(2.0) * 10 ** (6.0 / 20) * (1 + 1e-5)
-    harm = {a["what"] for a in fig["aboveCeiling"] if a["step"] == "harmonics"}
-    assert harm == {"2 dB under +12 dBV", "8 dB under +18 dBV"}
-    assert "6|2" in fig["harmonics"] and "12|2" not in fig["harmonics"]
+    assert max(armed) == pytest.approx(10.0) and max(peaks) <= math.sqrt(2.0) * 10 ** (10.0 / 20) * (1 + 1e-5)
+    assert fig["aboveCeiling"] and all(a["toneDbv"] > 10.0 for a in fig["aboveCeiling"])
+    assert {"6|2", "12|2"} <= set(fig["harmonics"]) and "12|0.5" not in fig["harmonics"]
     clip = {a["what"] for a in fig["aboveCeiling"] if a["step"] == "clip"}
-    assert clip == {"+6 dBV", "+12 dBV"} and "0" in fig["clipDbv"]      # the 0 dBV range clips under +6 dBV: found
+    assert "+12 dBV" in clip and "0" in fig["clipDbv"] and "6" in fig["clipDbv"]
 
 
 def test_at_the_default_ceiling_every_step_and_each_rate_change_stays_under_it(ctl, monkeypatch):
@@ -229,11 +234,12 @@ def test_the_written_rule_on_the_ceiling_names_the_characterisation_and_how_far_
         assert "characterisation" in words and "loopback" in words and top in words, where
 
 
-def test_the_refusal_without_the_hookup_says_the_level_it_would_play(ctl):
+def test_the_refusal_without_the_sheets_confirmation_says_where_to_get_it(ctl):
+    # (fix round 2, D1: the page's hookup no longer starts a characterisation, so its refusal is the sheet's)
     ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "path": {"mode": "Unbalanced"}})
     with pytest.raises(ApiError) as e:
         ctl.characterise()
-    assert e.value.code == "hookup_not_confirmed" and "+0.0 dBV" in e.value.message
+    assert e.value.code == "confirm_needed" and "GET /api/v1/analyzer/characterisation" in e.value.message
     assert "whatever" not in e.value.message
 
 

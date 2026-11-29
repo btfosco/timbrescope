@@ -97,7 +97,7 @@ def test_with_a_dac_source_a_part_that_plays_is_refused_before_its_confirmation_
 
 def test_the_confirmation_is_bound_to_the_connection_and_the_exact_level(ctl, monkeypatch):
     hk0, hk10 = _hook(ctl, 0.0), _hook(ctl, 10.0)
-    assert hk0["key"] != hk10["key"] and "+0.0 dBV" in " ".join(hk0["checks"]) and "+10.0 dBV" in " ".join(hk10["checks"])
+    assert hk0["key"] != hk10["key"] and "up to 0 dBV" in " ".join(hk0["checks"]) and "+10.0 dBV" in " ".join(hk10["checks"])
     serial = ctl.qa.info.serial
     assert serial not in hk0["key"]
     with pytest.raises(ApiError) as e:                       # the ticks for 0 dBV don't stand for +10 dBV
@@ -123,19 +123,6 @@ def test_a_project_ceiling_raised_after_start_never_raises_what_it_plays(ctl, mo
     assert ctl.get_settings()["session"]["ceiling"] == 17.5  # and the project's own setting is left as it is
 
 
-def test_the_page_hookup_path_stops_when_the_ceiling_or_hookup_changes_while_it_waits(ctl, monkeypatch):
-    armed = _spy_arm(monkeypatch)
-    ctl.new_project("Loop")
-    ctl.patch_settings({"session": {"dut": "none"}, "path": {"mode": "Unbalanced"}})
-    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
-    job = ctl.characterise(by="test", steps=["shorted", "loopback"])
-    _wait(ctl, job["id"], ("waiting",))
-    ctl.patch_settings({"session": {"ceiling": 10.0}})        # the hookup the run started on lapses: it stops at once
-    j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] == "cancelled" and "lapsed" in (j.get("cancelReason") or ""), j
-    assert not armed, armed
-
-
 def test_a_change_of_rate_arms_again_only_on_a_confirmation_that_still_holds(ctl, monkeypatch):
     armed = _spy_arm(monkeypatch)
     from app import characterise as CH
@@ -151,8 +138,8 @@ def test_a_change_of_rate_arms_again_only_on_a_confirmation_that_still_holds(ctl
     monkeypatch.setattr(Controller, "_char_hookup", moved)
     ctl.continue_job(job["id"], by="test", prompt=p["n"])
     j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] in ("failed", "cancelled"), j
-    assert len(armed) <= 1, armed                             # armed once after the prompt at most, never again
+    assert j["state"] == "failed" and "not the one the characterisation's sheet was confirmed for" in (j["error"] or ""), j
+    assert not armed, armed                                   # checked before its first arming: never armed
 
 
 # ---- S6: the level the run plays to is chosen on the sheet ----------------------------------------------------------
@@ -169,13 +156,19 @@ def test_with_no_project_the_last_projects_ceiling_is_not_inherited(ctl, monkeyp
     assert j["state"] == "done" and max(armed) <= 0.0, armed
 
 
-def test_in_a_project_the_level_chosen_is_capped_only_by_the_analyzers_own_limit(ctl, monkeypatch):
+def test_in_a_project_its_ceiling_still_holds_and_is_never_changed(ctl, monkeypatch):
+    """Fix round 2, D2 (round 1 had the sheet's level pass a project's ceiling): inside an open project a level above
+    its ceiling is refused; raised on its Project page, the level plays, and the ceiling is never changed by it."""
     armed = _spy_arm(monkeypatch)
     ctl.new_project("Quiet")
     assert ctl.get_settings()["session"]["ceiling"] == 0.0
+    with pytest.raises(ApiError) as e:
+        ctl.characterise(by="test", steps=["swap"], level=16.5, confirm=_confirm(ctl, 16.5))
+    assert e.value.code == "level_above_ceiling" and not armed
+    ctl.patch_settings({"session": {"dut": "device", "ceiling": 16.5}})
     j = _through(ctl, ctl.characterise(by="test", steps=["swap"], level=16.5, confirm=_confirm(ctl, 16.5)))
     assert j["state"] == "done", j
-    assert max(armed) == pytest.approx(16.5) and ctl.get_settings()["session"]["ceiling"] == 0.0
+    assert max(armed) == pytest.approx(16.5) and ctl.get_settings()["session"]["ceiling"] == 16.5
     with pytest.raises(ApiError) as e:
         ctl.characterise(by="test", steps=["swap"], level=12.0, confirm=_confirm(ctl, 0.0))
     assert e.value.code == "bad_request"                      # only the levels the sheet offers
@@ -183,7 +176,7 @@ def test_in_a_project_the_level_chosen_is_capped_only_by_the_analyzers_own_limit
 
 # ---- S3: the baseline inside the job -------------------------------------------------------------------------------
 
-def test_the_baseline_plays_nothing_in_its_silent_step_and_stops_when_its_hookup_lapses(ctl, monkeypatch):
+def test_the_baseline_plays_nothing_in_its_silent_step_and_stops_when_a_dac_is_chosen(ctl, monkeypatch):
     seen = []
     record = QA403.record
 
@@ -197,19 +190,17 @@ def test_the_baseline_plays_nothing_in_its_silent_step_and_stops_when_its_hookup
 
         def acq(ctx, m=m, real=real):
             step["m"] = m
-            if m == "thd":                                    # a settings change that lapses the page's hookup
-                ctl.patch_settings({"session": {"dut": "device"}})
+            if m == "thd":                                    # a settings change that makes playing unsafe: a DAC source
+                ctl.patch_settings({"dac": {"source": "Test files"}})
             return real(ctx)
         monkeypatch.setitem(E.ACQUIRE, m, acq)
     armed = _spy_arm(monkeypatch)
     ctl.new_project("Loop")
-    ctl.patch_settings({"session": {"dut": "none"}, "path": {"mode": "Unbalanced"}})
-    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
-    j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], baseline="unbalanced"))
+    j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], baseline="unbalanced", confirm=_confirm(ctl)))
     assert not [a for m, a in seen if m == "noise" and a], seen        # the noise step read with the outputs disarmed
-    assert j["state"] in ("failed", "cancelled"), j                     # its hookup lapsed: it stopped
+    assert j["state"] == "cancelled" and "DAC" in (j.get("cancelReason") or ""), j
     n_after = len([s for s in seen if s[0] == "thd"])
-    assert n_after <= 1 and not [a for a in armed[-1:] if a > 0.0], (seen, armed)
+    assert n_after <= 1 and not ctl.qa.armed, (seen, armed)
 
 
 # ---- S4: silence first ---------------------------------------------------------------------------------------------

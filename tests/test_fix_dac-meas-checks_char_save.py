@@ -16,6 +16,7 @@ from app import characterise as CH
 from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
+from conftest import char_confirm  # noqa: E402
 
 QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -12.0, "range": 6}}
 
@@ -52,7 +53,7 @@ def _wait(c, jid, states, timeout=60.0):
 
 
 def _characterise(c, started=None):
-    job = c.characterise(by="test", steps=["loopback"])
+    job = c.characterise(by="test", steps=["loopback"], confirm=char_confirm(c))
     if started is not None:
         started(job["id"])
     while True:

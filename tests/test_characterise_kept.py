@@ -58,7 +58,7 @@ def _full(**over):
     made = "2026-11-01T10:00:00Z"
     fig = {"noiseDbv": noise, "mainsDbv": {k: {} for k in noise}, "harmonics": harm, "clipDbv": {"0": 0.55},
            "clipByInputDbv": {"0": {"L": 0.55, "R": 0.56}}, "rangeStepsDb": {"0|6": 0.01}, "rangeStepRepeatDb": {},
-           "channelDiff": {"levelDb": 0.01, "phaseDeg": {"997": 0.1}}, "polarityKnown": True,
+           "channelDiff": {"levelDb": 0.01, "phaseDeg": {"997": 0.1, "20000": 0.2}}, "polarityKnown": True,
            "polarity": {"L": "non-inverting", "R": "non-inverting"}, "made": made, "ceilingDbv": 16.5,
            "aboveCeiling": [], "rate": 48000, "wiring": "unbalanced",
            "stepsRun": ["shorted", "loopback", "swap", "polarity"], "ratesRead": list(CH.CHAR_RATES), "missingRates": [],
@@ -101,7 +101,9 @@ def test_a_part_run_again_replaces_only_itself_and_dates_the_record_by_its_oldes
     assert got["parts"]["shorted"]["firmware"] == 61 and got["made"] == "2026-11-01T10:00:00Z"   # never newer than its oldest part
     assert got["ceilingDbv"] == 16.5 and "notRun" not in got
     assert got["notes"] == ["a shorted note", "a loopback note"]                # each part keeps its own words
-    assert got["noiseDbv"]["0|48000"] == {"L": -111.0, "R": -111.0} and got["noiseDbv"]["0|96000"]["L"] == -110.0
+    # the part run again replaces the whole of itself: its other rates' noise read before is not kept under its new
+    # date and firmware (fix round 2, B1; round 1 kept them)
+    assert got["noiseDbv"] == {"0|48000": {"L": -111.0, "R": -111.0}}
 
 
 def test_a_single_step_run_never_makes_figures_an_older_record_lacks_look_present():
@@ -150,7 +152,10 @@ def test_a_relock_timed_alone_is_not_a_baseline(ctl):
     ctl._baselines = None
     got = {b["wiring"]: b for b in ctl.characterisation()["baselines"]}
     assert got["unbalanced"]["state"] == "none"
-    assert next(p for p in ctl.characterisation()["sheet"]["parts"] if p["key"] == "baseline")["ticked"] in (True, False)
+    # the sheet ticks the baseline for that wiring: what is missing (N6: the wiring set, the value asserted)
+    ctl.new_project("Unbalanced")
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    assert next(p for p in ctl.characterisation()["sheet"]["parts"] if p["key"] == "baseline")["ticked"] is True
 
 
 # ---- K3: the readout's attributions ---------------------------------------------------------------------------------
@@ -176,3 +181,117 @@ def test_the_ending_with_the_polarity_skipped_and_a_baseline_kept_says_no_dac_ch
         _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
     end = j["results"][0]["ending"]
     assert "nothing was kept" not in end and "no DAC characterisation was kept" in end and "Baseline kept" in end, end
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------------------------------
+
+def test_a_part_reread_for_some_rates_drops_that_parts_old_rates_rather_than_redate_them():
+    """B1, the simpler of the two: a part run again replaces the whole of that part, its old rates' figures with it."""
+    new = {"noiseDbv": {f"{r}|48000": {"L": -111.0, "R": -111.0} for r in C.RANGES_DBV}, "rate": 48000,
+           "wiring": "unbalanced", "stepsRun": ["shorted"], "made": "2026-11-28T10:00:00Z", "notes": [],
+           "parts": {"shorted": {"made": "2026-11-28T10:00:00Z", "firmware": 61, "notes": [], "above": []}}}
+    got = CH._merge(_full(), new)
+    assert set(k.split("|")[1] for k in got["noiseDbv"]) == {"48000"}          # 96 and 192 kHz no longer claimed
+    assert got["parts"]["shorted"]["firmware"] == 61
+    assert CH.standing(got, "unbalanced", firmware=61)["state"] == "outOfDate"
+
+
+def test_current_needs_known_firmware_both_inputs_harmonics_and_both_swap_phases():
+    legacy = _full()
+    legacy.pop("parts")                                                       # firmware unknown
+    assert CH.standing(legacy, "unbalanced", firmware=60)["state"] == "outOfDate"
+    one = _full()
+    one["harmonics"] = {k: {"L": v["L"], "R": {"2": -150.0}} for k, v in one["harmonics"].items()}
+    assert CH.standing(one, "unbalanced", firmware=60)["state"] == "outOfDate"
+    swap = _full(channelDiff={"levelDb": 0.01, "phaseDeg": {"997": 0.1}})
+    assert CH.standing(swap, "unbalanced", firmware=60)["state"] == "outOfDate"
+    full = _full(channelDiff={"levelDb": 0.01, "phaseDeg": {"997": 0.1, "20000": 0.2}})
+    assert CH.standing(full, "unbalanced", firmware=60)["state"] == "current"
+
+
+def test_a_rate_kept_for_the_first_time_holds_only_what_was_read():
+    figs = {"noiseDbv": {f"0|{r}": {"L": -110.0, "R": -110.0} for r in CH.CHAR_RATES}, "rate": 48000,
+            "wiring": "unbalanced", "stepsRun": ["shorted"], "made": "2026-11-28T10:00:00Z", "notes": [],
+            "parts": {"shorted": {"made": "2026-11-28T10:00:00Z", "firmware": 60, "notes": [], "above": []}}}
+    part = CH._rate_part(figs, "unbalanced")
+    for k in ("harmonics", "clipDbv", "channelDiff", "polarityKnown", "polarity"):
+        assert k not in part, k
+
+
+def test_the_level_said_against_points_left_out_is_their_own_parts():
+    fig = _full(aboveCeiling=[], ceilingDbv=16.5)
+    fig["parts"]["swap"]["ceilingDbv"] = 0.0
+    fig["parts"]["swap"]["above"] = [{"step": "swap", "what": "the swap's tone", "toneDbv": 2.0}]
+    fig["aboveCeiling"] = fig["parts"]["swap"]["above"]
+    rows = CH.not_read_rows(fig)
+    assert rows[0]["cause"].endswith("0 dBV") and "16.5" not in rows[0]["cause"]
+    assert "0 dBV" in CH.standing(fig, "unbalanced", firmware=60)["short"]
+
+
+def test_real_failures_are_their_own_rows_and_not_asked_for_only_what_was_not():
+    fig = _full(polarityKnown=False, polarity={"L": None, "R": "inverting"})
+    fig["parts"]["loopback"]["failures"] = [{"step": "loopback", "what": "harmonics", "where": "0.5 dB under +6 dBV",
+                                             "why": "overloaded"}]
+    rows = CH.not_read_rows(fig)
+    causes = [r["cause"] for r in rows]
+    assert any("overload" in r["what"] or "overload" in r["cause"].lower() for r in rows), rows
+    pol = next(r for r in rows if "polarity" in r["what"].lower() or "polarity" in r["cause"].lower())
+    assert pol["cause"] != "Not asked for, or not run" and "IN L" in pol["what"], rows
+    assert not any(r["cause"] == "Not asked for, or not run" and "polarity" in r["what"] for r in rows), causes
+
+
+def test_the_balanced_prompt_names_the_four_bnc_connections():
+    words = " ".join(CH.BALANCED_DO)
+    assert "XLR" not in words
+    for c in ("OUT L+ to IN L+", "OUT L− to IN L−", "OUT R+ to IN R+", "OUT R− to IN R−"):
+        assert c in words, c
+
+
+def test_a_part_that_cant_be_saved_stops_the_job_and_says_which_parts_reached_storage(ctl, monkeypatch):
+    calls = {"n": 0}
+    real = CH.keep
+
+    def keep(*a, **k):
+        calls["n"] += 1
+        if calls["n"] >= 2:
+            raise PermissionError(13, "Permission denied", "/Users/someone/.timbrescope/baselines.json")
+        return real(*a, **k)
+    monkeypatch.setattr(CH, "keep", keep)
+    job = ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl))
+    while True:
+        j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
+        if j["state"] != "waiting":
+            break
+        ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
+        _wait(ctl, job["id"], ("running", "waiting", "done", "failed", "cancelled"))
+    assert j["state"] == "failed", j
+    end = j["results"][0]["ending"]
+    assert "the shorted inputs' noise" in end and "couldn't be kept" in end and "/Users" not in end, end
+    assert "/Users" not in (ctl.status()["error"] or "")
+    assert not any("/Users" in e["text"] for e in ctl.log() if e.get("job") == job["id"])
+
+
+def test_a_baseline_only_run_says_no_dac_characterisation_was_kept_and_its_ending_survives_opening_a_project(ctl):
+    job = ctl.characterise(by="test", steps=[], baseline="unbalanced", confirm=_confirm(ctl))
+    while True:
+        j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
+        if j["state"] != "waiting":
+            break
+        ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
+        _wait(ctl, job["id"], ("running", "waiting", "done", "failed", "cancelled"))
+    assert "No DAC characterisation was kept" in j["results"][0]["ending"], j["results"][0]["ending"]
+    ctl.new_project("Afterwards")
+    st = ctl.state()
+    assert st["job"] is None and st["charJob"]["id"] == job["id"]
+    assert st["charJob"]["results"][0]["ending"] == j["results"][0]["ending"]
+
+
+def test_a_not_current_characterisation_is_not_handed_to_a_dac_run(ctl):
+    serial = ctl.qa.info.serial
+    CH.keep(ctl.store, 48000, "unbalanced", {"noiseDbv": {"0|48000": {"L": -118.0, "R": -118.0}}, "stepsRun": ["shorted"],
+                                              "rate": 48000, "wiring": "unbalanced"}, unit=serial)
+    ctl.new_project("Use")
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    with ctl.lock:
+        got, why = ctl._char_for_dac(48000, "unbalanced")
+    assert got is None and "not judged" in why

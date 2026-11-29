@@ -559,12 +559,14 @@ def test_a_later_run_replaces_what_it_measured_and_keeps_what_it_left_out(tmp_pa
     later["waitsS"] = {"48000": 40.0}
     CH.keep(f, 192000, "unbalanced", later, unit=UNIT)
     got = CH.kept(f, 192000, "unbalanced", unit=UNIT)
-    assert got["noiseDbv"] == {"0|192000": {"L": -116.0, "R": -116.3}, "0|48000": {"L": -115.0, "R": -115.5}}
+    # the shorted inputs run again replace the whole of that part: the 192 kHz noise read before is not kept under the
+    # new part's date (fix round 2, B1)
+    assert got["noiseDbv"] == {"0|48000": {"L": -115.0, "R": -115.5}}
     assert got["harmonics"] == {}                              # measured again (nothing read): replaced
     assert got["polarityKnown"] is True and got["polarity"] == {"L": "non-inverting", "R": "non-inverting"}
     assert got["waitsS"] == {"48000": 40.0}
     assert got["closeInSRtHz"] == [[10.0, 4e-12], [100.0, 5e-13]]     # the lowest skirt seen so far [design 7.5]
-    assert got["ratesRead"] == [48000, 192000] and got["missingRates"] == [96000]
+    assert got["ratesRead"] == [48000] and got["missingRates"] == [96000, 192000]
     assert set(got["stepsRun"]) == {"shorted", "loopback", "polarity"}
     with pytest.raises(ValueError):
         CH.keep(f, 192000, "unbalanced", {"noiseDbv": {"5|48000": {"L": "loud"}}}, unit=UNIT)
@@ -583,7 +585,8 @@ def test_figures_that_belong_to_a_rate_reach_that_rates_record_and_the_rest_stay
     assert BL.own_for_dac(at192, 0, 192000, "L") == -116.0 - 0.192
     assert Characterisation.from_json(at192).waits_s == {"48000": 47.0, "96000": 31.0, "192000": 20.0}
     # ... but not the loopback figures, which were read at 48 kHz, nor the polarity
-    assert at192["harmonics"] == {} and at192["closeInSRtHz"] == [] and at192["polarityKnown"] is False
+    # (fix round 2, N3: none of them, not even empty, in that rate's record)
+    assert not {"harmonics", "closeInSRtHz", "polarityKnown", "polarity", "channelDiff", "clipDbv"} & set(at192)
     assert set(at192["stepsRun"]) == {"shorted", "rate-wait"} and at192["ratesRead"] == [48000, 96000, 192000]
     # what 192 kHz's record held already stays, and nothing is written for a wiring the run wasn't made with
     later = _figures(noise=[{"range": 6, "rate": 48000, "L": -112.0, "R": -112.9}])
@@ -678,7 +681,8 @@ def test_the_mains_figures_are_kept_by_rate_and_carried_over_as_the_noise_is(tmp
     # a DAC run at 192 kHz finds the figure read at 192 kHz in a run made at 48 kHz, as it finds the noise
     at192 = Characterisation.from_json(CH.kept(f, 192000, "unbalanced", unit=UNIT))
     assert at192.own_mains(0, 192000, "L", 50.0) == [-139.0, -140.0, -141.0, -142.0, -143.0]
-    # a later run that leaves the shorted step out keeps it; one that reads it at one rate merges rate by rate
+    # a later run that leaves the shorted step out keeps it; one that reads it again replaces the whole part, its
+    # other rates' figures with it (fix round 2, B1)
     later = _figures(noise=[], harmonics=[])
     later.update(rate=48000, stepsRun=["loopback"])
     CH.keep(f, 48000, "unbalanced", later, unit=UNIT)
@@ -689,7 +693,7 @@ def test_the_mains_figures_are_kept_by_rate_and_carried_over_as_the_noise_is(tmp
     again.update(rate=48000, stepsRun=["shorted"])
     CH.keep(f, 48000, "unbalanced", again, unit=UNIT)
     got = Characterisation.from_json(CH.kept(f, 48000, "unbalanced", unit=UNIT))
-    assert got.own_mains(0, 48000, "L", 50) == [-150.0] * 5 and got.own_mains(0, 192000, "L", 50)[0] == -139.0
+    assert got.own_mains(0, 48000, "L", 50) == [-150.0] * 5 and got.own_mains(0, 192000, "L", 50) is None
 
 
 def test_an_older_characterisation_without_the_mains_figure_still_loads():

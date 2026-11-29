@@ -36,3 +36,8 @@ class CaptureOnly(QA403Error):
 
 class AboveCeiling(QA403Error):
     """A tone would exceed the output ceiling."""
+
+
+class Silenced(QA403Error):
+    """A stream stopped part way because its signal lost its authorisation (the outputs disarmed): the rest of it was
+    not handed to the analyzer."""

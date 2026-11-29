@@ -65,9 +65,9 @@ def ceiling(s: dict) -> float:
     """The project's ceiling, dBV at the device: CEILING_DBV unless raised on its Project page (never on the jig). A level
     typed at the generator stays at or under CEILING_DBV whatever this says; only a level reached from a measured gain
     (set at the device's output, or the Maximum output search) may go above it, as far as this. The analyzer's
-    characterisation, in loopback with nothing connected, plays its fixed tones up to this on the page's hookup (at
-    most +16.5 dBV: Controller.char_armed_dbv), or on its own sheet up to the level chosen there (0, +10 or +16.5 dBV,
-    whatever this says: Controller.CHAR_LEVELS), which never changes it."""
+    characterisation, in loopback with nothing connected, plays its fixed tones on its own sheet up to the level chosen
+    there (0, +10 or +16.5 dBV: Controller.CHAR_LEVELS; at most +16.5 dBV with no project open), never above an open
+    project's ceiling, and never changes it."""
     ses = s.get("session") or {}
     if ses.get("dut") == "jig":
         return CEILING_DBV

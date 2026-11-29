@@ -17,6 +17,7 @@ from app import engine as E
 from app.controller import Controller
 from app.store import Store
 from qa403 import protocol as P
+from conftest import char_confirm  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -127,7 +128,7 @@ def test_the_characterisation_arms_nothing_after_a_withdrawal_has_returned(ctl, 
             armed_after.append(withdrawn.is_set())
         return real_arm(qa, *a, **kw)
     monkeypatch.setattr(type(ctl.qa), "arm", arm)
-    job = ctl.characterise(by="test", steps=["loopback"])
+    job = ctl.characterise(by="test", steps=["loopback"], confirm=char_confirm(ctl))
     j = _waiting(ctl, job["id"])
     ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
     assert withdrawn.wait(30)

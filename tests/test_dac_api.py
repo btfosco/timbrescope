@@ -33,6 +33,7 @@ from dac.model import WORDS
 from dac.sim.presets import DEMO_DACS
 from dac.sink import restore as RS
 from dac.sink.simulated import STATE_FILE, default_state, read_states
+from conftest import char_confirm  # noqa: E402
 
 SHARP, SLOW, DSD = "sim-sharp-filter", "sim-slow-filter", "sim-dsd"
 SLOW_DEV, SLOW_SIM = next((dev, make()) for dev, make in DEMO_DACS if dev.id == SLOW)
@@ -280,22 +281,19 @@ def test_the_characterisation_runs_with_its_prompts_answered_and_its_figures_com
     c, ctl, srv, tmp = app
     c.set(dac={"source": "Audio device"})
     e = refused(c.characterise, by=BY)
-    assert (e.status, e.code) == (409, "not_loopback")              # it plays from the analyzer's own outputs
+    assert (e.status, e.code) == (409, "dac_source_set")            # it plays from the analyzer's own outputs
     c.set(dac={"source": "Analyzer outputs"}, path={"mode": "Unbalanced"})
-    c.edit_project(dut="device", device="an amplifier", load=8)      # ... into its own inputs, nothing between them
+    # ... into its own inputs, nothing between them: started only on its own sheet's confirmation, whose first check
+    # says so (fix round 2, D1: the page's hookup no longer starts it)
     e = refused(c.characterise, by=BY)
-    assert (e.status, e.code) == (409, "not_loopback")
-    c.edit_project(dut="none")
-    e = refused(c.characterise, by=BY)
-    assert (e.status, e.code) == (409, "hookup_not_confirmed")
-    confirm(c)
+    assert (e.status, e.code) == (400, "confirm_needed") and "GET /api/v1/analyzer/characterisation" in e.message
     e = refused(c.characterise, by=BY, steps=["nonsense"])
     assert (e.status, e.code) == (400, "bad_request") and "shorted" in e.message
     got = c.characterisation()
     assert got["figures"] is None and "characterise it" in got["words"]
     assert [s["key"] for s in got["steps"]] == ["shorted", "loopback", "rate-wait", "swap", "polarity"]
     ctl.qa.settle_s = 0.0                                            # the simulated analyzer settles at once
-    job = c.characterise(by=BY)
+    job = c.characterise(by=BY, confirm=char_confirm(c))
     assert job["kind"] == "characterise"
     asked = []
     for _ in range(10):
@@ -404,7 +402,7 @@ def test_the_command_line_has_each_dac_command(app, monkeypatch, capsys, tmp_pat
     code, out = run("dac-check")                                       # the analyzer's outputs as the source: refused
     assert code == 1 and out["error"]["code"] == "dac_source_needed" and out["error"]["status"] == 400
     code, out = run("characterise", "--by", BY, "--step", "shorted")
-    assert code == 1 and out["error"]["code"] == "hookup_not_confirmed"
+    assert code == 1 and out["error"]["code"] == "confirm_needed"     # (fix round 2, D1)
     code, out = run("characterisation")
     assert code == 0 and out["figures"] is None and out["steps"]
     c.set(dac={"source": "Test files", "readS": 0.25})

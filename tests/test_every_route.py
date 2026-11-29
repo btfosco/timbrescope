@@ -19,6 +19,7 @@ from app.client import Client, ClientError  # noqa: E402
 from app.controller import Controller  # noqa: E402
 from app.server import ROUTES, AppServer  # noqa: E402
 from app.store import Store  # noqa: E402
+from conftest import char_confirm  # noqa: E402
 
 BY = "the route walk, on the simulated analyzer"
 
@@ -233,7 +234,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.set(path={"mode": "Unbalanced"})                                          # the steps cable the inputs unbalanced
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
         ctl.qa.settle_s = 0.0
-        ch = c.characterise(by=BY, steps=["shorted"])
+        ch = c.characterise(by=BY, steps=["shorted"], confirm=char_confirm(c))
         assert ch["kind"] == "characterise"
         ch = c.wait(ch["id"], 60)
         assert ch["state"] == "waiting" and ch["prompt"]["step"] == "shorted"

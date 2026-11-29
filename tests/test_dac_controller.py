@@ -22,6 +22,7 @@ from app.store import Store
 from dac.sim.presets import DEMO_DACS
 from dac.sink import restore as RS
 from dac.sink.simulated import STATE_FILE, default_state, read_states
+from conftest import char_confirm, whole_characterisation  # noqa: E402
 
 SHARP, SLOW = "sim-sharp-filter", "sim-slow-filter"
 QUICK = {"analyzer": {"settle": 0.1}, "noise": {"fft": 8192, "range": 0}}
@@ -272,9 +273,12 @@ def test_a_dac_run_switches_the_capture_rate_holds_the_device_and_release_puts_i
     digital(ctl, device=SLOW, readS=0.25)
     checked(ctl)
     serial = ctl.qa.info.serial if ctl.qa.info else ""
+    # unbalanced inputs: the wiring characterisations are made for in this version (a balanced one is "not built",
+    # and none is handed to a DAC run: fix round 2, B2)
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
     wiring = ST.wiring(ctl.settings["path"])["in"]                 # kept by the input wiring the run reads with
-    kept = {"noiseDbv": {"0|192000": {"L": -118.0, "R": -118.0}}, "stepsRun": ["shorted"], "rate": 192000,
-            "wiring": wiring}
+    # (a whole one, current for this unit's firmware: one out of date is not handed to a DAC run, fix round 2, B2)
+    kept = whole_characterisation(192000, wiring, ctl.qa.firmware)
     CH.keep(ctl.store, 192000, wiring, kept, unit=serial)
     confirm(ctl)
     assert ctl.qa.sample_rate == 48000
@@ -484,16 +488,15 @@ def test_characterise_runs_as_a_job_with_its_prompts_answered_and_keeps_its_figu
     digital(ctl)
     with pytest.raises(ApiError) as e:                               # it plays from the analyzer's outputs: loopback only
         ctl.characterise()
-    assert e.value.code == "not_loopback"
+    assert e.value.code == "dac_source_set"                          # (fix round 2, A7: the source's gate first)
     # the steps cable the inputs unbalanced (shorting caps on IN−): the figures are kept for unbalanced inputs
     ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "path": {"mode": "Unbalanced"}})
     with pytest.raises(ApiError) as e:
         ctl.characterise()
-    assert e.value.code == "hookup_not_confirmed"
-    confirm(ctl)
+    assert e.value.code == "confirm_needed"                          # (fix round 2, D1: only on its sheet's confirmation)
     ctl.qa.settle_s = 0.0                                            # the simulated analyzer settles at once
     assert ctl.characterisation()["figures"] is None
-    job = ctl.characterise(by="test at the bench", steps=["shorted", "loopback", "polarity"])
+    job = ctl.characterise(by="test at the bench", steps=["shorted", "loopback", "polarity"], confirm=char_confirm(ctl))
     asked = []
     while True:
         j = wait_state(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
@@ -518,14 +521,14 @@ def test_characterise_runs_as_a_job_with_its_prompts_answered_and_keeps_its_figu
     assert not ctl.hookup_info()["confirmed"] and not ctl.qa.armed   # the bench was rewired: the hookup is asked again
     assert ctl.qa.transport.wiring == {"IN L": "OUT L±", "IN R": "OUT R±"}     # the demo's bench as it was
     assert "Characterised" in j["results"][0]["summary"]
-    # the output ceiling holds here as in every run: armed to the project's ceiling (0 dBV, not raised), never to the
-    # characterisation's own loudest tone (+16.5 dBV); the points that need more are left out, each said, and the person
-    # is told as it starts what it plays up to and which ceiling would let every step play. Nothing is armed as it
+    # armed to the level chosen on its sheet (0 dBV unless another is chosen), never to the characterisation's own
+    # loudest tone (+16.5 dBV); the points that need more are left out, each said, and the person is told as it starts
+    # what it plays up to and which level would let every step play. Nothing is armed as it
     # starts, before the first prompt (the shorted inputs play nothing): only the loopback's prompt arms the outputs
     assert armed == [None] and Controller.char_arm_dbv() == pytest.approx(16.5, abs=1e-9)
     assert fig["ceilingDbv"] == 0.0 and fig["aboveCeiling"] and all(a["toneDbv"] > 0.0 for a in fig["aboveCeiling"])
     started = next(e["text"] for e in ctl.log() if "Characterisation started" in e["text"])
-    assert "+0.0 dBV, the project's ceiling" in started and "+16.5 dBV lets every step play" in started
+    assert "up to 0 dBV, the level chosen on its sheet" in started and "+16.5 dBV chosen on the sheet lets every step play" in started
     assert "whatever the project's ceiling" not in started
 
 
