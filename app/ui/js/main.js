@@ -140,6 +140,7 @@
     if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
     if (switched) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; }
     levelsKept(st, switched);
+    charFollows(prev, st);
     if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
     if (!st.project) { QA.render(); return; }                     // the welcome screen: nothing else to fetch
     syncResults(page);
@@ -321,6 +322,25 @@
     if (srv && srv.seq > QA.S.liveSeq) setTimeout(fetchLive, 30);
   }
 
+  // The analyzer's own figures (QA.S.char): read again when what they depend on changes (the unit, its rate, the wiring,
+  // the ceiling, a characterisation or baseline kept); and when a characterisation ends, its ending and readout shown
+  const charKey = (st) => JSON.stringify([st.analyzer.connected, st.analyzer.unitLabel || '', st.analyzer.rate || 0, st.project ? st.project.path : '',
+    ((st.settings || {}).path || {}).mode || '', ((st.settings || {}).path || {}).in || '', ((st.settings || {}).session || {}).ceiling || 0,
+    st.baseline ? st.baseline.at : '', st.job && st.job.kind === 'characterise' ? st.job.id + st.job.state : '']);
+  async function fetchChar() {
+    try { QA.S.char = await QA.get('/api/v1/analyzer/characterisation'); } catch (e) { QA.report('characterisation', e); }
+    QA.render();
+  }
+  QA.fetchChar = fetchChar;
+  function charFollows(prev, st) {
+    const j = st.job, pj = prev && prev.job;
+    if (j && j.kind === 'characterise' && !QA.jobActive(j) && pj && pj.id === j.id && QA.jobActive(pj)) {
+      QA.S.ui.charEnd = j.id;                                    // it ended: never in silence
+      if ((j.results || [])[0] && j.results[0].readout) QA.S.ui.charView = { job: j.id };
+    }
+    const k = charKey(st);
+    if (k !== QA.S.charKey) { QA.S.charKey = k; fetchChar(); }
+  }
   async function fetchCal() {
     try { QA.S.cal = await QA.get('/api/v1/calibration'); } catch (e) { QA.report('calibration', e); }
     QA.render();
@@ -374,7 +394,9 @@
     if (welcome) {                                                 // no project open: the welcome screen and the footer
       QA.setHTML($('welcome'), QA.pages.welcome());
       ['tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
-      if (show('sheet', !!st.quitAsk) && st.quitAsk) QA.setHTML($('sheet'), QA.pages.sheet());      // asked before quitting
+      // asked before quitting; or the analyzer's own figures: its sheet and its readout, which need no project
+      const wsheet = !!st.quitAsk || !!QA.S.ui.charSheet || !!QA.S.ui.charView;
+      if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), QA.pages.sheet());
       // an (i) pressed here: its topic beside the welcome screen at once (the rest of the guide is a project's pages')
       const tp = QA.S.ui.topic && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
       if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic));
@@ -411,7 +433,7 @@
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     QA.setHTML($('foot'), QA.pages.foot());
-    const sheetOn = !!st.quitAsk || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer;
+    const sheetOn = !!st.quitAsk || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), QA.pages.sheet());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
@@ -585,6 +607,33 @@
   // A job waiting for the person at the bench (a load swap): they say it's done. Recorded as the Project page's operator
   // when one is typed; else no one is named, and the app records this computer's user (the hookup's confirmation, above,
   // still names its own)
+  // The analyzer's own figures: the sheet (Characterise this analyzer), its ticks and its own hookup, Start; the readout
+  QA.on('char-open', async (t) => {
+    await fetchChar();
+    const C = QA.S.char;
+    if (!C || !C.sheet) { QA.toast((C && C.words) || 'Connect the analyzer first.'); return; }
+    const ticks = {};
+    C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled) ticks[p.key] = !!p.ticked; });
+    if (t.dataset.only) Object.keys(ticks).forEach((k) => { ticks[k] = k === t.dataset.only; });
+    const b = C.sheet.parts.find((p) => p.key === 'baseline');
+    QA.S.ui.charSheet = { ticks, baselineWiring: b ? b.wiring : 'unbalanced', checks: C.hookup.checks.map(() => false), key: C.hookup.key };
+    QA.render();
+  });
+  QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.render(); });
+  QA.on('char-wiring', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.baselineWiring = t.dataset.v; QA.render(); });
+  QA.on('char-check', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.checks[+t.dataset.i] = !sh.checks[+t.dataset.i]; QA.render(); });
+  QA.on('char-cancel', () => { QA.S.ui.charSheet = null; QA.render(); });
+  QA.on('char-start', async () => {
+    const sh = QA.S.ui.charSheet;
+    if (!sh || !sh.checks.every(Boolean)) return;
+    const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
+    const req = Object.assign(QA.charBody(sh), { confirm: { key: sh.key, checks: sh.checks.slice() } }, op ? { by: op } : {});
+    const r = await call(() => QA.post('/api/v1/analyzer/characterise', req));
+    if (r) { QA.S.ui.charSheet = null; QA.render(); }
+  });
+  QA.on('char-view', async (t) => { if (!t.dataset.job) await fetchChar(); QA.S.ui.charView = { job: t.dataset.job || null }; QA.render(); });
+  QA.on('char-view-close', () => { QA.S.ui.charView = null; QA.render(); });
+  QA.on('char-end-close', () => { QA.S.ui.charEnd = null; QA.render(); });
   // A choice a prompt offers (Check polarity now, Skip it, Finish): the Continue that carries it
   QA.on('job-choose', (t) => QA.actions['job-continue']({ dataset: { choice: t.dataset.id } }));
   QA.on('job-continue', async (t) => {
@@ -1347,6 +1396,8 @@
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
+      else if (QA.S.ui.charView) QA.S.ui.charView = null;
+      else if (QA.S.ui.charSheet) QA.S.ui.charSheet = null;
       else if (QA.S.ui.navFind) { QA.S.ui.navFind = ''; const nf = document.getElementById('navFind'); if (nf) { nf.value = ''; nf.blur(); } }
       else if (QA.S.ui.mk) QA.S.ui.mk = null;
       else if (QA.S.ui.topic) QA.S.ui.topic = null;

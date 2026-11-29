@@ -2143,8 +2143,31 @@ simulated player plays each file when asked, and nobody is asked.
 ### Characterising the analyzer
 
 The standings need the analyzer's own figures, measured once per unit and kept beside its baseline.
-`POST /api/v1/analyzer/characterise` `{by?, steps?}` → `202` with the job (kind `characterise`). It plays from the
-analyzer's own outputs into its inputs, so it needs `dac.source` `"Analyzer outputs"`, nothing connected (409
+`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm?}` → `202` with the job (kind `characterise`).
+
+**With its own hookup** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): `GET
+/api/v1/analyzer/characterisation`'s `hookup` `{key, checks, lead}` is the characterisation's own (nothing but the
+analyzer connected; what it plays up to, the ceiling in force), and `confirm: {key, checks: [true, ...]}` confirms it,
+once the person at the bench has read the checks. It then needs **no project**: started with none open it runs with
+none open, and in a project it leaves the page's settings (`dac.source`, `path`, what's connected) as they are; the
+person is never asked to name a project for something that belongs to the analyzer. Another key is `409
+hookup_changed` (what it plays up to changed: read it again), a check not true `400 hookup_incomplete`. `baseline`:
+`unbalanced` or `balanced` also keeps the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
+noise per range, distortion, response, low corner, crosstalk, each graded as that recipe grades it) for the capture rate
+in force and that wiring, in the same job; no runs are kept in a project for it. Nothing to run (`steps` empty, no
+`baseline`) is `400 nothing_ticked`. The parts run in the order that rewires least, whatever order they are ticked in:
+every shorted-input reading, then the unbalanced loopback (the characterisation's loopback readings, the rate waits, then
+an unbalanced baseline, `prompt.step` `loopback`), then the swap, then a balanced loopback for a balanced baseline
+(`prompt.step` `baseline-balanced`), then the cell. Each part is kept when it is finished: a run stopped part way (a
+Cancel, the hookup withdrawn, a failure) keeps the parts done and loses only the part in progress. The job's
+`results[0]` says how it ended, in all cases: `ending` ("Characterisation finished and kept for this analyzer
+(unbalanced, at 48, 96 and 192 kHz), 28 Nov 2026, 17:45: the shorted inputs' noise, the loopback, the swap. Baseline
+kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation stopped before it finished
+(cancelled): kept ...; not read: the swap."), `readout` (below), `kept {wiring, stepsRun, rates, baseline}` and the notes
+as `checks`.
+
+**Without it** it plays from the
+analyzer's own outputs into its inputs on the page's hookup, so it needs `dac.source` `"Analyzer outputs"`, nothing connected (409
 `not_loopback` otherwise), no attenuator after the outputs (`path.pad`) or gain before the inputs (`path.extL`,
 `path.extR`) set (409 `pad_in_the_way` otherwise: every figure would be off by that part) and the hookup confirmed. The output ceiling holds here as in every run: the outputs are
 armed to the lower of its loudest tone (+16.5 dBV, unbalanced) and the project's ceiling (`session.ceiling`: 0 dBV
@@ -2174,9 +2197,24 @@ steps and close-in skirt), `rate-wait` (not run unless asked: how long readings 
 minutes), `swap` (the cables swapped left for right: the difference between its inputs), `polarity` (with a 1.5 V dry
 cell: `needs` `choice`, Continue with `choice` `check` to check it now, `skip` to leave it; a plain Continue is refused). `steps` names the ones to run (default all but
 `rate-wait`); the capture rate changes inside the job and comes back. As the bench was rewired, the hookup is withdrawn
-when it ends. `GET /api/v1/analyzer/characterisation`: `{rate, wiring, figures, steps: [{key, ask, needs, default}]}`
+when it ends. Each prompt carries its cabling as `steps` (each thing to do, in order) and `reads` (what is read next);
+the first takes the loopback cables off IN L+ and IN R+ before the shorting caps go on.
+
+`GET /api/v1/analyzer/characterisation`: `{rate, wiring, figures, steps: [{key, ask, needs, default, do, reads}]}`
 for the connected unit at the capture rate and input wiring in use; `figures` null (and `words` saying what to do) when
-none is kept. The unit's serial is never in the answer.
+none is kept. The unit's serial is never in the answer. Beside them, what the welcome screen's card, the Analyzer
+page's section "This analyzer's own figures" and the sheet show:
+
+| Field | What it holds |
+|---|---|
+| `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
+| `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
+| `wirings` | per wiring, unbalanced then balanced: `{wiring, state, made, rates, words, short, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above +0.0 dBV not read (the ceiling); polarity not checked."); `none`; `notBuilt` (balanced inputs, not available in this version: their DAC readings run, and read `not judged`). `action`: `view`, `again`, `characterise` or null |
+| `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), stepDb, stepTo}], channelDiff {levelDb, phaseDeg}, polarity, polarityKnown, stepsRun, notRead (each thing not read and why), higherCeiling {points, needsDbv, inForceDbv, what} (what a raised ceiling would add), waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
+| `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, words}` |
+| `others` | the other units with figures kept, by label: `{label, wirings, baseline}` |
+| `hookup` | the characterisation's own hookup, for `confirm` |
+| `sheet` | `{parts, options, stages}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced, `enabled` false) and `options` (polarity; rate-wait; louder, never enabled here: its `beside` says to what the ceiling must be raised, which is the person's own act on a project's Project page) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `stages`: the cabling each part needs, `{stage, for, words}` in the order the run asks for it |
 
 The characterisation is made with the loopback wired unbalanced, whatever wiring the Project page names: the outputs
 are armed unbalanced and the inputs taken as unbalanced for the whole job, and the figures are kept for unbalanced
@@ -4714,7 +4752,7 @@ runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | rep
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 audio-devices | dac | dac-check [--wait] [--no-show] | dac-release | dac-dismiss [--device ID]
 dac-testfiles [--path DIR] [--measurement M ...] | dac-signal kind=sine rate=48000 bits=24 level=-1
-characterise [--by "who"] [--step KEY ...] | characterisation
+characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] [--confirm] | characterisation
 ```
 
 Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the

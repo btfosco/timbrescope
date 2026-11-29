@@ -233,7 +233,11 @@ ACTIONS = {
     "film-all": LOOKS, "film-more": LOOKS, "film-delete": "DELETE /runs/r0001", "film-open": "POST /runs/r0001/open", "film-overlay": "PUT /overlays/thd",
     "fr-cal-clear": "DELETE /fr/calibration", "fr-cal-store": "POST /fr/calibration", "fr-curve-clear": "PUT /fr/curve",
     "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
-    "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
+    "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm",
+    "char-open": "GET /analyzer/characterisation", "char-tick": "draft: POST /analyzer/characterise",
+    "char-wiring": "draft: POST /analyzer/characterise", "char-check": "draft: POST /analyzer/characterise",
+    "char-cancel": LOOKS, "char-start": "POST /analyzer/characterise", "char-view": "GET /analyzer/characterisation",
+    "char-view-close": LOOKS, "char-end-close": LOOKS, "hookup-why": LOOKS,
     "hookup-confirm": "POST /hookup/confirm", "hookup-wiring": "PUT /view", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue", "job-choose": "POST /jobs/j0001/continue",
     "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
     "dac-view": "PATCH /settings",                   # a view of a DAC's generic result: the page's view set where it names one
@@ -279,7 +283,8 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "creator-close": None, "creator-rename": None, "creator-step-open": None, "creator-summary": None, "creator-level-menu": None,
             "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
             "hookup-why": None, "note-cancel": None, "rs-cancel": None, "step-close": None, "stretch-close": None, "listen-stop": None, "tiles-edit": None,
-            "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None}
+            "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None,
+            "char-cancel": None, "char-view-close": None, "char-end-close": None}
 
 
 def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():
@@ -531,6 +536,7 @@ WINDOW_BODIES_BY_HAND = {
     ("selftest.js", "body"): "outside(body): {measurement, show} as a script would send",
     ("selftest.js", "patch"): "settings(patch): a shard's setup, settings groups as PATCH /settings takes them",
     ("main.js", "p"): "partsNow(): a copy of the state's parts, {loads, dividers}",
+    ("main.js", "req"): "the characterisation's sheet: {steps, baseline?} (QA.charBody), its own hookup as confirm, by?",
 }
 
 

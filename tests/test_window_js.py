@@ -2028,6 +2028,7 @@ SEQUENCE = [
     "export a recipe to a file and import it again: its name is taken, so the creator asks",
     "a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it",
     "the self-test’s recipes deleted: the lists no longer have them",
+    "the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout",
     "a template: save it, apply it, delete it",
     "a setup saved under a name, a setting changed, the setup applied, then deleted",
     "runs out to a file and back in as copies",
@@ -2091,7 +2092,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 115        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 116        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:

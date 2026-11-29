@@ -526,12 +526,12 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, self.ctl.forget_baseline())
 
     # -- the DAC [design 12.6] -----------------------------------------------------------------------------------------
-    @route("POST", r"/api/v1/analyzer/characterise", "Characterise the analyzer for DAC work, as a job (202): its own noise per range and capture rate, harmonics, low frequencies, modulation distortion, range steps, channels and polarity, the bench rewired at each prompt (POST /jobs/{id}/continue; the polarity prompt takes an answer). {by?: who started it, steps?: the step keys to run (GET /analyzer/characterisation lists them; left out, every step marked default)}. Loopback only, from the analyzer's own outputs (409 not_loopback otherwise); the hookup confirmed. Kept beside the unit's baselines.")
+    @route("POST", r"/api/v1/analyzer/characterise", "Characterise the analyzer for DAC work, as a job (202): its own noise per range and capture rate, harmonics, low frequencies, modulation distortion, range steps, channels and polarity, the bench rewired at each prompt (POST /jobs/{id}/continue; the polarity prompt takes a choice, check or skip). {by?: who started it, steps?: the step keys to run (GET /analyzer/characterisation lists them; left out, every step marked default), baseline?: unbalanced or balanced (the analyzer's baseline for analogue readings read in the same job, where the bench is in that loopback), confirm?: {key, checks} of the characterisation's own hookup as GET /analyzer/characterisation gives it}. With confirm it needs no project and leaves the page's settings as they are (409 hookup_changed for another key, 400 hookup_incomplete for a check not confirmed); without it, loopback only, from the analyzer's own outputs (409 not_loopback otherwise), the page's hookup confirmed. Nothing to run is 400 nothing_ticked. Each part kept beside the unit's baselines when it is finished; the job's result says how it ended (ending) with the readout.")
     def post_characterise(self):
         b = self._body()
-        self._json(202, self.ctl.characterise(b.get("by"), b.get("steps")))
+        self._json(202, self.ctl.characterise(b.get("by"), b.get("steps"), b.get("baseline"), b.get("confirm")))
 
-    @route("GET", r"/api/v1/analyzer/characterisation", "The analyzer's characterisation kept for the connected unit at the capture rate and input wiring in use: {rate, wiring, figures (null: none kept, words say why), steps: [{key, ask, needs, default}]}.")
+    @route("GET", r"/api/v1/analyzer/characterisation", "The analyzer's own figures for the connected unit: {rate, wiring, figures (the characterisation kept at the capture rate and input wiring in use; null: none kept, words say why), steps: [{key, ask, needs, default, do, reads}], connected, unit {label}, wirings (per wiring: state current, outOfDate, skipped, none or notBuilt, made, rates, words, short, action), readout, baseline, baselines, others (other units with figures kept, by label), hookup {key, checks, lead} (the characterisation's own), sheet {parts, options, stages}}. The unit's serial is never in it.")
     def get_characterisation(self):
         self._json(200, self.ctl.characterisation())
 
@@ -1226,7 +1226,7 @@ BODY: Dict[str, tuple] = {
     "put_limit_curve": ("name", "points", "path"),
     "post_path_measure": ("what", "by"),
     "post_relock": ("by",),
-    "post_characterise": ("by", "steps"),
+    "post_characterise": ("by", "steps", "baseline", "confirm"),
     "post_dac_check": ("show",),
     "post_dac_dismiss": ("device",),
     "post_dac_testfiles": ("path", "measurements"),

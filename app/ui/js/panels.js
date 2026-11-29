@@ -1126,6 +1126,9 @@
       const follows = (QA.S.server.prefs || {}).followRuns !== false;
       const rateHint = { 48000: 'Captures to 24 kHz: the audio band, with the most resolution per second.', 96000: 'Captures to 48 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Captures to 96 kHz: wide-band checks, such as an amplifier to 80 kHz.', 384000: 'Captures to 192 kHz, and only captures: the generator is silent at this rate, so only the measurements that listen run.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
       return [
+        // this unit's own figures, the baseline beside the characterisation so they can't be mistaken for each other
+        // (the owner, 25 November): per unit, not per project, so here under Hardware
+        panel('This analyzer’s own figures', 'characterise', [QA.charRows()]),
         panel('Connection', 'analyzer', [R.txt('Analyzer', st.connected ? (st.demo ? 'Simulated QA403 (demo mode)' : 'QuantAsylum QA403 · serial ' + st.serial) : 'Not connected', st.connected ? 'var(--text)' : 'var(--danger)', 'analyzer'),
           R.txt('Link', st.connected ? (st.demo ? 'None: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then Connect'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
           ...(st.connected ? [R.txt('Firmware', st.firmware != null ? String(st.firmware) + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),

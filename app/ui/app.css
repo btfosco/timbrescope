@@ -656,3 +656,34 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .dac-boxes + .dac-boxes { margin-top: 6px; }
 .box.off { border-style: dashed; background: transparent; color: var(--text-3); }
 .box.warn { border-color: var(--warn); }
+
+/* the analyzer's own figures: the welcome card, the Analyzer page's section, the sheet and the readout */
+.char-card { margin-top: 16px; }
+.char-pad { padding: 4px 18px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; }
+.char-unit { font-size: 13px; }
+.char-group { display: flex; flex-direction: column; gap: 6px; }
+.char-what { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.char-sub { font-size: 12px; line-height: 1.45; }
+.char-line { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); line-height: 1.45; overflow-wrap: anywhere; }
+.char-line .grow { min-width: 0; }
+.char-line button { flex: 0 0 auto; }
+.char-line.char-outOfDate, .char-line.char-none { border-color: var(--warn); }
+.char-line.char-notBuilt { color: var(--text-3); }
+.char-others summary { cursor: pointer; color: var(--text-2); font-size: 12px; }
+.char-other { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+/* the two side by side where the panel is wide enough to keep each line whole, else one under the other */
+.char-wrap { container-type: inline-size; }
+.char-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 8px 16px 12px; font-size: 12.5px; }
+@container (min-width: 640px) { .char-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.char-line { flex-wrap: wrap; }
+.char-line .grow { flex: 1 1 220px; }
+.char-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dialog.char-dialog { max-width: 760px; }
+.char-ticks { display: flex; flex-direction: column; gap: 6px; }
+.char-h { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.char-stages, .char-notread { margin: 0; padding-left: 22px; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.char-wiring { display: inline-flex; gap: 4px; margin-top: 6px; }
+.check.off { opacity: .55; cursor: default; }
+.char-higher { font-size: 12.5px; }
+.char-readout .table-scroll { max-height: none; }
+.banner.char-ending { flex-wrap: wrap; }

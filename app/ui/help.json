@@ -998,6 +998,16 @@
     "Underneath, the most power the second pass put into the second load."
    ]
   },
+  "characterise": {
+   "title": "The analyzer’s own figures",
+   "paras": [
+    "Two sets of figures belong to the analyzer itself, not to a project, so they are kept for the unit and shown on the welcome screen and under Hardware, Analyzer. The baseline is for analogue readings: what Check the analyzer keeps (its noise per range, distortion, response, low corner and crosstalk), and later readings say how far above it they stand. The characterisation is for DAC readings: each input range’s own noise at each capture rate, its own harmonics near the top of each range, its clip points, the steps between ranges and the difference between its inputs. A DAC reading is judged against it, and reads not judged without it.",
+    "Characterise… opens one sheet. Ticked: what is missing or out of date for the unit connected. For DAC readings, unbalanced inputs is the characterisation as built; balanced inputs is greyed, not built yet (DAC readings with balanced inputs run, and read not judged). The options: the polarity, with a 1.5 V dry cell; the wait after a rate change (a few minutes); and the louder points, which need the ceiling raised. Raising a ceiling is yours to do, on a project’s Project page, never done by the program: the sheet says to what.",
+    "It needs no project of its own: started from the welcome screen it runs with none open, on its own hookup, confirmed on the sheet. The sheet lists the cabling the ticked parts need in the order they are asked for. The program orders the parts to rewire as little as possible: every shorted-input reading first, then the unbalanced loopback (the baseline read there too), then the cables swapped, then a balanced loopback for a balanced baseline, then the cell.",
+    "Each prompt is a numbered list of what to plug, in order. The first takes the loopback cables off IN L+ and IN R+ before the shorting caps go on: left on, the noise is read wrong. The polarity asks Check polarity now or Skip it.",
+    "Each part is kept as soon as it is finished, so stopping part way loses only the part in progress. At the end it says plainly what was kept (for which wiring and capture rates, and when) and shows the readout: each range’s noise, its THD from the harmonics near its top, the clip points, the range steps, the channel difference, what was not read and why, and what a higher ceiling would add. View it brings the readout back later."
+   ]
+  },
   "job_wait": {
    "title": "A measurement waiting for you",
    "paras": [

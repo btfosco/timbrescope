@@ -197,6 +197,12 @@ STEPS: List[Dict[str, Any]] = [
 for _st in STEPS:
     _st["ask"] = " ".join(_st["do"]) + " " + _st["reads"]
 STEP_KEYS = tuple(s["key"] for s in STEPS)
+# The baseline for analogue readings ("Check the analyzer"'s readings), read in the same job where the bench is in its
+# loopback: what its prompt says is read next, and the balanced loopback's cabling (after the swap).
+BASELINE_READS = ("The analyzer's baseline for analogue readings is read next: its noise, distortion, response, low "
+                  "corner and crosstalk, as Check the analyzer reads them.")
+BALANCED_DO = ["Take the loopback cables and the shorting caps off the inputs.",
+               "Connect the outputs to the inputs balanced, with XLR loopback cables: OUT L to IN L and OUT R to IN R."]
 # The prompts after which the analyzer's outputs play (the loopback's tones, the rate waits' tone, the swap's): the
 # controller arms the outputs after these only. The shorted inputs' noise and the polarity check play nothing, so they
 # are read with the outputs disarmed (docs/api.md: armed only while something is allowed to play; the program's own).
@@ -1062,61 +1068,102 @@ def run(ctx, steps=None) -> Dict[str, Any]:
     swapped: Dict[str, Dict[str, float]] = {}
     polarity = None
     try:
-        if "shorted" in keys:
-            _ask(ctx, "shorted")
-            _noise(job)
-            job.done.append("shorted")
-        if any(k in keys for k in ("loopback", "rate-wait", "swap")):
-            _ask(ctx, "loopback")
-            job.ceiling = ceiling_dbv(job.qa)          # armed now for the tones (a silent step after it is not)
-            if "loopback" in keys:
-                _harmonics(job)
-                _low_freq(job)
-                _imd(job)
-                _range_steps(job)
-                _close_in(job)
-                _clip_points(job)
-                job.done.append("loopback")
+        try:
+            if "shorted" in keys:
+                _ask(ctx, "shorted")
+                _noise(job)
+                job.done.append("shorted")
+            wired = False                              # the bench in unbalanced loopback, straight, after its prompt
+            if any(k in keys for k in ("loopback", "rate-wait", "swap")):
+                _ask(ctx, "loopback")
+                wired = True
+                job.ceiling = ceiling_dbv(job.qa)      # armed now for the tones (a silent step after it is not)
+                if "loopback" in keys:
+                    _harmonics(job)
+                    _low_freq(job)
+                    _imd(job)
+                    _range_steps(job)
+                    _close_in(job)
+                    _clip_points(job)
+                    job.done.append("loopback")
+                if "swap" in keys:
+                    straight = _swap_reading(job)
+                if "rate-wait" in keys:
+                    _ask(ctx, "rate-wait")
+                    _rate_waits(job)
+                    if job.readings["waits"]:
+                        job.done.append("rate-wait")
+            _between(ctx, "loopback", wired)           # what else reads the unbalanced loopback (the baseline)
             if "swap" in keys:
-                straight = _swap_reading(job)
-            if "rate-wait" in keys:
-                _ask(ctx, "rate-wait")
-                _rate_waits(job)
-                if job.readings["waits"]:
-                    job.done.append("rate-wait")
-        if "swap" in keys:
-            _ask(ctx, "swap")
-            swapped = _swap_reading(job)
-            if straight and swapped:
-                job.done.append("swap")
-        if "polarity" in keys:
-            polarity = _polarity(job)
-            if polarity is not None:
-                job.done.append("polarity")
-    finally:
-        q = job.qa
-        q.output_pin = out_pin
-        if q.sample_rate != rate0 and job.set_rate is not None:
-            job.to_rate(rate0)
+                _ask(ctx, "swap")
+                swapped = _swap_reading(job)
+                if straight and swapped:
+                    job.done.append("swap")
+            _between(ctx, "swap", "swap" in keys)      # what reads the balanced loopback, after the swap
+            if "polarity" in keys:
+                polarity = _polarity(job)
+                if polarity is not None:
+                    job.done.append("polarity")
+        finally:
+            q = job.qa
+            q.output_pin = out_pin
+            if q.sample_rate != rate0 and job.set_rate is not None:
+                job.to_rate(rate0)
+    except BaseException as e:
+        # stopped part way (a Cancel, the hookup withdrawn, a failure): the parts finished go with the exception, so
+        # the controller can keep them; the part in progress is lost (the owner, 25 November)
+        try:
+            e.partial = _out(job, keys, rate0, wiring, straight if "swap" in job.done else {}, swapped, polarity,
+                             partial=True)
+        except Exception:                              # noqa: BLE001  nothing finished that can be kept
+            pass
+        raise
+    return _out(job, keys, rate0, wiring, straight, swapped, polarity)
 
+
+def _between(ctx, phase: str, wired: bool) -> None:
+    """The controller's turn between the characterisation's parts (ctx.between, when it gives one): after the
+    unbalanced loopback ("loopback"; wired: the bench is in it now) and after the swap ("swap"), so another part that
+    reads the same cabling (the analyzer's baseline) runs where it rewires least [the owner, 25 November: shorted
+    first, then loopback, then the swap, then the battery]."""
+    between = getattr(ctx, "between", None)
+    if between is not None:
+        between(phase, wired)
+
+
+def _out(job: "_Job", keys: List[str], rate0: int, wiring: str, straight, swapped, polarity,
+         partial: bool = False) -> Dict[str, Any]:
+    """run()'s figures from what the job read. partial: it stopped part way, so a step not finished keeps none of its
+    figures (an earlier record's are carried over when it is kept, _merge)."""
     readings = dict(job.readings)
     readings["made"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     readings["channelDiff"] = _channel_diff(straight, swapped)
     readings["polarityKnown"] = bool(polarity) and all(polarity.get(c) == "non-inverting" for c in CHANNELS)
     char = _C.characterisation_from(readings)
     out = char.to_json()
-    if "shorted" in keys:
+    if "shorted" in keys and "shorted" in job.done:
         missing = [r for r in _rates() if r not in job.read_rates]
         if missing:
             job.note("Noise not read at " + ", ".join(_W.num(r / 1000, "kHz") for r in missing)
                      + (": this run can't change the analyzer's rate." if job.set_rate is None else "."))
     else:
         missing = list(_rates())
-    out.update({"rate": rate0, "wiring": wiring, "stepsRun": list(job.done), "ratesRead": list(job.read_rates),
+    out.update({"rate": rate0, "wiring": wiring, "stepsRun": list(job.done),
+                "ratesRead": list(job.read_rates) if "shorted" in job.done else [],
                 "missingRates": missing, "polarity": polarity or {}, "notes": list(job.notes),
                 "ceilingDbv": None if job.ceiling is None or not math.isfinite(job.ceiling) else job.ceiling,
                 "aboveCeiling": copy.deepcopy(job.above)})
     out.update(copy.deepcopy(job.extra))
+    if partial:
+        out["notRun"] = [k for k in keys if k not in job.done]
+        for step, figs in STEP_FIGURES.items():
+            if step in job.done:
+                continue
+            for k in figs:
+                if k in out:
+                    out[k] = type(out[k])() if isinstance(out[k], (dict, list)) else None
+        if out.get("ceilingDbv") is None:
+            out.pop("ceilingDbv")
     return out
 
 
@@ -1194,3 +1241,157 @@ def keep(store_or_path, rate, wiring, figures, *, unit: str = "") -> None:
 def kept(store_or_path, rate, wiring, *, unit: str = "") -> Optional[dict]:
     """The figures kept for the unit at that capture rate and input wiring (run()'s JSON, merged), or None."""
     return BL.kept_characterisation(store_or_path, rate, wiring, unit=unit)
+
+
+# --- What the person is shown: the readout and the standing of what is kept (the owner, 25 November) ------------------
+
+# The wirings a characterisation is kept for, in the order the window lists them: unbalanced inputs are built;
+# balanced ones are not yet (their DAC readings run, and read "not judged").
+WIRINGS = ("unbalanced", "balanced")
+BUILT_WIRINGS = ("unbalanced",)
+# What a characterisation made now holds that one kept by an earlier version may not: each with what is not judged
+# until it is made again. Read from the figures themselves, so a record kept before a figure existed says so.
+CURRENT_FIGURES = (
+    ("mainsDbv", "the analyzer's own power-line figure", "a DAC's power-line products are not judged"),
+    ("clipByInputDbv", "each input's own clip point", "a tone near a range's top is judged against the lower input's"),
+    ("rangeStepRepeatDb", "how well the range steps repeat", "the range steps are taken as read once"),
+)
+
+
+def _harmonics_top(fig: Dict[str, Any], rng: int) -> Optional[Tuple[float, Dict[str, Optional[float]]]]:
+    """A range's own THD from the harmonics read nearest its top (the least distance under it that was read): (that
+    distance in dB, {L, R}: dB, the power sum of H2 to H20 against the tone), or None where none was read there."""
+    by = []
+    for k, v in (fig.get("harmonics") or {}).items():
+        r, _, under = str(k).partition("|")
+        try:
+            if int(r) == int(rng):
+                by.append((float(under), v))
+        except ValueError:
+            continue
+    if not by:
+        return None
+    under, hs = min(by, key=lambda x: x[0])
+    out: Dict[str, Optional[float]] = {}
+    for c in CHANNELS:
+        vals = [float(x) for x in ((hs or {}).get(c) or {}).values() if x is not None and math.isfinite(float(x))]
+        out[c] = 10.0 * math.log10(sum(10.0 ** (x / 10.0) for x in vals)) if vals else None
+    return under, out
+
+
+def _harmonics_count(fig: Dict[str, Any]) -> int:
+    """The most harmonics any record of the figures holds (H2 to H20 is 19)."""
+    n = 0
+    for v in (fig.get("harmonics") or {}).values():
+        for hs in (v or {}).values():
+            n = max(n, len(hs or {}))
+    return n
+
+
+def readout(fig: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The figures as the person is shown them at the end of a run and later (the owner, 25 November): tables, not
+    prose. {made, wiring, rates (the capture rates whose noise was read), noise: [{range, byRate {rate: {L, R}}}]
+    (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB), thdUnderDb (how far under the range's name it was read),
+    clip {L, R} (dBV), stepDb (to the next range up), stepTo}], channelDiff {levelDb, phaseDeg {997, 20000}}, polarity
+    {L, R} or None, stepsRun, notRead (sentences: what was not read and why), higherCeiling {points, needsDbv, inForceDbv}
+    or None (what a ceiling raised to needsDbv would add), waits {rate: seconds}}. None for no figures."""
+    if not fig:
+        return None
+    ranges = sorted({int(str(k).split("|")[0]) for k in (fig.get("noiseDbv") or {})}
+                    | {int(str(k).split("|")[0]) for k in (fig.get("harmonics") or {})}
+                    | {int(k) for k in (fig.get("clipByInputDbv") or fig.get("clipDbv") or {})})
+    rates = sorted({int(str(k).split("|")[1]) for k in (fig.get("noiseDbv") or {})})
+    noise = []
+    for r in ranges:
+        row = {str(rate): dict((fig.get("noiseDbv") or {}).get(f"{r}|{rate}") or {}) or None for rate in rates}
+        if any(row.values()):
+            noise.append({"range": r, "byRate": row})
+    steps = fig.get("rangeStepsDb") or {}
+    rows = []
+    for r in ranges:
+        top = _harmonics_top(fig, r)
+        clip = (fig.get("clipByInputDbv") or {}).get(str(r))
+        if clip is None and str(r) in (fig.get("clipDbv") or {}):
+            v = float(fig["clipDbv"][str(r)])
+            clip = {c: v for c in CHANNELS}
+        nxt = next(((k, v) for k, v in steps.items() if str(k).split("|")[0] == str(r)), None)
+        rows.append({"range": r, "thd": top[1] if top else {c: None for c in CHANNELS},
+                     "thdUnderDb": top[0] if top else None, "clip": dict(clip) if clip else {c: None for c in CHANNELS},
+                     "stepDb": float(nxt[1]) if nxt else None, "stepTo": int(str(nxt[0]).split("|")[1]) if nxt else None})
+    cd = fig.get("channelDiff") or {}
+    above = fig.get("aboveCeiling") or []
+    higher = None
+    if above:
+        higher = {"points": len(above), "needsDbv": _ceiling_to(max(float(a["toneDbv"]) for a in above)),
+                  "inForceDbv": fig.get("ceilingDbv"), "what": sorted({str(a.get("step")) for a in above})}
+    pol = fig.get("polarity") or None
+    return {"made": fig.get("made"), "wiring": fig.get("wiring"), "rates": rates, "noise": noise, "ranges": rows,
+            "channelDiff": {"levelDb": cd.get("levelDb"), "phaseDeg": dict(cd.get("phaseDeg") or {})} if cd else None,
+            "polarity": pol if pol else None, "polarityKnown": bool(fig.get("polarityKnown")),
+            "stepsRun": list(fig.get("stepsRun") or []), "notRead": [str(n) for n in fig.get("notes") or []],
+            "higherCeiling": higher, "waits": dict(fig.get("waitsS") or {}),
+            "missingRates": list(fig.get("missingRates") or [])}
+
+
+def _rates_words(rates: Sequence[int]) -> str:
+    """48000, 96000, 192000 -> "48, 96 and 192 kHz"."""
+    ks = [f"{r / 1000:g}" for r in rates]
+    if not ks:
+        return "no capture rate"
+    return (", ".join(ks[:-1]) + " and " + ks[-1] if len(ks) > 1 else ks[0]) + " kHz"
+
+
+def _day(at: Optional[str]) -> str:
+    """"2026-11-25T14:03:00Z" -> "25 Nov 2026", the day where the computer is."""
+    try:
+        t = datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return str(at or "")
+    if t.tzinfo is not None:
+        t = t.astimezone()
+    return f"{t.day} {t.strftime('%b %Y')}"
+
+
+def standing(fig: Optional[Dict[str, Any]], wiring: str) -> Dict[str, Any]:
+    """How the characterisation kept for one wiring stands, for the welcome card and the Analyzer page: {wiring,
+    state, made, rates, words, short, action}. state: "current", "outOfDate" (made by a version that read less, or a
+    capture rate missing), "skipped" (made, with points left out: the ceiling, the polarity), "none" or "notBuilt"
+    (balanced inputs, in this version). words: the card's line; short: the one line of what was skipped; action: what
+    the card offers ("view", "again", "characterise" or None)."""
+    W = wiring[0].upper() + wiring[1:]
+    if wiring not in BUILT_WIRINGS:
+        return {"wiring": wiring, "state": "notBuilt", "made": None, "rates": [], "short": None, "action": None,
+                "words": f"{W}: not available in this version, which makes no characterisation for {wiring} inputs "
+                         f"yet. DAC readings with {wiring} inputs run, but read 'not judged'."}
+    if not fig:
+        return {"wiring": wiring, "state": "none", "made": None, "rates": [], "short": None, "action": "characterise",
+                "words": f"{W}: not characterised. DAC readings with {wiring} inputs will read 'not judged' until it is."}
+    rates = sorted({int(str(k).split("|")[1]) for k in (fig.get("noiseDbv") or {})})
+    made = fig.get("made")
+    lacks = [(what, then) for key, what, then in CURRENT_FIGURES if key not in fig]
+    if _harmonics_count(fig) and _harmonics_count(fig) < len(HARMONICS):
+        lacks.insert(0, (f"harmonics 2 to {HARMONICS[-1]}", "997 Hz THD+N is not judged"))
+    missing = [r for r in CHAR_RATES if r not in rates]
+    ran = set(fig.get("stepsRun") or [])
+    not_run = [k for k in ("shorted", "loopback", "swap") if k not in ran]
+    if lacks or missing or not_run:
+        why = []
+        if lacks:
+            why.append(f"before this version read {lacks[0][0]}: {lacks[0][1]} until it is made again")
+        if missing:
+            why.append(f"noise not read at {_rates_words(missing)}: readings at that rate are not judged")
+        if not_run:
+            why.append("not run: " + ", ".join(not_run))
+        return {"wiring": wiring, "state": "outOfDate", "made": made, "rates": rates, "short": None, "action": "again",
+                "words": f"{W}: characterised {_day(made)}, at {_rates_words(rates)}, " + "; ".join(why) + "."}
+    skipped = []
+    above = fig.get("aboveCeiling") or []
+    if above:
+        skipped.append(f"points above {_dbv_words(float(fig.get('ceilingDbv') or 0.0))} not read (the ceiling)")
+    if not fig.get("polarityKnown"):
+        skipped.append("polarity not checked")
+    base = (f"{W}: characterised {_day(made)}, at {_rates_words(rates)}. DAC readings with {wiring} inputs are "
+            "judged against it.")
+    short = (skipped[0][0].upper() + "; ".join(skipped)[1:] + ".") if skipped else None
+    return {"wiring": wiring, "state": "skipped" if skipped else "current", "made": made, "rates": rates,
+            "short": short, "action": "view", "words": base}

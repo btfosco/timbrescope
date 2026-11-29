@@ -443,16 +443,28 @@ class Client:
         lines)."""
         return self.request("POST", "/api/v1/dac/signal", {"spec": spec}, timeout=120)
 
-    def characterise(self, by: Optional[str] = None, steps: Optional[List[str]] = None):
+    def characterise(self, by: Optional[str] = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
+                     confirm: Any = None):
         """Characterise the analyzer for DAC work [design 7.6, 7.5], as a job that stops at each step to have the bench
         rewired (shorting caps, loopback, the cables swapped, a dry cell for the polarity): continue_job at each prompt,
-        once done. Loopback from the analyzer's own outputs, the hookup confirmed. by: who started it; steps: the step
-        keys (characterisation() lists them; left out, those marked default)."""
+        once done (the polarity's with choice="check" or "skip"). by: who started it; steps: the step keys
+        (characterisation() lists them; left out, those marked default); baseline: "unbalanced" or "balanced" to keep
+        the analyzer's baseline for analogue readings in the same job. confirm: the characterisation's own hookup
+        ({key, checks}: characterisation()["hookup"], every check true once the person at the bench has read them;
+        True reads it and confirms it, for a person who has); with it no project is needed. Without it, loopback from
+        the analyzer's own outputs, the page's hookup confirmed."""
         body: Dict[str, Any] = {}
         if by:
             body["by"] = by
         if steps is not None:
             body["steps"] = list(steps)
+        if baseline is not None:
+            body["baseline"] = baseline
+        if confirm is True:
+            hk = self.characterisation()["hookup"] or {}
+            confirm = {"key": hk.get("key"), "checks": [True] * len(hk.get("checks") or [])}
+        if confirm is not None:
+            body["confirm"] = confirm
         return self.request("POST", "/api/v1/analyzer/characterise", body)
 
     def characterisation(self):
@@ -1248,6 +1260,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--step", action="append", default=None, metavar="KEY",
                    help="a step to run (shorted, loopback, rate-wait, swap, polarity: characterisation lists them); as "
                         "often as wanted; left out: those marked default")
+    p.add_argument("--baseline", choices=["unbalanced", "balanced"],
+                   help="also keep the analyzer's baseline for analogue readings, for this wiring, in the same job")
+    p.add_argument("--confirm", action="store_true",
+                   help="confirm the characterisation's own hookup (characterisation lists its checks: read them to the "
+                        "person at the bench first); then no project is needed")
     sub.add_parser("characterisation", help="the analyzer's characterisation kept for this unit, rate and input wiring, and its steps")
     a = ap.parse_args(argv)
     if a.cmd == "live" and a.action == "start" and not a.measurement:
@@ -1355,7 +1372,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "dac-signal":
             out = c.dac_signal(spec)
         elif a.cmd == "characterise":
-            out = c.characterise(by=a.by, steps=a.step)
+            out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=True if a.confirm else None)
         elif a.cmd == "windows":
             out = c.windows(a.n, rate=a.rate, name=a.name)
         else:

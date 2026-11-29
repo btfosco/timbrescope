@@ -174,7 +174,10 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   whose tone would pass it. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
   each leg plays half.
 - Characterising the analyzer for DAC work (its own outputs into its own inputs: harmonics, range steps and the like)
-  keeps to the same ceiling as every other run: the outputs are armed to the lower of its loudest tone and the
+  starts from the welcome screen's card "This analyzer's own figures" or from Hardware, Analyzer, on one sheet
+  ("Characterise this analyzer") that also keeps the baseline for analogue readings. It needs no project, confirms its
+  own hookup on the sheet, asks for each rewiring as a numbered list, keeps each part as it finishes, and ends with
+  what was kept and a readout. It keeps to the same ceiling as every other run: the outputs are armed to the lower of its loudest tone and the
   project's ceiling, and no tone passes it. A point whose tone would go above the ceiling is not played: its reading
   is a dash that says the ceiling that would let it play. A range step above the ceiling is read with the tone at the
   ceiling instead. A raised ceiling is part of the hookup it asks to be confirmed.

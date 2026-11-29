@@ -1242,6 +1242,46 @@
     });
     roundTrip(def);
     recipeFileSteps(def);
+    def('the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout', async () => {
+      const back = QA.S.server.project;
+      await nav('session');
+      await click('[data-act="project-close"]');
+      const card = await until('the card on the welcome screen, naming the unit by its label', () => { const c = $('#welcome .char-card'); return c && /QA403/.test(c.textContent) && $('#welcome .char-card [data-act="char-open"]') ? c : null; });
+      if (QA.S.server.analyzer.serial && card.textContent.indexOf(QA.S.server.analyzer.serial) >= 0) throw new Error('the welcome card shows the serial');
+      if (!/Balanced: not available in this version/.test(card.textContent)) throw new Error('balanced not said: ' + card.textContent.slice(0, 200));
+      await click('#welcome .wbuttons [data-act="char-open"]');
+      await until('the sheet', () => $('#sheet:not(.hidden) .char-dialog'));
+      if (!$('#sheet [data-act="char-tick"][data-key="balanced"]:disabled')) throw new Error('balanced inputs not greyed on the sheet');
+      // only the polarity, so it is quick: the other parts unticked
+      for (const k of ['baseline', 'unbalanced', 'rate-wait']) if (QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
+      if (!QA.S.ui.charSheet.ticks.polarity) await click('#sheet [data-act="char-tick"][data-key="polarity"]');
+      await until('its cabling listed: the cell', () => /1\.5 V dry cell held on each/.test($('#sheet').textContent));
+      if (!$('#sheet [data-act="char-start"]:disabled')) throw new Error('Start before its hookup was confirmed');
+      for (const b of Array.from(document.querySelectorAll('#sheet [data-act="char-check"]'))) { b.click(); await frame(); }
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('#sheet [data-act="char-start"]');
+      await until('the polarity’s choices, and no plain Continue', () => { const j = QA.S.server.job; return j && j.id !== before && j.state === 'waiting' && $('#welcome .banner.wait [data-act="job-choose"][data-id="check"]') && $('#welcome .banner.wait [data-act="job-choose"][data-id="skip"]') && !$('#welcome .banner.wait [data-act="job-continue"]'); }, 30000);
+      if (!/Check polarity now/.test($('#welcome .banner.wait').textContent)) throw new Error('the choice isn’t named for what it does');
+      await click('#welcome .banner.wait [data-act="job-choose"][data-id="check"]');
+      for (const c of ['L', 'R']) {
+        await until('IN ' + c + '’s cell, its steps as a list', () => { const j = QA.S.server.job; return j.state === 'waiting' && j.prompt.step === 'polarity:' + c && document.querySelectorAll('#welcome .banner.wait ol.wait-steps li').length === 3; }, 30000);
+        await click('#welcome .banner.wait [data-act="job-continue"]');
+        await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.step !== 'polarity:' + c, 15000);
+      }
+      const j = await jobDone(60000, before);
+      const end = (j.results[0] || {}).ending || '';
+      if (!end) throw new Error('it ended in silence: ' + JSON.stringify(j.results).slice(0, 200));
+      await until('the ending said, in the card', () => $('#welcome .char-ending') && $('#welcome .char-ending').textContent.indexOf(end.slice(0, 40)) >= 0);
+      await until('the readout, as tables', () => $('#sheet:not(.hidden) .char-readout'));
+      const cut = QA.unreadable();
+      if (cut.length) throw new Error('the readout, not readable: ' + cut.slice(0, 4).join(' · '));
+      await click('#sheet [data-act="char-view-close"]');
+      await until('the readout put away', () => !QA.S.ui.charView);
+      await openRecent(back.path);
+      await nav('analyzer');
+      await until('the Analyzer page: the baseline beside the characterisation', () => $('#panels .char-two') && /Baseline: for analogue readings/.test($('#panels').textContent) && /Characterisation: for DAC readings/.test($('#panels').textContent));
+      return end;
+    });
     def('a template: save it, apply it, delete it', async () => {
       await nav('session');
       await type('#tName', 'Self-test design');
@@ -2341,6 +2381,7 @@
         'export a recipe to a file and import it again: its name is taken, so the creator asks',
         'a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it',
         'the self-test’s recipes deleted: the lists no longer have them',
+        'the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout',
         'a template: save it, apply it, delete it',
         'a setup saved under a name, a setting changed, the setup applied, then deleted',
         'runs out to a file and back in as copies',
