@@ -42,3 +42,29 @@ def test_a_failed_path_check_is_named_with_its_run_and_when(ctl):
     day = Controller._when_words(made)
     assert day and day in why, (day, why)                              # and when it was made
     assert "DAC check" in why
+
+
+# ---- the previous run's messages clear when a new run starts (the owner, 26 November) -----------------------------------
+
+def test_a_new_run_clears_the_last_runs_error_and_warnings_keeping_them_in_the_log(ctl):
+    ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "session": {"dut": "none"}})
+    with ctl.lock:
+        ctl.error = "Level & distortion failed: The DAC has not been checked: the last DAC check failed."
+        ctl._alert("clipped", "Level & distortion, r0001")
+        ctl._alert("dacRestored", "a DAC")                              # not a run's: it stays
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    job = ctl.run("noise")
+    assert ctl.status()["error"] is None and "clipped" not in ctl.alerts and "dacRestored" in ctl.alerts
+    said = [e["text"] for e in ctl.log() if e.get("job") == job["id"] and e["text"].startswith("Cleared as")]
+    assert any("The DAC has not been checked" in t for t in said), said
+    assert any("The input clipped" in t for t in said), said
+    ctl.wait_job(job["id"], 60)
+
+
+def test_the_results_on_show_say_when_their_run_was_made(ctl):
+    """The window hides the checks of a run made before the job now running (they are that run's, not the new one's)."""
+    ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "session": {"dut": "none"}})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    j = ctl.wait_job(ctl.run("noise")["id"], 60)
+    r = ctl.results("noise")
+    assert r["runId"] == j["runIds"][0] and r["created"] and r["created"] >= j["created"]

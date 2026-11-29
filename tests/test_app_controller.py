@@ -354,7 +354,7 @@ def test_projects_from_the_welcome_screen_to_delete(tmp_path):
     assert d.session.name == "Amp rev B"
 
 
-def test_a_clipped_run_raises_a_sticky_warning_until_cleared(tmp_path):
+def test_a_clipped_run_raises_a_warning_that_stays_until_cleared_or_the_next_run(tmp_path):
     from qa403.fake import FakeAnalyzer
     ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False,
                      fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
@@ -368,12 +368,19 @@ def test_a_clipped_run_raises_a_sticky_warning_until_cleared(tmp_path):
     assert r["overloaded"]
     al = ctl.state()["alerts"]
     assert al["clipped"]["count"] == 1 and j["runIds"][0] in al["clipped"]["where"]
-    finish(ctl, ctl.run("thd"))
-    assert ctl.state()["alerts"]["clipped"]["count"] == 2                   # counted, not repeated in the log
-    assert sum(e["kind"] == "alert" for e in ctl.log()) == 1
+    time.sleep(0.2)
+    assert ctl.state()["alerts"]["clipped"]["count"] == 1                   # it stays after the run, until something clears it
+    # the next run starts: the warning left by the run before goes (the owner, 26 November), said in the log; the new
+    # run's own clip raises it afresh
+    j2 = finish(ctl, ctl.run("thd"))
+    al = ctl.state()["alerts"]["clipped"]
+    assert al["count"] == 1 and j2["runIds"][0] in al["where"]
+    assert any(e["text"].startswith("Cleared as job " + j2["id"]) and "The input clipped" in e["text"] for e in ctl.log())
     ctl.patch_settings({"thd": {"range": "Auto"}})
     finish(ctl, ctl.run("thd"))
-    assert ctl.state()["alerts"]["clipped"]["count"] == 2                   # a clean run doesn't clear it: it's sticky
+    assert "clipped" not in ctl.state()["alerts"]                          # a clean run starts with it cleared
+    ctl.patch_settings({"thd": {"range": 6}})
+    finish(ctl, ctl.run("thd"))
     with pytest.raises(ApiError):
         ctl.clear_alerts("wrong")
     assert ctl.clear_alerts("clipped") == {} and ctl.state()["alerts"] == {}

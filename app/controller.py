@@ -2069,6 +2069,26 @@ class Controller:
         else:
             a.update(count=a["count"] + n, last=now, where=where)
 
+    RUN_ALERTS = ("clipped", "dropped", "glitch", "ranged", "inputLimit")     # the warnings a run or live mode raises
+
+    def _clear_for_new_run(self, jid: Optional[str]) -> None:
+        """(the lock held) A run starts (a measurement, a sequence, a recipe, the characterisation, live mode): the
+        messages left on the screen by the run before (its error, its warnings) go, so an old message is never read as
+        the new run's (the owner, 26 November). Each is said in the log first, under the new job, so it stays
+        reachable there; the error itself was logged when it happened, and the run's own record keeps its checks."""
+        gone = []
+        if self.error and not self._error_is_analyzers():
+            gone.append(self.error)
+            self.error = None
+        for kind in self.RUN_ALERTS:
+            a = self.alerts.pop(kind, None)
+            if a is not None:
+                n = int(a.get("count") or 1)
+                gone.append(f"{self.ALERT_TEXT[kind]} {'once' if n == 1 else f'{n} times'}, last in {a.get('where')} at "
+                            f"{str(a.get('last') or '')[11:16]}")
+        for g in gone:
+            self._log("job", f"Cleared as {'job ' + jid if jid else 'live mode'} started: {g.rstrip('.')}.", job=jid)
+
     def clear_alerts(self, kind: Optional[str] = None) -> dict:
         with self.lock:
             if kind is None:
@@ -3149,7 +3169,7 @@ class Controller:
                 self._show_page(ms[0])
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             self.job, self.jobs[job.id] = job, job
-            self.error = None
+            self._clear_for_new_run(job.id)
             self._log("job", f"{'Sequence' if kind == 'sequence' else 'Repeat' if kind == 'repeat' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
             job.thread = threading.Thread(target=self._repeat_main if kind == "repeat" else self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
@@ -4087,7 +4107,7 @@ class Controller:
             self.session.data["recipeRunCount"] = n
             job.recipe_run = f"q{n:04d}"
             self.job, self.jobs[job.id] = job, job
-            self.error = None
+            self._clear_for_new_run(job.id)
             self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (
                       f", once for each format of the DAC page's list: {len(passes)} round{'s' if len(passes) != 1 else ''} "
                       f"({', '.join((p.get('levelText') or {}).get(every, '') for p in passes)})"
@@ -8300,7 +8320,7 @@ class Controller:
             job.session = self.session
             job.hookup_key = self._hookup_key()
             self.job, self.jobs[job.id] = job, job
-            self.error = None
+            self._clear_for_new_run(job.id)
             armed = self.char_armed_dbv(self.settings)
             more = ("" if armed >= self.char_arm_dbv() else
                     f" Points whose tone would pass it are left out, each saying so: a ceiling of "
@@ -8525,7 +8545,7 @@ class Controller:
                 if self.qa is not None:
                     self.qa.disarm()
                 raise ApiError(502, "live_failed", str(e))
-            self.error = None
+            self._clear_for_new_run(None)
             if shows:
                 self._show_page(meas)
             self._log("live", f"Live: {ST.TITLES[meas]}")
@@ -9511,7 +9531,9 @@ class Controller:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
             own = self._own(m, rid, res)
             v = _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid))
-            out = {"measurement": m, "runId": rid, "results": res, "verdict": v,
+            # when the run on show was made: the window hides its checks while a later job runs (they are that run's)
+            made = next((r.get("created") for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), None)
+            out = {"measurement": m, "runId": rid, "created": made, "results": res, "verdict": v,
                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=float((self.settings.get(m) or {}).get("extGain") or 0.0))}
             # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
             ug = None if v is not None or _cut_short(res) or not (self.settings["limits"] or {}).get("on") else E.ungraded(m, res, self.settings["limits"])

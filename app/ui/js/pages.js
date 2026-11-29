@@ -495,6 +495,11 @@
     const cont = needs === 'choice' ? '' : `<button type="button" class="primary" data-act="job-continue"${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
     return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
+  QA.staleChecks = (r, live) => {
+    const j = QA.S.server.job;
+    if (live || !j || !QA.jobActive(j)) return false;
+    return (j.runIds || []).indexOf(r.runId) < 0 && (!r.created || String(r.created) < String(j.created));
+  };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];
     const a = st.analyzer;
@@ -524,7 +529,8 @@
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const r = live || QA.S.results[page];
-      const checks = r && r.results ? r.results.checks || [] : [];
+      // a run made before the job now running: its checks are that run's, not the new one's, and wait in its record
+      const checks = r && r.results && !QA.staleChecks(r, live) ? r.results.checks || [] : [];
       checks.filter((c) => !(al.clipped && /^The input clipped/.test(c.text))).forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(c.text)}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
     }
     return out.join('');

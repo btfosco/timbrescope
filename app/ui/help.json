@@ -1509,7 +1509,7 @@
   "alerts": {
    "title": "Clipped and lost-data warnings",
    "paras": [
-    "These warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed. Another project opened clears them: they name that project’s runs.",
+    "These warnings stay up until you clear them or start the next run, so a problem that came and went while you were at the bench isn’t missed. A new run clears what the run before left (these warnings, its error, its checks above the page), so an old message is never read as the new run’s: each stays in the log, and the run’s checks in its record. Another project opened clears them too: they name that project’s runs.",
     "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too, and on Level & distortion and Noise & hum the headline, the tiles and the readings give its figures as the analyzer’s, not the device’s, with no verdict. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
     "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). After an underrun (the output gapped) the average and the peak hold start again, so the readings stay right; a dropped block (the Mac lagging) is simply missing from the average, which carries on; single runs move their data in one transfer and aren’t affected.",
     "Live mode caught a glitch: a sharp step that didn’t repeat (see the glitch catcher). The warning says where and how big.",

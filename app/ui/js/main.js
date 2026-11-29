@@ -133,6 +133,7 @@
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
     rev = st.rev;
     answerAsk(st);
+    QA.newRunClears(prev, st);
     const page = st.view.page;
     const pid = (x) => (x && x.project ? x.project.path : null);
     const switched = prev && pid(prev) !== pid(st);
@@ -153,6 +154,21 @@
     QA.render();
     if (QA.bannerDue(prev, st)) setTimeout(() => { const b = $('banners'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }, 120);
   }
+  // A new run (any job, or live mode) starts: what the run before left on the screen goes (the owner, 26 November): the
+  // message at the bottom (a refusal), an error once dismissed (so the next one shows), the characterisation's ending.
+  // The app clears its own error and warnings, saying each in the log; the run on show keeps its checks in its record,
+  // and the banners hide them while a later job runs (QA.staleChecks).
+  QA.newRunClears = (prev, st) => {
+    const j = st && st.job, pj = prev && prev.job;
+    const started = j && QA.jobActive(j) && (!pj || pj.id !== j.id);
+    const live = st && st.live && st.live.measurement && !(prev && prev.live && prev.live.measurement);
+    if (!started && !live) return false;
+    const ui = QA.S.ui;
+    if (ui.toast) { ui.toast = null; clearTimeout(QA._toastT); }
+    ui.dismissed = null;
+    ui.charEnd = null;
+    return true;
+  };
   // The banner over the page is brought into view when a recipe starts and whenever a job stops to wait for the person
   // (a new prompt): the page may be scrolled down to the card Run was pressed on, and what to do next is in the banner.
   QA.bannerDue = (prev, st) => {
