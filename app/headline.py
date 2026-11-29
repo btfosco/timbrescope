@@ -103,7 +103,8 @@ def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     if own and own.get("same"):
         text += " That is the analyzer’s own floor: the device is at least this good."
     elif own and own.get("close"):
-        text += f" Only {own['least']:.0f} dB above the analyzer’s own: part of it is the analyzer’s."
+        # to a tenth, as the tile: a margin short of the three-times rule (app.baseline) never reads as one clear of it
+        text += f" Only {own['least']:.1f} dB above the analyzer’s own: part of it is the analyzer’s."
     inv = [k for k, c in named.items() if c.get("polarity") == "inverted"]
     if inv:
         # one tone can't tell an inversion from a delay of half a cycle (a converter or DSP stage): say both
@@ -154,7 +155,7 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     if own and own.get("same"):
         text += " That is the analyzer’s own noise on this input range: the device is at least this quiet."
     elif own and own.get("close"):
-        text += f" Only {own['least']:.0f} dB above the analyzer’s own noise: part of it is the analyzer’s."
+        text += f" Only {own['least']:.1f} dB above the analyzer’s own noise: part of it is the analyzer’s."
     return text
 
 

@@ -15,7 +15,10 @@ def test_a_distortion_reading_in_words():
     assert "mostly hum (twice the mains: ripple)" in t and t.endswith("One channel reads inverted against the other (or lags it by about half a cycle).")
     t = HL.headline("thd", {"channels": {"L": ch}}, {"same": True, "close": True, "least": 0.2})["text"]
     assert "the analyzer’s own floor" in t
-    assert "Only 3 dB above the analyzer’s own" in HL.headline("thd", {"channels": {"L": ch}}, {"same": False, "close": True, "least": 3.2})["text"]
+    assert "Only 3.2 dB above the analyzer’s own" in HL.headline("thd", {"channels": {"L": ch}}, {"same": False, "close": True, "least": 3.2})["text"]
+    # just short of the three-times margin (9.54 dB): to a tenth, never rounded up to a figure that would be clear of it
+    t = HL.headline("thd", {"channels": {"L": ch}}, {"same": False, "close": True, "least": 9.5})["text"]
+    assert "Only 9.5 dB above the analyzer’s own: part of it is the analyzer’s." in t, t
 
 
 def test_a_noise_reading_in_words_and_the_rest_by_their_summary():
@@ -24,6 +27,8 @@ def test_a_noise_reading_in_words_and_the_rest_by_their_summary():
     assert h["text"] == "Noise is −92.0 dBV / −95.0 dBV (25.1 µV), A-weighted: mostly hum (the mains frequency itself)."
     q = HL.headline("noise", {"weighting": "None", "channels": {"L": {"rms": -111.9, "humShare": 0.005}}}, {"same": True})["text"]
     assert "hiss, with no hum to speak of" in q and "at least this quiet" in q
+    q = HL.headline("noise", {"weighting": "None", "channels": {"L": {"rms": -111.9, "humShare": 0.005}}}, {"same": False, "close": True, "least": 9.5})["text"]
+    assert "Only 9.5 dB above the analyzer’s own noise: part of it is the analyzer’s." in q, q
     assert HL.headline("fr", {"summary": "Flat within ±0.02 dB, 20 Hz – 20 kHz"})["text"] == "Flat within ±0.02 dB, 20 Hz – 20 kHz."
     assert HL.headline("zout", None) is None and HL.headline("gen", {"summary": "Played"})["good"] == ""
     assert set(ST.MEASUREMENTS) <= set(HL.GOOD)                          # every measurement has its yardstick (or says it has none)
