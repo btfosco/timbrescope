@@ -1261,7 +1261,9 @@
       if (!QA.S.ui.charSheet.ticks.polarity) await click('#sheet [data-act="char-tick"][data-key="polarity"]');
       await until('its cabling listed: the cell', () => /1\.5 V dry cell held on each/.test($('#sheet').textContent));
       if (!$('#sheet [data-act="char-start"]:disabled')) throw new Error('Start before its hookup was confirmed');
-      for (const b of Array.from(document.querySelectorAll('#sheet [data-act="char-check"]'))) { b.click(); await frame(); }
+      // each tick redraws the sheet: the boxes are looked up afresh each time
+      const nChecks = document.querySelectorAll('#sheet [data-act="char-check"]').length;
+      for (let i = 0; i < nChecks; i++) await click(`#sheet [data-act="char-check"][data-i="${i}"]`);
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('#sheet [data-act="char-start"]');
       await until('the polarity’s choices, and no plain Continue', () => { const j = QA.S.server.job; return j && j.id !== before && j.state === 'waiting' && $('#welcome .banner.wait [data-act="job-choose"][data-id="check"]') && $('#welcome .banner.wait [data-act="job-choose"][data-id="skip"]') && !$('#welcome .banner.wait [data-act="job-continue"]'); }, 30000);

@@ -3429,8 +3429,10 @@ No verdict.
 
 With `trend.by` `By hand` the readings are not timed: the job stops before each one (`state` `waiting`, `prompt {step:
 "hand", note, reading, text}`, the outputs off) for something to be set at the bench, and `POST
-/api/v1/jobs/{id}/continue` `{prompt, by, answer}` gives what it was set to and takes one reading; an empty `answer` ends the run
-once there are two readings, and a cancel while it waits keeps the readings so far. `trend.what` names what is stepped
+/api/v1/jobs/{id}/continue` `{prompt, by, answer}` gives what it was set to and takes one reading (`needs` `answer`: an
+empty one is refused, `400 answer_needed`); from the third reading on the prompt also offers `choices` `[{id: "finish",
+label: "Finish: no more readings"}]` (`needs` `choice or answer`), and `choice: "finish"` ends the run, a reading typed
+as "finish" being a reading. A cancel while it waits keeps the readings so far. `trend.what` names what is stepped
 ("Volume, o'clock"). The results then carry `hand {what, labels, numeric, rows: [{label, x, balance, L: {level, fund,
 thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the number typed, where every entry begins
 with one and no two are the same (`numeric`), else 1, 2, 3. Either way `graph.balance` is the right input's level less

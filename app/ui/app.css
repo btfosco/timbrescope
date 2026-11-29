@@ -673,7 +673,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-other { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 /* the two side by side where the panel is wide enough to keep each line whole, else one under the other */
 .char-wrap { container-type: inline-size; }
-.char-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 8px 16px 12px; font-size: 12.5px; }
+.char-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 12.5px; }
 @container (min-width: 640px) { .char-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .char-line { flex-wrap: wrap; }
 .char-line .grow { flex: 1 1 220px; }
@@ -687,3 +687,4 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-higher { font-size: 12.5px; }
 .char-readout .table-scroll { max-height: none; }
 .banner.char-ending { flex-wrap: wrap; }
+.banner.wait > .grow { flex: 1 1 60%; min-width: 0; }
