@@ -2163,32 +2163,50 @@ simulated player plays each file when asked, and nobody is asked.
 ### Characterising the analyzer
 
 The standings need the analyzer's own figures, measured once per unit and kept beside its baseline.
-`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm?, level?}` → `202` with the job (kind
+`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm, level?}` → `202` with the job (kind
 `characterise`).
 
-**With its own hookup** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): the sheet offers how
-loud this run may play, `level` 0, 10 or 16.5 (dBV; 0 left out), chosen by the person, and `GET
-/api/v1/analyzer/characterisation`'s `sheet.levels` gives each with what it adds and its own hookup `{key, checks,
-lead}` (nothing but the analyzer connected; it plays up to that level). The key names the level exactly and the analyzer
-connected (demo or real, which unit, by a digest, never the serial): `confirm: {key, checks: [true, ...]}`, once the
-person at the bench has read the checks, stands for that level on that analyzer only. Nothing but the analyzer is
-connected, so the level is capped only by the analyzer's own limit (+16.5 dBV), never by a project's ceiling, which is
-neither read nor changed: a run with no project open never inherits the last project's. It then needs **no project**:
-started with none open it runs with none open, and in a project it leaves the page's settings as they are; the person is
-never asked to name a project for something that belongs to the analyzer. Another key (another level, another analyzer
-connected since) is `409 hookup_changed`, a check not true `400 hookup_incomplete`, a level the sheet doesn't offer
-`400 bad_request`. While the signal comes from a DAC (`dac.source` a digital one) a part that plays from the analyzer's
-outputs (`loopback`, `rate-wait`, `swap`, the baseline) is refused before any confirmation is taken, `409
-dac_source_set`; the shorted inputs and the polarity play nothing and may run (`sheet.playsBlocked` says why the rest
-are greyed). What it was started with (the settings, the level, the analyzer) is taken under the lock its checks were
-made under: a ceiling raised from elsewhere afterwards never reaches what it plays, and before every arming (after each
-prompt, after a change of capture rate, before each of the baseline's tone steps) the confirmation is checked again;
-one that no longer stands ends the job, nothing more played. A DAC held for the session is let go of as it starts.
-`POST /api/v1/analyzer/characterise/prepare` (the window, as it opens the sheet): live mode and the tone kept between
-runs stop, the outputs are silenced and the page's hookup is withdrawn, said in the log, before the person is asked to
-disconnect anything; it answers as `GET /api/v1/analyzer/characterisation`. On the command line `characterise
---confirm [--level 10]` prints the checks it fetched, with their key, and sends that key: a hookup changed since is
-refused, never confirmed unseen; the Python client's `characterise(confirm=...)` takes the `{key, checks}` shown. `baseline`:
+**Its own hookup, always** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): a request
+without `confirm` is `400 confirm_needed`, saying to fetch `GET /api/v1/analyzer/characterisation`, read the checks of
+`sheet.levels`' entry for the level to the person at the bench, and send `confirm` with `level`. The page's hookup
+never starts one. The sheet offers how loud this run may play, `level` 0, 10 or 16.5 (dBV; 0 left out), chosen by the
+person, and `sheet.levels` gives each `{dbv, label, adds, enabled, why, hookup}`: `label` the level as said ("0 dBV",
+"+10.0 dBV"), `adds` what it reads that the level under it doesn't, and its own hookup `{key, checks, lead}`: nothing
+but the analyzer connected; it plays up to that level; and above 0 dBV, that level in V RMS and V peak, and that no
+shorting cap or terminator is on any output (OUT L+, OUT L−, OUT R+, OUT R−). The key names the level exactly and the
+analyzer connected (demo or real, which unit, by a digest, never the serial): `confirm: {key, checks: [true, ...]}`,
+once the person at the bench has read the checks, stands for that level on that analyzer only. **Inside an open
+project its ceiling still holds**: a level above it has `enabled` false and `why` saying to close the project or raise
+its ceiling on its Project page, and is refused, `409 level_above_ceiling`; no ceiling is ever changed by the
+characterisation. With **no project** open the three levels are offered, capped only by the analyzer's own limit
+(+16.5 dBV), and the run reads the program's defaults with the connected analyzer's own settings, never what the last
+project left (its source, ceiling or wiring); started with none open it runs with none open, and in a project it leaves
+the page's settings as they are. In order, the refusals: while the signal comes from a DAC (`dac.source` a digital
+one) a part that plays from the analyzer's outputs (`loopback`, `rate-wait`, `swap`, the baseline) is `409
+dac_source_set`, before anything else is looked at (the shorted inputs and the polarity play nothing and may run:
+`sheet.playsBlocked` says why the rest are greyed, and the sheet then offers the shorted inputs' noise as a part of
+its own, `parts` key `shorted`); no `confirm`, `400 confirm_needed`; a level the sheet doesn't offer, `400
+bad_request`; one above an open project's ceiling, `409 level_above_ceiling`; an analyzer whose serial can't be read, `409
+unit_unknown` (what it reads couldn't be kept as its own); another key (another level, another analyzer connected
+since), `409 hookup_changed`; a check not true, `400 hookup_incomplete`. Starting withdraws the page's hookup (said in
+the log), under the lock its checks were made under. What it was started with (the settings, the level, the analyzer
+that owns it) is taken under that lock: a ceiling raised from elsewhere afterwards never reaches what it plays, and
+before every arming (after each prompt that plays, after a change of capture rate, before each of the baseline's tone
+steps) the confirmation, the source and the open project's ceiling are checked again. A settings change that makes
+the source a DAC, or lowers the open project's ceiling under the level, stops a running or waiting job at once, the
+outputs disarmed (`cancelReason` says why). A change of capture rate inside the job opens the analyzer again: the
+program takes the new driver at once (the driver in use, the job's and `analyzer.rate` always agree), then checks it is
+the unit that owns the job, by its serial; another unit, or one whose serial can't be read, stops the job, never armed,
+and nothing is kept under it. A tone already playing stops as its authorisation goes: the driver asks before each
+chunk it hands the analyzer, so a Cancel or a withdrawal during a long tone (the 87 s rate wait) stops it at once. A DAC
+held for the session is let go of as it starts. `POST /api/v1/analyzer/characterise/prepare` (the window, as it opens
+the sheet): the outputs are disarmed and the page's hookup withdrawn at once (said in the log), live mode and the tone
+kept between runs stop, and it answers as `GET /api/v1/analyzer/characterisation` only once nothing plays any more,
+live mode's reader included; if that takes longer than a few seconds it is `409 still_playing` and the sheet doesn't
+open. On the command line `characterise --confirm [--level 10]` never ticks what nobody saw: with `--key KEY` it sends
+the key read out to the person earlier (one changed since is refused); at a terminal, without `--key`, it shows the
+checks with their key and takes a typed `yes`; with neither (a script, a pipe) it refuses and sends nothing. The Python
+client's `characterise(confirm=...)` takes the `{key, checks}` shown. `baseline`:
 `unbalanced` or `balanced` also keeps the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
 noise per range, distortion, response, low corner, crosstalk, each graded as that recipe grades it) for the capture rate
 in force and that wiring, in the same job; no runs are kept in a project for it. Nothing to run (`steps` empty, no
@@ -2199,31 +2217,32 @@ prompt arms nothing, each of its tone steps arms itself on a hookup checked agai
 outputs off), then the swap, then a balanced loopback for a balanced baseline
 (`prompt.step` `baseline-balanced`), then the cell. Each part is kept as soon as it is finished, while the job still runs: a run stopped part way (a
 Cancel, the hookup withdrawn, a failure, the program's process ended) keeps the parts done and loses only the part in
-progress. The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
-genLeft}`: a part run again replaces only itself, every other part keeping its own date, firmware, level and notes; a
+progress; a part that can't be kept (the settings folder can't be written) stops the job there, and its ending says
+which parts reached storage and which were read but couldn't be kept (no folder path in the window or the log). The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
+genLeft, failures}`: a part run again replaces only itself, and the whole of itself (its other capture rates' noise
+and waits read before go with it, so no old reading carries the new part's date or firmware), every other part keeping
+its own date, firmware, level and notes; a
 figure no part holds is absent, never an empty stand-in; `made` is its oldest part's, so a record never looks newer
 than what it holds; a step asked for that read nothing says why in `unreadNotes`. `wirings[].state` `current` needs
-every required part (shorted, loopback, swap), the noise of every input range at every capture rate on both channels,
-harmonics and the inputs' difference, all made with the firmware the unit runs now; a relock timed alone is no
-baseline. The job's
+every required part (shorted, loopback, swap), each with its firmware known, the noise of every input range at every
+capture rate on both channels, every harmonic (H2 to H20) of each point on both inputs, and the inputs' difference
+(its level and both phase readings, 997 Hz and 20 kHz), all made with the firmware the unit runs now; a record that
+isn't current (or current with points left out, `skipped`) is not handed to a DAC run, whose figures read `not judged`
+against it (its `meta.characterisationWhy` says why); a relock timed alone is no baseline. The job's
 `results[0]` says how it ended, in all cases: `ending` ("Characterisation finished and kept for this analyzer
 (unbalanced, at 48, 96 and 192 kHz), 28 Nov 2026, 17:45: the shorted inputs' noise, the loopback, the swap. Baseline
 kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation stopped before it finished
-(cancelled): kept ...; not read: the swap."), `readout` (below), `kept {wiring, stepsRun, rates, baseline}` and the notes
-as `checks`.
+(cancelled): kept ...; not read: the swap."; a baseline-only run adds "No DAC characterisation was kept: no part of
+it was ticked."), `readout` (below), `kept {wiring, stepsRun, rates, baseline}` and the notes
+as `checks`. The last characterisation's job stays in `GET /api/v1/state`'s `charJob`, apart from a project's
+`job`, so its ending is still there after a project is opened, until the next run starts.
 
-**Without it** it plays from the
-analyzer's own outputs into its inputs on the page's hookup, up to the page's ceiling (a settings change that lapses
-that hookup stops it at once, the outputs silenced), so it needs `dac.source` `"Analyzer outputs"`, nothing connected (409
-`not_loopback` otherwise), no attenuator after the outputs (`path.pad`) or gain before the inputs (`path.extL`,
-`path.extR`) set (409 `pad_in_the_way` otherwise: every figure would be off by that part) and the hookup confirmed. The output ceiling holds here as in every run: the outputs are
-armed to the lower of its loudest tone (+16.5 dBV, unbalanced) and the project's ceiling (`session.ceiling`: 0 dBV
-unless raised, and a raised ceiling is part of the hookup confirmed), and no tone passes it. At 0 dBV the points whose
-tone would pass it (the harmonics, low frequencies and modulation distortion nearest the tops of the +6 to +18 dBV
+The outputs are armed to the level chosen on the sheet, and no tone passes it. At 0 dBV
+the points whose tone would pass it (the harmonics, low frequencies and modulation distortion nearest the tops of the +6 to +18 dBV
 ranges, the clip points) are not played: they are dashes, listed in `figures.aboveCeiling` (`{step, what, toneDbv}`)
-and said in the job's notes with the ceiling that would let them play; the range steps above it are read with the
-tone at the ceiling instead (`readAtDbv`). `figures.ceilingDbv` is the level it played up to. Raised to +16.5 dBV or
-more, every step plays. The outputs are armed only for the steps that play (`loopback`, `rate-wait`, `swap`): the
+and said in the job's notes with the sheet's level that would let them play; the range steps above it are read with
+the tone at that level instead (`readAtDbv`). `figures.ceilingDbv` is the level it played up to. At +16.5 dBV every
+step plays. The outputs are armed only for the steps that play (`loopback`, `rate-wait`, `swap`): the
 shorted inputs' noise and the polarity check are read with them disarmed. A tone block that reads more than the inputs
 take silences the outputs, raises `alerts.inputLimit`, is said in the log and withdraws the hookup, as in any run,
 across a change of capture rate inside the job too. It stops at each step for the bench to be rewired, its prompt
@@ -2256,19 +2275,19 @@ page's section "This analyzer's own figures" and the sheet show:
 |---|---|
 | `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
 | `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
-| `wirings` | per wiring, unbalanced then balanced: `{wiring, state, made, rates, words, short, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above +0.0 dBV not read (the ceiling); polarity not checked."); `none`; `notBuilt` (balanced inputs, not available in this version: their DAC readings run, and read `not judged`). `action`: `view`, `again`, `characterise` or null |
-| `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record kept before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level the run played to, the generator's own limit, not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
+| `wirings` | per wiring, unbalanced then balanced: `{wiring, state, made, rates, words, short, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (balanced inputs, not available in this version: their DAC readings run, and read `not judged`). `action`: `view`, `again`, `characterise` or null |
+| `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record kept before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, words}` |
 | `others` | the other units with figures kept, by label: `{label, wirings, baseline}` |
 | `hookup` | the characterisation's own hookup, for `confirm` |
-| `sheet` | `{parts, options, stages}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced, `enabled` false) and `options` (polarity; rate-wait; louder, never enabled here: its `beside` says to what the ceiling must be raised, which is the person's own act on a project's Project page) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `stages`: the cabling each part needs, `{stage, for, words}` in the order the run asks for it |
+| `sheet` | `{parts, options, levels, level, playsBlocked, minutes, stages}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced, `enabled` false; and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `stages`: the cabling each part needs, `{stage, for, words}` in the order the run asks for it |
 
 The characterisation is made with the loopback wired unbalanced, whatever wiring the Project page names: the outputs
 are armed unbalanced and the inputs taken as unbalanced for the whole job, and the figures are kept for unbalanced
 inputs. A DAC run looks the characterisation up by the project's input wiring, so a project whose inputs are wired
 balanced has none to be judged against, and a DAC run read with balanced inputs gives its readings as `not judged`.
 The generator is held at least 8 dB under its output range's full scale, so the analyzer's own harmonics are read up
-to about +10 dBV (3.2 V), and only with the project's ceiling raised that far: a DAC output louder than that is not
+to about +10 dBV (3.2 V), and only at a level of +10 dBV or more chosen on the sheet: a DAC output louder than that is not
 judged at full level (its THD+N, harmonics, SINAD and ENOB there read `not judged`).
 
 ## Results
@@ -4667,8 +4686,11 @@ shown to a person.
 | 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force (the message names the measurement and why) |
 | 409 | `files_in_the_way` | `POST /dac/testfiles`: the folder holds a file that isn't this app's own earlier set (a `manifest.json` of someone else's, a file it lists that isn't one of the set's or has changed, or a file under a name the new set would take): the message names it; nothing removed or written |
 | 400 | `bad_signal` | `POST /dac/signal`: a description that can't be made (over full scale, an unknown kind, a field missing) |
-| 409 | `pad_in_the_way` | characterising the analyzer while the Project page names an attenuator after the outputs or a gain before the inputs |
-| 409 | `not_loopback` | characterising the analyzer needs its outputs looped back to its inputs, nothing connected, and the analyzer's outputs as the source |
+| 409 | `pad_in_the_way` | measuring the input's impedance with a part in the loop |
+| 400 | `confirm_needed` | characterising the analyzer without its own sheet's confirmation |
+| 409 | `level_above_ceiling` | characterising the analyzer at a level above the open project's ceiling |
+| 409 | `unit_unknown` | characterising an analyzer whose serial can't be read |
+| 409 | `still_playing` | the characterisation's sheet asked for while something still plays after a few seconds |
 
 Every other code is named where its call is described, and all of them, with their statuses, are listed in
 [api-reference.md](api-reference.md#errors), generated from the code. The client adds two of its own, with status 0:
@@ -4801,7 +4823,7 @@ runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | rep
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 audio-devices | dac | dac-check [--wait] [--no-show] | dac-release | dac-dismiss [--device ID]
 dac-testfiles [--path DIR] [--measurement M ...] | dac-signal kind=sine rate=48000 bits=24 level=-1
-characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] [--confirm [--level 0|10|16.5]] | characterisation
+characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] --confirm [--key KEY] [--level 0|10|16.5] | characterisation
 ```
 
 Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the

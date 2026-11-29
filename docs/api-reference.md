@@ -53,8 +53,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/path/measure` | `what`, `by` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
 | POST | `/api/v1/analyzer/relock` | `by` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
 | DELETE | `/api/v1/baseline` | none | Forget the connected analyzer's baseline for the rate and wiring in use. |
-| POST | `/api/v1/analyzer/characterise` | `by`, `steps`, `baseline`, `confirm`, `level` | Characterise the analyzer for DAC work, as a job (202): its own noise per range and capture rate, harmonics, low frequencies, modulation distortion, range steps, channels and polarity, the bench rewired at each prompt (POST /jobs/{id}/continue; the polarity prompt takes a choice, check or skip). {by?: who started it, steps?: the step keys to run (GET /analyzer/characterisation lists them; left out, every step marked default), baseline?: unbalanced or balanced (the analyzer's baseline for analogue readings read in the same job, where the bench is in that loopback), confirm?: {key, checks} of the characterisation's own hookup at level as GET /analyzer/characterisation's sheet.levels gives it, level?: 0, 10 or 16.5, dBV, the level chosen on the sheet (0 left out)}. With confirm it needs no project, plays up to that level whatever any project's ceiling says and leaves the page's settings as they are (409 hookup_changed for another key, 400 hookup_incomplete for a check not confirmed); without it, loopback only, from the analyzer's own outputs (409 not_loopback otherwise), the page's hookup confirmed. Nothing to run is 400 nothing_ticked; a part that plays (loopback, swap, rate-wait, the baseline) while the signal comes from a DAC is 409 dac_source_set. Each part kept beside the unit's baselines when it is finished; the job's result says how it ended (ending) with the readout. |
-| POST | `/api/v1/analyzer/characterise/prepare` | none | Before the characterisation's sheet asks for anything to be disconnected: live mode and the tone kept between runs stop, the outputs are silenced and the page's hookup is withdrawn (logged). Answers as GET /analyzer/characterisation does. 409 busy while a job runs. |
+| POST | `/api/v1/analyzer/characterise` | `by`, `steps`, `baseline`, `confirm`, `level` | Characterise the analyzer for DAC work, as a job (202): its own noise per range and capture rate, harmonics, low frequencies, modulation distortion, range steps, channels and polarity, the bench rewired at each prompt (POST /jobs/{id}/continue; the polarity prompt takes a choice, check or skip). {by?: who started it, steps?: the step keys to run (GET /analyzer/characterisation lists them; left out, every step marked default), baseline?: unbalanced or balanced (the analyzer's baseline for analogue readings read in the same job, where the bench is in that loopback), confirm: {key, checks} of the characterisation's own hookup at level as GET /analyzer/characterisation's sheet.levels gives it, read out to the person at the bench, level?: 0, 10 or 16.5, dBV, the level chosen on the sheet (0 left out)}. In order: a part that plays (loopback, swap, rate-wait, the baseline) while the signal comes from a DAC is 409 dac_source_set (the shorted inputs and the polarity alone are not); no confirm is 400 confirm_needed (the only way to start one); a level the sheet doesn't offer 400 bad_request; one above an open project's ceiling 409 level_above_ceiling (close the project, or raise its ceiling on its Project page: never changed here); an analyzer whose serial can't be read 409 unit_unknown; another key 409 hookup_changed; a check not confirmed 400 hookup_incomplete; nothing to run 400 nothing_ticked. No project is needed. Starting withdraws the page's hookup. The job stops at once if the source becomes a DAC, the open project's ceiling drops under its level, or the analyzer opened again after a change of rate is another one. Each part kept beside the unit's baselines when it is finished (one that can't be kept stops the job); the job's result says how it ended (ending) with the readout. |
+| POST | `/api/v1/analyzer/characterise/prepare` | none | Before the characterisation's sheet asks for anything to be disconnected: the outputs are disarmed and the page's hookup withdrawn at once (logged), live mode and the tone kept between runs stop, and it answers (as GET /analyzer/characterisation does) only once nothing plays any more; 409 still_playing if that takes longer than a few seconds (the sheet then doesn't open). 409 busy while a job runs. |
 | GET | `/api/v1/analyzer/characterisation` |  | The analyzer's own figures for the connected unit: {rate, wiring, figures (the characterisation kept at the capture rate and input wiring in use; null: none kept, words say why), steps: [{key, ask, needs, default, do, reads}], connected, unit {label}, wirings (per wiring: state current, outOfDate, skipped, none or notBuilt, made, rates, words, short, action), readout, baseline, baselines, others (other units with figures kept, by label), hookup {key, checks, lead} (the characterisation's own), sheet {parts, options, stages}}. The unit's serial is never in it. |
 | GET | `/api/v1/audio/devices` |  | The computer's audio output devices and what each offers: {devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed}], source, demo}. The simulated DACs in demo mode; on a real analyzer none yet, words saying why (the computer's audio output waits for its bench trial). |
 | GET | `/api/v1/dac` |  | The DAC as set up: {source, route, devices, device, open, readback, soleUse, checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence}; checkedWords when the device and format in force have no DAC check. |
@@ -831,6 +831,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `capture_only` | 409 | 384 kHz is capture only: … plays a signal, so it can't run at this |
 | `capture_setting` | 400 | … (…) says what was captured: a kept capture can't be changed after the fact, so analysing it again can't give it a new value. Make a new run with the setting you want. |
 | `confirm_name` | 400 | To delete the project and everything in it, send its name as |
+| `confirm_needed` | 400 | A characterisation starts only on its own sheet's confirmation: |
 | `dac_device_busy` | 409 | Another session has this device open, or sole use of it is held by another program. |
 | `dac_device_gone` | 409 | No device with the identifier … is attached. |
 | `dac_file_not_heard` | 409 | File …, …, was not heard: … |
@@ -855,6 +856,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `invalid_setting` | 400 | No setting …. |
 | `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
 | `label_setting` | 400 | … (…) is a label kept with the run (what was measured, with what, by whom), not a way of reading the capture: analysing again doesn't change it. |
+| `level_above_ceiling` | 409 | … is above the open project's |
 | `level_unmet` | 409 | …: … |
 | `method_not_allowed` | 405 | … … |
 | `no_baseline` | 404 | No baseline is kept for this analyzer at this sample rate and wiring. |
@@ -888,7 +890,6 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_in_sequence` | 400 | … …: run it on its own |
 | `not_in_trash` | 404 | … isn't in the trash. |
 | `not_live` | 400, 409 | Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run. |
-| `not_loopback` | 409 | Characterising the analyzer plays from its own outputs into its |
 | `not_ltspice` | 400 | Couldn't read it as an LTspice AC analysis or transient: … |
 | `not_recording` | 409 | Nothing is recording. |
 | `not_repeatable` | 400 | … …: Repeat is for |
@@ -901,7 +902,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `nothing_ticked` | 400 | Nothing to measure: tick a step of the characterisation (steps) |
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |
-| `pad_in_the_way` | 400, 409 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
+| `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
 | `project_changed` | 409 | The project was closed or opened again while … was being analysed: nothing was kept, so that no run kept since is written over. Analyse it again in the project now open. |
 | `prompt_changed` | 409 | Job …'s prompt changed since it was read: prompt … |
 | `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
@@ -910,12 +911,14 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the hookup |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
 | `step_unfit` | 409 | …: … |
+| `still_playing` | 409 | What was playing could not be confirmed stopped within |
 | `too_big` | 400 | That file is too big to read. |
 | `too_large` | 413 | Request body too large. |
 | `too_many` | 409 | … has 40 setups already: delete one first. |
 | `too_many_runs` | 400 | At most eight runs side by side. |
 | `too_short` | 400 | The stretch holds … frames: 64 at least (… ms at … kHz), within the block's … ms. |
 | `unauthorised` | 401 | Send the token from ~/.timbrescope/api.json as 'Authorization: Bearer <token>'. |
+| `unit_unknown` | 409 | The analyzer's serial can't be read, so what it reads can't be kept |
 | `wav_in_the_way` | 409 | … in the recordings folder is not an export's WAV, so it isn't written over: give |
 | `wrong_bench` | 409 | … is for |
 | `wrong_measurement` | 400 | Run … isn't a … run. |

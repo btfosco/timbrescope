@@ -171,19 +171,22 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   page, up to +17.5 dBV) for a device that needs more than 1 V in. A level typed at the generator stays at or under
   0 dBV whatever the project allows; above it the generator only goes where the device's gain has been measured
   first. The one exception is the analyzer's own characterisation, played in loopback with nothing connected: on its
-  own sheet it plays its fixed tones up to the level the person chooses there (0, +10 or +16.5 dBV, whatever a
-  project's ceiling says, which it never changes), and leaves out, saying so, the points whose tone would pass it. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
+  own sheet it plays its fixed tones up to the level the person chooses there (0, +10 or +16.5 dBV: with no project
+  open, at most +16.5 dBV; inside a project, never above its ceiling, which it never changes), and leaves out, saying
+  so, the points whose tone would pass it. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
   each leg plays half.
 - Characterising the analyzer for DAC work (its own outputs into its own inputs: harmonics, range steps and the like)
   starts from the welcome screen's card "This analyzer's own figures" or from Hardware, Analyzer, on one sheet
   ("Characterise this analyzer") that also keeps the baseline for analogue readings. Opening the sheet silences the
   outputs and withdraws the page's hookup first. It needs no project, confirms its own hookup and level on the sheet
   (bound to the analyzer connected), refuses any part that plays while a DAC is the signal source, asks for each
-  rewiring as a numbered list, keeps each part as it finishes, and ends with what was kept and a readout. Started on
-  the page's hookup instead, it keeps to the project's ceiling as every other run: the outputs are armed to the lower of its loudest tone and the
-  project's ceiling, and no tone passes it. A point whose tone would go above the ceiling is not played: its reading
-  is a dash that says the ceiling that would let it play. A range step above the ceiling is read with the tone at the
-  ceiling instead. A raised ceiling is part of the hookup it asks to be confirmed.
+  rewiring as a numbered list, keeps each part as it finishes, and ends with what was kept and a readout. Its own
+  sheet's confirmation is the only way to start it: the page's hookup never does. The outputs are armed to the level
+  chosen, and no tone passes it: a point whose tone would go above it is not played, its reading a dash that says the
+  level that would let it play; a range step above it is read with the tone at that level instead. It stops at once,
+  nothing more played, if the signal source becomes a DAC, the open project's ceiling drops under its level, or the
+  analyzer opened again after a change of capture rate is another unit; a tone already playing stops as its
+  authorisation goes.
 - With an attenuator after the outputs said on the Signal path page, the analyzer plays that many dB more than the
   device is to get. The hookup check names it and asks again whenever the figure changes: with a figure typed and no
   attenuator in the lead, the device would get all of it.
