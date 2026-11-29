@@ -87,11 +87,22 @@
     const r = svg.getBoundingClientRect(), scale = r.width / svg.viewBox.baseVal.width;
     if (w && r.width > w + 0.5) throw new Error(what + ': the drawing is ' + r.width.toFixed(0) + ' px wide in ' + w + ' px');
     let least = 99;
-    svg.querySelectorAll('text').forEach((t) => {
-      const px = parseFloat(getComputedStyle(t).fontSize) * scale, b = t.getBoundingClientRect();
+    const words = Array.prototype.slice.call(svg.querySelectorAll('text'));
+    const boxes = {};
+    svg.querySelectorAll('rect[data-box]').forEach((e) => { boxes[e.getAttribute('data-box')] = e.getBoundingClientRect(); });
+    const inside = (b, o) => b.left >= o.left - 0.5 && b.right <= o.right + 0.5 && b.top >= o.top - 0.5 && b.bottom <= o.bottom + 0.5;
+    const rects = words.map((t) => t.getBoundingClientRect());
+    words.forEach((t, k) => {
+      const px = parseFloat(getComputedStyle(t).fontSize) * scale, b = rects[k];
       least = Math.min(least, px);
       if (px < 11) throw new Error(what + ': “' + t.textContent + '” at ' + px.toFixed(1) + ' px');
-      if (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5) throw new Error(what + ': “' + t.textContent + '” cut at the edge');
+      if (!inside(b, r)) throw new Error(what + ': “' + t.textContent + '” cut at the edge');
+      const own = boxes[t.getAttribute('data-in')];
+      if (own && !inside(b, own)) throw new Error(what + ': “' + t.textContent + '” runs out of its box');
+      for (let j = 0; j < k; j += 1) {
+        const o = rects[j], over = Math.min(b.right, o.right) - Math.max(b.left, o.left), high = Math.min(b.bottom, o.bottom) - Math.max(b.top, o.top);
+        if (over > 1 && high > 1) throw new Error(what + ': “' + t.textContent + '” lies on “' + words[j].textContent + '”');
+      }
     });
     return (svg.classList.contains('hk-across') ? 'across' : 'down') + ' ' + least.toFixed(1) + ' px';
   };
@@ -1029,10 +1040,14 @@
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('the wait banner', () => $('.banner.wait [data-act="job-continue"]'), 60000);
       if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
-      // the stop as steps: its head, each thing to do numbered, what it reads next and about how long, the connectors
-      // named set apart, and the bench as it is to be, drawn (the 4 Ω load), readable in the banner
+      // the stop as steps: its head, the second load's rating said before them, each thing to do numbered, what the
+      // result rests on, what it reads next and about how long (in whole seconds or minutes), its Continue named for
+      // what was done, and the bench as it is to be, drawn (the 4 Ω load), readable in the banner
       const wb = $('.banner.wait'), steps = wb.querySelectorAll('ol.wait-steps li').length;
-      if (steps < 3 || !/swap the 8 Ω load for 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about/.test(wb.textContent)) throw new Error('the stop: ' + wb.textContent);
+      if (steps < 3 || !/swap the 8 Ω load for 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about \d+ (s|min)$/m.test(wb.querySelector('.wait-reads').textContent)) throw new Error('the stop: ' + wb.textContent);
+      if (!wb.querySelector('ul.wait-caution') || !/must be rated for at least/.test(wb.querySelector('ul.wait-caution').textContent)
+        || wb.querySelector('ul.wait-caution').compareDocumentPosition(wb.querySelector('ol.wait-steps')) !== Node.DOCUMENT_POSITION_FOLLOWING) throw new Error('the rating isn’t said before the swap: ' + wb.textContent);
+      if (!/The result uses the loads as given/.test(wb.textContent) || !/Done: load swapped/.test($('.banner.wait [data-act="job-continue"]').textContent)) throw new Error('the stop’s words or its Continue: ' + wb.textContent);
       const stopDrawn = await until('the stop’s drawing', () => QA.selftestDrawn(wb));
       if (!/4 Ω load on each/.test(stopDrawn.textContent)) throw new Error('the stop’s drawing: ' + stopDrawn.textContent);
       const stopSaid = QA.selftestJudge(stopDrawn, 'the stop’s drawing', wb.querySelector('.wait-drawing').clientWidth);
@@ -1294,6 +1309,10 @@
       // the bench rewired at each prompt, each a numbered list: the shorting caps, the loopback, the swap
       for (const st of ['shorted', 'loopback', 'swap']) {
         await until('the ' + st + ' prompt, as a list', () => { const j = QA.S.server.job; return j && j.id !== before && j.state === 'waiting' && j.prompt.step === st && document.querySelectorAll('#welcome .banner.wait ol.wait-steps li').length >= 1 && $('#welcome .banner.wait [data-act="job-continue"]'); }, 60000);
+        // the connectors its steps name set apart, whole (IN L+, never a part of a word), and its own wiring drawn
+        const conn = $$('#welcome .banner.wait b.conn').map((e) => e.textContent);
+        if (!conn.length || conn.some((x) => !/^(IN|OUT) [LR][+−]?$/.test(x))) throw new Error('the ' + st + ' prompt’s connectors: ' + conn.join(', '));
+        QA.selftestJudge(QA.selftestDrawn($('#welcome .banner.wait')), 'the ' + st + ' prompt’s drawing', $('#welcome .banner.wait .wait-drawing').clientWidth);
         await click('#welcome .banner.wait [data-act="job-continue"]');
         await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.step !== st, 15000);
       }
@@ -1800,10 +1819,25 @@
       // the drawing as the window shows it, the app's own description of the hookup: across the sheet where it is 700 px
       // wide or more, down it where it is narrower
       const shown = () => QA.selftestDrawn($('#sheet:not(.hidden)'));
-      const fits = (svg) => svg.classList.contains(svg.closest('.hk-fit').clientWidth >= 700 ? 'hk-across' : 'hk-down');
-      await until('the sheet with its drawing', () => shown() && fits(shown()) && /At most/.test($('#sheet').textContent));
+      // on a window as wide as this one the sheet is 840 px and draws it across; held to 420 px, down the page
+      if (window.innerWidth < 900) throw new Error('the self-test’s window is ' + window.innerWidth + ' px: too narrow to see the sheet across');
+      await until('the sheet with its drawing, across', () => shown() && shown().classList.contains('hk-across') && /At most/.test($('#sheet').textContent));
       const svgText = shown().textContent;
       const wires = shown().querySelectorAll('path').length;
+      const sheetSaid = [];
+      const theme0 = QA.S.ui.theme;
+      for (const th of ['dark', 'light']) {
+        QA.S.ui.theme = th; QA.render(); await frame(); await frame();
+        sheetSaid.push(th + ' ' + QA.selftestJudge(shown(), 'the sheet’s drawing (' + th + ')', $('#sheet .hk-fit').clientWidth));
+      }
+      QA.S.ui.theme = theme0; QA.render();
+      const dlg = $('#sheet .dialog');
+      dlg.style.maxWidth = '420px';
+      await frame(); await frame();
+      if (!shown() || !shown().classList.contains('hk-down')) throw new Error('the sheet at 420 px doesn’t draw it down the page');
+      sheetSaid.push('narrow ' + QA.selftestJudge(shown(), 'the sheet’s drawing at 420 px', $('#sheet .hk-fit').clientWidth));
+      dlg.style.maxWidth = '';
+      await frame();
       if (!/QA403 outputs/.test(svgText) || !/QA403 inputs/.test(svgText) || !/OUT L\+/.test(svgText) || !/IN R−/.test(svgText)) throw new Error('the drawing: ' + svgText);
       await confirmSheet();
       await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
@@ -1823,12 +1857,12 @@
       await click('.bar [data-act="check"]');
       await confirmSheet();
       await until('confirmed as before', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
-      return 'drawn with ' + wires + ' wires; confirmed without a run; unbalanced, two terminators drawn and ticked';
+      return 'drawn with ' + wires + ' wires (' + sheetSaid.join(', ') + '); confirmed without a run; unbalanced, two terminators drawn and ticked';
     });
-    // The drawing at the widths it is shown at, in the containers it is shown in: a box of 300 (under 330), 380, 640 and
-    // 900 px, the guide's own (304 px of content), and the hookup sheet's. In each, the arrangement the width calls for
-    // (down under 700 px, across from 700), every word drawn at 11 px or more and inside the drawing, the drawing no
-    // wider than its box; for the analogue hookup and a DAC's.
+    // The drawing at the widths it is shown at: a box of 300 (under 330), 380, 640 and 900 px, and the guide's own (304
+    // px of content); the hookup sheet's is judged by Check, the step before. In each, the arrangement the width calls
+    // for (down under 700 px, across from 700), every word drawn at 11 px or more, inside the drawing and its own box and
+    // on no other word, the drawing no wider than its box; for the analogue hookup and a DAC's.
     def('the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut', async () => {
       const said = [], judge = QA.selftestJudge;
       const box = document.createElement('div');

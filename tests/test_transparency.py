@@ -160,6 +160,17 @@ for _rid in ("line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-va
     ALLOWED[(_rid, "before")] = BEFORE_SHEET
     ALLOWED[(_rid, "steps[0].ask")] = BEFORE_SHEET
 
+# every stop at the bench as numbered steps (issue #5): the asks that short a device's inputs and connect them again,
+# each written on lines, a heading and one action to a line. Words and line breaks only: no step's measurement or
+# settings moved.
+STEPPED = "an ask written on lines, a heading and one action to a line (prompts as numbered steps)"
+for _rid in ("line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid"):
+    ALLOWED[(_rid, "steps[0].ask")] = BEFORE_SHEET + "; " + STEPPED
+    ALLOWED[(_rid, "steps[1].ask")] = STEPPED
+for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
+    ALLOWED[(_rid, "steps[1].ask")] = STEPPED
+    ALLOWED[(_rid, "steps[2].ask")] = STEPPED
+
 
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
     """The files half: each canned file, bound at its default levels, against the fixture minus its kind. Only the
@@ -207,12 +218,13 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
         # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what, the
         # noise step's name, which says SNR as the tile does, and the reconnect ask marked as undoing the step before) ...
-        # ... and the settings pinned at their defaults, so the step reads the same whichever built-in recipe ran before
+        # ... and the settings pinned at their defaults, so the step reads the same whichever built-in recipe ran before,
+        # and the reconnect ask written on lines (prompts as numbered steps)
         pinned = ["steps[0].settings.noise.floors", "steps[0].settings.noise.outputs", "steps[0].settings.noise.settleTime",
                   "steps[1].askAfterPrevious", "steps[1].settings.thd.release", "steps[2].settings.fr.sweeps", "steps[2].settings.fr.target"]
         # ... and what is to be set before it starts, on the Run sheet now (`before`), its first stop the bench change alone
         assert [d[0] for d in diffs] == ["before"] + (["about", "needs", "steps[0].ask", "steps[0].name"] if rid == "headphone-valve"
-                                                      else ["about", "steps[0].ask", "steps[0].name"]) + pinned
+                                                      else ["about", "steps[0].ask", "steps[0].name"]) + pinned[:4] + ["steps[1].ask"] + pinned[4:]
         assert new["steps"][0]["name"] == "Noise and hum, as SNR against 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 

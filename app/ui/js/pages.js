@@ -483,6 +483,8 @@
   // with what is read next after them (reads). A plain Continue is never an answer: a prompt that needs a choice shows
   // its choices as buttons named for what they do, and no Continue; one that needs something typed has the field, and
   // its Continue stays greyed until something is there (the owner, 25 November).
+  // a time said in a prompt: a whole number of seconds under a minute, else of minutes ("about 5 s", "about 4 min")
+  QA.roughly = (s) => (s < 59.5 ? Math.max(1, Math.round(s)) + ' s' : Math.max(1, Math.round(s / 60)) + ' min');
   QA.waitBanner = (job) => {
     const p = job.prompt, needs = p.needs || '', ui = QA.S.ui;
     // what is typed belongs to the prompt it was typed for: another prompt (a script carried the job on) starts empty
@@ -495,15 +497,21 @@
     // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
     const ans = p.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(p.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" data-key="${esc(pk)}" value="${esc(ui.jobAnswer || '')}" placeholder="${esc(p.note)}" title="${esc(p.note)}" aria-label="${esc(p.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
     // the connectors the steps name, set apart (the prompt's emphasis: the app's own list, never markup in its words)
+    // whole names only: a name with nothing of a name's own before or after it (no bold inside another word)
     const pins = (p.emphasis || []).map((x) => esc(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const strong = (t) => (pins.length ? esc(t).replace(new RegExp(pins.join('|'), 'g'), (x) => `<b class="conn">${x}</b>`) : esc(t));
+    const named = pins.length ? new RegExp('(^|[^A-Za-z0-9_])(' + pins.join('|') + ')(?![A-Za-z0-9_+\u2212±])', 'g') : null;
+    const strong = (t) => (named ? esc(t).replace(named, (all, pre, x) => `${pre}<b class="conn">${x}</b>`) : esc(t));
     const steps = p.steps || [], after = p.after || [];
     // about how long what is read next takes: the seconds the app knows, or the window's own estimate of that
     // measurement's share of its run
     const nx = p.next || {};
     const secs = isFinite(+nx.seconds) && +nx.seconds > 0 ? +nx.seconds : nx.meas && QA.estimate ? QA.estimate(nx.meas) * (+nx.share || 1) : NaN;
-    const howLong = isFinite(secs) && secs > 0 ? ' · about ' + QA.secs(secs) : '';
-    const list = steps.length ? `<ol class="wait-steps">${steps.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>`
+    const howLong = isFinite(secs) && secs > 0 ? ' · about ' + QA.roughly(secs) : '';
+    // what must be known before anything is done (a rating, a warning, why it is asked again), above the steps; what
+    // else the words said, under them
+    const caution = (p.caution || []).length ? `<ul class="wait-caution">${p.caution.map((x) => `<li>${strong(x)}</li>`).join('')}</ul>` : '';
+    const notes = (p.notes || []).length ? `<div class="wait-notes">${p.notes.map((x) => `<p>${strong(x)}</p>`).join('')}</div>` : '';
+    const list = steps.length ? caution + `<ol class="wait-steps">${steps.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>` + notes
       + (after.length ? `<div class="wait-after">Once you press ${esc(p.continueLabel || 'Continue')}:</div><ol class="wait-steps" start="${steps.length + 1}">${after.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>` : '')
       + (p.reads ? `<div class="wait-reads"><b>Then it reads:</b> ${esc(p.reads)}${esc(howLong)}</div>` : '') : '';
     const words = list ? '' : ' ' + esc(p.text);
@@ -1120,21 +1128,34 @@
   // where its box is 700 px or wider, down it below that (CSS container query, .hk-fit). Every word is 12 units, in a
   // drawing 760 units across (shown from 700 px) or 280 down (shown at its width up to 340 px), so no word is under 11 px
   // in any box from 257 px up (the guide's, 304, and the hookup sheet's on a window 380 px wide, 304), and nothing is cut.
+  // What sits on a lead (an attenuator, a gain, a resistor) is a numbered mark on the lead, said in a key under the
+  // drawing across, and beside the pin the lead reaches down the page. A wiring the app can't draw truthfully is not
+  // drawn: it says so, and the checks carry it in words.
   const HK_FS = 12, HK_CH = 6.6;                     // the drawing's text size, and a character's width at it
   const hkColour = (ch) => (ch === 'L' ? 'var(--trace-l)' : ch === 'R' ? 'var(--trace-r)' : 'var(--text-2)');
-  const hkWrap = (t, n) => {                         // words onto lines of at most n characters, never cut
-    const out = [];
-    String(t || '').split(/\s+/).filter(Boolean).forEach((w) => { const k = out.length - 1; if (k >= 0 && (out[k] + ' ' + w).length <= n) out[k] += ' ' + w; else out.push(w); });
+  // words onto lines of at most n characters; a word longer than a line is broken (after a hyphen or an underscore
+  // where it has one), never cut and never run past its box
+  const hkWrap = (t, n) => {
+    const out = [], words = [];
+    String(t || '').split(/\s+/).filter(Boolean).forEach((w) => {
+      while (w.length > n) {
+        const cut = Math.max(w.lastIndexOf('-', n - 1), w.lastIndexOf('_', n - 1));
+        const at = cut >= Math.floor(n / 2) ? cut + 1 : n;
+        words.push(w.slice(0, at)); w = w.slice(at);
+      }
+      if (w) words.push(w);
+    });
+    words.forEach((w) => { const k = out.length - 1; if (k >= 0 && (out[k] + ' ' + w).length <= n) out[k] += ' ' + w; else out.push(w); });
     return out.length ? out : [''];
   };
-  const HK_STATE = { cap: ' · 50 Ω cap', short: ' · shorting cap', term: ' · terminated', open: ' · open', listens: ' · listens' };
+  const HK_STATE = { cap: ' · 50 Ω cap', short: ' · shorting cap', open: ' · open', listens: ' · listens' };
   const hkPinWords = (p, mark) => p.label + (HK_STATE[p.state] || '') + (mark ? ' · ' + mark : '');
-  const hkText = (x, y, t, o) => { o = o || {}; return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${o.a || 'start'}" style="fill: ${o.c || 'var(--text-2)'}; font-size: ${o.fs || HK_FS}px${o.b ? '; font-weight: 600' : ''}">${esc(t)}</text>`; };
-  const hkBox = (x, y, w, h, b, lines, dashed) => {
+  const hkText = (x, y, t, o) => { o = o || {}; return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${o.a || 'start'}"${o.box ? ` data-in="${esc(o.box)}"` : ''} style="fill: ${o.c || 'var(--text-2)'}; font-size: ${o.fs || HK_FS}px${o.b ? '; font-weight: 600' : ''}">${esc(t)}</text>`; };
+  const hkBox = (x, y, w, h, b, lines, dashed, id) => {
     const st = dashed ? 'fill: none; stroke: var(--line-strong); stroke-dasharray: 5 4' : 'fill: var(--panel-2); stroke: ' + (b.changed ? 'var(--warn)' : 'var(--line-strong)') + (b.changed ? '; stroke-width: 2' : '');
-    let g = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="8" style="${st}"></rect>`;
-    lines.title.forEach((l, i) => { g += hkText(x + w / 2, y + 18 + i * 15, l, { a: 'middle', c: dashed ? 'var(--text-3)' : 'var(--text)', b: true }); });
-    lines.sub.forEach((l, i) => { g += hkText(x + w / 2, y + 18 + lines.title.length * 15 + i * 15, l, { a: 'middle', c: b.changed ? 'var(--warn)' : 'var(--text-3)' }); });
+    let g = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="8" data-box="${esc(id)}" style="${st}"></rect>`;
+    lines.title.forEach((l, i) => { g += hkText(x + w / 2, y + 18 + i * 15, l, { a: 'middle', c: dashed ? 'var(--text-3)' : 'var(--text)', b: true, box: id }); });
+    lines.sub.forEach((l, i) => { g += hkText(x + w / 2, y + 18 + lines.title.length * 15 + i * 15, l, { a: 'middle', c: b.changed ? 'var(--warn)' : 'var(--text-3)', box: id }); });
     return g;
   };
   const hkTerm = (x, y, p) => {
@@ -1170,12 +1191,12 @@
       xs.push(x);
       const pinless = !b.pins.length;
       const by = pinless ? y0 + (hBox - Math.max(64, top + 8)) / 2 : y0, bh = pinless ? Math.max(64, top + 8) : hBox;
-      g += hkBox(x, by, ws[i], bh, b, lines[i]);
+      g += hkBox(x, by, ws[i], bh, b, lines[i], false, b.id);
       b.pins.forEach((p) => {
         const px = p.side === 'r' ? x + ws[i] : x, py = yRow(p.row);
         pos[p.id] = [px, py, p.side];
         g += hkTerm(px, py, p);
-        g += hkText(p.side === 'r' ? px - 10 : px + 10, py + 4, hkPinWords(p), { a: p.side === 'r' ? 'end' : 'start', c: p.state === 'open' ? 'var(--text-3)' : 'var(--text-2)' });
+        g += hkText(p.side === 'r' ? px - 10 : px + 10, py + 4, hkPinWords(p), { a: p.side === 'r' ? 'end' : 'start', c: p.state === 'open' ? 'var(--text-3)' : 'var(--text-2)', box: b.id });
       });
       x += ws[i] + (i < gaps.length ? (gaps[i] || free / Math.max(1, nLead)) : 0);
     });
@@ -1185,49 +1206,65 @@
       const x1 = xs[i] + ws[i], x2 = xs[i + 1], yy = y0 + hBox / 2;
       g += `<path d="M${x1.toFixed(1)} ${yy.toFixed(1)} H${x2.toFixed(1)}" style="stroke: var(--text-2); stroke-width: 2"></path>` + hkText((x1 + x2) / 2, yy - 7, k.label, { a: 'middle', c: 'var(--text-3)' });
     });
+    // a lead with a mark ends straight, at its pin's height, where the mark's number sits: one number for each thing
+    // said, the same thing on several leads (an attenuator on both legs) one number
+    const keyOf = [], badges = [];
     (d.leads || []).forEach((l) => {
       const a = pos[l.from], b = pos[l.to];
       if (!a || !b) return;
-      const x1 = a[0] + (a[2] === 'r' ? 5 : -5), x2 = b[0] + (b[2] === 'l' ? -5 : 5), mx = (x1 + x2) / 2;
-      g += `<path d="M${x1.toFixed(1)} ${a[1].toFixed(1)} C${mx.toFixed(1)} ${a[1].toFixed(1)}, ${mx.toFixed(1)} ${b[1].toFixed(1)}, ${x2.toFixed(1)} ${b[1].toFixed(1)}" style="${hkLeadStyle(l)}"></path>`;
+      const x1 = a[0] + (a[2] === 'r' ? 5 : -5), x2 = b[0] + (b[2] === 'l' ? -5 : 5);
       if (l.mark) {
-        const tw = l.mark.length * HK_CH + 14, my = (a[1] + b[1]) / 2;
-        g += `<rect x="${(mx - tw / 2).toFixed(1)}" y="${(my - 10).toFixed(1)}" width="${tw.toFixed(1)}" height="20" rx="4" style="fill: var(--panel); stroke: var(--warn)"></rect>` + hkText(mx, my + 4, l.mark, { a: 'middle', c: 'var(--warn)' });
+        let n = keyOf.indexOf(l.mark);
+        if (n < 0) { keyOf.push(l.mark); n = keyOf.length - 1; }
+        const xb = x1 + 0.56 * (x2 - x1), xm = (x1 + xb) / 2;
+        g += `<path d="M${x1.toFixed(1)} ${a[1].toFixed(1)} C${xm.toFixed(1)} ${a[1].toFixed(1)}, ${xm.toFixed(1)} ${b[1].toFixed(1)}, ${xb.toFixed(1)} ${b[1].toFixed(1)} H${x2.toFixed(1)}" style="${hkLeadStyle(l)}"></path>`;
+        badges.push([x1 + 0.78 * (x2 - x1), b[1], n + 1]);
+      } else {
+        const mx = (x1 + x2) / 2;
+        g += `<path d="M${x1.toFixed(1)} ${a[1].toFixed(1)} C${mx.toFixed(1)} ${a[1].toFixed(1)}, ${mx.toFixed(1)} ${b[1].toFixed(1)}, ${x2.toFixed(1)} ${b[1].toFixed(1)}" style="${hkLeadStyle(l)}"></path>`;
       }
     });
+    badges.forEach(([bx, by, n]) => { g += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="9" style="fill: var(--panel); stroke: var(--warn); stroke-width: 1.4"></circle>` + hkText(bx, by + 4, String(n), { a: 'middle', c: 'var(--warn)', b: true, box: 'badge' }); });
     let H = y0 + hBox + 10;
-    (d.apart || []).forEach((ap) => {
+    (d.apart || []).forEach((ap, k) => {
       const i = d.blocks.length - 1, aw = Math.max(ws[i], ap.sub.length * HK_CH + 20);
       const ax = Math.max(4, xs[i] + ws[i] - aw);
-      g += hkBox(ax, H, aw, 50, {}, { title: [ap.title], sub: [ap.sub] }, true);
+      g += hkBox(ax, H, aw, 50, {}, { title: [ap.title], sub: [ap.sub] }, true, 'apart' + k);
       H += 60;
     });
-    const cap = hkCaption(d, 6, H + 6);
-    if (cap) { g += cap; H += 18; }
-    return `<svg class="hk-across" viewBox="0 0 ${W} ${Math.ceil(H)}" role="img" aria-label="${esc(d.label)}">${g}</svg>`;
+    // the key to the marks: each number and what sits on its leads, one to a line
+    keyOf.forEach((m, k) => {
+      hkWrap(m, 100).forEach((l, j) => {
+        if (!j) g += `<circle cx="14" cy="${(H + 4).toFixed(1)}" r="9" style="fill: var(--panel); stroke: var(--warn); stroke-width: 1.4"></circle>` + hkText(14, H + 8, String(k + 1), { a: 'middle', c: 'var(--warn)', b: true, box: 'badge' });
+        g += hkText(30, H + 8, l, { c: 'var(--text-2)' });
+        H += 18;
+      });
+      H += 4;
+    });
+    const cap = hkCaption(d, 6, H + 10);
+    if (cap) { g += cap; H += 22; }
+    return `<svg class="hk-across" viewBox="0 0 ${W} ${Math.ceil(H + 4)}" role="img" aria-label="${esc(d.label)}">${g}</svg>`;
   }
   // down: the boxes one under another, every pin on the right edge, each lead out to a lane of its own beside the
-  // boxes and in to its pin, so that no lead crosses a word
+  // boxes and in to its pin, so that no lead crosses a word; what sits on a lead said beside the pin it reaches
   function hkDown(d) {
     const W = 280, BX = 6, BW = 204, PX = BX + BW, ROW = 24, LINE = 15;
     const marks = {};
     (d.leads || []).forEach((l) => { if (l.mark) marks[l.to] = l.mark; });
     const pos = {};
     let y = 6, g = '';
-    const tops = [];
     d.blocks.forEach((b, i) => {
       const title = hkWrap(b.title, 24), sub = hkWrap(b.sub, 28);
       const pins = b.pins.slice().sort((p, q) => (p.side === q.side ? p.row - q.row : p.side === 'l' ? -1 : 1));
       const pl = pins.map((p) => hkWrap(hkPinWords(p, marks[p.id]), 27));
       const head = 12 + (title.length + sub.length) * LINE;
       const h = head + 8 + pl.reduce((a, l) => a + ROW + (l.length - 1) * LINE, 0) + 2;
-      tops.push(y);
-      g += hkBox(BX, y, BW, Math.max(h, 52), b, { title, sub });
+      g += hkBox(BX, y, BW, Math.max(h, 52), b, { title, sub }, false, b.id);
       let py = y + head + 14;
       pins.forEach((p, k) => {
         pos[p.id] = [PX, py];
         g += hkTerm(PX, py, p);
-        pl[k].forEach((l, j) => { g += hkText(PX - 11, py + 4 + j * LINE, l, { a: 'end', c: p.state === 'open' ? 'var(--text-3)' : 'var(--text-2)' }); });
+        pl[k].forEach((l, j) => { g += hkText(PX - 11, py + 4 + j * LINE, l, { a: 'end', c: p.state === 'open' ? 'var(--text-3)' : 'var(--text-2)', box: b.id }); });
         py += ROW + (pl[k].length - 1) * LINE;
       });
       y += Math.max(h, 52);
@@ -1247,17 +1284,20 @@
       const lx = PX + 13 + 10 * k;
       g += `<path d="M${PX + 5} ${x.a[1].toFixed(1)} H${lx} V${x.b[1].toFixed(1)} H${PX + 5}" style="${hkLeadStyle(x.l)}"></path>`;
     });
-    (d.apart || []).forEach((ap) => {
+    (d.apart || []).forEach((ap, k) => {
       y += 14;
       const sub = hkWrap(ap.sub, 28);
-      g += hkBox(BX, y, BW, 24 + (1 + sub.length) * LINE, {}, { title: [ap.title], sub }, true);
+      g += hkBox(BX, y, BW, 24 + (1 + sub.length) * LINE, {}, { title: [ap.title], sub }, true, 'apart' + k);
       y += 24 + (1 + sub.length) * LINE;
     });
     const cap = hkCaption(d, BX, y + 20);
     if (cap) y += 26;
     return `<svg class="hk-down" viewBox="0 0 ${W} ${Math.ceil(y + 6)}" role="img" aria-label="${esc(d.label)}">${g}${cap}</svg>`;
   }
-  QA.hookupDraw = (d) => (d && Array.isArray(d.blocks) && d.blocks.length ? `<div class="hk-fit">${hkAcross(d)}${hkDown(d)}</div>` : '');
+  QA.hookupDraw = (d) => {
+    if (d && d.notDrawn) return `<div class="hk-fit hk-none"><p class="hint warn">${esc('Not drawn for this wiring: ' + d.notDrawn + '.')}</p></div>`;
+    return d && Array.isArray(d.blocks) && d.blocks.length ? `<div class="hk-fit">${hkAcross(d)}${hkDown(d)}</div>` : '';
+  };
   // What the page will play, at its loudest, in words: the level at the device, in volts too, and against the ceiling.
   function playLine(meas) {
     const s = QA.settings(), top = QA.ceiling ? QA.ceiling() : 0;
@@ -1405,9 +1445,16 @@
     const T = QA.S.help.topics.hookup;
     // a recipe's own words for before it starts (a warm-up, the volume): on this sheet, confirmed once, never a stop later
     const before = sh.before ? `<div class="before-box"><h3 class="char-h">Before it starts</h3><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label></div>` : '';
-    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone && !dacRun ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
+    // Noise & hum wires the device's input its own way (shorted, terminated): the hookup to confirm drawn first, then
+    // the wiring of this reading under it, each said for what it is
+    const own = sh.meas === 'noise' && !dacHk && hk.drawings && hk.drawings.noise ? hk.drawings.noise : null;
+    const listens = sh.action === 'check' && !tone && !dacRun;
+    const said = listens ? QA.titles[sh.meas] + (own ? ' plays nothing: it listens. Confirm the hookup as it stands, drawn first; for this reading the device’s input is as drawn under it.'
+      : ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.') : what;
+    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
-      + before + QA.hookupDraw(hk.drawing)
+      + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing)
+      + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own)}` : '')
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`

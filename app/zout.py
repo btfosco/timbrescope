@@ -76,27 +76,19 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
     impedance's share at every tone, so that is the most it takes; into a larger one it rises, so that is the least, and
     the most is R2 ÷ R1 times the voltage (an output impedance far above both loads: V² × R2 ÷ R1²). rated_w: the second
     load's rating in Your loads (0 for none listed), at which the second pass stops (acquire)."""
-    def name(r):
-        return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
-    takes = (f"it takes at most {W.power(power_w)} at this level" if r1 <= 0 or r2 < r1 else
-             f"it takes at least {W.power(power_w)} at this level, more with the output’s own impedance, up to "
-             f"{W.power(power_w * (r2 / r1) ** 2)}") if power_w else ""
-    stops = f"; the run stops if it passes the {W.power(rated_w)} Your loads rates it for" if power_w and rated_w > 0 else ""
-    p = (f" (rated for at least {W.power(2 * power_w)}: {takes}, and a load is best run at "
-         f"half its rating{stops})") if power_w else ""
+    b = _swap_bits(r1, r2, power_w, rated_w)
+    p = f" ({b['rating']})" if b["rating"] else ""
     if r2 <= 0:
-        return f"Take {name(r1)} off each measured output, leaving the analyzer's inputs across it, then Continue."
+        return f"Take {b['name1']} off each measured output, leaving the analyzer's inputs across it, then Continue."
     if r1 <= 0:
-        return f"Connect {name(r2)}{p} across each measured output, with the analyzer's inputs across it, then Continue."
+        return f"Connect {b['name2']}{p} across each measured output, with the analyzer's inputs across it, then Continue."
     power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
-    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: {_load_error_words(r1, r2)}; "
-               "more where the output impedance is a sizeable part of the loads, and when both are off in opposite directions.")
     if power_amp:
-        return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
-                "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance). " + nominal)
-    return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the device's own output "
+        return (f"Swap {b['name1']} for {b['name2']}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
+                "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance). " + b["nominal"])
+    return (f"Swap {b['name1']} for {b['name2']}{p} on each measured output, then Continue. Keep the analyzer's inputs on the device's own output "
             "connector, with a separate lead from there to the load resistor (a lead's resistance in the sensing path reads as output impedance). "
-            + nominal)
+            + b["nominal"])
 
 
 def _load_error_words(r1: float, r2: float) -> str:
@@ -123,31 +115,55 @@ SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg
 
 
 def series_prompt(rs: float, balanced: bool) -> dict:
-    """The series resistors' stop as the window shows it."""
-    return {"head": f"a {rs:g} Ω resistor in series with each output",
-            "steps": [f"Put a {rs:g} Ω resistor in series with each generator leg that plays"
-                      + (" (one in OUT+ and one in OUT− of each channel)." if balanced else "."),
-                      "Fit it close to the device's input.", "Leave everything else as it is."],
+    """The series resistors' stop as the window shows it: series_text's words, one thing to do a line."""
+    return {"head": f"a {rs:g} Ω resistor in series with each output", "continueLabel": "Done: resistors in",
+            "steps": [f"Put a {rs:g} Ω resistor in series with each generator leg that plays, between the analyzer's output "
+                      "and the device's input" + (" (one in OUT+ and one in OUT− of each channel)." if balanced
+                                                  else " (in the signal conductor of each channel)."),
+                      "Fit it close to the device.", "Leave everything else as it is."],
             "bench": {"series": rs}}
 
 
-def swap_prompt(r1: float, r2: float, power_w: Optional[float], device: Optional[str] = None) -> dict:
-    """The load swap's stop as the window shows it: one thing to do a line, the load's rating as one of them; the
-    rest of swap_text's words (what the result rests on) stay in the prompt's text."""
+def _swap_bits(r1: float, r2: float, power_w: Optional[float], rated_w: float = 0.0) -> dict:
+    """What the load swap's stop says of the loads, worked out once for its words and its banner alike: each load's
+    name, the power the second takes (at most, or at least and up to), the run's stop at its rating, and what the
+    result rests on (the loads as given)."""
     def name(r):
         return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
-    rating = [f"Use a load rated for at least {W.power(2 * power_w)}."] if power_w and r2 > 0 else []
+    takes = (f"it takes at most {W.power(power_w)} at this level" if r1 <= 0 or r2 < r1 else
+             f"it takes at least {W.power(power_w)} at this level, more with the output’s own impedance, up to "
+             f"{W.power(power_w * (r2 / r1) ** 2)}") if power_w else ""
+    stops = f"; the run stops if it passes the {W.power(rated_w)} Your loads rates it for" if power_w and rated_w > 0 else ""
+    rating = (f"rated for at least {W.power(2 * power_w)}: {takes}, and a load is best run at half its rating{stops}"
+              if power_w else "")
+    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: "
+               f"{_load_error_words(r1, r2)}; more where the output impedance is a sizeable part of the loads, and when "
+               "both are off in opposite directions.") if r1 > 0 and r2 > 0 else ""
+    return {"name1": name(r1), "name2": name(r2), "rating": rating, "nominal": nominal}
+
+
+def swap_prompt(r1: float, r2: float, power_w: Optional[float], device: Optional[str] = None, rated_w: float = 0.0) -> dict:
+    """The load swap's stop as the window shows it, from the same calculation as swap_text: the second load's rating
+    (the power it takes, the derating, the run's stop at its rating) said before the swap, one thing to do a line, and
+    what the result rests on after them."""
+    b = _swap_bits(r1, r2, power_w, rated_w)
+    caution = [f"The {W.ohms(r2)} load must be {b['rating']}."] if b["rating"] and r2 > 0 else []
     if r2 <= 0:
-        return {"head": f"take the {W.ohms(r1)} load off", "bench": {"load": 0.0},
-                "steps": [f"Take {name(r1)} off each measured output.", "Leave the analyzer's inputs across it."]}
+        return {"head": f"take the {W.ohms(r1)} load off", "bench": {"load": 0.0}, "continueLabel": "Done: load taken off",
+                "steps": [f"Take {b['name1']} off each measured output.", "Leave the analyzer's inputs across it."]}
     if r1 <= 0:
-        return {"head": f"connect the {W.ohms(r2)} load", "bench": {"load": r2},
-                "steps": [f"Connect {name(r2)} across each measured output."] + rating + ["Keep the analyzer's inputs across it."]}
+        return {"head": f"connect the {W.ohms(r2)} load", "bench": {"load": r2}, "caution": caution,
+                "continueLabel": "Done: load connected",
+                "steps": [f"Connect {b['name2']} across each measured output.", "Keep the analyzer's inputs across it."]}
     power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
-    where = "the amplifier's own output terminals" if power_amp else "the device's own output connector"
-    return {"head": f"swap the {W.ohms(r1)} load for {W.ohms(r2)}", "bench": {"load": r2},
-            "steps": [f"Swap {name(r1)} for {name(r2)} on each measured output."] + rating
-            + [f"Keep the analyzer's inputs on {where}.", "Run separate wires from there to the load."]}
+    keep = (["Keep the analyzer's inputs on the amplifier's own output terminals.",
+             "Run separate wires from there to the load: speaker-cable resistance in the sensing path reads as output impedance."]
+            if power_amp else
+            ["Keep the analyzer's inputs on the device's own output connector.",
+             "Run a separate lead from there to the load resistor: a lead's resistance in the sensing path reads as output impedance."])
+    return {"head": f"swap the {W.ohms(r1)} load for {W.ohms(r2)}", "bench": {"load": r2}, "caution": caution,
+            "continueLabel": "Done: load swapped",
+            "steps": [f"Swap {b['name1']} for {b['name2']} on each measured output."] + keep, "notes": [b["nominal"]]}
 
 
 def series_text(rs: float, balanced: bool) -> str:
@@ -336,7 +352,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                      + [10 ** ((gen + gain) / 20)])
             dev = device_of((s.get("session") or {}).get("kind"))
             ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, dev, w2),
-                      dict(swap_prompt(r1, r2, v1 * v1 / r2 if r2 > 0 else None, dev), **{"from": r1, "to": r2},
+                      dict(swap_prompt(r1, r2, v1 * v1 / r2 if r2 > 0 else None, dev, w2), **{"from": r1, "to": r2},
                            measurement="zout", reads=f"the second pass, into {'no load' if r2 <= 0 else W.ohms(r2)}",
                            share=0.5))
             E._set_range(ctx, rng)

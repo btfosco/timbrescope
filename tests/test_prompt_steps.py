@@ -88,7 +88,10 @@ def test_a_measurement_s_own_stops_say_what_to_do_one_thing_a_line():
     assert ser["bench"] == {"series": 100} and "one in OUT+ and one in OUT−" in ser["steps"][0]
     sw = ZO.swap_prompt(8, 4, 2.0, "amp")
     assert sw["bench"] == {"load": 4} and sw["steps"][0] == "Swap the 8 Ω load for the 4 Ω load on each measured output."
-    assert "Use a load rated for at least 4 W." in sw["steps"] and "amplifier's own output terminals" in " ".join(sw["steps"])
+    # the rating said before the swap, from the same calculation as the words; what the result rests on after
+    assert sw["caution"][0].startswith("The 4 Ω load must be rated for at least 4 W: it takes at most 2 W")
+    assert "amplifier's own output terminals" in " ".join(sw["steps"]) and sw["notes"][0].startswith("The result uses the loads as given")
+    assert sw["continueLabel"] == "Done: load swapped"
     assert ZO.swap_prompt(8, 0, None)["bench"] == {"load": 0.0}
 
 

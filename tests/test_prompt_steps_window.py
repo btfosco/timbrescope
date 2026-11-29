@@ -54,3 +54,66 @@ def test_a_prompt_that_needs_a_choice_or_an_answer_keeps_its_buttons(app):  # no
     # a prompt with no steps (a script's own): its words, as before
     b = _banner(tmp, c, ctl, {"n": 1, "text": "Do the thing.", "needs": None})
     assert "Do the thing." in b and "wait-steps" not in b
+
+
+def test_what_must_be_known_first_is_above_the_steps_the_time_rounded_and_names_bold_only_whole(app):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Banner", dut="device", device="Line stage")
+    c.connect()
+    b = _banner(tmp, c, ctl, {"n": 1, "text": "x", "needs": None, "head": "swap the 8 Ω load for 4 Ω",
+                              "caution": ["The 4 Ω load must be rated for at least 4 W."],
+                              "steps": ["Swap the loads WITHIN Limit at IN L.", "Keep IN L+ on the output."],
+                              "notes": ["The result uses the loads as given."], "emphasis": ["IN L+", "IN L"],
+                              "reads": "the second pass", "next": {"seconds": 283.4}, "continueLabel": "Done: load swapped"})
+    assert b.index('class="wait-caution"') < b.index('class="wait-steps"') < b.index('class="wait-notes"')
+    assert "about 5 min" in b and "283" not in b
+    assert "WITHIN Limit" in b and '<b class="conn">IN L</b>.' in b and '<b class="conn">IN L+</b>' in b
+    assert ">Done: load swapped</button>" in b
+    b = _banner(tmp, c, ctl, {"n": 1, "text": "x", "needs": None, "head": "h", "steps": ["a"], "reads": "r", "next": {"seconds": 4.7}})
+    assert "about 5 s" in b and "4.70" not in b
+
+
+def test_the_sheet_for_noise_and_hum_draws_the_hookup_to_confirm_and_the_wiring_of_its_reading(app):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Sheet", dut="device", device="Line stage")
+    c.connect()
+    c.set(noise={"input": "Shorted"})
+    sheet = window_js(tmp, """QA.S.server.view.page = 'noise';
+      QA.S.ui.sheet = { meas: 'noise', action: 'check', checks: [], key: QA.S.server.hookup.key }; return QA.pages.sheet();""",
+                      ctl.state(), c.schema())
+    t = html.unescape(sheet)
+    assert t.index("The hookup to confirm") < t.index("For this reading") and t.count('class="hk-fit"') == 2
+    assert "Confirm the hookup as it stands, drawn first" in t and "still has to be as drawn" not in t
+
+
+def test_the_guide_says_why_no_drawing_on_a_page_the_analyzer_plays_with_a_dac_as_the_source(app):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Guide", dut="none")
+    c.connect()
+    c.set(dac={"source": "Audio device", "device": "sim-sharp-filter"})
+    g = window_js(tmp, "QA.S.server.view.page = 'zout'; var g = QA.guide(); return g.slice(g.indexOf('>Hookup<'), g.indexOf('>Steps<'));",
+                  ctl.state(), c.schema())
+    assert "No drawing here: the hookup in force is the DAC’s" in html.unescape(g) and "hk-fit" not in g
+
+
+def test_the_creator_keeps_an_instruction_s_lines_and_offers_its_bench_change(app):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="device")
+    ans = window_js(tmp, """
+      QA.creator.open({}); var cr = QA.S.ui.creator;
+      cr.draft.steps = [{ meas: 'thd', name: 'One', settings: {}, ask: '', note: '' }];
+      QA.creator.stepField(0, 'ask', 'Swap the cables:\\n  Unplug both.  \\n\\nPlug them crossed.');
+      var kept = cr.draft.steps[0].ask;
+      QA.creator.stepField(0, 'bench', 'swap');
+      var drawn = cr.draft.steps[0].bench, view = QA.creator.view();
+      QA.creator.stepField(0, 'ask', '');
+      return { kept: kept, drawn: drawn, cleared: cr.draft.steps[0].bench === undefined, offered: view.indexOf('data-cs="bench"') >= 0 };""",
+                    ctl.state(), c.schema())
+    assert ans == {"kept": "Swap the cables:\nUnplug both.\nPlug them crossed.", "drawn": "swap", "cleared": True, "offered": True}
+
+
+def test_the_hookup_sheet_is_as_wide_as_it_says():
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[1] / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    # .dialog sets 580 px later in the stylesheet: the sheet's own rule must outrank it
+    assert ".dialog.hookup-dialog { max-width: 840px" in css and ".hookup-dialog { max-width: 840px" not in css.replace(".dialog.hookup-dialog", "")

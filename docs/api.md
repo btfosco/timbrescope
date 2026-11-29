@@ -783,8 +783,15 @@ All three are kind `run`.
   channel that isn't played); `links` (plain cables between two boxes, `{from, to, label}`: a computer's USB to a
   DAC); `leads` `{from, to, ch, dashed, mark, changed}` from pin to pin (`mark`: an attenuator, a gain or a resistor on
   the lead); `apart` (boxes with nothing on them: the analyzer's outputs in a DAC's hookup); and `label`, the whole
-  hookup in one sentence. A prompt that asks for the bench to be changed carries a drawing of the same form, of the
-  state to reach, with what changes marked `changed`. `ceilingDbv` is
+  hookup in one sentence. The drawing is the truth of the wiring or it isn't drawn: an attenuator on every leg it is
+  in (through a common-mode tee too), a gain or divider before an input on the lead that reaches it, a lead's hot
+  conductor and its return apart (`kind` `signal`, `return`; `idle` for a channel not played), each input's state from
+  the leads that end on it; a wiring it can't draw truthfully (a loopback between balanced and unbalanced) has
+  `notDrawn`, the reason, and nothing else, and the checks say how it is wired. No connector is named that the app
+  doesn't know (a DAC's link is "digital"). `drawings.noise`, with a device, is Noise & hum's own wiring, the device's
+  input as `noise.input` has it (shorted; terminated, with `inputOhms`; or the generator connected and silent): the
+  wiring of that reading, not part of what the confirmation covers. A prompt that asks for the bench to be changed
+  carries a drawing of the same form, of the state to reach, with what changes marked `changed`. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
   an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
@@ -835,13 +842,17 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?, choice?}`: a job in state `waiting` carries on. Its `prompt`
   `{text, n, needs, ...}` says what the person at the bench must do first (swap a load); a script sends this **only after
-  they have said they did it**. Every prompt has a `head` (what it asks, in a few words), `steps` (each thing to do, one to
-  a line, in the order it is done; `after`, where there is one, what to do once Continue is pressed, the polarity's
-  cell) and `reads` (what is read next); `next` gives how long that takes, as `{seconds}` where it is known or
-  `{meas, share}` (that measurement's share of its run, for the window's own estimate); `emphasis` lists the
-  connectors the steps name (IN L+, OUT R−), for the window to set them apart; and where the bench changes, `drawing`
-  is the bench as it is to be, in the form of `GET /hookup`'s, what changes marked `changed`. None of these is ever
-  needed to answer it. A plain Continue is never taken as an answer: `needs` says what the Continue
+  they have said they did it**. Every prompt has a `head` (what it asks, in a few words), `caution` where there is
+  something to know before anything is done (a load's rating, why a track is asked for again, the DC a track plays),
+  `steps` (each thing to do, one to a line, in the order it is done; `after`, where there is one, what to do once
+  Continue is pressed, the polarity's cell), `notes` (what else its words say: what a result rests on, why a pass is
+  taken) and `reads` (what is read next); `next` gives how long that takes, as `{seconds}` where it is known or
+  `{meas, share}` (that measurement's share of its run, for the window's own estimate; none where the app can't
+  estimate it); `emphasis` lists the connectors the steps name (IN L+, OUT R−), for the window to set them apart, whole;
+  `continueLabel` names its Continue for what was done ("Done: load swapped"); and where the bench changes, `drawing` is
+  the bench as it is to be, in the form of `GET /hookup`'s, what changes marked `changed`. The plain `text` says all of
+  it. None of these is ever needed to answer it. A test signal a person plays names its file in the live prompt's
+  `file` alone: never in the project's log, its archive or an export. A plain Continue is never taken as an answer: `needs` says what the Continue
   must bring, `null` for nothing (Done), `choice` for one of the prompt's `choices` (`[{id, label}]`, each label named
   for what it does: the characterisation's polarity offers `check`, "Check polarity now", and `skip`, "Skip it"), sent as
   `choice: <id>`; `answer` for something typed (`note` names what: a reading taken by hand, a recipe step's note where the
@@ -1108,8 +1119,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `answer`); left out (the default) the note may be left empty. `true` on a step without a note is refused (400
   `bad_recipe`, `field` `noteRequired`).
 - `bench`: how the step's `ask` changes the bench, for its prompt to draw: `"swap"` (the leads at the analyzer's inputs
-  crossed, left for right) or `"swapBack"` (put back as the hookup has them). Anything else, or one on a step without an
-  `ask`, is refused (400 `bad_recipe`, `field` `bench`). The built-in DAC AES17 recipe marks its cable swap and the swap back.
+  crossed, left for right) or `"swapBack"` (put back as the hookup has them). Its prompt's steps are then made from the
+  drawing's own pins (every lead unplugged and connected, a return said as such, the caps that stay), and the ask's
+  words are kept beside them. Anything else, or one on a step without an `ask`, is refused (400 `bad_recipe`, `field`
+  `bench`). The built-in DAC AES17 recipe marks its cable swap and the swap back. The recipe creator offers it under the
+  instruction, and clearing the instruction clears it. An ask before a Noise & hum step whose input is shorted or
+  terminated draws that reading's wiring, and one that undoes such a step draws the hookup again.
 - `ask`: a line shown before the step (the job waits): for a change at the bench only (a cable swap, shorting plugs,
   a load, a control turned). Written on several lines (`\n` between them), each line is a step of the prompt, one thing
   to do, in order; a first line ending in a colon is the prompt's head. The API's and the log's `text` is the lines joined. What the person must know or set before the run begins (a warm-up, the volume, the tone

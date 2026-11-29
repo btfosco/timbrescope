@@ -25,9 +25,12 @@
       : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
         + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
         + 'Both inputs are measured; terminate a pair with nothing on it.' + (none ? ' This session is a loopback: ' + (w.bal && w.balIn ? 'each output leg to the input leg of the same name.' : 'OUT L+ to IN L+ and OUT R+ to IN R+.') : '');
-    // Noise & hum's own wiring where there is a device: its inputs terminated, nothing from the analyzer's outputs
+    // Noise & hum's own wiring where there is a device: the device's input as that reading has it (noise.input)
     const drawn = page === 'noise' && hk.drawings && hk.drawings.noise ? hk.drawings.noise : hk.drawing;
-    return (hk.dac ? '' : QA.hookupDraw(drawn)) + `<p>${esc(note)}</p>`;
+    // a page the analyzer plays, with a DAC as the source: the hookup confirmed now is the DAC's, which this page
+    // doesn't use, so nothing is drawn, and that is said
+    const why = hk.dac ? `<p class="hint">${esc('No drawing here: the hookup in force is the DAC’s, and this page plays from the analyzer’s outputs. Choose the analyzer under Signal from to have its hookup drawn.')}</p>` : '';
+    return (hk.dac ? why : QA.hookupDraw(drawn)) + `<p>${esc(note)}</p>`;
   }
 
   // A topic of the guide, as the guide shows it (and the recipe creator, which covers the window, beside its fields)

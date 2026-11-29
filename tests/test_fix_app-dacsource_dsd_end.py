@@ -102,7 +102,8 @@ def test_an_overload_retake_past_the_end_is_not_the_reading(tmp_path, monkeypatc
     assert s.end_of(cap) <= s.proper
     # the file is asked for again, and the reading taken on the range up from that play
     assert len(s.asked) == 2
-    assert s.asked[1].startswith(DS.FILE_ENDED_WORDS.format(number=s.e.number))
+    # said by its track and in plain words (the file is the playback's own): why it is asked again
+    assert s.asked[1].startswith(f"Track {s.e.number}, ") and "was not heard: the part would end before its reading could be taken whole" in s.asked[1]
     assert cap.input_range == 6
     assert DS.OVERLOAD_REPLAY_WORDS.format(rng="0 dBV", up="+6 dBV") in cap.meta["notes"]
 

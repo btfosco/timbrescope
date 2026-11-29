@@ -361,9 +361,10 @@ def test_the_hookup_for_a_digital_source_shows_the_dac_and_the_analyzer_s_output
     hook = html.unescape(ans["hook"])
     across = hook[hook.index('<svg class="hk-across"'):hook.index("</svg>")]
     words = [html.unescape(t) for t in re.findall(r">([^<>]+)</text>", across)]
-    assert words[:5] == ["This computer", "plays the codes", "Sharp-filter DAC", "unbalanced outputs", "(RCA)"], words   # the line wraps in its box
+    assert words[:4] == ["This computer", "plays the codes", "Sharp-filter DAC", "unbalanced outputs"], words
     ins = "IN L−" if c.settings()["path"]["mode"] == "Balanced" else "IN L− · 50 Ω cap"      # the inputs as Signal path has them
-    assert "USB" in words and "OUT L" in words and "IN L+" in words and ins in words
+    bal = c.settings()["path"]["mode"] == "Balanced"           # an unbalanced DAC into balanced inputs: centre and shield apart
+    assert "digital" in words and ("OUT L centre" if bal else "OUT L") in words and "IN L+" in words and ins in words
     assert words[-2:] == ["QA403 outputs", "OUT L±, R±: leave unconnected"]
     assert "OUT L+" not in words and "nothing in a DAC measurement" in hook
     sheet = html.unescape(ans["sheet"])

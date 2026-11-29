@@ -84,7 +84,8 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
         for st in d["steps"]:
             # a reconnect ask marked as undoing the step before carries its flag last, as RC.stored() writes every step
             keys = ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else []) \
-                + (["switch"] if "switch" in st else [])                       # a step a switch turns on, its switch last as well
+                + (["switch"] if "switch" in st else []) \
+                + (["bench"] if "bench" in st else [])                         # a step a switch turns on, its switch last as well; a bench change after it
             assert list(st) == keys, (p.name, st["name"])
         orders.append(d["order"])
     assert len(set(orders)) == len(orders) == 17

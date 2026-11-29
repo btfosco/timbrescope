@@ -421,7 +421,10 @@ def test_test_files_are_played_heard_and_cut(tmp_path):
     assert [e.name for e in man.files] == ["zero", "t60"] and man.order() == [1, 2]
     # the track and the test, never the file (kept in the prompt's file, for the playback and the log)
     assert asked[0][0] == "Play track 1, Silence (idle noise), on the player now"
-    assert asked[1][0].startswith("Track 1, Silence (idle noise), was not heard: another track was heard")
+    # what went wrong, in plain words with the track heard beside the one asked for, said before the play again
+    assert asked[1][0].startswith("Track 2 was heard where track 1, Silence (idle noise), was asked for")
+    assert asked[1][1]["caution"] == ["Track 2 was heard where track 1, Silence (idle noise), was asked for."]
+    assert asked[1][1]["steps"] == ["Stop the player.", "Play track 1, Silence (idle noise), from its start."]
     assert all("file" not in a[0].lower() and "zero" not in a[0] for a in asked)
     assert [a[1]["number"] for a in asked] == [1, 1, 2]
     assert all(Path(a[1]["file"]).is_file() for a in asked)   # the person is told which file, where

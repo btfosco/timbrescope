@@ -88,6 +88,7 @@ PLAY_AGAIN_WORDS = "Stop the player, then play track {number}, {name}, from its 
 # what a play that was not heard is said as, in the prompt that asks for it again (the file it was, and its part, are
 # the log's: the prompt names the track and the test)
 NOT_HEARD_AGAIN_WORDS = "Track {number}, {name}, was not heard: {why}"
+WRONG_TRACK_WORDS = "Track {heard} was heard where track {number}, {name}, was asked for"
 NOT_HEARD_WORDS = ("File {number}, {name}, was not heard: {why} Check that the player plays it from the start, and "
                    "that the DAC's outputs reach the analyzer's inputs.")
 WRONG_FILE_WORDS = "File {heard} was heard where file {number}, {name}, was asked for"
@@ -342,6 +343,13 @@ _SIMPLE_PART_WORDS = {
     "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone",
     "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair",
 }
+
+
+def _plain_title(name: str) -> str:
+    """A part's name for the person who plays it: its plain words (part_words), or "the test signal" where they are
+    none (a name part_words doesn't know comes back as its own code)."""
+    w = part_words(name)
+    return "the test signal" if w.replace(" ", "") == str(name).replace(":", "") else w
 
 
 def part_words(name: str) -> str:
@@ -2796,6 +2804,7 @@ class _FileListener:
         why = ""
         dc = self.dc.get(plan.name)
         self._least = None
+        last_again: Optional[_Again] = None
         missed: List[Dict[str, Any]] = []
         played = self.player is not None
         for attempt in range(PLAYED_TRIES if played else FILE_TRIES):
@@ -2806,24 +2815,30 @@ class _FileListener:
             lead = LEAD_INS[used] if played else ("", 0.0)
             self._last_rec = None
             if not played:
-                title = part_words(plan.name)
+                title = _plain_title(plan.name)
                 words = PLAY_FILE_WORDS.format(number=entry.number, name=title)
+                said = ""
                 if why:
-                    said = missed[-1]["why"] if missed and missed[-1].get("kind") != "wrong" else "another track was heard"
-                    words = (NOT_HEARD_AGAIN_WORDS.format(number=entry.number, name=title, why=said) + ". "
-                             + PLAY_AGAIN_WORDS.format(number=entry.number, name=title))
+                    # what went wrong, in plain words, the track heard beside the one asked for
+                    heard = (last_again.detail.get("heard") if last_again is not None and last_again.kind == "wrong" else None)
+                    said = (WRONG_TRACK_WORDS.format(heard=heard, number=entry.number, name=title) if heard is not None else
+                            NOT_HEARD_AGAIN_WORDS.format(number=entry.number, name=title,
+                                                         why=(missed[-1]["why"] if missed else "it was not heard")))
+                    words = said + ". " + PLAY_AGAIN_WORDS.format(number=entry.number, name=title)
                 if dc:
                     words += ". " + dc           # the DC level it plays, said before it plays [design errata]
                 before = self._before(seq, sent)
-                # the window shows the track and the test; the file stays the playback's own and the log's
+                # the window shows the track and the test, and what to know first (why it is asked again, the DC it
+                # plays) above the steps; the file stays the playback's own, in the live prompt alone
                 steps = (["Stop the player.", f"Play track {entry.number}, {title}, from its start."] if why
                          else [f"Play track {entry.number}, {title}, on your player."])
                 self.ctx.pause(words, {"file": str(self.folder / entry.path), "number": int(entry.number),
                                        "name": plan.name, "title": title, "seconds": float(entry.file_seconds),
-                                       "head": (f"play track {entry.number} again: it was not heard" if why
+                                       "head": (f"play track {entry.number} again" if why
                                                 else f"play track {entry.number} on your player"),
-                                       "steps": steps,
-                                       "reads": (dc + " " if dc else "") + f"{title}, as it plays"})
+                                       "caution": [x for x in (said + "." if said else "", dc) if x],
+                                       "steps": steps, "continueLabel": "Done: it is playing",
+                                       "reads": f"{title}, as it plays"})
             try:
                 if played:
                     # the program plays it, nobody asked: a miss is played again at once, with a longer lead-in
@@ -2887,6 +2902,7 @@ class _FileListener:
                     self._closing_pilot()
                     self._still_playing(entry, closing=True)
             except _Again as e:
+                last_again = e
                 if played:
                     lead = getattr(self, "_lead_played", lead)      # the lead-in it really played
                 missed.append(_miss(attempt + 1, e, lead))
@@ -3178,7 +3194,7 @@ class _FileListener:
             raise _Again(f"File {entry.number} was not heard: {hr.words}", "header", t,
                          reason=str(hr.words).split(": " + _H.NAMED_BY_USER)[0])
         if hr.number is not None and int(hr.number) != int(entry.number):
-            raise _Again(WRONG_FILE_WORDS.format(heard=hr.number, number=entry.number, name=plan.name), "wrong", t,
+            raise _Again(WRONG_FILE_WORDS.format(heard=hr.number, number=entry.number, name=plan.name), "wrong", t, heard=int(hr.number),
                          reason=f"the header of another part was heard (number {hr.number}, where {entry.number} "
                                 f"was due)")
         self.first = False

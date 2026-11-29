@@ -1,6 +1,6 @@
 """The hookup drawn in the window: the sheet and the guide draw the app's own description of the hookup (GET /hookup's
-drawing), never one worked out again in the window, in its two arrangements (across, 760 units; down, 300 units), every
-word 12 units or more, and a DAC's whole chain: this computer, its USB lead, the DAC's named outputs, the analyzer's
+drawing), never one worked out again in the window, in its two arrangements (across, 760 units; down, 280 units), every
+word 12 units or more, and a DAC's whole chain: what plays the codes and its digital link, the DAC's named outputs, the analyzer's
 named input pins with the caps on the unused legs, and the analyzer's outputs apart. The widths the window shows it at
 (380, 640 and 900 px) are measured in the real window by the self-test."""
 import html
@@ -56,10 +56,10 @@ def test_a_dac_s_whole_chain_is_drawn_with_its_pins_and_caps(app):  # noqa: F811
     ans = run(tmp, c, ctl, SHEET)
     for _, _, _, body in _svgs(ans["sheet"]):
         said = " ".join(t for _, t in _texts(body))
-        for w in ("This computer", "USB", "Sharp-filter DAC", "OUT L", "OUT R", "IN L+", "IN R+", "IN L− · 50 Ω cap",
+        for w in ("This computer", "digital", "Sharp-filter DAC", "OUT L", "OUT R", "IN L+", "IN R+", "IN L− · 50 Ω cap",
                   "IN R− · 50 Ω cap", "QA403 outputs", "leave unconnected"):
             assert w in said, (w, said)
-        assert body.count("<path") >= 3                 # the USB lead and a lead for each channel
+        assert body.count("<path") >= 3                 # the digital link and a lead for each channel
     assert "nothing in a DAC measurement" in html.unescape(ans["guide"]) and "hk-across" in ans["guide"]
 
 
@@ -67,13 +67,14 @@ def test_the_guide_draws_noise_and_hum_s_own_wiring_and_the_characterisation_she
     c, ctl, tmp = app
     c.new_project("Noise drawn", dut="device", device="Line stage")
     c.connect()
+    c.set(noise={"input": "Shorted"})
     body = """
       QA.S.server.view.page = 'noise';
       var g = QA.guide();
       return g.slice(g.indexOf('>Hookup<'), g.indexOf('>Steps<'));"""
     hook = window_js(tmp, body, ctl.state(), c.schema())
     said = " ".join(t for _, t in _texts(_svgs(hook)[0][3]))
-    assert "in L · terminated" in said and "nothing on them for this reading" in said
+    assert "in L+ · shorted" in said and "nothing on them for this reading" in said
     char = ctl.characterisation()
     body = """
       QA.S.char = %s;
@@ -83,3 +84,20 @@ def test_the_guide_draws_noise_and_hum_s_own_wiring_and_the_characterisation_she
     assert "The first cabling" in sheet, sheet[:300]
     said = " ".join(t for _, t in _texts(_svgs(sheet)[0][3]))
     assert "IN L+ · shorting cap" in said and "leave unconnected" in said      # shorted first, as the job asks
+
+
+def test_a_long_name_wraps_inside_its_box_and_marks_on_crossed_leads_do_not_share_a_place(app):  # noqa: F811
+    c, ctl, tmp = app
+    c.new_project("Long", dut="device", device="Topping_D90III_Discrete_USB_with_a_long_model_name")
+    c.connect()
+    c.set(path={"mode": "Unbalanced", "extL": 20, "extR": -6})
+    st = ctl.state()
+    from app.controller import Controller
+    st["hookup"]["drawing"] = Controller.hookup_drawing_of(ctl.settings, {"swap": True})
+    ans = window_js(tmp, SHEET, st, c.schema())
+    across, down = _svgs(ans["sheet"])[0][3], _svgs(ans["sheet"])[1][3]
+    boxed = lambda svg: [t for _, t in _texts(svg) if t != "Drawn heavier: what changes now."]      # the caption runs under the boxes
+    assert all(len(t) <= 34 for t in boxed(across)) and all(len(t) <= 28 for t in boxed(down)), boxed(down)
+    badges = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="9"', across)
+    marks = [t for _, t in _texts(across) if "before IN" in t]
+    assert len(set(badges)) == len(badges) >= 2 and len(marks) == 2          # each mark its own place, said in the key

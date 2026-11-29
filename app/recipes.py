@@ -775,6 +775,8 @@ def check(recipe: Any) -> dict:
                 raise RecipeError(f"{where}: switch names a level of the recipe that is a switch (\"switch\": true), whose "
                                   f"entries turn the step on or off: " + (", ".join(offered) or "this recipe has none"), i, "switch")
             step["switch"] = sw
+        if "bench" in step:                            # last, as a recipe's step is written (STEP_KEYS)
+            step["bench"] = step.pop("bench")
         out_steps.append(step)
     try:
         LV.check_tokens({"steps": out_steps}, levels)
@@ -1421,9 +1423,13 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
 STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Saved setup first"),
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
-               ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"))
+               ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),
+               ("bench", "The bench change drawn with the instruction"))
 STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
-                       "switch": "", "noteRequired": False}
+                       "switch": "", "noteRequired": False, "bench": ""}
+# the creator's own words for a step's bench, as the change summary says them
+BENCH_WORDS = {"": "none drawn", "swap": "the leads at the analyzer's inputs crossed, left for right",
+               "swapBack": "the leads at the analyzer's inputs put back"}
 # the creator's own words for a step's series and askAfterPrevious, as the change summary says them
 SERIES_WORDS = {"": "where the app puts it", "first": "once, in the first round", "last": "once, after the last round"}
 
@@ -1483,6 +1489,7 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
                      "switch": lambda x: f"the level “{x}”" if x else "none (it always runs)",
                      "askAfterPrevious": lambda x: "yes, shown only right after the step before" if x is True else "no, shown whenever the step runs",
+                     "bench": lambda x: BENCH_WORDS.get(x, str(x)),
                      "load": lambda x: "as it is" if x is None else _fmt(x, "Ω")}.get(k, lambda x: f"“{x}”" if isinstance(x, str) else _fmt(x))
             out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {words(was)}, now {words(now)}"})
     so = o.get("settings") if isinstance(o.get("settings"), dict) else {}

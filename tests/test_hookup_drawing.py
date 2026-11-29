@@ -87,7 +87,13 @@ def test_every_connection_drawn_is_one_the_checks_name(ctl, patch):
     hk = _set(ctl, patch)
     d, said = hk["drawing"], _norm(" ".join(hk["checks"]))
     pins = _pins(d)
+    if d.get("notDrawn"):                     # a wiring not drawn: the checks carry it, and the drawing says so
+        assert not d["leads"] and "checks below" in d["notDrawn"]
+        return
     for x in d["leads"]:
+        # source, destination and the lead's channel agree: a lead never crosses from one channel to the other in
+        # the hookup as confirmed (a left/right reversal fails here)
+        assert pins[x["from"]]["ch"] == pins[x["to"]]["ch"] == x["ch"], x
         tgt = pins[x["to"]]
         if tgt["id"].startswith("IN "):
             pin = _norm(tgt["id"])
@@ -96,12 +102,14 @@ def test_every_connection_drawn_is_one_the_checks_name(ctl, patch):
             assert pin in said or (leg == "+" and pin[:-1] in said), (pin, said)
         if x["mark"] and "pad" in x["mark"]:
             assert "attenuator of" in said
-        if x["mark"] and "before the input" in x["mark"]:
+        if x["mark"] and " before IN " in x["mark"]:
             assert "Between the device and IN L" in said
     for p in pins.values():
         if p["state"] == "cap" and p["id"].startswith("IN "):
             named = _norm(p["id"]) in said and "terminator" in said
             assert named or "An input pair with nothing on it is terminated" in said, (p["id"], said)
+        if p["id"].startswith("IN ") and p["state"] in ("used", "listens"):
+            assert any(x["to"] == p["id"] for x in d["leads"]), p          # used only where a lead reaches it
     loads = [b["sub"] for b in d["blocks"] if b["id"] == "dev" and "load on each output" in b["sub"]]
     assert bool(loads) == ("ohm load across it" in " ".join(hk["checks"]))
 
@@ -110,8 +118,9 @@ def test_a_dac_is_drawn_as_a_whole_chain_with_the_analyzer_s_outputs_apart(ctl):
     hk = _set(ctl, DAC[0])
     d = hk["drawing"]
     assert [b["id"] for b in d["blocks"]] == ["src", "dac", "in"]
-    assert d["blocks"][0]["title"] == "This computer" and d["links"] == [{"from": "src", "to": "dac", "label": "USB"}]
-    assert d["blocks"][1]["title"] == "Sharp-filter DAC" and d["blocks"][1]["sub"] == "unbalanced outputs (RCA)"
+    # (what plays the codes reaches the DAC by a digital link whose connector the program doesn't know)
+    assert d["blocks"][0]["title"] == "This computer" and d["links"] == [{"from": "src", "to": "dac", "label": "digital"}]
+    assert d["blocks"][1]["title"] == "Sharp-filter DAC" and d["blocks"][1]["sub"] == "unbalanced outputs"
     assert [(x["from"], x["to"]) for x in d["leads"]] == [("dac:L", "IN L+"), ("dac:R", "IN R+")]
     pins = _pins(d)
     assert pins["IN L−"]["state"] == "cap" and pins["IN R−"]["state"] == "cap"
@@ -149,7 +158,7 @@ def test_a_bench_change_is_drawn_as_the_state_to_reach_with_the_change_marked(ct
     assert [x["to"] for x in tee["leads"] if x["from"] == "OUT L+"] == ["dev:iL+", "dev:iL−"]
     assert next(x for x in tee["leads"] if x["to"] == "dev:iL+")["mark"] == "10 Ω"
     shorted = Controller.hookup_drawing_of(s, {"shorted": True})
-    assert not shorted["leads"] and all(p["state"] == "cap" for p in _pins(shorted).values())
+    assert not shorted["leads"] and all(p["state"] == "short" for p in _pins(shorted).values())
     # the swap of a DAC's leads, as the AES17 recipe asks for
     _set(ctl, DAC[0])
     d = Controller.hookup_drawing_of(ctl.settings, {"swap": True})
@@ -164,7 +173,7 @@ def test_no_text_in_a_drawing_names_a_file_a_part_code_or_a_clause(ctl):
 
 
 def test_noise_and_hum_draws_its_own_wiring_the_device_s_inputs_terminated(ctl):
-    hk = _set(ctl, {"path": {"mode": "Unbalanced"}, "session": {"load": 8}})
+    hk = _set(ctl, {"path": {"mode": "Unbalanced"}, "session": {"load": 8}, "noise": {"input": "Terminated"}})
     d = hk["drawings"]["noise"]
     pins = _pins(d)
     assert [b["id"] for b in d["blocks"]] == ["dev", "in"] and pins["dev:iL"]["state"] == "term"

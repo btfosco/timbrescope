@@ -72,7 +72,8 @@ def rewire_prompt(w: dict, dut: str = "device", chans: str = "L") -> dict:
     if not loop:
         steps += ["Connect the device's ground (pin 1) to the analyzer's shell.",
                   "Leave the device's output on the analyzer's inputs as it is."]
-    return {"head": "tie the two legs of the input together", "steps": steps, "bench": {"tee": True}}
+    return {"head": "tie the two legs of the input together", "steps": steps, "bench": {"tee": True},
+            "notes": ["Both legs are then fed from the one output together."], "continueLabel": "Done: legs tied together"}
 
 
 def imbalance_prompt(which: str, dut: str = "device", chans: str = "L") -> dict:
@@ -80,13 +81,22 @@ def imbalance_prompt(which: str, dut: str = "device", chans: str = "L") -> dict:
     other = "−" if which == "+" else "+"
     loop, pin = dut == "none", 2 if which == "+" else 3
     steps = []
+    other_pin = 3 if which == "+" else 2
     for c in chans:
         where = f"IN {c}{which}" if loop else (f"the device's {c} {which} leg (XLR pin {pin})" if len(chans) > 1
                                                else f"the device's {which} leg (XLR pin {pin})")
-        steps.append(f"Put a {IEC_OHMS:g} Ω resistor in the cable from the tee to {where}.")
-    steps.append(f"Leave the {other} leg{'s' if len(chans) > 1 else ''} fed as before.")
-    return {"head": f"the imbalance: a {IEC_OHMS:g} Ω resistor in the {which} leg", "steps": steps,
-            "bench": {"imbalance": which}}
+        back = f"IN {c}{other}" if loop else (f"the device's {c} {other} leg (XLR pin {other_pin})" if len(chans) > 1
+                                              else f"the device's {other} leg (XLR pin {other_pin})")
+        if which == "+":
+            steps.append(f"Put a {IEC_OHMS:g} Ω resistor in the cable from the tee to {where}.")
+        else:                                          # the second imbalance: the resistor moves, never one in each leg
+            steps += [f"Take the {IEC_OHMS:g} Ω resistor out of the cable to {back} and connect that leg straight to the tee.",
+                      f"Put it in the cable from the tee to {where}."]
+    if which == "+":
+        steps.append(f"Leave the {other} leg{'s' if len(chans) > 1 else ''} fed straight from the tee.")
+    return {"head": f"the imbalance: a {IEC_OHMS:g} Ω resistor in the {which} leg" + ("" if which == "+" else " only"),
+            "steps": steps, "bench": {"imbalance": which},
+            "continueLabel": "Done: resistor" + ("s" if len(chans) > 1 else "") + (" in" if which == "+" else " moved")}
 
 
 def imbalance_text(which: str, dut: str = "device", chans: str = "L") -> str:
@@ -100,6 +110,12 @@ def imbalance_text(which: str, dut: str = "device", chans: str = "L") -> str:
         where, as_was = "the device's " + " and ".join(f"{c} {which}" for c in chans) + f" legs (XLR pin {pin} of each)", f"the {other} legs"
     else:
         where, as_was = f"the device's {which} leg (XLR pin {pin})", f"the {other} leg"
+    if which != "+":                                   # the second imbalance: the resistor moves from + to −
+        if two:
+            return (f"IEC 60268-3's imbalance, the other leg: move each {IEC_OHMS:g} Ω resistor from {as_was} to {where}, "
+                    f"one a channel, connecting {as_was} straight to the tee again. Then Continue.")
+        return (f"IEC 60268-3's imbalance, the other leg: move the {IEC_OHMS:g} Ω resistor from {as_was} to {where}, connecting "
+                f"{as_was} straight to the tee again. Then Continue.")
     if two:
         return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in each cable from a tee to {where}, one a channel, "
                 f"with {as_was} fed as they were. Then Continue.")
@@ -145,15 +161,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     for k in range(4 if iec else 2):
         if k == 1:
             ctx.pause(rewire_text(w, dut, chans), dict(rewire_prompt(w, dut, chans), measurement="cmrr", step="common mode",
-                                                       reads="the common-mode pass", share=1.0 / (4 if iec else 2)))
+                                                       reads="the common-mode pass", share=0.5))
         elif k == 2:
             ctx.pause(imbalance_text("+", dut, chans), dict(imbalance_prompt("+", dut, chans), measurement="cmrr",
                                                             step="imbalance +", reads="the pass with the + leg imbalanced",
-                                                            share=0.25))
+                                                            share=0.5))
         elif k == 3:
             ctx.pause(imbalance_text("−", dut, chans), dict(imbalance_prompt("−", dut, chans), measurement="cmrr",
                                                             step="imbalance −", reads="the pass with the − leg imbalanced",
-                                                            share=0.25))
+                                                            share=0.5))
         # the first pass picks its ranges as it goes; the second reads something small on the most sensitive range
         # that doesn't clip (the rejected signal: far under the first pass's level)
         # The first pass proves each tone held (the device's output carries it); a common-mode pass reads what the input

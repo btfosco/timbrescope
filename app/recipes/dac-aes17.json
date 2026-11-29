@@ -142,11 +142,11 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Swap the cables at the analyzer's inputs:\nUnplug both of the DAC's leads from the analyzer's inputs.\nPlug the DAC's left output into IN R+.\nPlug the DAC's right output into IN L+.",
-   "bench": "swap",
+   "ask": "Swap the cables at the analyzer's inputs: the DAC's left output to IN R, its right output to IN L. This run beside the one before takes the analyzer's own difference between its inputs out of the channels' gain matching and phase.",
    "note": "",
    "limit": null,
-   "onFail": "continue"
+   "onFail": "continue",
+   "bench": "swap"
   },
   {
    "name": "THD+N against level and gain non-linearity (AES17 6.3.3, 6.3.4, 6.3.7)",
@@ -168,12 +168,12 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Put the cables back:\nUnplug both of the DAC's leads from the analyzer's inputs.\nPlug the DAC's left output into IN L+.\nPlug the DAC's right output into IN R+.",
-   "bench": "swapBack",
+   "ask": "Put the cables back: the DAC's left output to IN L, its right output to IN R.",
    "note": "",
    "limit": null,
    "onFail": "continue",
-   "askAfterPrevious": true
+   "askAfterPrevious": true,
+   "bench": "swapBack"
   },
   {
    "name": "Idle channel noise and power-line products (AES17 6.4.2, 6.5.1)",
