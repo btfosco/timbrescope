@@ -14,18 +14,16 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Optional, Tuple
 
-# nearer than this to the analyzer's own, a reading is partly the analyzer's: the three-times rule, equipment three
-# times better than what it verifies, 20 lg 3 = 9.54 dB [AES17 5.2.11, Table 2 note (1)], the one margin the DAC
-# measurements use as well (dac.thresholds, the package that never imports the app, keeps it)
+# nearer than this to the analyzer's own, a reading is partly the analyzer's (noise, THD+N, and a crosstalk point against
+# the analyzer's own loopback curve): the three-times rule, equipment three times better than what it verifies,
+# 20 lg 3 = 9.54 dB [AES17 5.2.11, Table 2 note (1)], the one margin the DAC measurements use as well (dac.thresholds,
+# the package that never imports the app, keeps it)
 from dac.thresholds import THREE_TIMES_DB
 
 SAME_DB = 1.0            # nearer than this: it can't be told from the analyzer's own (the program's own figure)
 ALONE_UNDER_DB = 10.0    # the device alone is given under this far above the analyzer's own, where the analyzer's share
                          # raises the reading by 0.41 dB or more (the program's own figure; it judges nothing)
 BAND = [20.0, 20000.0]   # the band the baseline's noise is kept in
-XTALK_OWN_DB = 10.0      # a crosstalk point within this of the analyzer's own loopback curve is partly the analyzer's: the
-                         # program's own figure for a line set against a line (the two add as vectors), as the DAC side's
-                         # harmonic against its loopback (dac.thresholds.LIMITED_BY_ANALYZER_DB), not the three-times rule
 
 # QuantAsylum's published figures for the QA403 (product sheet REVH, February 2022), which Check the analyzer grades
 # against with SPEC_TOL_DB of tolerance (they are typical figures, read under the sheet's own conditions: noise with the
@@ -293,8 +291,8 @@ def _own_is_bound(f: float, fs: List[float], dbs: List[Optional[float]], vals: L
 def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
     """A crosstalk result against the analyzer's own loopback curve (kept per direction by Check the analyzer): for
     each direction the own figure at each of the device's frequencies (its counted reading, or its bound), whether it is
-    a bound (ownBound), the margin, how many counted points lie within XTALK_OWN_DB of an own counted reading (partly the
-    analyzer's, or its cabling: analyzers) and how many within XTALK_OWN_DB of an own bound (couldBe: the analyzer read
+    a bound (ownBound), the margin, how many counted points lie within THREE_TIMES_DB of an own counted reading (partly the
+    analyzer's, or its cabling: analyzers) and how many within THREE_TIMES_DB of an own bound (couldBe: the analyzer read
     nothing over its noise there, so they could be partly its own, no more). channels: per direction at the device's worst
     point, as the window's tile reads them, with ownIsBound. close and same follow only from a counted own reading; set
     against a bound, couldBe says the worst point could be partly the analyzer's."""
@@ -317,7 +315,7 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
             owns.append(None if o is None else round(o, 1))
             above.append(None if o is None or dev is None else round(dev - o, 1))
             bound.append(None if o is None else _own_is_bound(float(f), own["f"], own_db, own_vals))
-        close = [a is not None and db is not None and a < XTALK_OWN_DB for a, db in zip(above, x.get("db") or [])]
+        close = [a is not None and db is not None and a < THREE_TIMES_DB for a, db in zip(above, x.get("db") or [])]
         near = sum(1 for c, b in zip(close, bound) if c and b is False)
         could = sum(1 for c, b in zip(close, bound) if c and b)
         dirs[d] = {"own": owns, "ownBound": bound, "above": above, "analyzers": near, "couldBe": could,
@@ -335,20 +333,20 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
         if v["counted"]:
             said = []
             if v["analyzers"] or not v["couldBe"]:
-                said.append(f"{v['analyzers']} of {v['counted']} counted points within {XTALK_OWN_DB:g} dB of the analyzer's own loopback reading")
+                said.append(f"{v['analyzers']} of {v['counted']} counted points within {THREE_TIMES_DB:.2f} dB of the analyzer's own loopback reading")
             if v["couldBe"]:
-                said.append(f"{v['couldBe']}{'' if said else ' of ' + str(v['counted']) + ' counted points'} within {XTALK_OWN_DB:g} dB"
+                said.append(f"{v['couldBe']}{'' if said else ' of ' + str(v['counted']) + ' counted points'} within {THREE_TIMES_DB:.2f} dB"
                             " of what the analyzer's own loopback could hide there (it read nothing over its noise)")
             parts.append(f"{d[0]}→{d[1]}: " + ", ".join(said))
     least = min((ch["above"] for ch in chans.values()), default=None)
     read = [ch["above"] for ch in chans.values() if not ch["ownIsBound"]]
     least_read = min(read, default=None)
-    text = ("Crosstalk against the analyzer's own loopback curve. " + "; ".join(parts) + "."
+    text = ("Crosstalk against the analyzer's own loopback curve, by the three-times rule. " + "; ".join(parts) + "."
             + (" Points that close to a reading are partly the analyzer's (or its cabling), not the device's." if any(v["analyzers"] for v in dirs.values()) else "")
             + (" Points that close to what it could hide could be partly the analyzer's: how much isn't known." if any(v["couldBe"] for v in dirs.values()) else ""))
-    return {"channels": chans, "directions": dirs, "what": "Crosstalk", "unit": "dB", "close": least_read is not None and least_read < XTALK_OWN_DB,
+    return {"channels": chans, "directions": dirs, "what": "Crosstalk", "unit": "dB", "close": least_read is not None and least_read < THREE_TIMES_DB,
             "same": least_read is not None and least_read < SAME_DB,
-            "couldBe": any(ch["ownIsBound"] and ch["above"] < XTALK_OWN_DB for ch in chans.values()),
+            "couldBe": any(ch["ownIsBound"] and ch["above"] < THREE_TIMES_DB for ch in chans.values()),
             "least": least, "text": text, "at": base.get("at")}
 
 

@@ -1815,12 +1815,12 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   the generator's level, and its distortion at 0 dBV; crosstalk: its loopback curve at the device's worst point, per
   direction `LR`/`RL`, with `ownIsBound` true where the loopback read nothing over its noise there and `own` is only the
   bound its noise could hide; `directions {LR|RL: {own, ownBound, above, analyzers, couldBe, counted}}` per point, with
-  how many counted points lie within 10 dB of an own counted reading (`analyzers`: partly the analyzer's) and of an own
+  how many counted points lie within the three-times margin (below) of an own counted reading (`analyzers`: partly the analyzer's) and of an own
   bound (`couldBe`: they could be, no more); `close` and `same` follow only from a counted own reading, and against a
-  bound `couldBe` is true where the worst point lies within 10 dB of it), `above` how many dB the
+  bound `couldBe` is true where the worst point lies within that margin of it), `above` how many dB the
   reading stands over it, `alone` (noise, 1 to 10 dB above) the reading with the analyzer's own taken off as powers.
   `close` is under the three-times margin above it, 20 lg 3 = 9.54 dB [AES17 5.2.11, Table 2 note (1)], the margin
-  the DAC standings use (crosstalk: under 10 dB), `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
+  the DAC standings use (crosstalk too), `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
   for other bands than 20 Hz to 20 kHz, for a weighted THD+N, and for the baseline's own runs (those runs themselves,
   told by when they were made, so also in a Save as copy of their project: run numbers start again in each project, and
   a run is set against the analyzer, rate, wiring and gain before the inputs it was measured with in its own project).

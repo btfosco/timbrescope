@@ -104,6 +104,7 @@ def test_the_help_and_the_guide_say_the_three_times_rule_for_the_analyzers_own()
     at = api.index("`close` is under")
     said = api[at:at + 200]
     assert "three-times" in said and "9.54 dB" in said and "6 dB" not in said, said
+    assert "within 10 dB" not in api[api.index("`directions {LR|RL"):at] and "crosstalk: under 10 dB" not in api   # crosstalk too
 
 
 def test_check_the_analyzer_keeps_a_baseline_and_results_stand_against_it(tmp_path):
@@ -372,9 +373,36 @@ def test_a_project_made_again_at_the_same_folder_is_not_judged_by_the_deleted_on
         c.shutdown()
 
 
+def test_crosstalk_takes_the_three_times_rule_against_the_analyzers_own_loopback():
+    """The same margin as noise and THD+N (20 lg 3 = 9.54 dB [AES17 5.2.11]): a point 9.4 dB above the analyzer's own
+    loopback reading is partly the analyzer's, one 9.7 dB or 10.5 dB above is not; the figures are unchanged."""
+    assert not hasattr(BL, "XTALK_OWN_DB")                                             # one constant, one source
+    f = [1000.0, 2000.0, 4000.0]
+    counted = {"at": "2026-11-29T10:00:00", "crosstalkCurve": {d: {"f": f, "db": [-130.0] * 3, "bound": [-131.0] * 3} for d in ("LR", "RL")}}
+    dev = [-120.6, -120.3, -119.5]                                                     # 9.4, 9.7 and 10.5 dB above it
+    for worst, close in ((0, True), (1, False), (2, False)):
+        res = {"directions": {d: {"f": f, "db": list(dev), "bound": [-121.0] * 3, "worst": {"hz": f[worst], "db": dev[worst]}} for d in ("LR", "RL")}}
+        o = BL.against("xtalk", res, counted)
+        for d in ("LR", "RL"):
+            x = o["directions"][d]
+            assert x["own"] == [-130.0] * 3 and x["above"] == [9.4, 9.7, 10.5] and x["counted"] == 3, x
+            assert x["analyzers"] == 1 and x["couldBe"] == 0, x
+            assert o["channels"][d] == {"own": -130.0, "above": [9.4, 9.7, 10.5][worst], "alone": None, "hz": f[worst], "ownIsBound": False}
+        assert o["close"] is close and not o["same"] and not o["couldBe"], (worst, o)
+        assert "L→R: 1 of 3 counted points within 9.54 dB of the analyzer's own loopback reading" in o["text"], o["text"]
+    # against a loopback of bounds only, the same margin for "could be"
+    bounds = {"at": "2026-11-29T10:00:00", "crosstalkCurve": {d: {"f": f, "db": [None] * 3, "bound": [-130.0] * 3} for d in ("LR", "RL")}}
+    for worst, could in ((0, True), (1, False), (2, False)):
+        res = {"directions": {d: {"f": f, "db": list(dev), "bound": [-121.0] * 3, "worst": {"hz": f[worst], "db": dev[worst]}} for d in ("LR", "RL")}}
+        o = BL.against("xtalk", res, bounds)
+        assert o["directions"]["LR"]["couldBe"] == 1 and o["directions"]["LR"]["analyzers"] == 0 and o["couldBe"] is could and not o["close"]
+        assert "1 of 3 counted points within 9.54 dB of what the analyzer's own loopback could hide" in o["text"], o["text"]
+
+
 def test_crosstalk_against_an_own_loopback_of_bounds_says_could_be_not_is():
     # the analyzer's own loopback read nothing over its noise: its curve is bounds only. A device with a flat -130 dB leak
-    # stands within 10 dB of those bounds, and that can't say the points are partly the analyzer's, only that they could be
+    # stands within the three-times margin of those bounds, and that can't say the points are partly the analyzer's, only
+    # that they could be
     f = [100.0 * 2 ** i for i in range(8)]
     base = {"at": "2026-11-19T10:00:00", "crosstalkCurve": {d: {"f": f, "db": [None] * 8, "bound": [-138.0] * 8} for d in ("LR", "RL")}}
     res = {"directions": {d: {"f": f, "db": [-130.0] * 8, "bound": [-129.0] * 8, "worst": {"hz": 1600.0, "db": -130.0}} for d in ("LR", "RL")}}
