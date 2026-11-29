@@ -411,7 +411,7 @@ def main() -> int:
                      "band": "20-20k", "weight": "None"})
         c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         t0 = time.monotonic()
-        job, typed, asked = c.run("trend"), iter(["1", "2", "3", "4", ""]), []
+        job, typed, asked = c.run("trend"), iter(["1", "2", "3", "4", None]), []
         for _ in range(8):
             job = c.wait(job["id"], 120)
             if job["state"] != "waiting":
@@ -419,8 +419,12 @@ def main() -> int:
             asked.append(job["prompt"]["text"])
             stn = c.status()
             expect(not stn["outputOn"] and stn["armed"] is False, f"the outputs are off and disarmed while it waits for reading {len(asked)}")
-            c.continue_job(job["id"], by="scripts/bench_pass.py: nothing changes on a loopback", answer=next(typed))
-        expect(job["state"] == "done" and len(asked) == 5, f"four readings typed and read, the fifth Continue with nothing typed ends it: {job['state']}, {len(asked)} stops, {time.monotonic() - t0:.1f} s")
+            t = next(typed)
+            if t is None:                              # Finish, the prompt's own choice (a plain Continue is never an answer)
+                c.continue_job(job["id"], by="scripts/bench_pass.py: nothing changes on a loopback", choice="finish")
+            else:
+                c.continue_job(job["id"], by="scripts/bench_pass.py: nothing changes on a loopback", answer=t)
+        expect(job["state"] == "done" and len(asked) == 5, f"four readings typed and read, the fifth stop ended with Finish: {job['state']}, {len(asked)} stops, {time.monotonic() - t0:.1f} s")
         if job["state"] == "done":
             r = c.results("trend", graph=False)["results"]
             say(f"    {r['summary']}")

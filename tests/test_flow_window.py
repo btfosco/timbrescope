@@ -72,3 +72,23 @@ def test_other_analyzers_rows_act_on_nothing_and_the_readout_is_tables_without_c
                       && /The generator.{1,6}s own limit/.test(ro),
                clause: /\\(\\d+\\.\\d+( item \\d+)?\\)/.test(ro) };""" % __import__("json").dumps(char), st, c.schema())
     assert ans == {"othersActs": 0, "sense": True, "table": True, "clause": False}, ans
+
+
+def test_a_fast_job_or_a_new_live_session_clears_the_last_runs_messages_and_old_checks_stay_away_after_a_failure(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    ans = window_js(tmp, """
+      var prev = JSON.parse(JSON.stringify(QA.S.server)), now = JSON.parse(JSON.stringify(QA.S.server));
+      prev.job = { id: 'j0001', kind: 'run', state: 'done', created: '2026-11-28T10:00:00', runIds: ['r0001'] };
+      now.job = { id: 'j0002', kind: 'run', state: 'failed', created: '2026-11-28T10:05:00', runIds: [], measurements: ['thd'] };
+      QA.S.ui.toast = { text: 'refused' }; QA.S.ui.dismissed = 'old error';
+      var fast = QA.newRunClears(prev, now) && !QA.S.ui.toast && QA.S.ui.dismissed === null;
+      prev.job = now.job; prev.live = { measurement: 'thd', id: 'L1' }; now.live = { measurement: 'thd', id: 'L2' };
+      QA.S.ui.toast = { text: 'live error' };
+      var liveAgain = QA.newRunClears(prev, now) && !QA.S.ui.toast;
+      QA.S.server.job = now.job;
+      var old = { runId: 'r0001', created: '2026-11-28T10:00:01', measurement: 'thd' };
+      var hidden = QA.staleChecks(old, false), other = QA.staleChecks({ runId: 'r0009', created: '2026-11-28T10:00:01', measurement: 'noise' }, false);
+      return { fast: fast, liveAgain: liveAgain, hidden: hidden, other: other };""", st, c.schema())
+    assert ans == {"fast": True, "liveAgain": True, "hidden": True, "other": False}, ans

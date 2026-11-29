@@ -159,17 +159,23 @@
   // message at the bottom (a refusal), an error once dismissed (so the next one shows), the characterisation's ending.
   // The app clears its own error and warnings, saying each in the log; the run on show keeps its checks in its record,
   // and the banners hide them while a later job runs (QA.staleChecks).
+  // A start is told by the job's or live session's id, whatever state it is first seen in (a fast job seen only once it
+  // has ended, live mode replaced by another): fix round 1, F3.
   QA.newRunClears = (prev, st) => {
     const j = st && st.job, pj = prev && prev.job;
-    const started = j && QA.jobActive(j) && (!pj || pj.id !== j.id);
-    const live = st && st.live && st.live.measurement && !(prev && prev.live && prev.live.measurement);
+    const started = !!(prev && j && (!pj || pj.id !== j.id || pj.created !== j.created));
+    const lid = (x) => (x && x.live && x.live.measurement ? String(x.live.id || x.live.measurement) : '');
+    const live = !!(prev && lid(st) && lid(st) !== lid(prev));
     if (!started && !live) return false;
     const ui = QA.S.ui;
     if (ui.toast) { ui.toast = null; clearTimeout(QA._toastT); }
     ui.dismissed = null;
-    ui.charEnd = null;
+    if (pj && pj.kind === 'characterise') QA.charEndPut(pj);          // the last characterisation's ending: put away
     return true;
   };
+  // the characterisation's ending put away: kept with the window's own memory, so it isn't shown again on reopening
+  QA.charEndSeen = () => { if (QA.S.ui.charEndSeen === undefined) { try { QA.S.ui.charEndSeen = localStorage.getItem('qa403-char-end') || ''; } catch (e) { QA.S.ui.charEndSeen = ''; } } return QA.S.ui.charEndSeen; };
+  QA.charEndPut = (j) => { QA.S.ui.charEndSeen = QA.charEndKey(j); try { localStorage.setItem('qa403-char-end', QA.S.ui.charEndSeen); } catch (e) { /* private mode */ } };
   // The banner over the page is brought into view when a recipe starts and whenever a job stops to wait for the person
   // (a new prompt): the page may be scrolled down to the card Run was pressed on, and what to do next is in the banner.
   QA.bannerDue = (prev, st) => {
@@ -335,7 +341,7 @@
   function charFollows(prev, st) {
     const j = st.job, pj = prev && prev.job;
     if (j && j.kind === 'characterise' && !QA.jobActive(j) && pj && pj.id === j.id && QA.jobActive(pj)) {
-      QA.S.ui.charEnd = j.id;                                    // it ended: never in silence
+      // it ended: never in silence (its ending stays up until put away; seen ending here, the readout opens too)
       if ((j.results || [])[0] && j.results[0].readout) QA.S.ui.charView = { job: j.id };
     }
     const k = charKey(st);
@@ -404,6 +410,7 @@
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
       document.title = 'QA403 · ' + (cr ? 'Recipe creator' : 'Projects');
+      scrollCues();                                                // the readout's tables on the welcome screen too
       return;
     }
     // the guide first: opening or closing it changes the main column's width, which the graph is drawn to below
@@ -639,7 +646,7 @@
   });
   QA.on('char-view', async (t) => { if (!t.dataset.job) await fetchChar(); QA.S.ui.charView = { job: t.dataset.job || null }; QA.render(); });
   QA.on('char-view-close', () => { QA.S.ui.charView = null; QA.render(); });
-  QA.on('char-end-close', () => { QA.S.ui.charEnd = null; QA.render(); });
+  QA.on('char-end-close', () => { const j = QA.charJob(); if (j) QA.charEndPut(j); QA.render(); });
   // A choice a prompt offers (Check polarity now, Skip it, Finish): the Continue that carries it
   QA.on('job-choose', (t) => QA.actions['job-continue']({ dataset: { choice: t.dataset.id, job: t.dataset.job, n: t.dataset.n } }));
   QA.on('job-continue', async (t) => {

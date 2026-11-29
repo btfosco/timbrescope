@@ -68,3 +68,13 @@ def test_the_results_on_show_say_when_their_run_was_made(ctl):
     j = ctl.wait_job(ctl.run("noise")["id"], 60)
     r = ctl.results("noise")
     assert r["runId"] == j["runIds"][0] and r["created"] and r["created"] >= j["created"]
+
+
+def test_what_a_projects_settings_left_out_is_not_cleared_by_a_run(ctl):
+    ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "session": {"dut": "none"}})
+    with ctl.lock:
+        ctl._left_said = ctl.error = "Left out of this project's settings, as it couldn't be used: x."
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    job = ctl.run("noise")
+    assert ctl.error == "Left out of this project's settings, as it couldn't be used: x."
+    ctl.wait_job(job["id"], 60)

@@ -501,10 +501,16 @@
     const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
     return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
+  // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
+  // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back
+  // as though they were the new run's (fix round 1, F3)
   QA.staleChecks = (r, live) => {
     const j = QA.S.server.job;
-    if (live || !j || !QA.jobActive(j)) return false;
-    return (j.runIds || []).indexOf(r.runId) < 0 && (!r.created || String(r.created) < String(j.created));
+    if (live || !j || (j.runIds || []).indexOf(r.runId) >= 0) return false;
+    if (r.created && String(r.created) >= String(j.created)) return false;
+    if (QA.jobActive(j)) return true;
+    const ms = (j.measurements || []).concat(((j.recipe || {}).steps || []).map((x) => x.meas));
+    return j.state !== 'done' && ms.indexOf(r.measurement) >= 0;
   };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];
@@ -1910,9 +1916,12 @@
     return `<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">Characterising the analyzer</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button></div>`;
   };
   // how the last characterisation ended, until a new run starts or it is put away: its one line and View the readout
+  // Shown for the last characterisation whatever the connection, and after the window is opened again, until it is put
+  // away (by its job and when it was made: kept with the window's own memory) or another run starts (fix round 1, F3)
+  QA.charEndKey = (j) => j.id + ' ' + (j.created || '');
   QA.charEnding = () => {
     const j = QA.charJob(), ui = QA.S.ui;
-    if (!j || QA.jobActive(j) || ui.charEnd !== j.id) return '';
+    if (!j || QA.jobActive(j) || QA.charEndSeen() === QA.charEndKey(j)) return '';
     const r = (j.results || [])[0] || {};
     const words = r.ending || (j.state === 'failed' ? 'The characterisation failed: ' + (j.error || '') : 'The characterisation ended.');
     const ok = j.state === 'done' && /^Characterisation finished|^Baseline kept/.test(words);
@@ -1923,7 +1932,7 @@
     const head = `<div class="card-head"><b>This analyzer’s own figures</b>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}<span class="muted" style="font-size: 12px">Kept for the unit, not for a project: what readings are judged against</span></div>`;
     if (!C) return `<section class="card char-card">${head}<p class="muted char-pad">Reading what is kept…</p></section>`;
     const others = (C.others || []).length ? `<details class="char-others"><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures kept</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${(o.wirings || []).filter((w) => w.state !== 'notBuilt').map((w) => charLine(w, true)).join('')}<div class="char-line"><div class="grow muted">Analogue readings (the baseline): ${esc((o.baseline || {}).words || 'not kept.')}</div></div></div>`).join('')}</details>` : '';
-    if (!C.connected) return `<section class="card char-card">${head}<div class="char-pad"><p class="muted">${esc(C.words || 'No analyzer is connected.')}</p>${others}</div></section>`;
+    if (!C.connected) return `<section class="card char-card">${head}<div class="char-pad">${QA.charEnding()}<p class="muted">${esc(C.words || 'No analyzer is connected.')}</p>${others}</div></section>`;
     const b = C.baseline || {};
     const body = QA.charRunning() + QA.charEnding()
       + `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · the label its exports carry</span></div>`

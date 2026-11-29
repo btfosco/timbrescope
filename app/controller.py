@@ -2091,7 +2091,8 @@ class Controller:
         the new run's (the owner, 26 November). Each is said in the log first, under the new job, so it stays
         reachable there; the error itself was logged when it happened, and the run's own record keeps its checks."""
         gone = []
-        if self.error and not self._error_is_analyzers():
+        # what a project's settings left out (said as it opened) is the project's, not a run's: it stays
+        if self.error and not self._error_is_analyzers() and self.error != getattr(self, "_left_said", None):
             gone.append(self.error)
             self.error = None
         for kind in self.RUN_ALERTS:
@@ -3416,6 +3417,8 @@ class Controller:
         """A copy of any recipe, as one of the user's own, to change: its levels, steps and words as written."""
         src = self.recipe(rid, raw=True)
         copy_ = {k: copy.deepcopy(src.get(k)) for k in ("about", "needs", "device", "session", "steps")}
+        if src.get("before"):                          # what is to be set before it starts goes with the copy (F2)
+            copy_["before"] = copy.deepcopy(src["before"])
         for k in ("levels", "every", "everyFormat"):   # its levels, running at every entry of one, or once for each format
             if src.get(k):
                 copy_[k] = copy.deepcopy(src[k])
@@ -3560,7 +3563,7 @@ class Controller:
             out["worked"] = {}
         if bound is not None:
             out["picks"], out["levelText"] = bound.get("picks") or {}, bound.get("levelText") or {}
-            out["text"] = {"about": bound.get("about") or "", "needs": bound.get("needs") or "",
+            out["text"] = {"about": bound.get("about") or "", "needs": bound.get("needs") or "", "before": bound.get("before") or "",
                            "steps": [{"name": (st or {}).get("name") or "", "ask": (st or {}).get("ask") or ""} for st in bound.get("steps") or []]}
         return out
 
@@ -5319,7 +5322,8 @@ class Controller:
             text = "" if ask_shown else ask             # (shown with the wiring it changes)
             if st["note"]:
                 text = (text + " " if text else "") + self._note_words(st["note"])
-            self._ask(job, qa, out, text, {"measurement": m, "step": "prompt", "note": st["note"] or None, "recipeStep": i}, st["note"])
+            self._ask(job, qa, out, text, {"measurement": m, "step": "prompt", "note": st["note"] or None, "recipeStep": i,
+                                   "noteRequired": bool(st.get("noteRequired"))}, st["note"])
         # what this step's ask changed on the bench, where the recipe's next step's ask puts it back: owed from now on
         # (not where its own ask wasn't shown: the recipe's setup again, or an undo of a step that didn't run just before)
         steps = job.recipe["steps"]
@@ -5401,7 +5405,8 @@ class Controller:
             self._bump()
             later = hold and E.finds_its_level(m, self.settings)
         if hold:
-            info = {"measurement": m, "step": "prompt", "note": st["note"], "recipeStep": i}
+            info = {"measurement": m, "step": "prompt", "note": st["note"], "recipeStep": i,
+                    "noteRequired": bool(st.get("noteRequired"))}
             if later:                                  # asked by the measurement once its level is found (Ctx.ready)
                 job.note_due = {"text": self._note_words(st["note"]), "info": info, "note": st["note"]}
             else:                                      # no level of its own to find first: asked now, as ever (the run
@@ -7231,7 +7236,9 @@ class Controller:
             p.pop("choices", None)
         needs = info.get("needs")
         if needs is None:
-            needs = "choice" if choices else "answer" if info.get("note") else None
+            # a note is optional unless its step says it is required (noteRequired): the rule is about answers that
+            # decide something (fix round 1, F1)
+            needs = "choice" if choices else "answer" if info.get("note") and info.get("noteRequired") else None
         p["needs"] = needs
         return p
 
@@ -7244,6 +7251,8 @@ class Controller:
         ids = [c["id"] for c in choices]
         if choice is not None and not isinstance(choice, str):
             raise ApiError(400, "bad_request", "choice: the id of one of the prompt's choices, as text.")
+        if answer is not None and not isinstance(answer, str):
+            raise ApiError(400, "bad_request", "answer: what was typed, as text.")
         if choice is not None and not choices:
             raise ApiError(400, "bad_request", f"Job {jid}'s prompt offers no choices: Continue once it is done "
                                                "(prompt, with no choice).")
@@ -7292,7 +7301,11 @@ class Controller:
                 # a number this job never showed: nothing changed, the Continue names none of its prompts
                 raise ApiError(409, "prompt_changed", f"Job {jid} has shown no prompt {prompt}: the one up is prompt {up}, "
                                                       f"which asks: {asks} Nothing was carried on.")
-            self._answer_needed(jid, job.prompt or {}, answer, choice)
+            try:
+                self._answer_needed(jid, job.prompt or {}, answer, choice)
+            except ApiError as e:                      # a refusal is said in the log, so it stays reachable (F3)
+                self._log("job", f"Refused a Continue ({e.code}): {e.message}", job=job.id)
+                raise
             who, how = self._continued_by(by)
             job.answer = None if answer is None else str(answer).strip()[:200]
             job.choice = choice

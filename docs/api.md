@@ -831,11 +831,13 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   done, and `reads` says what is read next. A plain Continue is never taken as an answer: `needs` says what the Continue
   must bring, `null` for nothing (Done), `choice` for one of the prompt's `choices` (`[{id, label}]`, each label named
   for what it does: the characterisation's polarity offers `check`, "Check polarity now", and `skip`, "Skip it"), sent as
-  `choice: <id>`; `answer` for something typed (`note` names what: a recipe step's note, a reading taken by hand), sent as
-  `answer`; `choice or answer` for either (a reading by hand from the third on also offers `finish`, "Finish: no more
+  `choice: <id>`; `answer` for something typed (`note` names what: a reading taken by hand, a recipe step's note where the
+  step says `noteRequired`; any other note may be left empty, and a plain Continue takes it), sent as `answer` (text: anything
+  else is `400 bad_request`); `choice or answer` for either (a reading by hand from the third on also offers `finish`, "Finish: no more
   readings"). A Continue without what `needs` asks for, a choice the prompt doesn't offer, or nothing but spaces typed is
   `400 answer_needed`, its message saying what is needed, and the prompt stays up (a `choice` sent to a prompt that offers
-  none is `400 bad_request`). The choice made is in the log line "Continued by … Chosen: Skip it". `continueLabel`, where
+  none is `400 bad_request`); each such refusal is said in the log ("Refused a Continue (answer_needed): …"). A script
+  written for the polarity's old yes or no answer gets that refusal, naming `check` and `skip`. The choice made is in the log line "Continued by … Chosen: Skip it". `continueLabel`, where
   there is one, is what the window's Continue says ("Take the reading").
   `prompt` is the number of the prompt answered, the `prompt.n` that was shown to them (each stop of a job has the next
   number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
@@ -1089,6 +1091,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   below), in the first round or after the last one, in place of the app's own rule; a step that follows the level runs
   in every round whatever it says. Left out: the app places it. Anything else is refused (400 `bad_recipe`, `field`
   `series`).
+- `noteRequired`: `true` makes the step's `note` a reading that must be typed before Continue is taken (`prompt.needs`
+  `answer`); left out (the default) the note may be left empty. `true` on a step without a note is refused (400
+  `bad_recipe`, `field` `noteRequired`).
 - `ask`: a line shown before the step (the job waits): for a change at the bench only (a cable swap, shorting plugs,
   a load, a control turned). What the person must know or set before the run begins (a warm-up, the volume, the tone
   controls) is the recipe's own `before` instead (below), never a stop once the run has begun. In a run at every level the recipe's first step's `ask` is its
@@ -1603,7 +1608,10 @@ read. The id is the file's name, never stored inside it.
 must know or set before the run starts, a warm-up, the volume at maximum or in its line mode, the tone controls flat
 (the owner, 26 November: a recipe never stops after it has begun to ask for these). The window shows it on the sheet
 Run opens, with the hookup, confirmed once; the job's `recipe.before` carries it and the log says it as the run starts
-("Before it started: …"). A file without it reads as it always did, its steps' asks still stops. The built-in recipes'
+("Before it started: …"). The API doesn't stop for it: a script reads it before it starts, bound at the levels it will
+run at (`GET /api/v1/recipes/{id}?pick.level=…` gives `before` with its placeholders filled; `check` gives it in
+`text.before`), shows it to the person at the bench, and runs the recipe once they have done it. A copy keeps it. A
+file without it reads as it always did, its steps' asks still stops. The built-in recipes'
 start-of-run instructions are their `before`: each step's `ask` that remains changes the bench (the inputs shorted and
 connected again, the cables swapped and put back, the volume turned down before Maximum output), and the DAC recipes
 stop only for the AES17 set's two cable swaps.

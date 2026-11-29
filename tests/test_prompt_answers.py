@@ -143,3 +143,47 @@ def test_a_plain_prompt_still_takes_a_plain_continue_and_refuses_a_choice(ctl):
     assert e.value.code == "bad_request"
     ctl.cancel_job(job["id"])
     _wait(ctl, job["id"], ("cancelled",))
+
+
+# ---- a recipe step's note is optional unless the step says it is required (fix round 1, F1) --------------------------
+
+def test_a_recipe_note_is_optional_unless_the_step_requires_it(ctl):
+    from app import recipes as RC
+    r = ctl.save_recipe({"name": "Notes", "steps": [{"meas": "noise", "name": "Optional", "ask": "Short the inputs.",
+                                                     "note": "Mains volts"},
+                                                    {"meas": "noise", "name": "Required", "note": "Bias, mA",
+                                                     "noteRequired": True}]})
+    assert RC.check(ctl.recipe(r["id"]))["steps"][1]["noteRequired"] is True
+    _confirm(ctl)
+    job = ctl.run_recipe(r["id"])
+    p = _wait(ctl, job["id"], ("waiting",))["prompt"]
+    assert p["note"] == "Mains volts" and not p.get("needs")
+    ctl.continue_job(job["id"], by="test", prompt=p["n"])                 # nothing typed: taken, nothing noted
+    while True:
+        j = _wait(ctl, job["id"], ("waiting", "done", "failed"))
+        if j["state"] != "waiting":
+            break
+        p = j["prompt"]
+        if p.get("note") == "Bias, mA":
+            assert p["needs"] == "answer"
+            with pytest.raises(ApiError) as e:
+                ctl.continue_job(job["id"], by="test", prompt=p["n"])
+            assert e.value.code == "answer_needed"
+            ctl.continue_job(job["id"], by="test", prompt=p["n"], answer="21")
+        else:
+            ctl.continue_job(job["id"], by="test", prompt=p["n"])
+        time.sleep(0.05)
+    assert j["state"] == "done", j
+
+
+def test_a_typed_answer_must_be_text_and_a_refusal_is_logged(ctl):
+    job = _hand(ctl)
+    p = _wait(ctl, job["id"], ("waiting",))["prompt"]
+    with pytest.raises(ApiError) as e:
+        ctl.continue_job(job["id"], by="test", prompt=p["n"], answer=True)
+    assert e.value.status == 400 and e.value.code == "bad_request"
+    with pytest.raises(ApiError):
+        ctl.continue_job(job["id"], by="test", prompt=p["n"])
+    assert any(e["text"].startswith("Refused") and "answer" in e["text"] for e in ctl.log() if e.get("job") == job["id"])
+    ctl.cancel_job(job["id"])
+    _wait(ctl, job["id"], ("cancelled", "done"))

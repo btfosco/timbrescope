@@ -64,7 +64,7 @@ FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
 STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious",
-             "switch")
+             "switch", "noteRequired")
 SERIES_PLACES = ("first", "last")                     # a step's `series`: where a step that doesn't follow the level runs once
 RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax", "fromL1")
 DEVICES = ("line", "amp", "headphone", "analyzer", "phono", "dac")     # a recipe's `device`: the kind it is written for
@@ -747,6 +747,15 @@ def check(recipe: Any) -> dict:
                 raise RecipeError(f"{where}: askAfterPrevious marks the step's ask (the instruction shown first) as undoing the "
                                   f"step before: give the step an ask, or leave askAfterPrevious out", i, "askAfterPrevious")
             step["askAfterPrevious"] = True
+        req = st.get("noteRequired")
+        if req not in (None, False, True):
+            raise RecipeError(f"{where}: noteRequired is true (its note must be typed before Continue is taken) or false "
+                              "(the note may be left empty: the default)", i, "noteRequired")
+        if req is True:
+            if not step["note"]:
+                raise RecipeError(f"{where}: noteRequired asks for the step's note, and the step has none: give it a note, "
+                                  "or leave noteRequired out", i, "noteRequired")
+            step["noteRequired"] = True
         sw = st.get("switch")
         if sw not in (None, "", False):
             if not isinstance(sw, str) or not LV.is_switch(levels.get(sw)):
@@ -1400,9 +1409,9 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
 STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Saved setup first"),
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
-               ("switch", "Switched on by"))
+               ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"))
 STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
-                       "switch": ""}
+                       "switch": "", "noteRequired": False}
 # the creator's own words for a step's series and askAfterPrevious, as the change summary says them
 SERIES_WORDS = {"": "where the app puts it", "first": "once, in the first round", "last": "once, after the last round"}
 

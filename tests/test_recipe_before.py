@@ -62,3 +62,17 @@ def test_a_dac_recipe_runs_without_stopping_at_its_start(tmp_path):
     assert any("Before it started" in e["text"] and "volume control to maximum" in e["text"]
                for e in c.log() if e.get("job") == job["id"])
     assert json.dumps(c.recipe(r["id"])).count("Set any volume control to maximum.") == 1
+
+
+def test_a_copy_keeps_before_the_check_says_it_and_a_script_reads_it_for_the_level_picked(tmp_path):
+    c = controller(tmp_path)
+    cp = c.copy_recipe("dac-aes17")
+    assert c.recipe(cp["id"])["before"] == c.recipe("dac-aes17")["before"]
+    lv = {"level": {"label": "Level", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0},
+                                                                   {"id": "b", "label": "2 V", "volts": 2.0}]}}
+    r = c.save_recipe({"name": "Warm at a level", "levels": lv, "before": "Set the volume for {level}.",
+                       "steps": [{"meas": "noise", "name": "Noise"}]})
+    assert c.recipe(r["id"])["before"] == "Set the volume for 1 V."
+    assert c.recipe(r["id"], levels={"level": "b"})["before"] == "Set the volume for 2 V."      # the level picked, before it starts
+    chk = c.check_recipe(c.recipe(r["id"]))
+    assert chk["text"]["before"] == "Set the volume for 1 V."
