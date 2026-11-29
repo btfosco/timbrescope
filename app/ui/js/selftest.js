@@ -1250,15 +1250,18 @@
       const back = QA.S.server.project;
       await nav('session');
       await click('[data-act="project-close"]');
-      const card = await until('the card on the welcome screen, naming the unit by its label', () => { const c = $('#welcome .char-card'); return c && /QA403/.test(c.textContent) && $('#welcome .char-card [data-act="char-open"]') ? c : null; });
+      const label = QA.S.server.analyzer.unitLabel;
+      if (!label) throw new Error('the unit has no label to be named by');
+      const card = await until('the card on the welcome screen, naming the unit by its label', () => { const c = $('#welcome .char-card'); return c && c.textContent.indexOf(label) >= 0 && $('#welcome .char-card [data-act="char-open"]') ? c : null; });
       if (QA.S.server.analyzer.serial && card.textContent.indexOf(QA.S.server.analyzer.serial) >= 0) throw new Error('the welcome card shows the serial');
       if (!/Balanced: not available in this version/.test(card.textContent)) throw new Error('balanced not said: ' + card.textContent.slice(0, 200));
       await click('#welcome .wbuttons [data-act="char-open"]');
       await until('the sheet', () => $('#sheet:not(.hidden) .char-dialog'));
       if (!$('#sheet [data-act="char-tick"][data-key="balanced"]:disabled')) throw new Error('balanced inputs not greyed on the sheet');
-      // only the polarity, so it is quick: the other parts unticked
-      for (const k of ['baseline', 'unbalanced', 'rate-wait']) if (QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
-      if (!QA.S.ui.charSheet.ticks.polarity) await click('#sheet [data-act="char-tick"][data-key="polarity"]');
+      // the characterisation for unbalanced inputs and the polarity: the baseline and the wait after a rate change unticked
+      for (const k of ['baseline', 'rate-wait']) if (QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
+      for (const k of ['unbalanced', 'polarity']) if (!QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
+      if (!$('#sheet .char-levels button.on[data-v="0"]')) throw new Error('the level it plays to isn’t 0 dBV unless chosen');
       await until('its cabling listed: the cell', () => /1\.5 V dry cell held on each/.test($('#sheet').textContent));
       if (!$('#sheet [data-act="char-start"]:disabled')) throw new Error('Start before its hookup was confirmed');
       // each tick redraws the sheet: the boxes are looked up afresh each time
@@ -1266,7 +1269,13 @@
       for (let i = 0; i < nChecks; i++) await click(`#sheet [data-act="char-check"][data-i="${i}"]`);
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('#sheet [data-act="char-start"]');
-      await until('the polarity’s choices, and no plain Continue', () => { const j = QA.S.server.job; return j && j.id !== before && j.state === 'waiting' && $('#welcome .banner.wait [data-act="job-choose"][data-id="check"]') && $('#welcome .banner.wait [data-act="job-choose"][data-id="skip"]') && !$('#welcome .banner.wait [data-act="job-continue"]'); }, 30000);
+      // the bench rewired at each prompt, each a numbered list: the shorting caps, the loopback, the swap
+      for (const st of ['shorted', 'loopback', 'swap']) {
+        await until('the ' + st + ' prompt, as a list', () => { const j = QA.S.server.job; return j && j.id !== before && j.state === 'waiting' && j.prompt.step === st && document.querySelectorAll('#welcome .banner.wait ol.wait-steps li').length >= 1 && $('#welcome .banner.wait [data-act="job-continue"]'); }, 60000);
+        await click('#welcome .banner.wait [data-act="job-continue"]');
+        await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.step !== st, 15000);
+      }
+      await until('the polarity’s choices, and no plain Continue', () => { const j = QA.S.server.job; return j && j.id !== before && j.state === 'waiting' && $('#welcome .banner.wait [data-act="job-choose"][data-id="check"]') && $('#welcome .banner.wait [data-act="job-choose"][data-id="skip"]') && !$('#welcome .banner.wait [data-act="job-continue"]'); }, 120000);
       if (!/Check polarity now/.test($('#welcome .banner.wait').textContent)) throw new Error('the choice isn’t named for what it does');
       await click('#welcome .banner.wait [data-act="job-choose"][data-id="check"]');
       for (const c of ['L', 'R']) {
@@ -1278,7 +1287,10 @@
       const end = (j.results[0] || {}).ending || '';
       if (!end) throw new Error('it ended in silence: ' + JSON.stringify(j.results).slice(0, 200));
       await until('the ending said, in the card', () => $('#welcome .char-ending') && $('#welcome .char-ending').textContent.indexOf(end.slice(0, 40)) >= 0);
-      await until('the readout, as tables', () => $('#sheet:not(.hidden) .char-readout'));
+      const ro = await until('the readout, as tables', () => $('#sheet:not(.hidden) .char-readout'));
+      // a populated row: the 0 dBV range's noise, L and R, at 48 kHz, figures not dashes
+      const row = Array.from(ro.querySelectorAll('.table-row')).find((r) => /^0 dBV/.test(r.textContent.trim()));
+      if (!row || !/48 kHz/.test(ro.textContent) || (row.textContent.match(/−\d+\.\d/g) || []).length < 2) throw new Error('the readout’s 0 dBV row: ' + (row ? row.textContent : 'none'));
       const cut = QA.unreadable();
       if (cut.length) throw new Error('the readout, not readable: ' + cut.slice(0, 4).join(' · '));
       await click('#sheet [data-act="char-view-close"]');

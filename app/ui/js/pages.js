@@ -504,6 +504,17 @@
   // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
   // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back
   // as though they were the new run's (fix round 1, F3)
+  // A DAC project whose inputs' wiring has no characterisation that stands (none, out of date, or balanced: not built):
+  // one line saying so, and the way to the Analyzer page's section, never a characterisation started from here (the
+  // owner's design, 25 November; fix round 1, W4). Its DAC readings say "not judged" for want of it.
+  QA.charWanted = () => {
+    const s = QA.settings && QA.settings(), C = QA.S.char;
+    if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
+    const win = String((s.path.mode === 'Mixed' ? s.path.in : s.path.mode) || '').toLowerCase();
+    const w = (C.wirings || []).find((x) => x.wiring === win);
+    if (!w || w.state === 'current' || w.state === 'skipped') return '';
+    return `<div class="banner warn char-wanted"><span class="grow">${esc(w.words)} Readings that need it say “not judged”.</span><button type="button" data-act="nav" data-page="analyzer">This analyzer’s own figures</button></div>`;
+  };
   QA.staleChecks = (r, live) => {
     const j = QA.S.server.job;
     if (live || !j || (j.runIds || []).indexOf(r.runId) >= 0) return false;
@@ -523,6 +534,8 @@
     if (job && job.state === 'waiting' && job.prompt) out.push(QA.waitBanner(job));
     const chEnd = QA.charEnding();
     if (chEnd) out.push(chEnd);
+    const chWant = QA.charWanted();
+    if (chWant) out.push(chWant);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
       out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);

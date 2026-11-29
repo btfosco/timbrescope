@@ -92,3 +92,20 @@ def test_a_fast_job_or_a_new_live_session_clears_the_last_runs_messages_and_old_
       var hidden = QA.staleChecks(old, false), other = QA.staleChecks({ runId: 'r0009', created: '2026-11-28T10:00:01', measurement: 'noise' }, false);
       return { fast: fast, liveAgain: liveAgain, hidden: hidden, other: other };""", st, c.schema())
     assert ans == {"fast": True, "liveAgain": True, "hidden": True, "other": False}, ans
+
+
+def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to_the_analyzer_page(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(dac={"source": "Test files"}, path={"mode": "Balanced"})
+    st = ctl.state()
+    char = {"connected": True, "wirings": [{"wiring": "unbalanced", "state": "current", "words": "Unbalanced: ok"},
+                                           {"wiring": "balanced", "state": "notBuilt", "words": "Balanced: not available in this version"}]}
+    ans = window_js(tmp, """
+      QA.S.char = %s; QA.S.server.view.page = 'dac';
+      var b = QA.pages.banners();
+      QA.S.server.settings.path.mode = 'Unbalanced';
+      var ok = QA.pages.banners();
+      return { says: /Balanced: not available in this version/.test(b) && /data-act="nav" data-page="analyzer"/.test(b),
+               none: ok.indexOf('data-page="analyzer"') < 0 };""" % __import__("json").dumps(char), st, c.schema())
+    assert ans == {"says": True, "none": True}, ans
