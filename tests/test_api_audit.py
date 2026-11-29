@@ -234,7 +234,7 @@ ACTIONS = {
     "fr-cal-clear": "DELETE /fr/calibration", "fr-cal-store": "POST /fr/calibration", "fr-curve-clear": "PUT /fr/curve",
     "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
     "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm",
-    "char-open": "GET /analyzer/characterisation", "char-tick": "draft: POST /analyzer/characterise",
+    "char-open": "POST /analyzer/characterise/prepare", "char-level": "draft: POST /analyzer/characterise", "char-analyzer-source": "PATCH /settings", "char-tick": "draft: POST /analyzer/characterise",
     "char-wiring": "draft: POST /analyzer/characterise", "char-check": "draft: POST /analyzer/characterise",
     "char-cancel": LOOKS, "char-start": "POST /analyzer/characterise", "char-view": "GET /analyzer/characterisation",
     "char-view-close": LOOKS, "char-end-close": LOOKS, "before-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,

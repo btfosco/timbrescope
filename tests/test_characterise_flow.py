@@ -82,8 +82,9 @@ def test_the_standing_per_wiring_names_the_unit_by_label_and_offers_the_sheet(ct
     assert sheet["baseline"]["ticked"] and sheet["unbalanced"]["ticked"]
     assert sheet["balanced"]["enabled"] is False and "not built yet" in sheet["balanced"]["beside"].lower()
     opts = {o["key"]: o for o in got["sheet"]["options"]}
-    assert set(opts) == {"polarity", "rate-wait", "louder"}
-    assert opts["louder"]["enabled"] is False and "+16.5 dBV" in opts["louder"]["beside"] and "Project page" in opts["louder"]["beside"]
+    # the louder points follow from the level chosen on the sheet (0, +10 or +16.5 dBV), not from a project's ceiling
+    assert set(opts) == {"polarity", "rate-wait"}
+    assert [x["dbv"] for x in got["sheet"]["levels"]] == [0.0, 10.0, 16.5] and got["sheet"]["level"] == 0.0
     assert got["hookup"]["key"].startswith("char|") and got["hookup"]["checks"]
 
 
@@ -136,7 +137,7 @@ def test_the_baseline_alone_asks_for_the_loopback_only(ctl):
     job = _start(ctl, steps=[], baseline="unbalanced")
     j, asked = _through(ctl, job)
     assert j["state"] == "done", j
-    assert asked == ["loopback"]
+    assert asked == ["baseline"]                              # its own prompt: the loopback's cabling, arming nothing
     assert {b["wiring"]: b for b in ctl.characterisation()["baselines"]}["unbalanced"]["state"] in ("current", "flagged")
     assert "Baseline kept" in j["results"][0]["ending"]
 

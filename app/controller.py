@@ -139,6 +139,8 @@ class Job:
         self.own_hookup = False                        # the characterisation: its own hookup confirmed on its sheet
         self.char_baseline: Optional[str] = None       # ... and the baseline it reads too (its wiring), or None
         self.char_base_kept: Optional[dict] = None     # ... kept: {wiring, rate, flags}
+        self.char_settings: Optional[dict] = None      # ... the settings it started with, taken under the start's lock
+        self.char_level: Optional[float] = None        # ... the level chosen on its sheet (its own hookup), dBV
         self.answers: Dict[str, str] = {}              # a recipe's typed answers so far, by what was asked for
         self.note: Optional[str] = None                # how a recipe ended, when not at its last step
         self.recipe_run: Optional[str] = None          # the id the recipe's run is kept under in the project
@@ -1846,6 +1848,14 @@ class Controller:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
                                         "Confirm it again before anything plays.")
                     job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
+                    if job is not None and job.kind == "characterise" and not job.own_hookup:
+                        # the characterisation (and the baseline it reads) plays on the page's hookup: with it gone, it
+                        # stops, the outputs silenced (fix round 1, S3)
+                        job.cancel_why = job.cancel_why or "the hookup lapsed: " + self._hookup_changed_words(old, new)
+                        job.cancel.set()
+                        job.resume.set()
+                        if self.qa is not None:
+                            self.qa.disarm()
                     if job is not None and getattr(job, "dac_player", None) is not None:
                         # [design 4.3]: the program plays test files to what the confirmation named: with it gone (who
                         # plays them, the route, the DAC) the run stops and its player with it, as a withdrawal does
@@ -2085,6 +2095,8 @@ class Controller:
             gone.append(self.error)
             self.error = None
         for kind in self.RUN_ALERTS:
+            if kind == "inputLimit" and self.qa is not None and getattr(self.qa, "input_over", None) is not None:
+                continue                               # the trip is still latched: it stays said until it is resolved
             a = self.alerts.pop(kind, None)
             if a is not None:
                 n = int(a.get("count") or 1)
@@ -8301,21 +8313,79 @@ class Controller:
     # -- characterising the analyzer for DAC work [design 7.6] ---------------------------------------------------------
     BASELINE_WIRINGS = ("unbalanced", "balanced")
 
-    def _char_hookup(self) -> dict:
-        """(the lock held) The characterisation's own hookup, confirmed on its sheet when it starts (the owner, 25
-        November: it needs no project of the person's own, and is the analyzer's alone): {key, checks, lead}. The key
-        changes with what it plays up to (the ceiling in force), so a sheet read before a change confirms nothing."""
-        armed = self.char_armed_dbv(self.settings)
-        raised = ST.ceiling(self.settings) > ST.CEILING_DBV
+    # The levels the characterisation's sheet offers to play up to, chosen by the person for this run (the owner's
+    # design, fix round 1): nothing but the analyzer is connected (the sheet's first check), so it is capped only by the
+    # analyzer's own limit (char_arm_dbv), never by a project's ceiling, which it never changes; and a run with no project
+    # open never inherits the last project's ceiling. 0 dBV unless another is chosen.
+    CHAR_LEVELS = ((0.0, "The lower ranges only: the points whose tone would pass 0 dBV (the clip points, the harmonics "
+                         "nearest the tops of the +6 dBV range and up) are left out, each said."),
+                   (10.0, "What the readings of a DAC of up to 2.5 V at full scale need: its harmonics and clip points up "
+                          "to the +12 dBV range."),
+                   (16.5, "Everything: every point the generator can play."))
+
+    def _char_conn(self) -> str:
+        """(the lock held) The analyzer the characterisation's confirmation stands for: demo or real, and which unit (a
+        digest of its serial, never the serial). Ticks read with one connected don't stand for another."""
+        import hashlib
+        qa = self.qa
+        serial = (qa.info.serial if qa is not None and qa.connected and qa.info else "") or ""
+        demo = bool(self.settings["analyzer"].get("demo"))
+        return ("demo" if demo else "unit") + "-" + hashlib.sha1(serial.encode("utf-8")).hexdigest()[:10]
+
+    def _char_hookup(self, level: float = 0.0) -> dict:
+        """(the lock held) The characterisation's own hookup at the level chosen on its sheet, confirmed there when it
+        starts (the owner, 25 November: it needs no project of the person's own, and is the analyzer's alone): {key,
+        checks, lead}. The key names the level exactly and the analyzer connected (_char_conn), so ticks read for one
+        level or one analyzer confirm nothing for another."""
+        level = float(level)
         checks = ["Nothing but the analyzer: no device, attenuator or divider is connected to its outputs or inputs. "
                   "Each step says which loopback cables and shorting caps to fit, and when.",
-                  f"It plays tones up to {armed:+.1f} dBV from the analyzer's own outputs into its own inputs "
-                  + ("(the ceiling raised on the Project page)." if raised else "(the ceiling in force).")]
-        return {"key": f"char|{armed:+.2f}", "checks": checks,
+                  f"It plays tones up to {level:+.1f} dBV from the analyzer's own outputs into its own inputs, the level "
+                  "chosen on this sheet."]
+        return {"key": f"char|{level:+.2f}|{self._char_conn()}", "checks": checks,
                 "lead": "Confirm both before Start: the steps rewire the bench, each saying how, in order."}
 
+    def _char_holds(self, job: "Job") -> None:
+        """(the lock held) Raise _HookupLost unless what the characterisation was confirmed on still stands: its own
+        hookup (the same analyzer, the same level), or the page's hookup it started on, still the one the page needs.
+        Checked at every prompt and before every arming, the rate's reconnection's too."""
+        if job.own_hookup:
+            if self._char_hookup(job.char_level)["key"] != job.hookup_key:
+                raise _HookupLost("The analyzer connected is not the one the characterisation's sheet was confirmed "
+                                  "for: nothing more was played. Confirm the sheet again and start it again.")
+        elif self.hookup is None or self.hookup["key"] != job.hookup_key or not self.hookup_holds():
+            raise _HookupLost("The hookup was withdrawn or changed while the characterisation ran: nothing more was "
+                              "played. Confirm it and start again.")
+
+    def _char_level_of(self, job: "Job", s: Optional[dict] = None) -> float:
+        """What the characterisation arms the outputs to: the level chosen on its sheet, else (on the page's hookup) the
+        lower of its loudest tone and the ceiling of the settings it started with."""
+        if job.own_hookup:
+            return float(min(job.char_level, self.char_arm_dbv()))
+        return self.char_armed_dbv(s if s is not None else (job.char_settings or self.settings))
+
+    def characterise_prepare(self) -> dict:
+        """Before the characterisation's sheet asks the person to disconnect anything (POST
+        /analyzer/characterise/prepare): live mode and the tone kept between runs stop, the outputs are silenced, and the
+        page's hookup is withdrawn (the bench is about to change). Cancelling the sheet then leaves nothing confirmed
+        that wasn't. The sheet's figures, as GET /analyzer/characterisation gives them."""
+        with self.lock:
+            self._need_idle_analyzer("open the characterisation's sheet")
+            was = self._output_on()
+            self._stop_live_and_idle(None)
+            if self.qa is not None and self.qa.connected:
+                self.qa.disarm()
+            had = self.hookup is not None
+            self.hookup = None
+            if was or had:
+                self._log("hookup", ("Outputs silenced" if was else "Nothing was playing")
+                          + (" and the hookup withdrawn" if had else "")
+                          + " before the sheet asks for the analyzer to be rewired for its characterisation.")
+            self._bump()
+        return self.characterisation()
+
     def characterise(self, by: Any = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
-                     confirm: Optional[dict] = None) -> dict:
+                     confirm: Optional[dict] = None, level: Any = None) -> dict:
         """Characterise the analyzer [design 7.6, 7.5] as a job: app.characterise.run, its prompts through the job's
         waiting state (Continue, and a choice for the polarity), the capture rate changed inside the job for the noise
         of each rate, the figures kept beside the unit's baselines. It plays from the analyzer's own outputs in
@@ -8323,12 +8393,14 @@ class Controller:
         all but the rate wait). `baseline`: "unbalanced" or "balanced" to keep the analyzer's baseline for analogue
         readings in the same job ("Check the analyzer"'s readings), read where the bench is in that loopback (the
         unbalanced one after the characterisation's loopback, the balanced one after the swap). `confirm` {key, checks}:
-        the characterisation's own hookup as _char_hookup gives it (GET /analyzer/characterisation's `hookup`),
-        confirmed on its sheet: then it runs whatever the project names (or with no project open), the page's
-        settings untouched; without it, the page's hookup must hold for a loopback, as before."""
+        the characterisation's own hookup at `level` (one of CHAR_LEVELS, 0 dBV left out) as _char_hookup gives it (GET
+        /analyzer/characterisation's sheet.levels), confirmed on its sheet: then it runs whatever the project names (or
+        with no project open), the page's settings untouched, playing up to that level. Without it, the page's hookup
+        must hold for a loopback, as before, and it plays up to the page's ceiling. A part that plays is refused while
+        the signal comes from a DAC (409 dac_source_set), before any confirmation is taken."""
         from . import characterise as CH
         with self.lock:
-            who = self._by(by, "started the characterisation") if by is not None else None
+            who = self._continued_by(by)[0] if by is not None else None
             try:
                 keys = CH._selected(steps)
             except (ValueError, TypeError, AttributeError) as e:
@@ -8340,15 +8412,35 @@ class Controller:
             self._need_rate_in_force()
             self._need_idle_analyzer("characterise the analyzer")
             own = confirm is not None
+            if level is not None and not own:
+                raise ApiError(400, "bad_request", "level goes with confirm (the characterisation's own hookup at that "
+                                                   "level); on the page's hookup it plays up to the project's ceiling.")
             if own:
-                hk = self._char_hookup()
+                offered = [lv for lv, _ in self.CHAR_LEVELS]
+                if level is None:
+                    level = offered[0]
+                if isinstance(level, bool) or not isinstance(level, (int, float)) or float(level) not in offered:
+                    raise ApiError(400, "bad_request", "level: one of " + ", ".join(f"{x:g}" for x in offered)
+                                                       + " (dBV: what the run may play up to, chosen on its sheet).")
+                level = float(level)
+                plays = any(k in CH.TONE_PROMPTS for k in keys) or baseline is not None
+                if plays and ST.dac_digital(self.settings):
+                    # the analyzer's outputs never play while the signal is to come from a DAC: refused before any
+                    # confirmation is taken (fix round 1, S1)
+                    raise ApiError(409, "dac_source_set", "Where the signal comes from is "
+                                   f"{self.settings['dac']['source']}: the analyzer's outputs are not to play. The "
+                                   "characterisation's loopback, swap and wait after a rate change, and the baseline, play "
+                                   "from them: choose Analyzer outputs under Where the signal comes from first, or tick "
+                                   "only the shorted inputs and the polarity.")
+                hk = self._char_hookup(level)
                 if not isinstance(confirm, dict):
                     raise ApiError(400, "bad_request", "confirm: {key, checks} of the characterisation's own hookup, as "
                                                        "GET /api/v1/analyzer/characterisation gives it.")
                 if confirm.get("key") != hk["key"]:
-                    raise ApiError(409, "hookup_changed", "The characterisation's hookup changed since it was read (what "
-                                                          "it plays up to): read GET /api/v1/analyzer/characterisation's "
-                                                          "hookup again and confirm those checks.")
+                    raise ApiError(409, "hookup_changed", "The characterisation's hookup is not the one these checks were "
+                                                          "read for (the level chosen, or the analyzer connected): read "
+                                                          "GET /api/v1/analyzer/characterisation's sheet again and confirm "
+                                                          "those checks.")
                 ticks = confirm.get("checks")
                 if not isinstance(ticks, list) or len(ticks) != len(hk["checks"]) or not all(c is True for c in ticks):
                     raise ApiError(400, "hookup_incomplete", f"Confirm all {len(hk['checks'])} checks of the "
@@ -8379,22 +8471,31 @@ class Controller:
                                                                 f"It plays up to {self.char_armed_dbv(self.settings):+.1f} "
                                                                 "dBV into the analyzer's own inputs, the project's ceiling.")
             self._stop_live_and_idle(None)
+            if self._dac_held is not None:             # a DAC held for the session is let go of: the analyzer is the bench now
+                self._dac_let_go("the analyzer is being characterised")
             job = Job(self._next_job_id(), "characterise", [])
             job.session = self.session
             job.own_hookup = own
             job.hookup_key = hk["key"] if own else self._hookup_key()
             job.char_baseline = baseline
+            # what it was started with, taken under the lock it was checked under: a change made after (a ceiling raised
+            # from another client) never reaches what it plays (fix round 1, S2)
+            job.char_settings = copy.deepcopy(self.settings)
+            job.char_level = level if own else None
             self.job, self.jobs[job.id] = job, job
             self._clear_for_new_run(job.id)
-            armed = self.char_armed_dbv(self.settings)
+            armed = self._char_level_of(job)
             more = ("" if armed >= self.char_arm_dbv() else
-                    f" Points whose tone would pass it are left out, each saying so: a ceiling of "
-                    f"{self.char_arm_dbv():+.1f} dBV lets every step play.")
+                    f" Points whose tone would pass it are left out, each saying so: "
+                    + (f"a level of {self.char_arm_dbv():+.1f} dBV chosen on the sheet" if own else
+                       f"a ceiling of {self.char_arm_dbv():+.1f} dBV") + " lets every step play.")
             self._log("job", "Characterisation started: " + (", ".join(keys) or "no step of its own")
                       + (f", and the baseline ({baseline})" if baseline else "") + (f" (by {who})" if who else "")
                       + (", its own hookup confirmed on its sheet" if own else "")
-                      + f". It plays tones up to {armed:+.1f} dBV, the project's ceiling, from the analyzer's outputs "
-                        "into its own inputs (loopback): nothing else may be connected." + more, job=job.id)
+                      + f". It plays tones up to {armed:+.1f} dBV, "
+                      + ("the level chosen on its sheet" if own else "the project's ceiling")
+                      + ", from the analyzer's outputs into its own inputs (loopback): nothing else may be connected."
+                      + more, job=job.id)
             job.thread = threading.Thread(target=self._characterise_main, args=(job, keys), name="qa403-app-job", daemon=True)
             job.thread.start()
             self._bump()
@@ -8446,7 +8547,23 @@ class Controller:
             if wiring is not None:
                 qa.input_wiring = wiring
             if armed is not None:
-                qa.arm(armed[0], output=armed[1], channels=armed[2])
+                # armed again only on a confirmation that still stands, at the level the job was started with
+                job = self.job
+                try:
+                    if job is not None and job.kind == "characterise":
+                        self.qa = qa                   # (the analyzer connected now is the one checked)
+                        self._char_holds(job)
+                        if job.cancel.is_set():
+                            raise E.Cancelled("cancelled")
+                        qa.arm(min(armed[0], self._char_level_of(job)), output=armed[1], channels=armed[2])
+                    else:
+                        qa.arm(armed[0], output=armed[1], channels=armed[2])
+                except _HookupLost as e:
+                    self.qa = qa
+                    ctx.qa = qa
+                    job.cancel_why = job.cancel_why or str(e)
+                    job.cancel.set()
+                    raise E.Cancelled(str(e)) from None
             if over is not None:
                 qa.input_over = over
             self.qa = qa
@@ -8470,7 +8587,8 @@ class Controller:
                     job.step = {"measurement": "characterise", "index": 0, "of": 1, "k": int(k), "n": int(n), "message": msg}
                     self._bump()
 
-            ctx = E.Ctx(qa, copy.deepcopy(self.settings), should_stop=job.cancel.is_set, progress=progress)
+            ctx = E.Ctx(qa, copy.deepcopy(job.char_settings or self.settings), should_stop=job.cancel.is_set,
+                        progress=progress)
 
             def pause(text, info):
                 job.answer = None
@@ -8479,13 +8597,11 @@ class Controller:
                 # inputs' noise and the polarity check are read with them disarmed
                 self._pause(job, ctx.qa, "unbalanced", text, info, rearm=False)
                 with self.lock:                        # the loopback the run plays into is the one confirmed when it started
-                    if not job.own_hookup and (self.hookup is None or self.hookup["key"] != job.hookup_key):
-                        raise _HookupLost("The hookup was withdrawn or changed while the characterisation waited: nothing "
-                                          "more was played. Confirm it and start again.")
+                    self._char_holds(job)
                     if step in CH.TONE_PROMPTS:        # armed under the lock a withdrawal takes, after the look above
                         if job.cancel.is_set():
                             raise E.Cancelled("cancelled at the prompt")
-                        ctx.qa.arm(self.char_armed_dbv(ctx.settings), output="unbalanced", channels="LR")
+                        ctx.qa.arm(self._char_level_of(job, ctx.settings), output="unbalanced", channels="LR")
                 if fake is not None and step in self._CHAR_DEMO_WIRING:
                     fake.wiring = dict(self._CHAR_DEMO_WIRING[step])    # demo: the bench as the person leaves it
                 return E.Choice(job.choice) if job.choice is not None else job.answer
@@ -8500,19 +8616,17 @@ class Controller:
                 # them armed (docs/api.md: armed only while something is allowed to play; the program's own)
                 if job.cancel.is_set():
                     raise E.Cancelled("cancelled")
-                if not job.own_hookup and (self.hookup is None or self.hookup["key"] != job.hookup_key):
-                    raise _HookupLost("The hookup was withdrawn or changed before the characterisation started: nothing "
-                                      "was played. Confirm it and start again.")
+                self._char_holds(job)
 
             def between(phase, wired):
                 # the baseline for analogue readings, read where the bench is already in its loopback (the owner, 25
                 # November: shorted first, then the unbalanced loopback, the swap, the balanced loopback, the battery)
                 want = getattr(job, "char_baseline", None)
                 if want == "unbalanced" and phase == "loopback":
-                    if not wired:
+                    if not wired:                      # (its own step: its prompt arms nothing, each baseline step arms itself)
                         st = CH._step_of("loopback")
                         pause(" ".join(st["do"]) + " " + CH.BASELINE_READS,
-                              {"measurement": CH.PROMPT, "step": "loopback", "steps": list(st["do"]),
+                              {"measurement": CH.PROMPT, "step": "baseline", "steps": list(st["do"]),
                                "reads": CH.BASELINE_READS})
                     self._char_baseline(job, ctx, "unbalanced", progress)
                 elif want == "balanced" and phase == "swap":
@@ -8640,9 +8754,11 @@ class Controller:
         The runs are not kept in a project: the baseline needs none. Kept as soon as it is read."""
         rec = next(r for r in canned.load() if r["id"] == "analyzer")
         qa = ctx.qa
+        qa.disarm()                                    # nothing plays until a step that plays arms it, on a hookup that holds
         with self.lock:
-            base_s = ST.validate_patch(self.settings, {
-                "session": {"dut": "none"}, "dac": {"source": "Analyzer outputs"},
+            # from the settings the job started with, at the program's own ceiling (the baseline's tones are at 0 dBV)
+            base_s = ST.validate_patch(job.char_settings or self.settings, {
+                "session": {"dut": "none", "ceiling": ST.CEILING_DBV}, "dac": {"source": "Analyzer outputs"},
                 "path": {"mode": "Balanced" if wiring == "balanced" else "Unbalanced", "chan": "Both", "pad": 0.0,
                          "extL": 0.0, "extR": 0.0}})
         results: Dict[str, dict] = {}
@@ -8665,9 +8781,11 @@ class Controller:
             E.set_bench(qa, snap)
             with self.lock:
                 self._driver_from(qa, snap)
+                qa.disarm()                            # a silent step (the noise) reads with the outputs off
                 if E.needs_tone(m, snap):
                     if job.cancel.is_set():
                         raise E.Cancelled("cancelled")
+                    self._char_holds(job)              # its hookup still stands, under the lock a withdrawal takes
                     qa.arm(E.arm_dbv(m, snap), output=w["out"], channels="LR")
             try:
                 raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=prog))
@@ -8747,13 +8865,14 @@ class Controller:
             unb = CH.kept(self.store, rate, "unbalanced", unit=mine)
             wirings = standing_of(mine, rate)
             base = base_of(mine, rate, wiring)
-            ceiling, need = ST.ceiling(self.settings), self.char_arm_dbv()
-            louder = ceiling + 1e-9 >= need
             unb_st = wirings[0]
+            blocked = (f"Where the signal comes from is {self.settings['dac']['source']}: the analyzer's outputs are not "
+                       "to play, so only the shorted inputs and the polarity can be read. Choose Analyzer outputs first "
+                       "for the rest." if ST.dac_digital(self.settings) else None)
             out.update({
                 "unit": {"label": label(mine)}, "wirings": wirings, "readout": CH.readout(unb), "baseline": base,
                 "baselines": [base_of(mine, rate, w) for w in self.BASELINE_WIRINGS],
-                "others": others, "hookup": self._char_hookup(),
+                "others": others, "hookup": self._char_hookup(self.CHAR_LEVELS[0][0]),
                 "sheet": {
                     "parts": [
                         {"key": "baseline", "label": "For analogue readings (the baseline)", "enabled": True,
@@ -8772,13 +8891,16 @@ class Controller:
                                    "absolute, not relative to an unverified input."},
                         {"key": "rate-wait", "label": "The wait after a rate change", "enabled": True, "ticked": False,
                          "beside": "A few minutes: times how long readings take to come right after each change of "
-                                   "capture rate, so DAC runs wait no longer than they need."},
-                        {"key": "louder", "label": "The louder points", "enabled": False, "ticked": louder,
-                         "beside": (f"The ceiling in force, {ceiling:+.1f} dBV, lets every point play." if louder else
-                                    f"Need the ceiling raised to {need:+.1f} dBV (it is {ceiling:+.1f} dBV): the clip "
-                                    "points and the harmonics nearest the tops of the higher ranges. Raising a ceiling "
-                                    "is yours to do, on a project's Project page; the hookup is then confirmed again, "
-                                    "and this sheet plays up to it.")}],
+                                   "capture rate, so DAC runs wait no longer than they need."}],
+                    # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
+                    # from it; a project's ceiling is neither read nor changed (fix round 1, S6)
+                    "level": self.CHAR_LEVELS[0][0],
+                    "levels": [{"dbv": lv, "label": f"{lv:+.1f} dBV", "adds": adds, "hookup": self._char_hookup(lv)}
+                               for lv, adds in self.CHAR_LEVELS],
+                    "playsBlocked": blocked,
+                    # how long each part takes with its rewiring: this unit's own time where a run has kept one, else
+                    # the program's plain estimate, said as one (CH.part_minutes)
+                    "minutes": CH.part_minutes(unb),
                     # the cabling each part needs, in the order the run asks for it (the program's order, to rewire as
                     # little as possible: shorted, the unbalanced loopback, the swap, the balanced loopback, the cell)
                     "stages": [
@@ -8792,7 +8914,8 @@ class Controller:
                         {"stage": "swap", "for": ["unbalanced"], "words": "The cables swapped left for right at the "
                                                                           "inputs"},
                         {"stage": "baseline-balanced", "for": ["baseline:balanced"],
-                         "words": "Two balanced loopback cables (XLR): OUT L to IN L and OUT R to IN R"},
+                         "words": "The loopback balanced, four connections: OUT L+ to IN L+, OUT L− to IN L−, OUT R+ to "
+                                  "IN R+ and OUT R− to IN R− (the shorting caps off)"},
                         {"stage": "polarity", "for": ["polarity"], "words": "The cables off both inputs, and a 1.5 V "
                                                                             "dry cell held on each in turn"}]}})
             return out

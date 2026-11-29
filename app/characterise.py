@@ -1395,3 +1395,24 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str) -> Dict[str, Any]:
     short = (skipped[0][0].upper() + "; ".join(skipped)[1:] + ".") if skipped else None
     return {"wiring": wiring, "state": "skipped" if skipped else "current", "made": made, "rates": rates,
             "short": short, "action": "view", "words": base}
+
+
+# Plain estimates of how long each part of the sheet takes with its rewiring, minutes (the program's own figures, said
+# as estimates): replaced by this unit's own once a run has kept the part's time (its `parts` record, seconds).
+PART_MINUTES = {"unbalanced": 6.0, "baseline": 3.0, "rate-wait": 5.0, "polarity": 1.0}
+PART_STEPS = {"unbalanced": ("shorted", "loopback", "swap"), "rate-wait": ("rate-wait",), "polarity": ("polarity",)}
+
+
+def part_minutes(fig: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """{part: {minutes, measured}} for the sheet: from the kept record's per-step times where every step of the part
+    has one, else the plain estimate (measured false)."""
+    parts = (fig or {}).get("parts") or {}
+    out = {}
+    for k, m in PART_MINUTES.items():
+        steps = PART_STEPS.get(k, ())
+        secs = [((parts.get(st) or {}).get("seconds")) for st in steps]
+        if steps and all(isinstance(x, (int, float)) and x > 0 for x in secs):
+            out[k] = {"minutes": round(sum(secs) / 60.0 + 0.5 * len(steps), 1), "measured": True}
+        else:
+            out[k] = {"minutes": m, "measured": False}
+    return out

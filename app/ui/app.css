@@ -682,7 +682,11 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-ticks { display: flex; flex-direction: column; gap: 6px; }
 .char-h { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .char-stages, .char-notread { margin: 0; padding-left: 22px; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
-.char-wiring { display: inline-flex; gap: 4px; margin-top: 6px; }
+.char-tick { display: flex; flex-direction: column; gap: 6px; }
+.char-wiring { align-self: flex-start; margin-left: 36px; }
+.char-levels { align-self: flex-start; }
+.before-box { display: flex; flex-direction: column; gap: 8px; }
+.banner.wait button.tool { height: 30px; padding: 0 14px; border-radius: 15px; font-size: 12.5px; }
 .check.off { opacity: .55; cursor: default; }
 .char-higher { font-size: 12.5px; }
 .char-readout .table-scroll { max-height: none; }

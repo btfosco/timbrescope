@@ -373,7 +373,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a sequence, a Repeat, a recipe, the characterisation, live mode) clears those a run raises (all but `dacRestored`) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a sequence, a Repeat, a recipe, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
@@ -2155,21 +2155,40 @@ simulated player plays each file when asked, and nobody is asked.
 ### Characterising the analyzer
 
 The standings need the analyzer's own figures, measured once per unit and kept beside its baseline.
-`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm?}` → `202` with the job (kind `characterise`).
+`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm?, level?}` → `202` with the job (kind
+`characterise`).
 
-**With its own hookup** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): `GET
-/api/v1/analyzer/characterisation`'s `hookup` `{key, checks, lead}` is the characterisation's own (nothing but the
-analyzer connected; what it plays up to, the ceiling in force), and `confirm: {key, checks: [true, ...]}` confirms it,
-once the person at the bench has read the checks. It then needs **no project**: started with none open it runs with
-none open, and in a project it leaves the page's settings (`dac.source`, `path`, what's connected) as they are; the
-person is never asked to name a project for something that belongs to the analyzer. Another key is `409
-hookup_changed` (what it plays up to changed: read it again), a check not true `400 hookup_incomplete`. `baseline`:
+**With its own hookup** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): the sheet offers how
+loud this run may play, `level` 0, 10 or 16.5 (dBV; 0 left out), chosen by the person, and `GET
+/api/v1/analyzer/characterisation`'s `sheet.levels` gives each with what it adds and its own hookup `{key, checks,
+lead}` (nothing but the analyzer connected; it plays up to that level). The key names the level exactly and the analyzer
+connected (demo or real, which unit, by a digest, never the serial): `confirm: {key, checks: [true, ...]}`, once the
+person at the bench has read the checks, stands for that level on that analyzer only. Nothing but the analyzer is
+connected, so the level is capped only by the analyzer's own limit (+16.5 dBV), never by a project's ceiling, which is
+neither read nor changed: a run with no project open never inherits the last project's. It then needs **no project**:
+started with none open it runs with none open, and in a project it leaves the page's settings as they are; the person is
+never asked to name a project for something that belongs to the analyzer. Another key (another level, another analyzer
+connected since) is `409 hookup_changed`, a check not true `400 hookup_incomplete`, a level the sheet doesn't offer
+`400 bad_request`. While the signal comes from a DAC (`dac.source` a digital one) a part that plays from the analyzer's
+outputs (`loopback`, `rate-wait`, `swap`, the baseline) is refused before any confirmation is taken, `409
+dac_source_set`; the shorted inputs and the polarity play nothing and may run (`sheet.playsBlocked` says why the rest
+are greyed). What it was started with (the settings, the level, the analyzer) is taken under the lock its checks were
+made under: a ceiling raised from elsewhere afterwards never reaches what it plays, and before every arming (after each
+prompt, after a change of capture rate, before each of the baseline's tone steps) the confirmation is checked again;
+one that no longer stands ends the job, nothing more played. A DAC held for the session is let go of as it starts.
+`POST /api/v1/analyzer/characterise/prepare` (the window, as it opens the sheet): live mode and the tone kept between
+runs stop, the outputs are silenced and the page's hookup is withdrawn, said in the log, before the person is asked to
+disconnect anything; it answers as `GET /api/v1/analyzer/characterisation`. On the command line `characterise
+--confirm [--level 10]` prints the checks it fetched, with their key, and sends that key: a hookup changed since is
+refused, never confirmed unseen; the Python client's `characterise(confirm=...)` takes the `{key, checks}` shown. `baseline`:
 `unbalanced` or `balanced` also keeps the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
 noise per range, distortion, response, low corner, crosstalk, each graded as that recipe grades it) for the capture rate
 in force and that wiring, in the same job; no runs are kept in a project for it. Nothing to run (`steps` empty, no
 `baseline`) is `400 nothing_ticked`. The parts run in the order that rewires least, whatever order they are ticked in:
 every shorted-input reading, then the unbalanced loopback (the characterisation's loopback readings, the rate waits, then
-an unbalanced baseline, `prompt.step` `loopback`), then the swap, then a balanced loopback for a balanced baseline
+an unbalanced baseline, `prompt.step` `baseline` where the characterisation's own loopback didn't ask for it: its
+prompt arms nothing, each of its tone steps arms itself on a hookup checked again, its noise step reads with the
+outputs off), then the swap, then a balanced loopback for a balanced baseline
 (`prompt.step` `baseline-balanced`), then the cell. Each part is kept when it is finished: a run stopped part way (a
 Cancel, the hookup withdrawn, a failure) keeps the parts done and loses only the part in progress. The job's
 `results[0]` says how it ended, in all cases: `ending` ("Characterisation finished and kept for this analyzer
@@ -2179,7 +2198,8 @@ kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation s
 as `checks`.
 
 **Without it** it plays from the
-analyzer's own outputs into its inputs on the page's hookup, so it needs `dac.source` `"Analyzer outputs"`, nothing connected (409
+analyzer's own outputs into its inputs on the page's hookup, up to the page's ceiling (a settings change that lapses
+that hookup stops it at once, the outputs silenced), so it needs `dac.source` `"Analyzer outputs"`, nothing connected (409
 `not_loopback` otherwise), no attenuator after the outputs (`path.pad`) or gain before the inputs (`path.extL`,
 `path.extR`) set (409 `pad_in_the_way` otherwise: every figure would be off by that part) and the hookup confirmed. The output ceiling holds here as in every run: the outputs are
 armed to the lower of its loudest tone (+16.5 dBV, unbalanced) and the project's ceiling (`session.ceiling`: 0 dBV
@@ -4745,7 +4765,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
-| The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterisation` |
+| The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation` |
 | The window | `view`, `window`, `window_front` |
 
 From the shell, `python -m app.client --help` lists the commands with what each does, and `python -m app.client
@@ -4766,7 +4786,7 @@ runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | rep
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 audio-devices | dac | dac-check [--wait] [--no-show] | dac-release | dac-dismiss [--device ID]
 dac-testfiles [--path DIR] [--measurement M ...] | dac-signal kind=sine rate=48000 bits=24 level=-1
-characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] [--confirm] | characterisation
+characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] [--confirm [--level 0|10|16.5]] | characterisation
 ```
 
 Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the

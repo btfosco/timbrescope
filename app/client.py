@@ -444,15 +444,16 @@ class Client:
         return self.request("POST", "/api/v1/dac/signal", {"spec": spec}, timeout=120)
 
     def characterise(self, by: Optional[str] = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
-                     confirm: Any = None):
+                     confirm: Any = None, level: Optional[float] = None):
         """Characterise the analyzer for DAC work [design 7.6, 7.5], as a job that stops at each step to have the bench
         rewired (shorting caps, loopback, the cables swapped, a dry cell for the polarity): continue_job at each prompt,
         once done (the polarity's with choice="check" or "skip"). by: who started it; steps: the step keys
         (characterisation() lists them; left out, those marked default); baseline: "unbalanced" or "balanced" to keep
-        the analyzer's baseline for analogue readings in the same job. confirm: the characterisation's own hookup
-        ({key, checks}: characterisation()["hookup"], every check true once the person at the bench has read them;
-        True reads it and confirms it, for a person who has); with it no project is needed. Without it, loopback from
-        the analyzer's own outputs, the page's hookup confirmed."""
+        the analyzer's baseline for analogue readings in the same job. confirm: the characterisation's own hookup at
+        `level` ({key, checks}: the entry of characterisation()["sheet"]["levels"] for that level, every check true once
+        the person at the bench has read them), sent as it was shown: with it no project is needed. level: 0, 10 or
+        16.5 dBV, what the run may play up to (0 left out). Without confirm, loopback from the analyzer's own outputs,
+        the page's hookup confirmed."""
         body: Dict[str, Any] = {}
         if by:
             body["by"] = by
@@ -460,12 +461,19 @@ class Client:
             body["steps"] = list(steps)
         if baseline is not None:
             body["baseline"] = baseline
-        if confirm is True:
-            hk = self.characterisation()["hookup"] or {}
-            confirm = {"key": hk.get("key"), "checks": [True] * len(hk.get("checks") or [])}
         if confirm is not None:
+            if not isinstance(confirm, dict):
+                raise ClientError(400, "bad_request", "confirm: the {key, checks} of the hookup shown to the person at the "
+                                                      "bench (characterisation()['sheet']['levels']); nothing was sent.")
             body["confirm"] = confirm
+        if level is not None:
+            body["level"] = level
         return self.request("POST", "/api/v1/analyzer/characterise", body)
+
+    def characterise_prepare(self):
+        """Before the characterisation's sheet asks the person to disconnect anything: live mode and the tone kept
+        between runs stop, the outputs are silenced and the page's hookup is withdrawn. Answers as characterisation()."""
+        return self.request("POST", "/api/v1/analyzer/characterise/prepare", {})
 
     def characterisation(self):
         """The analyzer's characterisation [design 7.6] kept for this unit at the capture rate and input wiring in use:
@@ -1263,8 +1271,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--baseline", choices=["unbalanced", "balanced"],
                    help="also keep the analyzer's baseline for analogue readings, for this wiring, in the same job")
     p.add_argument("--confirm", action="store_true",
-                   help="confirm the characterisation's own hookup (characterisation lists its checks: read them to the "
-                        "person at the bench first); then no project is needed")
+                   help="confirm the characterisation's own hookup: its checks for the level are printed first, and the "
+                        "key shown with them is the one sent (one changed since is refused); then no project is needed")
+    p.add_argument("--level", type=float, default=None, choices=[0.0, 10.0, 16.5],
+                   help="with --confirm: what the run may play up to, dBV (0 left out)")
     sub.add_parser("characterisation", help="the analyzer's characterisation kept for this unit, rate and input wiring, and its steps")
     a = ap.parse_args(argv)
     if a.cmd == "live" and a.action == "start" and not a.measurement:
@@ -1372,7 +1382,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "dac-signal":
             out = c.dac_signal(spec)
         elif a.cmd == "characterise":
-            out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=True if a.confirm else None)
+            conf = None
+            if a.confirm:
+                # the checks read out here are the ones confirmed: the key printed with them is the one sent, so a
+                # hookup changed since (another level, another analyzer) is refused rather than confirmed unseen
+                lv = 0.0 if a.level is None else a.level
+                sheet = c.characterisation().get("sheet") or {}
+                hk = next((x["hookup"] for x in sheet.get("levels") or [] if x.get("dbv") == lv), None)
+                if hk is None:
+                    raise ClientError(409, "not_connected", "No characterisation sheet: is the analyzer connected?")
+                print("Confirming, for the person at the bench (key " + hk["key"] + "):", file=sys.stderr)
+                for i, t in enumerate(hk["checks"], 1):
+                    print(f"  {i}. {t}", file=sys.stderr)
+                conf = {"key": hk["key"], "checks": [True] * len(hk["checks"])}
+            out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=conf, level=a.level)
         elif a.cmd == "windows":
             out = c.windows(a.n, rate=a.rate, name=a.name)
         else:

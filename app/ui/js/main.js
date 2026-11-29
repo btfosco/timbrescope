@@ -577,6 +577,7 @@
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
     if (!sh || !sh.checks.every(Boolean) || (sh.before && !sh.beforeOk)) return;
+    if (sh.hookupHeld) { QA.S.ui.sheet = null; QA.render(); go(sh.action, sh.meas); return; }
     // the key of the checks the sheet showed: if the hookup changed since (another caller, another page), the app refuses
     // it and the sheet asks again, unticked, with the checks as they now are
     let r = null;
@@ -608,17 +609,22 @@
   // when one is typed; else no one is named, and the app records this computer's user (the hookup's confirmation, above,
   // still names its own)
   // The analyzer's own figures: the sheet (Characterise this analyzer), its ticks and its own hookup, Start; the readout
+  // Opening the sheet silences the outputs, stops live mode and the tone kept between runs, and withdraws the page's
+  // hookup, before the person is asked to disconnect anything (fix round 1, S4)
   QA.on('char-open', async (t) => {
-    await fetchChar();
-    const C = QA.S.char;
+    const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
+    if (C) QA.S.char = C;
     if (!C || !C.sheet) { QA.toast((C && C.words) || 'Connect the analyzer first.'); return; }
     const ticks = {};
     C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled) ticks[p.key] = !!p.ticked; });
     if (t.dataset.only) Object.keys(ticks).forEach((k) => { ticks[k] = k === t.dataset.only; });
     const b = C.sheet.parts.find((p) => p.key === 'baseline');
-    QA.S.ui.charSheet = { ticks, baselineWiring: b ? b.wiring : 'unbalanced', checks: C.hookup.checks.map(() => false), key: C.hookup.key };
+    const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level) || C.sheet.levels[0];
+    QA.S.ui.charSheet = { ticks, baselineWiring: b ? b.wiring : 'unbalanced', level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
     QA.render();
   });
+  QA.on('char-level', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.level = +t.dataset.v; QA.render(); });
+  QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); if (C) QA.S.char = C; QA.render(); } });
   QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.render(); });
   QA.on('char-wiring', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.baselineWiring = t.dataset.v; QA.render(); });
   QA.on('char-check', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.checks[+t.dataset.i] = !sh.checks[+t.dataset.i]; QA.render(); });
@@ -627,7 +633,7 @@
     const sh = QA.S.ui.charSheet;
     if (!sh || !sh.checks.every(Boolean)) return;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
-    const req = Object.assign(QA.charBody(sh), { confirm: { key: sh.key, checks: sh.checks.slice() } }, op ? { by: op } : {});
+    const req = Object.assign(QA.charBody(sh), { level: sh.level, confirm: { key: sh.key, checks: sh.checks.slice() } }, op ? { by: op } : {});
     const r = await call(() => QA.post('/api/v1/analyzer/characterise', req));
     if (r) { QA.S.ui.charSheet = null; QA.render(); }
   });
@@ -635,28 +641,32 @@
   QA.on('char-view-close', () => { QA.S.ui.charView = null; QA.render(); });
   QA.on('char-end-close', () => { QA.S.ui.charEnd = null; QA.render(); });
   // A choice a prompt offers (Check polarity now, Skip it, Finish): the Continue that carries it
-  QA.on('job-choose', (t) => QA.actions['job-continue']({ dataset: { choice: t.dataset.id } }));
+  QA.on('job-choose', (t) => QA.actions['job-continue']({ dataset: { choice: t.dataset.id, job: t.dataset.job, n: t.dataset.n } }));
   QA.on('job-continue', async (t) => {
     t = t || { dataset: {} };
     const j = QA.S.server.job;
     if (!j || j.state !== 'waiting') return;
     // one Continue per prompt: a second click on the banner already answered (a double click: the window's copy of the
     // job is a moment behind) sends nothing, rather than an error for a stop the first click carried on
-    const key = j.id + ' ' + (j.prompt ? j.prompt.n : 0);
+    // the prompt the button was drawn for, never the one the window's copy holds now: a Continue for a prompt no longer
+    // up is refused by the app (prompt_changed), and the new one stays up for the person to read
+    if (t.dataset.job && t.dataset.job !== j.id) return;
+    const n = t.dataset.n !== undefined ? +t.dataset.n : (j.prompt ? j.prompt.n : 0);
+    const key = j.id + ' ' + n;
     if (QA.S.ui.continued === key) return;
     QA.S.ui.continued = key;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
     // the prompt on show is the one answered: if a script carried the job on meanwhile and it now asks something new,
     // the app answers prompt_changed and the new prompt stays up for the person to read
-    const el = $('jobAnswer'), body = { prompt: j.prompt ? j.prompt.n : 0 };
+    const el0 = $('jobAnswer'), el = el0 && el0.dataset.key === key ? el0 : null, body = { prompt: n };
     const needs = (j.prompt && j.prompt.needs) || '';
     if (needs === 'choice' && !t.dataset.choice) { QA.S.ui.continued = null; return; }       // only its own buttons answer it
     if ((needs === 'answer' || needs === 'choice or answer') && !t.dataset.choice && !(el && el.value.trim())) { QA.S.ui.continued = null; QA.toast('Type ' + (j.prompt.note || 'the answer') + ' first.'); return; }
     if (op) body.by = op;
     if (t.dataset.choice) body.choice = t.dataset.choice;
     else if (el) { body.answer = el.value; el.blur(); }
-    QA.S.ui.jobAnswer = '';
     const r = await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
+    if (r) QA.S.ui.jobAnswer = '';                                   // what was typed goes only once it is taken
     if (!r && QA.S.ui.continued === key) QA.S.ui.continued = null;   // not carried on: the button answers again
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
@@ -669,8 +679,18 @@
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     // what the person must know or set before it starts (a warm-up, the volume) is on this one sheet, confirmed once with
     // the hookup: the run then stops only where the bench must change (the owner, 26 November)
-    const before = (r && r.before) || '';
-    if (!QA.S.server.hookup.confirmed || before) { const on = !!QA.S.server.hookup.confirmed; QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => on), why: false, key: QA.S.server.hookup.key, before, beforeOk: false }; QA.render(); return; }
+    // the `before` of the level picked, as the app binds it (GET /recipes/{id}?pick.…), not the default level's
+    let bound = r;
+    const la = r ? QA.levelAsk(r) : null;
+    if (la && Object.keys(la).length) {
+      const q = {};
+      Object.keys(la).forEach((n) => { q['pick.' + n] = la[n]; });
+      bound = (await call(() => QA.get('/api/v1/recipes/' + r.id, q))) || r;
+    }
+    const before = (bound && bound.before) || '';
+    if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key, before, beforeOk: false }; QA.render(); return; }
+    // the hookup holds: the sheet asks only what is to be set first (its hookup isn't asked again, nor sent again)
+    if (before) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: [], why: false, key: QA.S.server.hookup.key, before, beforeOk: false, hookupHeld: true }; QA.render(); return; }
     go('recipe', QA.page());
   });
   QA.on('before-check', () => { const sh = QA.S.ui.sheet; if (!sh) return; sh.beforeOk = !sh.beforeOk; QA.render(); });
@@ -1247,7 +1267,7 @@
     if (t.id === 'noteInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.text = t.value;
     if (t.id === 'nameInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.name = t.value;
     if (t.id === 'jobAnswer') {                                     // what is being typed for a recipe's step: kept across redraws
-      QA.S.ui.jobAnswer = t.value;
+      if (t.dataset.key === QA.S.ui.jobAnswerKey) QA.S.ui.jobAnswer = t.value;      // for the prompt it was typed for only
       // the field is left alone while it is typed into, so its Continue follows it here: greyed until something is typed
       const b = document.querySelector('.banner.wait [data-act="job-continue"][data-needs]');
       if (b) { b.disabled = !t.value.trim(); b.title = b.disabled ? 'Type ' + (t.getAttribute('aria-label') || 'the answer') + ' first' : ''; }

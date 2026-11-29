@@ -1346,7 +1346,8 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
     """Final pass, F5 (R2): the window's Continue said it was "the window", so every Continue from it was recorded under
     that name. It sends the Project page's operator as by when one is typed, else no by, so the app records this
     computer's user; the hookup's confirmation from the window is unchanged. It names the prompt on show (prompt.n), so a
-    Continue meant for a stop a script already answered never answers the next one."""
+    Continue meant for a stop a script already answered never answers the next one. A prompt with nothing to type sends
+    no answer (an answer field is the prompt's own only: fix round 1, S5)."""
     c, ctl, tmp = app
     bench(c, ctl)
     st = ctl.state()
@@ -1357,10 +1358,10 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
       QA.actions['hookup-confirm']();
       return sent;"""
     st["settings"]["session"]["operator"] = "  Sam, at the bench "
-    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "by": "Sam, at the bench", "answer": ""}],
+    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "by": "Sam, at the bench"}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
     st["settings"]["session"]["operator"] = ""
-    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "answer": ""}],
+    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
 
 

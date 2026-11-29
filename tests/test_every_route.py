@@ -228,6 +228,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         sig = c.dac_signal({"kind": "sine", "rate": 48000, "bits": 24, "level": -1.0})
         assert abs(sig["figures"]["db"]["rmsDbfs"] + 1.0) < 0.001 and sig["asSent"]["thdnDb"] < -130 and sig["digest"]
         assert c.characterisation()["figures"] is None                               # nothing kept yet for this unit
+        assert c.characterise_prepare()["sheet"]["levels"]                           # the sheet, the outputs silenced first
         mode, rate = c.settings()["path"]["mode"], c.settings()["analyzer"]["rate"]
         c.set(path={"mode": "Unbalanced"})                                          # the steps cable the inputs unbalanced
         c.confirm_hookup(key=c.hookup()["key"], by=BY)

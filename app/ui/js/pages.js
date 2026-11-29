@@ -485,15 +485,20 @@
   // its Continue stays greyed until something is there (the owner, 25 November).
   QA.waitBanner = (job) => {
     const p = job.prompt, needs = p.needs || '', ui = QA.S.ui;
+    // what is typed belongs to the prompt it was typed for: another prompt (a script carried the job on) starts empty
+    const pk = job.id + ' ' + p.n;
+    if (ui.jobAnswerKey !== pk) { ui.jobAnswerKey = pk; ui.jobAnswer = ''; }
+    const at = ` data-job="${esc(job.id)}" data-n="${esc(String(p.n))}"`;     // each button answers the prompt it was drawn for
     const head = job.kind === 'characterise' ? 'The characterisation' : job.recipe ? job.recipe.name + (QA.roundText(job) ? ', ' + QA.roundText(job) : '') + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement';
     const typed = String(ui.jobAnswer || '').trim();
     const wantsTyping = needs === 'answer' || needs === 'choice or answer';
     // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
-    const ans = p.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(p.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" value="${esc(ui.jobAnswer || '')}" placeholder="${esc(p.note)}" title="${esc(p.note)}" aria-label="${esc(p.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
+    const ans = p.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(p.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" data-key="${esc(pk)}" value="${esc(ui.jobAnswer || '')}" placeholder="${esc(p.note)}" title="${esc(p.note)}" aria-label="${esc(p.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
     const list = (p.steps || []).length ? `<ol class="wait-steps">${p.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` + (p.reads ? `<div class="wait-reads">${esc(p.reads)}</div>` : '') : '';
     const words = list ? '' : ' ' + esc(p.text);
-    const choices = (p.choices || []).map((c, k) => `<button type="button" class="${k === 0 ? 'primary' : 'tool'}" data-act="job-choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('');
-    const cont = needs === 'choice' ? '' : `<button type="button" class="primary" data-act="job-continue"${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
+    const hasCont = needs !== 'choice';
+    const choices = (p.choices || []).map((c, k) => `<button type="button" class="${k === 0 && !hasCont ? 'primary' : 'tool'}" data-act="job-choose" data-id="${esc(c.id)}"${at}>${esc(c.label)}</button>`).join('');
+    const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
     return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
   QA.staleChecks = (r, live) => {
@@ -1266,6 +1271,14 @@
     const sh = QA.S.ui.sheet;
     if (!sh) return '';
     const hk = QA.S.server.hookup;
+    // a recipe whose hookup holds: only what is to be set before it starts, confirmed once (its hookup isn't asked again)
+    if (sh.hookupHeld && sh.before && hk.confirmed && sh.key === hk.key) {
+      const T0 = QA.recipeOf(QA.S.ui.pendingRecipe);
+      return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Before it starts"><h2>Before it starts</h2><p>${esc((T0 ? T0.name + ': ' : '') + 'the hookup is confirmed as it stands.')}</p>`
+        + `<div class="before-box"><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label></div>`
+        + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${sh.beforeOk ? '' : 'disabled'}>Run</button></div></div>`;
+    }
+    if (sh.hookupHeld) { sh.hookupHeld = false; }               // the hookup lapsed meanwhile: asked again, below
     // The checks follow the wiring and what's connected: if they changed since the sheet opened, the checks start again unticked
     if (sh.checks.length !== hk.checks.length || sh.key !== hk.key) { sh.checks = hk.checks.map(() => false); sh.key = hk.key; }
     const dacRun = sh.action !== 'recipe' && QA.dacRun(sh.meas, QA.settings());
@@ -1948,21 +1961,36 @@
   };
   function charSheet() {
     const C = QA.S.char, sh = QA.S.ui.charSheet;
-    if (!C || !C.sheet || !C.hookup) return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer</h2><p>${esc((C && C.words) || 'Connect the analyzer first.')}</p><div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Close</button></div></div>`;
-    if (sh.key !== C.hookup.key) { sh.key = C.hookup.key; sh.checks = C.hookup.checks.map(() => false); }   // what it plays changed: confirmed again
-    const tick = (p, group) => `<label class="check${p.enabled ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${(group === 'parts' ? sh.ticks[p.key] : p.key === 'louder' ? p.ticked : sh.ticks[p.key]) ? ' checked' : ''}${p.enabled ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(p.beside)}</span>`
-      + (p.key === 'baseline' ? `<span class="seg char-wiring" role="group" aria-label="The baseline’s wiring">${p.wirings.map((w) => `<button type="button" data-act="char-wiring" data-v="${esc(w)}" class="${sh.baselineWiring === w ? 'on' : ''}" aria-pressed="${sh.baselineWiring === w}">${esc(w[0].toUpperCase() + w.slice(1))}</button>`).join('')}</span>` : '') + `</span></label>`;
+    if (!C || !C.sheet || !(C.sheet.levels || []).length) return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer</h2><p>${esc((C && C.words) || 'Connect the analyzer first.')}</p><div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Close</button></div></div>`;
+    // the level this run may play up to, chosen here: its own checks, confirmed again whenever it (or the analyzer) changes
+    const lv = C.sheet.levels.find((x) => x.dbv === sh.level) || C.sheet.levels[0], hk = lv.hookup;
+    if (sh.key !== hk.key) { sh.key = hk.key; sh.checks = hk.checks.map(() => false); }
+    const blocked = C.sheet.playsBlocked;
+    const plays = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
+    if (blocked) Object.keys(plays).forEach((k) => { sh.ticks[k] = false; });
+    const on = (p) => p.enabled && !(blocked && plays[p.key]);
+    const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
+    const beside = (p) => (p.key === 'baseline' && bw ? bw.words : p.beside);
+    // the wiring switch sits beside the label, not inside it: a click on it never ticks the box
+    const tick = (p) => `<div class="char-tick"><label class="check${on(p) ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${sh.ticks[p.key] ? ' checked' : ''}${on(p) ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(beside(p))}</span></span></label>`
+      + (p.key === 'baseline' ? `<div class="seg char-wiring" role="group" aria-label="The baseline’s wiring">${p.wirings.map((w) => `<button type="button" data-act="char-wiring" data-v="${esc(w)}" class="${sh.baselineWiring === w ? 'on' : ''}" aria-pressed="${sh.baselineWiring === w}">${esc(w[0].toUpperCase() + w.slice(1))}</button>`).join('')}</div>` : '') + `</div>`;
     const ticked = QA.charTicked(sh);
-    const stages = C.sheet.stages.filter((s) => s.for.some((f) => ticked.indexOf(f) >= 0));
+    const stages = C.sheet.stages.filter((x) => x.for.some((f) => ticked.indexOf(f) >= 0));
+    const M = C.sheet.minutes || {}, parts = ticked.map((k) => M[k.split(':')[0]]).filter(Boolean);
+    const mins = parts.reduce((n, x) => n + x.minutes, 0), est = parts.some((x) => !x.measured);
+    const time = parts.length ? `<p class="muted">The ticked parts take about ${Math.max(1, Math.round(mins))} minute${Math.round(mins) === 1 ? '' : 's'} with the rewiring${est ? ' (an estimate: this unit’s own times are used once it has run them)' : ' (from this unit’s last run)'}.</p>` : '';
     const any = ticked.length > 0, all = sh.checks.every(Boolean);
+    const levels = `<div class="seg char-levels" role="group" aria-label="How loud it may play">${C.sheet.levels.map((x) => `<button type="button" data-act="char-level" data-v="${x.dbv}" class="${x.dbv === lv.dbv ? 'on' : ''}" aria-pressed="${x.dbv === lv.dbv}">${esc(x.label)}</button>`).join('')}</div><p class="muted">${esc(lv.adds)}</p>`;
     return `<div class="dialog char-dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>`
       + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. Ticked: what is missing or out of date. Each part is kept as soon as it is finished; stopping part way loses only the part in progress.</p>`
-      + `<div class="char-ticks">${C.sheet.parts.map((p) => tick(p, 'parts')).join('')}</div>`
-      + `<h3 class="char-h">Options</h3><div class="char-ticks">${C.sheet.options.map((p) => tick(p, 'options')).join('')}</div>`
+      + (blocked ? `<div class="banner warn"><span class="grow">${esc(blocked)}</span><button type="button" data-act="char-analyzer-source">Use the analyzer’s outputs</button></div>` : '')
+      + `<div class="char-ticks">${C.sheet.parts.map(tick).join('')}</div>`
+      + `<h3 class="char-h">Options</h3><div class="char-ticks">${C.sheet.options.map(tick).join('')}</div>`
+      + `<h3 class="char-h">How loud it may play</h3>${levels}`
       + `<h3 class="char-h">What the ticked parts need, in the order they are asked for</h3>`
-      + (stages.length ? `<ol class="char-stages">${stages.map((s) => `<li>${esc(s.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`)
-      + `<h3 class="char-h">Before Start</h3><p>${esc(C.hookup.lead)}</p>`
-      + C.hookup.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
+      + (stages.length ? `<ol class="char-stages">${stages.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`) + time
+      + `<h3 class="char-h">Before Start</h3><p>${esc(hk.lead)}</p>`
+      + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}>Start</button></div></div>`;
   }
   // The readout: figures in tables, L and R side by side; what was not read and why; what a higher ceiling adds.
