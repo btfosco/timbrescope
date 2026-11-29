@@ -81,16 +81,20 @@ def test_a_measurement_s_own_stops_say_what_to_do_one_thing_a_line():
     tee = CM.rewire_prompt(w, "device", "L")
     assert tee["head"] and tee["bench"] == {"tee": True} and all(_words(16, x) for x in tee["steps"])
     assert "Put a BNC tee on OUT L." in tee["steps"]
+    assert "Cable one side of the tee to the device's + leg (pin 2 on an XLR)." in tee["steps"]
+    assert "Cable the other side to the device's − leg (pin 3 on an XLR)." in tee["steps"]
     imb = CM.imbalance_prompt("+", "none", "LR")
-    assert imb["bench"] == {"imbalance": "+"} and imb["steps"][:2] == ["Put a 10 Ω resistor in the cable from the tee to IN L+.",
-                                                                        "Put a 10 Ω resistor in the cable from the tee to IN R+."]
+    assert imb["bench"] == {"imbalance": "+"} and imb["steps"][:2] == ["Put a 10 Ω resistor in the cable from the left channel's tee to IN L+.",
+                                                                        "Put a 10 Ω resistor in the cable from the right channel's tee to IN R+."]
     ser = ZO.series_prompt(100, True)
     assert ser["bench"] == {"series": 100} and "one in OUT+ and one in OUT−" in ser["steps"][0]
     sw = ZO.swap_prompt(8, 4, 2.0, "amp")
-    assert sw["bench"] == {"load": 4} and sw["steps"][0] == "Swap the 8 Ω load for the 4 Ω load on each measured output."
-    # the rating said before the swap, from the same calculation as the words; what the result rests on after
-    assert sw["caution"][0].startswith("The 4 Ω load must be rated for at least 4 W: it takes at most 2 W")
-    assert "amplifier's own output terminals" in " ".join(sw["steps"]) and sw["notes"][0].startswith("The result uses the loads as given")
+    assert sw["bench"] == {"load": 4, "sense": True} and sw["steps"][0] == "Swap the 8 Ω load for the 4 Ω load on each measured output."
+    # before the swap: what the result rests on, the rating (from the same calculation as the words), how the inputs sense
+    assert sw["caution"][0].startswith("The result uses the loads as given")
+    assert sw["caution"][1].startswith("The 4 Ω load must be rated for at least 4 W: it takes at most 2 W")
+    assert "amplifier's own output terminals" in sw["caution"][2] and "amplifier's own output terminals" in sw["steps"][1]
+    assert "notes" not in sw
     assert sw["continueLabel"] == "Done: load swapped"
     assert ZO.swap_prompt(8, 0, None)["bench"] == {"load": 0.0}
 

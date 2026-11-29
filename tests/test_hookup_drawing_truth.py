@@ -38,11 +38,16 @@ def test_an_attenuator_is_on_every_leg_it_is_in_and_stays_through_the_tee_and_th
     d = _d(ctl, {"path": {"mode": "Balanced", "pad": 20}})
     marks = {(x["from"], x["to"]): x["mark"] for x in d["leads"] if x["from"].startswith("OUT")}
     assert marks == {(f"OUT {c}{leg}", f"dev:i{c}{leg}"): f"{M}20 dB pad" for c in "LR" for leg in ("+", M)}
-    tee = Controller.hookup_drawing_of(ctl.settings, {"tee": True})
-    assert {x["mark"] for x in tee["leads"] if x["from"].startswith("OUT")} == {f"after the {M}20 dB pad"}
+    # the common-mode tee with an attenuator: the pad after the tee in each cable, and the device's ground to the
+    # shell, are said, not drawn; without one, the tee on a loopback is drawn
+    for bench in ({"tee": True}, {"imbalance": M}):
+        tee = Controller.hookup_drawing_of(ctl.settings, bench)
+        assert tee["notDrawn"].startswith(f"with the {M}20 dB pad, the tee goes on the analyzer's output and a {M}20 dB pad "
+                                          "in each cable from the tee to the device")
+    ctl.patch_settings({"session": {"dut": "none"}, "path": {"pad": 0}})
     imb = Controller.hookup_drawing_of(ctl.settings, {"imbalance": M})
     got = {x["to"]: x["mark"] for x in imb["leads"] if x["from"] == "OUT L+"}
-    assert got == {"dev:iL+": f"after the {M}20 dB pad", f"dev:iL{M}": f"after the {M}20 dB pad, 10 Ω"}
+    assert got == {"IN L+": None, f"IN L{M}": "10 Ω"}
 
 
 @pytest.mark.parametrize("patch", [
@@ -83,12 +88,12 @@ def test_hot_and_return_apart_and_a_mixed_loopback_not_drawn(ctl):
     ctl.patch_settings({"dac": {"source": "Analyzer outputs"}})
     for mode in ({"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}, {"mode": "Mixed", "out": "Balanced", "in": "Unbalanced"}):
         d = _d(ctl, {"session": {"dut": "none"}, "path": mode})
-        assert d["notDrawn"] and not d["blocks"] and "checks below" in d["notDrawn"]
+        assert d["notDrawn"] and not d["blocks"] and "is cabled: OUT L+ to IN L+, the cable's shell its return" in d["notDrawn"]
 
 
 def test_noise_and_hum_draws_the_device_s_input_as_its_reading_has_it(ctl):
     ctl.patch_settings({"path": {"mode": "Unbalanced"}})
-    for inp, word in (("Shorted", "shorted"), ("Terminated", "terminated, 600 Ω")):
+    for inp, word in (("Shorted", "shorted to its shell"), ("Terminated", "600 Ω to its shell")):
         ctl.patch_settings({"noise": {"input": inp, "inputOhms": 600}})
         d = ctl.hookup_info()["drawings"]["noise"]
         lab = {p["id"]: p["label"] for b in d["blocks"] for p in b["pins"]}
@@ -97,6 +102,8 @@ def test_noise_and_hum_draws_the_device_s_input_as_its_reading_has_it(ctl):
     ctl.patch_settings({"noise": {"input": "Generator, silent"}})
     d = ctl.hookup_info()["drawings"]["noise"]
     assert ("OUT L+", "dev:iL", "signal") in _leads(d) and d["blocks"][0]["sub"].endswith("connected, silent for this reading")
+    ctl.patch_settings({"noise": {"input": "Not stated"}})
+    assert ctl.hookup_info()["drawings"]["noise"]["notDrawn"] == HD.NOISE_UNSTATED_WORDS
 
 
 def test_no_connector_is_named_that_the_program_does_not_know(ctl):

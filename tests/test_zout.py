@@ -269,11 +269,14 @@ def test_the_inputs_capacitance_is_part_of_each_load_when_typed():
 def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     # a power amplifier into a loudspeaker's load: its terminals and the speaker cable
     amp_text = Z.swap_text(8.0, 4.0, 0.5)
-    assert "the 8 Ω load for the 4 Ω load (rated for at least 1 W: it takes at most 500 mW at this level" in amp_text and "speaker-cable" in amp_text
+    assert "The 4 Ω load must be rated for at least 1 W: it takes at most 500 mW at this level" in amp_text and "speaker-cable" in amp_text
+    assert "Swap the 8 Ω load for the 4 Ω load on each measured output." in amp_text
     # a line stage into kilohms: its output connector and the load resistor, figures with SI prefixes, no exponents
     line = Z.swap_text(10000.0, 100000.0, 5e-6)
-    assert ("the 10 kΩ load for the 100 kΩ load (rated for at least 10 µW: it takes at least 5 µW at this level, more with the "
-            "output’s own impedance, up to 500 µW, and a load is best run at half its rating)" in line)
+    # into a larger load, rated for twice the most it can take (the output's own impedance far above both: 10 times
+    # the voltage, 100 times the power)
+    assert ("The 100 kΩ load must be rated for at least 1 mW: it takes at least 5 µW at this level, more with the "
+            "output’s own impedance, up to 500 µW, and a load is best run at half its rating." in line)
     assert "output connector" in line and "load resistor" in line
     assert not any(w in line for w in ("speaker", "amplifier", "e-0", "10000", "Ω typed as"))
     # a headphone stage (32 Ω, a second load a tenth of it) is worded as a stage too

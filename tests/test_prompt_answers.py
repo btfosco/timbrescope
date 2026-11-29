@@ -90,7 +90,7 @@ def test_the_steps_of_a_prompt_are_a_list_each_on_its_own(ctl):
         assert st["do"] and all(isinstance(x, str) and x for x in st["do"]), st["key"]
         assert st["reads"], st["key"]
     first = CH.STEPS[0]
-    assert first["key"] == "shorted" and "loopback cables off IN L+ and IN R+" in first["do"][0]
+    assert first["key"] == "shorted" and first["do"][0] == "Take whatever is on the inputs off them: cables or caps."
 
 
 def _hand(c):

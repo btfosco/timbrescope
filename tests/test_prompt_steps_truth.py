@@ -35,7 +35,8 @@ def test_the_cable_swap_names_every_conductor_that_moves_and_keeps_the_recipe_s_
     assert p["steps"][0] == f"Unplug the leads from IN L+, IN L{M}, IN R+ and IN R{M}."
     assert f"Connect Sharp-filter DAC's OUT L shield (its return) to IN R{M}." in p["steps"]
     assert "Connect Sharp-filter DAC's OUT R centre to IN L+." in p["steps"]
-    assert p["notes"] == [words] and p["continueLabel"] == "Done: cables swapped"
+    # the recipe's own words above the steps made from the pins, in their order
+    assert p["caution"] == [words] and "notes" not in p and p["continueLabel"] == "Done: cables swapped"
     assert p["head"] == "swap the cables at the analyzer's inputs, left for right"
     back = ctl._ask_parts("Put the cables back: the DAC's left output to IN L, its right output to IN R.", None, "tvl",
                           {"bench": "swapBack"})
@@ -58,7 +59,7 @@ def test_the_short_and_reconnect_stops_draw_their_targets(ctl):
     p = ctl._ask_parts("Short the stage's inputs:\nTake the analyzer's outputs off the stage's inputs.\nPut shorting plugs in "
                        "the stage's inputs.", None, "noise", {"meas": "noise"}, page)
     labels = {q["id"]: q["label"] for b in p["drawing"]["blocks"] for q in b["pins"]}
-    assert labels["dev:iL"] == "in L · shorted" and p["continueLabel"] == "Done: inputs shorted"
+    assert labels["dev:iL"] == "in L · shorted to its shell" and p["continueLabel"] == "Done: inputs shorted"
     prev = {"meas": "noise", "settings": {"noise": {"input": "Shorted"}}}
     p = ctl._ask_parts("Connect the stage again:\nTake the shorting plugs out.\nConnect the analyzer's outputs to the stage's "
                        "inputs again.", None, "thd", {"askAfterPrevious": True}, None, prev)
@@ -83,10 +84,11 @@ def test_the_second_imbalance_moves_the_resistor_and_says_so_in_both_words():
     for chans in ("L", "LR"):
         p = CM.imbalance_prompt(M, "device", chans)
         assert p["steps"][0].startswith("Take the 10 Ω resistor out of the cable to the device's")
-        assert p["steps"][1].startswith("Put it in the cable from the tee to the device's") and "Leave" not in " ".join(p["steps"])
+        assert p["steps"][1].startswith("Put it in the cable from the") and "Leave" not in " ".join(p["steps"])
         assert p["continueLabel"].endswith("moved") and p["head"].endswith("only")
         text = CM.imbalance_text(M, "device", chans)
-        assert "move" in text and "straight to the tee again" in text
+        assert text.startswith("IEC 60268-3's imbalance, the other leg: take the 10 Ω resistor out of the cable to")
+        assert "and connect that leg straight to the" in text and text.endswith(" Then Continue.")
     assert "Put a 10 Ω resistor" in CM.imbalance_prompt("+", "none", "L")["steps"][0]
 
 
@@ -94,13 +96,16 @@ def test_the_series_resistor_on_unbalanced_wiring_goes_in_the_signal_conductor()
     assert "in the signal conductor of each channel" in ZO.series_prompt(100, False)["steps"][0]
     assert "one in OUT+ and one in OUT− of each channel" in ZO.series_prompt(100, True)["steps"][0]
     sw = ZO.swap_prompt(4, 8, 5.0, "amp", 30)
-    assert "up to 20 W" in sw["caution"][0] and "the 30 W Your loads rates it for" in sw["caution"][0]
-    assert sw["caution"][0][len("The 8 Ω load must be "):-1] in ZO.swap_text(4, 8, 5.0, "amp", 30)   # one calculation, both words
+    rating = sw["caution"][1]
+    assert "up to 20 W" in rating and "rated for at least 40 W" in rating and "the 30 W Your loads rates it for" in rating
+    assert rating in ZO.swap_text(4, 8, 5.0, "amp", 30)                                            # one calculation, both words
 
 
 def test_the_characterisation_says_before_what_the_hookup_check_left_and_what_the_plan_reads():
+    # the shorted inputs come first: nothing is said of what the hookup check before them left on the inputs
     st = CH._step_of("shorted")
-    assert st["caution"] == ["The hookup check before this had the loopback cables connected."] and st["done"] == "Done: inputs shorted"
+    assert "caution" not in st and st["do"][0] == "Take whatever is on the inputs off them: cables or caps."
+    assert st["done"] == "Done: inputs shorted"
     asked = []
 
     class Ctx:
@@ -108,6 +113,7 @@ def test_the_characterisation_says_before_what_the_hookup_check_left_and_what_th
             asked.append(info)
     CH._ask(Ctx(), "loopback", CH.LOOPBACK_READS["swap"])
     assert asked[0]["reads"].startswith("The straight reading for the swap") and asked[0]["continueLabel"] == "Done: loopback connected"
+    assert asked[0]["steps"][-1] == "Fit shorting caps on IN L− and IN R−."                     # nothing shorted them before
     src = open(CH.__file__, encoding="utf-8").read()
     assert '_ask(ctx, "loopback", None if "loopback" in keys else LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"])' in src
 

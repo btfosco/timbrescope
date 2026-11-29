@@ -88,6 +88,11 @@ PLAY_AGAIN_WORDS = "Stop the player, then play track {number}, {name}, from its 
 # what a play that was not heard is said as, in the prompt that asks for it again (the file it was, and its part, are
 # the log's: the prompt names the track and the test)
 NOT_HEARD_AGAIN_WORDS = "Track {number}, {name}, was not heard: {why}"
+# ... and one that was heard, but gave no whole reading (its kind: _Again.kind), each said as what happened
+HEARD_AGAIN_WORDS = {"short": "Track {number}, {name}, was heard, but {why}",
+                     "header": "Track {number}, {name}, was heard, but its header was not read: {reason}",
+                     "ended": "Track {number}, {name}, was heard, but {reason}",
+                     "player": "Track {number}, {name}, was not heard whole: {reason}"}
 WRONG_TRACK_WORDS = "Track {heard} was heard where track {number}, {name}, was asked for"
 NOT_HEARD_WORDS = ("File {number}, {name}, was not heard: {why} Check that the player plays it from the start, and "
                    "that the DAC's outputs reach the analyzer's inputs.")
@@ -348,8 +353,12 @@ _SIMPLE_PART_WORDS = {
 def _plain_title(name: str) -> str:
     """A part's name for the person who plays it: its plain words (part_words), or "the test signal" where they are
     none (a name part_words doesn't know comes back as its own code)."""
-    w = part_words(name)
-    return "the test signal" if w.replace(" ", "") == str(name).replace(":", "") else w
+    leaf = str(name)
+    while leaf.partition(":")[0] in ("dsd", "pcm", "profile2") and leaf.partition(":")[2]:
+        leaf = leaf.partition(":")[2]              # a part behind a format's prefix: the part itself
+    if part_words(leaf).replace(" ", "") == leaf.replace(":", ""):
+        return "the test signal"
+    return part_words(name)
 
 
 def part_words(name: str) -> str:
@@ -2257,6 +2266,18 @@ def _shift(fit: _M.ClockFit, k0: int, t0: float = 0.0, source: Optional[str] = N
                        fit.sigma_s, fit.source if source is None else source)
 
 
+def _again_words(e: Optional["_Again"], miss: Optional[Dict[str, Any]], number: int, title: str) -> str:
+    """What a play that gave no reading is said as in the prompt that asks for it again, by what went wrong (its kind):
+    one heard but not read whole said as heard, one not heard with the reader's own words (how long it listened)."""
+    if e is None:
+        return NOT_HEARD_AGAIN_WORDS.format(number=number, name=title, why=(miss or {}).get("why") or "it was not heard")
+    reason = str(e.detail.get("reason") or e.why).rstrip(".")
+    if e.kind in HEARD_AGAIN_WORDS:
+        return HEARD_AGAIN_WORDS[e.kind].format(number=number, name=title, reason=reason,
+                                                why=(miss or {}).get("why") or reason)
+    return NOT_HEARD_AGAIN_WORDS.format(number=number, name=title, why=reason)
+
+
 class _Again(Exception):
     """This play of the file gave no reading: it is played again (the person asked again, with these words). kind: what
     went wrong (MISS_WORDS), timings: when each step of the play came (_miss), detail: MISS_WORDS's own fields."""
@@ -2822,11 +2843,11 @@ class _FileListener:
                     # what went wrong, in plain words, the track heard beside the one asked for
                     heard = (last_again.detail.get("heard") if last_again is not None and last_again.kind == "wrong" else None)
                     said = (WRONG_TRACK_WORDS.format(heard=heard, number=entry.number, name=title) if heard is not None else
-                            NOT_HEARD_AGAIN_WORDS.format(number=entry.number, name=title,
-                                                         why=(missed[-1]["why"] if missed else "it was not heard")))
-                    words = said + ". " + PLAY_AGAIN_WORDS.format(number=entry.number, name=title)
-                if dc:
-                    words += ". " + dc           # the DC level it plays, said before it plays [design errata]
+                            _again_words(last_again, missed[-1] if missed else None, entry.number, title))
+                    words = PLAY_AGAIN_WORDS.format(number=entry.number, name=title)
+                # what to know first, before the play itself, as the window has it: why it is asked again, and the DC
+                # level it plays [design errata]
+                words = " ".join([x for x in (said + "." if said else "", dc) if x] + [words])
                 before = self._before(seq, sent)
                 # the window shows the track and the test, and what to know first (why it is asked again, the DC it
                 # plays) above the steps; the file stays the playback's own, in the live prompt alone
@@ -2872,7 +2893,9 @@ class _FileListener:
                         self._least = up
                         raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended",
                                      getattr(self, "_timings", {}),
-                                     reason="the part would end before its reading could be taken whole")
+                                     reason=f"it overloaded the {_X.num(int(first.input_range), 'dBV', signed=True)} "
+                                            "range, and the part would end before its reading one range up could be "
+                                            "taken whole: it is read on that range from its start")
                     first = more
                     retakes += 1
                 # every record of the play is inside the retry: a player that stops during any of them has the part

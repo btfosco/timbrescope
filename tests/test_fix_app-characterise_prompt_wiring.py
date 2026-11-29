@@ -68,7 +68,9 @@ def test_with_a_balanced_project_the_prompts_and_the_run_are_both_unbalanced(ctl
         _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
     assert j["state"] == "done", j
     # the person was asked for the unbalanced cabling, word for word as the steps hold it ...
-    assert asked == {"loopback": CH._step_of("loopback")["ask"], "swap": CH._step_of("swap")["ask"]}
+    # (the loopback from a bench no step set: whatever is on the inputs off first, the caps fitted; the swap reading next)
+    assert asked == {"loopback": " ".join(CH.bench_do("loopback", None) + [CH.LOOPBACK_READS["swap"]]),
+                     "swap": CH._step_of("swap")["ask"]}
     assert "unbalanced" in asked["loopback"] and "IN L−" in asked["loopback"]
     # ... and every record was taken with the inputs labelled unbalanced and the outputs played unbalanced
     assert seen and {(w_in, w_out) for _, w_in, w_out in seen} == {("unbalanced", "unbalanced")}, seen[:5]

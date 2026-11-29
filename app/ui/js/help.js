@@ -14,6 +14,16 @@
       + 'Nothing else is on the DAC’s outputs: no amplifier, loudspeakers or headphones, only a load described with its rating. The analyzer’s outputs stay unconnected: it plays nothing in a DAC measurement.';
   }
 
+  // Noise & hum's sentence, from the very setting its drawing is made from (noise.input): one short or one resistor
+  // across a balanced input's two legs, the generator left on and silent, or the input not stated
+  function noiseNote(S) {
+    const N = S.noise || {}, bal = QA.wiring(S.path).bal;
+    if (N.input === 'Shorted') return 'For this reading the device’s inputs are shorted: ' + (bal ? 'one short across each input’s + and − legs' : 'each input’s centre to its shell') + ', with the analyzer’s outputs off them.';
+    if (N.input === 'Terminated') return 'For this reading the device’s inputs are terminated: one ' + QA.ohms(+N.inputOhms || 600) + ' resistor ' + (bal ? 'across each input’s + and − legs' : 'from each input’s centre to its shell') + ', with the analyzer’s outputs off them.';
+    if (N.input === 'Generator, silent') return 'For this reading the analyzer’s outputs stay on the device’s inputs, playing nothing (100 Ω a leg).';
+    return 'How the device’s inputs are closed for this reading is not stated (The device’s input, under Noise & hum): the analyzer’s outputs stay silent, the inputs are left as you leave them, and the result says it was not stated.';
+  }
+
   function hookupBoxes(page) {
     const S = QA.settings(), w = QA.wiring(S.path), s = S.session, hk = (QA.S.server && QA.S.server.hookup) || {};
     if (QA.dacRun(page, S)) {
@@ -21,12 +31,15 @@
       return QA.hookupDraw(hk.drawing) + `<p>${esc(dacNote(S))}</p>`;
     }
     const none = s.dut === 'none';
-    const note = page === 'noise' ? 'Terminate the device’s inputs with their usual source impedance, or short them. Terminate any analyzer input pair with nothing on it.'
-      : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
-        + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
-        + 'Both inputs are measured; terminate a pair with nothing on it.' + (none ? ' This session is a loopback: ' + (w.bal && w.balIn ? 'each output leg to the input leg of the same name.' : 'OUT L+ to IN L+ and OUT R+ to IN R+.') : '');
     // Noise & hum's own wiring where there is a device: the device's input as that reading has it (noise.input)
     const drawn = page === 'noise' && hk.drawings && hk.drawings.noise ? hk.drawings.noise : hk.drawing;
+    const note = page === 'noise' && !none ? noiseNote(S) + ' Terminate any analyzer input pair with nothing on it.'
+      : none ? (w.bal ? 'OUT+ and OUT− carry the signal 180° apart. ' : '') + 'This session is a loopback, cables only: '
+        + (drawn && drawn.notDrawn ? 'cabled as the words above say.' : (w.bal ? 'each output leg that plays to the input leg of the same name' : 'each output that plays, OUT+, to the IN+ of its own channel, the cable’s shell its return')
+          + (w.balIn ? '' : ', a 50 Ω terminator on IN−') + '; terminate an input pair with nothing on it.')
+      : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
+        + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
+        + 'Both inputs are measured; terminate a pair with nothing on it.';
     // a page the analyzer plays, with a DAC as the source: the hookup confirmed now is the DAC's, which this page
     // doesn't use, so nothing is drawn, and that is said
     const why = hk.dac ? `<p class="hint">${esc('No drawing here: the hookup in force is the DAC’s, and this page plays from the analyzer’s outputs. Choose the analyzer under Signal from to have its hookup drawn.')}</p>` : '';

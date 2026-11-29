@@ -74,7 +74,7 @@ def test_the_guide_draws_noise_and_hum_s_own_wiring_and_the_characterisation_she
       return g.slice(g.indexOf('>Hookup<'), g.indexOf('>Steps<'));"""
     hook = window_js(tmp, body, ctl.state(), c.schema())
     said = " ".join(t for _, t in _texts(_svgs(hook)[0][3]))
-    assert "in L+ · shorted" in said and "nothing on them for this reading" in said
+    assert "in L+ · short to L−" in said and "nothing on them for this reading" in said
     char = ctl.characterisation()
     body = """
       QA.S.char = %s;

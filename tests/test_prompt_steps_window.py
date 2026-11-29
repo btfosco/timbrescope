@@ -24,7 +24,7 @@ def test_a_stepped_prompt_is_drawn_head_steps_after_reads_and_the_bench(app):  #
     c, ctl, tmp = app
     c.new_project("Banner", dut="device", device="Line stage")
     c.connect()
-    d = ctl.hookup_drawing_of(ctl.settings, {"tee": True})
+    d = ctl.hookup_drawing_of(ctl.settings, {"series": 100})        # (a device's tee is said, not drawn)
     b = _banner(tmp, c, ctl, {"n": 2, "text": "plain words", "needs": None, "head": "tie the two legs of the input together",
                               "steps": ["Put a BNC tee on OUT L+.", "Cable it to <b>IN L+</b> and IN L−."],
                               "after": ["Within two seconds, touch IN L+."], "continueLabel": "Continue, then the cell",
@@ -103,13 +103,15 @@ def test_the_creator_keeps_an_instruction_s_lines_and_offers_its_bench_change(ap
       QA.creator.open({}); var cr = QA.S.ui.creator;
       cr.draft.steps = [{ meas: 'thd', name: 'One', settings: {}, ask: '', note: '' }];
       QA.creator.stepField(0, 'ask', 'Swap the cables:\\n  Unplug both.  \\n\\nPlug them crossed.');
-      var kept = cr.draft.steps[0].ask;
+      var kept = cr.draft.steps[0].ask, sent = QA.creator.body(cr).steps[0].ask;
       QA.creator.stepField(0, 'bench', 'swap');
       var drawn = cr.draft.steps[0].bench, view = QA.creator.view();
       QA.creator.stepField(0, 'ask', '');
+      if (sent !== 'Swap the cables:\\nUnplug both.\\nPlug them crossed.') return 'sent: ' + sent;
       return { kept: kept, drawn: drawn, cleared: cr.draft.steps[0].bench === undefined, offered: view.indexOf('data-cs="bench"') >= 0 };""",
                     ctl.state(), c.schema())
-    assert ans == {"kept": "Swap the cables:\nUnplug both.\nPlug them crossed.", "drawn": "swap", "cleared": True, "offered": True}
+    # kept as typed while it is typed; its lines trimmed, the empty ones dropped, as it goes to the app
+    assert ans == {"kept": "Swap the cables:\n  Unplug both.  \n\nPlug them crossed.", "drawn": "swap", "cleared": True, "offered": True}
 
 
 def test_the_hookup_sheet_is_as_wide_as_it_says():

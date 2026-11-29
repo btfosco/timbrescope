@@ -1040,11 +1040,14 @@
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('the wait banner', () => $('.banner.wait [data-act="job-continue"]'), 60000);
       if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
-      // the stop as steps: its head, the second load's rating said before them, each thing to do numbered, what the
-      // result rests on, what it reads next and about how long (in whole seconds or minutes), its Continue named for
-      // what was done, and the bench as it is to be, drawn (the 4 Ω load), readable in the banner
+      // the stop as steps: its head, what the result rests on, the second load's rating and how the inputs sense said
+      // before them, each thing to do numbered (the swap, the inputs left where they sense), what it reads next and
+      // about how long (in whole seconds or minutes), its Continue named for what was done, and the bench as it is to
+      // be, drawn (the 4 Ω load), readable in the banner
       const wb = $('.banner.wait'), steps = wb.querySelectorAll('ol.wait-steps li').length;
-      if (steps < 3 || !/swap the 8 Ω load for 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about \d+ (s|min)$/m.test(wb.querySelector('.wait-reads').textContent)) throw new Error('the stop: ' + wb.textContent);
+      const first = wb.querySelector('ul.wait-caution') ? wb.querySelector('ul.wait-caution').textContent : '';
+      if (!(first.indexOf('The result uses the loads as given') >= 0 && first.indexOf('The result uses') < first.indexOf('must be rated') && first.indexOf('must be rated') < first.indexOf('sensing path'))) throw new Error('what to know first, in its order: ' + first);
+      if (steps < 2 || !/swap the 8 Ω load for 4 Ω/.test(wb.textContent) || !/Then it reads: the second pass, into 4 Ω · about \d+ (s|min)$/m.test(wb.querySelector('.wait-reads').textContent)) throw new Error('the stop: ' + wb.textContent);
       if (!wb.querySelector('ul.wait-caution') || !/must be rated for at least/.test(wb.querySelector('ul.wait-caution').textContent)
         || wb.querySelector('ul.wait-caution').compareDocumentPosition(wb.querySelector('ol.wait-steps')) !== Node.DOCUMENT_POSITION_FOLLOWING) throw new Error('the rating isn’t said before the swap: ' + wb.textContent);
       if (!/The result uses the loads as given/.test(wb.textContent) || !/Done: load swapped/.test($('.banner.wait [data-act="job-continue"]').textContent)) throw new Error('the stop’s words or its Continue: ' + wb.textContent);

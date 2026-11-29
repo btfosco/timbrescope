@@ -33,13 +33,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
+from . import words as W
+
 MINUS = "−"
 ROWS = {("L", "+"): 0, ("L", MINUS): 1, ("R", "+"): 2, ("R", MINUS): 3}
 OTHER = {"L": "R", "R": "L"}
 
 
 def _ohms(r: float) -> str:
-    return f"{r:g} Ω"
+    return W.ohms(float(r))
 
 
 def _db(g: float) -> str:
@@ -68,11 +70,13 @@ def _inputs(balanced: bool) -> Dict[str, Any]:
     reaches it: the states are worked out from the leads, _finish)."""
     pins = [_pin(f"IN {c}{leg}", f"IN {c}{leg}", "l", c, ROWS[(c, leg)], "cap" if (not balanced and leg == MINUS) else "used")
             for c in "LR" for leg in ("+", MINUS)]
-    return {"id": "in", "title": "QA403 inputs", "sub": "balanced" if balanced else "unbalanced", "pins": pins, "changed": False}
+    # unbalanced, each lead's return is its shell (the connector's outer contact): said, as it isn't drawn
+    return {"id": "in", "title": "QA403 inputs", "sub": "balanced" if balanced else "unbalanced, each lead's shell its return",
+            "pins": pins, "changed": False}
 
 
 def _outputs(balanced: bool, sub: Optional[str] = None) -> Dict[str, Any]:
-    return {"id": "out", "title": "QA403 outputs", "sub": sub or ("balanced" if balanced else "unbalanced"), "pins": [
+    return {"id": "out", "title": "QA403 outputs", "sub": sub or ("balanced" if balanced else "unbalanced, each lead's shell its return"), "pins": [
         _pin(f"OUT {c}{leg}", f"OUT {c}{leg}", "r", c, ROWS[(c, leg)]) for c in "LR" for leg in ("+", MINUS)], "changed": False}
 
 
@@ -90,7 +94,7 @@ def _finish(d: Dict[str, Any], ext: Optional[Sequence[float]] = None, loop: bool
     leads = d["leads"]
     if ext:
         for x in leads:
-            if x["to"].startswith("IN ") and x["to"].endswith("+") and x["kind"] != "return":
+            if x["to"].startswith("IN ") and x["kind"] != "return":
                 g = float(ext[0] if x["to"][3] == "L" else ext[1])
                 if g:
                     x["mark"] = _join(x["mark"], f"{_db(g)} before {x['to'][:4]}")
@@ -122,6 +126,32 @@ def _finish(d: Dict[str, Any], ext: Optional[Sequence[float]] = None, loop: bool
         "; the device's " + " and ".join(named["term"]) + " terminated" if named["term"] else "") + "".join(
         f"; {a['title']}: {a['sub']}" for a in d["apart"]) + "."
     return d
+
+
+TEE_PAD_WORDS = ("with the {pad} pad, the tee goes on the analyzer's output and a {pad} pad in each cable from the tee "
+                 "to the device, as the steps say")
+TEE_DEVICE_WORDS = ("the common-mode connection (the tee on the analyzer's output, a cable from each side to the device's "
+                    "+ and − legs, the device's ground to the analyzer's shell) is made as the steps say")
+NOISE_UNSTATED_WORDS = ("the device's input is not stated for this reading (Noise & hum's own setting): the analyzer's "
+                        "outputs stay silent, and the input is left as you leave it")
+
+
+def mixed_loop_words(out_bal: bool, plays: str) -> str:
+    """A loopback between balanced and unbalanced, in words, pin by pin, for the channels that play: each source, its
+    return, the pins left open and the caps (an input pair with nothing on it terminated)."""
+    said = []
+    for c in plays:
+        if out_bal:
+            said.append(f"OUT {c}+ to IN {c}+, the cable's shell its return (IN {c}+ reads OUT {c}+ against ground: half "
+                        f"the voltage across the pair), nothing on OUT {c}{MINUS}, a 50 Ω cap on IN {c}{MINUS}")
+        else:
+            said.append(f"OUT {c}+ to IN {c}+, the cable's shell its return, nothing on OUT {c}{MINUS}, a 50 Ω cap on "
+                        f"IN {c}{MINUS} (the pair reads IN {c}+ against it)")
+    for c in "LR":
+        if c not in plays:
+            said.append(f"nothing on OUT {c}+ and OUT {c}{MINUS}, 50 Ω caps on IN {c}+ and IN {c}{MINUS}")
+    return ("a loopback from " + ("balanced outputs into unbalanced inputs" if out_bal else "unbalanced outputs into "
+            "balanced inputs") + " is cabled: " + "; ".join(said))
 
 
 def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -174,6 +204,8 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
         return _finish({"blocks": [_outputs(out_bal), jig, ins], "links": [], "leads": leads, "apart": []}, ext)
 
     if dut == "none":
+        if tee and pad:
+            return _not_drawn(TEE_PAD_WORDS.format(pad=_db(-pad)))
         if tee:                                        # common mode on a loopback: one output leg to both input legs
             leads = []
             for c in plays:
@@ -182,34 +214,51 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
                     leads.append(_lead(f"OUT {c}+", f"IN {c}{leg}", c, mark=mark, changed=True))
             return _finish({"blocks": [_outputs(out_bal), ins], "links": [], "leads": leads, "apart": []}, ext, loop=True)
         if out_bal != in_bal:
-            return _not_drawn("a loopback from " + ("balanced outputs into unbalanced inputs" if out_bal else
-                                                    "unbalanced outputs into balanced inputs")
-                              + " is cabled as the checks below say, not drawn here")
+            return _not_drawn(mixed_loop_words(out_bal, plays))
         leads = [_lead(f"OUT {c}{leg}", f"IN {dest(c)}{leg}", c, mark=out_mark(leg), changed=sw)
                  for c in plays for leg in out_legs]
         return _finish({"blocks": [_outputs(out_bal), ins], "links": [], "leads": leads, "apart": []}, ext, loop=True)
 
     # a device
     load = float(bench["load"]) if "load" in bench else float(p.get("load") or 0)
+    sensed = bool(bench.get("sense"))
     watts = p.get("watts") if "load" not in bench else None
     name = str(p.get("device") or "").strip() or "The device"
     sub = (f"{_ohms(load)} load on each output" + (f", rated {watts:g} W" if watts else "")) if load > 0 else (
         "no load" if "load" in bench else "no load named")
+    if tee:
+        return _not_drawn(((TEE_PAD_WORDS.format(pad=_db(-pad)) + "; ") if pad else "") + TEE_DEVICE_WORDS)
     noise = bench.get("noise") or {}
+    if bench.get("noise") is not None and noise.get("input") not in ("Shorted", "Terminated", "Generator, silent"):
+        return _not_drawn(NOISE_UNSTATED_WORDS)
     quiet = noise.get("input") in ("Shorted", "Terminated")
     dev_in_legs = ("+", MINUS) if (out_bal or tee) else ("",)
     dpins = []
     for c in "LR":
         for leg in dev_in_legs:
             if quiet:
+                # one resistor (or a short) across a balanced pair, from its + leg to its − leg; on an unbalanced
+                # input, from it to its shell
                 ohms = float(noise.get("ohms") or 0)
-                lab = f"in {c}{leg} · " + ("shorted" if noise["input"] == "Shorted" else f"terminated, {_ohms(ohms)}" if ohms else "terminated")
+                what = "shorted" if noise["input"] == "Shorted" else (f"{_ohms(ohms)}" if ohms else "terminated")
+                if not leg:
+                    lab = f"in {c} · {what} to its shell"
+                elif leg == "+":
+                    lab = f"in {c}+ · " + ("short" if noise["input"] == "Shorted" else what) + f" to {c}{MINUS}"
+                else:
+                    lab = f"in {c}{MINUS} · same " + ("short" if noise["input"] == "Shorted" else "resistor")
                 dpins.append(_pin(f"dev:i{c}{leg}", lab, "l", c, ROWS[(c, leg or "+")], "term"))
             else:
                 dpins.append(_pin(f"dev:i{c}{leg}", f"in {c}{leg}" + ("" if c in plays else " · not driven"), "l", c,
                                   ROWS[(c, leg or "+")], "used" if c in plays else "idle"))
         for leg in (in_legs if in_bal else ("",)):
             dpins.append(_pin(f"dev:o{c}{leg}", f"out {c}{leg}", "r", c, ROWS[(c, leg or "+")]))
+    if in_bal:                                         # what the hookup fixes: each output across its input pair
+        sub += f"; each output's hot (+) side to IN+, its common ({MINUS}) side to IN{MINUS}"
+    if quiet and dev_in_legs != ("",):                 # one part across each input pair, not one a leg
+        sub += "; one " + ("short" if noise["input"] == "Shorted" else "resistor") + " across each input's + and − legs"
+    if sensed and load > 0:                            # the sensing arrangement is the words', not drawn
+        sub += "; the inputs sensed at the output terminals, as the words say"
     dev = {"id": "dev", "title": name, "sub": sub, "pins": dpins, "changed": "load" in bench}
     leads = []
     for c in "LR":
@@ -241,7 +290,8 @@ def dac(p: Dict[str, Any], name: str, bench: Optional[Dict[str, Any]] = None) ->
     runs) by a digital link (its connector isn't known, so it isn't named), the DAC named as its checks name it, its
     outputs (unbalanced or balanced), the analyzer's inputs as the Signal path has them, an unbalanced output's centre
     and shield apart where the inputs are balanced (the centre on IN+, the shield on IN−), and the analyzer's outputs
-    apart with nothing on them. A DAC's readings are not scaled for a gain before the inputs: none is drawn."""
+    apart with nothing on them, and a gain or divider before an input where one is set (a DAC's readings are scaled
+    for it, as an analogue reading's are)."""
     bench = bench or {}
     route, player = p.get("route"), p.get("player")
     person = route == "Test files" and player == "I play them"
@@ -273,34 +323,45 @@ def dac(p: Dict[str, Any], name: str, bench: Optional[Dict[str, Any]] = None) ->
             if in_bal:                                 # its return (the shield) on IN−: never left open
                 leads.append(_lead(f"dac:{c}s", f"IN {tgt}{MINUS}", c, kind="return", changed=sw))
     return _finish({"blocks": [src, box, ins], "links": [{"from": "src", "to": "dac", "label": "digital"}],
-                    "leads": leads, "apart": [{"title": "QA403 outputs", "sub": "OUT L±, R±: leave unconnected"}]})
+                    "leads": leads, "apart": [{"title": "QA403 outputs", "sub": "OUT L±, R±: leave unconnected"}]},
+                   p.get("ext") or None)
 
 
 def moves(before: Dict[str, Any], after: Dict[str, Any], what: str = "") -> List[str]:
-    """The steps that take the bench from one drawing to another, generated from their pins: the leads unplugged from
-    the inputs whose lead changes, each lead connected (a return said as such), and the caps that stay. `what`: whose
-    leads ("the DAC's"), for the first step."""
+    """The steps that take the bench from one drawing to another, generated from their pins, in the order they are
+    done: the leads unplugged from the inputs whose lead changes, the caps taken off the inputs a lead now reaches,
+    each lead connected (a return said as such), the caps fitted on the inputs left empty, and the caps that stay.
+    `what`: whose leads ("the"), for the first step. None where either is not drawn."""
     if before.get("notDrawn") or after.get("notDrawn"):
         return []
     lab = {p["id"]: (b, p) for b in after["blocks"] for p in b["pins"]}
     old = {(x["from"], x["to"]) for x in before["leads"]}
+    now = {(x["from"], x["to"]) for x in after["leads"]}
     new = [x for x in after["leads"] if (x["from"], x["to"]) not in old]
-    gone = sorted({x["to"] for x in before["leads"] if (x["from"], x["to"]) not in {(y["from"], y["to"]) for y in after["leads"]}},
-                  key=lambda t: (t[:4], t[-1] != "+"))
+    order = lambda t: (t[:4], t[-1] != "+")             # noqa: E731  (IN L+, IN L−, IN R+, IN R−)
+    gone = sorted({t for f, t in old - now}, key=order)
+    capped = lambda d: {p["id"]: p["state"] for b in d["blocks"] for p in b["pins"]       # noqa: E731
+                        if p["id"].startswith("IN ") and p["state"] in ("cap", "short")}
+    was, will = capped(before), capped(after)
+    kind = lambda ids, st: ("shorting cap" if any(st[i] == "short" for i in ids) else "50 Ω cap") + ("s" if len(ids) > 1 else "")   # noqa: E731
     steps = []
     if gone:
-        steps.append(f"Unplug {what + ' ' if what else 'the '}leads from {_and(gone)}.")
+        steps.append(f"Unplug {what + ' ' if what else 'the '}lead{'s' if len(gone) > 1 else ''} from {_and(gone)}.")
+    off = sorted((i for i in was if i not in will), key=order)
+    if off:
+        steps.append(f"Take the {kind(off, was)} off {_and(off)}.")
     for x in new:
         b, src = lab[x["from"]]
         dst = lab[x["to"]][1]["label"]
-        owner = "the analyzer's" if b["id"] == "out" else f"{b['title']}'s" if b["id"] not in ("dev",) else "the device's"
-        if x["kind"] == "return":
-            steps.append(f"Connect {owner} {src['label']} (its return) to {dst}.")
-        else:
-            steps.append(f"Connect {owner} {src['label']} to {dst}.")
-    caps = [p["label"] for b in after["blocks"] for p in b["pins"] if p["state"] in ("cap", "short") and p["id"].startswith("IN ")]
-    if caps and new:
-        steps.append(f"Leave the {'shorting caps' if any(p['state'] == 'short' for b in after['blocks'] for p in b['pins']) else '50 Ω caps'} on {_and(caps)}.")
+        owner = ("the analyzer's" if b["id"] == "out" else "the device's" if b["id"] == "dev" else
+                 "the DAC's" if b["title"] == "The DAC" else f"{b['title']}'s")
+        steps.append(f"Connect {owner} {src['label']}" + (" (its return)" if x["kind"] == "return" else "") + f" to {dst}.")
+    on = sorted((i for i in will if i not in was), key=order)
+    if on:
+        steps.append(f"Fit {'a ' if len(on) == 1 else ''}{kind(on, will)} on {_and(on)}.")
+    stay = sorted((i for i in will if i in was), key=order)
+    if stay and (new or gone):
+        steps.append(f"Leave the {kind(stay, will)} on {_and(stay)}.")
     return steps
 
 
@@ -309,8 +370,7 @@ def moves(before: Dict[str, Any], after: Dict[str, Any], what: str = "") -> List
 LOOP = {"out": "unbalanced", "in": "unbalanced", "channels": "LR", "dut": "none", "device": "", "load": 0.0, "watts": None,
         "rs": None, "ext": None, "ceiling": None, "pad": None, "demo": False}
 CHAR_BENCH = {"shorted": {"shorted": True}, "loopback": {}, "rate-wait": {}, "baseline": {}, "swap": {"swap": True},
-              "polarity": {"off": True}, "polarity:L": {"off": True}, "polarity:R": {"off": True},
-              "baseline-balanced": "balanced"}
+              "polarity": {"off": True}, "polarity:L": "cell", "polarity:R": "cell", "baseline-balanced": "balanced"}
 CHAR_CHANGES = ("loopback", "baseline", "swap", "baseline-balanced")          # the steps whose leads are the change
 
 
@@ -319,6 +379,10 @@ def characterisation(step: str) -> Optional[Dict[str, Any]]:
     bench = CHAR_BENCH.get(step)
     if bench is None:
         return None
+    if bench == "cell":
+        c = step[-1]
+        return _not_drawn(f"once Continue is pressed, the cell is held on IN {c}+, its + end on the centre and its − end "
+                          "on the shell, for a second or two; nothing else is on the inputs")
     if bench == "balanced":
         d = analogue(dict(LOOP, out="balanced", **{"in": "balanced"}))
     else:

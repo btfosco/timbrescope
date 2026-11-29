@@ -115,8 +115,9 @@
     if (QA.dacRun(meas, S)) return true;
     return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true;
   };
-  QA.estimate = (meas) => {
-    const S = QA.settings(), rate = QA.rate();
+  // (with: the settings of a step about to run, over the page's: a recipe's prompt gives them)
+  QA.estimate = (meas, withS) => {
+    const S = withS ? Object.assign({}, QA.settings(), withS, { analyzer: Object.assign({}, QA.settings().analyzer, withS.analyzer || {}) }) : QA.settings(), rate = QA.rate();
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'Off' ? 0 : (S.noise.floors === 'On' ? 2 : 8) * (32768 / rate + S.analyzer.settle));
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? (S.fr.periodic === 'Random' ? S.fr.nfft * (S.fr.navg + 1) / 2 : 2 * S.fr.nfft * S.fr.navg) / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
@@ -125,7 +126,7 @@
     if (meas === 'pop') return S.pop.duration + 1;
     if (meas === 'wf') return S.wf.duration + 1;
     if (meas === 'gen') return QA.genPlays(S.gen, rate).s + (S.gen.range === 'Auto' ? 0.6 : 0.3);
-    if (meas === 'cmrr') return 2 * QA.stepTime(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length, S.cmrr.fft, S.cmrr.dwell) + 3;
+    if (meas === 'cmrr') return (String(S.cmrr.method || '').indexOf('IEC') === 0 ? 4 : 2) * QA.stepTime(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length, S.cmrr.fft, S.cmrr.dwell) + 3;
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
     if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
     if (meas === 'xtalk') return 2 * QA.stepTime(QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length, S.xtalk.fft, S.xtalk.dwell);
@@ -499,13 +500,13 @@
     // the connectors the steps name, set apart (the prompt's emphasis: the app's own list, never markup in its words)
     // whole names only: a name with nothing of a name's own before or after it (no bold inside another word)
     const pins = (p.emphasis || []).map((x) => esc(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const named = pins.length ? new RegExp('(^|[^A-Za-z0-9_])(' + pins.join('|') + ')(?![A-Za-z0-9_+\u2212±])', 'g') : null;
+    const named = pins.length ? new RegExp('(^|[^A-Za-z0-9_])(' + pins.join('|') + ')(?![A-Za-z0-9_+\u2212±\\-])', 'g') : null;
     const strong = (t) => (named ? esc(t).replace(named, (all, pre, x) => `${pre}<b class="conn">${x}</b>`) : esc(t));
     const steps = p.steps || [], after = p.after || [];
     // about how long what is read next takes: the seconds the app knows, or the window's own estimate of that
     // measurement's share of its run
     const nx = p.next || {};
-    const secs = isFinite(+nx.seconds) && +nx.seconds > 0 ? +nx.seconds : nx.meas && QA.estimate ? QA.estimate(nx.meas) * (+nx.share || 1) : NaN;
+    const secs = isFinite(+nx.seconds) && +nx.seconds > 0 ? +nx.seconds : nx.meas && QA.estimate ? QA.estimate(nx.meas, nx.settings) * (+nx.share || 1) : NaN;
     const howLong = isFinite(secs) && secs > 0 ? ' · about ' + QA.roughly(secs) : '';
     // what must be known before anything is done (a rating, a warning, why it is asked again), above the steps; what
     // else the words said, under them

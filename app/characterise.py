@@ -172,8 +172,7 @@ PROMPT = "characterise"         # the measurement name a prompt carries (ctx.pau
 STEPS: List[Dict[str, Any]] = [
     {"key": "shorted", "needs": "shorted", "default": True,
      "head": "short all four inputs", "done": "Done: inputs shorted",
-     "caution": ["The hookup check before this had the loopback cables connected."],
-     "do": ["Take the loopback cables off IN L+ and IN R+.",
+     "do": ["Take whatever is on the inputs off them: cables or caps.",
             "Fit shorting caps: IN L+, IN R+, IN L−, IN R−.",
             "Leave the outputs unconnected."],
      "reads": "The noise of every input range is read next, at each capture rate."},
@@ -199,13 +198,41 @@ STEPS: List[Dict[str, Any]] = [
      "reads": "The analyzer's own difference between its inputs is read from the two ways round."},
     {"key": "polarity", "needs": "cell", "default": True,
      "head": "the inputs' polarity, with a 1.5 V cell, or skip it",
-     "do": ["Take the cables off both inputs.", "Have a 1.5 V dry cell to hand."],
+     "do": ["Take the loopback cables and the shorting caps off the inputs.", "Have a 1.5 V dry cell to hand."],
      "reads": "The inputs' absolute polarity, checked once with the cell. It can be left for another time.",
      "choices": [{"id": "check", "label": "Check polarity now"}, {"id": "skip", "label": "Skip it"}]},
 ]
 for _st in STEPS:
     _st["ask"] = " ".join(list(_st.get("caution") or []) + _st["do"]) + " " + _st["reads"]
 STEP_KEYS = tuple(s["key"] for s in STEPS)
+# What a step takes off before it connects, from the bench the steps run before it left (bench_do): nothing known
+# (None: the first step, or one whose steps before it ran none), the shorted inputs, the unbalanced loopback straight
+# or swapped, the balanced loopback.
+TAKE_OFF = {None: "Take whatever is on the inputs off them: cables or caps.",
+            "shorted": "Take the four shorting caps off the inputs.",
+            "loopback": "Take the loopback cables and the shorting caps off the inputs.",
+            "swap": "Take the loopback cables and the shorting caps off the inputs.",
+            "balanced": "Take the four loopback cables off the inputs."}
+
+
+def bench_do(key: str, before: Optional[str]) -> List[str]:
+    """What a step asks to be done at the bench, from the bench as the steps run before it left it (`before`: a key
+    of TAKE_OFF), so that nothing is said to be left or taken off that no step put there: the step's own list where
+    the plan ran the step before it as the guided order has it."""
+    st = _step_of(key) if key in STEP_KEYS else None
+    if key == "loopback":
+        if before == "shorted":
+            return list(st["do"])
+        return [TAKE_OFF[None] if before is None else TAKE_OFF.get(before, TAKE_OFF[None]),
+                "Connect OUT L+ to IN L+ with an unbalanced loopback cable.", "Connect OUT R+ to IN R+ with the other.",
+                "Fit shorting caps on IN L− and IN R−."]
+    if key == "polarity":
+        return [TAKE_OFF.get(before, TAKE_OFF[None]), "Have a 1.5 V dry cell to hand."]
+    if key == "baseline-balanced":
+        return [TAKE_OFF.get(before, TAKE_OFF[None])] + BALANCED_DO[1:]
+    return list(st["do"]) if st else []
+
+
 # The baseline for analogue readings ("Check the analyzer"'s readings), read in the same job where the bench is in its
 # loopback: what its prompt says is read next, and the balanced loopback's cabling (after the swap).
 BASELINE_READS = ("The analyzer's baseline for analogue readings is read next: its noise, distortion, response, low "
@@ -222,6 +249,9 @@ LOOPBACK_READS = {"swap": "The straight reading for the swap: each input's level
 # controller arms the outputs after these only. The shorted inputs' noise and the polarity check play nothing, so they
 # are read with the outputs disarmed (docs/api.md: armed only while something is allowed to play; the program's own).
 TONE_PROMPTS = ("loopback", "rate-wait", "swap")
+# the bench as each prompt leaves it (bench_do's `before` for the next)
+BENCH_AFTER = {"shorted": "shorted", "loopback": "loopback", "swap": "swap", "baseline": "loopback",
+               "baseline-balanced": "balanced", "polarity": None}
 
 # The figures (Characterisation JSON keys) each step makes: kept from an earlier record when a run leaves the step out.
 STEP_FIGURES = {"shorted": ("noiseDbv", "mainsDbv"),
@@ -280,17 +310,25 @@ def _pause(ctx, step: str, text: str, **info) -> Optional[str]:
 
 
 def _ask(ctx, key: str, reads: Optional[str] = None) -> Optional[str]:
-    """A guided step's own prompt: its words, its list of things to do and what is read next (`reads`, where the plan
-    reads something else next than the step's own), what to know first, and its choices."""
+    """A guided step's own prompt: its words, its list of things to do (bench_do: from the bench the steps run before
+    it left, ctx.char_bench), what is read next (`reads`, where the plan reads something else next than the step's
+    own), what to know first, and its choices. Its one line (the API's and the log's) is the same words in order."""
     st = _step_of(key)
-    extra = {"head": st["head"], "steps": list(st["do"]), "reads": reads or st["reads"]}
+    do = bench_do(key, getattr(ctx, "char_bench", None))
+    extra = {"head": st["head"], "steps": do, "reads": reads or st["reads"]}
     if st.get("caution"):
         extra["caution"] = list(st["caution"])
     if st.get("done"):
         extra["continueLabel"] = st["done"]
     if st.get("choices"):
         extra["choices"] = [dict(c) for c in st["choices"]]
-    return _pause(ctx, key, st["ask"], **extra)
+    text = " ".join(list(st.get("caution") or []) + do + [reads or st["reads"]])
+    if key in BENCH_AFTER:
+        try:
+            ctx.char_bench = BENCH_AFTER[key]
+        except AttributeError:
+            pass
+    return _pause(ctx, key, text, **extra)
 
 
 def _step_of(key: str) -> Dict[str, Any]:

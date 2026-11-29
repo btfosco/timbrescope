@@ -257,11 +257,15 @@ def test_the_summary_names_each_input():
 def test_the_imbalance_prompt_names_a_leg_of_each_channel():
     """channels-12: with a device and both channels, the prompt named one '+ leg (XLR pin 2)' and 'the tee', though two
     tees feed two inputs; a channel left without the resistor reads the balanced figure again."""
+    # (the legs named by what they do, the pins as on an XLR: the device's connector isn't known)
     t = CM.imbalance_text("+", "device", "LR")
-    assert "the device's L + and R + legs (XLR pin 2 of each)" in t and "each cable from a tee" in t and "the − legs" in t
-    assert CM.imbalance_text("−", "device", "LR").count("XLR pin 3 of each") == 1
-    assert "the device's + leg (XLR pin 2)" in CM.imbalance_text("+", "device", "L")             # one channel: as it was
-    assert "each cable from a tee to IN L+ and IN R+" in CM.imbalance_text("+", "none", "LR")
+    assert ("the cable from the left channel's tee to the device's left input's + leg (pin 2 on an XLR)" in t
+            and "the cable from the right channel's tee to the device's right input's + leg (pin 2 on an XLR)" in t
+            and "the − legs fed straight from their tees" in t)
+    assert CM.imbalance_text("−", "device", "LR").count("(pin 3 on an XLR)") == 2
+    assert "the device's + leg (pin 2 on an XLR)" in CM.imbalance_text("+", "device", "L")         # one channel
+    t = CM.imbalance_text("+", "none", "LR")
+    assert "the left channel's tee to IN L+" in t and "the right channel's tee to IN R+" in t
 
 
 def test_the_help_points_to_the_method_for_the_iec_imbalance():

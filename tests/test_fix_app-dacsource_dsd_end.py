@@ -103,7 +103,9 @@ def test_an_overload_retake_past_the_end_is_not_the_reading(tmp_path, monkeypatc
     # the file is asked for again, and the reading taken on the range up from that play
     assert len(s.asked) == 2
     # said by its track and in plain words (the file is the playback's own): why it is asked again
-    assert s.asked[1].startswith(f"Track {s.e.number}, ") and "was not heard: the part would end before its reading could be taken whole" in s.asked[1]
+    # heard, and overloaded: said as that, never as not heard
+    assert s.asked[1].startswith(f"Track {s.e.number}, ") and ", was heard, but it overloaded the 0 dBV range, and the part would end before its reading one range up could be taken whole" in s.asked[1]
+    assert "was not heard" not in s.asked[1]
     assert cap.input_range == 6
     assert DS.OVERLOAD_REPLAY_WORDS.format(rng="0 dBV", up="+6 dBV") in cap.meta["notes"]
 
@@ -134,3 +136,13 @@ def test_where_a_record_ends_follows_the_dacs_clock(tmp_path, monkeypatch):
     with pytest.raises(DS._Again) as a:
         s.fl._take(s.plan, s.e, s.stream, [], None, s.n_read, periods, read_s)
     assert a.value.why == DS.FILE_ENDED_WORDS.format(number=s.e.number)
+
+
+def test_a_track_asked_for_again_says_why_and_the_dc_it_plays_before_the_play(tmp_path, monkeypatch):
+    # what to know first, as the window has it above the steps: why it is asked again, then the DC level, then the play
+    s = _setup(tmp_path, monkeypatch, "one", -0.5, overload_on={0})
+    s.fl.dc = {s.plan.name: "It plays a DC offset of a tenth of full scale."}
+    s.fl.part(s.plan, s.e, s.stream)
+    first, again = s.asked[0], s.asked[1]
+    assert first.index("It plays a DC offset") < first.index(f"Play track {s.e.number}")
+    assert again.index("was heard, but") < again.index("It plays a DC offset") < again.index("Stop the player")

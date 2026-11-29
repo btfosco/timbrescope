@@ -72,7 +72,7 @@ def test_the_drawing_is_made_from_the_parts_the_key_and_checks_are_made_from(ctl
     s = ctl.settings
     if ST.dac_digital(s):
         p = Controller._dac_hookup_parts(s)
-        assert hk["drawing"] == HD.dac(p, Controller._dac_name_of(p))
+        assert hk["drawing"] == HD.dac(p, Controller._dac_shown_name(p))
     else:
         assert hk["drawing"] == HD.analogue(Controller._hookup_parts(s))
     # what the key doesn't hold never changes the drawing: settings that leave the key as it is draw the same
@@ -154,9 +154,12 @@ def test_a_bench_change_is_drawn_as_the_state_to_reach_with_the_change_marked(ct
     assert dev["changed"] and dev["sub"].startswith("4 Ω load")
     series = Controller.hookup_drawing_of(s, {"series": 100})
     assert all(x["mark"] == "100 Ω in series" and x["changed"] for x in series["leads"] if x["from"].startswith("OUT"))
+    # the common-mode tee into a device: its ground to the analyzer's shell isn't drawn, so the tee is said
     tee = Controller.hookup_drawing_of(s, {"imbalance": "+"})
-    assert [x["to"] for x in tee["leads"] if x["from"] == "OUT L+"] == ["dev:iL+", "dev:iL−"]
-    assert next(x for x in tee["leads"] if x["to"] == "dev:iL+")["mark"] == "10 Ω"
+    assert tee["notDrawn"] == HD.TEE_DEVICE_WORDS
+    loop = Controller.hookup_drawing_of(dict(s, session=dict(s["session"], dut="none")), {"imbalance": "+"})
+    assert [x["to"] for x in loop["leads"] if x["from"] == "OUT L+"] == ["IN L+", "IN L−"]
+    assert next(x for x in loop["leads"] if x["to"] == "IN L+")["mark"] == "10 Ω"
     shorted = Controller.hookup_drawing_of(s, {"shorted": True})
     assert not shorted["leads"] and all(p["state"] == "short" for p in _pins(shorted).values())
     # the swap of a DAC's leads, as the AES17 recipe asks for

@@ -401,15 +401,27 @@ class QA403:
                 progress(left)
             time.sleep(min(0.5, left))
 
+    CLOSE_LOCK_S = 10.0                  # the longest close waits for the exchange lock (a ping is far shorter)
+
     def close(self) -> None:
         """Back to rest and let go of the analyzer. Safe to call twice, and after an unplug."""
         self.ceiling_dbv = None
         self._stop_keepalive()
         if self._live is not None:
             self._live.stop()
-        if not self.connected:
-            return
-        self.connected = False
+        # marked disconnected under the exchange lock a keep-alive takes (keepalive): a ping under way (the keep-alive
+        # thread can outlast the wait for it) ends before the transport closes, and none starts after, so nothing this
+        # driver sends reaches a transport opened again after it (the simulation's one object, a change of rate). An
+        # acquisition holding the lock longer than CLOSE_LOCK_S is not waited for beyond it.
+        lock = self.transport.io_lock()
+        got = lock.acquire(timeout=self.CLOSE_LOCK_S) if hasattr(lock, "acquire") else False
+        try:
+            if not self.connected:
+                return
+            self.connected = False
+        finally:
+            if got:
+                lock.release()
         try:
             self._rest()
         except QA403Error:
