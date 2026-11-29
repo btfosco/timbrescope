@@ -332,7 +332,8 @@
   // the ceiling, a characterisation or baseline kept); and when a characterisation ends, its ending and readout shown
   const charKey = (st) => JSON.stringify([st.analyzer.connected, st.analyzer.unitLabel || '', st.analyzer.rate || 0, st.project ? st.project.path : '',
     ((st.settings || {}).path || {}).mode || '', ((st.settings || {}).path || {}).in || '', ((st.settings || {}).session || {}).ceiling || 0,
-    st.baseline ? st.baseline.at : '', st.job && st.job.kind === 'characterise' ? st.job.id + st.job.state : '']);
+    st.baseline ? st.baseline.at : '', st.job && st.job.kind === 'characterise' ? st.job.id + st.job.state : '',
+    ((st.settings || {}).dac || {}).source || '']);
   async function fetchChar() {
     try { QA.S.char = await QA.get('/api/v1/analyzer/characterisation'); } catch (e) { QA.report('characterisation', e); }
     QA.render();
@@ -561,8 +562,11 @@
   QA.on('single', () => start('run'));
   QA.on('live', () => start('live'));
   QA.on('repeat', () => start('repeat'));
-  QA.on('stop', async () => {
+  QA.on('stop', async (t) => {
     const st = QA.S.server;
+    // a Cancel drawn for a job cancels that job only: one ended meanwhile, with another started, is left alone (C2)
+    const jid = t && t.dataset && t.dataset.job;
+    if (jid) { if (QA.jobActive(st.job) && st.job.id === jid) await call(() => QA.post('/api/v1/jobs/' + jid + '/cancel', {})); return; }
     if (QA.jobActive(st.job)) await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));
     else if (st.live) await call(() => QA.post('/api/v1/live/stop', {}));
     else await call(() => QA.post('/api/v1/outputs/off', {}));          // the tone kept between runs
@@ -620,17 +624,25 @@
   // hookup, before the person is asked to disconnect anything (fix round 1, S4)
   QA.on('char-open', async (t) => {
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
-    if (C) QA.S.char = C;
-    if (!C || !C.sheet) { QA.toast((C && C.words) || 'Connect the analyzer first.'); return; }
+    if (!C) return;                                                 // refused (a job running, still playing): said by call
+    QA.S.char = C;
+    if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
     const ticks = {};
-    C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled) ticks[p.key] = !!p.ticked; });
+    // a part greyed only for a DAC source keeps its tick, for when the analyzer's outputs are chosen (fix round 2, N5)
+    const playsOnly = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
+    C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled || (C.sheet.playsBlocked && playsOnly[p.key])) ticks[p.key] = !!p.ticked; });
     if (t.dataset.only) Object.keys(ticks).forEach((k) => { ticks[k] = k === t.dataset.only; });
     const b = C.sheet.parts.find((p) => p.key === 'baseline');
-    const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level) || C.sheet.levels[0];
+    const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0];
     QA.S.ui.charSheet = { ticks, baselineWiring: b ? b.wiring : 'unbalanced', level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
     QA.render();
   });
-  QA.on('char-level', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.level = +t.dataset.v; QA.render(); });
+  QA.on('char-level', (t) => {
+    const sh = QA.S.ui.charSheet, C = QA.S.char;
+    const x = C && C.sheet && C.sheet.levels.find((y) => y.dbv === +t.dataset.v);
+    if (!sh || !x || x.enabled === false) return;                   // above the open project's ceiling: greyed, said why
+    sh.level = x.dbv; QA.render();
+  });
   QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); if (C) QA.S.char = C; QA.render(); } });
   QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.render(); });
   QA.on('char-wiring', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.baselineWiring = t.dataset.v; QA.render(); });
@@ -673,7 +685,9 @@
     if (t.dataset.choice) body.choice = t.dataset.choice;
     else if (el) { body.answer = el.value; el.blur(); }
     const r = await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
-    if (r) QA.S.ui.jobAnswer = '';                                   // what was typed goes only once it is taken
+    // what was typed goes only once it is taken, and only if it is still the draft of the prompt answered: a late
+    // answer never clears what is being typed for the next prompt (fix round 2, C2)
+    if (r && QA.S.ui.jobAnswerKey === key) QA.S.ui.jobAnswer = '';
     if (!r && QA.S.ui.continued === key) QA.S.ui.continued = null;   // not carried on: the button answers again
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
@@ -687,12 +701,14 @@
     // what the person must know or set before it starts (a warm-up, the volume) is on this one sheet, confirmed once with
     // the hookup: the run then stops only where the bench must change (the owner, 26 November)
     // the `before` of the level picked, as the app binds it (GET /recipes/{id}?pick.…), not the default level's
+    // (from the very picks Run sends, taken before anything was fetched, never the card read again; a fetch that fails
+    // stops here, never the default level's words instead: fix round 2, C1)
     let bound = r;
-    const la = r ? QA.levelAsk(r) : null;
-    if (la && Object.keys(la).length) {
-      const q = {};
-      Object.keys(la).forEach((n) => { q['pick.' + n] = la[n]; });
-      bound = (await call(() => QA.get('/api/v1/recipes/' + r.id, q))) || r;
+    const L = (r && r.levels) || {}, q = {};
+    Object.keys(ask || {}).forEach((n) => { if (!L[n] || ask[n] !== L[n].default) q['pick.' + n] = ask[n]; });
+    if (r && Object.keys(q).length) {
+      bound = await call(() => QA.get('/api/v1/recipes/' + r.id, q));
+      if (!bound) { QA.S.ui.pendingRecipe = null; QA.toast('The recipe’s words for these levels could not be read: nothing was started.'); return; }
     }
     const before = (bound && bound.before) || '';
     if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key, before, beforeOk: false }; QA.render(); return; }

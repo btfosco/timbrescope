@@ -499,7 +499,7 @@
     const hasCont = needs !== 'choice';
     const choices = (p.choices || []).map((c, k) => `<button type="button" class="${k === 0 && !hasCont ? 'primary' : 'tool'}" data-act="job-choose" data-id="${esc(c.id)}"${at}>${esc(c.label)}</button>`).join('');
     const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
-    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
+    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(head)} is waiting for you.</b>${words} The outputs are silent until then.${list}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
   // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
   // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back
@@ -1915,7 +1915,9 @@
   // 25 November). From GET /api/v1/analyzer/characterisation (QA.S.char); units are named by their label, never their
   // serial. The characterisation needs no project of the person's own: it runs with none open, on its own hookup.
   const CH_ACT = { view: 'View it', again: 'Make it again', characterise: 'Characterise now' };
-  QA.charJob = () => { const j = QA.S.server && QA.S.server.job; return j && j.kind === 'characterise' ? j : null; };
+  // the characterisation's job: the one running, else the last one, which the app keeps apart from a project's job so
+  // its ending survives a project being opened (GET /state's charJob, fix round 2, B4)
+  QA.charJob = () => { const s = QA.S.server, j = s && s.job; return j && j.kind === 'characterise' ? j : (s && s.charJob) || null; };
   // the line per wiring: what it says, the one short line of what was skipped, and its button
   // readOnly: another analyzer's line (its figures can't be opened or made from here: the buttons act on the one connected)
   const charLine = (w, readOnly) => `<div class="char-line char-${esc(w.state)}"><div class="grow"><div>${esc(w.words)}</div>${w.short ? `<div class="muted">${esc(w.short)}</div>` : ''}</div>`
@@ -1926,7 +1928,7 @@
     if (!j || !QA.jobActive(j)) return '';
     if (j.state === 'waiting' && j.prompt) return QA.waitBanner(j);
     const p = j.progress || {}, frac = QA.progressFrac(p);
-    return `<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">Characterising the analyzer</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button></div>`;
+    return `<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">Characterising the analyzer</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop" data-job="${esc(j.id)}">Cancel</button></div>`;
   };
   // how the last characterisation ended, until a new run starts or it is put away: its one line and View the readout
   // Shown for the last characterisation whatever the connection, and after the window is opened again, until it is put
@@ -1970,8 +1972,17 @@
   // The sheet: what to measure, ticked where missing or out of date; the cabling the ticked parts need, in the order the
   // run asks for it (shorted, the unbalanced loopback, the swap, the balanced loopback, the cell: to rewire least); its
   // own hookup confirmed, then Start. Raising a ceiling is the person's own act on the Project page, never done here.
+  // with a DAC as the source the parts that play are greyed and left out (never unticked: choosing the analyzer's
+  // outputs gives the ticks back, fix round 2, N5); the shorted inputs' noise is then a part of its own (A7)
+  const CH_PLAYS = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
+  QA.charTicks = (sh) => {
+    const C = QA.S.char, blocked = !!(C && C.sheet && C.sheet.playsBlocked), t = {};
+    Object.keys(sh.ticks).forEach((k) => { t[k] = !!sh.ticks[k] && !(blocked && CH_PLAYS[k]) && (k !== 'shorted' || blocked); });
+    return t;
+  };
   QA.charTicked = (sh) => {
-    const t = sh.ticks, keys = [];
+    const t = QA.charTicks(sh), keys = [];
+    if (t.shorted) keys.push('shorted');
     if (t.unbalanced) keys.push('unbalanced');
     if (t.baseline) keys.push('baseline:' + sh.baselineWiring);
     if (t['rate-wait']) keys.push('rate-wait');
@@ -1979,23 +1990,23 @@
     return keys;
   };
   QA.charBody = (sh) => {
-    const t = sh.ticks, steps = (t.unbalanced ? ['shorted', 'loopback', 'swap'] : []).concat(t['rate-wait'] ? ['rate-wait'] : []).concat(t.polarity ? ['polarity'] : []);
+    const t = QA.charTicks(sh), steps = (t.unbalanced ? ['shorted', 'loopback', 'swap'] : t.shorted ? ['shorted'] : []).concat(t['rate-wait'] ? ['rate-wait'] : []).concat(t.polarity ? ['polarity'] : []);
     return Object.assign({ steps }, t.baseline ? { baseline: sh.baselineWiring } : {});
   };
   function charSheet() {
     const C = QA.S.char, sh = QA.S.ui.charSheet;
     if (!C || !C.sheet || !(C.sheet.levels || []).length) return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer</h2><p>${esc((C && C.words) || 'Connect the analyzer first.')}</p><div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Close</button></div></div>`;
     // the level this run may play up to, chosen here: its own checks, confirmed again whenever it (or the analyzer) changes
-    const lv = C.sheet.levels.find((x) => x.dbv === sh.level) || C.sheet.levels[0], hk = lv.hookup;
+    const lv = C.sheet.levels.find((x) => x.dbv === sh.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0], hk = lv.hookup;
+    sh.level = lv.dbv;
     if (sh.key !== hk.key) { sh.key = hk.key; sh.checks = hk.checks.map(() => false); }
-    const blocked = C.sheet.playsBlocked;
-    const plays = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
-    if (blocked) Object.keys(plays).forEach((k) => { sh.ticks[k] = false; });
-    const on = (p) => p.enabled && !(blocked && plays[p.key]);
+    const blocked = C.sheet.playsBlocked, eff = QA.charTicks(sh);
+    if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = !!p.ticked; }
+    const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]);
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
     const beside = (p) => (p.key === 'baseline' && bw ? bw.words : p.beside);
     // the wiring switch sits beside the label, not inside it: a click on it never ticks the box
-    const tick = (p) => `<div class="char-tick"><label class="check${on(p) ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${sh.ticks[p.key] ? ' checked' : ''}${on(p) ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(beside(p))}</span></span></label>`
+    const tick = (p) => `<div class="char-tick"><label class="check${on(p) ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${eff[p.key] ? ' checked' : ''}${on(p) ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(beside(p))}</span></span></label>`
       + (p.key === 'baseline' ? `<div class="seg char-wiring" role="group" aria-label="The baseline’s wiring">${p.wirings.map((w) => `<button type="button" data-act="char-wiring" data-v="${esc(w)}" class="${sh.baselineWiring === w ? 'on' : ''}" aria-pressed="${sh.baselineWiring === w}">${esc(w[0].toUpperCase() + w.slice(1))}</button>`).join('')}</div>` : '') + `</div>`;
     const ticked = QA.charTicked(sh);
     const stages = C.sheet.stages.filter((x) => x.for.some((f) => ticked.indexOf(f) >= 0));
@@ -2003,7 +2014,9 @@
     const mins = parts.reduce((n, x) => n + x.minutes, 0), est = parts.some((x) => !x.measured);
     const time = parts.length ? `<p class="muted">The ticked parts take about ${Math.max(1, Math.round(mins))} minute${Math.round(mins) === 1 ? '' : 's'} with the rewiring${est ? ' (an estimate: this unit’s own times are used once it has run them)' : ' (from this unit’s last run)'}.</p>` : '';
     const any = ticked.length > 0, all = sh.checks.every(Boolean);
-    const levels = `<div class="seg char-levels" role="group" aria-label="How loud it may play">${C.sheet.levels.map((x) => `<button type="button" data-act="char-level" data-v="${x.dbv}" class="${x.dbv === lv.dbv ? 'on' : ''}" aria-pressed="${x.dbv === lv.dbv}">${esc(x.label)}</button>`).join('')}</div><p class="muted">${esc(lv.adds)}</p>`;
+    const greyed = C.sheet.levels.find((x) => x.enabled === false);
+    const levels = `<div class="seg char-levels" role="group" aria-label="How loud it may play">${C.sheet.levels.map((x) => `<button type="button" data-act="char-level" data-v="${x.dbv}" class="${x.dbv === lv.dbv ? 'on' : ''}" aria-pressed="${x.dbv === lv.dbv}"${x.enabled === false ? ' disabled title="' + esc(x.why || '') + '"' : ''}>${esc(x.label)}</button>`).join('')}</div><p class="muted">${esc(lv.adds)}</p>`
+      + (greyed ? `<p class="muted char-level-why">${esc(greyed.why)}</p>` : '');
     return `<div class="dialog char-dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>`
       + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. Ticked: what is missing or out of date. Each part is kept as soon as it is finished; stopping part way loses only the part in progress.</p>`
       + (blocked ? `<div class="banner warn"><span class="grow">${esc(blocked)}</span><button type="button" data-act="char-analyzer-source">Use the analyzer’s outputs</button></div>` : '')

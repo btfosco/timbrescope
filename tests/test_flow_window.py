@@ -109,3 +109,108 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
       return { says: /Balanced: not available in this version/.test(b) && /data-act="nav" data-page="analyzer"/.test(b),
                none: ok.indexOf('data-page="analyzer"') < 0 };""" % __import__("json").dumps(char), st, c.schema())
     assert ans == {"says": True, "none": True}, ans
+
+
+# ---- fix round 2 ------------------------------------------------------------------------------------------------------
+
+from test_window_js import window_js_async  # noqa: E402
+
+SETTLE = "var settle = async function () { for (var k = 0; k < 50; k++) await Promise.resolve(); };\n"
+
+
+def test_the_run_sheets_before_comes_from_the_picks_run_sends_and_a_failed_fetch_starts_nothing(app):
+    """C1: the pick is changed on the card while the hookup is being fetched; the sheet's words are those of the pick
+    Run will send, and a fetch of them that fails stops there, never the default level's words."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    ans = window_js_async(tmp, SETTLE + """
+      var r = QA.recipeOf('amp-solid'), asked = [], fail = false, gate;
+      QA.S.ui.recipeLevel = { 'amp-solid': { level: '2.83v' } };
+      QA.get = function (p, q) {
+        asked.push([p, q || null]);
+        if (p === '/api/v1/hookup') return new Promise(function (res) { gate = function () { res(JSON.parse(JSON.stringify(QA.S.server.hookup))); }; });
+        if (fail) return Promise.reject(new Error('not reachable'));
+        return Promise.resolve(Object.assign({}, r, { before: 'words for ' + q['pick.level'] }));
+      };
+      QA.post = function () { return Promise.resolve({}); };
+      var run = QA.actions['recipe-run']({ dataset: { id: 'amp-solid' } });
+      await settle();
+      QA.S.ui.recipeLevel = { 'amp-solid': { level: 'rated' } };        // changed while the hookup is being fetched
+      gate(); await run; await settle();
+      var first = { before: QA.S.ui.sheet && QA.S.ui.sheet.before, sends: QA.S.ui.pendingLevels };
+      QA.S.ui.sheet = null; fail = true;
+      var run2 = QA.actions['recipe-run']({ dataset: { id: 'amp-solid' } }); await settle(); gate(); await run2; await settle();
+      done({ first: first, second: !!QA.S.ui.sheet, pending: QA.S.ui.pendingRecipe || null });""", st, c.schema())
+    assert ans["first"] == {"before": "words for 2.83v", "sends": {"level": "2.83v"}}, ans
+    assert ans["second"] is False and ans["pending"] is None, ans
+
+
+def test_a_late_answer_keeps_the_next_prompts_draft_and_cancel_cancels_only_its_own_job(app):
+    """C2."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = _waiting(ctl.state(), 3, note="Bias, mA")
+    ans = window_js_async(tmp, SETTLE + """
+      var job = QA.S.server.job, ui = QA.S.ui, resolve, sent = [];
+      QA.post = function (p, b) { sent.push(p); return p.indexOf('/continue') > 0 ? new Promise(function (res) { resolve = res; }) : Promise.resolve({}); };
+      QA.waitBanner(job); ui.jobAnswer = 'old';
+      var pr = QA.actions['job-continue']({ dataset: { job: 'j0007', n: '3' } });
+      job.prompt = { text: 'Next', n: 4, note: 'Bias, mA', needs: null };
+      var html = QA.waitBanner(job); ui.jobAnswer = 'typed for 4';
+      resolve({ ok: true }); await pr; await settle();
+      var bound = /data-act="stop" data-job="j0007"/.test(html);
+      QA.S.server.job = { id: 'j0008', kind: 'run', state: 'running', progress: {} };   // another job started meanwhile
+      sent = [];
+      await QA.actions.stop({ dataset: { job: 'j0007' } }); await settle();
+      done({ draft: ui.jobAnswer, bound: bound, cancelled: sent });""", st, c.schema())
+    assert ans == {"draft": "typed for 4", "bound": True, "cancelled": []}, ans
+
+
+def test_the_sheet_refused_says_the_apps_words_and_follows_a_change_of_source_keeping_the_ticks(app):
+    """C7, N5, A7, D2: opening the sheet while a job runs shows the app's own refusal (not a connect message); with a DAC
+    as the source the parts that play are greyed but keep their ticks, the shorted inputs' noise is offered alone, and the
+    analyzer's outputs give the ticks back; a level above an open project's ceiling is greyed with one line why."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"mode": "Unbalanced"})
+    st = ctl.state()
+    free = ctl.characterisation()
+    ctl.patch_settings({"dac": {"source": "Test files"}})
+    dac = ctl.characterisation()
+    ans = window_js_async(tmp, SETTLE + """
+      var toasts = [], FREE = %s, DAC = %s;
+      QA.toast = function (t) { toasts.push(t); };
+      QA.fail = function (e) { toasts.push('fail: ' + e.message); };
+      QA.post = function (p) { var e = new Error('A job is running: wait for it, or cancel it.'); e.code = 'busy'; return Promise.reject(e); };
+      await QA.actions['char-open']({ dataset: {} }); await settle();
+      var refused = { sheet: !!QA.S.ui.charSheet, toasts: toasts.slice() };
+      QA.post = function (p) { return Promise.resolve(JSON.parse(JSON.stringify(DAC))); };
+      await QA.actions['char-open']({ dataset: {} }); await settle();
+      QA.S.char = DAC;
+      var sh = QA.S.ui.charSheet;
+      var blocked = { ticks: JSON.parse(JSON.stringify(sh.ticks)), body: QA.charBody(sh) };
+      QA.S.char = FREE;                                                  // the analyzer's outputs chosen
+      var back = QA.charBody(sh);
+      var greyed = FREE.sheet.levels.filter(function (x) { return x.enabled === false; }).length;
+      done({ refused: refused, blocked: blocked, back: back, greyed: greyed });""" % (
+        __import__("json").dumps(free), __import__("json").dumps(dac)), st, c.schema())
+    assert ans["refused"]["sheet"] is False, ans
+    assert not any("Connect the analyzer" in t for t in ans["refused"]["toasts"]), ans
+    assert ans["blocked"]["ticks"].get("unbalanced") is True, ans                       # greyed, its tick kept
+    assert ans["blocked"]["body"]["steps"][0] == "shorted" and "loopback" not in ans["blocked"]["body"]["steps"], ans
+    assert "loopback" in ans["back"]["steps"], ans                                      # given back
+    assert ans["greyed"] == 2, ans                                                     # +10 and +16.5 above the 0 dBV ceiling
+
+
+def test_the_last_characterisations_ending_stays_after_a_project_is_opened(app):
+    """B4: GET /state's charJob carries it; the card shows its ending while the project's job is another."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["job"] = None
+    st["charJob"] = {"id": "j0003", "kind": "characterise", "state": "done", "created": "2026-11-29T09:00:00",
+                     "results": [{"ending": "Characterisation finished and kept for this analyzer (unbalanced), today.",
+                                  "readout": None}]}
+    ans = window_js(tmp, "return { end: QA.charEnding() };", st, c.schema())
+    assert "Characterisation finished and kept" in ans["end"], ans
