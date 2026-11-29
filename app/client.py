@@ -720,6 +720,11 @@ class Client:
         the graph's arrays out (the readings only)."""
         return self.get("/api/v1/results/" + measurement, **({} if graph else {"graph": 0}))
 
+    def results_analysis(self, measurement: str, mode: str):
+        """How a page built on its presentation (Level & distortion) shows its run on show: "as measured" (its stored
+        results and grade) or "analysed again" (under today's analysis settings); the results as results() gives them."""
+        return self.request("POST", f"/api/v1/results/{measurement}/analysis", {"mode": mode})
+
     def spectrum(self, measurement: str, fmin: float, fmax: float, run: Optional[str] = None):
         """The spectrum of the run on show between fmin and fmax Hz at full resolution (thd, noise, gen, imd)."""
         q = {"fmin": fmin, "fmax": fmax}

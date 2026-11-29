@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 150 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 151 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -82,6 +82,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/live/latest` |  | The newest live result: ?after=SEQ (null when nothing newer); after a stop, the view held from it, live.stopped true. |
 | POST | `/api/v1/live/keep` | none | Keep the live view (its average) as a run; after a stop, the view held from it. |
 | GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
+| POST | `/api/v1/results/{measurement}/analysis` | `mode` | How a page built on its presentation (Level & distortion) shows its run on show: {mode: "as measured" (its stored results and grade) or "analysed again" (under today's analysis settings)}; the results as GET gives them. |
 | GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
 | GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
 | GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now/measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv). |

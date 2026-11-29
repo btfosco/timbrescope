@@ -2360,6 +2360,27 @@ below say, measurement by measurement, what is in it and which settings shape it
   reading: a yardstick, not a verdict. `ungraded {L, R}` is there only where limits are on, the measurement has a limit,
   and no channel could be graded against it (IMD, Crosstalk: each one's range straddles the limit, so `verdict` is null):
   the words for each channel; the window says "Not graded" where the verdict would stand, the words in its title.
+- Level & distortion (`thd`), from either source, also carries how its page shows the run: `analysis` is `"as
+  measured"` (the run's stored results and grade, never analysed again: the default for every run put on show) or
+  `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked);
+  `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
+  `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
+  /api/v1/results/thd/analysis {mode}` sets it (`"as measured"` or `"analysed again"`; 400 for another page).
+  `present` is the page's presentation, made from the run as it was kept (app/present.py): `{v, source ("analogue" or
+  "dac"), mode {analysis, runId, created}, stimuli [{id, name, level, re, hz, default}] (each part by its real level,
+  "−1 dBFS", never its code; the default 1 dB below L1), views [{id, name, trace ("full", "reduced": only what an older
+  run kept, "none"), stimuli, per}], figures [{id, name, card, order, stimulus, per {L, R | LR | R−L | L→R, R→L: cell},
+  standing, why, detail, graded}], missing, checks [{id, family, name, verdict, symbol, stimulus, coverage, affects,
+  material, evidence {head, rows}}], grade {state ("pass", "marginal", "partial", "fail", "ungraded"), metric, figure,
+  channels, unsure, limit, qualifier, inForce, rules}, line {level, head, text}, problems}`. A cell is `{value, text,
+  unit, kind, bound, interval, standing, why, alt}`: the value, bound, interval and standing copied from the reading
+  (never judged again), a bound and an interval's ends rounded outward, the reason a claim needs kept in `why` whatever
+  its length ("at most …, perhaps nothing", "relative to an unverified input"); L and R are one cell (`LR`) only where
+  every field agrees. Standings: verified, measured, between, a bound, below the noise, limited by the analyzer,
+  limited by the test signal, limited by the window, not judged, withheld, clipped, not measured. A check's verdict:
+  confirmed, not shown, cannot tell, failed, noted (an after-run note explaining a figure: an analogue check's "ok"
+  is never read as confirmed) or not applicable, each with its sign. Against the analyzer's own, each channel stands on
+  its own margin, and a figure under a weighting or detector the baseline has none of has no such standing.
   `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)
@@ -4855,7 +4876,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
 | Recipes and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
-| Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
+| Results | `results`, `results_analysis`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |

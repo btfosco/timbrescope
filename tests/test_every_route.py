@@ -84,6 +84,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         rf = c.state()["current"]["fr"]
         # -- what a page shows of the run on show ---------------------------------------------------------------------------------
         assert c.results("thd")["runId"] == r2 and c.readings("thd")["rows"] and c.spectrum("thd", 900.0, 1100.0)["spectrum"]["cols"]
+        assert c.results_analysis("thd", "analysed again")["analysis"] == "analysed again"
+        assert c.results_analysis("thd", "as measured")["present"]["mode"]["analysis"] == "as measured"
         assert c.plot("thd", width=500, height=300)[:4] == b"\x89PNG" and c.plot(run=r1, width=500, height=300)[:4] == b"\x89PNG"
         assert c.view(page="analyzer")["page"] == "analyzer" and c.view()["page"] == "analyzer"
         assert c.open_run(r1)["runId"] == r1 and c.view()["page"] == "thd"

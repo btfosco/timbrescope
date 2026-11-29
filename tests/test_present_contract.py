@@ -1,0 +1,236 @@
+"""The page's presentation of a run (app/present.py), from either source, against the frozen runs: every figure the
+run's own (value, bound, interval and standing copied as three independent fields, never judged again); L and R one
+figure only where every part agrees; the grade on the figure graded alone, a failed limit in the verdict line however
+healthy the checks; each check once, its producer's word, an older analogue check never read as confirmed; the
+standing against the analyzer's own a channel's own, and none under a weighting the baseline lacks. And the read path:
+a run is shown as measured (its stored results and grade, never analysed again) unless the person asks, or an
+analysis setting changed since; the page says which."""
+import copy
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "present"))
+
+from app import baseline as BL  # noqa: E402
+from app import present as PR  # noqa: E402
+from present_claims import FIXTURES, load  # noqa: E402
+import make_fixtures as MF  # noqa: E402
+
+import dac.native as N  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _native_dir(monkeypatch, tmp_path_factory):
+    monkeypatch.setenv(N.ENV_DIR, str(tmp_path_factory.getbasetemp() / "native"))
+    N.reset()
+    yield
+    N.reset()
+
+
+def _got(name, own=None):
+    rec = load(name)
+    if own is not None:
+        rec["own"] = own
+    return {"results": rec["results"], "verdict": rec.get("verdict"), "own": rec.get("own"), "runId": "r0001",
+            "created": rec.get("created")}
+
+
+def _cells(p):
+    for f in p["figures"]:
+        for ch, c in f["per"].items():
+            yield f, ch, c
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_every_fixture_presents_in_the_fixed_words(name):
+    p = PR.present("thd", _got(name))
+    assert p and p["v"] == PR.V and p["source"] == ("dac" if name.startswith("dac") else "analogue")
+    for f, ch, c in _cells(p):
+        assert c["standing"] in PR.STANDINGS + (None,), (f["id"], ch, c)
+        assert c["bound"] in (None, "<", ">")
+        if c["text"] == "—":
+            assert c["value"] is None and c["why"], (f["id"], ch, c)       # a dash always says why
+    for k in p["checks"]:
+        assert k["verdict"] in PR.VERDICTS and k["symbol"] == PR.VERDICTS[k["verdict"]]
+    assert p["line"]["level"] in ("ok", "warn", "bad") and p["mode"]["analysis"] == "as measured"
+
+
+@pytest.mark.parametrize("name", [n for n in FIXTURES if n.startswith("dac")])
+def test_a_dac_figure_is_its_reading_copied(name):
+    rec = load(name)
+    p = PR.present("thd", _got(name))
+    readings = {}
+    for proc in rec["results"]["dac"]["results"]:
+        for r in proc["readings"]:
+            readings.setdefault((r["key"], r.get("channel") or "LR"), r)
+    seen = 0
+    for f, ch, c in _cells(p):
+        chans = ["L", "R"] if ch == "LR" else [ch]
+        for cc in chans:
+            r = readings.get((f["id"], cc)) or readings.get((f["id"], "LR"))
+            if r is None:
+                continue
+            seen += 1
+            if r["value"] is None:
+                assert c["value"] is None and c["why"] == r["reason"]
+                continue
+            assert c["value"] == pytest.approx(r["value"], rel=0, abs=0) and c["bound"] == r["bound"]
+            assert c["interval"] == r["interval"]                                   # the lower end's None kept
+            word = (r.get("standing") or {}).get("word")
+            assert c["standing"] == {"interval": "between", "bound": "a bound"}.get(word, word) or c["kind"] == "word"
+            if r["interval"] and r["interval"][0] is None and word in ("interval", "limited by the test signal"):
+                assert "perhaps nothing" in c["why"]
+    assert seen or name == "dac_thd_old_readings"
+
+
+def test_an_older_run_s_headline_figure_kept_only_in_channels_is_read_as_today_s_page_reads_it():
+    # its value from channels, its unit from a reading of the key anywhere in the run, its bound from channelBounds; with
+    # no unit anywhere, a dash that says so (as the tiles say it), never a figure without its unit
+    rec = load("dac_thd_old_readings")
+    p = PR.present("thd", _got("dac_thd_old_readings"))
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert all(x["value"] is None and x["why"] == "the result gave this figure without its unit" for x in thdn["per"].values())
+    one = copy.deepcopy(rec)
+    one["results"]["dac"]["results"][0]["readings"].append({"key": "thdn", "label": "", "value": -1.0, "unit": "dB",
+                                                            "channel": "X", "bound": None, "reason": None})
+    p = PR.present("thd", {"results": one["results"], "verdict": None})
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert thdn["per"]["L"]["value"] == rec["results"]["channels"]["L"]["thdn"] and thdn["per"]["L"]["unit"] == "dB"
+
+
+def test_l_and_r_are_one_figure_only_where_every_part_agrees():
+    per = {"L": PR.cell(-100.0, "−100.0", "dB", standing="measured"), "R": PR.cell(-100.0, "−100.0", "dB", standing="measured")}
+    assert list(PR._merge(per)) == ["LR"]
+    for k, v in (("bound", "<"), ("standing", "limited by the analyzer"), ("why", "x"), ("interval", [None, -99.0]), ("text", "−100.1")):
+        other = dict(per, R=dict(per["R"], **{k: v}))
+        assert set(PR._merge(other)) == {"L", "R"}, k
+
+
+def test_the_analogue_figures_are_the_run_s_readings():
+    rec = load("analogue_thd")
+    p = PR.present("thd", _got("analogue_thd"))
+    C = rec["results"]["channels"]
+    by = {f["id"]: f for f in p["figures"]}
+    for fid in ("thd", "thdn", "snr", "level"):
+        for c in "LR":
+            cell = by[fid]["per"].get(c) or by[fid]["per"]["LR"]
+            if C[c][fid] is None and fid == "thd":          # no harmonic above the noise: the bound, said as one
+                assert cell["value"] == C[c]["thdBound"] and cell["bound"] == "<" and cell["standing"] == "below the noise"
+            else:
+                assert cell["value"] == C[c][fid], (fid, c)
+    assert by["match"]["per"]["R−L"]["value"] == rec["results"]["match"]["db"]               # its own sign convention
+    assert set(by["xtalk"]["per"]) == {"L→R", "R→L"}                                         # driven → heard
+
+
+def test_a_clipped_run_s_figures_are_not_the_device_s():
+    p = PR.present("thd", _got("analogue_thd_clipped"))
+    by = {f["id"]: f for f in p["figures"]}
+    for fid in ("thd", "thdn", "snr"):
+        for c in by[fid]["per"].values():
+            assert c["standing"] == "clipped" and c["why"] == PR.CLIPPED_WHY and c["value"] is None
+    lv = list(by["level"]["per"].values())[0]
+    assert lv["bound"] == ">" and lv["standing"] == "clipped" and lv["why"].startswith("at least")
+
+
+def test_one_channel_played_says_so_on_the_other():
+    p = PR.present("thd", _got("analogue_thd_left"))
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert thdn["per"]["R"]["why"] == "not playing" and thdn["per"]["L"]["value"] is not None
+
+
+def test_the_standing_against_the_analyzer_s_own_is_each_channel_s_own():
+    rec = load("analogue_thd")
+    base = dict(MF.BASE, floors={"6": {c: {"flat": -160.0, "a": -162.0} for c in "LR"}})
+    own = BL.against("thd", rec["results"], base)
+    assert own["channels"]["L"]["close"] and not own["channels"]["R"]["close"]
+    p = PR.present("thd", _got("analogue_thd", own))
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert thdn["per"]["L"]["standing"] == "limited by the analyzer" and "dB above the analyzer's own" in thdn["per"]["L"]["why"]
+    assert thdn["per"]["R"]["standing"] == "measured" and "dB above the analyzer's own" in thdn["per"]["R"]["why"]
+    weighted = copy.deepcopy(rec["results"])
+    weighted["weighting"] = "C"
+    p = PR.present("thd", {"results": weighted, "verdict": None, "own": own})
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert all(c["standing"] != "limited by the analyzer" and "analyzer" not in c["why"] for c in thdn["per"].values())
+
+
+def test_the_grade_is_on_the_figure_graded_and_a_failed_limit_is_in_the_line():
+    p = PR.present("thd", _got("analogue_thd_failed"))
+    g = p["grade"]
+    assert g["state"] == "fail" and g["figure"] == "thdn" and g["metric"] == "THD+N" and g["channels"] == {"L": False, "R": False}
+    assert [f["id"] for f in p["figures"] if f["graded"]] == ["thdn"]
+    assert "limit failed: THD+N" in p["line"]["text"] and p["line"]["level"] == "bad"
+    assert PR.present("thd", _got("analogue_thd_cancelled"))["grade"] is None
+
+
+def test_each_check_once_in_its_producer_s_word():
+    p = PR.present("thd", _got("dac_thd"))
+    fams = [k["family"] for k in p["checks"]]
+    assert fams.count("continuity") == 1 and fams.count("level") == 1       # a path check is not listed twice
+    rec = load("dac_thd")
+    words = sorted(k["word"] for proc in rec["results"]["dac"]["results"] for k in proc["checks"])
+    assert sorted(k["verdict"] for k in p["checks"] if not k["id"].startswith(("stream", "procedure"))) == words
+    a = PR.present("thd", _got("analogue_thd"))
+    assert all(k["verdict"] != "confirmed" for k in a["checks"])            # an older "ok" is never read as confirmed
+    assert all(k["verdict"] != "not applicable" for k in a["checks"] + p["checks"])
+
+
+def test_the_stimuli_are_named_by_their_real_level_and_the_default_is_one_db_below_l1():
+    p = PR.present("thd", _got("dac_thd"))
+    names = [s["name"] for s in p["stimuli"]]
+    assert "−1 dBFS" in names and not any(n.startswith("t") for n in names)
+    assert [s["id"] for s in p["stimuli"] if s["default"]] == ["t1"]
+    spec = next(v for v in p["views"] if v["id"] == "spectrum")
+    assert spec["trace"] == "full" and "t1" in spec["stimuli"]
+    old = next(v for v in PR.present("thd", _got("dac_thd_old_series"))["views"] if v["id"] == "spectrum")
+    assert old["trace"] == "reduced"                                        # what survives, under its true name
+    none = next(v for v in PR.present("thd", _got("dac_thd_old_records"))["views"] if v["id"] == "spectrum")
+    assert none["trace"] == "none"
+
+
+# -- the read path ----------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def ctl(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    c.new_project("Read path", {"dut": "none"})
+    c.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the read path test")
+    assert c.wait_job(c.run("thd")["id"], 120)["state"] == "done"
+    yield c
+    c.shutdown()
+
+
+def test_a_run_is_shown_as_measured_never_analysed_again(ctl, monkeypatch):
+    from app import engine as E
+    rid = ctl.current["thd"]
+    kept = ctl.session.run_record(rid)
+    ctl.open_run(rid)
+
+    def refuse(*a, **k):
+        raise AssertionError("analysed again")
+    monkeypatch.setitem(E.ANALYSE, "thd", refuse)
+    ctl._results["thd"] = None
+    got = ctl.results("thd")
+    assert got["analysis"] == "as measured" and got["present"]["mode"]["analysis"] == "as measured"
+    assert got["results"]["channels"]["L"]["thdn"] == kept["results"]["channels"]["L"]["thdn"]
+    assert got["verdict"] == kept["verdict"] and got["gradedNow"] is False
+
+
+def test_an_analysis_setting_changed_shows_it_analysed_again_and_as_measured_puts_it_back(ctl):
+    ctl.patch_settings({"thd": {"notch": "One octave (AES17-2015)"}})
+    got = ctl.results("thd")
+    assert got["analysis"] == "analysed again" and got["present"]["mode"]["analysis"] == "analysed again"
+    back = ctl.set_analysis("thd", "as measured")
+    assert back["analysis"] == "as measured"
+    ctl.patch_settings({"limits": {"on": True, "thd": -150.0}})                # a limit is a grade, not a reading
+    got = ctl.results("thd")
+    assert got["analysis"] == "as measured" and got["gradedNow"] is True and got["verdict"]["pass"] is False
+    with pytest.raises(Exception):
+        ctl.set_analysis("thd", "now")

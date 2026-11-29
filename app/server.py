@@ -656,6 +656,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_results(self, m):
         self._json(200, self._strip(self.ctl.results(m)))
 
+    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and grade) or \"analysed again\" (under today's analysis settings)}; the results as GET gives them.")
+    def post_results_analysis(self, m):
+        self._json(200, self._strip(self.ctl.set_analysis(m, self._body().get("mode"))))
+
     @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run.")
     def get_spectrum_zoom(self, m):
         q = self.query
@@ -1212,6 +1216,7 @@ RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
 # refuses other fields by (Handler._check_fields: 400 bad_request naming them) and the reference lists them from
 # (scripts/gen_api_reference.py); tests/test_app_api.py holds it to what each handler reads and its description says.
 BODY: Dict[str, tuple] = {
+    "post_results_analysis": ("mode",),
     "post_connect": ("demo", "rate"),
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
     "post_revert": ("measurement", "kind"),
