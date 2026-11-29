@@ -1277,11 +1277,13 @@
       : dacRun ? 'The analyzer’s outputs play nothing: a DAC plays this measurement’s signals, fed codes (' + QA.settings().dac.source + ').'
         : dacHk && tone ? QA.titles[sh.meas] + ' plays from the analyzer’s outputs, which the DAC hookup leaves unconnected: it runs only with the analyzer chosen under Signal from, and that hookup confirmed.'
           : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
-    const all = sh.checks.every(Boolean);
+    const all = sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);
     const T = QA.S.help.topics.hookup;
+    // a recipe's own words for before it starts (a warm-up, the volume): on this sheet, confirmed once, never a stop later
+    const before = sh.before ? `<div class="before-box"><h3 class="char-h">Before it starts</h3><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label></div>` : '';
     return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone && !dacRun ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
-      + hookupSvg(dacHk)
+      + before + hookupSvg(dacHk)
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
@@ -1312,7 +1314,7 @@
     const opt = (r) => `<option value="${esc(r.id)}"${r.id === kind ? ' selected' : ''}>${esc(r.name)}</option>`;
     const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="What are you testing?"><option value=""${kind ? '' : ' selected'}>Manual mode: no recipe</option>`
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
-    const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') : '';
+    const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') + (chosen.before ? `<p class="muted wabout"><b>Before it starts:</b> ${esc(chosen.before)}</p>` : '') : '';
     // "for that kind of device, with limits that fit" holds for a built-in recipe that names a kind of device and grades
     // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
     const kindOf = !!chosen && chosen.kind === 'builtin' && !!chosen.device && (chosen.steps || []).some((s) => typeof s.limit === 'number');
@@ -1855,7 +1857,7 @@
       // a built-in recipe with a help topic of its own (recipe_<its id>) has its (i) beside its name
       const topic = r.kind === 'builtin' ? 'recipe_' + r.id.replace(/-/g, '_') : '', info = topic && ((QA.S.help || {}).topics || {})[topic] ? QA.infoBtn(topic, 'About ' + r.name) : '';
       return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${info}${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
-        + `<p>${esc(roundTpl(r.aboutTpl) ? atEvery(r.aboutTpl, ev, words) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
+        + `<p>${esc(roundTpl(r.aboutTpl) ? atEvery(r.aboutTpl, ev, words) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}${B.before || r.before ? `<p class="muted"><b style="font-weight: 600">Before it starts:</b> ${esc(B.before || r.before)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
         + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = roundTpl(s.nameTpl) ? atEvery(s.nameTpl, ev, words) : s.name; return `<li>${esc(QA.unitsWhole(nm))}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)

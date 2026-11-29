@@ -54,15 +54,17 @@
 
   // A recipe as the creator holds it: the file's form. Whatever the app adds for reading (its id and file, the words at a
   // level, the templates beside them) is taken off; a template, where one came, is put back in place of the words.
-  const DROP = ['id', 'kind', 'file', 'order', 'made', 'changed', 'builtin', 'format', 'version', 'picks', 'levelText', 'aboutTpl', 'needsTpl'];
+  const DROP = ['id', 'kind', 'file', 'order', 'made', 'changed', 'builtin', 'format', 'version', 'picks', 'levelText', 'aboutTpl', 'needsTpl', 'beforeTpl'];
   const asDraft = (raw) => {
     const d = clone(raw) || {};
     if (typeof d.aboutTpl === 'string') d.about = d.aboutTpl;
     if (typeof d.needsTpl === 'string') d.needs = d.needsTpl;
+    if (typeof d.beforeTpl === 'string') d.before = d.beforeTpl;
     DROP.forEach((k) => { delete d[k]; });
     d.name = String(d.name || '');
     d.about = String(d.about || '');
     d.needs = String(d.needs || '');
+    if (d.before !== undefined) d.before = String(d.before || '');
     d.session = d.session && typeof d.session === 'object' ? d.session : {};
     if (!d.levels || typeof d.levels !== 'object' || !Object.keys(d.levels).length) delete d.levels;
     d.steps = (Array.isArray(d.steps) ? d.steps : []).map((st) => {
@@ -420,7 +422,7 @@
     if (k === 'follow') { c.follow = raw; QA.render(); return; }
     if (k === 'pick') { c.picks[el.dataset.l] = raw; c.rev += 1; schedule(c, 0); QA.render(); return; }       // the preview only: the draft is as it was
     if (k === 'dut') c.draft.session = raw === 'device' || raw === 'none' ? { dut: raw } : {};
-    else if (k === 'name' || k === 'about' || k === 'needs') { if (c.draft[k] === String(raw)) return; c.draft[k] = String(raw); if (k === 'name') c.nameTyped = true; } else return;
+    else if (k === 'name' || k === 'about' || k === 'needs' || k === 'before') { if (c.draft[k] === String(raw)) return; c.draft[k] = String(raw); if (k === 'name') c.nameTyped = true; } else return;
     C.changed();
   };
   C.levelField = (l, k, raw) => {
@@ -574,6 +576,7 @@
       const put = (o, k) => { if (typeof o[k] === 'string') o[k] = o[k].split('{' + l + '}').join(words); };
       put(c.draft, 'about');
       put(c.draft, 'needs');
+      put(c.draft, 'before');
       c.draft.steps.forEach((st) => { put(st, 'name'); put(st, 'ask'); });
       delete LL[l];
       delete c.picks[l];
@@ -920,6 +923,7 @@
       + (nameNote ? `<p class="cr-note">${esc(nameNote)}</p>` : '')
       + `<label class="cr-f"><span>About</span><textarea id="crAbout" data-creator="about" data-live maxlength="1000" placeholder="What it measures, and for what kind of device" aria-label="What the recipe is about">${esc(d.about)}</textarea></label>${about}`
       + `<label class="cr-f"><span>Needs</span><textarea id="crNeeds" data-creator="needs" data-live maxlength="1000" placeholder="The loads and leads it asks for" aria-label="What the recipe needs">${esc(d.needs)}</textarea></label>`
+      + `<label class="cr-f"><span>Before it starts</span><textarea id="crBefore" data-creator="before" data-live maxlength="1000" placeholder="What to set or know first: a warm-up, the volume. Shown when Run is pressed, never as a stop" aria-label="What to set or know before it starts">${esc(d.before || '')}</textarea></label>`
       + `<label class="cr-f"><span>Runs with</span><select data-creator="dut" aria-label="What the recipe runs with">${opt('device', 'A device between the outputs and inputs', dut === 'device')}${opt('none', 'Cables only, no device', dut === 'none')}${opt('', 'Either', !dut)}</select></label></section>`
       + levelsHtml(c)
       + `<section class="cr-sec"><div class="cr-h"><b>Steps</b><span class="muted num">${d.steps.length} of ${MAX_STEPS} at most</span>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}</div><ol class="cr-steps">${steps}</ol>`

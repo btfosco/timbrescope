@@ -118,7 +118,8 @@ recipe is put forward.
 - **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
   and are graded: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each
   valve and solid-state, and phono stages, valve and solid-state, each at a moving-magnet and a moving-coil level; copied, changed, or written from nothing. A recipe is the way to run several measurements
-  in a row; Run on a page runs that page.
+  in a row; Run on a page runs that page. What must be known or set first (a warm-up, the volume) is on the sheet Run
+  opens, confirmed once; after that a recipe stops only where the bench must change (a cable swap, a load).
 - **Reading what was measured**: a sentence in plain words over every result and what counts as good; the analyzer's
   own baseline, with how far above it a result stands; hum split from hiss and what a THD+N is made of; polarity, the
   two peaks, the transfer curve's bend; what lies above the audio band; overload recovery after a burst; the response

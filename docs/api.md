@@ -1089,7 +1089,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   below), in the first round or after the last one, in place of the app's own rule; a step that follows the level runs
   in every round whatever it says. Left out: the app places it. Anything else is refused (400 `bad_recipe`, `field`
   `series`).
-- `ask`: a line shown before the step (the job waits). In a run at every level the recipe's first step's `ask` is its
+- `ask`: a line shown before the step (the job waits): for a change at the bench only (a cable swap, shorting plugs,
+  a load, a control turned). What the person must know or set before the run begins (a warm-up, the volume, the tone
+  controls) is the recipe's own `before` instead (below), never a stop once the run has begun. In a run at every level the recipe's first step's `ask` is its
   setup (connect the stage as it will be used, let it warm up): it is shown the first time that step runs, in the
   first round, and not again (the log says so in each round after: "Step 1, …: its instruction (“…”) is the recipe's
   setup, shown in the first round only."). Where the first step isn't the first the series runs (it runs after the last
@@ -1577,6 +1579,7 @@ A recipe file (one of yours, or an exported one):
  "device": "amp",
  "about": "A valve power amplifier at {level} into the load named on the Project page: its distortion, then its response.",
  "needs": "A power load of the amplifier's rated impedance.",
+ "before": "Let it warm up for a quarter of an hour, and set any tone controls flat.",
  "session": {"dut": "device"},
  "levels": {"level": {"label": "Measurement level", "default": "1w", "custom": "W", "choices": [
    {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0},
@@ -1595,6 +1598,15 @@ A recipe file (one of yours, or an exported one):
 
 `format` says what the file is (a file without it is still read if it is sound); a file of a higher `version` isn't
 read. The id is the file's name, never stored inside it.
+
+`before` (text, up to 1000 characters, placeholders as in `about`; left out where there is nothing): what the person
+must know or set before the run starts, a warm-up, the volume at maximum or in its line mode, the tone controls flat
+(the owner, 26 November: a recipe never stops after it has begun to ask for these). The window shows it on the sheet
+Run opens, with the hookup, confirmed once; the job's `recipe.before` carries it and the log says it as the run starts
+("Before it started: …"). A file without it reads as it always did, its steps' asks still stops. The built-in recipes'
+start-of-run instructions are their `before`: each step's `ask` that remains changes the bench (the inputs shorted and
+connected again, the cables swapped and put back, the volume turned down before Maximum output), and the DAC recipes
+stop only for the AES17 set's two cable swaps.
 
 ### A recipe's levels
 

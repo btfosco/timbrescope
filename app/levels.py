@@ -47,7 +47,7 @@ PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9]{0,15})\}")
 MAX_LEVELS, MAX_CHOICES = 4, 12
 TOKEN_KEYS = ("level", "dB", "times", "param")
 TEXT_STEP_KEYS = ("name", "ask")                     # a step's words that may carry placeholders
-TEXT_RECIPE_KEYS = ("about", "needs")
+TEXT_RECIPE_KEYS = ("about", "needs", "before")
 
 
 class LevelError(ValueError):

@@ -7,6 +7,7 @@
  "device": "headphone",
  "about": "A headphone amplifier as electronics, into a 330 Ω resistor at {level} and then a 33 Ω one at {level33}, the same eight steps into each: 1 kHz with its spectrum, 20 Hz and 50 Hz, two pairs of tones whose power together is the single tone's, which is what “in all” means in their names (600 Hz and 1.7 kHz at 1:1, 50 Hz and 7 kHz at 2:1), a 10 Hz square, the response as wide as the sample rate allows, and the level at which it clips (1 % THD+N). The readings are not graded: they are figures to compare. The analyzer's own input passes down to about 0.3 Hz, which tilts a 10 Hz square by about 9 %: that much tilt is the analyzer's, not the amplifier's.",
  "needs": "A 330 Ω and a 33 Ω resistor in place of the headphone on each channel, each rated for the most the amplifier gives into it: the last step of each set drives it to clipping.",
+ "before": "Set any tone controls flat and the volume where it will be used: each step sets its own level at the output.",
  "session": {
   "dut": "device"
  },
@@ -68,7 +69,7 @@
    },
    "preset": "",
    "load": 330.0,
-   "ask": "Set any tone controls flat and the volume where it will be used: each step sets its own level at the output.",
+   "ask": "",
    "note": "",
    "limit": false,
    "onFail": "continue"

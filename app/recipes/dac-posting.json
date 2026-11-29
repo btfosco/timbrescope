@@ -7,6 +7,7 @@
  "device": "dac",
  "about": "The spectra and pictures a published DAC review is asked for (SBAF's posting standard): the spectra at −1 and −90 dBFS among the one-tone set; 19.1 kHz at −1 dBFS seen as wide as the capture reaches; the impulse and step; the reconstruction filter; a low-level tone as a waveform; and the J-test. Post it at 44.1 kHz 16-bit as the standard asks: put 44.1k/16 in the DAC page's list (the set runs once for each PCM format there, or once at the page's format). No limits are built in.",
  "needs": "The DAC fed from the computer's audio output (or test files played at the bench) with its outputs to the analyzer's inputs, and the DAC hookup confirmed on the DAC page.",
+ "before": "Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set.",
  "session": {
   "dut": "device"
  },
@@ -23,7 +24,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set.",
+   "ask": "",
    "note": "",
    "limit": null,
    "onFail": "continue"

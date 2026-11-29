@@ -576,7 +576,7 @@
   QA.on('check', () => { QA.S.ui.sheet = { action: 'check', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => !!QA.S.server.hookup.confirmed), why: false, key: QA.S.server.hookup.key }; QA.render(); });
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
-    if (!sh || !sh.checks.every(Boolean)) return;
+    if (!sh || !sh.checks.every(Boolean) || (sh.before && !sh.beforeOk)) return;
     // the key of the checks the sheet showed: if the hookup changed since (another caller, another page), the app refuses
     // it and the sheet asks again, unticked, with the checks as they now are
     let r = null;
@@ -667,9 +667,13 @@
     QA.S.ui.pendingLevels = ask;                                    // every level's pick, as the card shows it
     const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
     if (hk && QA.S.server) QA.S.server.hookup = hk;
-    if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key }; QA.render(); return; }
+    // what the person must know or set before it starts (a warm-up, the volume) is on this one sheet, confirmed once with
+    // the hookup: the run then stops only where the bench must change (the owner, 26 November)
+    const before = (r && r.before) || '';
+    if (!QA.S.server.hookup.confirmed || before) { const on = !!QA.S.server.hookup.confirmed; QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => on), why: false, key: QA.S.server.hookup.key, before, beforeOk: false }; QA.render(); return; }
     go('recipe', QA.page());
   });
+  QA.on('before-check', () => { const sh = QA.S.ui.sheet; if (!sh) return; sh.beforeOk = !sh.beforeOk; QA.render(); });
   // The recipe creator (creator.js): open it new, on a copy of any recipe (nothing saved until Save), or on one of yours
   QA.on('creator-open', (t) => QA.creator.open(t.dataset.edit ? { edit: t.dataset.edit } : t.dataset.from ? { from: t.dataset.from } : {}));
   QA.on('creator-close', () => QA.creator.close());

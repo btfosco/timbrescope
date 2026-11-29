@@ -7,6 +7,7 @@
  "device": "amp",
  "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, the response at {level}, distortion across the band at half the rated power (1 W if none is given), then distortion against power up to where it reaches 10 % or up to what the analyzer's input allows into the load (sixteen times the rated output, where that is less), the power at 1, 3 and 10 % distortion, the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off. The app takes a rated output (Project page) as the power at 1 % THD+N; a valve amplifier's maker may quote a higher point, and the 3 % and 10 % figures are there for that.",
  "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one of twice its resistance (16 Ω beside an 8 Ω load) for the last step.",
+ "before": "Set any tone controls flat (or switched out) and any loudness switch off. A valve amplifier is never run without its load. The maximum output steps: the amplifier is driven to 3 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both, or the run leaves them out and says so): its load must take the full power. The run doesn't stop before them: a hot amplifier rests before it starts.",
  "session": {
   "dut": "device"
  },
@@ -67,7 +68,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Set any tone controls flat (or switched out) and any loudness switch off. Short the amplifier's inputs. Its load stays connected: a valve amplifier is never run without one.",
+   "ask": "Short the amplifier's inputs. Its load stays connected.",
    "note": "",
    "limit": 85.0,
    "onFail": "continue"
@@ -272,7 +273,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Next the amplifier is driven to 3 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both, or the run leaves them out and says so): its load must take the full power. Let a hot amplifier rest first.",
+   "ask": "",
    "note": "",
    "limit": null,
    "onFail": "continue"

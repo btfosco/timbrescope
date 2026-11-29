@@ -85,7 +85,7 @@
     await until('the hookup sheet', () => $('#sheet:not(.hidden) .dialog'));
     // tick every check until Confirm enables (the list can change under it when the hookup's state arrives)
     await until('every check ticked', () => {
-      $$('#sheet:not(.hidden) [data-act="hookup-check"]').forEach((c) => { if (!c.checked) c.click(); });
+      $$('#sheet:not(.hidden) [data-act="hookup-check"], #sheet:not(.hidden) [data-act="before-check"]').forEach((c) => { if (!c.checked) c.click(); });
       const b = $('#sheet:not(.hidden) [data-act="hookup-confirm"]');
       return b && !b.disabled ? b : null;
     });
@@ -121,7 +121,7 @@
       await choose('#wKind', 'amp-valve');
       const amp = QA.recipeOf('amp-valve');
       await until('a valve power amplifier chosen, what it is about and what it needs under it', () => QA.S.ui.wKind === 'amp-valve' && $('#wKind').value === 'amp-valve' && /Its recipe opens/.test($('#welcome').textContent)
-        && $$('#welcome .wabout').length === 2 && $('#welcome').textContent.indexOf(amp.needs) >= 0);
+        && $$('#welcome .wabout').length === 3 && $('#welcome').textContent.indexOf(amp.needs) >= 0 && $('#welcome').textContent.indexOf(amp.before) >= 0);
       await choose('#wKind', '');
       await until('something else again', () => !QA.S.ui.wKind && !/Its recipe opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
       return canned.length + ' built-in recipes and Manual mode; choosing one shows what it is about and needs';
@@ -1098,7 +1098,7 @@
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
       await QA.set('session', 'load', 8);
-      const mine = await QA.post('/api/v1/recipes', { name: 'Self-test, two loads', about: 'Made by the self-test.', steps: [
+      const mine = await QA.post('/api/v1/recipes', { name: 'Self-test, two loads', about: 'Made by the self-test.', before: 'Set the volume where it will be used.', steps: [
         { meas: 'thd', name: 'Distortion into 4 Ω', load: 4 }, { meas: 'noise', name: 'Noise, the 4 Ω on' },
         { meas: 'thd', name: 'Distortion into 8 Ω', load: 8 }, { meas: 'noise', name: 'Noise, the 8 Ω on' }] });
       await click('[data-act="nav"][data-page="recipes"]');
@@ -1106,8 +1106,12 @@
       await until('the recipe among yours, its loads beside its steps', () => $(runBtn) && !$(runBtn).disabled && /4\sΩ/.test($(runBtn).closest('.recipe-card').textContent) && /8\sΩ/.test($(runBtn).closest('.recipe-card').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click(runBtn);
-      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
-      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      // what it needs set first is on the Run sheet, confirmed once there, never a stop once it runs
+      await until('the Run sheet, saying what to set before it starts', () => $('#sheet:not(.hidden) .before-box') && /Set the volume where it will be used/.test($('#sheet .before-box').textContent), 10000);
+      $$('#sheet:not(.hidden) [data-act="hookup-check"]').forEach((c) => { if (!c.checked) c.click(); });
+      await frame();
+      if (!$('#sheet:not(.hidden) [data-act="hookup-confirm"]:disabled')) throw new Error('Confirm and run before what it needs set first was ticked');
+      await confirmSheet();
       const asked = [];
       const j = await until('the job to finish', () => {
         const x = QA.S.server.job;
@@ -1124,7 +1128,7 @@
         return x.state !== 'running' ? x : null;
       }, 240000);
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
-      if (asked.join() !== '0 load 4,2 load 8') throw new Error('it asked ' + asked.join());
+      if (asked.join() !== '0 load 4,2 load 8') throw new Error('it asked ' + asked.join() + ' (its before is never a stop)');
       if (j.runIds.length !== 4 || j.results.map((r) => r.load).join() !== '4,4,8,8') throw new Error('runs ' + j.runIds.join() + ' into ' + j.results.map((r) => r.load).join());
       // the window followed the recipe (the preference is on): it ends on the last step's page, its result on show
       await until('the window on the last step’s page, its result on show', () => QA.page() === 'noise' && QA.S.results.noise && QA.S.results.noise.runId === j.runIds[3]);
@@ -2211,7 +2215,7 @@
     await run('thd');                                                                // the overlay on the spectrum
     await bench2({ dut: 'device', device: 'Demo amplifier', load: 8 });              // a recipe of your own into two loads
     if (all) {
-      const mine = await QA.post('/api/v1/recipes', { name: 'Self-test, two loads', about: 'Made by the self-test.', steps: [
+      const mine = await QA.post('/api/v1/recipes', { name: 'Self-test, two loads', about: 'Made by the self-test.', before: 'Set the volume where it will be used.', steps: [
         { meas: 'thd', name: 'Distortion into 4 Ω', load: 4 }, { meas: 'noise', name: 'Noise, the 4 Ω on' },
         { meas: 'thd', name: 'Distortion into 8 Ω', load: 8 }, { meas: 'noise', name: 'Noise, the 8 Ω on' }] });
       runs.push((await finished(await QA.post('/api/v1/recipes/' + mine.id + '/run', { show: false }))).runIds);

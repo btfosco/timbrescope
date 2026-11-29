@@ -282,6 +282,7 @@ class Job:
             # the note: how the series went (entries left out, rounds with steps that couldn't run: each round's own reason
             # is on its kept run), else how this round or run ended when not at its last step
             out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.series_note or self.final_note or self.note,
+                             "before": self.recipe.get("before") or None,
                              "steps": [dict({"name": st["name"], "meas": st["meas"], "load": st["load"]},
                                             **({"off": True} if st.get("off") else {}))      # its switch off: it doesn't run
                                        for st in self.recipe["steps"]]}
@@ -4128,6 +4129,10 @@ class Controller:
                                 "the step before” or “Once, after the last round” moves it after the rounds)" for k in kept_first)
                       + (f". {job.series_note}" if job.series_note else "") if every else ""),
                       job=job.id, recipe=recipe["id"])
+            if recipe.get("before"):
+                # what the person was to know or set before it began (the window's Run sheet shows it, confirmed once):
+                # said here, never a stop now the run has begun (the owner, 26 November)
+                self._log("job", f"Before it started: {recipe['before']}", job=job.id, recipe=recipe["id"])
             job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
             self._bump()

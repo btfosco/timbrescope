@@ -7,6 +7,7 @@
  "device": "dac",
  "about": "A DAC fed DSD over DoP (10.3 of the design), once for each DSD rate in the DAC page's list, or once at the page's DSD rate: the DAC check, with the output at 0 dB SA-CD and the DSD-to-PCM offset; THD+N and harmonics at 0, −20 and −60 dB SA-CD with polarity; dynamic range and idle noise, the modulator fed zero and the silence pattern apart; the DSD filter from the modulator's own noise; the response; the level sweep, with the highest usable level (up to +3.10 dB SA-CD) and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream's artefacts from the DAC's, with the low-level tones again; the tone pairs; the noise above the band. Every figure stands beside what the stream as sent carries, and none takes AES17's name. Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (the DSD renderer takes no offset yet). No limits are built in.",
  "needs": "A DAC that takes DSD over DoP, fed from the computer's audio output (or test files played at the bench) with its outputs to the analyzer's inputs, and the DAC hookup confirmed on the DAC page with DSD chosen.",
+ "before": "Switch the DAC on and let it warm up as its maker says, or 5 minutes (AES17 4.5). Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set (AES17 4.4).",
  "session": {
   "dut": "device"
  },
@@ -23,7 +24,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Switch the DAC on and let it warm up as its maker says, or 5 minutes (AES17 4.5). Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set (AES17 4.4).",
+   "ask": "",
    "note": "",
    "limit": null,
    "onFail": "continue"

@@ -33,8 +33,10 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
     for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # the power bandwidth, asked for first
         pb = [st for st in amp["steps"] if st["name"] == "Power bandwidth"]
-        assert len(pb) == 1 and pb[0]["settings"]["maxout"]["mode"] == "Across frequency" and "full power" in pb[0]["ask"]
-    assert any(st["note"] for st in valve["steps"]) and "never" in valve["steps"][0]["ask"]
+        # what it drives the amplifier to is said before the run starts (its `before`), not as a stop part way
+        assert len(pb) == 1 and pb[0]["settings"]["maxout"]["mode"] == "Across frequency" and "full power" in amp["before"]
+        assert not pb[0]["ask"]
+    assert any(st["note"] for st in valve["steps"]) and "never" in valve["before"] and "Short" in valve["steps"][0]["ask"]
     for rid in ("line-valve", "line-solid", "headphone-valve", "headphone-solid"):       # the input's own limit, the volume turned down
         r = next(x for x in built if x["id"] == rid)
         names = [st["name"] for st in r["steps"]]
@@ -48,7 +50,7 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     mm, mc, vmm, vmc = by["phono-solid"], by["phono-solid-mc"], by["phono-valve"], by["phono-valve-mc"]
     assert [st["limit"] for st in vmm["steps"]] == [-45.0, 60.0, 1.0, -40.0, None, -40.0]             # a valve stage's own limits (the gain step first, then noise as S/N ≥ 60 dB)
     assert [st["limit"] for st in mm["steps"]] == [-55.0, 70.0, 0.5, -50.0, None, -50.0]
-    assert [st["limit"] for st in vmc["steps"]][:4] == [-35.0, 50.0, 1.0, -30.0] and "warm up" in vmm["steps"][0]["ask"] and "warm up" not in mm["steps"][0]["ask"]
+    assert [st["limit"] for st in vmc["steps"]][:4] == [-35.0, 50.0, 1.0, -30.0] and "warm up" in vmm["before"] and "warm up" not in mm["before"]
     assert ST.SCHEMA["session"]["kind"].type == "text" and not ST.SCHEMA["session"]["kind"].choices     # any recipe's id: see the kind's own test
     assert [st["meas"] for st in mm["steps"]] == ["thd", "noise", "fr", "tvf", "maxout", "xtalk"] == [st["meas"] for st in mc["steps"]]     # the gain first: the noise step is S/N against it
     assert mm["steps"][0]["settings"]["thd"]["level"] == -46.0 and mc["steps"][0]["settings"]["thd"]["level"] == -66.0      # 5 mV and 0.5 mV
@@ -501,7 +503,8 @@ def test_an_amplifier_recipe_runs_every_step_into_8_ohms(tmp_path, rid):
     sweep = c.run_record(j["runIds"][4])
     assert sweep["meas"] == "tvl" and sweep["settings"]["tvl"]["toW"] == 88.92
     assert sweep["results"]["drive"]["target"] == 88.92 and sweep["results"]["drive"]["loadOhms"] == 8.0
-    assert any("driven to" in a["text"] for a in asked)                     # the power bandwidth asked first, as ever
+    # what the power bandwidth drives it to is said before the run starts, never a stop once it has begun
+    assert not any("driven to" in a["text"] for a in asked) and "driven to" in (j["recipe"]["before"] or "")
     c.shutdown()
 
 
@@ -620,11 +623,12 @@ def test_a_phono_recipe_at_every_level_puts_the_shorting_plugs_in_and_takes_them
     j, asked = through(c, job)
     assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
     texts = [a["text"] for a in asked]
-    setup = raw["steps"][0]["ask"]
-    assert texts == [setup, raw["steps"][1]["ask"], raw["steps"][2]["ask"]], texts       # each once, the plugs out right after in
+    # the gain and loading (and a valve stage's warm-up) are said before it starts: the first stop is the plugs going in
+    assert not raw["steps"][0]["ask"] and "gain and loading" in raw["before"]
+    assert texts == [raw["steps"][1]["ask"], raw["steps"][2]["ask"]], texts       # each once, the plugs out right after in
     assert [(r["pass"], r["step"]) for r in j["results"]] == [(p, i) for p in (0, 1) for i in (0, 1, 2, 3, 5)] + [(1, 4)]
     log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
-    assert f"Step 1, Gain and distortion at 5 mV: its instruction (“{setup}”) is the recipe's setup, shown in the first round only." in log
+    assert not any("is the recipe's setup" in t for t in log) and any(t.startswith("Before it started: ") for t in log)
     assert any(t.startswith("Step 3, RIAA accuracy: its instruction") and "step 2 wasn't recorded again in this round" in t for t in log), log
     noise = [r for r in j["results"] if r["step"] == 1]
     assert "referred" not in noise[0] and noise[1]["referred"] == {"round": 0, "run": noise[0]["runId"]}
@@ -1030,8 +1034,8 @@ def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
         noise = by[rid]["steps"][0]
         assert noise["settings"]["noise"]["snrRef"]["else"] == pytest.approx(9.03) and noise["name"].endswith("(2.83 V if none is given)")
         pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
-        # the rate alone doesn't reach the top octaves: the band must be widened too, and the ask says so
-        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in pb["ask"]
+        # the rate alone doesn't reach the top octaves: the band must be widened too, and the recipe says so before it starts
+        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in by[rid]["before"]
 
 
 def test_no_built_in_step_reads_or_grades_by_what_another_built_in_left():

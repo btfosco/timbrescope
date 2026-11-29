@@ -75,7 +75,7 @@ FORMAT_KINDS = (True, "PCM", "DSD")                    # everyFormat: every entr
 FROM_L1_DB = (-140.0, 0.0)                             # fromL1's dB: the reach of dac.level, and never over L1
 L1_WORDS_FLOOR_DB = 60.0                               # fromL1 within this of its floor: its words say it is held there
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")          # a recipe's id, and its file's name without .json
-TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl")
+TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl", "beforeTpl")
 TPL_STEP_KEYS = ("nameTpl", "askTpl", "settingsTpl")
 BACK_STEP_KEYS = ("title", "off") + TPL_STEP_KEYS     # what public() adds to a step: tolerated on the way back, dropped
 BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own: send it as written, {\"level\": unit, …}, "
@@ -275,7 +275,7 @@ def unbind(recipe: dict) -> dict:
     if not isinstance(steps, list) or not all(isinstance(st, dict) and isinstance(st.get("settings") or {}, dict) for st in steps):
         _strip_public(tpl)                       # not a recipe's shape: check() says what is wrong with it
         return tpl
-    for k in ("about", "needs"):
+    for k in ("about", "needs", "before"):
         if isinstance(tpl.get(k + "Tpl"), str) and k in tpl:
             tpl[k] = tpl[k + "Tpl"]
     for st in steps:
@@ -332,7 +332,7 @@ def unbind(recipe: dict) -> dict:
         for k in ("name", "ask"):
             if k + "Tpl" in sst and k in sst and not as_read(sst[k], sst[k + "Tpl"], bst.get(k), dst.get(k), follows):
                 st[k] = sst[k]
-    for k in ("about", "needs"):
+    for k in ("about", "needs", "before"):
         if k + "Tpl" in sent and k in sent and not as_read(sent[k], sent[k + "Tpl"], bound.get(k), defaults.get(k), follows_all):
             tpl[k] = sent[k]
     return tpl
@@ -635,7 +635,7 @@ def check(recipe: Any) -> dict:
     name = _text(recipe.get("name"), "name", None, "name")
     if not name:
         raise RecipeError("a recipe needs a name", None, "name")
-    texts = {k: _text(recipe.get(k), k, None, k) for k in ("about", "needs")}
+    texts = {k: _text(recipe.get(k), k, None, k) for k in ("about", "needs", "before")}
     session = recipe.get("session")
     if session is not None and not isinstance(session, dict):
         raise RecipeError("session is an object, {\"dut\": \"device\" | \"none\"}, or left out", None, "session")
@@ -648,7 +648,7 @@ def check(recipe: Any) -> dict:
         levels = LV.check(recipe.get("levels"))
     except LV.LevelError as e:
         raise _from_level(e) from None
-    for k in ("about", "needs"):
+    for k in ("about", "needs", "before"):
         why = _placeholder_problem(texts[k], levels, k)
         if why:
             raise RecipeError(why, None, k)
@@ -776,6 +776,10 @@ def check(recipe: Any) -> dict:
     out = {"name": _cut(name, 80), "about": texts["about"][:1000], "needs": texts["needs"][:1000],
            "device": dev if isinstance(dev, str) and dev in DEVICES else None,
            "session": {"dut": session["dut"]} if isinstance(session.get("dut"), str) and session["dut"] in ("none", "device") else {}}
+    if texts["before"]:
+        # what the person must know or set before the run starts (a warm-up, the volume): shown on the sheet Run opens,
+        # confirmed once, never a stop once the run has begun (the owner, 26 November). A file without it reads as before.
+        out["before"] = texts["before"][:1000]
     if levels:
         sides, bound = _level_sides(levels, out_steps)
         worked = {n for n in levels if "side" not in levels[n]}
@@ -818,6 +822,8 @@ def stored(clean: dict, meta: Optional[dict] = None) -> dict:
     out = {"format": canned.FORMAT, "version": canned.VERSION}
     for k in ("name", "device", "about", "needs", "session"):
         out[k] = copy.deepcopy(clean.get(k))
+        if k == "needs" and clean.get("before"):
+            out["before"] = clean["before"]
     if clean.get("levels"):
         out["levels"] = copy.deepcopy(clean["levels"])
     if clean.get("every"):
@@ -1062,6 +1068,8 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
     lv = recipe.get("levels")
     bound = LV.apply(recipe, asked) if (lv or asked) else copy.deepcopy(recipe)
     out = {k: copy.deepcopy(bound.get(k)) for k in ("id", "name", "kind", "device", "about", "needs", "session", "from")}
+    if bound.get("before"):
+        out["before"] = copy.deepcopy(bound["before"])
     if recipe.get("every"):
         out["every"] = recipe["every"]
     if recipe.get("everyFormat"):
@@ -1077,7 +1085,7 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
                 out["levels"][n].setdefault("side", sd)
         except RecipeError:
             pass                                     # a file check() would refuse: read as it is, its sides left unsaid
-        for k in ("about", "needs"):
+        for k in ("about", "needs", "before"):
             if _has_placeholder(recipe.get(k), names):
                 out[k + "Tpl"] = recipe[k]
     steps = []
@@ -1334,7 +1342,7 @@ def _choice_words(level: dict, cid: Any) -> str:
 
 def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     out = []
-    for k, label in (("name", "Name"), ("about", "About"), ("needs", "Needs")):
+    for k, label in (("name", "Name"), ("about", "About"), ("needs", "Needs"), ("before", "Before it starts")):
         was, now = str(original.get(k) or ""), str(draft.get(k) or "")
         if was != now:
             out.append({"field": k, "was": was, "now": now,

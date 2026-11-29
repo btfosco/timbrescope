@@ -93,7 +93,8 @@ def test_the_four_dac_recipes_ship_load_and_check_with_no_problems():
                                                    "oob", "oob", "oob"]
     swap, back = aes["steps"][4], aes["steps"][5]                  # the cable swap through ask, put back right after
     assert "Swap the cables" in swap["ask"] and back.get("askAfterPrevious") and "Put the cables back" in back["ask"]
-    assert "warm up" in aes["steps"][0]["ask"] and "AES17 4.5" in aes["steps"][0]["ask"]
+    # the warm-up and the volume are said before it starts (its `before`), not as a stop once it has begun
+    assert "warm up" in aes["before"] and "AES17 4.5" in aes["before"] and not aes["steps"][0]["ask"]
     # [AES17 6.4.3, 6.6.7], and [AES17 6.6.8]'s overload, which only the 'Peaks and headroom' entry plays (for an L1
     # 3 dB or more under full scale): [design 10.1] lists it as carried out for such a DAC
     assert [st["settings"]["oob"]["what"] for st in aes["steps"][10:]] == ["Out-of-band noise", "Images", "Peaks and headroom"]
