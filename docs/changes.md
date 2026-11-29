@@ -3,6 +3,33 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.6.0, 29 November 2026: one margin against the analyzer's own, the three-times rule
+
+**What changed.** Every measurement now judges a reading against what the analyzer reads by itself by one margin,
+the three-times rule (20 lg 3 = 9.54 dB, AES17 5.2.11), which the DAC measurements already used. A noise or THD+N
+reading less than 9.54 dB above the analyzer's own is said to be partly the analyzer's; 6 dB did that before. A
+crosstalk point is counted as partly the analyzer's within 9.54 dB of the analyzer's own loopback curve; 10 dB did
+that before. The headline gives the margin to a tenth of a decibel (9.5 dB, where it would have said 10).
+
+**How far readings move.** No figure moves: the analyzer's own, how far above it a reading stands, the device-alone
+figure and every verdict against a limit are as they were. What moves is a standing:
+
+- Noise and THD+N readings 6 to 9.54 dB above the analyzer's own are now marked: the "Above the analyzer's own" tile
+  shows them as partly the analyzer's, the headline says "Only N.N dB above the analyzer's own: part of it is the
+  analyzer's", and the interface's `own.close` is true.
+- Crosstalk points 9.54 to 10 dB above the analyzer's own loopback curve are no longer counted as partly the
+  analyzer's (or as could-be, against a loopback of bounds), which can clear `close` on a crosstalk result. Only the
+  interface shows the crosstalk standing.
+- The rule is judged on the margin itself, as the DAC measurements judge it, not on the margin rounded to a tenth
+  of a decibel; the same holds for the 1 dB under which a reading cannot be told from the analyzer's own. The
+  figure shown stays to a tenth and is never on the wrong side of the rule: a margin at the rule is shown as
+  9.6 dB, never 9.5.
+- A saved run is judged by the new margin when it is opened: the standing is worked out each time, never kept with
+  a run.
+- Unchanged: under 1 dB the reading cannot be told from the analyzer's own; the device-alone figure is still given
+  from 1 to 10 dB above. The DAC measurements' own rule for a single harmonic against two input ranges (10 dB) is
+  not changed here.
+
 ## Version 0.5.0, 29 November 2026: the hookup drawn from its own parts, and every stop at the bench as numbered steps
 
 **What changed.** The hookup is now drawn from the same parts its checks are made from: the whole chain (for a DAC,
