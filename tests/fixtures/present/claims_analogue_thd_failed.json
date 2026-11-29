@@ -1,0 +1,116 @@
+{
+ "grade": {
+  "metric": "THD+N",
+  "limit": -120.0,
+  "values": {
+   "L": -106.699,
+   "R": -106.708
+  },
+  "pass": false,
+  "perChannel": {
+   "L": false,
+   "R": false
+  },
+  "atLeast": false,
+  "under": {
+   "band": [
+    20.0,
+    20000.0
+   ],
+   "weighting": "None",
+   "averaging": "Power"
+  },
+  "qualifier": "20–20k",
+  "limitsOn": true
+ },
+ "ungraded": null,
+ "readings": {
+  "L": {
+   "level": -10.0,
+   "volts": 0.316228,
+   "watts": null,
+   "thd": null,
+   "thdBound": -125.29,
+   "thdn": -106.699,
+   "snr": 106.699,
+   "sinad": 106.699,
+   "enob": 17.432,
+   "gain": 0.0,
+   "phase": -0.0,
+   "polarity": "same",
+   "thdEven": null,
+   "thdOdd": null,
+   "thdGroup": null,
+   "thdLevel": null,
+   "thdnLevel": -116.699,
+   "noiseLevel": -116.699,
+   "asym": 0.0,
+   "rmsWide": -10.0,
+   "crest": 3.01,
+   "harmonicsUnread": false,
+   "harmonicsBeside": false,
+   "spreadCrowded": false,
+   "leakageOver": false,
+   "leakLimited": null
+  },
+  "R": {
+   "level": -10.0,
+   "volts": 0.316228,
+   "watts": null,
+   "thd": null,
+   "thdBound": -125.02,
+   "thdn": -106.708,
+   "snr": 106.708,
+   "sinad": 106.708,
+   "enob": 17.433,
+   "gain": 0.0,
+   "phase": -0.0,
+   "polarity": "same",
+   "thdEven": null,
+   "thdOdd": null,
+   "thdGroup": null,
+   "thdLevel": null,
+   "thdnLevel": -116.708,
+   "noiseLevel": -116.708,
+   "asym": 0.0,
+   "rmsWide": -10.0,
+   "crest": 3.01,
+   "harmonicsUnread": false,
+   "harmonicsBeside": false,
+   "spreadCrowded": false,
+   "leakageOver": false,
+   "leakLimited": null
+  }
+ },
+ "run": {
+  "overloaded": false,
+  "noSignal": false,
+  "band": [
+   20.0,
+   20000.0
+  ],
+  "weighting": "None",
+  "weightingUser": false,
+  "notch": "±10 Hz (QA40x)"
+ },
+ "match": {
+  "db": 0.0,
+  "deg": 0.0
+ },
+ "crosstalk": {
+  "LR": null,
+  "RL": null,
+  "floorLR": -136.8,
+  "floorRL": -133.5,
+  "dpLR": null,
+  "dpRL": null
+ },
+ "checks": [
+  [
+   "ok",
+   "Reads like a straight loopback: gain +0.000 dB."
+  ]
+ ],
+ "own": null,
+ "series": {}
+}

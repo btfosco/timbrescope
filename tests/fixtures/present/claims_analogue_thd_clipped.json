@@ -1,0 +1,97 @@
+{
+ "grade": null,
+ "ungraded": null,
+ "readings": {
+  "L": {
+   "level": 2.9176,
+   "volts": 1.399204,
+   "watts": null,
+   "thd": -10.183,
+   "thdBound": -10.18,
+   "thdn": -10.154,
+   "snr": 45.279,
+   "sinad": 10.154,
+   "enob": 1.394,
+   "gain": 12.5175,
+   "phase": -0.0,
+   "polarity": "same",
+   "thdEven": null,
+   "thdOdd": -10.183,
+   "thdGroup": -10.262,
+   "thdLevel": -7.665,
+   "thdnLevel": -7.636,
+   "noiseLevel": -42.762,
+   "asym": 0.0,
+   "rmsWide": 2.918,
+   "crest": 1.002,
+   "harmonicsUnread": false,
+   "harmonicsBeside": false,
+   "spreadCrowded": false,
+   "leakageOver": false,
+   "leakLimited": null
+  },
+  "R": {
+   "level": 2.9112,
+   "volts": 1.398175,
+   "watts": null,
+   "thd": -10.179,
+   "thdBound": -10.18,
+   "thdn": -10.15,
+   "snr": 45.278,
+   "sinad": 10.15,
+   "enob": 1.394,
+   "gain": 12.5107,
+   "phase": -0.0,
+   "polarity": "same",
+   "thdEven": null,
+   "thdOdd": -10.179,
+   "thdGroup": -10.258,
+   "thdLevel": -7.668,
+   "thdnLevel": -7.639,
+   "noiseLevel": -42.768,
+   "asym": 0.0,
+   "rmsWide": 2.911,
+   "crest": 1.002,
+   "harmonicsUnread": false,
+   "harmonicsBeside": false,
+   "spreadCrowded": false,
+   "leakageOver": false,
+   "leakLimited": null
+  }
+ },
+ "run": {
+  "overloaded": true,
+  "noSignal": false,
+  "band": [
+   20.0,
+   20000.0
+  ],
+  "weighting": "None",
+  "weightingUser": false,
+  "notch": "±10 Hz (QA40x)"
+ },
+ "match": {
+  "db": -0.0067,
+  "deg": 0.0
+ },
+ "crosstalk": {
+  "LR": null,
+  "RL": null,
+  "floorLR": -146.4,
+  "floorRL": -148.3,
+  "dpLR": null,
+  "dpRL": null
+ },
+ "checks": [
+  [
+   "ok",
+   "The device's gain at 1 kHz: +12.51 dB."
+  ],
+  [
+   "bad",
+   "The input clipped: choose a higher input range."
+  ]
+ ],
+ "own": null,
+ "series": {}
+}

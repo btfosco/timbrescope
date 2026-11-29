@@ -1,0 +1,132 @@
+{
+ "grade": {
+  "metric": "THD+N",
+  "limit": -100.0,
+  "values": {
+   "L": -112.999,
+   "R": -112.984
+  },
+  "pass": true,
+  "perChannel": {
+   "L": true,
+   "R": true
+  },
+  "atLeast": false,
+  "under": {
+   "band": [
+    20.0,
+    20000.0
+   ],
+   "weighting": "None",
+   "averaging": "Power"
+  },
+  "qualifier": "20–20k",
+  "limitsOn": false
+ },
+ "ungraded": null,
+ "readings": {
+  "L": {
+   "level": 0.0,
+   "volts": 1.0,
+   "watts": null,
+   "thd": null,
+   "thdBound": -131.51,
+   "thdn": -112.999,
+   "snr": 112.999,
+   "sinad": 112.999,
+   "enob": 18.478,
+   "gain": 0.0,
+   "phase": -0.0,
+   "polarity": "same",
+   "thdEven": null,
+   "thdOdd": null,
+   "thdGroup": null,
+   "thdLevel": null,
+   "thdnLevel": -112.999,
+   "noiseLevel": -112.999,
+   "asym": 0.0,
+   "rmsWide": 0.0,
+   "crest": 3.01,
+   "harmonicsUnread": false,
+   "harmonicsBeside": false,
+   "spreadCrowded": false,
+   "leakageOver": false,
+   "leakLimited": null
+  },
+  "R": {
+   "level": -0.0,
+   "volts": 1.0,
+   "watts": null,
+   "thd": null,
+   "thdBound": -131.19,
+   "thdn": -112.984,
+   "snr": 112.984,
+   "sinad": 112.984,
+   "enob": 18.476,
+   "gain": -0.0,
+   "phase": -0.0,
+   "polarity": "same",
+   "thdEven": null,
+   "thdOdd": null,
+   "thdGroup": null,
+   "thdLevel": null,
+   "thdnLevel": -112.984,
+   "noiseLevel": -112.984,
+   "asym": 0.0,
+   "rmsWide": -0.0,
+   "crest": 3.01,
+   "harmonicsUnread": false,
+   "harmonicsBeside": false,
+   "spreadCrowded": false,
+   "leakageOver": false,
+   "leakLimited": null
+  }
+ },
+ "run": {
+  "overloaded": false,
+  "noSignal": false,
+  "band": [
+   20.0,
+   20000.0
+  ],
+  "weighting": "None",
+  "weightingUser": false,
+  "notch": "±10 Hz (QA40x)"
+ },
+ "match": {
+  "db": -0.0,
+  "deg": -0.0
+ },
+ "crosstalk": {
+  "LR": null,
+  "RL": null,
+  "floorLR": -140.2,
+  "floorRL": -142.1,
+  "dpLR": null,
+  "dpRL": null
+ },
+ "checks": [
+  [
+   "ok",
+   "Reads like a straight loopback: gain +0.000 dB."
+  ]
+ ],
+ "own": {
+  "channels": {
+   "L": {
+    "own": -109.2,
+    "above": -3.8,
+    "alone": null
+   },
+   "R": {
+    "own": -110.0,
+    "above": -3.0,
+    "alone": null
+   }
+  },
+  "close": true,
+  "same": true,
+  "least": -3.8
+ },
+ "series": {}
+}
