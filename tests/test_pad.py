@@ -98,7 +98,10 @@ def test_a_run_through_the_pad_reads_the_device_and_the_hookup_is_asked_again(tm
         c.run("thd")
     assert e.value.code == "hookup_not_confirmed"
     checks = c.hookup_info()["checks"]
-    assert any("attenuator of 40 dB" in t and "without the attenuator in place the device would get all of it" in t for t in checks)
+    # nothing is connected here (a loopback), so the line is said of the analyzer's inputs; with a device, of the device
+    assert any("attenuator of 40 dB" in t and "without the attenuator in place the inputs would get all of it" in t for t in checks)
+    with_device = c.hookup_lines_of(ST.validate_patch(c.settings, {"session": {"dut": "device"}}))
+    assert any("attenuator of 40 dB" in t and "without the attenuator in place the device would get all of it" in t for t in with_device)
     confirm(c)
     done(c, c.run("thd"))
     r = c.results("thd")
