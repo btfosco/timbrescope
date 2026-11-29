@@ -1,4 +1,4 @@
-"""The window's side of the must-fix flow, fix round 1: a Continue or a choice button answers only the prompt it was drawn
+"""The window's side of the must-fix flow: a Continue or a choice button answers only the prompt it was drawn
 for (job id and prompt number on every button, a draft answer kept for that prompt alone); the banner's choice buttons
 (one filled button at most); the Run sheet's `before` for the level picked.
 
@@ -111,7 +111,7 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
     assert ans == {"says": True, "none": True}, ans
 
 
-# ---- fix round 2 ------------------------------------------------------------------------------------------------------
+# ---- the Run sheet's words, a late answer, the sheet's refusals and levels, the ending kept, dates -------------------
 
 from test_window_js import window_js_async  # noqa: E402
 
@@ -119,7 +119,7 @@ SETTLE = "var settle = async function () { for (var k = 0; k < 50; k++) await Pr
 
 
 def test_the_run_sheets_before_comes_from_the_picks_run_sends_and_a_failed_fetch_starts_nothing(app):
-    """C1: the pick is changed on the card while the hookup is being fetched; the sheet's words are those of the pick
+    """The pick is changed on the card while the hookup is being fetched; the sheet's words are those of the pick
     Run will send, and a fetch of them that fails stops there, never the default level's words."""
     c, ctl, tmp = app
     bench(c, ctl)
@@ -147,7 +147,7 @@ def test_the_run_sheets_before_comes_from_the_picks_run_sends_and_a_failed_fetch
 
 
 def test_a_late_answer_keeps_the_next_prompts_draft_and_cancel_cancels_only_its_own_job(app):
-    """C2."""
+    """A late answer and a Cancel answer only the prompt and the job they were drawn for."""
     c, ctl, tmp = app
     bench(c, ctl)
     st = _waiting(ctl.state(), 3, note="Bias, mA")
@@ -168,7 +168,7 @@ def test_a_late_answer_keeps_the_next_prompts_draft_and_cancel_cancels_only_its_
 
 
 def test_the_sheet_refused_says_the_apps_words_and_follows_a_change_of_source_keeping_the_ticks(app):
-    """C7, N5, A7, D2: opening the sheet while a job runs shows the app's own refusal (not a connect message); with a DAC
+    """Opening the sheet while a job runs shows the app's own refusal (not a connect message); with a DAC
     as the source the parts that play are greyed but keep their ticks, the shorted inputs' noise is offered alone, and the
     analyzer's outputs give the ticks back; a level above an open project's ceiling is greyed with one line why."""
     c, ctl, tmp = app
@@ -204,7 +204,7 @@ def test_the_sheet_refused_says_the_apps_words_and_follows_a_change_of_source_ke
 
 
 def test_the_last_characterisations_ending_stays_after_a_project_is_opened(app):
-    """B4: GET /state's charJob carries it; the card shows its ending while the project's job is another."""
+    """GET /state's charJob carries it; the card shows its ending while the project's job is another."""
     c, ctl, tmp = app
     bench(c, ctl)
     st = ctl.state()
@@ -217,7 +217,7 @@ def test_the_last_characterisations_ending_stays_after_a_project_is_opened(app):
 
 
 def test_the_readout_says_its_dates_in_one_style_and_zero_as_0_dbv(app):
-    """C8: the heading (the run's ending), the made line and the parts table give their dates in the window's one style
+    """The heading (the run's ending), the made line and the parts table give their dates in the window's one style
     (the Dates setting), and a level of zero reads "0 dBV"."""
     c, ctl, tmp = app
     bench(c, ctl)
@@ -239,3 +239,16 @@ def test_the_readout_says_its_dates_in_one_style_and_zero_as_0_dbv(app):
     assert "Nov 1, 2026, 10:00" in html and "1 Nov 2026" not in html, html[:600]
     assert "made Nov 1, 2026" in html and "+0.0 dBV" not in html and "0 dBV" in html, html
     assert "Nov 1, 2026, 10:00" in ans["end"], ans["end"]
+
+
+def test_the_sheet_is_read_again_when_what_is_tested_changes(app):
+    """What is tested (session.dut: the jig holds the ceiling at 0 dBV) is in the key the window reads the
+    characterisation again by, so a level greyed by the ceiling follows a change made elsewhere."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    ans = window_js(tmp, """
+      var a = JSON.parse(JSON.stringify(QA.S.server)), b = JSON.parse(JSON.stringify(QA.S.server));
+      b.settings.session.dut = b.settings.session.dut === 'jig' ? 'device' : 'jig';
+      return { differ: QA.charKey(a) !== QA.charKey(b) };""", st, c.schema())
+    assert ans == {"differ": True}, ans

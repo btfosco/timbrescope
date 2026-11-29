@@ -3,6 +3,7 @@ implements (qa403.fake). Nothing here knows about ranges, volts or safety; that 
 from __future__ import annotations
 
 import math
+import contextlib
 import threading
 import time
 from dataclasses import dataclass, field
@@ -72,11 +73,13 @@ class Transport:
         raise NotImplementedError
 
     def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
-               stop: Optional[Callable[[], bool]] = None) -> bytes:
+               stop: Optional[Callable[[], bool]] = None, stop_gate=None) -> bytes:
         """Play `out` (whole CHUNK_BYTES chunks) and return the same number of bytes from the inputs. in_flight: how
         many output chunks to keep queued (OUT_IN_FLIGHT unless given; more at 384 kHz, where a chunk lasts 5 ms).
         started: told once the samples flow (QA403.on_started), with the frames already past and the time seen. stop:
-        asked before each chunk is handed over; True stops the stream there (Silenced), nothing more sent."""
+        asked before each chunk is handed over, while waiting for a free output slot and while the last chunks drain;
+        True stops the stream there (Silenced), nothing more sent. stop_gate: a lock held around the last look at stop
+        and the handing over of the chunk (the one a disarm takes)."""
         raise NotImplementedError
 
     def open_stream(self, depth: int) -> Stream:
@@ -299,12 +302,12 @@ class UsbTransport(Transport):
 
     # -- streaming --------------------------------------------------------------------------------------------------
     def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
-               stop: Optional[Callable[[], bool]] = None) -> bytes:
+               stop: Optional[Callable[[], bool]] = None, stop_gate=None) -> bytes:
         with self._io:
-            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started, stop)
+            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started, stop, stop_gate)
 
     def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT, started: Optional[Callable[..., None]] = None,
-                stop_asked: Optional[Callable[[], bool]] = None) -> bytes:
+                stop_asked: Optional[Callable[[], bool]] = None, gate=None) -> bytes:
         usb1 = self._usb1
         h = self._handle()
         if not out or len(out) % P.CHUNK_BYTES:
@@ -366,12 +369,16 @@ class UsbTransport(Transport):
         transfers = []
         try:
             self.write_register(P.REG_STREAM, P.STREAM_START)
-            for i, chunk in enumerate(chunks):
+            def stopped(i):
+                # its authorisation went: nothing more is handed over (the finally below takes back what's queued)
                 if stop_asked is not None and stop_asked():
-                    # its authorisation went: nothing more is handed over (the finally below takes back what's queued)
                     raise Silenced(f"stopped at chunk {i} of {len(chunks)}: the outputs were disarmed")
+            held = gate if gate is not None else contextlib.nullcontext()
+            for i, chunk in enumerate(chunks):
+                stopped(i)
                 deadline = time.monotonic() + 5
                 while not free_out.acquire(timeout=0.05):
+                    stopped(i)
                     if time.monotonic() > deadline:
                         raise TransferError(f"the analyzer stopped taking samples at chunk {i} of {len(chunks)}")
                     ping_if_due()
@@ -379,12 +386,17 @@ class UsbTransport(Transport):
                 t_out.setBulk(P.EP_DATA_OUT, chunk, callback=done, user_data=i, timeout=TRANSFER_TIMEOUT_MS)
                 t_in.setBulk(P.EP_DATA_IN, P.CHUNK_BYTES, callback=done, user_data=i, timeout=TRANSFER_TIMEOUT_MS)
                 transfers += [t_out, t_in]
-                submit(t_out)
-                submit(t_in)
+                with held:                      # the last look and the handing over: one step to a disarm
+                    if stop_asked is not None and stop_asked():
+                        free_out.release()
+                        raise Silenced(f"stopped at chunk {i} of {len(chunks)}: the outputs were disarmed")
+                    submit(t_out)
+                    submit(t_in)
                 ping_if_due()
             frames = len(out) // P.FRAME_BYTES
             deadline = time.monotonic() + 5 + frames / 48000
             while not finished.wait(timeout=0.05):
+                stopped(len(chunks))           # draining: what is queued is taken back at once, not played out
                 if time.monotonic() > deadline:
                     raise TransferError("the analyzer did not finish the acquisition")
                 ping_if_due()

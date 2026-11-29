@@ -34,14 +34,14 @@ def need_native(what="the compiled library"):
 
 def char_confirm(c, level=0.0):
     """The characterisation's own confirmation at `level`, as the sheet sends it once the person at the bench has read
-    its checks (fix round 2, D1: the only way to start one). c: a Controller or an app.client.Client."""
+    its checks (the only way to start one). c: a Controller or an app.client.Client."""
     hk = next(x for x in c.characterisation()["sheet"]["levels"] if x["dbv"] == level)["hookup"]
     return {"key": hk["key"], "checks": [True] * len(hk["checks"])}
 
 
 def whole_characterisation(rate, wiring, firmware, noise_dbv=-118.0, **over):
     """A characterisation record that stands current for a unit on `firmware` (every required part, each range at each
-    rate on both inputs, every harmonic of both inputs, both swap phases): what a DAC run is handed (fix round 2, B2)."""
+    rate on both inputs, every harmonic of both inputs, both swap phases): what a DAC run is handed."""
     from app import characterise as CH
     from dac import capture as C
     made = "2026-11-01T10:00:00Z"

@@ -1,4 +1,4 @@
-"""Safety of the characterisation's own sheet (fix round 1 of the must-fix flow): a DAC source never leads to the
+"""Safety of the characterisation's own sheet: a DAC source never leads to the
 analyzer's outputs playing; what was confirmed (the connection, the level chosen on the sheet) is what runs, checked at
 every arming; the baseline read inside the job keeps to its hookup and plays nothing in its silent step; the outputs are
 silenced and the page's hookup withdrawn before the person is asked to disconnect anything; the level a run plays to is
@@ -76,7 +76,7 @@ def _spy_arm(monkeypatch):
     return armed
 
 
-# ---- S1: a DAC source never leads to the analyzer's outputs playing -------------------------------------------------
+# ---- a DAC source never leads to the analyzer's outputs playing -----------------------------------------------------
 
 def test_with_a_dac_source_a_part_that_plays_is_refused_before_its_confirmation_is_taken(ctl):
     ctl.new_project("A DAC")
@@ -93,7 +93,7 @@ def test_with_a_dac_source_a_part_that_plays_is_refused_before_its_confirmation_
     assert j["state"] == "done", j
 
 
-# ---- S2: what was confirmed is what runs --------------------------------------------------------------------------
+# ---- what was confirmed is what runs ------------------------------------------------------------------------------
 
 def test_the_confirmation_is_bound_to_the_connection_and_the_exact_level(ctl, monkeypatch):
     hk0, hk10 = _hook(ctl, 0.0), _hook(ctl, 10.0)
@@ -123,7 +123,7 @@ def test_a_project_ceiling_raised_after_start_never_raises_what_it_plays(ctl, mo
     assert ctl.get_settings()["session"]["ceiling"] == 17.5  # and the project's own setting is left as it is
 
 
-def test_a_change_of_rate_arms_again_only_on_a_confirmation_that_still_holds(ctl, monkeypatch):
+def test_a_confirmation_that_no_longer_holds_at_the_first_arming_stops_the_job_never_armed(ctl, monkeypatch):
     armed = _spy_arm(monkeypatch)
     from app import characterise as CH
     monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)
@@ -142,7 +142,7 @@ def test_a_change_of_rate_arms_again_only_on_a_confirmation_that_still_holds(ctl
     assert not armed, armed                                   # checked before its first arming: never armed
 
 
-# ---- S6: the level the run plays to is chosen on the sheet ----------------------------------------------------------
+# ---- the level the run plays to is chosen on the sheet --------------------------------------------------------------
 
 def test_with_no_project_the_last_projects_ceiling_is_not_inherited(ctl, monkeypatch):
     armed = _spy_arm(monkeypatch)
@@ -157,7 +157,7 @@ def test_with_no_project_the_last_projects_ceiling_is_not_inherited(ctl, monkeyp
 
 
 def test_in_a_project_its_ceiling_still_holds_and_is_never_changed(ctl, monkeypatch):
-    """Fix round 2, D2 (round 1 had the sheet's level pass a project's ceiling): inside an open project a level above
+    """Inside an open project a level above
     its ceiling is refused; raised on its Project page, the level plays, and the ceiling is never changed by it."""
     armed = _spy_arm(monkeypatch)
     ctl.new_project("Quiet")
@@ -174,7 +174,7 @@ def test_in_a_project_its_ceiling_still_holds_and_is_never_changed(ctl, monkeypa
     assert e.value.code == "bad_request"                      # only the levels the sheet offers
 
 
-# ---- S3: the baseline inside the job -------------------------------------------------------------------------------
+# ---- the baseline inside the job -----------------------------------------------------------------------------------
 
 def test_the_baseline_plays_nothing_in_its_silent_step_and_stops_when_a_dac_is_chosen(ctl, monkeypatch):
     seen = []
@@ -203,7 +203,7 @@ def test_the_baseline_plays_nothing_in_its_silent_step_and_stops_when_a_dac_is_c
     assert n_after <= 1 and not ctl.qa.armed, (seen, armed)
 
 
-# ---- S4: silence first ---------------------------------------------------------------------------------------------
+# ---- silence first -------------------------------------------------------------------------------------------------
 
 def test_opening_the_sheet_silences_the_outputs_and_withdraws_the_pages_hookup(ctl):
     ctl.new_project("Loop")
@@ -216,7 +216,7 @@ def test_opening_the_sheet_silences_the_outputs_and_withdraws_the_pages_hookup(c
     assert got["sheet"] and any("before the sheet" in e["text"] for e in ctl.log())
 
 
-# ---- S8: an input-limit trip still latched stays said --------------------------------------------------------------
+# ---- an input-limit trip still latched stays said ------------------------------------------------------------------
 
 def test_a_new_silent_run_does_not_clear_an_input_limit_trip_still_latched(ctl):
     ctl.new_project("Loop")

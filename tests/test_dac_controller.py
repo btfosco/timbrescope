@@ -274,10 +274,10 @@ def test_a_dac_run_switches_the_capture_rate_holds_the_device_and_release_puts_i
     checked(ctl)
     serial = ctl.qa.info.serial if ctl.qa.info else ""
     # unbalanced inputs: the wiring characterisations are made for in this version (a balanced one is "not built",
-    # and none is handed to a DAC run: fix round 2, B2)
+    # and none is handed to a DAC run)
     ctl.patch_settings({"path": {"mode": "Unbalanced"}})
     wiring = ST.wiring(ctl.settings["path"])["in"]                 # kept by the input wiring the run reads with
-    # (a whole one, current for this unit's firmware: one out of date is not handed to a DAC run, fix round 2, B2)
+    # (a whole one, current for this unit's firmware: one out of date is not handed to a DAC run)
     kept = whole_characterisation(192000, wiring, ctl.qa.firmware)
     CH.keep(ctl.store, 192000, wiring, kept, unit=serial)
     confirm(ctl)
@@ -488,15 +488,18 @@ def test_characterise_runs_as_a_job_with_its_prompts_answered_and_keeps_its_figu
     digital(ctl)
     with pytest.raises(ApiError) as e:                               # it plays from the analyzer's outputs: loopback only
         ctl.characterise()
-    assert e.value.code == "dac_source_set"                          # (fix round 2, A7: the source's gate first)
+    assert e.value.code == "dac_source_set"                          # (the source's gate first)
     # the steps cable the inputs unbalanced (shorting caps on IN−): the figures are kept for unbalanced inputs
     ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "path": {"mode": "Unbalanced"}})
     with pytest.raises(ApiError) as e:
         ctl.characterise()
-    assert e.value.code == "confirm_needed"                          # (fix round 2, D1: only on its sheet's confirmation)
+    assert e.value.code == "confirm_needed"                          # (only on its sheet's confirmation)
     ctl.qa.settle_s = 0.0                                            # the simulated analyzer settles at once
     assert ctl.characterisation()["figures"] is None
+    confirm(ctl)                                                     # the page's hookup, which the start withdraws
+    assert ctl.hookup_info()["confirmed"]
     job = ctl.characterise(by="test at the bench", steps=["shorted", "loopback", "polarity"], confirm=char_confirm(ctl))
+    assert not ctl.hookup_info()["confirmed"]
     asked = []
     while True:
         j = wait_state(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))

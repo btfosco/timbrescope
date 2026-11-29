@@ -2220,15 +2220,19 @@ Cancel, the hookup withdrawn, a failure, the program's process ended) keeps the 
 progress; a part that can't be kept (the settings folder can't be written) stops the job there, and its ending says
 which parts reached storage and which were read but couldn't be kept (no folder path in the window or the log). The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
 genLeft, failures}`: a part run again replaces only itself, and the whole of itself (its other capture rates' noise
-and waits read before go with it, so no old reading carries the new part's date or firmware), every other part keeping
+and waits read before go with it, and the loopback's close-in skirt, so no old reading carries the new part's date or
+firmware), every other part keeping
 its own date, firmware, level and notes; a
 figure no part holds is absent, never an empty stand-in; `made` is its oldest part's, so a record never looks newer
 than what it holds; a step asked for that read nothing says why in `unreadNotes`. `wirings[].state` `current` needs
 every required part (shorted, loopback, swap), each with its firmware known, the noise of every input range at every
 capture rate on both channels, every harmonic (H2 to H20) of each point on both inputs, and the inputs' difference
-(its level and both phase readings, 997 Hz and 20 kHz), all made with the firmware the unit runs now; a record that
+(its level and both phase readings, 997 Hz and 20 kHz), the required parts all made with the firmware the unit runs
+now (a unit whose firmware can't be read has no current record: said); an optional part (the rate wait, the polarity)
+kept from another firmware is left out on its own, a line of `short` saying so, and the rest stands; a record that
 isn't current (or current with points left out, `skipped`) is not handed to a DAC run, whose figures read `not judged`
-against it (its `meta.characterisationWhy` says why); a relock timed alone is no baseline. The job's
+against it (its `meta.characterisationWhy` says why), and one that is is handed without the optional parts left out;
+a relock timed alone is no baseline. The job's
 `results[0]` says how it ended, in all cases: `ending` ("Characterisation finished and kept for this analyzer
 (unbalanced, at 48, 96 and 192 kHz), 28 Nov 2026, 17:45: the shorted inputs' noise, the loopback, the swap. Baseline
 kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation stopped before it finished
@@ -3487,7 +3491,7 @@ With `trend.by` `By hand` the readings are not timed: the job stops before each 
 /api/v1/jobs/{id}/continue` `{prompt, by, answer}` gives what it was set to and takes one reading (`needs` `answer`: an
 empty one is refused, `400 answer_needed`); from the third reading on the prompt also offers `choices` `[{id: "finish",
 label: "Finish: no more readings"}]` (`needs` `choice or answer`), and `choice: "finish"` ends the run, a reading typed
-as "finish" being a reading. A cancel while it waits keeps the readings so far. `trend.what` names what is stepped
+as "finish" being a reading. A cancel while it waits keeps the readings so far; one while a reading's tone plays stops the tone there, drops that reading and keeps the ones before it. `trend.what` names what is stepped
 ("Volume, o'clock"). The results then carry `hand {what, labels, numeric, rows: [{label, x, balance, L: {level, fund,
 thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the number typed, where every entry begins
 with one and no two are the same (`numeric`), else 1, 2, 3. Either way `graph.balance` is the right input's level less

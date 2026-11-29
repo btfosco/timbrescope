@@ -97,7 +97,7 @@ def _spy_outputs(monkeypatch):
 
 
 def _characterise(c, steps):
-    # the sheet's confirmation (fix round 2, D1), at the loudest level the sheet offers under the project's ceiling (D2)
+    # the sheet's confirmation, at the loudest level the sheet offers under the project's ceiling
     lv = max(x["dbv"] for x in c.characterisation()["sheet"]["levels"] if x["enabled"])
     job = c.characterise(by="test at the bench", steps=steps, level=lv, confirm=char_confirm(c, lv))
     while True:
@@ -139,7 +139,7 @@ def test_at_the_default_ceiling_the_characterisation_never_arms_or_plays_above_i
     assert "0.5 dB under 0 dBV" not in harm and "0|0.5" in fig["harmonics"]
     assert {a["step"] for a in above} >= {"harmonics", "lowFreq", "imd", "rangeSteps", "clip"}
     words = " ".join(n["text"] for n in j["results"][0]["checks"])
-    # (fix round 2, D1, C5, C8: every run's level is the sheet's, and its notes name the sheet's level that reads them)
+    # (every run's level is the sheet's, and its notes name the sheet's level that reads them)
     assert ("Harmonics not read where the tone would pass the level this run played to, 0 dBV at the device: "
             "0.5 dB under +6 dBV, 2 dB under +6 dBV") in words
     assert "The level +10.0 dBV, chosen on the sheet, reads them" in words   # what would let those harmonics play
@@ -151,7 +151,7 @@ def test_at_the_default_ceiling_the_characterisation_never_arms_or_plays_above_i
     steps = [a for a in above if a["step"] == "rangeSteps"]
     assert steps and all(a["readAtDbv"] == 0.0 for a in steps) and "12|18" in fig["rangeStepsDb"]
     started = next(e["text"] for e in ctl.log() if "Characterisation started" in e["text"])
-    assert "up to 0 dBV" in started and "whatever" not in started          # (C8: zero said "0 dBV")
+    assert "up to 0 dBV" in started and "whatever" not in started          # (zero said "0 dBV")
 
 
 def test_with_the_ceiling_raised_and_the_hookup_confirmed_for_it_every_step_plays(ctl, monkeypatch):
@@ -170,7 +170,7 @@ def test_with_the_ceiling_raised_and_the_hookup_confirmed_for_it_every_step_play
 
 
 def test_a_ceiling_raised_part_way_lets_the_steps_that_fit_play_and_dashes_the_rest(ctl, monkeypatch):
-    # (fix round 2, D2: the sheet's levels are 0, +10 and +16.5 dBV, each held to an open project's ceiling: a ceiling
+    # (the sheet's levels are 0, +10 and +16.5 dBV, each held to an open project's ceiling: a ceiling
     # of +10 dBV lets the +10 dBV level play, the points above it dashed)
     armed, peaks = _spy_outputs(monkeypatch)
     _loopback_ready(ctl, ceiling=10.0)
@@ -235,7 +235,7 @@ def test_the_written_rule_on_the_ceiling_names_the_characterisation_and_how_far_
 
 
 def test_the_refusal_without_the_sheets_confirmation_says_where_to_get_it(ctl):
-    # (fix round 2, D1: the page's hookup no longer starts a characterisation, so its refusal is the sheet's)
+    # (the page's hookup no longer starts a characterisation, so its refusal is the sheet's)
     ctl.patch_settings({"dac": {"source": "Analyzer outputs"}, "path": {"mode": "Unbalanced"}})
     with pytest.raises(ApiError) as e:
         ctl.characterise()

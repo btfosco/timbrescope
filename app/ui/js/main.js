@@ -160,7 +160,7 @@
   // The app clears its own error and warnings, saying each in the log; the run on show keeps its checks in its record,
   // and the banners hide them while a later job runs (QA.staleChecks).
   // A start is told by the job's or live session's id, whatever state it is first seen in (a fast job seen only once it
-  // has ended, live mode replaced by another): fix round 1, F3.
+  // has ended, live mode replaced by another).
   QA.newRunClears = (prev, st) => {
     const j = st && st.job, pj = prev && prev.job;
     const started = !!(prev && j && (!pj || pj.id !== j.id || pj.created !== j.created));
@@ -329,11 +329,12 @@
   }
 
   // The analyzer's own figures (QA.S.char): read again when what they depend on changes (the unit, its rate, the wiring,
-  // the ceiling, a characterisation or baseline kept); and when a characterisation ends, its ending and readout shown
+  // the ceiling and what is tested, the source, a characterisation or baseline kept); and when a characterisation ends, its ending and readout shown
   const charKey = (st) => JSON.stringify([st.analyzer.connected, st.analyzer.unitLabel || '', st.analyzer.rate || 0, st.project ? st.project.path : '',
     ((st.settings || {}).path || {}).mode || '', ((st.settings || {}).path || {}).in || '', ((st.settings || {}).session || {}).ceiling || 0,
     st.baseline ? st.baseline.at : '', st.job && st.job.kind === 'characterise' ? st.job.id + st.job.state : '',
-    ((st.settings || {}).dac || {}).source || '']);
+    ((st.settings || {}).dac || {}).source || '', ((st.settings || {}).session || {}).dut || '']);
+  QA.charKey = charKey;
   async function fetchChar() {
     try { QA.S.char = await QA.get('/api/v1/analyzer/characterisation'); } catch (e) { QA.report('characterisation', e); }
     QA.render();
@@ -564,7 +565,7 @@
   QA.on('repeat', () => start('repeat'));
   QA.on('stop', async (t) => {
     const st = QA.S.server;
-    // a Cancel drawn for a job cancels that job only: one ended meanwhile, with another started, is left alone (C2)
+    // a Cancel drawn for a job cancels that job only: one ended meanwhile, with another started, is left alone
     const jid = t && t.dataset && t.dataset.job;
     if (jid) { if (QA.jobActive(st.job) && st.job.id === jid) await call(() => QA.post('/api/v1/jobs/' + jid + '/cancel', {})); return; }
     if (QA.jobActive(st.job)) await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));
@@ -621,14 +622,14 @@
   // still names its own)
   // The analyzer's own figures: the sheet (Characterise this analyzer), its ticks and its own hookup, Start; the readout
   // Opening the sheet silences the outputs, stops live mode and the tone kept between runs, and withdraws the page's
-  // hookup, before the person is asked to disconnect anything (fix round 1, S4)
+  // hookup, before the person is asked to disconnect anything
   QA.on('char-open', async (t) => {
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
     if (!C) return;                                                 // refused (a job running, still playing): said by call
     QA.S.char = C;
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
     const ticks = {};
-    // a part greyed only for a DAC source keeps its tick, for when the analyzer's outputs are chosen (fix round 2, N5)
+    // a part greyed only for a DAC source keeps its tick, for when the analyzer's outputs are chosen
     const playsOnly = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
     C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled || (C.sheet.playsBlocked && playsOnly[p.key])) ticks[p.key] = !!p.ticked; });
     if (t.dataset.only) Object.keys(ticks).forEach((k) => { ticks[k] = k === t.dataset.only; });
@@ -686,7 +687,7 @@
     else if (el) { body.answer = el.value; el.blur(); }
     const r = await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
     // what was typed goes only once it is taken, and only if it is still the draft of the prompt answered: a late
-    // answer never clears what is being typed for the next prompt (fix round 2, C2)
+    // answer never clears what is being typed for the next prompt
     if (r && QA.S.ui.jobAnswerKey === key) QA.S.ui.jobAnswer = '';
     if (!r && QA.S.ui.continued === key) QA.S.ui.continued = null;   // not carried on: the button answers again
   });
@@ -702,7 +703,7 @@
     // the hookup: the run then stops only where the bench must change (the owner, 26 November)
     // the `before` of the level picked, as the app binds it (GET /recipes/{id}?pick.…), not the default level's
     // (from the very picks Run sends, taken before anything was fetched, never the card read again; a fetch that fails
-    // stops here, never the default level's words instead: fix round 2, C1)
+    // stops here, never the default level's words instead)
     let bound = r;
     const L = (r && r.levels) || {}, q = {};
     Object.keys(ask || {}).forEach((n) => { if (!L[n] || ask[n] !== L[n].default) q['pick.' + n] = ask[n]; });

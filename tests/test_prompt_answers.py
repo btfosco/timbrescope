@@ -146,7 +146,7 @@ def test_a_plain_prompt_still_takes_a_plain_continue_and_refuses_a_choice(ctl):
     _wait(ctl, job["id"], ("cancelled",))
 
 
-# ---- a recipe step's note is optional unless the step says it is required (fix round 1, F1) --------------------------
+# ---- a recipe step's note is optional unless the step says it is required --------------------------
 
 def test_a_recipe_note_is_optional_unless_the_step_requires_it(ctl):
     from app import recipes as RC
@@ -192,7 +192,7 @@ def test_a_typed_answer_must_be_text_and_a_refusal_is_logged(ctl):
 
 @pytest.mark.parametrize("value", [1, 0, "yes", "true", None.__class__])
 def test_note_required_takes_only_true_or_false(value):
-    """Fix round 2, C6: 1 or 0 is not a yes or a no (1 used to pass the check and be dropped to optional)."""
+    """1 or 0 is not a yes or a no (1 used to pass the check and be dropped to optional)."""
     from app import recipes as RC
     step = {"meas": "noise", "name": "Required", "note": "Bias, mA", "noteRequired": value}
     with pytest.raises(RC.RecipeError) as e:

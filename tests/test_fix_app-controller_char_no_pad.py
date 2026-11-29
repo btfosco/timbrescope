@@ -1,6 +1,6 @@
 """The characterisation plays in bare loopback [design 7.6: "none needs parts beyond the loopback cable and shorting
 caps"], and the driver is told so (Controller._bench_bare). The characterisation starts only on its own sheet's
-confirmation, whose first check is that nothing but the analyzer is connected (fix round 2, D1: the page's hookup,
+confirmation, whose first check is that nothing but the analyzer is connected (the page's hookup,
 where a Project page's attenuator or gain was in the loop and refused it, no longer starts one); a part the Project
 page names is then never applied to what it plays or reads, so the analyzer's figures are never kept off by it.
 

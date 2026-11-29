@@ -38,6 +38,11 @@ class AboveCeiling(QA403Error):
     """A tone would exceed the output ceiling."""
 
 
+class OtherUnit(QA403Error):
+    """The analyzer opened is not the one expected (another serial, or none readable): closed again, nothing written to
+    it."""
+
+
 class Silenced(QA403Error):
     """A stream stopped part way because its signal lost its authorisation (the outputs disarmed): the rest of it was
     not handed to the analyzer."""

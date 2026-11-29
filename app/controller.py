@@ -33,7 +33,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 import numpy as np
 
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
-from qa403.errors import NotArmed
+from qa403.errors import NotArmed, OtherUnit
 from qa403 import protocol as P
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
@@ -1857,7 +1857,7 @@ class Controller:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
                                         "Confirm it again before anything plays.")
                     job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
-                    # (the characterisation plays on its own sheet's confirmation only, never this one: fix round 2, D1;
+                    # (the characterisation plays on its own sheet's confirmation only, never this one;
                     # what stops it is below, _char_unsafe)
                     if job is not None and getattr(job, "dac_player", None) is not None:
                         # [design 4.3]: the program plays test files to what the confirmation named: with it gone (who
@@ -1869,7 +1869,7 @@ class Controller:
             cj = self.job if self.job is not None and self.job.kind == "characterise" and self.job.state in ("running", "waiting") else None
             if cj is not None:
                 why = self._char_unsafe(cj, new)
-                if why:                                # a DAC chosen, or the project's ceiling lowered under its level (A1)
+                if why:                                # a DAC chosen, or the project's ceiling lowered under its level
                     cj.cancel_why = cj.cancel_why or why
                     cj.cancel.set()
                     cj.resume.set()
@@ -2105,7 +2105,7 @@ class Controller:
         reachable there; the error itself was logged when it happened, and the run's own record keeps its checks."""
         gone = []
         if self.char_job is not None and self.char_job.id != jid and self.char_job.done.is_set():
-            self.char_job = None                       # the characterisation's ending goes as the next run starts (B4)
+            self.char_job = None                       # the characterisation's ending goes as the next run starts
         # what a project's settings left out (said as it opened) is the project's, not a run's: it stays
         if self.error and not self._error_is_analyzers() and self.error != getattr(self, "_left_said", None):
             gone.append(self.error)
@@ -3432,7 +3432,7 @@ class Controller:
         """A copy of any recipe, as one of the user's own, to change: its levels, steps and words as written."""
         src = self.recipe(rid, raw=True)
         copy_ = {k: copy.deepcopy(src.get(k)) for k in ("about", "needs", "device", "session", "steps")}
-        if src.get("before"):                          # what is to be set before it starts goes with the copy (F2)
+        if src.get("before"):                          # what is to be set before it starts goes with the copy
             copy_["before"] = copy.deepcopy(src["before"])
         for k in ("levels", "every", "everyFormat"):   # its levels, running at every entry of one, or once for each format
             if src.get(k):
@@ -7252,7 +7252,7 @@ class Controller:
         needs = info.get("needs")
         if needs is None:
             # a note is optional unless its step says it is required (noteRequired): the rule is about answers that
-            # decide something (fix round 1, F1)
+            # decide something
             needs = "choice" if choices else "answer" if info.get("note") and info.get("noteRequired") else None
         p["needs"] = needs
         return p
@@ -7318,7 +7318,7 @@ class Controller:
                                                       f"which asks: {asks} Nothing was carried on.")
             try:
                 self._answer_needed(jid, job.prompt or {}, answer, choice)
-            except ApiError as e:                      # a refusal is said in the log, so it stays reachable (F3)
+            except ApiError as e:                      # a refusal is said in the log, so it stays reachable
                 self._log("job", f"Refused a Continue ({e.code}): {e.message}", job=job.id)
                 raise
             who, how = self._continued_by(by)
@@ -8021,22 +8021,24 @@ class Controller:
 
     def _char_for_dac(self, rate: int, wiring: str) -> Tuple[Optional[dict], Optional[str]]:
         """(the lock held) The connected unit's characterisation for a DAC run at that rate and wiring, and why none
-        when none: only a record that stands current (or current with points left out, said as skipped) is handed to
-        it; one out of date is treated as none, its figures "not judged" against it (fix round 2, B2). The serial is
-        only ever a key in the baselines."""
+        when none (CH.for_dac): only a record that stands current for the firmware the unit runs now (or current with
+        points left out, said as skipped) is handed to it; one out of date is treated as none, its figures "not
+        judged" against it. The serial is only ever a key in the baselines."""
         from . import characterise as CH
         qa = self.qa
         try:
             fig = CH.kept(self.store, int(rate), wiring, unit=qa.info.serial if qa is not None and qa.info else "")
         except Exception:                              # noqa: BLE001  none readable: the run says so
             return None, "The analyzer's characterisation couldn't be read: DAC figures are not judged against it."
-        if not fig:
-            return None, "The analyzer is not characterised for these inputs: DAC figures are not judged against it."
-        st = CH.standing(fig, wiring, firmware=getattr(qa, "firmware", None) if qa is not None else None)
-        if st["state"] not in ("current", "skipped"):
-            return None, ("The analyzer's characterisation for these inputs is out of date (" + st["words"].rstrip(".")
-                          + "), so DAC figures are not judged against it: characterise it again.")
-        return fig, None
+        return CH.for_dac(fig, wiring, firmware=self._unit_firmware(qa))
+
+    @staticmethod
+    def _unit_firmware(qa) -> Any:
+        """The connected unit's firmware as standing() takes it: CH.FIRMWARE_UNREAD when it can't be read, never
+        assumed equal to a record's."""
+        from . import characterise as CH
+        fw = getattr(qa, "firmware", None) if qa is not None else None
+        return CH.FIRMWARE_UNREAD if fw is None else fw
 
     def _dac_ctx(self, job: Job, m: str, snap: dict, qa, ctx) -> Callable[[], None]:
         """Give a DAC measurement's context what app.dacsource reads: the held stream as ctx.sink
@@ -8358,7 +8360,7 @@ class Controller:
     BASELINE_WIRINGS = ("unbalanced", "balanced")
 
     # The levels the characterisation's sheet offers to play up to, chosen by the person for this run (the owner's
-    # design, fix rounds 1 and 2): 0 dBV unless another is chosen. With no project open it is capped only by the
+    # design): 0 dBV unless another is chosen. With no project open it is capped only by the
     # analyzer's own limit (char_arm_dbv); inside an open project its ceiling still holds, and a level above it is greyed
     # and refused. The program never changes a ceiling.
     CHAR_LEVELS = ((0.0, "The lower ranges only: the points whose tone would pass 0 dBV (the clip points, the harmonics "
@@ -8376,11 +8378,12 @@ class Controller:
     def _char_settings(self) -> dict:
         """(the lock held) The settings a characterisation reads: the open project's; with none open, the program's
         defaults with the connected analyzer's own (rate, waits, demo), never what the project last closed left (its
-        source, its ceiling, its wiring)."""
+        source, its ceiling, its wiring, its output range: Auto)."""
         if self.session is not None:
             return self.settings
         s = copy.deepcopy(ST.defaults())
         s["analyzer"] = copy.deepcopy(self.settings["analyzer"])
+        s["analyzer"]["outRange"] = ST.defaults()["analyzer"]["outRange"]     # Auto: a pin is the project's own
         return s
 
     def _char_ceiling(self) -> float:
@@ -8429,7 +8432,7 @@ class Controller:
         """(the lock held) Raise _HookupLost unless what the characterisation was confirmed on still stands, checked
         at every prompt and before every arming (the rate's reconnection's too): the same analyzer (the one that owns
         the job) at the same level, the signal not from a DAC now, and the open project's ceiling still at or above
-        the level (fix round 2, A1)."""
+        the level."""
         if self._char_unit() != job.char_unit or self._char_hookup(job.char_level)["key"] != job.hookup_key:
             raise _HookupLost("The analyzer connected is not the one the characterisation's sheet was confirmed "
                               "for: nothing more was played. Confirm the sheet again and start it again.")
@@ -8505,8 +8508,8 @@ class Controller:
         of each rate, the figures kept beside the unit's baselines. It plays from the analyzer's own outputs in
         loopback. `by`: who started it, for the log. `steps`: the step keys to run (default every step marked default:
         all but the rate wait). `baseline`: "unbalanced" or "balanced" to keep the analyzer's baseline for analogue
-        readings in the same job ("Check the analyzer"'s readings). `confirm` {key, checks}, always needed (fix round 2,
-        D1): the characterisation's own hookup at `level` (0, 10 or 16.5 dBV, 0 left out) as GET
+        readings in the same job ("Check the analyzer"'s readings). `confirm` {key, checks}, always needed: the
+        characterisation's own hookup at `level` (0, 10 or 16.5 dBV, 0 left out) as GET
         /analyzer/characterisation's sheet.levels gives it, bound to the analyzer connected and the level. In order:
         a part that plays while the signal comes from a DAC is refused (409 dac_source_set), then a request without
         confirm (400 confirm_needed), a level the sheet doesn't offer (400), one above the open project's ceiling (409
@@ -8529,7 +8532,7 @@ class Controller:
             plays = any(k in CH.TONE_PROMPTS for k in keys) or baseline is not None
             if plays and ST.dac_digital(cs):
                 # the analyzer's outputs never play while the signal is to come from a DAC: refused first, whatever else
-                # the request says (fix rounds 1 and 2, S1, A7)
+                # the request says
                 raise ApiError(409, "dac_source_set", "Where the signal comes from is "
                                f"{cs['dac']['source']}: the analyzer's outputs are not to play. The "
                                "characterisation's loopback, swap and wait after a rate change, and the baseline, play "
@@ -8572,7 +8575,7 @@ class Controller:
                 raise ApiError(400, "nothing_ticked", "Nothing to measure: tick a step of the characterisation (steps) "
                                                       "or the baseline (baseline).")
             self._stop_live_and_idle(None)
-            if self.hookup is not None:                # the bench is about to be rewired: the page's hookup goes (N1)
+            if self.hookup is not None:                # the bench is about to be rewired: the page's hookup goes
                 self.hookup = None
                 self._log("hookup", "Hookup withdrawn: the analyzer's characterisation rewires the bench.")
             if self._dac_held is not None:             # a DAC held for the session is let go of: the analyzer is the bench now
@@ -8583,7 +8586,7 @@ class Controller:
             job.hookup_key = hk["key"]
             job.char_baseline = baseline
             # what it was started with, taken under the lock it was checked under: a change made after never reaches
-            # what it plays (fix round 1, S2); the unit that owns it (fix round 2, A2)
+            # what it plays; the unit that owns it
             job.char_settings = copy.deepcopy(cs)
             job.char_level = level
             job.char_unit = self._char_unit()
@@ -8646,17 +8649,25 @@ class Controller:
                 qa = QA403(sample_rate=int(rate), settle_s=settle, relock_s=relock, keepalive_s=P.KEEPALIVE_S, capture_384=cap)
             qa.output_pin = pin
             qa.on_lost = self._keepalive_lost(qa)
-            qa.connect()
+            job = self.job
+            owned = job is not None and job.kind == "characterise" and not job.cancel.is_set()
+            try:
+                # the unit that owns the characterisation, checked before anything is written to the one opened
+                qa.connect(expect_serial=job.char_unit[1] if owned else None)
+            except OtherUnit:
+                why = ("The analyzer opened again after the change of rate is another analyzer, or one whose "
+                       "identity can't be read: the characterisation stopped, nothing more played or was read.")
+                self._log("analyzer", why, job=job.id)
+                job.cancel_why = job.cancel_why or why
+                job.cancel.set()
+                raise E.Cancelled(why) from None
             qa.on_capture = self._on_capture
             if wiring is not None:
                 qa.input_wiring = wiring
             if over is not None:
                 qa.input_over = over
             # the program follows the driver it now has, whatever happens next: the driver in use, the job's and the
-            # settings' rate agree (fix round 2, N2)
-            job = self.job
-            demo = bool(self.settings["analyzer"].get("demo"))
-            serial = (qa.info.serial if qa.info else "") or ""
+            # settings' rate agree
             self.qa = qa
             self.settings = new_s
             self._apply_unit(qa)
@@ -8664,16 +8675,6 @@ class Controller:
             ctx.qa = qa
             self._log("analyzer", f"Characterisation: capture rate {int(rate) / 1000:g} kHz")
             self._bump()
-            if job is not None and job.kind == "characterise" and not job.cancel.is_set():
-                # the analyzer now open is checked against the one that owns the job before the job may use it: another
-                # unit, or one whose serial can't be read, stops the job, never armed (fix round 2, A2)
-                if not serial or (demo, serial) != job.char_unit:
-                    why = ("The analyzer opened again after the change of rate is another analyzer, or one whose "
-                           "identity can't be read: the characterisation stopped, nothing more played or was read.")
-                    self._log("analyzer", why, job=job.id)
-                    job.cancel_why = job.cancel_why or why
-                    job.cancel.set()
-                    raise E.Cancelled(why)
             if armed is not None:
                 # armed again only on a confirmation that still stands, at the level the job was started with
                 try:
@@ -8725,9 +8726,9 @@ class Controller:
             ctx.own_level = True                       # its notes name the level chosen on the sheet, not a project's ceiling
 
             def part_done(partial):
-                # each part kept as soon as it is read through, not when the job ends (fix round 1, K1), under the unit
-                # that owns the job and read it (fix round 2, A2); one that can't be kept stops the job there, so no
-                # more is read that couldn't be kept either (fix round 2, B3)
+                # each part kept as soon as it is read through, not when the job ends, under the unit
+                # that owns the job and read it; one that can't be kept stops the job there, so no
+                # more is read that couldn't be kept either
                 with self.lock:
                     try:
                         CH.keep(self.store, partial["rate"], partial["wiring"], partial, unit=job.char_unit[1])
@@ -8850,7 +8851,7 @@ class Controller:
                 try:
                     CH.keep(self.store, out["rate"], out["wiring"], out, unit=unit)
                     job.char_stored = list(ran)
-                except Exception as e:                 # noqa: BLE001  said with what did reach storage (B3)
+                except Exception as e:                 # noqa: BLE001  said with what did reach storage
                     save_failed = _CharNotKept(self._char_keep_words(out, e))
                     if stopped is None:
                         stopped = save_failed
@@ -8880,7 +8881,7 @@ class Controller:
                     ending = ("The characterisation finished, but no part of it was read, so "
                               + ("no DAC characterisation was kept." if base else "nothing was kept.") + base_words)
                 else:
-                    # a baseline-only run: said plainly that no DAC characterisation came of it (fix round 2, B5)
+                    # a baseline-only run: said plainly that no DAC characterisation came of it
                     ending = ((base_words.strip() + f" {when}. No DAC characterisation was kept: no part of it was "
                                "ticked.") if base else "Nothing was read, so nothing was kept.")
             else:
@@ -8899,7 +8900,7 @@ class Controller:
                        + (", and the baseline" if base else ""))
             job.results.append({"measurement": "characterise", "runId": None, "summary": summary, "verdict": None,
                                 # when it ended, and the words the ending used for it: the window says it in its own
-                                # date style (fix round 2, C8)
+                                # date style
                                 "ending": ending, "endedAt": ended_at, "endedWords": when, "readout": readout,
                                 "kept": {"wiring": (out or {}).get("wiring"), "stepsRun": stored,
                                          "rates": (kept_fig or {}).get("ratesRead") or [],
@@ -8982,7 +8983,7 @@ class Controller:
             qa = self.qa
             connected = qa is not None and qa.connected
             rate = int(qa.sample_rate) if connected else int(self.settings["analyzer"]["rate"])
-            cs = self._char_settings()                 # with no project open: defaults, never the last project's (A6)
+            cs = self._char_settings()                 # with no project open: defaults, never the last project's
             wiring = ST.wiring(cs["path"])["in"]
             steps = [{"key": st["key"], "ask": st["ask"], "needs": st["needs"], "default": st["default"],
                       "do": list(st["do"]), "reads": st["reads"]} for st in CH.STEPS]
@@ -9028,7 +9029,7 @@ class Controller:
                 out["words"] = (f"Nothing is kept for this analyzer at {rate / 1000:g} kHz with {wiring} inputs: "
                                 "characterise it (POST /api/v1/analyzer/characterise).")
             unb = CH.kept(self.store, rate, "unbalanced", unit=mine)
-            wirings = standing_of(mine, rate, getattr(qa, "firmware", None))
+            wirings = standing_of(mine, rate, self._unit_firmware(qa) if connected else None)
             base = base_of(mine, rate, wiring)
             unb_st = wirings[0]
             blocked = (f"Where the signal comes from is {cs['dac']['source']}: the analyzer's outputs are not "
@@ -9058,7 +9059,7 @@ class Controller:
                          "ticked": False, "beside": "Not built yet: DAC readings with balanced inputs run, but read "
                                                     "'not judged'."}]
                     # with a DAC as the source the shorted inputs' noise is a part of its own (it plays nothing): the
-                    # parts that play are greyed (fix round 2, A7)
+                    # parts that play are greyed
                     + ([{"key": "shorted", "label": "For DAC readings: the shorted inputs' noise only", "enabled": True,
                          "ticked": unb_st["state"] in ("none", "outOfDate"),
                          "beside": "Every input range's own noise at each capture rate: it plays nothing, so it can be "
@@ -9074,7 +9075,7 @@ class Controller:
                                    "capture rate, so DAC runs wait no longer than they need."}],
                     # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
                     # from it; inside an open project its ceiling holds (a level above it greyed, with why), and no
-                    # ceiling is ever changed (fix rounds 1 and 2, S6, D2)
+                    # ceiling is ever changed
                     "level": self.CHAR_LEVELS[0][0],
                     "levels": [level_of(lv, adds) for lv, adds in self.CHAR_LEVELS],
                     "playsBlocked": blocked,
@@ -11736,7 +11737,7 @@ class Controller:
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
                     "view": self._view(), "job": self.job.public() if self.job else None,
                     # the last characterisation, its ending kept apart from a project's job (opening one keeps it) until
-                    # the next run starts (fix round 2, B4)
+                    # the next run starts
                     "charJob": self.char_job.public() if self.char_job is not None else None,
                     "live": self.live.public() if self.live else None, "liveFrozen": self.frozen_info(), "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),

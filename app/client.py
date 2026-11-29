@@ -1387,7 +1387,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "characterise":
             conf = None
             if a.confirm:
-                # never ticked unseen (fix round 2, A3): the key the person was shown earlier (--key: one changed since
+                # never ticked unseen: the key the person was shown earlier (--key: one changed since
                 # is refused by the app), or the checks shown here and a typed yes at this terminal
                 lv = 0.0 if a.level is None else a.level
                 sheet = c.characterisation().get("sheet") or {}

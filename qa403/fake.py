@@ -22,6 +22,7 @@ from __future__ import annotations
 import functools
 import math
 import threading
+import contextlib
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -271,7 +272,7 @@ class FakeAnalyzer(Transport):
     def is_streaming(self) -> bool:
         return self.streaming
 
-    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None, stop=None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None, stop=None, stop_gate=None) -> bytes:
         """As the real transport's: started (one acquisition's own notice, QA403.on_started) is told once, when the
         samples flow, here at the stream's start on the source's time base; a fault of its own never breaks the
         acquisition. stop: asked before each chunk is handed over, as the real transport asks it (Silenced, nothing more
@@ -281,12 +282,15 @@ class FakeAnalyzer(Transport):
         with self._io:                    # the acquisition's own, held under the acquisition's lock
             if stop is not None:
                 n = len(out) // P.CHUNK_BYTES
+                held = stop_gate if stop_gate is not None else contextlib.nullcontext()
                 for i in range(n):
-                    if stop():
-                        raise Silenced(f"stopped at chunk {i} of {n}: the outputs were disarmed (simulated)")
                     hook = getattr(self, "on_chunk", None)
                     if hook is not None:
                         hook(i)
+                    with held:                  # the last look and the handing over: one step to a disarm
+                        if stop():
+                            raise Silenced(f"stopped at chunk {i} of {n}: the outputs were disarmed (simulated)")
+                        self.chunks_handed = getattr(self, "chunks_handed", 0) + 1
             self._notice = started
             self._stop_paced = stop if self.speed > 0 else None     # paced: asked again as each chunk's time passes
             try:

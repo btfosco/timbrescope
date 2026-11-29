@@ -35,7 +35,8 @@ import numpy as np
 
 from . import protocol as P
 from . import signals
-from .errors import AboveCeiling, CaptureOnly, NotArmed, NotConnected, QA403Error, Silenced, TransferError, Unplugged
+from .errors import (AboveCeiling, CaptureOnly, NotArmed, NotConnected, OtherUnit, QA403Error, Silenced, TransferError,
+                     Unplugged)
 from .transport import DeviceInfo, Transport, UsbTransport, stream_depth
 
 REST_INPUT_DBV = 42
@@ -54,9 +55,10 @@ def _takes_stop(transport) -> bool:
     time: a stream can be replaced on the object or its class at any time."""
     import inspect
     try:
-        return "stop" in inspect.signature(transport.stream).parameters
+        ps = inspect.signature(transport.stream).parameters
     except (TypeError, ValueError):
         return False
+    return "stop" in ps and "stop_gate" in ps
 
 
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
@@ -156,6 +158,9 @@ class QA403:
         self.settle_s = settle_s              # wait after an input-range change before recording
         self.via6_s = via6_s                  # minimum time between the attenuator coming out and 0 dBV; None: no wait
         self.ceiling_dbv: Optional[float] = None
+        # taken by disarm, and by a stream around its last look at the stop and its handing over of a chunk, so no chunk
+        # is handed over once disarm has returned
+        self.arm_gate = threading.RLock()
         # Set when a block that played read past INPUT_PEAK_LIMIT_V on an input ({channel, peakV, words}): the output is
         # disarmed then, and stays refused (armed False, NotArmed with the words) until the caller sets it back to None,
         # which it does only once the hookup has been confirmed again: arm() alone doesn't clear it.
@@ -244,8 +249,14 @@ class QA403:
                     "peakV": round(float(r["peakV"]), 3)} for c, r in sorted(reach.items())}
 
     # -- connection -------------------------------------------------------------------------------------------------
-    def connect(self) -> DeviceInfo:
+    def connect(self, expect_serial: Optional[str] = None) -> DeviceInfo:
+        """Open the analyzer and set it up. expect_serial: the unit it must be; another serial, or none readable, is
+        closed again before anything is written to it (writing the sample rate clicks the outputs): OtherUnit."""
         info = self.transport.open()
+        if expect_serial is not None and (not info.serial or info.serial != expect_serial):
+            self.transport.close()
+            raise OtherUnit("The analyzer opened is another one, or one whose serial can't be read: nothing was written "
+                            "to it.")
         try:
             self._verify_link()
             self._rest()
@@ -506,7 +517,8 @@ class QA403:
                            "names: nothing played.")
 
     def disarm(self) -> None:
-        self.ceiling_dbv = None
+        with self.arm_gate:           # never between a stream's last look at the stop and its handing over of a chunk
+            self.ceiling_dbv = None
 
     @property
     def input_changed_at(self) -> float:
@@ -707,8 +719,9 @@ class QA403:
         kw = {} if started is None else {"started": started}
         if playing and not self.capture_only and _takes_stop(self.transport):
             # sound stops when its authorisation goes (Stop, Cancel, Outputs off, a hookup withdrawn, a block past the
-            # inputs' limit): the rest of the tone is not handed to the analyzer, chunk by chunk (fix round 2, D3)
+            # inputs' limit): the rest of the tone is not handed to the analyzer, chunk by chunk
             kw["stop"] = lambda: self.ceiling_dbv is None or self.input_over is not None
+            kw["stop_gate"] = self.arm_gate
         try:
             data_in = (self.transport.stream(data_out, stream_depth(fs), **kw) if self.capture_only
                        else self.transport.stream(data_out, **kw))

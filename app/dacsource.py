@@ -1612,7 +1612,7 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
                             "characterisation": ch_json, "plans": [p.to_json() for p in ps],
                             "captureAsked": asked_fs, "mainsHz": mains}
     if ch_json is None and getattr(ctx, "characterisation_why", None):
-        meta["characterisationWhy"] = ctx.characterisation_why     # none, or none current: why (fix round 2, B2)
+        meta["characterisationWhy"] = ctx.characterisation_why     # none, or none current: why
     if isinstance(levels, dict) and isinstance(levels.get("l2VByChannel"), dict) and levels["l2VByChannel"]:
         # [AES17 6.4.1, 6.3.4]: each channel's own L2 from the last device check; "l2V" alone is the lower channel's
         meta["l2VByChannel"] = dict(levels["l2VByChannel"])

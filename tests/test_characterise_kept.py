@@ -1,4 +1,4 @@
-"""What the characterisation keeps, fix round 1: each part kept when it is finished (not when the job ends); a part run
+"""What the characterisation keeps: each part kept when it is finished (not when the job ends); a part run
 again over an earlier record replaces only itself, every other part keeping its own date, firmware, level and notes;
 nothing missing made to look present, nothing old made to look new; "current" only with real coverage; a relock timed
 alone is not a baseline; the readout's attributions (the swap's sense, a shared legacy clip point).
@@ -70,7 +70,7 @@ def _full(**over):
     return fig
 
 
-# ---- K1: each part kept when it is finished -------------------------------------------------------------------------
+# ---- each part kept when it is finished -----------------------------------------------------------------------------
 
 def test_the_parts_finished_are_kept_while_the_job_still_waits(ctl):
     job = ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl))
@@ -88,7 +88,7 @@ def test_the_parts_finished_are_kept_while_the_job_still_waits(ctl):
     _wait(ctl, job["id"], ("cancelled",))
 
 
-# ---- K2: merging and standing ---------------------------------------------------------------------------------------
+# ---- merging and standing -------------------------------------------------------------------------------------------
 
 def test_a_part_run_again_replaces_only_itself_and_dates_the_record_by_its_oldest_part():
     old = _full()
@@ -102,7 +102,7 @@ def test_a_part_run_again_replaces_only_itself_and_dates_the_record_by_its_oldes
     assert got["ceilingDbv"] == 16.5 and "notRun" not in got
     assert got["notes"] == ["a shorted note", "a loopback note"]                # each part keeps its own words
     # the part run again replaces the whole of itself: its other rates' noise read before is not kept under its new
-    # date and firmware (fix round 2, B1; round 1 kept them)
+    # date and firmware (they were kept before)
     assert got["noiseDbv"] == {"0|48000": {"L": -111.0, "R": -111.0}}
 
 
@@ -152,13 +152,13 @@ def test_a_relock_timed_alone_is_not_a_baseline(ctl):
     ctl._baselines = None
     got = {b["wiring"]: b for b in ctl.characterisation()["baselines"]}
     assert got["unbalanced"]["state"] == "none"
-    # the sheet ticks the baseline for that wiring: what is missing (N6: the wiring set, the value asserted)
+    # the sheet ticks the baseline for that wiring: what is missing (the wiring set, the value asserted)
     ctl.new_project("Unbalanced")
     ctl.patch_settings({"path": {"mode": "Unbalanced"}})
     assert next(p for p in ctl.characterisation()["sheet"]["parts"] if p["key"] == "baseline")["ticked"] is True
 
 
-# ---- K3: the readout's attributions ---------------------------------------------------------------------------------
+# ---- the readout's attributions -------------------------------------------------------------------------------------
 
 def test_the_readout_says_the_swaps_sense_and_a_legacy_clip_point_as_shared():
     ro = CH.readout(_full())
@@ -183,10 +183,10 @@ def test_the_ending_with_the_polarity_skipped_and_a_baseline_kept_says_no_dac_ch
     assert "nothing was kept" not in end and "no DAC characterisation was kept" in end and "Baseline kept" in end, end
 
 
-# ---- fix round 2 -----------------------------------------------------------------------------------------------------
+# ---- a part run again, what "current" needs, failures, the balanced prompt, a part not kept, the ending kept -------
 
 def test_a_part_reread_for_some_rates_drops_that_parts_old_rates_rather_than_redate_them():
-    """B1, the simpler of the two: a part run again replaces the whole of that part, its old rates' figures with it."""
+    """A part run again replaces the whole of that part, its old rates' figures with it."""
     new = {"noiseDbv": {f"{r}|48000": {"L": -111.0, "R": -111.0} for r in C.RANGES_DBV}, "rate": 48000,
            "wiring": "unbalanced", "stepsRun": ["shorted"], "made": "2026-11-28T10:00:00Z", "notes": [],
            "parts": {"shorted": {"made": "2026-11-28T10:00:00Z", "firmware": 61, "notes": [], "above": []}}}
@@ -295,3 +295,39 @@ def test_a_not_current_characterisation_is_not_handed_to_a_dac_run(ctl):
     with ctl.lock:
         got, why = ctl._char_for_dac(48000, "unbalanced")
     assert got is None and "not judged" in why
+
+
+# ---- firmware: the required parts' decide; an optional one from another firmware is left out on its own --------------
+
+def test_an_optional_part_from_another_firmware_is_left_out_on_its_own():
+    fig = _full()
+    fig["parts"]["polarity"]["firmware"] = 59
+    st = CH.standing(fig, "unbalanced", firmware=60)
+    assert st["state"] == "skipped", st
+    assert "polarity" in st["short"] and "firmware 59" in st["short"], st
+    got, why = CH.for_dac(fig, "unbalanced", firmware=60)
+    assert got is not None and why is None
+    assert "polarity" not in got and "polarityKnown" not in got and "polarity" not in got["parts"]
+    # a required part from another firmware: the whole record is not current, as before
+    fig["parts"]["loopback"]["firmware"] = 59
+    assert CH.standing(fig, "unbalanced", firmware=60)["state"] == "outOfDate"
+    assert CH.for_dac(fig, "unbalanced", firmware=60)[0] is None
+
+
+def test_a_unit_whose_firmware_cant_be_read_has_no_current_record():
+    st = CH.standing(_full(), "unbalanced", firmware=CH.FIRMWARE_UNREAD)
+    assert st["state"] == "outOfDate" and "firmware can't be read" in st["words"], st
+    got, why = CH.for_dac(_full(), "unbalanced", firmware=CH.FIRMWARE_UNREAD)
+    assert got is None and "firmware can't be read" in why
+
+
+def test_the_loopback_run_again_replaces_its_close_in_skirt_too():
+    old = _full(closeInSRtHz=[[10.0, 4e-12], [100.0, 5e-13]])
+    new = {"closeInSRtHz": [[10.0, 9e-12], [100.0, 7e-13]], "harmonics": {}, "rate": 48000, "wiring": "unbalanced",
+           "stepsRun": ["loopback"], "made": "2026-11-28T10:00:00Z", "notes": [],
+           "parts": {"loopback": {"made": "2026-11-28T10:00:00Z", "firmware": 60, "notes": [], "above": []}}}
+    assert CH._merge(old, new)["closeInSRtHz"] == [[10.0, 9e-12], [100.0, 7e-13]]
+    # left out, it is carried over as it was
+    other = {"noiseDbv": {}, "rate": 48000, "wiring": "unbalanced", "stepsRun": ["shorted"], "made": "2026-11-28T10:00:00Z",
+             "notes": [], "parts": {"shorted": {"made": "2026-11-28T10:00:00Z", "firmware": 60, "notes": [], "above": []}}}
+    assert CH._merge(old, other)["closeInSRtHz"] == [[10.0, 4e-12], [100.0, 5e-13]]

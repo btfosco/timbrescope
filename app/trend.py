@@ -16,6 +16,7 @@ import numpy as np
 
 from qa403 import measure as M
 from qa403 import sweep as SW
+from qa403.errors import NotArmed
 
 from . import engine as E
 from . import words as W
@@ -102,16 +103,24 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
                 break
             raise E.MeasureError("Nothing was typed" + (" for the first reading" if k == 0 else " and there is only one reading")
                                  + ": a run by hand needs at least two, each with what it was set to.")
-        if tone:
-            if g["range"] == "Auto":
-                E._set_range(ctx, E._auto_measure_range(ctx, f, dbv, chans, False))
+        try:
+            if tone:
+                if g["range"] == "Auto":
+                    E._set_range(ctx, E._auto_measure_range(ctx, f, dbv, chans, False))
+                else:
+                    E._set_range(ctx, int(g["range"]))
+                rec = E._record_tone(ctx, n, f, dbv, chans, False)
+                f_read = getattr(rec, "tone_hz", None) or f
             else:
-                E._set_range(ctx, int(g["range"]))
-            rec = E._record_tone(ctx, n, f, dbv, chans, False)
-            f_read = getattr(rec, "tone_hz", None) or f
-        else:
-            rec = E._quiet_range(ctx, g["range"], n)
-            f_read = None
+                rec = E._quiet_range(ctx, g["range"], n)
+                f_read = None
+        except (E.Cancelled, NotArmed):
+            # a Stop while this reading's tone played: the tone stopped there, this reading is dropped, and the
+            # readings so far are the run, as a Stop while it waits
+            if not ctx.should_stop():
+                raise
+            cancelled = True
+            break
         over += bool(rec.overloaded)
         ranges.append(int(qa.input_range))
         for c, x in (("L", rec.left[:n]), ("R", rec.right[:n])):

@@ -57,6 +57,7 @@ import numpy as np
 from qa403 import measure as M
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.errors import NotArmed
 
 from . import engine as E
 from . import words as W
@@ -2255,10 +2256,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     seen: List[dict] = []                          # each step kept, as read on the fly ({dbv, overloaded, L, R}): where 1 % is bracketed
 
     def take(x, pre):
-        """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads."""
+        """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads; None
+        when a Stop cut its tone short (the step is dropped, the sweep ends cancelled as a Stop between steps ends it)."""
         nonlocal rng
         while True:
-            rec = qa.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            try:
+                rec = qa.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            except NotArmed:
+                if ctx.should_stop():
+                    return None
+                raise
             if pre:
                 rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
             if not (rec.overloaded and g["range"] == "Auto" and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]):
@@ -2328,6 +2335,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             a1, a2 = amplitudes(lv, ratio)
             x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
         rec = take(x, pre)
+        if rec is None:
+            if len(steps) < E.KEEP_STEPS:
+                raise E.Cancelled("cancelled")
+            cancelled, stopped = True, f"cancelled during step {i + 1} of {len(levels)}"
+            break
         if prove is not None and not rec.overloaded:
             why, proofs = pair_proof(rec, lv, f1, f2)
             if why is not None:
@@ -2336,6 +2348,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 extra = int(math.ceil(SW.RETAKE_DWELL_S * fs / SW.P.CHUNK_FRAMES)) * SW.P.CHUNK_FRAMES
                 tr = (np.arange(len(t) + extra) - lead - extra) / fs
                 rec = take(a1 * np.sin(2 * np.pi * f1 * tr) + a2 * np.sin(2 * np.pi * f2 * tr), extra)
+                if rec is None:
+                    if len(steps) < E.KEEP_STEPS:
+                        raise E.Cancelled("cancelled")
+                    cancelled, stopped = True, f"cancelled during step {i + 1} of {len(levels)}"
+                    break
                 first = proofs
                 why, proofs = pair_proof(rec, lv, f1, f2) if not rec.overloaded else (None, {})
                 if why is not None and not SW.takes_agree(first, proofs):
@@ -2445,6 +2462,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     a1, a2 = amplitudes(mid, ratio)
                     x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
                 rec = take(x, pre)
+                if rec is None:
+                    cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"
+                    break
                 if rec.overloaded:
                     break                          # not kept: the bracket stays as the sweep's own steps give it
                 if prove is not None:

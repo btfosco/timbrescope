@@ -1,4 +1,4 @@
-"""The characterisation, fix round 2 (the last): one way to authorise it (the sheet's own confirmation); an open
+"""The characterisation: one way to authorise it (the sheet's own confirmation); an open
 project's ceiling still holds; sound stops when authorisation is lost; the live source and ceiling checked at every
 arming; the unit that owns the job checked before any reconnected driver is adopted; prepare reports success only once
 nothing plays; no project open means no settings of the last project; the shorted inputs alone with a DAC source; the
@@ -70,7 +70,7 @@ def _spy_arm(monkeypatch):
     return armed
 
 
-# ---- D1: one way to authorise a characterisation --------------------------------------------------------------------
+# ---- one way to authorise a characterisation ------------------------------------------------------------------------
 
 def test_a_request_without_the_sheets_confirmation_is_refused_saying_what_to_send(ctl):
     ctl.new_project("Loop")
@@ -83,7 +83,7 @@ def test_a_request_without_the_sheets_confirmation_is_refused_saying_what_to_sen
     assert ctl.job is None and not ctl.qa.armed
 
 
-# ---- D2: inside an open project its ceiling holds -----------------------------------------------------------------
+# ---- inside an open project its ceiling holds ---------------------------------------------------------------------
 
 def test_inside_a_project_a_level_above_its_ceiling_is_greyed_and_refused(ctl):
     ctl.new_project("Quiet")
@@ -99,7 +99,7 @@ def test_inside_a_project_a_level_above_its_ceiling_is_greyed_and_refused(ctl):
     assert all(x["enabled"] for x in ctl.characterisation()["sheet"]["levels"])        # no project: free
 
 
-# ---- A1: the live source and ceiling at every arming ----------------------------------------------------------------
+# ---- the live source and ceiling at every arming --------------------------------------------------------------------
 
 def _to_prompt(c, job, step):
     while True:
@@ -133,7 +133,7 @@ def test_a_project_ceiling_lowered_below_the_level_mid_run_stops_the_job(ctl, mo
     assert not armed
 
 
-# ---- A2, C9, N2: the unit that owns the job -------------------------------------------------------------------------
+# ---- the unit that owns the job -------------------------------------------------------------------------------------
 
 def test_a_reconnect_to_another_unit_is_never_adopted_for_the_job_never_arms_and_keeps_nothing_under_it(ctl, monkeypatch):
     armed = _spy_arm(monkeypatch)
@@ -146,8 +146,16 @@ def test_a_reconnect_to_another_unit_is_never_adopted_for_the_job_never_arms_and
         info = real_open(self)
         opened["n"] += 1
         return info if opened["n"] == 1 else dataclasses.replace(info, serial="FAKE_0002")
+    writes = []                                               # registers written to the replacement: none at all
+    real_write = FakeAnalyzer.write_register
+
+    def write(self, reg, value):
+        if opened["n"] >= 2:
+            writes.append(reg)
+        return real_write(self, reg, value)
     ctl.disconnect()
     monkeypatch.setattr(FakeAnalyzer, "open", open_)
+    monkeypatch.setattr(FakeAnalyzer, "write_register", write)
     ctl.connect()
     ctl.qa.settle_s = 0.0
     assert ctl.qa.info.serial == "FAKE_0001"
@@ -158,6 +166,7 @@ def test_a_reconnect_to_another_unit_is_never_adopted_for_the_job_never_arms_and
     assert j["state"] == "cancelled" and "another analyzer" in (j.get("cancelReason") or ""), j
     assert armed and armed[0][1] == "FAKE_0001"                                   # the first arming happened ...
     assert not [a for a in armed if a[1] == "FAKE_0002"], armed                    # ... the replacement never armed
+    assert writes == [], writes                     # its serial read before anything was written to it (a rate click)
     assert CH.kept(ctl.store, 48000, "unbalanced", unit="FAKE_0002") is None
     assert CH.kept(ctl.store, 96000, "unbalanced", unit="FAKE_0002") is None
     # consistent afterwards: the driver in use and the settings' rate agree
@@ -173,7 +182,7 @@ def test_an_analyzer_whose_identity_cant_be_read_is_not_characterised(ctl, monke
     assert e.value.status == 409 and e.value.code == "unit_unknown"
 
 
-# ---- A4: the stream stops at once ------------------------------------------------------------------------------------
+# ---- the stream stops at once ----------------------------------------------------------------------------------------
 
 def test_disarming_mid_record_stops_the_tone_being_handed_to_the_analyzer_at_once():
     fake = FakeAnalyzer(realtime=False, wiring={"IN L": "OUT L", "IN R": "OUT R"})
@@ -192,7 +201,7 @@ def test_disarming_mid_record_stops_the_tone_being_handed_to_the_analyzer_at_onc
     qa.close()
 
 
-# ---- A5: prepare waits for silence ----------------------------------------------------------------------------------
+# ---- prepare waits for silence --------------------------------------------------------------------------------------
 
 def test_prepare_returns_only_once_nothing_plays_and_says_so_when_it_cant(ctl, monkeypatch):
     ctl.new_project("Loop")
@@ -205,7 +214,7 @@ def test_prepare_returns_only_once_nothing_plays_and_says_so_when_it_cant(ctl, m
     assert e.value.status == 409 and e.value.code == "still_playing"
 
 
-# ---- A6: no project open, nothing of the last one ---------------------------------------------------------------------
+# ---- no project open, nothing of the last one -------------------------------------------------------------------------
 
 def test_with_no_project_open_the_last_projects_source_ceiling_and_wiring_count_for_nothing(ctl, monkeypatch):
     armed = _spy_arm(monkeypatch)
@@ -221,7 +230,7 @@ def test_with_no_project_open_the_last_projects_source_ceiling_and_wiring_count_
     assert armed and max(a for a, _ in armed) <= 0.0
 
 
-# ---- A7: the shorted inputs alone with a DAC source ------------------------------------------------------------------
+# ---- the shorted inputs alone with a DAC source ----------------------------------------------------------------------
 
 def test_with_a_dac_source_the_shorted_inputs_are_their_own_part_on_the_sheet(ctl):
     ctl.new_project("A DAC")
@@ -233,7 +242,7 @@ def test_with_a_dac_source_the_shorted_inputs_are_their_own_part_on_the_sheet(ct
     assert e.value.code == "dac_source_set"
 
 
-# ---- N1: the confirmation in volts above 0 dBV, the page's hookup withdrawn at start -----------------------------------
+# ---- the confirmation in volts above 0 dBV, the page's hookup withdrawn at start ---------------------------------------
 
 def test_above_0_dbv_the_check_says_volts_and_no_cap_on_an_output_and_a_start_withdraws_the_pages_hookup(ctl):
     hk10 = " ".join(_level(ctl, 10.0)["hookup"]["checks"])
@@ -248,7 +257,7 @@ def test_above_0_dbv_the_check_says_volts_and_no_cap_on_an_output_and_a_start_wi
     _wait(ctl, job["id"], ("cancelled",))
 
 
-# ---- A3: the command line never ticks unseen checks -----------------------------------------------------------------
+# ---- the command line never ticks unseen checks ---------------------------------------------------------------------
 
 def test_the_command_lines_confirm_needs_a_key_or_a_typed_yes(monkeypatch, capsys):
     from app import client as CL
@@ -276,7 +285,7 @@ def test_the_command_lines_confirm_needs_a_key_or_a_typed_yes(monkeypatch, capsy
     assert "one" in capsys.readouterr().err
 
 
-# ---- N2: a change of rate refused part way leaves one driver, one rate, and the rate put back -------------------------
+# ---- a change of rate refused part way leaves one driver, one rate, and the rate put back -----------------------------
 
 def test_a_rate_change_refused_at_its_arming_leaves_the_driver_job_and_settings_agreeing_and_the_rate_put_back(
         ctl, monkeypatch):
@@ -316,3 +325,29 @@ def test_a_rate_change_refused_at_its_arming_leaves_the_driver_job_and_settings_
     assert [r for _, _, r, _ in drivers][-1] == 48000                     # put back
     assert ctl.qa.sample_rate == 48000 == ctl.settings["analyzer"]["rate"]
     assert armed and set(armed) == {48000}, armed                         # armed at its prompts; never at 96 kHz
+
+
+# ---- with no project open, the baseline's output range is Auto, not the last project's pin ----------------------------
+
+def test_with_no_project_open_the_baseline_never_takes_the_last_projects_output_range(ctl, monkeypatch):
+    ctl.new_project("Pinned")
+    ctl.patch_settings({"analyzer": {"outRange": 8}})
+    ctl.close_project()
+    assert ctl.session is None and ctl.settings["analyzer"]["outRange"] == 8
+    pins = []
+    record = QA403.record
+
+    def spy(self, *a, **k):
+        if k.get("tone_hz") is not None:
+            pins.append(self.output_pin)
+        return record(self, *a, **k)
+    monkeypatch.setattr(QA403, "record", spy)
+    job = ctl.characterise(by="test", steps=[], baseline="unbalanced", confirm=_confirm(ctl))
+    while True:
+        j = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"), timeout=120)
+        if j["state"] != "waiting":
+            break
+        ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
+        _wait(ctl, job["id"], ("running", "waiting", "done", "failed", "cancelled"), timeout=120)
+    assert j["state"] == "done", j
+    assert pins and 8 not in pins, pins

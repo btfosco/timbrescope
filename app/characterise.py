@@ -407,7 +407,7 @@ def _top_dbv(job: "_Job") -> float:
 
 
 def _dbv_words(dbv: float) -> str:
-    """A level as the sheet says it: "0 dBV" for zero (fix round 2, C8), else signed to a tenth."""
+    """A level as the sheet says it: "0 dBV" for zero, else signed to a tenth."""
     return "0 dBV" if abs(float(dbv)) < 1e-9 else _W.minus(f"{dbv:+.1f} dBV")
 
 
@@ -435,7 +435,7 @@ def _note_above(job: "_Job", step: str, title: str) -> None:
     if not pts:
         return
     need = _ceiling_to(max(a["toneDbv"] for a in pts))
-    # the level chosen on the characterisation's own sheet, the only way it starts (fix round 2, D1, C5)
+    # the level chosen on the characterisation's own sheet, the only way it starts
     job.note(f"{title} not read where the tone would pass the level this run played to, "
              f"{_dbv_words(ceiling_dbv(job.qa))} at the device: " + ", ".join(a["what"] for a in pts)
              + f". {_sheet_level_words(need)}.")
@@ -1121,7 +1121,7 @@ def run(ctx, steps=None) -> Dict[str, Any]:
     polarity = None
     try:
         try:
-            def done(step):                            # a part read through: kept now, not when the job ends (K1)
+            def done(step):                            # a part read through: kept now, not when the job ends
                 job.finish(step)
                 job.cur = None
                 _part_done(ctx, job, keys, rate0, wiring, straight if "swap" in job.done else {}, swapped, polarity)
@@ -1189,7 +1189,7 @@ def run(ctx, steps=None) -> Dict[str, Any]:
 
 def _part_done(ctx, job: "_Job", keys, rate0, wiring, straight, swapped, polarity) -> None:
     """A step read through: the controller keeps the parts finished so far at once (ctx.part_done, when it gives one),
-    so a stop of the process, not only a Cancel, loses only the part in progress (fix round 1, K1)."""
+    so a stop of the process, not only a Cancel, loses only the part in progress."""
     hook = getattr(ctx, "part_done", None)
     if hook is not None:
         hook(_out(job, keys, rate0, wiring, straight, swapped, polarity, partial=True))
@@ -1305,7 +1305,7 @@ def _merge(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]
     replaces the whole of that part, its other rates' noise and waits with it, so nothing older is dated by the new
     part); what it left out is carried over as it was, with its own date,
     firmware, level and notes (its part), and a figure neither holds stays absent, never made to look present; the
-    close-in bound is the lowest skirt of the two [design 7.5: the lowest seen so far]."""
+    loopback run again replaces its close-in skirt with the rest of it."""
     out = copy.deepcopy(new)
     if not old:
         return out
@@ -1323,7 +1323,7 @@ def _merge(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]
             continue
         if _step_of_figure(k) in ran:
             # the part was run again: what it read replaces the whole of it, so no entry of another rate keeps its old
-            # reading under the new part's date and firmware (fix round 2, B1)
+            # reading under the new part's date and firmware
             out[k] = copy.deepcopy(new.get(k) or {})
             continue
         merged = dict(old.get(k) or {})
@@ -1334,9 +1334,6 @@ def _merge(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]
         for k in ("polarity", "polarityKnown"):
             if k in old:
                 out[k] = copy.deepcopy(old[k])
-    skirts = [s for s in (old.get("closeInSRtHz"), new.get("closeInSRtHz")) if s]
-    if skirts:
-        out["closeInSRtHz"] = [[o, s] for o, s in _C.characterisation_from({"closeIn": skirts}).close_in_s_rthz]
     old_parts = copy.deepcopy(old.get("parts") or {})
     if not old_parts:                                  # a record kept before its parts were: each step as one, its date
         old_parts = {k: {"made": old.get("made"), "firmware": None, "ceilingDbv": old.get("ceilingDbv")
@@ -1386,7 +1383,7 @@ def _rate_part(figures: Dict[str, Any], wiring) -> Dict[str, Any]:
     part = _C.Characterisation.from_json({k: figures[k] for k in keep_keys if k in figures}).to_json()
     part.update({k: copy.deepcopy(figures[k]) for k in keep_keys if k in figures})
     # none of the empty figures of the parts it didn't read (no harmonics, clip points, difference or polarity made to
-    # look read: fix round 2, N3)
+    # look read)
     for step, figs in STEP_FIGURES.items():
         if step not in ran:
             for k in figs:
@@ -1587,6 +1584,42 @@ def _coverage(fig: Dict[str, Any]) -> List[str]:
     return out
 
 
+FIRMWARE_UNREAD = "unread"     # standing()'s firmware for a connected unit whose firmware can't be read
+OPTIONAL_STEPS = ("rate-wait", "polarity")
+OPTIONAL_FIGURES = {"rate-wait": ("waitsS", "rateWaits"), "polarity": ("polarity", "polarityKnown")}
+
+
+def _other_firmware(fig: Dict[str, Any], firmware: Any, steps) -> Dict[str, str]:
+    """{step: the firmware it was made with} for those of `steps` kept from another firmware than the unit's now."""
+    if firmware is None or firmware == FIRMWARE_UNREAD:
+        return {}
+    parts = fig.get("parts") or {}
+    return {k: str(parts[k]["firmware"]) for k in steps if isinstance(parts.get(k), dict)
+            and parts[k].get("firmware") is not None and str(parts[k]["firmware"]) != str(firmware)}
+
+
+def for_dac(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """What a DAC run is handed of a kept record, and why nothing when nothing: a record that stands current (or current
+    with points left out) only, without the optional parts kept from another firmware than the unit's (each left out
+    on its own, as standing() says)."""
+    if not fig:
+        return None, "The analyzer is not characterised for these inputs: DAC figures are not judged against it."
+    st = standing(fig, wiring, firmware=firmware)
+    if st["state"] not in ("current", "skipped"):
+        return None, ("The analyzer's characterisation for these inputs is out of date (" + st["words"].rstrip(".")
+                      + "), so DAC figures are not judged against it: characterise it again.")
+    gone = _other_firmware(fig, firmware, OPTIONAL_STEPS)
+    if not gone:
+        return fig, None
+    out = copy.deepcopy(fig)
+    for k in gone:
+        for f in OPTIONAL_FIGURES[k]:
+            out.pop(f, None)
+        out.get("parts", {}).pop(k, None)
+    out["stepsRun"] = [k for k in out.get("stepsRun") or [] if k not in gone]
+    return out, None
+
+
 def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -> Dict[str, Any]:
     """How the characterisation kept for one wiring stands, for the welcome card and the Analyzer page: {wiring,
     state, made, rates, words, short, action}. state: "current" (every required part kept, by this version, with this
@@ -1614,10 +1647,10 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
         lacks.insert(0, (f"harmonics 2 to {HARMONICS[-1]} on both inputs", "997 Hz THD+N is not judged"))
     not_run = [k for k in REQUIRED_STEPS if k not in ran]
     parts = fig.get("parts") or {}
-    other_fw = sorted({str(p.get("firmware")) for p in parts.values() if isinstance(p, dict) and p.get("firmware") is not None
-                       and firmware is not None and str(p.get("firmware")) != str(firmware)})
-    # the firmware each required part was made with must be known (fix round 2, B2): a part kept without it can't be
-    # said to match the unit's
+    # the required parts decide: each made with the firmware the unit runs now, and that known on both sides; an
+    # optional part from another firmware is left out on its own, said as skipped
+    other_fw = sorted(set(_other_firmware(fig, firmware, REQUIRED_STEPS).values()))
+    opt_fw = _other_firmware(fig, firmware, OPTIONAL_STEPS)
     fw_unknown = [k for k in REQUIRED_STEPS if k in ran and not (isinstance(parts.get(k), dict)
                                                                  and parts[k].get("firmware") is not None)]
     why = []
@@ -1627,7 +1660,9 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
         why.append("not run: " + ", ".join(not_run))
     else:
         why += _coverage(fig)
-    if other_fw:
+    if firmware == FIRMWARE_UNREAD:
+        why.append("this unit's firmware can't be read, so it can't be told the record was made with it")
+    elif other_fw:
         why.append(f"made with firmware {', '.join(other_fw)}, and this unit now runs {firmware}")
     elif fw_unknown:
         why.append("the firmware it was made with is not known")
@@ -1640,6 +1675,9 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
         skipped.append("points above " + " and ".join(_dbv_words(lv) for lv in levels) + " not read (the level played to)")
     if not fig.get("polarityKnown"):
         skipped.append("polarity not checked")
+    names = {"rate-wait": "the wait after a rate change", "polarity": "the polarity"}
+    for k, fw in opt_fw.items():
+        skipped.append(f"{names[k]} left out: made with firmware {fw}, and this unit now runs {firmware}")
     base = f"{W}: {when}{at}. DAC readings with {wiring} inputs are judged against it."
     short = (skipped[0][0].upper() + "; ".join(skipped)[1:] + ".") if skipped else None
     return {"wiring": wiring, "state": "skipped" if skipped else "current", "made": made, "rates": rates,
@@ -1676,7 +1714,7 @@ KIND_WORDS = {"harmonics": "harmonics", "lowFreq": "low-frequency second harmoni
 
 def _above_groups(fig: Dict[str, Any]) -> List[Tuple[Optional[float], List[Dict[str, Any]]]]:
     """The points left out above the level played to, grouped by the level of the part that left them out (its own,
-    not the record's: fix round 2, N4), lowest first."""
+    not the record's), lowest first."""
     parts = fig.get("parts") or {}
     groups: Dict[Optional[float], List[Dict[str, Any]]] = {}
     if parts and any((p or {}).get("above") for p in parts.values()):
@@ -1701,7 +1739,7 @@ FAIL_FIX = {"noise": "Check the shorting caps, then run the shorted inputs again
 
 
 def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
-    """"Not read, and why" as a short table, grouped by cause (the owner, fix round 1, W1): [{cause, what, fix}], three
+    """"Not read, and why" as a short table, grouped by cause (the owner): [{cause, what, fix}], three
     causes in the usual case: the level the run played to, the generator's own limit, and what was not asked for."""
     if not fig:
         return []
@@ -1715,7 +1753,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
                      "what": "; ".join(f"{KIND_WORDS.get(k, k)}: {n} point{'s' if n != 1 else ''}" for k, n in kinds.items()),
                      "fix": _sheet_level_words(min(need, SHEET_LEVELS_DBV[-1])).replace(", chosen on the sheet, reads "
                                                                                        "them", " on the sheet")})
-    # the points that failed to read, each cause its own row (fix round 2, C3): never "not asked for"
+    # the points that failed to read, each cause its own row: never "not asked for"
     fails: Dict[str, List[Dict[str, Any]]] = {}
     for k in STEP_KEYS:
         for f in ((fig.get("parts") or {}).get(k) or {}).get("failures") or []:

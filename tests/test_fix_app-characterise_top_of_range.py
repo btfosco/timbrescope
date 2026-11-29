@@ -69,6 +69,6 @@ def test_the_point_at_the_top_never_passes_the_ceiling_in_force():
     assert above["0.5 dB under +6 dBV"] == pytest.approx(5.5)
     # what the ceiling would need to be raised to is unchanged: the loudest point left out is still +10 dBV
     assert max(above.values()) == pytest.approx(10.0)
-    # (fix round 2, C5, C8: the note names the sheet's level that reads them, and zero as "0 dBV")
+    # (the note names the sheet's level that reads them, and zero as "0 dBV")
     assert any("0 dBV at the device: 0.5 dB under +6 dBV, 2 dB under +6 dBV" in n
                and "The level +10.0 dBV, chosen on the sheet, reads them" in n for n in job.notes), job.notes

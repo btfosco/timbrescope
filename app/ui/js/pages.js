@@ -503,10 +503,10 @@
   };
   // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
   // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back
-  // as though they were the new run's (fix round 1, F3)
+  // as though they were the new run's
   // A DAC project whose inputs' wiring has no characterisation that stands (none, out of date, or balanced: not built):
   // one line saying so, and the way to the Analyzer page's section, never a characterisation started from here (the
-  // owner's design, 25 November; fix round 1, W4). Its DAC readings say "not judged" for want of it.
+  // owner's design, 25 November). Its DAC readings say "not judged" for want of it.
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
@@ -1916,7 +1916,7 @@
   // serial. The characterisation needs no project of the person's own: it runs with none open, on its own hookup.
   const CH_ACT = { view: 'View it', again: 'Make it again', characterise: 'Characterise now' };
   // the characterisation's job: the one running, else the last one, which the app keeps apart from a project's job so
-  // its ending survives a project being opened (GET /state's charJob, fix round 2, B4)
+  // its ending survives a project being opened (GET /state's charJob)
   QA.charJob = () => { const s = QA.S.server, j = s && s.job; return j && j.kind === 'characterise' ? j : (s && s.charJob) || null; };
   // the line per wiring: what it says, the one short line of what was skipped, and its button
   // readOnly: another analyzer's line (its figures can't be opened or made from here: the buttons act on the one connected)
@@ -1932,7 +1932,7 @@
   };
   // how the last characterisation ended, until a new run starts or it is put away: its one line and View the readout
   // Shown for the last characterisation whatever the connection, and after the window is opened again, until it is put
-  // away (by its job and when it was made: kept with the window's own memory) or another run starts (fix round 1, F3)
+  // away (by its job and when it was made: kept with the window's own memory) or another run starts
   QA.charEndKey = (j) => j.id + ' ' + (j.created || '');
   QA.charEnding = () => {
     const j = QA.charJob(), ui = QA.S.ui;
@@ -1973,7 +1973,7 @@
   // run asks for it (shorted, the unbalanced loopback, the swap, the balanced loopback, the cell: to rewire least); its
   // own hookup confirmed, then Start. Raising a ceiling is the person's own act on the Project page, never done here.
   // with a DAC as the source the parts that play are greyed and left out (never unticked: choosing the analyzer's
-  // outputs gives the ticks back, fix round 2, N5); the shorted inputs' noise is then a part of its own (A7)
+  // outputs gives the ticks back); the shorted inputs' noise is then a part of its own
   const CH_PLAYS = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
   QA.charTicks = (sh) => {
     const C = QA.S.char, blocked = !!(C && C.sheet && C.sheet.playsBlocked), t = {};
@@ -2030,7 +2030,7 @@
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}>Start</button></div></div>`;
   }
   // The readout: figures in tables, L and R side by side; what was not read and why; what a higher ceiling adds.
-  const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '0' : sg(v, 1));   // zero: "0 dBV" (C8)
+  const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '0' : sg(v, 1));   // zero: "0 dBV"
   const db2 = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.005 ? '0.00' : sg(v, 2));
   const rng = (r) => (r > 0 ? '+' : '') + r + ' dBV';
   QA.charReadoutHtml = (ro) => {
@@ -2050,7 +2050,7 @@
       ['Channel difference, phase', cd ? Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') || '—' : '—'],
       ['Polarity', ro.polarityKnown ? 'checked: neither input inverts' : ro.polarity ? 'L ' + (ro.polarity.L || '—') + ' · R ' + (ro.polarity.R || '—') : 'not checked']];
     const CH_WHAT = { clip: 'clip points', harmonics: 'harmonics', imd: 'modulation distortion', lowFreq: 'low frequencies', rangeSteps: 'range steps', closeIn: 'close-in skirt', swap: 'the swap', rateWait: 'the wait after a rate change' };
-    // what was not read, grouped by cause, as a table (the owner, fix round 1, W1): no clause numbers, no wall of prose
+    // what was not read, grouped by cause, as a table (the owner): no clause numbers, no wall of prose
     const ng2 = 'grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.6fr) minmax(120px, 1fr)';
     const nrr = ro.notReadRows || [];
     const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not read, and why</b></div><div class="table-scroll"><div class="table-head" style="${ng2}"><span>Cause</span><span>What was not read</span><span>What would read it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>` : '';
@@ -2061,7 +2061,7 @@
       + noise + ranges + `<div class="kv">${kv.map(([k, v]) => `<div><span class="muted">${esc(k)}</span><span class="num">${esc(v)}</span></div>`).join('')}</div>` + notRead + partsT;
   };
   // the run's ending in the window's one date style (the Dates setting), as the readout's made line and parts table
-  // give theirs: the app says when it ended (endedAt) and the words it used for it (endedWords) (fix round 2, C8)
+  // give theirs: the app says when it ended (endedAt) and the words it used for it (endedWords)
   QA.charEndWords = (r) => {
     const w = (r && r.ending) || '';
     if (!r || !r.endedAt || !r.endedWords || w.indexOf(r.endedWords) < 0) return w;

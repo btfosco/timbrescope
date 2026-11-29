@@ -761,7 +761,7 @@ def test_the_progress_line_moves_inside_a_long_capture(app):
     assert abs(ans["late"] - (2 + 0.6) / 3) < 1e-9 and ans["short"] == "Crosstalk: R driven"                 # a 2 s block: no seconds shown
 
 
-# -- the second fix round (16 Nov 2026 decisions): rounds, the run card, the tiles' ends, the words -------------------------------
+# -- the 16 Nov 2026 decisions: rounds, the run card, the tiles' ends, the words -------------------------------
 SERIES = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
           "levels": {"level": {"label": "Measurement level", "default": "a", "side": "output", "choices": [
               {"id": "a", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "b", "label": "0.2 V", "short": "0.2 V", "volts": 0.2}]}},
@@ -1347,7 +1347,7 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
     that name. It sends the Project page's operator as by when one is typed, else no by, so the app records this
     computer's user; the hookup's confirmation from the window is unchanged. It names the prompt on show (prompt.n), so a
     Continue meant for a stop a script already answered never answers the next one. A prompt with nothing to type sends
-    no answer (an answer field is the prompt's own only: fix round 1, S5)."""
+    no answer (an answer field is the prompt's own only)."""
     c, ctl, tmp = app
     bench(c, ctl)
     st = ctl.state()
@@ -1692,7 +1692,7 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
 
 
 def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rounds(app):
-    """R5: a step that couldn't run reads Couldn't run in amber; a run with such steps reads done, 1 of 2 ran with an
+    """A step that couldn't run reads Couldn't run in amber; a run with such steps reads done, 1 of 2 ran with an
     amber mark (on the card, beside Recipes in the left list, in the rounds' pulldown); green Done only when every step
     it was to run ran."""
     c, ctl, tmp = app
@@ -1751,7 +1751,7 @@ ONCE = {"name": "Once steps", "session": {"dut": "device"}, "every": "level",
 
 
 def test_a_round_s_table_keeps_every_step_the_ones_run_once_muted_saying_where(app):
-    """R3: in every round's table, a step the series runs once in another round is a muted row saying where it ran or will
+    """In every round's table, a step the series runs once in another round is a muted row saying where it ran or will
     run: ran once, in round 1 (a step that doesn't follow the level), runs once, after the rounds (one that changes the
     load), from the job's series.once while it runs and from the kept rounds after."""
     c, ctl, tmp = app
@@ -1792,7 +1792,7 @@ def test_a_round_s_table_keeps_every_step_the_ones_run_once_muted_saying_where(a
 
 
 def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_brings_them_back(app):
-    """R7: made the device's input, a level's entries from the rated output (or the same as an output level) are set
+    """Made the device's input, a level's entries from the rated output (or the same as an output level) are set
     aside, not offered nor sent, with the hint to set This level is to the device's output to use a level from its
     rating; made the output again, they are back where they were, the dot and the tick with them. A level with nothing
     else stays the output."""

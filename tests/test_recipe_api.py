@@ -876,7 +876,7 @@ def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_
     assert (r[0]["was"], r[0]["now"]) == ("1w", "third")
 
 
-# -- second fix round (16 Nov 2026): decisions 10, 14, 18, 20, 21, 22, 25, 26 ---------------------------------------------------
+# -- 16 Nov 2026: decisions 10, 14, 18, 20, 21, 22, 25, 26 ---------------------------------------------------
 def test_saving_refuses_a_value_that_doesn_t_fit_its_setting(app):
     """Decision 10 (W-18): a recipe whose check reports problems is refused when saved or imported, naming the first."""
     c, ctl, tmp = app
@@ -1715,7 +1715,7 @@ def test_a_key_given_twice_is_refused_in_a_body_and_in_a_recipe_file(app):
     assert "both labelled “Level”" in refused(c.save_recipe, same).message
 
 
-# -- second fix round, after review: the up-front check as the steps are set up ------------------------------------------------
+# -- the up-front check as the steps are set up ------------------------------------------------------------------------------
 def test_the_up_front_check_takes_a_load_a_step_connects_with_its_own_rating(app):
     """M1 (decision 10): a step that connects another load runs with that load's power rating from the parts list (none
     when the list has none), never the Project page load's; the check made before anything is asked does the same, so

@@ -153,7 +153,7 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     # the Listen button plays to whatever output macOS has selected, which on a DAC bench may be the DAC itself
     assert "on the Mac's speakers" not in flat
     assert "through the Mac's sound output (whatever device macOS has selected)" in flat
-    # the characterisation keeps to the level chosen on its sheet as the code does (fix round 2, D1, D2: its sheet is
+    # the characterisation keeps to the level chosen on its sheet as the code does (its sheet is
     # the only way to start it, and an open project's ceiling holds): the points above it dashes naming the level that
     # would let them play, range steps read at that level
     assert "raise the ceiling for it" not in flat

@@ -748,7 +748,7 @@ def check(recipe: Any) -> dict:
                                   f"step before: give the step an ask, or leave askAfterPrevious out", i, "askAfterPrevious")
             step["askAfterPrevious"] = True
         req = st.get("noteRequired")
-        if req is not None and not isinstance(req, bool):      # (1 and 0 are not true and false here: fix round 2, C6)
+        if req is not None and not isinstance(req, bool):      # (1 and 0 are not true and false here)
             raise RecipeError(f"{where}: noteRequired is true (its note must be typed before Continue is taken) or false "
                               "(the note may be left empty: the default)", i, "noteRequired")
         if req is True:

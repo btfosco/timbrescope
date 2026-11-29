@@ -108,7 +108,7 @@ def test_a_recipe_of_one_s_own_is_checked():
 
 
 def test_a_step_may_grade_pass_or_fail_only():
-    """R8: marginal false is a step's own (pass or fail only, never marginal); true or left out is the default and isn't
+    """Marginal false is a step's own (pass or fail only, never marginal); true or left out is the default and isn't
     kept; anything else is refused, naming the step and the field. The file keeps it in its place among the step's keys,
     and a draft's changes say it."""
     c = RC.check({"name": "Production", "steps": [{"meas": "thd", "marginal": False}, {"meas": "thd", "marginal": True},

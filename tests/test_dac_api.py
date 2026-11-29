@@ -284,7 +284,7 @@ def test_the_characterisation_runs_with_its_prompts_answered_and_its_figures_com
     assert (e.status, e.code) == (409, "dac_source_set")            # it plays from the analyzer's own outputs
     c.set(dac={"source": "Analyzer outputs"}, path={"mode": "Unbalanced"})
     # ... into its own inputs, nothing between them: started only on its own sheet's confirmation, whose first check
-    # says so (fix round 2, D1: the page's hookup no longer starts it)
+    # says so (the page's hookup no longer starts it)
     e = refused(c.characterise, by=BY)
     assert (e.status, e.code) == (400, "confirm_needed") and "GET /api/v1/analyzer/characterisation" in e.message
     e = refused(c.characterise, by=BY, steps=["nonsense"])
@@ -293,7 +293,10 @@ def test_the_characterisation_runs_with_its_prompts_answered_and_its_figures_com
     assert got["figures"] is None and "characterise it" in got["words"]
     assert [s["key"] for s in got["steps"]] == ["shorted", "loopback", "rate-wait", "swap", "polarity"]
     ctl.qa.settle_s = 0.0                                            # the simulated analyzer settles at once
+    confirm(c)                                                       # the page's hookup, which the start withdraws
+    assert c.hookup()["confirmed"] is True
     job = c.characterise(by=BY, confirm=char_confirm(c))
+    assert c.hookup()["confirmed"] is False
     assert job["kind"] == "characterise"
     asked = []
     for _ in range(10):
@@ -402,7 +405,7 @@ def test_the_command_line_has_each_dac_command(app, monkeypatch, capsys, tmp_pat
     code, out = run("dac-check")                                       # the analyzer's outputs as the source: refused
     assert code == 1 and out["error"]["code"] == "dac_source_needed" and out["error"]["status"] == 400
     code, out = run("characterise", "--by", BY, "--step", "shorted")
-    assert code == 1 and out["error"]["code"] == "confirm_needed"     # (fix round 2, D1)
+    assert code == 1 and out["error"]["code"] == "confirm_needed"
     code, out = run("characterisation")
     assert code == 0 and out["figures"] is None and out["steps"]
     c.set(dac={"source": "Test files", "readS": 0.25})

@@ -806,7 +806,7 @@ def test_a_bound_form_sent_back_keeps_its_names_and_values_together():
                 assert RC.check(dict(copy.deepcopy(pub), picks=p1) if stored.get("levels") else copy.deepcopy(pub)) == stored, (rid, p0, p1)
 
 
-# -- second fix round (16 Nov 2026): decisions 1, 4, 14, 22, 23, 26, 28, 64 --------------------------------------------------
+# -- 16 Nov 2026: decisions 1, 4, 14, 22, 23, 26, 28, 64 --------------------------------------------------
 def test_input_max_is_the_most_the_inputs_allow_into_the_load_connected():
     """{"inputMax": true, "dB"?: margin, "rated"?: dB} (decision 1, W-01): the most the analyzer's inputs allow at the
     device's output (40 V at the peak, a hair under), into the load connected, a margin under it, or the rated output
