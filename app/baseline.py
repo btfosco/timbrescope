@@ -22,7 +22,7 @@ from dac.thresholds import THREE_TIMES_DB
 
 SAME_DB = 1.0            # nearer than this: it can't be told from the analyzer's own (the program's own figure)
 ALONE_UNDER_DB = 10.0    # the device alone is given under this far above the analyzer's own, where the analyzer's share
-                         # raises the reading by 0.41 dB or more (the program's own figure; it judges nothing)
+                         # raises the reading by more than 0.46 dB, 10 lg(10/9) (the program's own figure; it judges nothing)
 BAND = [20.0, 20000.0]   # the band the baseline's noise is kept in
 
 # QuantAsylum's published figures for the QA403 (product sheet REVH, February 2022), which Check the analyzer grades
@@ -37,6 +37,20 @@ SETTLE_MIN_S = 0.3       # ... never under the driver's old fixed wait ...
 SETTLE_UNMEASURED_S = 1.5    # ... and this until it is measured (one unit read 24 dB low for about a second after the attenuator)
 RELOCK_FACTOR = 1.5
 RELOCK_MIN_S = 45.0      # the clock's relock after a rate change: never under this, measured or not
+
+
+def shown_margin(margin: float) -> float:
+    """A margin over the analyzer's own as it is shown, to a tenth of a decibel: the nearest tenth, or where that would
+    carry it across a rule judged on the margin itself (SAME_DB, THREE_TIMES_DB) the nearest tenth on its own side, so
+    that the figure and the judgement never disagree (9.5424 dB, the three-times rule exactly, is shown 9.6, never 9.5;
+    0.96 dB, under SAME_DB, is shown 0.9). The rules are judged on the margin, never on this."""
+    shown = round(float(margin), 1)
+    for rule in (SAME_DB, THREE_TIMES_DB):
+        if margin >= rule > shown:
+            shown = math.ceil(rule * 10) / 10                 # the smallest tenth at or over the rule
+        elif margin < rule <= shown:
+            shown = (math.ceil(rule * 10) - 1) / 10           # the largest tenth under it
+    return round(shown, 1)
 
 
 def key(rate: int, wiring: str) -> str:
@@ -223,7 +237,7 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
         return None
     if meas == "xtalk":
         return _against_xtalk(res, base)
-    chans, what, unit = {}, None, "dB"
+    chans, what, unit, raw = {}, None, "dB", {}
     ext = {"L": float((ext_db or (0.0, 0.0))[0] or 0.0), "R": float((ext_db or (0.0, 0.0))[1] or 0.0)}
     if meas == "noise":
         if [float(x) for x in (res.get("band") or [])] != BAND:
@@ -238,7 +252,8 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             d = v - own
             # the device alone, the analyzer's own taken off as powers: only where the two can be told apart
             alone = 10 * math.log10(10 ** (v / 10) - 10 ** (own / 10)) if SAME_DB <= d < ALONE_UNDER_DB else None
-            chans[c] = {"own": round(own, 1), "above": round(d, 1), "alone": None if alone is None else round(alone, 1)}
+            raw[c] = d
+            chans[c] = {"own": round(own, 1), "above": shown_margin(d), "alone": None if alone is None else round(alone, 1)}
     elif meas == "thd":
         if [float(x) for x in (res.get("band") or [])] != BAND or res.get("weighting") not in (None, "None"):
             return None
@@ -251,23 +266,27 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             own = own_thdn(base, lvl + ext.get(c, 0.0) if lvl is not None else None, res.get("inputRange"), c, gen, res.get("outputRange")) if v is not None else None
             if own is None:
                 continue
-            chans[c] = {"own": round(own, 1), "above": round(v - own, 1), "alone": None}
+            raw[c] = v - own
+            chans[c] = {"own": round(own, 1), "above": shown_margin(v - own), "alone": None}
     if not chans:
         return None
-    least = min(ch["above"] for ch in chans.values())
+    # judged on the margin itself, as dac.standing judges it; shown to a tenth on its own side of each rule (shown_margin)
+    margin = min(raw.values())
+    least = shown_margin(margin)
     owns = " / ".join(f"{chans[c]['own']:.1f}" for c in sorted(chans))
     about = "about " if meas == "thd" else ""
     on = f"on the {int(res['inputRange']):+d} dBV range" if res.get("inputRange") else "on the 0 dBV range"
-    if least < SAME_DB:
+    if margin < SAME_DB:
         text = (f"{what} here can't be told from the analyzer's own ({about}{owns} {unit} {on}): what is read is the analyzer, "
                 "and the device is at least that good.")
-    elif least < THREE_TIMES_DB:
+    elif margin < THREE_TIMES_DB:
         text = (f"{what} is only {least:.1f} dB above the analyzer's own ({about}{owns} {unit} {on}), short of three times it "
                 f"({THREE_TIMES_DB:.2f} dB): part of what is read is the analyzer's."
                 + (" A lower input range, if the signal allows one, leaves more room." if (res.get("inputRange") or 0) > 0 else ""))
-    else:
-        text = f"{least:.0f} dB above the analyzer's own ({about}{owns} {unit} {on})."
-    return {"channels": chans, "what": what, "unit": unit, "close": least < THREE_TIMES_DB, "same": least < SAME_DB, "least": round(least, 1),
+    else:      # to a tenth while the device alone may be given beside it, whole decibels from ALONE_UNDER_DB up
+        text = f"{least:.1f}" if margin < ALONE_UNDER_DB else f"{least:.0f}"
+        text += f" dB above the analyzer's own ({about}{owns} {unit} {on})."
+    return {"channels": chans, "what": what, "unit": unit, "close": margin < THREE_TIMES_DB, "same": margin < SAME_DB, "least": least,
             "text": text, "at": base.get("at")}
 
 
@@ -297,7 +316,7 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
     point, as the window's tile reads them, with ownIsBound. close and same follow only from a counted own reading; set
     against a bound, couldBe says the worst point could be partly the analyzer's."""
     curves = base.get("crosstalkCurve") or {}
-    chans, dirs = {}, {}
+    chans, dirs, worst = {}, {}, {}
     for d in ("LR", "RL"):
         x, own = (res.get("directions") or {}).get(d) or {}, curves.get(d)
         if not x or not own or not x.get("f") or not own.get("f"):
@@ -308,14 +327,16 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
             own_vals = own_db
         if len(own_db) != len(own_vals):
             own_db = list(own_vals)
-        owns, above, bound = [], [], []
+        owns, above, raw, bound = [], [], [], []
         for f, db, bd in zip(x["f"], x.get("db") or [], x.get("bound") or []):
             o = _interp_db(float(f), own["f"], own_vals)
             dev = db if db is not None else bd
             owns.append(None if o is None else round(o, 1))
-            above.append(None if o is None or dev is None else round(dev - o, 1))
+            raw.append(None if o is None or dev is None else dev - o)
+            above.append(None if raw[-1] is None else shown_margin(raw[-1]))
             bound.append(None if o is None else _own_is_bound(float(f), own["f"], own_db, own_vals))
-        close = [a is not None and db is not None and a < THREE_TIMES_DB for a, db in zip(above, x.get("db") or [])]
+        # judged on the margin itself, shown to a tenth on its own side of the rule (shown_margin)
+        close = [a is not None and db is not None and a < THREE_TIMES_DB for a, db in zip(raw, x.get("db") or [])]
         near = sum(1 for c, b in zip(close, bound) if c and b is False)
         could = sum(1 for c, b in zip(close, bound) if c and b)
         dirs[d] = {"own": owns, "ownBound": bound, "above": above, "analyzers": near, "couldBe": could,
@@ -324,7 +345,8 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
         if w and w.get("hz") is not None and w.get("db") is not None:
             o = _interp_db(float(w["hz"]), own["f"], own_vals)
             if o is not None:
-                chans[d] = {"own": round(o, 1), "above": round(float(w["db"]) - o, 1), "alone": None, "hz": w["hz"],
+                worst[d] = float(w["db"]) - o
+                chans[d] = {"own": round(o, 1), "above": shown_margin(worst[d]), "alone": None, "hz": w["hz"],
                             "ownIsBound": _own_is_bound(float(w["hz"]), own["f"], own_db, own_vals)}
     if not dirs:
         return None
@@ -339,14 +361,13 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
                             " of what the analyzer's own loopback could hide there (it read nothing over its noise)")
             parts.append(f"{d[0]}→{d[1]}: " + ", ".join(said))
     least = min((ch["above"] for ch in chans.values()), default=None)
-    read = [ch["above"] for ch in chans.values() if not ch["ownIsBound"]]
-    least_read = min(read, default=None)
+    least_read = min((worst[d] for d, ch in chans.items() if not ch["ownIsBound"]), default=None)
     text = ("Crosstalk against the analyzer's own loopback curve, by the three-times rule. " + "; ".join(parts) + "."
             + (" Points that close to a reading are partly the analyzer's (or its cabling), not the device's." if any(v["analyzers"] for v in dirs.values()) else "")
             + (" Points that close to what it could hide could be partly the analyzer's: how much isn't known." if any(v["couldBe"] for v in dirs.values()) else ""))
     return {"channels": chans, "directions": dirs, "what": "Crosstalk", "unit": "dB", "close": least_read is not None and least_read < THREE_TIMES_DB,
             "same": least_read is not None and least_read < SAME_DB,
-            "couldBe": any(ch["ownIsBound"] and ch["above"] < THREE_TIMES_DB for ch in chans.values()),
+            "couldBe": any(ch["ownIsBound"] and worst[d] < THREE_TIMES_DB for d, ch in chans.items()),
             "least": least, "text": text, "at": base.get("at")}
 
 

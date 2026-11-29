@@ -85,7 +85,9 @@ def test_a_reading_nearer_the_analyzers_own_than_three_times_is_partly_the_analy
             assert o["text"] == (f"Noise is only {above:.1f} dB above the analyzer's own (-100.0 dBV on the 0 dBV range), "
                                  "short of three times it (9.54 dB): part of what is read is the analyzer's."), o["text"]
         else:
-            assert o["text"] == f"{above:.0f} dB above the analyzer's own (-100.0 dBV on the 0 dBV range).", o["text"]
+            # to a tenth while the device alone is given beside it (under 10 dB), whole decibels from there up
+            said = f"{above:.1f}" if above < BL.ALONE_UNDER_DB else f"{above:.0f}"
+            assert o["text"] == f"{said} dB above the analyzer's own (-100.0 dBV on the 0 dBV range).", o["text"]
     # THD+N: its own worked out from the floor under a tone at -29 dBV and the distortion (-71.0 dB here); no device alone
     thd = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0}
     for above, close in ((7.0, True), (9.0, True), (10.0, False)):
@@ -94,12 +96,53 @@ def test_a_reading_nearer_the_analyzers_own_than_three_times_is_partly_the_analy
         assert ("part of what is read is the analyzer's" in o["text"]) is close and ("about -71.0 dB" in o["text"])
 
 
+MARGINS = ((BL.THREE_TIMES_DB - 0.001, True, 9.5), (BL.THREE_TIMES_DB, False, 9.6), (9.545, False, 9.6),
+           (9.55, False, 9.6), (9.44, True, 9.4))      # (the margin itself, partly the analyzer's, as shown)
+
+
+def test_the_rule_is_judged_on_the_margin_itself_and_the_figure_shown_never_crosses_it(monkeypatch):
+    """The three-times rule is applied to the unrounded margin, as dac.standing applies it; the figure shown is to a
+    tenth, on the margin's own side of the rule: just at or over 9.54 dB is shown 9.6, never 9.5. The API's above and
+    least, the sentence and the headline say the same figure."""
+    from app import headline as HL
+    base = {"floors": {"0": {"L": {"flat": 0.0, "a": 0.0}}}, "thd": {"L": {"thd": -200.0}}}
+    for m, close, shown in MARGINS:
+        o = BL.against("noise", {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0,
+                                 "channels": {"L": {"unweighted": m}}}, base)
+        assert o["close"] is close and not o["same"] and o["channels"]["L"]["above"] == shown and o["least"] == shown, (m, o)
+        assert o["channels"]["L"]["alone"] is not None
+        assert o["text"].startswith((f"Noise is only {shown:.1f} dB above" if close else f"{shown:.1f} dB above")), (m, o["text"])
+        h = HL.headline("noise", {"weighting": "None", "channels": {"L": {"rms": m, "humShare": 0.0}}}, o)["text"]
+        assert (f"Only {shown:.1f} dB above the analyzer’s own noise" in h) is close and ("Only 9.6" not in h), (m, h)
+    monkeypatch.setattr(BL, "own_thdn", lambda *a, **k: 0.0)            # the analyzer's own THD+N, exactly 0 dB here
+    for m, close, shown in MARGINS:
+        o = BL.against("thd", {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0,
+                               "channels": {"L": {"thdn": m, "level": 0.0}}}, base)
+        assert o["close"] is close and o["channels"]["L"]["above"] == shown and o["least"] == shown, (m, o)
+        assert (f"THD+N is only {shown:.1f} dB above" if close else f"{shown:.1f} dB above") in o["text"], (m, o["text"])
+        h = HL.headline("thd", {"channels": {"L": {"thdn": m, "level": 0.0}}}, o)["text"]
+        assert (f"Only {shown:.1f} dB above the analyzer’s own:" in h) is close, (m, h)
+    # a crosstalk point against a counted loopback reading, and against a bound
+    f = [1000.0, 2000.0]
+    for m, close, shown in MARGINS:
+        res = {"directions": {"LR": {"f": f, "db": [m, -40.0], "bound": [m - 1.0, -41.0], "worst": {"hz": 1000.0, "db": m}}}}
+        o = BL.against("xtalk", res, {"crosstalkCurve": {"LR": {"f": f, "db": [0.0, 0.0], "bound": [-1.0, -1.0]}}})
+        x = o["directions"]["LR"]
+        assert x["above"] == [shown, -40.0] and x["analyzers"] == (2 if close else 1) and o["close"] is close, (m, o)
+        assert o["channels"]["LR"]["above"] == o["least"] == shown, (m, o)
+        o = BL.against("xtalk", res, {"crosstalkCurve": {"LR": {"f": f, "db": [None, None], "bound": [0.0, 0.0]}}})
+        assert o["directions"]["LR"]["couldBe"] == (2 if close else 1) and o["couldBe"] is close and not o["close"], (m, o)
+    # the same on the other rule: just under 1 dB (can't be told apart) is never shown as 1.0
+    assert [BL.shown_margin(v) for v in (0.96, 1.0, 9.96, 40.04, -0.04)] == [0.9, 1.0, 10.0, 40.0, 0.0]
+
+
 def test_the_help_and_the_guide_say_the_three_times_rule_for_the_analyzers_own():
     import json
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     topic = " ".join(json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["baseline"]["paras"])
     assert "three times" in topic and "9.54 dB" in topic and "6 dB" not in topic and "5.2.11" not in topic, topic
+    assert "where the analyzer still adds about half a decibel or more" in topic, topic     # why the device alone is given above the rule
     api = (root / "docs" / "api.md").read_text(encoding="utf-8")
     at = api.index("`close` is under")
     said = api[at:at + 200]
