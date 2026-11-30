@@ -142,12 +142,13 @@ def _rank(st: Optional[str]) -> int:
 
 
 def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, order: int, stimulus: Optional[str] = None,
-            detail: Optional[List[Dict[str, Any]]] = None, graded: bool = False, unit_word: str = "") -> Dict[str, Any]:
-    """A figure: the card's standing and reason are the weaker channel's (each channel's own in its cell)."""
+            graded: bool = False) -> Dict[str, Any]:
+    """A figure: the card's standing and reason are the weaker channel's (each channel's own in its cell). Its detail
+    is not its own: the window shows the figure's tile, or its rows of the record (a DAC run's `record` by key)."""
     cells = [c for c in per.values() if c]
     weak = min(cells, key=lambda c: _rank(c.get("standing"))) if cells else {}
     return {"id": fid, "name": name, "card": card, "order": order, "stimulus": stimulus, "per": _merge(per),
-            "standing": weak.get("standing"), "why": weak.get("why", ""), "detail": detail or [], "graded": graded}
+            "standing": weak.get("standing"), "why": weak.get("why", ""), "graded": graded}
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------
@@ -260,7 +261,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         lw = leaked(x, lambda k: str(k).startswith("H")) if per[c].get("value") is not None else ""
         if lw and per[c].get("standing") == "measured":
             per[c].update(standing="limited by the window", why=lw)
-    figures.append(_figure("thd", "THD", per, True, 2, stim_id, detail=[] if clipped else _harm_detail(res)))
+    figures.append(_figure("thd", "THD", per, True, 2, stim_id))
 
     # THD+N
     per = {}
@@ -277,7 +278,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = cell(x["thdn"], _m(x["thdn"], 1), "dB", "ratio", standing=st or "measured", why=why, alt=_pct(x["thdn"]))
         else:
             per[c] = dash(r or "no reading")
-    # a notch that departs from the one stated: said beside the figure, its words whole (the detail has every notch's)
+    # a notch that departs from the one stated: said beside the figure, its words whole
     for c in "LR":
         w = str((C.get(c) or {}).get("notchWords") or "")
         if per.get(c) and per[c].get("value") is not None and "departs" in w:
@@ -290,7 +291,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             share = (d.get("share") or {}).get(d["most"])
             if _ok(share) and d["most"] in names:
                 per[c]["why"] = f"{_made_pct(share)} % {names[d['most']]}"
-    figures.append(_figure("thdn", "THD+N", per, True, 3, stim_id, graded=True, detail=_thdn_detail(res, own)))
+    figures.append(_figure("thdn", "THD+N", per, True, 3, stim_id, graded=True))
 
     # SNR
     per = {}
@@ -476,44 +477,6 @@ def _pct(db: Optional[float], bound: str = "") -> str:
     return bound + f"{p:.{n}f}" + " %"
 
 
-def _harm_detail(res: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """THD's detail: how many harmonics it counts, even, odd and the group, each channel."""
-    C = res.get("channels") or {}
-    rows = []
-    for c in "LR":
-        x = C.get(c) or {}
-        if not x:
-            continue
-        ev, od = x.get("thdEven"), x.get("thdOdd")
-        rows.append({"what": "Even / odd harmonics", "channel": c,
-                     "value": f"{'—' if ev is None else _m(ev, 1)} / {'—' if od is None else _m(od, 1)} dB",
-                     "note": "both below the noise" if ev is None and od is None else ""})
-        if _ok(x.get("thdTop")):
-            rows.append({"what": "Harmonics counted", "channel": c, "value": f"H2 to H{int(x['thdTop'])}", "note": ""})
-    return rows
-
-
-def _thdn_detail(res: Dict[str, Any], own: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    rows = []
-    b = res.get("band")
-    if b:
-        rows.append({"what": "Band", "channel": "", "value": f"{_hz(b[0])} – {_hz(b[1])}", "note": ""})
-    w = res.get("weighting")
-    if w and w != "None" or res.get("weightingUser"):
-        rows.append({"what": "Weighting", "channel": "", "value": str(w), "note": "your curve" if res.get("weightingUser") else ""})
-    for c in "LR":
-        x = (res.get("channels") or {}).get(c) or {}
-        if x.get("notchWords"):
-            rows.append({"what": "Notch", "channel": c, "value": str(x["notchWords"]), "note": ""})
-    weighted = res.get("weighting") not in (None, "None") or res.get("weightingUser") is True
-    if own and not weighted:                               # never the unweighted baseline beside a weighted figure
-        for c, x in sorted((own.get("channels") or {}).items()):
-            rows.append({"what": "The analyzer's own", "channel": c, "value": f"{_m(x['own'], 1)} {own.get('unit', 'dB')}",
-                         "note": f"{_m(x['above'], 1)} dB above it" + (f" · the device alone {_m(x['alone'], 1)}" if _ok(x.get("alone")) else "")
-                         + (f" · against the baseline of {str(own.get('at'))[:10]}" if own.get("at") else "")})
-    return rows
-
-
 def _analogue_views(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     g = res.get("graph") or {}
     names = {"spectrum": "Spectrum", "bands": "Bands", "waveform": "Waveform", "transfer": "Transfer", "envelope": "Envelope",
@@ -582,6 +545,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     headline = list(d.get("headline") or [])
     cards = [k for k in headline] + [k for k in _DAC_CARDS if k not in headline and k in by_key]
     figures = []
+    named0 = {x["id"]: x["name"] for x in stimuli}
     unverified = any((p.get("record") or {}).get("polarityRelativeToUnverifiedInput") for p in results)
     for i, k in enumerate(cards + [k for k in order if k not in cards]):
         rs = [r for r in by_key.get(k) or [] if (r.get("channel") or "") in ("L", "R", "")]
@@ -611,10 +575,13 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         name = NM.reading_name(k)
         if k in ("polarityTwoTone", "polarityBurst"):
             name = "Polarity" if k in cards else {"polarityTwoTone": "Polarity, two tones", "polarityBurst": "Polarity, burst"}[k]
-        rep = ((d.get("repeat") or {}).get(k)) or {}             # read more than once: its spread, as the run worded it
-        again = [{"what": "Repeatability", "channel": "" if c == "both" else c, "value": str(x.get("words") or ""), "note": ""}
-                 for c, x in rep.items() if isinstance(x, dict) and x.get("words")]
-        figures.append(_figure(k, name, per, k in cards, i + 1, stim, detail=_dac_detail(rs, levels) + again))
+        f = _figure(k, name, per, k in cards, i + 1, stim)
+        # its detail: its rows of the record, procedure by procedure, as every reading prints them, notes and all
+        f["record"] = [{"title": _section_title(DV._procedure_title(str(p.get("procedure") or ""))),
+                        "rows": [[_by_name(str(x), named0) for x in row] for row in DV._rows_of(rk, levels)],
+                        "notes": [_by_name(str(x), named0) for x in DV._notes_of(rk)]}
+                       for p in results for rk in [[r for r in p.get("readings") or [] if r.get("key") == k]] if rk]
+        figures.append(f)
     checks = _dac_checks(res)
     shown = {f["id"]: f.get("stimulus") for f in figures if f["card"]}
     names = {x["id"]: x["name"] for x in stimuli}
@@ -767,19 +734,6 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
         alt = _pct(_outward(float(v), 2, b == "<") if b else float(v), f"{b} " if b else "")
     return cell(float(v), text, unit, "dac", bound=b, interval=[None if iv[0] is None else float(iv[0]), None if iv[1] is None else float(iv[1])] if iv else None,
                 standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt)
-
-
-def _dac_detail(rs: Sequence[Dict[str, Any]], levels: Any) -> List[Dict[str, Any]]:
-    """A figure's detail rows: its method as a claim of the standard, and each departure from it, per channel."""
-    out = []
-    for r in rs:
-        named = str(r.get("named") or "")
-        if named:
-            out.append({"what": "Method", "channel": r.get("channel") or "", "value": named[0].upper() + named[1:], "note": ""})
-        for dp in r.get("departures") or []:
-            out.append({"what": "Departs from", "channel": r.get("channel") or "", "value": str(dp).split(":")[0],
-                        "note": str(dp).split(":", 1)[1].strip() if ":" in str(dp) else ""})
-    return out
 
 
 REDUCED = "remainder floor and fitted lines"

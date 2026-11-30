@@ -293,14 +293,18 @@ def _standing_words(r: dict) -> Optional[str]:
     unit = str(r.get("unit") or "")
     iv = r.get("interval")
     between = None
-    if iv and word in ("interval", "limited by the test signal") and not r.get("bound"):
-        lo, hi = (_finite(iv[0]) if iv[0] is not None else None), _finite(iv[1])
+    if iv and word in ("interval", "limited by the test signal"):
+        # the interval said whatever the bound beside it: a reading can carry both, and each is a claim of its own
+        lo = _finite(iv[0]) if iv[0] is not None else None
+        hi = _finite(iv[1]) if len(iv) > 1 and iv[1] is not None else None
         if hi is not None:
             # [design 11.2]: the truth lies between the difference and the sum of the reading and the analyzer's own;
             # with the two equal the difference may be nothing at all
             # each end rounded outward, so the printed interval holds it [design errata E20]
             between = (f"between {T.sig(lo, step=T.step_for(unit), toward=T.DOWN)} and {T.num(hi, unit, toward=T.UP)}"
                        if lo is not None else f"at most {T.num(hi, unit, toward=T.UP)}, perhaps nothing")
+        elif lo is not None:
+            between = f"at least {T.num(lo, unit, toward=T.DOWN)}"
     if word == "interval":
         return between or "an interval"
     words = STANDING_WORDS.get(word, word)

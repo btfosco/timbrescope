@@ -331,10 +331,11 @@ def test_level_and_distortion_from_the_dac_shows_each_figure_with_its_standing_a
     assert ans["errors"] == [] and ans["tilesShown"] > 0 and ans["tiles"]["bad"] == []
     p = got["present"]
     thdn = next(f for f in p["figures"] if f["id"] == "thdn")
-    assert thdn["card"] and thdn["name"] == "THD+N" and any(d["value"] == "By the method of AES17" for d in thdn["detail"])
+    # its detail is its rows of the record, the method its label claims among them
+    assert thdn["card"] and thdn["name"] == "THD+N" and any("by the method of AES17" in r[0] for sec in thdn["record"] for r in sec["rows"])
     assert all(x["standing"] == "not judged" for x in thdn["per"].values())     # no characterisation in demo: said so, never verified
-    assert any(d["what"] == "Repeatability" for d in thdn["detail"])             # read twice: its spread beside it [design 11.2]
     html = ans["tiles"]["html"]
+    assert "Repeatability" in html                                              # read twice: its spread beside it, on its card [design 11.2]
     default = next(x["name"] for x in p["stimuli"] if x["default"])             # 1 dB below the maximum usable level
     assert 'class="pc' in html and "· " + default in html
     # the log-frequency view takes a log axis; the spectrum's harmonic stems are drawn as lines up to their tops

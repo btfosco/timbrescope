@@ -370,6 +370,11 @@ def test_a_bound_and_an_interval_on_one_reading_are_both_kept():
     assert c["bound"] == "<" and c["interval"] == [None, -120.0] and c["standing"] == "limited by the test signal"
     open_top = PR._dac_cell(dict(r, interval=[-130.0, None]), DV._Levels({"dac": {}}), False)
     assert open_top["interval"] == [-130.0, None]
+    # the report's cell, which every reading and the report print: the bound and the interval, each said
+    both = DV.cell(dict(r, interval=[-131.0, -120.0]))
+    assert both.startswith("< ") and "between" in both and "−131" in both, both
+    assert "perhaps nothing" in DV.cell(r)
+    assert "at least −130" in DV.cell(dict(r, interval=[-130.0, None]))
 
 
 def test_each_figure_s_stimulus_is_its_own_never_a_count_or_another_tone():

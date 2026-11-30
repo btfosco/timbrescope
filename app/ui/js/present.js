@@ -135,30 +135,32 @@
   };
 
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------
-  const detailRows = (page, p, f) => {
-    const rows = (f.detail || []).map((d) => `<tr><td class="what">${esc(d.what || '')}${d.channel ? ' · ' + esc(d.channel) : ''}</td><td>${esc(P.named(page, d.value === undefined || d.value === null ? '' : String(d.value)))}</td><td class="nt">${esc(P.named(page, d.note || ''))}</td></tr>`);
-    // each channel's figure, bound, interval and standing as the run gave them
-    Object.keys(f.per || {}).forEach((ch) => {
-      const c = f.per[ch] || {};
-      const iv = c.interval ? (c.interval[0] === null || c.interval[0] === undefined ? 'at most ' + QA.dacNum(c.interval[1], c.unit, false, 'up') + ', perhaps nothing'
-        : 'between ' + QA.dacNum(c.interval[0], c.unit, false, 'down') + ' and ' + QA.dacNum(c.interval[1], c.unit, false, 'up')) : '';
-      rows.push(`<tr><td class="what">${esc(ch)}</td><td>${esc(String(c.text || '—'))}${c.bound ? ' · a bound' : ''}${iv ? ' · ' + esc(iv) : ''}</td><td class="nt">${esc([c.standing, c.why].filter(Boolean).join(': '))}</td></tr>`);
-    });
-    // a check that bears on this figure: said with it
-    (p.checks || []).filter((k) => k.material && (k.affects || []).indexOf(f.id) >= 0).forEach((k) => rows.push(`<tr><td class="what">Check: ${esc(k.name)}</td><td class="flag">${esc(k.symbol + ' ' + k.verdict)}</td><td class="nt">${esc(k.coverage || '')}</td></tr>`));
-    const g = p.grade;
-    if (g && g.own && g.figure === f.id) rows.push(`<tr><td class="what">Limit</td><td>${esc(g.metric + (g.atLeast ? ' ≥ ' : ' ≤ ') + g.limit + (g.qualifier ? ' (' + g.qualifier + ')' : ''))}</td><td class="nt">${esc(g.inForce ? g.own + (g.why ? ': ' + g.why : '') : 'limits off now: not in force')}</td></tr>`);
-    return rows.join('');
+  // a check's evidence as its producer kept it: its rows, else its words
+  const VCLASS = { confirmed: 'v-confirmed', 'not shown': 'v-notshown', 'cannot tell': 'v-cannot', failed: 'v-failed', noted: 'v-noted', 'not applicable': 'v-na' };
+  const evidence = (page, k, own) => {
+    const ev = k.evidence || {};
+    const head = own ? `<div class="ck-why"><span class="vw ${VCLASS[k.verdict] || 'v-na'}"><i aria-hidden="true">${esc(k.symbol)}</i>${esc(k.verdict)}</span> · ${esc(k.stimulus || k.coverage || 'the whole run')}</div>` : '';
+    const table = ev.rows && ev.rows.length ? `<table class="dt"><thead><tr>${(ev.head || []).map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${ev.rows.map((r) => `<tr>${r.map((x, i) => `<td class="${i ? 'n' : 'what'}">${esc(String(x === null || x === undefined ? '' : x))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
+    const words = ev.words ? `<div class="ck-words">${esc(P.named(page, ev.words))}</div>` : '';
+    return head + table + (words || (table ? '' : `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>`));
   };
-  const recordHtml = (page, p, tiles) => {
-    if (p.source !== 'dac') {
-      // an analogue run: every tile this page draws, as it has always drawn them
-      return `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`;
-    }
-    return (p.record || []).map((sec) => `<table class="dt"><thead><tr><th>${esc(sec.title)}</th><th class="n">L</th><th class="n">R</th></tr></thead><tbody>`
-      + (sec.rows || []).map((r) => `<tr><td class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${esc(String(r[0]).trim())}</td>${String(r[2] || '') === '' && r[1] ? `<td colspan="2">${esc(r[1])}</td>` : `<td class="n">${esc(r[1] || '')}</td><td class="n">${esc(r[2] || '')}</td>`}</tr>`).join('')
-      + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => esc(n)).join('<br>')}</td></tr>` : '')
-      + '</tbody></table>').join('');
+  // the record's sections as the report has them: a table each, its rows and its producer's notes
+  const sectionsHtml = (secs) => (secs || []).map((sec) => `<table class="dt"><thead><tr><th>${esc(sec.title)}</th><th class="n">L</th><th class="n">R</th></tr></thead><tbody>`
+    + (sec.rows || []).map((r) => `<tr><td class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${esc(String(r[0]).trim())}</td>${String(r[2] || '') === '' && r[1] ? `<td colspan="2">${esc(r[1])}</td>` : `<td class="n">${esc(r[1] || '')}</td><td class="n">${esc(r[2] || '')}</td>`}</tr>`).join('')
+    + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => esc(n)).join('<br>')}</td></tr>` : '')
+    + '</tbody></table>').join('');
+  const recordHtml = (page, p, tiles) => (p.source !== 'dac'
+    // an analogue run: every tile this page draws, as it has always drawn them
+    ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
+    : sectionsHtml(p.record));
+  // one figure's detail: what the page already says of it, never said a second way: an analogue figure's tile, a DAC
+  // figure's rows of the record; then each check that bears on it, with its evidence
+  const figureHtml = (page, p, f, tiles) => {
+    const t = tiles.find((x) => x.key === f.tile);
+    const own = p.source === 'dac' ? sectionsHtml(f.record) : t ? `<div class="tiles">${tileWords(page, t.html)}</div>` : '';
+    const checks = (p.checks || []).filter((k) => k.material && (k.affects || []).some((a) => a === f.id || a === '*'))
+      .map((k) => `<div class="ck-why"><b>${esc(k.name)}</b></div>${evidence(page, k, true)}`).join('');
+    return own + checks;
   };
   // every reading open: asked for on this page and run, or the page's "all readings" kept open (QA.S.ui.tilesAll)
   const everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
@@ -171,11 +173,10 @@
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
     if (!f) return '';
-    return `<section class="detail" aria-label="Detail"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as the run gave it')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div><div class="dt-wrap"><table class="dt"><thead><tr><th>What</th><th>Figure</th><th>Note</th></tr></thead><tbody>${detailRows(page, p, f)}</tbody></table></div></section>`;
+    return `<section class="detail" aria-label="Detail"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as the run gave it')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div><div class="dt-wrap">${figureHtml(page, p, f, tiles)}</div></section>`;
   };
 
   // -- the checks ----------------------------------------------------------------------------------------------------------
-  const VCLASS = { confirmed: 'v-confirmed', 'not shown': 'v-notshown', 'cannot tell': 'v-cannot', failed: 'v-failed', noted: 'v-noted', 'not applicable': 'v-na' };
   const checksHtml = (page, p) => {
     const L = p.line || { level: 'ok', head: '', text: '' };
     const openAll = !!ui('presentChecks', page) || (p.checks || []).some((k) => k.material);
@@ -186,18 +187,11 @@
     // a row a check, its verdict the weakest of the stimuli it was made at; opened, each stimulus's own verdict and evidence
     const every = {};
     (p.checks || []).forEach((k) => { every[k.id] = k; });
-    const evidence = (k, own) => {
-      const ev = k.evidence || {};
-      const head = own ? `<div class="ck-why"><span class="vw ${VCLASS[k.verdict] || 'v-na'}"><i aria-hidden="true">${esc(k.symbol)}</i>${esc(k.verdict)}</span> · ${esc(k.stimulus || k.coverage || 'the whole run')}</div>` : '';
-      const table = ev.rows && ev.rows.length ? `<table class="dt"><thead><tr>${(ev.head || []).map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${ev.rows.map((r) => `<tr>${r.map((x, i) => `<td class="${i ? 'n' : 'what'}">${esc(String(x === null || x === undefined ? '' : x))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
-      const words = ev.words ? `<div class="ck-words">${esc(P.named(page, ev.words))}</div>` : '';
-      return head + table + (words || (table ? '' : `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>`));
-    };
     const list = p.checkRows || (p.checks || []).map((k) => Object.assign({}, k, { members: [k.id] }));
     const rows = list.map((k) => {
       const on = !!((opened && opened.run === runOf(page) && opened.id === k.id) || (k.material && !(opened && opened.run === runOf(page))));
       const ms = (k.members || [k.id]).map((id) => every[id]).filter(Boolean);
-      const body = ms.map((x) => evidence(x, ms.length > 1)).join('');
+      const body = ms.map((x) => evidence(page, x, ms.length > 1)).join('');
       const why = k.why || ms.map((x) => x.why).filter(Boolean)[0] || '';
       return `<tr class="${on ? 'ck-open' : ''}"><td class="what">${esc(k.name)}</td><td><span class="vw ${VCLASS[k.verdict] || 'v-na'}"><i aria-hidden="true">${esc(k.symbol)}</i>${esc(k.verdict)}</span></td><td class="num">${esc(k.coverage || '')}</td><td class="nt">${esc(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(k.id)}" aria-expanded="${on}" aria-label="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
         + (on ? `<tr class="ck-ev"><td colspan="5">${body}</td></tr>` : '');
