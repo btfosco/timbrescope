@@ -65,3 +65,10 @@ def test_a_saved_picture_s_axes_are_the_window_s_never_powers_of_ten(theme):
             assert [t.get_text() for t in ax.yaxis.get_majorticklabels()] == [lab for _, lab, _ in plots.lin_ticks(min(ylo, yhi), max(ylo, yhi))]
         finally:
             plt.close(fig)
+
+
+def test_a_picture_is_asked_for_the_range_the_window_drew_so_its_axes_say_what_the_window_s_say(tmp_path):
+    from test_present_page import PNG
+    ans = _drawn(tmp_path, _got(load("analogue_thd")), PNG + " var b = __png('thd'), M = QA.graph.model();"
+                 " return { z: b.zoom, x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi] };")
+    assert ans["z"] == {"x0": ans["x"][0], "x1": ans["x"][1], "y0": ans["y"][0], "y1": ans["y"][1]}

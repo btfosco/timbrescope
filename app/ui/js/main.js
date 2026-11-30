@@ -1760,7 +1760,9 @@
     // tones, channels, the overlays drawn) and the zoom on show
     const M = QA.graph.model(), sel = QA.graph.selection(page);
     if (!sel) return;
-    const z = M && M.zoomed ? { x0: M.x.lo, x1: M.x.hi, y0: M.y.lo, y1: M.y.hi } : null;
+    // the range the window drew, zoomed or not, so the picture's axes are ticked and labelled as the window's (a
+    // percentage drawn on its dB scale: its vertical range the picture's own)
+    const z = M && M.x && M.y ? Object.assign({ x0: M.x.lo, x1: M.x.hi }, M.y.pct ? {} : { y0: M.y.lo, y1: M.y.hi }) : null;
     const body = { runId: sel.runId, view: sel.view, theme: t.dataset.theme, overlays: sel.overlays, zoom: z, stamp: true };
     ['analysis', 'stimulus', 'fitted', 'kept', 'channels'].forEach((k) => { if (sel[k] !== undefined && sel[k] !== null) body[k] = sel[k]; });
     const out = await call(() => QA.post('/api/v1/export/png', body));
