@@ -218,7 +218,7 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0, dacAnalysis(st, page)]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0, dacAnalysis(st, page), (st.analysisMode || {})[page] || 0]);
   };
   // A page that can show a DAC's generic result is analysed with the dac group's analysis settings too (its band edge
   // [AES17 4.3], the notch's Q [AES17 5.2.8; design Decision 8], the clock's gate [design 8.4]): a change to one of
@@ -241,10 +241,12 @@
     const cur = QA.S.server.current[page], failed = QA.S.resultsFailed || (QA.S.resultsFailed = {});
     try {
       const r = await QA.get('/api/v1/results/' + page);
+      // a reply for a selection since left (another run, another mode, a setting changed meanwhile) is dropped
+      if (resultsKey(QA.S.server, page) !== key || (r.runId && r.runId !== QA.S.server.current[page])) { if (inflight[page] === key) delete inflight[page]; return; }
       QA.S.results[page] = r.results ? r : null;
       QA.S.resultsKey[page] = key;
       delete failed[page];
-      if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { QA.S.readings[page] = rd; QA.render(); }).catch(() => {});
+      if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; QA.render(); } }).catch(() => {});
     } catch (e) { QA.report('results', e); failed[page] = cur; }      // the page says the run couldn't be read; the next poll asks again
     if (inflight[page] === key) delete inflight[page];
     QA.render();
@@ -286,7 +288,7 @@
     const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov, resultsKey(st, page), QA.present ? QA.present.mode(page) : null]);   // as the page shows its run
     const c = QA.S.compare[page];
     if (c && c.key === key) return;
-    QA.S.compare[page] = { key, t: c ? c.t : null };
+    QA.S.compare[page] = { key, t: null };          // the previous selection's table is not shown under this one
     try {
       const P = QA.present && QA.present.of(page);
       const t = await QA.get('/api/v1/compare/' + page, P && P.mode.analysis === 'as measured' ? { analysis: 'measured' } : undefined);
@@ -849,7 +851,8 @@
   });
   QA.on('curve-remove', async () => { await call(() => QA.del('/api/v1/limits/curve/' + QA.page())); });
   QA.on('compare-save', async () => {
-    const r = await call(() => QA.post('/api/v1/compare/' + QA.page() + '/save', {}));
+    const pg = QA.page(), mode = QA.present && QA.present.of(pg) ? QA.present.mode(pg) : null;
+    const r = await call(() => QA.post('/api/v1/compare/' + pg + '/save', mode === 'as measured' ? { analysis: 'measured' } : {}));
     if (r) QA.toast('Saved ' + r.name + ' (' + r.rows + ' readings, ' + r.runs.length + ' runs)');
   });
   QA.on('baseline-forget', async () => {
@@ -860,6 +863,9 @@
     QA.toast('Making the report…', 20000);
     const body = { format: t.dataset.fmt || 'both' };
     if (t.dataset.run) body.runIds = [t.dataset.run];
+    // a page shown as measured reports its run as measured (the figures on screen), as its page says
+    const pg = QA.page();
+    if (QA.present && QA.present.of(pg) && QA.present.mode(pg) === 'as measured') body.analysis = 'measured';
     const r = await call(() => QA.post('/api/v1/report', body));
     if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
@@ -967,7 +973,7 @@
   // (opened from a recipe run's card, it offers that run and its series as what to report, and starts on one of them)
   const openReport = (one) => {
     const prev = QA.S.ui.report || {}, mine = (x) => x === 'recipeRun' || x === 'series';
-    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', tones: prev.tones || 'default', title: prev.title || '',
+    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || (QA.present && QA.present.of(QA.page()) && QA.present.mode(QA.page()) === 'as measured' ? 'measured' : 'now'), tones: prev.tones || 'default', title: prev.title || '',
       sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
     if (one) Object.assign(QA.S.ui.report, { recipeRun: one.recipeRun, series: one.series || null, nRun: one.nRun, nSeries: one.nSeries, rounds: one.rounds });
     QA.render();
@@ -988,7 +994,8 @@
     if (el) rs.title = el.value;
     const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title, views: rs.views, tones: rs.tones || 'default' };
     // the tone on screen, page by page, as the window shows it (a run that played several tones)
-    if (body.tones === 'shown') { const st = {}; QA.MEAS.forEach((m) => { const s = QA.present && QA.present.of(m) ? QA.present.stim(m) : null; if (s) st[m] = s.id; }); body.stimulus = st; }
+    // the tone on screen: a DAC run's only (an analogue run plays one), by the measurement whose page shows it
+    if (body.tones === 'shown') { const st = {}; QA.MEAS.forEach((m) => { const s = QA.present && QA.present.dac(m) ? QA.present.stim(m) : null; if (s) st[m] = s.id; }); body.stimulus = st; }
     if (rs.scope === 'pick') body.runIds = Object.keys(rs.pick).filter((k) => rs.pick[k]);
     else if (rs.scope === 'recipeRun') body.recipeRun = rs.recipeRun;
     else if (rs.scope === 'series') body.series = rs.series;
@@ -1570,7 +1577,19 @@
   QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });
   QA.on('present-view', (t) => { (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[QA.page()] = t.dataset.v; QA.graph.invalidate(); QA.render(); });
   QA.on('present-fitted', () => { const pg = QA.page(), u = QA.S.ui.presentFitted || (QA.S.ui.presentFitted = {}); u[pg] = !u[pg]; QA.graph.invalidate(); QA.render(); });
-  QA.on('present-mode', (t) => call(() => QA.post('/api/v1/results/' + QA.page() + '/analysis', { mode: t.dataset.v })));
+  QA.on('present-mode', async (t) => {
+    const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;
+    const r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode }));
+    // the reply is the run as now shown: painted at once if the run is still the one on show and nothing changed since
+    if (r && r.runId === QA.S.server.current[page] && r.runId === run && r.analysis === mode) {
+      QA.S.results[page] = r.results ? r : null;
+      QA.S.server.analysisMode = Object.assign({}, QA.S.server.analysisMode || {}, { [page]: mode });
+      QA.S.server.stamps = Object.assign({}, QA.S.server.stamps || {});
+      QA.S.resultsKey[page] = null;                   // the next poll fetches it again under its own key
+      QA.graph.invalidate();
+      QA.render();
+    }
+  });
   QA.on('sort', (t) => {
     const s = QA.S.ui.sort || (QA.S.ui.sort = {}), cur = s[t.dataset.table];
     s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above|[LR]thdn$)/.test(t.dataset.key) ? -1 : 1) };

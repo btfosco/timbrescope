@@ -1193,6 +1193,7 @@ class Controller:
         self._quit_n = 0
         self._asks: Dict[int, list] = {}              # asks waiting for the window's answer: n -> [event, done]
         self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
+        self._fresh_modes()
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
         self._no_project: dict = {}                    # what a project keeps of its own beyond its settings, with none open (noiseLimitAs)
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
@@ -1923,9 +1924,12 @@ class Controller:
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and self._analysis_changed(m, old, new):
-                    self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)
                     if m in PR.PAGES and self._reads_otherwise(m, old, new):
-                        self.analysis_mode[m] = "analysed again"     # its readings now are today's analysis's: said
+                        self._set_mode(m, "analysed again")     # its readings now are today's analysis's: said
+                    if m in PR.PAGES and self._mode_of(m, self.current[m]) == "as measured":
+                        self._results[m] = None        # (shown from its record: nothing analysed, the window fetches it)
+                    else:
+                        self._reanalyse(m)             # (the spectrum's columns are made for its frequency axis: log or linear)
             self._save_settings()
             self._bump()
             return {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
@@ -9961,7 +9965,7 @@ class Controller:
         level = float(g["level"])
         if g.get("drive", "Generator") != "Generator":
             # Set at the output: carry on at the level the run on show found, if it was for this same target.
-            d = (self._results.get("thd") or {}).get("drive") or {}
+            d = (self._results.get("thd") or self._kept_results("thd") or {}).get("drive") or {}
             if d.get("key") != E.drive_key("thd", self.settings) or d.get("generatorDbv") is None:
                 return
             level = float(d["generatorDbv"])
@@ -10045,11 +10049,15 @@ class Controller:
             meas = rec["meas"]
             if analysis is not None and analysis not in PR.MODES:
                 raise ApiError(400, "bad_request", f"analysis is one of {', '.join(PR.MODES)}.")
-            mode = analysis or (self.analysis_mode.get(meas) if self.current.get(meas) == rid else "as measured")
+            mode = analysis or (self._mode_of(meas, rid) if self.current.get(meas) == rid else "as measured")
             if meas in PR.PAGES and mode == "as measured":
                 res = (self._as_measured(meas, rid) or {}).get("results") or rec["results"]
+            elif self.current.get(meas) == rid and self._results.get(meas):
+                res = self._results[meas]
+            elif meas in PR.PAGES:                     # analysed again, a run not on show: analysed again here
+                res = self.run_results(rid, "now")["results"]
             else:
-                res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
+                res = rec["results"]
             settings = copy.deepcopy(self.settings)
             stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted)
             have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
@@ -10067,7 +10075,7 @@ class Controller:
                 if orec["meas"] != meas:
                     raise ApiError(400, "wrong_measurement", f"Run {oid} isn't a {ST.TITLES[meas]} run.")
                 ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
-                            self.run_results(oid)["results"]))
+                            self.run_results(oid, "measured" if meas in PR.PAGES and mode == "as measured" else "now")["results"]))
             if stamp is True:
                 # the overlays named are the ones drawn: render_png hands the stamp their labels
                 head, name = f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}", self.session.name
@@ -10382,6 +10390,34 @@ class Controller:
             raise ApiError(404, "no_step", str(e))
 
     # -- results, runs, overlays, the view --------------------------------------------------------------------------------
+    def _kept_results(self, m: str) -> Optional[dict]:
+        """The run on show's stored results (a page shown as measured keeps no analysed copy)."""
+        rid = self.current.get(m)
+        try:
+            return (self.session.run_record(rid) or {}).get("results") if rid and self.session else None
+        except KeyError:
+            return None
+
+    def _fresh_modes(self) -> None:
+        """How each page built on `present` shows its run: every run put on show starts as measured. _mode_run: the run
+        the mode was set for (a mode never carries over to another run: a new run, one deleted, restored or opened is
+        shown as measured)."""
+        self.analysis_mode = {m: "as measured" for m in ST.MEASUREMENTS}
+        self._mode_run: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
+        self._display_cache = {}
+        self._measured_cache = {}
+
+    def _mode_of(self, m: str, rid: Optional[str]) -> str:
+        """The page's mode for run `rid` (the lock held): "analysed again" only where it was set for that very run."""
+        if self._mode_run.get(m) != rid:
+            self.analysis_mode[m] = "as measured"
+            self._mode_run[m] = rid
+        return self.analysis_mode.get(m, "as measured")
+
+    def _set_mode(self, m: str, mode: str) -> None:
+        self.analysis_mode[m] = mode
+        self._mode_run[m] = self.current.get(m)
+
     def _reanalyse(self, m: str) -> None:
         rid = self.current[m]
         if not rid:
@@ -10479,7 +10515,7 @@ class Controller:
             if m not in ST.MEASUREMENTS:
                 raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
             rid = self.current[m]
-            measured = self._as_measured(m, rid) if (m in PR.PAGES and rid and self.analysis_mode.get(m) == "as measured") else None
+            measured = self._as_measured(m, rid) if (m in PR.PAGES and rid and self._mode_of(m, rid) == "as measured") else None
             if measured is None and rid and self._results[m] is None:
                 self._reanalyse(m)
             res = measured["results"] if measured is not None else self._results[m]
@@ -10526,15 +10562,24 @@ class Controller:
         v = rec.get("verdict") if same_limits else _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"),
                                                          marginal=self._marginal_on(rid))
         drawn = False
-        if (snap.get(m) or {}).get("fscale") != (self.settings.get(m) or {}).get("fscale") and not E.is_generic(res):
-            try:                                   # the spectrum's columns for today's axis: a display, its readings kept
-                again = self._results[m] if self._results[m] is not None else E.ANALYSE[m](self.session.raw(rid), self._analysis_settings(m, rid))
-                sp = ((again or {}).get("graph") or {}).get("spectrum")
-                if sp:
-                    res = dict(res, graph=dict(res.get("graph") or {}, spectrum=sp))
-                    drawn = True
-            except Exception:                          # the stored columns stand, on the axis they were made for
-                pass
+        want = (self.settings.get(m) or {}).get("fscale")
+        if (snap.get(m) or {}).get("fscale") != want and not E.is_generic(res):
+            # the spectrum's columns for today's axis: a display made from THIS run with ITS OWN saved settings (only the
+            # axis today's), its readings the stored ones; kept by run and axis
+            key = (rid, want)
+            sp = self._measured_cache.get(key)
+            if sp is None:
+                try:
+                    again = E.ANALYSE[m](self.session.raw(rid), self._display_settings(m, rid, "as measured"))
+                    sp = ((again or {}).get("graph") or {}).get("spectrum") or False
+                except Exception:                      # the stored columns stand, on the axis they were made for
+                    sp = False
+                if len(self._measured_cache) > 32:
+                    self._measured_cache.clear()
+                self._measured_cache[key] = sp
+            if sp:
+                res = dict(res, graph=dict(res.get("graph") or {}, spectrum=sp))
+                drawn = True
         return {"results": res, "verdict": v, "gradedNow": not same_limits, "drawnAgain": drawn}
 
     def _display_settings(self, m: str, rid: str, mode: str) -> dict:
@@ -10609,9 +10654,8 @@ class Controller:
         with self.lock:
             if m not in PR.PAGES:
                 raise ApiError(400, "bad_measurement", f"{ST.TITLES.get(m, m)} doesn't show its runs both ways yet.")
-            self.analysis_mode[m] = mode
-            if mode == "analysed again" and self.current[m]:
-                self._results[m] = None
+            self._set_mode(m, mode)
+            self._results[m] = None                    # the stamp moves: the window fetches the run again, in this mode
             self._bump()
             return self.results(m)
 
@@ -10754,7 +10798,7 @@ class Controller:
                 self.frozen = None                     # a run chosen in the film strip is shown in place of a held live view
             self.current[m] = rid
             self._results[m] = None
-            self.analysis_mode[m] = "as measured"     # a run put on show starts as it was measured
+            self._set_mode(m, "as measured")           # a run put on show starts as it was measured
             patch: Dict[str, dict] = {}
             if settings == "run":                      # its own analysis settings, as revert(m, "applied") puts them back
                 snap = rec.get("settings") or {}
@@ -10762,7 +10806,9 @@ class Controller:
                     patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
             if patch:
                 self.patch_settings(patch)             # analyses it again with them (the lock is held: one step)
-            if self._results[m] is None:
+                if m in PR.PAGES:                      # its own settings: what it shows is what it was measured with
+                    self._set_mode(m, "as measured")
+            if self._results[m] is None and not (m in PR.PAGES and self._mode_of(m, rid) == "as measured"):
                 self._reanalyse(m)
             self.view["page"] = m
             self._bump()
@@ -11569,7 +11615,7 @@ class Controller:
             made = _dt.datetime.now()
             for rec in recs:
                 try:
-                    got = self.results(m) if rec["id"] == shown else None      # the run on show: the page's own results
+                    got = self.results(m) if rec["id"] == shown and not (m in PR.PAGES and self._mode_of(m, shown) == "as measured") else None      # the run on show: the page's own results, when they are today's
                     if not got or got.get("runId") != rec["id"] or got.get("results") is None:
                         got = self.run_results(rec["id"])                       # any other: as its overlay is analysed
                     rec["results"], rec["verdict"] = got["results"], got["verdict"]
@@ -11719,8 +11765,7 @@ class Controller:
         # how a page built on `present` (present.PAGES) shows its run: "as measured" (its stored results and grade, the
         # default, whatever was set since) or "analysed again" (under today's analysis settings, as the page asks, or
         # as a change of an analysis setting makes it); each run put on show starts as measured
-        self.analysis_mode = {m: "as measured" for m in ST.MEASUREMENTS}
-        self._display_cache = {}
+        self._fresh_modes()
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
         # who measured each run (see _own): a project deleted and made again at the same folder numbers its runs from
         # r0001 again, so what was known of the last project's runs is not this one's
@@ -12283,7 +12328,7 @@ class Controller:
                     "recipeEvery": self._kept_every_listed(recipes) if self.session else {},
                     "recipeSet": self.recipe_set_info(),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
-                    "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
+                    "prefs": self.store.prefs(), "stamps": dict(self._stamps), "analysisMode": {m: self._mode_of(m, self.current.get(m)) for m in PR.PAGES}, "windowAsk": self.window_ask,
                     "quitAsk": self.quit_ask,
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),

@@ -224,12 +224,12 @@ def test_a_run_is_shown_as_measured_never_analysed_again(ctl, monkeypatch):
     from app import engine as E
     rid = ctl.current["thd"]
     kept = ctl.session.run_record(rid)
-    ctl.open_run(rid)
 
     def refuse(*a, **k):
         raise AssertionError("analysed again")
-    monkeypatch.setitem(E.ANALYSE, "thd", refuse)
-    ctl._results["thd"] = None
+    monkeypatch.setitem(E.ANALYSE, "thd", refuse)          # before the run is opened: opening it analyses nothing
+    ctl.open_run(rid)
+    assert ctl.error is None
     got = ctl.results("thd")
     assert got["analysis"] == "as measured" and got["present"]["mode"]["analysis"] == "as measured"
     assert got["results"]["channels"]["L"]["thdn"] == kept["results"]["channels"]["L"]["thdn"]
@@ -279,3 +279,59 @@ def test_a_limit_on_another_reading_that_fails_is_named_and_the_figure_s_chip_ke
     p = PR.present("thd", dict(got, verdict=v))
     assert p["grade"]["own"] == "pass" and p["grade"]["overall"] == "fail"
     assert "limit failed: Gain" in p["line"]["text"] and "THD+N" not in p["line"]["text"].split("limit failed:")[1]
+
+
+
+def test_a_record_without_its_audio_opens_as_measured_with_no_word_of_analysing(ctl, monkeypatch):
+    rid = ctl.current["thd"]
+
+    def gone(r):
+        raise KeyError(r)
+    monkeypatch.setattr(ctl.session, "raw", gone)
+    ctl.error = None
+    got = ctl.open_run(rid)
+    assert got["analysis"] == "as measured" and got["results"] and ctl.error is None
+
+
+def test_the_mode_is_set_up_with_the_controller_and_follows_the_run_not_the_page(ctl, tmp_path):
+    from app.controller import Controller
+    # a controller opening a project at launch (no new project, no session loaded by hand) shows its run as measured
+    path = ctl.session.path
+    rid = ctl.current["thd"]
+    ctl.shutdown()
+    c2 = Controller(ctl.store, demo=True, fake_realtime=False, project=str(path))
+    try:
+        got = c2.results("thd")
+        assert got["runId"] == rid and got["analysis"] == "as measured"
+        assert c2.state()["analysisMode"]["thd"] == "as measured"
+    finally:
+        c2.shutdown()
+
+
+def test_show_as_measured_moves_the_result_stamp_and_a_new_run_starts_as_measured(ctl):
+    s0 = ctl.state()["stamps"]["thd"]
+    ctl.set_analysis("thd", "analysed again")
+    s1 = ctl.state()["stamps"]["thd"]
+    assert s1 != s0 and ctl.state()["analysisMode"]["thd"] == "analysed again"
+    ctl.set_analysis("thd", "as measured")
+    assert ctl.state()["stamps"]["thd"] != s1 and ctl.state()["analysisMode"]["thd"] == "as measured"
+    ctl.set_analysis("thd", "analysed again")
+    assert ctl.wait_job(ctl.run("thd")["id"], 120)["state"] == "done"
+    assert ctl.results("thd")["analysis"] == "as measured" and ctl.state()["analysisMode"]["thd"] == "as measured"
+
+
+def test_an_overlay_as_measured_is_its_own_run_with_its_own_settings_never_the_run_on_show(ctl):
+    a = ctl.current["thd"]
+    ctl.patch_settings({"thd": {"freq": 2000.0}})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the read path test")
+    assert ctl.wait_job(ctl.run("thd")["id"], 120)["state"] == "done"
+    b = ctl.current["thd"]
+    ctl.open_run(a)
+    ctl.set_analysis("thd", "analysed again")              # the run on show analysed again, kept beside it
+    ctl.patch_settings({"thd": {"fscale": "Linear"}})       # today's axis differs from both runs'
+    over = ctl.run_results(b, "measured")
+    kept = ctl.session.run_record(b)["results"]
+    assert over["results"]["channels"]["L"]["thdn"] == kept["channels"]["L"]["thdn"]
+    shown = ctl.results("thd")["results"]["graph"]["spectrum"]
+    assert over["results"]["graph"]["spectrum"]["lin"] is True and over["results"]["graph"]["spectrum"]["Lmx"] != shown["Lmx"]
+    assert over["results"]["fundamentalHz"] == kept["fundamentalHz"]

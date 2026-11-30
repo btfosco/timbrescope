@@ -1082,7 +1082,9 @@ def _tones_of(ctl, rec: dict, mode: str, stimulus, how: str) -> Optional[dict]:
     default = next((x for x in drawable if x.get("default")), drawable[0])
     asked = stimulus.get(rec["meas"]) if isinstance(stimulus, dict) else stimulus
     if mode == "shown" and asked is not None and asked not in [x["id"] for x in stims]:
-        raise ApiError(400, "bad_stimulus", f"Run {rec['id']} has no tone {asked!r}: one of {', '.join(x['id'] for x in stims)}.")
+        if not isinstance(stimulus, dict):            # a tone named for the report: one this run must have
+            raise ApiError(400, "bad_stimulus", f"Run {rec['id']} has no tone {asked!r}: one of {', '.join(x['id'] for x in stims)}.")
+        asked = None                                  # the window's tone of another run on screen: this run's default
     if mode == "default":
         pick = [default]
     elif mode == "shown":
