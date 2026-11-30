@@ -293,7 +293,7 @@ def _standing_words(r: dict) -> Optional[str]:
     unit = str(r.get("unit") or "")
     iv = r.get("interval")
     between = None
-    if iv and word in ("interval", "limited by the test signal"):
+    if iv:
         # the interval said whatever the bound beside it: a reading can carry both, and each is a claim of its own
         lo = _finite(iv[0]) if iv[0] is not None else None
         hi = _finite(iv[1]) if len(iv) > 1 and iv[1] is not None else None

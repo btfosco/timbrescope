@@ -2407,14 +2407,17 @@ below say, measurement by measurement, what is in it and which settings shape it
   the default tone with the others' figures in a table under it (`tones: "default"`), the tone on screen (`"shown"`) or
   once per tone (`"every"`). The window sends what its graph drew, whole: a picture's body is that selection (run,
   mode, view, tone, kept or raw, fitted tones, channels, the overlays it drew), and a report's `selection`
-  (`{measurement: {runId, view, analysis, stimulus, kept, fitted, channels}}`) gives, for the run it names, its mode
-  under `analysis: "now"`, its graph's view under `views: "shown"` and its tone under `tones: "shown"`. Under
-  `analysis: "now"` a run on show of such a page is reported as the page shows it: as measured (its stored readings,
-  graded again with today's limits where they changed, and said so) or analysed again; any other run is analysed
-  again.
+  (`{measurement: {runId, view, analysis, stimulus, kept, fitted}}`, the view by its id) gives, for the run it names,
+  its mode under `analysis: "now"`, its graph's view under `analysis: "now"` with `views: "shown"` (never "the view
+  each run was measured with"), its tone under `tones: "shown"`, and that view's kept-or-raw and fitted-lines choice
+  whatever the tone setting; the report draws it whole (its full range, both channels, no overlays: only a picture
+  takes those), and a view of no one tone (Checks, Clock) adds no "on show" section to the CSV. Under `analysis:
+  "now"` a run on show of such a page is reported as the page shows it: as measured (its stored readings, graded again
+  with today's limits where they changed, and said so) or analysed again; any other run, and one kept without its
+  results, is analysed again and says so; the cover names no mode of its own, each run's page says which.
   A note on such a page's graph is kept under a short place of its own, the view and the tone (`spectrum:t60`,
   `density:t1`), matched alike by the window, a picture and a report; a note kept under the view's plain label before
-  shows on the spectrum of every tone.
+  shows on every tone of the view that label drew.
   `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)

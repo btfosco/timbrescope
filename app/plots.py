@@ -66,6 +66,15 @@ def view_setting(m: str, settings: dict) -> str:
     return str(g.get("view") or g.get("show") or "") if m not in ("xtalk", "cmrr") else ""
 
 
+def view_id(m: str, results, view) -> Optional[str]:
+    """A view as one spelling, its id: a view of the run's own by name ("waveform", "density"), the page's label put
+    through VIEW_MAP ("Waveform" is "waveform"); None for one it doesn't have."""
+    if not view:
+        return None
+    have = views_of(m, results)
+    return view if view in have else VIEW_MAP[m].get(str(view)) if VIEW_MAP[m].get(str(view)) in have else None
+
+
 def default_view(m: str, settings: dict) -> str:
     """The plot view the run's settings show: the first for an empty label. A label with no plot here is an error, never
     another graph drawn in its place."""
@@ -1033,6 +1042,21 @@ def note_place(view: Optional[str], part: Optional[str]) -> str:
     return fam + (f":{part}" if part and fam in ("spectrum", "density") else "")
 
 
+def older_places(m: str, results, place: str) -> set:
+    """The places an earlier version kept a note under on a DAC run's page (one of the page's view labels: Spectrum,
+    Bands, …), for the view and tone `place` names: each label whose graph was that view (its own where the run has
+    it, else the run's first), on every tone (the window's QA.noteHere, the same rule)."""
+    fam = place.split(":")[0]
+    out = set()
+    for label in VIEW_MAP[m]:
+        if not label:
+            continue
+        drew = generic_view(m, results, VIEW_MAP[m][label]) or ""
+        if (("spectrum" if drew.startswith("spectrum") else drew) == fam):
+            out.add(label)
+    return out
+
+
 def _annotate(ax, t, m: str, view: str, annotations: Optional[list], places: Optional[set] = None) -> None:
     """The run's annotations made on this view, numbered as the window numbers them: by view, in order. places: the
     places a note of this graph is kept under (note_place's, and a spectrum's plain label before it), else the view's
@@ -1171,7 +1195,7 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
         ax.set_title(f"{ST.TITLES[m]} · {view_label(m, view) or view}", color=t["text"], fontsize=10, loc="left")
     if stimulus:                                       # one tone: its notes by their place, and a spectrum's kept before it
         place = note_place(stimulus.get("view") or gv or view, stimulus.get("id"))
-        _annotate(ax, t, m, view, annotations, {place} | ({view_label(m, "spectrum")} if place.startswith("spectrum") else set()))
+        _annotate(ax, t, m, view, annotations, {place} | older_places(m, results, place))
     elif view in VIEWS[m]:                            # notes are kept by the page's view label: a view of the result's own has none
         _annotate(ax, t, m, view, annotations)
     return view
@@ -1545,6 +1569,29 @@ MARK_IN_MARGIN = ("spectrogram", "waterfall", "burst")
 MARK_TYPICAL = ("IN L", "IN R")
 
 
+def _channel_of(label: str) -> Optional[str]:
+    """The input or output a trace's label names (IN L, OUT R, "IN L, coming down", "… (R)"), else None."""
+    m = re.match(r"^(?:IN|OUT) ([LR])\b", str(label)) or re.search(r"\(([LR])\)$", str(label))
+    return m.group(1) if m else None
+
+
+def _hide_channels(ax, keep: str) -> None:
+    """A channel not in `keep` taken off the picture, its traces and its legend's entries, as the window hides it."""
+    gone = [ln for ln in ax.get_lines() if _channel_of(ln.get_label()) not in (None,) and _channel_of(ln.get_label()) not in keep]
+    for ln in gone:
+        ln.remove()
+    leg = ax.get_legend()
+    if gone and leg is not None:
+        loc, size = leg._loc, leg.prop.get_size()
+        colour = leg.get_texts()[0].get_color() if leg.get_texts() else None
+        hs, labs = ax.get_legend_handles_labels()
+        leg.remove()
+        if hs:
+            for txt in ax.legend(hs, labs, loc=loc, fontsize=size, frameon=False).get_texts():
+                if colour is not None:
+                    txt.set_color(colour)
+
+
 def writes_words(ax) -> bool:
     """Whether a view writes words in its plot area (a DAC run's checks drawn as text, a view with nothing to draw saying
     why): the mark then stays in the margin, never over them. A note on the graph is not such words."""
@@ -1678,7 +1725,8 @@ def _brand_px(size: float) -> float:
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
                theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
                zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
-               overlays_out: Optional[list] = None, stimulus: Optional[dict] = None, axes: Optional[dict] = None) -> bytes:
+               overlays_out: Optional[list] = None, stimulus: Optional[dict] = None, axes: Optional[dict] = None,
+               channels: Optional[str] = None) -> bytes:
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
     missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
     function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
@@ -1690,7 +1738,7 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     picture's in place of a zoom."""
     t = THEMES.get(theme, THEMES["light"])
     fig = picture(m, results, settings, view, width, height, theme, annotations, overlays, zoom, title, stamp,
-                  overlays_out, stimulus, axes)
+                  overlays_out, stimulus, axes, channels)
     try:
         buf = io.BytesIO()
         fig.savefig(buf, format="png", facecolor=t["bg"])
@@ -1702,7 +1750,8 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
 def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
             theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
             zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
-            overlays_out: Optional[list] = None, stimulus: Optional[dict] = None, axes: Optional[dict] = None):
+            overlays_out: Optional[list] = None, stimulus: Optional[dict] = None, axes: Optional[dict] = None,
+            channels: Optional[str] = None):
     """render_png's figure, drawn and laid out, not yet saved (the caller closes it)."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
@@ -1710,6 +1759,8 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
     try:
         ax = fig.add_subplot(111)
         drawn = draw(ax, m, results, settings, view, theme, annotations, stimulus)
+        if channels is not None and stimulus is None:  # the channels the window shows (a tone of a DAC run draws its own)
+            _hide_channels(ax, str(channels))
         own = (ax.get_xlim(), ax.get_ylim())           # the main run's own scales, before any zoom
         if axes:                                       # the window's axes: their range is the picture's, as a zoom is
             got = window_ticks(ax, axes)

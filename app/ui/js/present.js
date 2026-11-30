@@ -125,8 +125,10 @@
     // DAC's polarity) drawn from its cells
     const body = t ? tileWords(page, t.html).replace(/(<div class="tile-head"><span>[^<]*<\/span>)/, '$1' + stim)
       : `<div class="tile" data-tile="${esc(f.tile || '')}"><div class="tile-head"><span>${esc(f.name)}</span>${stim}<span class="grow"></span></div>${cellHtml(p, f)}${f.why ? `<div class="tfoot">${esc(QA.present.named(page, f.why))}</div>` : ''}</div>`;
+    // a Detail only where there is something to show: never an empty panel (an older run's figure kept only per channel)
+    const said = figureHtml(page, p, f, tiles) !== '';
     const toggle = editing ? `<button type="button" class="small-btn pc-toggle${off ? '' : ' on'}" data-act="present-card" data-fig="${esc(f.id)}" aria-pressed="${!off}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}" data-fig="${esc(f.id)}">${body}<div class="pc-foot">${chips(f)}<span class="grow"></span>${toggle}<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}">Detail ${on ? '▴' : '▸'}</button></div></div>`;
+    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}" data-fig="${esc(f.id)}">${body}<div class="pc-foot">${chips(f)}<span class="grow"></span>${toggle}${said ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
   // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is
@@ -166,7 +168,7 @@
   const figureHtml = (page, p, f, tiles) => {
     const t = tiles.find((x) => x.key === f.tile);
     const own = p.source === 'dac' ? sectionsHtml(f.record) : t ? `<div class="tiles">${tileWords(page, t.html)}</div>` : '';
-    const checks = (p.checks || []).filter((k) => k.material && (k.affects || []).some((a) => a === f.id || a === '*'))
+    const checks = (p.checks || []).filter((k) => k.material && (k.bears || []).indexOf(f.id) >= 0)    // as its producer scoped it
       .map((k) => `<div class="ck-why"><b>${esc(k.name)}</b></div>${evidence(page, k, true)}`).join('');
     return own + checks;
   };

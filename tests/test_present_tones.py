@@ -201,3 +201,35 @@ def test_a_note_kept_at_its_place_is_drawn_in_a_picture_of_that_tone_and_an_olde
     plt.close(fig)
     assert any("at this tone" in t for t in said) and any("kept before" in t for t in said)
     assert not any("at another" in t for t in said)
+
+
+def test_a_report_takes_the_screen_s_kept_choice_at_any_tone_setting_and_a_view_of_no_tone_writes_no_tone(ctl):
+    import csv
+    import io
+    from pathlib import Path
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    sel = {"thd": {"runId": rid, "view": "spectrum", "stimulus": "t60", "kept": True, "fitted": False, "analysis": "as measured"}}
+    r = make_report(ctl, "csv", [rid], analysis="now", tones="default", selection=sel)
+    on = [x for x in csv.reader(io.StringIO(Path(r["files"][0]).read_text(encoding="utf-8"))) if x[:1] == ["the spectrum on show"]]
+    assert on and "remainder floor and fitted lines" in on[0][2]               # kept, at the default tone
+    checks = dict(sel["thd"], view="checks", stimulus=None, kept=False)
+    r = make_report(ctl, "csv", [rid], analysis="now", tones="shown", selection={"thd": checks})
+    text = Path(r["files"][0]).read_text(encoding="utf-8")
+    assert "the spectrum on show" not in text and "the graph on show" not in text
+
+
+def test_a_picture_draws_only_the_channels_the_window_shows():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    from app import settings as ST
+    from present_claims import load
+    res = load("analogue_thd")["results"]
+    fig = plots.picture("thd", res, ST.defaults(), view="waveform", channels="L")
+    try:
+        labs = [ln.get_label() for ln in fig.axes[0].get_lines()]
+        assert any(x.startswith("IN L") for x in labs) and not any(x.startswith("IN R") for x in labs)
+    finally:
+        plt.close(fig)

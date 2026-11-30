@@ -1035,10 +1035,11 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             for rec in recs:
                 rec["analysis"], rec["_mode"] = _as_measured(rec), "as measured"
         run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views, rec.get("results")) for rec in recs}
-        for rec in recs:                               # the view the window drew of the run it shows, as it drew it
+        for rec in recs:                               # the view the window shows of the run on show (not the view it was measured with)
             sel = sel_of(rec)
-            if sel and views in (None, "", "shown") and sel.get("view") in plots.views_of(rec["meas"], rec.get("results")):
-                run_views[rec["id"]] = [sel["view"]]
+            vid = plots.view_id(rec["meas"], rec.get("results"), sel.get("view")) if sel else None
+            if vid and how == "now" and views in (None, "", "shown"):
+                run_views[rec["id"]] = [vid]
         tone_mode = tones or "default"
         blocks = _blocks(recs, rr, one_round=recipe_run is not None)
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
@@ -1086,13 +1087,18 @@ def _tones_of(ctl, rec: dict, mode: str, stimulus, sel: Optional[dict] = None) -
     pres = PR.present(rec["meas"], {"results": res}) or {}
     spec = next((v for v in pres.get("views") or [] if v["id"] == "spectrum"), None) or {}
     analysis = rec.get("_mode") or "as measured"
-    shown = {x["id"]: ctl.picture_stimulus(rec["meas"], rec["id"], res, x["id"], analysis) for x in stims}
+    gv = plots.generic_view(rec["meas"], res, plots.view_id(rec["meas"], res, sel.get("view")) or "spectrum") if sel else None
+    if sel and gv not in ("spectrum", "spectrum-near", "spectrum-log", "density"):
+        return {"draw": [], "others": []}           # a view of no one tone (Checks, Clock): no tone drawn, no "on show" section
+    kept, fitted = (bool(sel.get("kept")), bool(sel.get("fitted"))) if sel else (False, False)
+    shown = {}
+    for x in stims:                                # each tone as the screen's view draws it: kept or raw, fitted lines
+        st = ctl.picture_stimulus(rec["meas"], rec["id"], res, x["id"], analysis, fitted, kept)
+        if sel:
+            st["view"] = gv
+        shown[x["id"]] = st
     if mode == "shown" and sel and sel.get("stimulus") in shown:
-        st = ctl.picture_stimulus(rec["meas"], rec["id"], res, sel["stimulus"], analysis, bool(sel.get("fitted")),
-                                  bool(sel.get("kept")))
-        st.update(view=plots.generic_view(rec["meas"], res, str(sel.get("view") or "spectrum")) or "spectrum",
-                  channels=str(sel.get("channels") or "LR"))
-        return {"draw": [st], "others": []}
+        return {"draw": [shown[sel["stimulus"]]], "others": []}
     drawable = [x for x in stims if (shown.get(x["id"]) or {}).get("spectrum") or (spec.get("per") or {}).get(x["id"], "none") != "none"]
     if not drawable:
         return None
@@ -1173,8 +1179,9 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
     if fmt in ("pdf", "both"):
         p = out_dir / "report.pdf"
         job = {"recs": recs, "sec": sec, "theme": theme, "title": title, "session": session, "analyzer": analyzer_line,
-               "analysis": ("Figures and verdicts: " + (_as_now_words(made)[0].lower() + _as_now_words(made)[1:] if how == "now" else
-                            "as each run was measured, with the analysis settings and limits of its time") + "; each run's page says which"),
+               "analysis": ("Figures and verdicts as the window shows each run: each run's page says whether as measured or "
+                            "analysed again" if how == "now" else
+                            "Figures and verdicts: as each run was measured, with the analysis settings and limits of its time"),
                "log": log, "logins": logins, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables,
                "tones": tones or {}}
         toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
@@ -1209,6 +1216,10 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
         kept = rec.get("settings")
         if mode == "as measured":
             got = ctl.run_results(rid, "measured")
+            if got.get("analysis") != "as measured":   # a record kept without results: analysed again, and said so
+                rec["results"], rec["verdict"], rec["_mode"] = got["results"], got["verdict"], "analysed again"
+                rec["settings"], rec["analysis"] = ctl._analysis_settings(m, rid), _as_now_words(made)
+                continue
             limits = {k: copy.deepcopy(ctl.settings.get(k)) for k in ("limits", "moreLimits")}
             graded_now = ((kept or {}).get("limits") or {}) != (limits["limits"] or {}) or \
                 ((kept or {}).get("moreLimits") or None) != (limits["moreLimits"] or None)     # Controller._as_measured's rule

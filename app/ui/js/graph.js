@@ -1831,12 +1831,14 @@
   // drawn graph's own (the picture adds it).
   const selectionOf = (page, r, S, drawnOverlays) => {
     const P = QA.present, pres = P && P.of(page);
-    const sel = { page, runId: r.runId, view: QA.isGeneric(r.results) ? QA.graph.dacView(page) || QA.viewLabel(page) : QA.viewLabel(page), overlays: drawnOverlays || [] };
+    // the view by its id, one spelling (plots.VIEW_MAP's: "Waveform" is "waveform"); the channels on show, both sources
+    const label = QA.isGeneric(r.results) ? QA.graph.dacView(page) || QA.viewLabel(page) : QA.viewLabel(page);
+    const sel = { page, runId: r.runId, view: (CAPABLE_VIEW_MAP[page] || DAC_VIEW_MAP[page] || {})[label] || label, overlays: drawnOverlays || [],
+      channels: (chOn('L') ? 'L' : '') + (chOn('R') ? 'R' : '') };
     if (pres) sel.analysis = pres.mode.analysis;
     if (pres && pres.source === 'dac') {
       const d = dacPick(page, r, S);
-      Object.assign(sel, { view: d.drawn, stimulus: d.st ? d.st.id : null, kept: d.kept, fitted: d.fitted, overlays: [],
-        channels: (chOn('L') ? 'L' : '') + (chOn('R') ? 'R' : '') });
+      Object.assign(sel, { view: d.drawn, stimulus: d.st ? d.st.id : null, kept: d.kept, fitted: d.fitted, overlays: [] });
     }
     return sel;
   };
@@ -1924,6 +1926,7 @@
     imd: { '': 'imd', Spectrum: 'imd', 'Distortion against frequency': 'mtdist' },
     trend: { Level: 'level', 'THD+N': 'thdn', THD: 'thd', Frequency: 'hz', DC: 'dc', Balance: 'balance' },
   };
+  QA.CAPABLE_VIEW_MAP = CAPABLE_VIEW_MAP;
   QA.GENERIC_VIEW_MAP = Object.assign({}, CAPABLE_VIEW_MAP, DAC_VIEW_MAP);
   const dacViews = (res) => Object.keys((res && res.graph && res.graph.views) || {});
   // plots.view_setting: the label the page's view (or show) setting holds, as QA.viewLabel reads it, of the settings given
@@ -2624,10 +2627,13 @@
     },
     model: () => M,
     // what the page's graph draws, for a writer to be given whole: the drawn model's own, else resolved as it would be
+    // (always resolved now, from the page's run and settings as they stand: the overlays drawn are the graph's own only
+    // while it is on screen showing that run)
     selection(page) {
-      if (M && M.selection && M.selection.page === page) return M.selection;
       const r = QA.S.results[page], settings = QA.settings();
-      return r && r.runId && r.results && settings && settings[page] ? selectionOf(page, r, settings[page], []) : null;
+      if (!(r && r.runId && r.results && settings && settings[page])) return null;
+      const drawn = M && M.selection && QA.page() === page && M.selection.page === page && M.selection.runId === r.runId ? M.selection.overlays : [];
+      return selectionOf(page, r, settings[page], drawn);
     },
     render(page) {
       const cv = document.getElementById('plot');

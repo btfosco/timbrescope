@@ -450,3 +450,50 @@ def test_a_marker_at_a_quieter_tone_quotes_what_the_run_recorded_there(tmp_path)
     assert "−58.2" in ans["tone"]["rows"][0]["t"] and "not read" not in ans["tone"]["rows"][0]["t"]
     assert all("not read" not in r["t"] for r in ans["h2"]["rows"]) and ans["h2"]["rows"][0]["t"].startswith("<")
     assert "not read on their own" not in ans["chip"]
+
+
+# -- what the window hands a picture or a report: the view by its id, now; the channels; a Detail only with something --
+
+def test_the_selection_is_the_page_s_now_its_view_by_its_id_and_its_channels(tmp_path):
+    got = _got(load("analogue_thd"))
+    ans = _drawn(tmp_path, got, PNG + " QA.graph.render('thd'); var a = QA.graph.selection('thd');"
+                 " QA.S.server.view.page = 'session'; QA.S.results.thd.present.mode.analysis = 'analysed again';"
+                 " var b = QA.graph.selection('thd'); QA.S.server.view.page = 'thd';"
+                 " QA.S.ui.showR = false; var c = __png('thd'); QA.S.ui.showL = false; var d = __png('thd');"
+                 " return { a: a, b: b, c: c, d: d };", patch={"thd": {"view": "Waveform"}})
+    assert ans["a"]["view"] == "waveform" and ans["a"]["channels"] == "LR"
+    assert ans["b"]["analysis"] == "analysed again"                      # asked from another page: never a stale one
+    assert ans["c"]["channels"] == "L" and ans["d"] is None              # no channel on show: nothing asked for
+
+
+def test_the_quick_report_asks_for_the_screen_s_view_and_tone(tmp_path):
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, " QA.graph.render('thd'); var sent = []; QA.post = function (p, b) { sent.push(b); return new Promise(function () {}); };"
+                 " QA.actions['report']({ dataset: {} }); return sent[0];")
+    assert ans["tones"] == "shown" and ans["selection"]["thd"]["stimulus"] == "t1"
+
+
+def test_an_older_run_s_card_with_nothing_to_detail_offers_no_detail(tmp_path):
+    import copy as _copy
+    rec = _copy.deepcopy(load("dac_thd_old_readings"))
+    res = rec["results"]
+    res["checks"] = []                                               # no check bears on any figure
+    for proc in res["dac"]["results"]:
+        proc["checks"] = []
+    got = _got(rec)
+    p = got["present"]
+    assert not p["figures"][0].get("record")                        # its readings kept only per channel
+    ans = _drawn(tmp_path, got, " var b = __lay(QA.tiles('thd'));"
+                 " return __select(b, '#tiles .pc').map(function (c) { return [c.getAttribute('data-fig'), !!c.querySelector('.pc-detail')]; });")
+    offered = dict(ans)
+    assert offered.get("thdn") is False and offered.get("polarityTwoTone") is True, ans
+
+
+def test_a_note_an_earlier_version_kept_shows_on_the_view_its_label_drew(tmp_path):
+    from app import plots
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, " QA.present.pickStim('thd', 't60'); var out = {};"
+                 " ['Spectrum', 'Bands', 'Spectrum · −60 dBFS', 'spectrum:t60', 'density:t60'].forEach(function (v) { out[v] = QA.noteHere('thd', { view: v }); });"
+                 " return out;")
+    assert ans == {"Spectrum": True, "Bands": True, "Spectrum · −60 dBFS": False, "spectrum:t60": True, "density:t60": False}
+    assert {"Spectrum", "Bands"} <= plots.older_places("thd", got["results"], "spectrum:t60")

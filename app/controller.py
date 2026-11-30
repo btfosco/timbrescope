@@ -10132,7 +10132,7 @@ class Controller:
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
                          title=title, stamp=stamp, overlays_out=done, stimulus=stim,
-                         axes=axes if isinstance(axes, dict) else None)
+                         axes=axes if isinstance(axes, dict) else None, channels=channels)
         ids = [i for i in ov_ids if i != rid]
         laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
         off = [i for i, (_, ok, _w) in zip(ids, done) if not ok]  # and those left out apart: never the plain export's name

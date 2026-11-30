@@ -426,6 +426,8 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figures.insert(1, _figure("output", "Output power" if res.get("loadOhms") else "Output level", per, True, 1.5, stim_id))
 
     checks = [_analogue_check(i, c) for i, c in enumerate(res.get("checks") or [])]
+    for k in checks:                                   # the figures it bears on, as its producer named them
+        k["bears"] = [f["id"] for f in figures if f["id"] in k["affects"]]
     missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" for x in f["per"].values())]
     return {"source": "analogue", "stimuli": stimuli, "views": _analogue_views(res), "figures": figures,
@@ -597,6 +599,9 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         at = [a for a in hit if a == "*" or shown.get(a) is None or k.get("part") in (None, shown.get(a))
               or k.get("stimulus") in (None, names.get(shown.get(a)))]
         k["material"] = k["material"] or k["verdict"] == "failed" or (k["verdict"] == "cannot tell" and bool(at))
+        # the figures it bears on, as its producer scoped it: its quantity and its part (Detail says it there only)
+        k["bears"] = [f["id"] for f in figures if (f["id"] in k["affects"] or "*" in k["affects"])
+                      and (k.get("part") is None or f.get("stimulus") is None or k["part"] == f["stimulus"])]
         if k["material"] and at and at != ["*"]:
             k["why"] = "bears on " + ", ".join(NM.reading_name(a) for a in at if a != "*")
     named = dict({str(p.get("procedure")): _section_title(DV._procedure_title(str(p.get("procedure") or "")))

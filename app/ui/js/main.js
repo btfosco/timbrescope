@@ -867,9 +867,10 @@
     QA.toast('Making the report…', 20000);
     const body = { format: t.dataset.fmt || 'both' };
     if (t.dataset.run) body.runIds = [t.dataset.run];
-    // the run on show as the window shows it: its graph's selection, whole (its mode among it)
+    // the run on show as the window shows it: its graph's selection (its mode, its view and tone, kept or raw and the
+    // fitted lines), drawn whole
     const sel = selections();
-    if (Object.keys(sel).length) body.selection = sel;
+    if (Object.keys(sel).length) { body.selection = sel; body.tones = 'shown'; }
     const r = await call(() => QA.post('/api/v1/report', body));
     if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
@@ -980,7 +981,7 @@
   // (opened from a recipe run's card, it offers that run and its series as what to report, and starts on one of them)
   const openReport = (one) => {
     const prev = QA.S.ui.report || {}, mine = (x) => x === 'recipeRun' || x === 'series';
-    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', tones: prev.tones || 'default', title: prev.title || '',
+    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', tones: prev.tones || 'shown', title: prev.title || '',
       sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
     if (one) Object.assign(QA.S.ui.report, { recipeRun: one.recipeRun, series: one.series || null, nRun: one.nRun, nSeries: one.nSeries, rounds: one.rounds });
     QA.render();
@@ -1760,6 +1761,7 @@
     // tones, channels, the overlays drawn) and the zoom on show
     const M = QA.graph.model(), sel = QA.graph.selection(page);
     if (!sel) return;
+    if (!sel.channels) { QA.toast('No channel is on show: show L or R to save a picture.', 6000); return; }
     // the axes the window drew, their range and ticks in the plot's data coordinates (QA.graph.pictureAxes), so the
     // picture's axes say what the window's say; a zoom as well, as the window has it
     const z = M && M.zoomed ? { x0: M.x.lo, x1: M.x.hi, y0: M.y.lo, y1: M.y.hi } : null;

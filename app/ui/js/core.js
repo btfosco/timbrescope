@@ -430,11 +430,18 @@ window.QA = (() => {
     const v = P.view(page), s = P.stim(page), fam = !v || v === 'kept' || v.indexOf('spectrum') === 0 ? 'spectrum' : v;
     return fam + (s && (fam === 'spectrum' || fam === 'density') ? ':' + s.id : '');
   };
-  // whether a note shows where the page's graph now is: at its own place, or on a DAC run's spectrum a note kept under
-  // the view's plain label before the page was drawn tone by tone
+  // whether a note shows where the page's graph now is: at its own place; on a DAC run's page drawn tone by tone, also a
+  // note an earlier version kept under one of the page's view labels (Spectrum, Bands, …), on every tone of the view that
+  // label drew (its own where the run has it, else the run's first, the spectrum), as plots.note_places has it
   QA.noteHere = (page, a) => {
     const id = QA.noteView(page);
-    return a.view === id || (id !== QA.viewLabel(page) && id.indexOf('spectrum') === 0 && a.view === QA.viewLabel(page));
+    if (a.view === id) return true;
+    if (!(QA.present && QA.present.dac(page)) || String(a.view).indexOf(':') >= 0) return false;
+    const map = (QA.CAPABLE_VIEW_MAP || {})[page] || {};
+    if (!(a.view in map)) return false;
+    const have = (QA.present.of(page).views || []).map((v) => v.id);
+    const drew = have.indexOf(map[a.view]) >= 0 ? map[a.view] : 'spectrum';
+    return (drew.indexOf('spectrum') === 0 ? 'spectrum' : drew) === id.split(':')[0];
   };
   QA.report = (where, e) => { QA.errors.push(where + ': ' + (e && e.message ? e.message : e && e.code ? e.code + ' ' + e.message : e)); };
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));

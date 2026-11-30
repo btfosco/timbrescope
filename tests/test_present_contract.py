@@ -596,3 +596,64 @@ def test_a_verdict_kept_before_it_said_its_limits_were_on_is_not_in_force_with_l
     p = PR.present("thd", dict(got, verdict=v), "as measured", {"on": False})
     assert p["grade"]["inForce"] is False and "limit failed" not in p["line"]["text"]
     assert PR.present("thd", dict(got, verdict=v), "as measured", {"on": True})["grade"]["inForce"] is True
+
+
+# -- the closing patch: what a report says and takes, a check's scope, an interval ---------------------------------------------
+
+def test_a_report_says_a_mode_only_run_by_run(ctl, monkeypatch):
+    from app import report as RP
+    rid = ctl.current["thd"]
+    ctl.open_run(rid)
+    said = []
+    real = RP._write
+    monkeypatch.setattr(RP, "_write", lambda book, job, toc: (said.append(job["analysis"]), real(book, job, toc))[1])
+    RP.make_report(ctl, "pdf", [rid], analysis="now", sections={"cover": True, "summary": True})
+    assert said and "analysed again on" not in said[0].lower()       # the run on show was reported as measured
+    assert "each run's page says" in said[0]
+
+
+def test_a_report_takes_the_screen_s_view_by_its_id_only_for_the_view_the_window_shows(ctl):
+    from app import plots
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    ctl.open_run(rid)
+    sel = {"thd": {"runId": rid, "view": "Waveform", "analysis": "as measured"}}
+    assert plots.view_id("thd", ctl.session.run_record(rid)["results"], "Waveform") == "waveform"
+    now = make_report(ctl, "csv", [rid], analysis="now", selection=sel)
+    kept = make_report(ctl, "csv", [rid], analysis="measured", selection=sel)
+    assert now["views"][rid] == ["waveform"] and kept["views"][rid] != ["waveform"]
+
+
+def test_a_check_bears_on_a_figure_only_as_its_producer_scoped_it():
+    got = _got("dac_thd")
+    res = copy.deepcopy(got["results"])
+    res["checks"].append({"level": "bad", "id": "stream.slip", "outcome": "failed", "affects": ["*"], "part": "t60",
+                          "text": "A slip in the record of t60."})
+    p = PR.present("thd", dict(got, results=res))
+    slip = next(k for k in p["checks"] if k["family"] == "stream.slip")
+    by = {f["id"]: f for f in p["figures"]}
+    assert "thdn" not in slip["bears"] and by["thdn"]["stimulus"] == "t1"
+    assert all(by[f]["stimulus"] in (None, "t60") for f in slip["bears"])
+
+
+def test_a_recorded_interval_is_said_whatever_its_standing_word():
+    from app import dacviews as DV
+    r = {"key": "h2", "value": -150.0, "unit": "dBc", "channel": "L", "bound": "<", "interval": [-160.0, -150.0],
+         "standing": {"word": "bound", "text": "at or below the analyzer's own"}}
+    assert "between −160" in DV.cell(r)
+
+
+def test_a_run_kept_without_results_is_never_labelled_as_measured(ctl, monkeypatch):
+    from pathlib import Path
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    ctl.open_run(rid)
+    real = ctl.session.run_record
+
+    def bare(r):
+        rec = real(r)
+        return dict(rec, results=None) if r == rid else rec
+    monkeypatch.setattr(ctl.session, "run_record", bare)
+    r = make_report(ctl, "csv", [rid], analysis="now")
+    text = Path(r["files"][0]).read_text(encoding="utf-8")
+    assert "As measured" not in text and "nalysed again" in text
