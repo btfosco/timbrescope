@@ -311,7 +311,10 @@
         if (QA.S.overlayData[id] && QA.S.overlayData[id].loading !== key) return;          // a reply for a mode since left
         QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results };
         QA.render();
-      }).catch((e) => { QA.report('overlay', e); });
+      }).catch((e) => {                                  // a failed fetch is asked again at the next poll, not held as loading
+        QA.report('overlay', e);
+        if (QA.S.overlayData[id] && QA.S.overlayData[id].loading === key) delete QA.S.overlayData[id].loading;
+      });
     });
   }
 
