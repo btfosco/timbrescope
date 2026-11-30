@@ -317,7 +317,7 @@ def test_a_run_of_another_kind_is_left_out_and_named_and_the_png_says_so(tmp, mo
 def test_the_png_s_note_of_runs_left_out_wraps_clear_of_the_mark(tmp, monkeypatch):
     """Four Maximum output searches asked under its sweep across frequency: the note of what was left out ran off the
     picture's left edge and over the mark as one line of 335 characters. Each reason is said once for the runs it
-    holds, and the bottom lines all lie between the mark and the right edge."""
+    holds, and the bottom lines all lie within the picture, under the plot and the mark inside it."""
     c = make(tmp, amp(), {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0, "loadWatts": 50.0},
              {"maxout": {"fft": 8192, "pts": "1"}})
     try:
@@ -331,14 +331,14 @@ def test_the_png_s_note_of_runs_left_out_wraps_clear_of_the_mark(tmp, monkeypatc
             r = fig.canvas.get_renderer()
             got["texts"] = [(t.get_text(), fig.transFigure.inverted().transform(t.get_window_extent(r))) for t in fig.texts]
             mark = [a for a in fig.axes if not a.axison]
-            got["mark"] = max(fig.transFigure.inverted().transform(tx.get_window_extent(r))[1][0] for a in mark for tx in a.texts)
+            got["mark"] = min(fig.transFigure.inverted().transform(tx.get_window_extent(r))[0][1] for a in mark for tx in a.texts)
             return save(fig, *a, **kw)
         monkeypatch.setattr(matplotlib.figure.Figure, "savefig", spy)
         for width in (1200, 600, 300):
             out = c.export_png(main, None, None, overlays=srch, stamp=True, width=width, height=520)
             assert [o["id"] for o in out["overlays"]["leftOut"]] == srch
             txt, bb = next((t, b) for t, b in got["texts"] if main in t)
-            assert bb[0][0] > got["mark"] and bb[1][0] <= 1.0, (width, bb, got["mark"])
+            assert bb[0][0] >= 0.0 and bb[1][0] <= 1.0 and bb[1][1] < got["mark"], (width, bb, got["mark"])
             flat = " ".join(txt.split())
             if width >= 600:
                 assert f"not laid on: {srch[0]}, {srch[1]}, {srch[2]} and {srch[3]}, drawn against " in flat

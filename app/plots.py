@@ -1272,10 +1272,11 @@ BRAND_TRACE = [(5, 18), (7.4, 18), (9.2, 10.5), (11.6, 22), (14.2, 6), (16.6, 20
 BRAND_FONTS = ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
 
 
-def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str = "left", size: float = 8.5) -> None:
+def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str = "left", size: float = 8.5):
     """The maker's mark on a graph that leaves the app: the logo and the name beside it, Timbre heavy and scope light,
-    with its left (or, anchor "right", its right) end at x and its bottom at y, in fractions of the figure. It goes in a
-    margin, never over the plot. size: the name's height in points; the logo stands a little taller."""
+    with its left (or, anchor "right", its right) end at x and its bottom at y, in fractions of the figure, drawn above
+    whatever is under it with no box (a saved picture's inside its plot, under the legend: mark_in_plot; a report's in
+    its margin). size: the name's height in points; the logo stands a little taller. Returns the mark's axes."""
     from matplotlib.font_manager import FontProperties
     from matplotlib.patches import FancyBboxPatch
     from matplotlib.textpath import TextPath
@@ -1300,6 +1301,65 @@ def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str
     base = (logo - size * 0.72) / 2                     # the name's baseline: its capitals centred on the logo
     ax.text(logo + gap, base, "Timbre", fontproperties=heavy, fontsize=size, color=t["text"], va="baseline", ha="left")
     ax.text(logo + gap + w1 + size * 0.06, base, "scope", fontproperties=light, fontsize=size, color=t["text"], va="baseline", ha="left")
+    ax.set_label(MARK_LABEL)
+    return ax
+
+
+MARK_LABEL = "the maker's mark"
+# the views whose plot is an image the name could not be read over: the mark stays in the margin there
+MARK_IN_MARGIN = ("spectrogram", "waterfall", "burst")
+MARK_TYPICAL = ("IN L", "IN R")                     # the legend a mark with none beside it is sized by
+
+
+def _entries_box(leg, renderer):
+    """The legend's entries as drawn (each handle and label), one box in display pixels."""
+    from matplotlib.transforms import Bbox
+    parts = [h.get_window_extent(renderer) for h in getattr(leg, "legend_handles", None) or getattr(leg, "legendHandles", [])]
+    parts += [t.get_window_extent(renderer) for t in leg.get_texts()]
+    parts = [b for b in parts if b.width > 0 or b.height > 0]
+    return Bbox.union(parts) if parts else leg.get_window_extent(renderer)
+
+
+def mark_in_plot(fig, ax, theme: str = "light"):
+    """The maker's mark inside the plot, as an Audio Precision graph carries its own: directly below the legend, its left
+    edge on the entries' left edge, as wide as the entries (handles and labels as drawn), the name no smaller than the
+    tick labels and the mark no taller than one and a half of the legend's rows; above the legend where there is no
+    room below it; with no legend, in the corner the legend would have had (the upper left), sized as beside a typical
+    two-entry legend. Inside the axes, clear of the legend, the title and the axis labels. Returns the mark's axes."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    dpi = fig.dpi
+    leg = ax.get_legend()
+    typical = leg is None
+    if typical:                                        # the legend it would have had, measured and taken away again
+        hs = [ax.plot([], [], label=n)[0] for n in MARK_TYPICAL]
+        leg = ax.legend(handles=hs, loc="upper left", fontsize=8, frameon=False)
+        fig.canvas.draw()
+    box = _entries_box(leg, r)
+    row = max(t.get_window_extent(r).height for t in leg.get_texts()) if leg.get_texts() else 8 * dpi / 72
+    pad = leg.borderaxespad * leg._fontsize * dpi / 72
+    lb = None if typical else leg.get_window_extent(r)
+    if typical:
+        leg.remove()
+        for h in hs:
+            h.remove()
+    per_pt = _brand_px(10.0) / 10.0 * dpi / 150       # the mark's width in pixels for each point of the name's size
+    tick = max([t.get_fontsize() for t in ax.get_xticklabels() + ax.get_yticklabels()] or [7.0])
+    # as wide as the entries; the name no smaller than the tick labels, the mark (the logo 1.5 times the name) no
+    # taller than one and a half rows
+    size = max(tick, min(box.width / per_pt, row * 72 / dpi))
+    w, h = per_pt * size, 1.5 * size * dpi / 72
+    a = ax.get_window_extent(r)
+    gap = max(2.0, 0.25 * row)
+    if lb is None:                                    # the legend's corner: the upper left, inside the plot
+        x, y = a.x0 + pad, a.y1 - pad - h
+    else:
+        x, y = box.x0, min(lb.y0, box.y0) - gap - h
+        if y < a.y0 + pad and max(lb.y1, box.y1) + gap + h <= a.y1 - 1:
+            y = max(lb.y1, box.y1) + gap              # no room under it: above it
+    x = min(max(x, a.x0 + 1), a.x1 - w - 1)
+    W, H = fig.get_size_inches() * dpi
+    return brand(fig, theme, x=x / W, y=y / H, anchor="left", size=size)
 
 
 STAMP_PT = 6.5                                     # the PNG's bottom line, in points
@@ -1374,12 +1434,28 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     zoom out can hold more of it; some of it must still lie within the zoom), is left out of the legend and named along the
     bottom (one cut at the edges is named there too), wrapped clear of the mark; overlays_out, a list, is given
     draw_overlays' [(label, drawn, why)]."""
+    t = THEMES.get(theme, THEMES["light"])
+    fig = picture(m, results, settings, view, width, height, theme, annotations, overlays, zoom, title, stamp,
+                  overlays_out, stimulus)
+    try:
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", facecolor=t["bg"])
+        return buf.getvalue()
+    finally:
+        plt.close(fig)
+
+
+def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
+            theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
+            zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
+            overlays_out: Optional[list] = None, stimulus: Optional[dict] = None):
+    """render_png's figure, drawn and laid out, not yet saved (the caller closes it)."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)
-        draw(ax, m, results, settings, view, theme, annotations, stimulus)
+        drawn = draw(ax, m, results, settings, view, theme, annotations, stimulus)
         own = (ax.get_xlim(), ax.get_ylim())           # the main run's own scales, before any zoom
         if zoom:                                       # first: the overlays are judged against the scales drawn
             z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
@@ -1405,9 +1481,11 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
                     txt.set_color(t["muted"])
         if title:
             ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
-        # the bottom margin is the mark's and the stamp's: the logo and name at the left, the date and run at the right,
-        # and over them what of the overlays wasn't laid on or is cut, wrapped to the room right of the mark
-        room = width * 0.995 - 10.0 - _brand_px(9.0) - 16.0
+        # the bottom margin is the stamp's: the date and run at the right, and over them what of the overlays wasn't laid
+        # on or is cut; the maker's mark inside the plot, under the legend (in the margin, at the left, where the plot is
+        # an image the name could not be read over)
+        inside = drawn not in MARK_IN_MARGIN
+        room = width * 0.995 - 10.0 - (0.0 if inside else _brand_px(9.0) + 16.0)
         lines = _wrap_px(" · ".join(([stamp] if stamp else []) + notes), STAMP_PT, room)
         rows = min(len(lines), max(1, int((height * 0.3) // STAMP_ROW)))
         if rows < len(lines):                          # more than a third of the picture's height: say less, and say so
@@ -1417,9 +1495,11 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
                      multialignment="right", linespacing=1.25)
         strip = max(24.0, 8.0 + STAMP_ROW * len(lines)) / height
         fig.tight_layout(rect=(0, strip, 1, 1))
-        brand(fig, theme, x=10.0 / width, y=4.0 / height, anchor="left", size=9.0)
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png", facecolor=t["bg"])
-        return buf.getvalue()
-    finally:
+        if inside:
+            mark_in_plot(fig, ax, theme)
+        else:
+            brand(fig, theme, x=10.0 / width, y=4.0 / height, anchor="left", size=9.0)
+        return fig
+    except BaseException:
         plt.close(fig)
+        raise

@@ -4346,7 +4346,10 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   the runs list, the report and its CSV.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
 - `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib) with the app's mark, the
-  logo and its name, in the bottom margin (a report's graphs carry it above their top right corner), `?view=` (thd:
+  logo and its name, inside the plot directly under the legend, as wide as the legend's entries (no smaller than the
+  tick labels, no taller than one and a half legend rows; with no legend, in its upper left corner; in the bottom
+  margin where the plot is an image: the spectrogram, the waterfall and the burst decay), as `POST /export/png` draws it
+  (a report's graphs carry it above their top right corner), `?view=` (thd:
   `spectrum`, `bands`, `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`; gen: `spectrum`, `bands`,
   `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
   `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,
