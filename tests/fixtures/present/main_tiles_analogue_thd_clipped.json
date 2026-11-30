@@ -1,4 +1,5 @@
-[
+{
+"": [
 {
 "key": "level",
 "head": "Level",
@@ -16,7 +17,11 @@
 "sub": "at least: the input clipped"
 }
 ],
-"foot": "Tone 1.000 kHz at −10.0 dBV"
+"feet": [
+"Tone 1.000 kHz at −10.0 dBV"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "thd",
@@ -35,7 +40,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "H2 to H10"
+"feet": [
+"H2 to H10"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "thdn_made",
@@ -54,7 +63,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "Shares of its power, in the band"
+"feet": [
+"Shares of its power, in the band"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "thdn",
@@ -73,7 +86,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "20 Hz – 20 kHz"
+"feet": [
+"20 Hz – 20 kHz"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "snr",
@@ -92,7 +109,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "The tone against the noise, harmonics left out"
+"feet": [
+"The tone against the noise, harmonics left out"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "harm_groups",
@@ -111,7 +132,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "Even harmonics / odd harmonics, against the tone"
+"feet": [
+"Even harmonics / odd harmonics, against the tone"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "residual_levels",
@@ -130,7 +155,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "THD+N as a level · the noise alone, and its density at 1 kHz"
+"feet": [
+"THD+N as a level · the noise alone, and its density at 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "oob",
@@ -149,7 +178,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further"
+"feet": [
+"At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "peaks",
@@ -168,7 +201,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "Positive over negative: 0 for a wave treated alike both ways"
+"feet": [
+"Positive over negative: 0 for a wave treated alike both ways"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "wideband",
@@ -187,7 +224,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "Everything, no band or weighting: RMS, the true peak between samples, crest factor"
+"feet": [
+"Everything, no band or weighting: RMS, the true peak between samples, crest factor"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "sinad",
@@ -206,7 +247,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "The tone against everything else · the bits that equals"
+"feet": [
+"The tone against everything else · the bits that equals"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "window_costs",
@@ -219,7 +264,11 @@
 "sub": "highest side lobe · main lobe 4 bins (1.46 Hz) wide · noise bandwidth 1.5 bins (0.549 Hz) · worst error between bins −1.42 dB"
 }
 ],
-"foot": "At 128k points and 48 kHz, the window the readings were read through"
+"feet": [
+"At 128k points and 48 kHz, the window the readings were read through"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "averaging",
@@ -232,7 +281,11 @@
 "sub": "overlap 0 %: 1 average"
 }
 ],
-"foot": "Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer"
+"feet": [
+"Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "polarity",
@@ -251,7 +304,11 @@
 "sub": "phase 0.0°"
 }
 ],
-"foot": "From the tone’s phase against the generator: near 0° is normal, near 180° inverted"
+"feet": [
+"From the tone’s phase against the generator: near 0° is normal, near 180° inverted"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "gain",
@@ -270,7 +327,11 @@
 "sub": "at least: the input clipped · phase 0.00°"
 }
 ],
-"foot": "Against the generator, the analyzer’s delay removed"
+"feet": [
+"Against the generator, the analyzer’s delay removed"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "match",
@@ -283,7 +344,11 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "At 1 kHz"
+"feet": [
+"At 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
 },
 {
 "key": "xtalk",
@@ -302,6 +367,1136 @@
 "sub": "the input clipped"
 }
 ],
-"foot": "Each output alone; the other input listens"
+"feet": [
+"Each output alone; the other input listens"
+],
+"grade": "",
+"gradeWhy": ""
+}
+],
+"pct": [
+{
+"key": "level",
+"head": "Level",
+"rows": [
+{
+"ch": "L",
+"val": ">2.917",
+"unit": "dBV",
+"sub": "at least: the input clipped"
+},
+{
+"ch": "R",
+"val": ">2.911",
+"unit": "dBV",
+"sub": "at least: the input clipped"
+}
+],
+"feet": [
+"Tone 1.000 kHz at −10.0 dBV"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thd",
+"head": "THD",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"H2 to H10"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thdn_made",
+"head": "THD+N is made of",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Shares of its power, in the band"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thdn",
+"head": "THD+N",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"20 Hz – 20 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "snr",
+"head": "SNR",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"The tone against the noise, harmonics left out"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "harm_groups",
+"head": "Even, odd and group",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Even harmonics / odd harmonics, against the tone"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "residual_levels",
+"head": "Residual levels",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"THD+N as a level · the noise alone, and its density at 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "oob",
+"head": "Above the audio band",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "peaks",
+"head": "The two peaks",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Positive over negative: 0 for a wave treated alike both ways"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "wideband",
+"head": "Wideband level",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Everything, no band or weighting: RMS, the true peak between samples, crest factor"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "sinad",
+"head": "SINAD and ENOB",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"The tone against everything else · the bits that equals"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "window_costs",
+"head": "Hann window",
+"rows": [
+{
+"ch": "L R",
+"val": "−31.5",
+"unit": "dB",
+"sub": "highest side lobe · main lobe 4 bins (1.46 Hz) wide · noise bandwidth 1.5 bins (0.549 Hz) · worst error between bins −1.42 dB"
+}
+],
+"feet": [
+"At 128k points and 48 kHz, the window the readings were read through"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "averaging",
+"head": "Averages in effect",
+"rows": [
+{
+"ch": "L R",
+"val": "1",
+"unit": "",
+"sub": "overlap 0 %: 1 average"
+}
+],
+"feet": [
+"Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "polarity",
+"head": "Polarity",
+"rows": [
+{
+"ch": "L",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+},
+{
+"ch": "R",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+}
+],
+"feet": [
+"From the tone’s phase against the generator: near 0° is normal, near 180° inverted"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "gain",
+"head": "Gain and phase",
+"rows": [
+{
+"ch": "L",
+"val": ">+12.517",
+"unit": "dB",
+"sub": "at least: the input clipped · phase 0.00°"
+},
+{
+"ch": "R",
+"val": ">+12.510",
+"unit": "dB",
+"sub": "at least: the input clipped · phase 0.00°"
+}
+],
+"feet": [
+"Against the generator, the analyzer’s delay removed"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "match",
+"head": "Channel match",
+"rows": [
+{
+"ch": "R−L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"At 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "xtalk",
+"head": "Crosstalk",
+"rows": [
+{
+"ch": "L→R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R→L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Each output alone; the other input listens"
+],
+"grade": "",
+"gradeWhy": ""
+}
+],
+"ext": [
+{
+"key": "level",
+"head": "Level",
+"rows": [
+{
+"ch": "L",
+"val": "> −17.083",
+"unit": "dBV",
+"sub": "at least: the input clipped"
+},
+{
+"ch": "R",
+"val": "> −17.089",
+"unit": "dBV",
+"sub": "at least: the input clipped"
+}
+],
+"feet": [
+"Tone 1.000 kHz at −10.0 dBV · input-referred"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thd",
+"head": "THD",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"H2 to H10"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thdn_made",
+"head": "THD+N is made of",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Shares of its power, in the band"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thdn",
+"head": "THD+N",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"20 Hz – 20 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "snr",
+"head": "SNR",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"The tone against the noise, harmonics left out"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "harm_groups",
+"head": "Even, odd and group",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Even harmonics / odd harmonics, against the tone"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "residual_levels",
+"head": "Residual levels",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"THD+N as a level · the noise alone, and its density at 1 kHz · at the analyzer’s inputs"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "oob",
+"head": "Above the audio band",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further · at the analyzer’s inputs"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "peaks",
+"head": "The two peaks",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Positive over negative: 0 for a wave treated alike both ways · at the analyzer’s inputs"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "wideband",
+"head": "Wideband level",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Everything, no band or weighting: RMS, the true peak between samples, crest factor · at the analyzer’s inputs"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "sinad",
+"head": "SINAD and ENOB",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"The tone against everything else · the bits that equals"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "window_costs",
+"head": "Hann window",
+"rows": [
+{
+"ch": "L R",
+"val": "−31.5",
+"unit": "dB",
+"sub": "highest side lobe · main lobe 4 bins (1.46 Hz) wide · noise bandwidth 1.5 bins (0.549 Hz) · worst error between bins −1.42 dB"
+}
+],
+"feet": [
+"At 128k points and 48 kHz, the window the readings were read through"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "averaging",
+"head": "Averages in effect",
+"rows": [
+{
+"ch": "L R",
+"val": "1",
+"unit": "",
+"sub": "overlap 0 %: 1 average"
+}
+],
+"feet": [
+"Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "polarity",
+"head": "Polarity",
+"rows": [
+{
+"ch": "L",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+},
+{
+"ch": "R",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+}
+],
+"feet": [
+"From the tone’s phase against the generator: near 0° is normal, near 180° inverted"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "gain",
+"head": "Gain and phase",
+"rows": [
+{
+"ch": "L",
+"val": ">+12.517",
+"unit": "dB",
+"sub": "at least: the input clipped · phase 0.00°"
+},
+{
+"ch": "R",
+"val": ">+12.510",
+"unit": "dB",
+"sub": "at least: the input clipped · phase 0.00°"
+}
+],
+"feet": [
+"Against the generator, the analyzer’s delay removed"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "match",
+"head": "Channel match",
+"rows": [
+{
+"ch": "R−L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"At 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "xtalk",
+"head": "Crosstalk",
+"rows": [
+{
+"ch": "L→R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R→L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Each output alone; the other input listens"
+],
+"grade": "",
+"gradeWhy": ""
+}
+],
+"limits": [
+{
+"key": "level",
+"head": "Level",
+"rows": [
+{
+"ch": "L",
+"val": ">2.917",
+"unit": "dBV",
+"sub": "at least: the input clipped"
+},
+{
+"ch": "R",
+"val": ">2.911",
+"unit": "dBV",
+"sub": "at least: the input clipped"
+}
+],
+"feet": [
+"Tone 1.000 kHz at −10.0 dBV"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thd",
+"head": "THD",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"H2 to H10"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thdn_made",
+"head": "THD+N is made of",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Shares of its power, in the band"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "thdn",
+"head": "THD+N",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"20 Hz – 20 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "snr",
+"head": "SNR",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"The tone against the noise, harmonics left out"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "harm_groups",
+"head": "Even, odd and group",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Even harmonics / odd harmonics, against the tone"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "residual_levels",
+"head": "Residual levels",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"THD+N as a level · the noise alone, and its density at 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "oob",
+"head": "Above the audio band",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "peaks",
+"head": "The two peaks",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Positive over negative: 0 for a wave treated alike both ways"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "wideband",
+"head": "Wideband level",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Everything, no band or weighting: RMS, the true peak between samples, crest factor"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "sinad",
+"head": "SINAD and ENOB",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"The tone against everything else · the bits that equals"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "window_costs",
+"head": "Hann window",
+"rows": [
+{
+"ch": "L R",
+"val": "−31.5",
+"unit": "dB",
+"sub": "highest side lobe · main lobe 4 bins (1.46 Hz) wide · noise bandwidth 1.5 bins (0.549 Hz) · worst error between bins −1.42 dB"
+}
+],
+"feet": [
+"At 128k points and 48 kHz, the window the readings were read through"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "averaging",
+"head": "Averages in effect",
+"rows": [
+{
+"ch": "L R",
+"val": "1",
+"unit": "",
+"sub": "overlap 0 %: 1 average"
+}
+],
+"feet": [
+"Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "polarity",
+"head": "Polarity",
+"rows": [
+{
+"ch": "L",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+},
+{
+"ch": "R",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+}
+],
+"feet": [
+"From the tone’s phase against the generator: near 0° is normal, near 180° inverted"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "gain",
+"head": "Gain and phase",
+"rows": [
+{
+"ch": "L",
+"val": ">+12.517",
+"unit": "dB",
+"sub": "at least: the input clipped · phase 0.00°"
+},
+{
+"ch": "R",
+"val": ">+12.510",
+"unit": "dB",
+"sub": "at least: the input clipped · phase 0.00°"
+}
+],
+"feet": [
+"Against the generator, the analyzer’s delay removed"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "match",
+"head": "Channel match",
+"rows": [
+{
+"ch": "R−L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"At 1 kHz"
+],
+"grade": "",
+"gradeWhy": ""
+},
+{
+"key": "xtalk",
+"head": "Crosstalk",
+"rows": [
+{
+"ch": "L→R",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+},
+{
+"ch": "R→L",
+"val": "—",
+"unit": "",
+"sub": "the input clipped"
+}
+],
+"feet": [
+"Each output alone; the other input listens"
+],
+"grade": "",
+"gradeWhy": ""
 }
 ]
+}

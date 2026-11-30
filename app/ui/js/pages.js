@@ -359,7 +359,8 @@
       // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
       // it: cut at the tag, the line read 'suspect: IN L'. The tag may name both inputs ('IN L and IN R: ') or the
       // ratio of the two ('L over R: ')
-      const t = run.flags[0].text, tag = /^(?:IN [LR](?: and IN [LR])*|L over R): /.exec(t);
+      const t0 = run.flags[0].text, t = QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(t0)) : t0;   // by its stimulus's name
+      const tag = /^(?:IN [LR](?: and IN [LR])*|L over R): /.exec(t);
       const clause = (x) => QA.lowerFirst(x.replace(/(: |\. |\.$).*$/, ''));
       parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
     }
@@ -789,7 +790,8 @@
       + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + r.summary : '') + (r.note ? ' · ' + r.note : ''))}">${ch} · ${esc(r.label)}${r.note ? ' (as measured)' : ''}</span>`).join('')
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
     const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${esc(d || '—')}</span>`;
-    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(r.reading)}</span>`
+    const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
+    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(said(r.reading))}</span>`
       + r.L.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
     return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then the run on show, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
@@ -864,8 +866,10 @@
       // the run on show of this page takes its figure and verdict from the page, as the page shows it now; every other
       // card is as measured, with the analysis and the limits of its time (C2)
       const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
-      const summary = pr ? ((pr.results && pr.results.summary) || '') : (r.summary || '');
-      const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (r.summary ? ': ' + r.summary : '');
+      // a page drawn from its presentation says a run's summary in its words: no clause number or code
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.present.named(page, QA.present.public(x)) : x);
+      const summary = words(pr ? ((pr.results && pr.results.summary) || '') : (r.summary || ''));
+      const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);

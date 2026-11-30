@@ -773,7 +773,7 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_annotations(self, rid):
         self._json(200, {"annotations": self.ctl.set_annotations(rid, self._body().get("annotations"))})
 
-    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text, analysis?: as measured|analysed again (Level & distortion), stimulus?, fitted?, kept? (a DAC run's tone, its fitted tones as stems, what the run kept of it)}.")
+    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text, analysis?: as measured|analysed again (Level & distortion), stimulus?, fitted?, kept?, channels? (a DAC run's tone, its fitted tones as stems, what the run kept of it, the channels drawn: L, R or LR; a picture of one tone draws no overlay)}.")
     def post_export_png(self):
         b = self._body()
         width, height = b.get("width", 1800), b.get("height", 780)
@@ -783,7 +783,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, self.ctl.export_png(b.get("runId"), b.get("measurement"), b.get("view"), str(b.get("theme", "light")),
                                             int(width), int(height), b.get("overlays"), b.get("zoom"),
                                             b.get("title"), b.get("stamp"), b.get("stimulus"), b.get("analysis"),
-                                            bool(b.get("fitted", False)), bool(b.get("kept", False))))
+                                            bool(b.get("fitted", False)), bool(b.get("kept", False)), b.get("channels")))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/steps/([0-9]+)", "A stepped sweep's step (from 0): its spectrum and triggered waveform.")
     def get_run_step(self, rid, i):
@@ -1053,13 +1053,14 @@ class Handler(BaseHTTPRequestHandler):
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
-    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, analysis?: now|measured, marginDb?, theme?: light|bw, title?, tones?: default|shown|every (a run that played several tones: the default tone with the others in a table, the tone on screen, every tone), stimulus? (the tone on screen, or {measurement: tone})}.")
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, analysis?: now|measured, marginDb?, theme?: light|bw, title?, tones?: default|shown|every (a run that played several tones: the default tone with the others in a table, the tone on screen, every tone), stimulus? (the tone on screen, or {measurement: tone}), selection? ({measurement: what the window's graph drew of the run on show: {runId, view, analysis, stimulus, kept, fitted, channels}}, taken whole)}.")
     def post_report(self):
         from .report import make_report
         b = self._body()
         self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds"), b.get("scope"), b.get("sections"),
                                     str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb"),
-                                    b.get("recipeRun"), b.get("series"), b.get("analysis"), b.get("tones"), b.get("stimulus")))
+                                    b.get("recipeRun"), b.get("series"), b.get("analysis"), b.get("tones"), b.get("stimulus"),
+                                    b.get("selection")))
 
     @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the projects folder or the open project).")
     def get_file(self):
@@ -1265,7 +1266,7 @@ BODY: Dict[str, tuple] = {
     "post_run_residual": ("path",),
     "post_tvf_testfile": ("path",),
     "put_run_annotations": ("annotations",),
-    "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp", "stimulus", "analysis", "fitted", "kept"),
+    "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp", "stimulus", "analysis", "fitted", "kept", "channels"),
     "put_run_note": ("note",),
     "post_run_open": ("settings",),
     "post_run_analyse": ("settings", "keep"),
@@ -1296,7 +1297,7 @@ BODY: Dict[str, tuple] = {
     "post_templates": ("name",),
     "post_project_export": ("path", "serial"),
     "post_projects_import": ("path", "folder"),
-    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series", "analysis", "tones", "stimulus"),
+    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series", "analysis", "tones", "stimulus", "selection"),
     "post_reveal": ("path",),
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
     "post_quit_answer": ("answer",),

@@ -78,12 +78,14 @@
 
   // words as the page prints them: a standard named without its clause numbers, no design reference in brackets
   // (present.public, the same rule)
-  const CITED = /\s*\((?:clause |section |design )?(?:\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)* item \d+)(?:[;,] (?:\d+\.\d+(?:\.\d+)*(?: item \d+)?))*\)/g;
-  const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+(?:(?:,| and) \d+(?:\.\d+)+)*/g;
-  const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclause\s\d+(?:\.\d+)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
-  P.public = (t) => String(t).replace(DECIDED, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
+  const CITED = /\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)(?:[;,] (?:\d+\.\d+(?:\.\d+)*[a-z]?(?: item \d+)?))*\)|\s*\(SB [A-Z](?:\.\d+)*\)/g;
+  const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*/g;
+  const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
+  const CITED_TAIL = /,\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))/g, NAMED_BY = /(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])/g;
+  P.public = (t) => String(t).replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
   // a tile's words as this page prints them, its codes put as the stimuli they were
-  const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + P.named(page, P.public(txt)) + '<');
+  const once = (t) => t.split(' · ').filter((x, i, a) => a.indexOf(x) === i).join(' · ');
+  const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + once(P.named(page, P.public(txt))) + '<');
 
   // -- a figure's standing, each channel's own ------------------------------------------------------------------------------
   const STAND = { verified: 's-ok', measured: 's-plain', between: 's-plain', 'a bound': 's-plain', 'below the noise': 's-noise',
@@ -126,10 +128,16 @@
     const toggle = editing ? `<button type="button" class="small-btn pc-toggle${off ? '' : ' on'}" data-act="present-card" data-fig="${esc(f.id)}" aria-pressed="${!off}">${off ? 'Hidden' : 'Shown'}</button>` : '';
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}" data-fig="${esc(f.id)}">${body}<div class="pc-foot">${chips(f)}<span class="grow"></span>${toggle}<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}">Detail ${on ? '▴' : '▸'}</button></div></div>`;
   };
-  P.cards = (page, p) => {
+  // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
+  // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is
+  P.missing = (p, tiles) => (p.missing || []).filter((x) => {
+    const f = (p.figures || []).find((y) => y.id === x.id), t = f && (tiles || []).find((y) => y.key === f.tile);
+    return !(t && /<div class="tfoot[^"]*">[^<]*\S/.test(t.html));
+  });
+  P.cards = (page, p, tiles) => {
     const offs = ui('cardsOff', page) || [];
     // a card with no figure at all is said in the one line of what wasn't measured, not drawn as a card
-    const none = (p.missing || []).map((x) => x.id);
+    const none = P.missing(p, tiles).map((x) => x.id);
     const all = (p.figures || []).filter((f) => f.card && none.indexOf(f.id) < 0).sort((a, b) => a.order - b.order);
     return { all, shown: all.filter((f) => offs.indexOf(f.id) < 0).slice(0, CARDS), offs };
   };
@@ -221,11 +229,11 @@
     const r = QA.S.results[page], res = r.results;
     const editing = QA.S.ui.tilesEdit === page;
     const tiles = QA.tileList(page, r, ownVerdict(p, r));
-    const c = P.cards(page, p);
+    const c = P.cards(page, p, tiles), gone = P.missing(p, tiles);
     const list = editing ? c.all : c.shown;
     const stale = !!res && (!!QA.measuring(page) || QA.arriving(page));
     const problems = (p.problems || []).map((x) => `<div class="banner one ${x.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(P.named(page, x.text))}</span><button type="button" class="small-btn" data-act="present-check" data-id="${esc(x.check)}">Its evidence</button></div>`).join('');
-    const missing = (p.missing || []).length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(p.missing.map((x) => (x.name || x) + (x.why ? ' (' + x.why + ')' : '')).join(', '))}</div>` : '';
+    const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(gone.map((x) => (x.name || x) + (x.why ? ' (' + x.why + ')' : '')).join(', '))}</div>` : '';
     const allOpen = everyOpen(page);
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}<span class="grow"></span><button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
@@ -248,7 +256,7 @@
     const fit = tone && trace === 'full' ? `<button type="button" class="legend${P.fitted(page) ? ' on' : ''}" data-act="present-fitted" aria-pressed="${P.fitted(page)}" title="The fitted level of each tone and harmonic, as stems">Fitted tones</button>` : '';
     // overlays and a second pane are drawn on the analogue spectrum; on one tone of a DAC run they are not offered
     const S = (QA.settings() || {})[page] || {};
-    const off = tone && ((QA.S.server.overlays[page] || []).length || (S.panes && S.panes !== 'None')) ? '<span class="muted" style="font-size: 12px">Overlays and the second pane are not drawn on one tone of a DAC run.</span>' : '';
+    const off = p.source === 'dac' && ((QA.S.server.overlays[page] || []).length || (S.panes && S.panes !== 'None')) ? '<span class="muted" style="font-size: 12px">Overlays and the second pane are not drawn on one tone of a DAC run.</span>' : '';
     const sel = have.length > 1 ? `<span class="seg" role="group" aria-label="${word}">${have.map((s) => `<button type="button" data-act="present-stim" data-v="${esc(s.id)}" class="${s.id === on.id ? 'on' : ''}" aria-pressed="${s.id === on.id}">${esc(s.name)}</button>`).join('')}</span>` : `<span class="stim-one"><b>${esc(on.name)}</b></span>`;
     return `<div class="stim-row" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><span class="stim"><span>${word}</span>${sel}</span><span class="muted" style="font-size: 12px">${esc([note, tr].filter(Boolean).join(' · '))}</span>${fit}${off}</div>`;
   };

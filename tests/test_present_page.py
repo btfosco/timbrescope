@@ -28,7 +28,8 @@ function __cards(page) {
              stands: t.querySelectorAll('.stand').map(function (x) { return x.textContent; }),
              chip: (t.querySelector('.fv') || {}).textContent || '' };
   });
-  return { cards: cards, bad: QA.unreadable(), text: html };
+  var r = QA.S.results[page];
+  return { cards: cards, bad: QA.unreadable(), text: html, gone: QA.present.missing(r.present, QA.tileList(page, r, null)).map(function (x) { return x.id; }) };
 }
 """
 
@@ -74,7 +75,8 @@ def test_every_card_is_its_tile_named_by_its_stimulus_with_each_channel_s_standi
     ans = _drawn(tmp_path, got, " return __cards('thd');")
     cards = ans["cards"]
     assert ans["bad"] == [], ans["bad"]                                       # nothing cut off or out of its card
-    none = [x["id"] for x in p["missing"]]                                   # said in one line, not a card each
+    none = ans["gone"]                                                       # said in one line, not a card each
+    assert set(none) <= {x["id"] for x in p["missing"]}
     want = [f for f in sorted(p["figures"], key=lambda f: f["order"]) if f["card"] and f["id"] not in none][:8]
     assert [c["fig"] for c in cards] == [f["id"] for f in want] and len(cards) <= 8
     names = {s["id"]: s["name"] for s in p["stimuli"]}
@@ -219,59 +221,147 @@ def test_hide_checks_hides_them_even_when_one_matters(tmp_path):
     assert ans["a"] and ans["b"]
 
 
-# -- every tile main's page drew, said as main said it ------------------------------------------------------------------
+# -- one selection: what the graph drew is what a picture or a report is asked for ------------------------------------
 
-TILES = r"""
-function __allTiles(page) {
-  QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: '*' } };
-  var html = QA.tiles(page), body = __lay(html);
-  var read = function (t) {
-    var head = t.querySelector('.tile-head span');
-    return { key: t.getAttribute('data-tile'), head: head ? head.textContent : '',
-             rows: t.querySelectorAll('.trow').map(function (r) { return { ch: (r.querySelector('.ch') || {}).textContent || '', val: (r.querySelector('.tval') || {}).textContent || '',
-               unit: (r.querySelector('.tunit') || {}).textContent || '', sub: (r.querySelector('.tsub') || {}).textContent || '' }; }),
-             foot: (t.querySelector('.tfoot') || {}).textContent || '' };
-  };
-  return { tiles: __select(body, '#tiles .tile').map(read), text: html, checks: (QA.S.results.thd.present.checks || []).map(function (k) { return [k.family, k.verdict]; }) };
+PNG = r"""
+function __png(page) {
+  var sent = []; QA.post = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
+  QA.graph.invalidate(); QA.graph.render(page);
+  QA.actions['png']({ dataset: { theme: 'light' }, closest: function () { return null; } });
+  return sent.length ? sent[0][1] : null;
+}
+"""
+
+
+def test_a_picture_asks_for_the_graph_the_window_drew(tmp_path):
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, PNG + " QA.S.ui.presentView = { thd: 'density' }; var a = __png('thd');"
+                 " QA.S.ui.presentView = { thd: 'kept' }; QA.graph.render('thd'); QA.zoom.push('thd', QA.graph.model(), { x0: 900, x1: 1050 });"
+                 " var b = __png('thd'); QA.S.server.overlays.thd = ['r0009']; var c = __png('thd');"
+                 " return { a: a, b: b, c: c, sel: QA.graph.selection('thd') };")
+    a, b, c = ans["a"], ans["b"], ans["c"]
+    assert a["view"] == "density" and a["stimulus"] == "t1"                       # Density saves Density
+    assert b["view"] == "spectrum-near" and b["kept"] is True                    # zoomed under the near view's top: its points
+    assert c["overlays"] == []                                                   # not drawn on one tone: not asked for
+    assert ans["sel"]["view"] == c["view"] and ans["sel"]["stimulus"] == c["stimulus"]
+    an = _got(load("analogue_thd"))
+    d = _drawn(tmp_path, an, PNG + " QA.S.server.overlays.thd = ['r0009']; return __png('thd');")
+    assert d["overlays"] == []                                                   # an overlay the window has not drawn
+
+
+# -- every claim main's page made, said as main said it, where it now stands --------------------------------------------------
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "present"))
+from make_main_tiles import CLAIMS, VARIANTS  # noqa: E402
+
+MINE = CLAIMS + r"""
+function __mine(page) {
+  var run = QA.S.results.thd.runId, p = QA.S.results.thd.present;
+  QA.S.ui.presentDetail = { thd: { run: run, fig: '*' } }; QA.S.ui.presentChecks = { thd: true };
+  var body = __lay(QA.tiles(page));
+  var cards = __select(body, '#tiles .pc').map(function (pc) { var t = pc.querySelector('.tile'); if (!t) return null; var c = __claim(t); c.fig = pc.getAttribute('data-fig'); return c; }).filter(Boolean);
+  var every = [];
+  __select(body, '#tiles section.detail').forEach(function (sec) { sec.querySelectorAll('.tile').forEach(function (t) { every.push(__claim(t)); }); });
+  var missing = (__select(body, '#tiles .pc-missing')[0] || {}).textContent || '';
+  var checks = (p.checkRows || []).map(function (k) {
+    QA.S.ui.presentCheck = { thd: { run: run, id: k.id } };
+    var b = __lay(QA.tiles(page));
+    var row = __select(b, '#tiles .ck-grid tr.ck-open')[0];
+    return { family: k.family, name: k.name, verdict: (row && row.querySelector('.vw') || {}).textContent || '',
+             rows: __select(b, '#tiles .ck-ev tbody tr').map(function (tr) { return tr.querySelectorAll('td').map(function (td) { return td.textContent; }); }) };
+  });
+  return { cards: cards, every: every, missing: missing, checks: checks };
 }
 """
 
 # what this page says otherwise than main's did, on purpose: the standing against the analyzer's own is each channel's
-# (main's took one flag from the smaller margin for both rows)
+# (main's took one flag from the smaller margin for both rows): the baseline tile's standing and foot, never its figures
 CHANGED_TILES = {"baseline"}
 
+# main's words as this page prints them, by rules of the test's own (never the page's code): no clause number, no check
+# or procedure code, each part as the stimulus it played, a foot's segment said once
+_CLAUSES = (re.compile(r"\s*\((?:clauses? |section |design )?\d+(?:\.\d+)*[a-z]?(?:[;,] \d+(?:\.\d+)*[a-z]?)*\)"),
+            re.compile(r"\b(AES17|IEC 60268-3|BS\.468)(-\d+)?\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*"),
+            re.compile(r"\b[KX]\d{1,2}\b\s*"))
 
-def _main_said(name):
-    from app import present as PR
+
+def _say(text, named):
+    t = _CLAUSES[0].sub("", str(text))
+    t = _CLAUSES[1].sub(lambda m: m.group(1) + (m.group(2) or ""), t)
+    t = _CLAUSES[2].sub("", t)
+    for code in sorted(named, key=len, reverse=True):
+        t = re.sub(r"(?<![\w-])" + re.escape(code) + r"(?![\w-])", named[code], t)
+    seen = []
+    for seg in t.split(" · "):
+        if seg not in seen:
+            seen.append(seg)
+    return " · ".join(seen)
+
+
+def _main_said(name, variant):
     p = _got(load(name))["present"]
     named = {s["id"]: s["name"] for s in p["stimuli"]} if p["source"] == "dac" else {}
-    said = lambda t: PR._by_name(PR.public(t), named)          # noqa: E731
-    tiles = json.loads((Path(__file__).resolve().parent / "fixtures" / "present" / f"main_tiles_{name}.json").read_text(encoding="utf-8"))
-    return [dict(t, head=said(t["head"]), foot=said(t["foot"]), rows=[{k: said(v) for k, v in r.items()} for r in t["rows"]]) for t in tiles]
+    tiles = json.loads((Path(__file__).resolve().parent / "fixtures" / "present" / f"main_tiles_{name}.json").read_text(encoding="utf-8"))[variant]
+    say = lambda t: _say(t, named)          # noqa: E731
+    return p, [dict(t, head=say(t["head"]), feet=[say(f) for f in t["feet"]], gradeWhy=say(t["gradeWhy"]),
+                    rows=[{k: say(v) for k, v in r.items()} for r in t["rows"]]) for t in tiles]
 
 
+def _same(mine, main):
+    """Every claim of main's tile on this page's copy: the title, each row whole, every foot, the grade and its why; the
+    baseline's figures only (its standing and foot are each channel's now)."""
+    if not mine["head"].startswith(main["head"]) or mine["grade"] != main["grade"] or mine["gradeWhy"] != main["gradeWhy"]:
+        return False
+    if main["key"] in CHANGED_TILES:
+        fig = lambda rows: [(r["ch"], r["val"], r["unit"]) for r in rows]          # noqa: E731
+        return fig(mine["rows"]) == fig(main["rows"])
+    return len(mine["rows"]) == len(main["rows"]) and all(_row_same(a, b) for a, b in zip(mine["rows"], main["rows"])) \
+        and mine["feet"] == main["feet"]
+
+
+def _row_same(mine, main):
+    """A row whole; a percentage bound rounded outward now (main's rounded to nearest, and could say less than it
+    knew): the same bound, its last place up by at most one, never down."""
+    if mine == main:
+        return True
+    lt = lambda v: re.fullmatch(r"<\u2009?(\d+\.(\d+))", v)          # noqa: E731
+    a, b = lt(mine["val"]), lt(main["val"])
+    if not (a and b and main["unit"] == "%" and dict(mine, val="") == dict(main, val="") and len(a.group(2)) == len(b.group(2))):
+        return False
+    step = 10 ** -len(b.group(2))
+    return 0 <= float(a.group(1)) - float(b.group(1)) <= step * 1.000001
+
+
+@pytest.mark.parametrize("variant", list(VARIANTS))
 @pytest.mark.parametrize("name", FIXTURES)
-def test_every_figure_main_s_page_showed_is_said_as_main_said_it(tmp_path, name):
-    got = _got(load(name))
-    ans = _drawn(tmp_path, got, TILES + " return __allTiles('thd');")
-    mine = {}
-    for t in ans["tiles"]:
-        mine.setdefault(t["key"], []).append(t)
-    for t in _main_said(name):
-        if t["key"] in CHANGED_TILES:
+def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stands(tmp_path, name, variant):
+    p, main = _main_said(name, variant)
+    ans = _drawn(tmp_path, _got(load(name)), MINE + " return __mine('thd');", patch=VARIANTS[variant])
+    cards = {c["key"]: c for c in ans["cards"]}
+    figs = {f["tile"]: f for f in p["figures"] if f.get("tile")}
+    for t in main:
+        if t["key"].startswith("dac_path_words"):
+            # a path check: in the checks, by its identity, its word and each pilot's row as main drew it
+            k = next((k for k in ans["checks"] if k["family"] == t["head"].lower()), None)
+            assert k and k["verdict"].endswith(t["rows"][0]["val"]), (name, t["head"], k)
+            for r in t["rows"][1:]:
+                assert any(r["ch"] == row[1] and r["val"] == row[2] and r["sub"] == f"the pilots around {row[0]}: {row[3]}"
+                           for row in k["rows"] if len(row) == 4), (name, r, k["rows"])
             continue
-        if t["key"].startswith("dac_path_words"):           # a path check: its word in the checks, never dropped
-            fam = t["head"].lower()
-            assert any(k[1] == t["rows"][0]["val"] for k in ans["checks"]), (name, t["head"], ans["checks"])
+        if t["key"] in cards:                                   # a card: main's tile, every claim
+            assert _same(cards[t["key"]], t), (name, variant, "card", t, cards[t["key"]])
+        if p["source"] == "analogue":                           # every reading: every tile main drew, every claim
+            assert any(x["key"] == t["key"] and _same(x, t) for x in ans["every"]), (name, variant, "every reading", t)
             continue
-        here = mine.get(t["key"]) or []
-        if not here and all(r["val"] == "—" for r in t["rows"]):     # nothing read: said in the line of what wasn't
-            text = re.sub(r"<[^>]+>", " ", ans["text"]).replace("&amp;", "&")
-            assert "Not measured in this run" in text and all(r["sub"] in text for r in t["rows"]), (name, t)
+        if t["key"] in cards:
             continue
-        assert here, (name, t["key"], "not on the page")
-        same = [x for x in here if x["rows"] == t["rows"] and x["foot"] == t["foot"] and x["head"].startswith(t["head"])]
-        assert same, (name, t["key"], t, here[0])
+        # nothing read: said in the line of what wasn't, each reason beside its own reading (a tile with a foot is a card)
+        assert all(r["val"] == "—" for r in t["rows"]) and not any(f.strip() for f in t["feet"]), (name, t, "not on the page")
+        f = figs.get(t["key"])
+        entry = next((x for x in p["missing"] if f and x["id"] == f["id"]), None)
+        assert entry and f"{entry['name']} (" in ans["missing"], (name, t["key"], ans["missing"])
+        said = ans["missing"].split(f"{entry['name']} (", 1)[1]
+        assert all(r["sub"] in said[:len(entry["why"]) + 1] for r in t["rows"]), (name, t, entry)
 
 
 # -- the DAC graph keyed by its selection ----------------------------------------------------------------------------------
@@ -300,7 +390,7 @@ def test_notes_pins_zoom_and_the_open_marker_belong_to_one_tone(tmp_path):
                  " var b = QA.noteView('thd'), k2 = QA.present.key('thd');"
                  " QA.S.ui.presentView = { thd: 'checks' }; var none = QA.present.stimuli('thd').length;"
                  " return { a: a, b: b, k1: k1, k2: k2, none: none };")
-    assert ans["a"] != ans["b"] and ans["b"].endswith("−60 dBFS") and ans["k1"] != ans["k2"]
+    assert ans["a"] != ans["b"] and ans["b"] == "spectrum:t60" and ans["k1"] != ans["k2"]
     assert ans["none"] == 0                                          # a view that draws every tone offers no tone selector
 
 
@@ -322,3 +412,41 @@ def test_a_marker_on_one_tone_quotes_that_tone_s_own_cells(tmp_path):
                  " return { tone: M.markerWords({ id: 'tone' }), h2: M.markerWords({ id: 'H2' }) };")
     assert "THD+N" in ans["tone"]["rows"][0]["t"] and "−1 dBFS" in ans["tone"]["sub"]
     assert ans["h2"]["rows"][0]["t"].startswith("<") and "not measured" not in ans["h2"]["rows"][0]["t"]
+
+
+def test_a_note_s_place_is_one_short_id_the_window_and_every_writer_match_and_an_older_note_still_shows(tmp_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    from app import plots
+    got = _got(load("dac_thd"))
+    js = (" var out = [], legacy = { view: QA.viewLabel('thd') };"
+          " [['spectrum', 't60'], ['kept', 't60'], ['density', 't1'], ['checks', null]].forEach(function (x) {"
+          "   QA.S.ui.presentView = { thd: x[0] }; if (x[1]) QA.present.pickStim('thd', x[1]);"
+          "   out.push([x[0], QA.present.stim('thd') ? QA.present.stim('thd').id : null, QA.noteView('thd'), QA.noteHere('thd', legacy)]); });"
+          " return out;")
+    ans = _drawn(tmp_path, got, js)
+    for view, part, place, legacy in ans:
+        assert len(place) <= 40 and place == plots.note_place(view, part), (view, part, place)
+        assert legacy == place.startswith("spectrum")                        # a note kept as "Spectrum" before still shows
+    assert [x[2] for x in ans] == ["spectrum:t60", "spectrum:t60", "density:t1", "checks"]
+
+
+def test_the_open_marker_closes_on_another_run_or_mode(tmp_path):
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, " QA.S.ui.mk = 'H2'; QA.markerAt('thd'); var a = QA.markerOpen('thd');"
+                 " QA.S.results.thd.present.mode.analysis = 'analysed again'; var b = QA.markerOpen('thd');"
+                 " return { a: a, b: b };")
+    assert ans["a"] == "H2" and ans["b"] is None
+
+
+def test_a_marker_at_a_quieter_tone_quotes_what_the_run_recorded_there(tmp_path):
+    sp = {"fmin": 10.0, "fmax": 24000.0, "cols": 4, "lin": False, "binHz": 1.0, "unit": "dBFS", "toneHz": 997.0,
+          "window": "Hann", "points": 131072, "averages": 1, "display": True}
+    for c in "LR":
+        sp[c + "mx"], sp[c + "mn"], sp[c + "av"] = [-1500, -600, -1500, -1500], [-1600, -620, -1600, -1600], [-1550, -610, -1550, -1550]
+    got = _got(load("dac_thd"), {"spectrum": {"t60": sp}})
+    ans = _drawn(tmp_path, got, " QA.present.pickStim('thd', 't60'); QA.graph.invalidate(); QA.graph.render('thd'); var M = QA.graph.model();"
+                 " return { tone: M.markerWords({ id: 'tone' }), h2: M.markerWords({ id: 'H2' }), chip: M.chip };")
+    assert "−58.2" in ans["tone"]["rows"][0]["t"] and "not read" not in ans["tone"]["rows"][0]["t"]
+    assert all("not read" not in r["t"] for r in ans["h2"]["rows"]) and ans["h2"]["rows"][0]["t"].startswith("<")
+    assert "not read on their own" not in ans["chip"]

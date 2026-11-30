@@ -2400,10 +2400,21 @@ below say, measurement by measurement, what is in it and which settings shape it
   named by its real level everywhere a person reads it; the code (`t1`) is what a script sends as `stimulus` to `GET
   /results/thd/spectrum` (a zoom of that tone, from the raw capture; 409 where it is gone), `GET .../plot.png`, `POST
   /export/png` (the file named by the tone's level, so two tones never overwrite each other; `fitted: true` adds the
-  fitted tones as stems, `kept: true` draws what the run kept of the tone; the zoom on screen is drawn from the same
-  columns the window fetched), `GET /runs/{id}/data.csv` (the spectrum on show at that tone after the whole run) and `POST
-  /report` with `tones: "shown"`. A report draws a run of several tones at the default tone with the others' figures
-  in a table under it (`tones: "default"`), the tone on screen (`"shown"`) or once per tone (`"every"`).
+  fitted tones as stems, `kept: true` draws what the run kept of the tone, in the run's own view named, `spectrum-near`
+  or `spectrum-log` among them; `channels` L, R or LR the channels drawn; a picture of one tone draws no overlay; the
+  zoom on screen is drawn from the same columns the window fetched), `GET /runs/{id}/data.csv` (the spectrum on show
+  at that tone after the whole run) and `POST /report` with `tones: "shown"`. A report draws a run of several tones at
+  the default tone with the others' figures in a table under it (`tones: "default"`), the tone on screen (`"shown"`) or
+  once per tone (`"every"`). The window sends what its graph drew, whole: a picture's body is that selection (run,
+  mode, view, tone, kept or raw, fitted tones, channels, the overlays it drew), and a report's `selection`
+  (`{measurement: {runId, view, analysis, stimulus, kept, fitted, channels}}`) gives, for the run it names, its mode
+  under `analysis: "now"`, its graph's view under `views: "shown"` and its tone under `tones: "shown"`. Under
+  `analysis: "now"` a run on show of such a page is reported as the page shows it: as measured (its stored readings,
+  graded again with today's limits where they changed, and said so) or analysed again; any other run is analysed
+  again.
+  A note on such a page's graph is kept under a short place of its own, the view and the tone (`spectrum:t60`,
+  `density:t1`), matched alike by the window, a picture and a report; a note kept under the view's plain label before
+  shows on the spectrum of every tone.
   `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)

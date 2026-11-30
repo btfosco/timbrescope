@@ -1940,7 +1940,9 @@ class Controller:
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and self._analysis_changed(m, old, new):
-                    if m in PR.PAGES and self._reads_otherwise(m, old, new):
+                    if m in PR.PAGES and not self._analysis_changed(m, self._drawn_alike(m, old, new), new):
+                        continue                       # a unit: drawn from the reading on show, nothing analysed again
+                    if m in PR.PAGES and self._reads_otherwise(m, old, new) and not self._as_its_own(m, new):
                         self._set_mode(m, "analysed again")     # its readings now are today's analysis's: said
                     if m in PR.PAGES and self._mode_of(m, self.current[m]) == "as measured":
                         self._results[m] = None        # (shown from its record: nothing analysed, the window fetches it)
@@ -2039,6 +2041,23 @@ class Controller:
 
     # what each measurement's analysis reads of ANALYSIS_EXTRAS (_analysis_settings gives them all; these read them)
     EXTRAS_READ = {"frCorrection": ("fr", "tvf", "tvl"), "speaker": ("zout",)}
+
+    # the settings a page built on `present` draws its run's readings in, never reads them by: a ratio in dB or %, a level
+    # in dBV, dBu, V, dBr or W and the dBr's reference; changed, the reading on show is drawn in it, nothing analysed again
+    DRAWN_IN = ("thdUnit", "units", "dbrRef", "dbrVal")
+
+    def _drawn_alike(self, m: str, old: dict, new: dict) -> dict:
+        """`old` with today's units of m: what differs from `new` beyond them is what is read otherwise."""
+        return dict(old, **{m: dict(old.get(m) or {}, **{k: (new.get(m) or {})[k] for k in self.DRAWN_IN if k in (new.get(m) or {})})})
+
+    def _as_its_own(self, m: str, new: dict) -> bool:
+        """Whether `new` holds m's run on show's own analysis settings (the lock held): analysed with them it reads as
+        it was measured (a recipe step opened with its own), so it is shown as measured."""
+        try:
+            snap = (self.session.run_record(self.current[m]) or {}).get("settings") or {}
+            return not self._reads_otherwise(m, snap, new)
+        except (KeyError, AttributeError, TypeError):
+            return False
 
     def _reads_otherwise(self, m: str, old: dict, new: dict) -> bool:
         """Whether a change between `old` and `new` can move a reading of m's run on show (not its grade, nor its
@@ -10046,13 +10065,16 @@ class Controller:
     def export_png(self, rid: Optional[str], m: Optional[str], view: Optional[str], theme: str = "light",
                    width: int = 1800, height: int = 780, overlays=None, zoom: Optional[dict] = None,
                    title: Optional[str] = None, stamp=None, stimulus: Optional[str] = None,
-                   analysis: Optional[str] = None, fitted: bool = False, kept: bool = False) -> dict:
+                   analysis: Optional[str] = None, fitted: bool = False, kept: bool = False,
+                   channels: Optional[str] = None) -> dict:
         """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw.
         overlays: run ids to lay on it (True: the ones on the window's graph); zoom {x0, x1, y0, y1}; title: instead of
         the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text. On a page
         built on `present`: analysis "as measured" (the run's stored results) or "analysed again" (the page's mode by
-        default); a digital run's tone (stimulus, the default tone by default; fitted: its fitted tones as stems),
-        named in the file's name, so pictures of different tones never overwrite each other."""
+        default); a digital run's tone (stimulus, the default tone by default; fitted: its fitted tones as stems;
+        kept: what the run kept of it, in the run's own view named, spectrum-near or spectrum-log among them; channels:
+        L, R or LR, those drawn), named in the file's name, so pictures of different tones never overwrite each other.
+        A picture of one tone draws no overlay (each is named as left out, as the window leaves it out)."""
         from .plots import VIEW_MAP, render_png, views_of
         if theme not in ("light", "dark", "bw"):
             raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
@@ -10065,6 +10087,8 @@ class Controller:
             meas = rec["meas"]
             if analysis is not None and analysis not in PR.MODES:
                 raise ApiError(400, "bad_request", f"analysis is one of {', '.join(PR.MODES)}.")
+            if channels is not None and channels not in ("L", "R", "LR"):
+                raise ApiError(400, "bad_request", "channels is L, R or LR.")
             mode = analysis or (self._mode_of(meas, rid) if self.current.get(meas) == rid else "as measured")
             if meas in PR.PAGES and mode == "as measured":
                 res = (self._as_measured(meas, rid) or {}).get("results") or rec["results"]
@@ -10083,6 +10107,9 @@ class Controller:
                                                 f"(or the setting's label: {', '.join(k for k in VIEW_MAP[meas] if k)}).")
             out = self.session.reports_dir() / "graphs"
             ov_ids = list(self.overlays.get(meas) or []) if overlays is True else [str(x) for x in (overlays or [])][:4]
+            if stim is not None:                       # the graph of one tone: its view and channels, and no overlay
+                from .plots import generic_view
+                stim.update(view=generic_view(meas, res, key or "spectrum") or "spectrum", channels=channels or "LR")
             ovs = []
             for oid in ov_ids:
                 if oid == rid:
@@ -10557,7 +10584,7 @@ class Controller:
                     disp = self._display(m, rid, res, out["analysis"])
                     if disp:
                         out["display"] = disp
-                out["present"] = PR.present(m, out, out["analysis"])
+                out["present"] = PR.present(m, out, out["analysis"], self.settings.get("limits"))
             return out
 
     def _as_measured(self, m: str, rid: str) -> Optional[dict]:
@@ -10581,12 +10608,12 @@ class Controller:
         want = (self.settings.get(m) or {}).get("fscale")
         if (snap.get(m) or {}).get("fscale") != want and not E.is_generic(res):
             # the spectrum's columns for today's axis: a display made from THIS run with ITS OWN saved settings (only the
-            # axis today's), its readings the stored ones; kept by run and axis
+            # axis today's), its readings the stored ones, the columns alone made (nothing read); kept by run and axis
             key = (rid, want)
             sp = self._measured_cache.get(key)
             if sp is None:
                 try:
-                    again = E.ANALYSE[m](self.session.raw(rid), self._display_settings(m, rid, "as measured"))
+                    again = E.ANALYSE[m](self.session.raw(rid), dict(self._display_settings(m, rid, "as measured"), _columns=True))
                     sp = ((again or {}).get("graph") or {}).get("spectrum") or False
                 except Exception:                      # the stored columns stand, on the axis they were made for
                     sp = False
@@ -10701,7 +10728,7 @@ class Controller:
             rec = self.run_record(rid)
             if rec["meas"] != m:
                 raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
-            mode = analysis or (self.analysis_mode.get(m) if m in PR.PAGES and rid == self.current[m] else
+            mode = analysis or (self._mode_of(m, rid) if m in PR.PAGES and rid == self.current[m] else
                                 "as measured" if m in PR.PAGES else "analysed again")
             if E.is_generic(rec.get("results")):       # never analysed again: a display of one tone's raw capture
                 stims = PR.dac_stimuli(rec["results"])
@@ -10718,6 +10745,8 @@ class Controller:
                 raise ApiError(400, "bad_stimulus", f"Run {rid} plays one tone: no stimulus to choose.")
             s = self._display_settings(m, rid, mode) if m in PR.PAGES else self._analysis_settings(m, rid)
             s["_zoom"] = (float(fmin), float(fmax))
+            if m == "thd":
+                s["_columns"] = True                   # the columns alone: nothing is read for a zoom
             try:
                 res = E.ANALYSE[m](self.session.raw(rid), s)
             except Exception as e:

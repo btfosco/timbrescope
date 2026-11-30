@@ -151,3 +151,53 @@ def test_the_evidence_of_a_run_made_today_names_each_record_by_its_stimulus(ctl)
     for r in rows:
         for cell in r:
             assert not any(c in str(cell).split() for c in codes), r
+
+
+def test_a_picture_and_a_report_are_drawn_from_the_selection_they_are_given(ctl):
+    import csv
+    import io
+    from pathlib import Path
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    d = ctl.export_png(None, "thd", "density", stimulus="t60")
+    assert "_density_" in d["path"] and "-60dBFS" in d["path"]
+    near = ctl.export_png(None, "thd", "spectrum-near", stimulus="t1", kept=True)
+    assert "_spectrum-near_" in near["path"] and "_kept" in near["path"]
+    # the report and its CSV take the window's selection whole: the tone, what the run kept, the view
+    sel = {"thd": {"runId": rid, "view": "spectrum", "stimulus": "t60", "kept": True, "fitted": False, "analysis": "as measured"}}
+    r = make_report(ctl, "csv", [rid], analysis="now", tones="shown", selection=sel)
+    text = Path(r["files"][0]).read_text(encoding="utf-8")
+    rows = [x for x in csv.reader(io.StringIO(text)) if x[:1] == ["the spectrum on show"]]
+    assert rows and rows[0][1] == "−60 dBFS" and "remainder floor and fitted lines" in rows[0][2]
+
+
+def test_a_writer_given_a_tone_draws_no_overlay():
+    import matplotlib
+    matplotlib.use("Agg")
+    from app import plots
+    from present_claims import load
+    res = load("dac_thd")["results"]
+    out = []
+    plots.render_png("thd", res, {"thd": {}}, view="spectrum", overlays=[("r0009", res)], overlays_out=out,
+                     stimulus={"id": "t1", "name": "−1 dBFS", "spectrum": None, "kept": True})
+    assert out and all(not ok and why == "not drawn on one tone of a DAC run" for _, ok, why in out)
+
+
+def test_a_note_kept_at_its_place_is_drawn_in_a_picture_of_that_tone_and_an_older_one_too():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    from present_claims import load
+    res = load("dac_thd")["results"]
+    notes = [{"view": "spectrum:t60", "x": 1000.0, "y": -100.0, "text": "at this tone"},
+             {"view": "spectrum:t1", "x": 1000.0, "y": -100.0, "text": "at another"},
+             {"view": "Spectrum", "x": 2000.0, "y": -120.0, "text": "kept before"}]
+    fig = plt.figure()
+    ax = fig.add_subplot(111)
+    plots.draw(ax, "thd", res, {"thd": {}}, "spectrum", "light", notes,
+               {"id": "t60", "name": "−60 dBFS", "spectrum": None, "kept": True, "view": "spectrum"})
+    said = [t.get_text() for t in ax.texts]
+    plt.close(fig)
+    assert any("at this tone" in t for t in said) and any("kept before" in t for t in said)
+    assert not any("at another" in t for t in said)

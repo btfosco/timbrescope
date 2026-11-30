@@ -421,11 +421,20 @@ window.QA = (() => {
   };
   // the view a note is made on: on one tone of a DAC run, that view and tone ("Spectrum · −60 dBFS"), so a note on one
   // tone never shows on another
+  // A note's place on a page's graph, as it is saved: its view's label; on a DAC run's page drawn from its presentation,
+  // a short stable id (plots.note_place, the same rule): the view and the tone ("spectrum:t60", "density:t1"), the
+  // spectrum one place whether drawn from the raw capture or from what the run kept
   QA.noteView = (page) => {
     const P = QA.present && QA.present.dac(page) ? QA.present : null;
     if (!P) return QA.viewLabel(page);
-    const v = P.viewOf(page), s = P.stim(page);
-    return [v ? v.name : QA.viewLabel(page), s ? s.name : ''].filter(Boolean).join(' · ');
+    const v = P.view(page), s = P.stim(page), fam = !v || v === 'kept' || v.indexOf('spectrum') === 0 ? 'spectrum' : v;
+    return fam + (s && (fam === 'spectrum' || fam === 'density') ? ':' + s.id : '');
+  };
+  // whether a note shows where the page's graph now is: at its own place, or on a DAC run's spectrum a note kept under
+  // the view's plain label before the page was drawn tone by tone
+  QA.noteHere = (page, a) => {
+    const id = QA.noteView(page);
+    return a.view === id || (id !== QA.viewLabel(page) && id.indexOf('spectrum') === 0 && a.view === QA.viewLabel(page));
   };
   QA.report = (where, e) => { QA.errors.push(where + ': ' + (e && e.message ? e.message : e && e.code ? e.code + ' ' + e.message : e)); };
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));

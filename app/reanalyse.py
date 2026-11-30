@@ -237,9 +237,11 @@ def _number(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
-# what a record says a figure was made from (dac.names.stamp: a reading's or series' stimulus, a check's evidence):
-# beside the figures, never one of them; a record kept before they were made has none, and is the same for that
-BESIDE_FIGURES = ("stimulus", "evidence")
+# what a record says beside its figures, never one of them: what a figure was made from (dac.names.stamp: a reading's
+# or series' stimulus, a check's evidence), a check's id, outcome, the figures it bears on, what and which channel it is
+# about, and the own limit's channels beside a verdict's; a record kept before they were said has none, and is the
+# same for that
+BESIDE_FIGURES = ("stimulus", "evidence", "id", "outcome", "affects", "about", "channel", "ownPerChannel")
 
 
 def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -> None:

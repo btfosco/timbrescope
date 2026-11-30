@@ -31,7 +31,7 @@ from . import plots                                                        # noq
 from . import settings as ST                                               # noqa: E402
 from . import words as W                                                   # noqa: E402
 from .controller import ApiError                                           # noqa: E402
-from .readings import analyzer_line as _analyzer_line, as_measured_words, as_now_words, as_window, drive_line, levels_text, readings_rows, write_csv   # noqa: E402,F401
+from .readings import analyzer_line as _analyzer_line, as_measured_words, as_now_words, as_shown_measured_words, as_window, drive_line, levels_text, readings_rows, write_csv   # noqa: E402,F401
 
 
 
@@ -954,7 +954,8 @@ def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str
 def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
                 sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
                 margin_db: Optional[float] = None, recipe_run: Optional[str] = None, series: Optional[str] = None,
-                analysis: Optional[str] = None, tones: Optional[str] = None, stimulus=None) -> dict:
+                analysis: Optional[str] = None, tones: Optional[str] = None, stimulus=None,
+                selection: Optional[dict] = None) -> dict:
     """The runs: those listed (run_ids), a scope (on show, the latest of each measurement, every run), one recipe run's
     (recipe_run, its q id) or a series' (series: the job id its rounds were kept under); one way only. analysis: "now"
     (the default for runs listed or a scope: each run as the window shows it, analysed again with the analysis settings,
@@ -962,7 +963,9 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     whose steps were graded against their recipe's own limits). tones: how a run that played several tones has its
     spectrum drawn (TONES: "default", the default tone with the others' figures in a table under it; "shown", the
     tone on show, `stimulus` naming it as the window does, a tone or {measurement: tone}; "every", one graph per tone);
-    its CSV holds every tone's points whatever this is."""
+    its CSV holds every tone's points whatever this is. selection: {measurement: what the window's graph drew} ({runId,
+    view, analysis, stimulus, kept, fitted, channels}): for the run it names, its mode under "now", its graph's view
+    under views "shown" and its tone under tones "shown", taken whole, never resolved again here."""
     if tones is not None and tones not in TONES:
         raise ApiError(400, "bad_request", f"tones is one of {', '.join(TONES)}.")
     if fmt not in ("pdf", "csv", "both"):
@@ -1004,6 +1007,9 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     if run_ids is not None:
         if not isinstance(run_ids, (list, tuple)) or not all(isinstance(r, str) for r in run_ids):
             raise ApiError(400, "bad_request", "runIds is a list of run ids, such as [\"r0001\"].")
+    if selection is not None and (not isinstance(selection, dict) or not all(isinstance(v, dict) for v in selection.values())):
+        raise ApiError(400, "bad_request", "selection is {measurement: {runId, view, analysis, stimulus, kept, fitted, channels}}.")
+    sel_of = lambda rec: (lambda x: x if x.get("runId") == rec["id"] else None)((selection or {}).get(rec["meas"]) or {})  # noqa: E731
     with ctl.lock:
         ctl._need_project("make a report")
         rr = copy.deepcopy(ctl.session.data.get("recipeRuns") or [])
@@ -1024,11 +1030,15 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid}.")
         made = _dt.datetime.now()
-        again = _as_now(ctl, recs, made) if how == "now" else []
+        again = _as_now(ctl, recs, made, sel_of) if how == "now" else []
         if how == "measured":
             for rec in recs:
-                rec["analysis"] = _as_measured(rec)
+                rec["analysis"], rec["_mode"] = _as_measured(rec), "as measured"
         run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views, rec.get("results")) for rec in recs}
+        for rec in recs:                               # the view the window drew of the run it shows, as it drew it
+            sel = sel_of(rec)
+            if sel and views in (None, "", "shown") and sel.get("view") in plots.views_of(rec["meas"], rec.get("results")):
+                run_views[rec["id"]] = [sel["view"]]
         tone_mode = tones or "default"
         blocks = _blocks(recs, rr, one_round=recipe_run is not None)
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
@@ -1051,7 +1061,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     try:
         for rec in again:                              # analysed outside the lock, as an overlay is: the window goes on
             _analyse_again(ctl, rec, made)
-        run_tones = {rec["id"]: _tones_of(ctl, rec, tone_mode, stimulus, how) for rec in recs}
+        run_tones = {rec["id"]: _tones_of(ctl, rec, tone_mode, stimulus, sel_of(rec)) for rec in recs}
         files, pages, grades = _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title,
                                              session, analyzer_line, log, run_views, how, made, logins=logins,
                                              tones={k: v for k, v in run_tones.items() if v})
@@ -1064,9 +1074,10 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             "pages": pages, "grades": grades, "views": run_views, "analysis": how, "tones": tone_mode}
 
 
-def _tones_of(ctl, rec: dict, mode: str, stimulus, how: str) -> Optional[dict]:
+def _tones_of(ctl, rec: dict, mode: str, stimulus, sel: Optional[dict] = None) -> Optional[dict]:
     """How a run's spectrum is drawn at its tones ({draw: [stimulus for plots.draw], others: [lines]}), for a run that
-    played several (a DAC's Level & distortion); None for any other."""
+    played several (a DAC's Level & distortion), under the mode its figures were resolved in; the tone on show, where
+    the window's selection names this run, as the window drew it (sel); None for any other."""
     from . import present as PR
     res = rec.get("results")
     if not (plots.is_generic(res) and rec["meas"] in PR.PAGES):
@@ -1074,8 +1085,14 @@ def _tones_of(ctl, rec: dict, mode: str, stimulus, how: str) -> Optional[dict]:
     stims = PR.dac_stimuli(res)
     pres = PR.present(rec["meas"], {"results": res}) or {}
     spec = next((v for v in pres.get("views") or [] if v["id"] == "spectrum"), None) or {}
-    analysis = "as measured" if how == "measured" else "analysed again"
+    analysis = rec.get("_mode") or "as measured"
     shown = {x["id"]: ctl.picture_stimulus(rec["meas"], rec["id"], res, x["id"], analysis) for x in stims}
+    if mode == "shown" and sel and sel.get("stimulus") in shown:
+        st = ctl.picture_stimulus(rec["meas"], rec["id"], res, sel["stimulus"], analysis, bool(sel.get("fitted")),
+                                  bool(sel.get("kept")))
+        st.update(view=plots.generic_view(rec["meas"], res, str(sel.get("view") or "spectrum")) or "spectrum",
+                  channels=str(sel.get("channels") or "LR"))
+        return {"draw": [st], "others": []}
     drawable = [x for x in stims if (shown.get(x["id"]) or {}).get("spectrum") or (spec.get("per") or {}).get(x["id"], "none") != "none"]
     if not drawable:
         return None
@@ -1173,27 +1190,40 @@ def _as_measured(rec: dict, why: str = "") -> str:
     return as_measured_words(rec.get("created"), why)
 
 
-def _as_now(ctl, recs: List[dict], made) -> List[dict]:
-    """Each run as the window shows it (the lock held): its settings with the analysis settings, view and limits in force
-    (Controller._analysis_settings); the run on show takes the window's own results and verdict, the others are analysed
-    again after (returned, for _analyse_again)."""
+def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
+    """Each run as the window shows it (the lock held), its mode resolved once: a page built on `present` shows its run
+    on show as measured or analysed again (the window's selection says which, else the page's mode); every other run
+    is analysed again. As measured: its stored results, graded as kept or, the limits changed since, with today's, and
+    said so. Analysed again: its settings the analysis settings, view and limits in force (Controller._analysis_settings),
+    analysed after (returned, for _analyse_again), whether or not it is on show: never the controller's held result."""
+    from . import present as PR
     again = []
     for rec in recs:
         m, rid = rec["meas"], rec["id"]
+        sel = sel_of(rec) or {}
+        mode = "analysed again"
+        if m in PR.PAGES:
+            mode = sel.get("analysis") if sel.get("analysis") in PR.MODES else (
+                ctl._mode_of(m, rid) if ctl.current.get(m) == rid else "analysed again")
+        rec["_mode"] = mode
         kept = rec.get("settings")
+        if mode == "as measured":
+            got = ctl.run_results(rid, "measured")
+            limits = {k: copy.deepcopy(ctl.settings.get(k)) for k in ("limits", "moreLimits")}
+            graded_now = ((kept or {}).get("limits") or {}) != (limits["limits"] or {}) or \
+                ((kept or {}).get("moreLimits") or None) != (limits["moreLimits"] or None)     # Controller._as_measured's rule
+            rec["results"], rec["verdict"] = copy.deepcopy(got["results"]), copy.deepcopy(got["verdict"])
+            rec["settings"] = dict(kept or {}, **limits)          # its own settings; the limits it is graded with, today's
+            rec["analysis"] = as_shown_measured_words(rec.get("created"), made, graded_now)
+            continue
         try:
             rec["settings"] = ctl._analysis_settings(m, rid)
         except Exception as e:                         # noqa: BLE001  (a run from an older version the settings no longer fit)
-            rec["settings"], rec["analysis"] = kept, _as_measured(rec, f"its settings couldn't be brought up to date: {e}")
+            rec["settings"], rec["analysis"], rec["_mode"] = kept, _as_measured(rec, f"its settings couldn't be brought up to date: {e}"), "as measured"
             continue
         rec["_kept"] = {"settings": kept, "results": rec.get("results"), "verdict": rec.get("verdict")}
         rec["analysis"] = _as_now_words(made)
-        if ctl.current.get(m) == rid and ctl._results.get(m) is not None:
-            shown = ctl.results(m)
-            rec["results"], rec["verdict"] = copy.deepcopy(shown["results"]), copy.deepcopy(shown["verdict"])
-            rec.pop("_kept")
-        else:
-            again.append(rec)
+        again.append(rec)
     return again
 
 
@@ -1210,7 +1240,7 @@ def _analyse_again(ctl, rec: dict, made) -> None:
         rec["results"], rec["verdict"] = got["results"], got["verdict"]
     except Exception as e:                             # noqa: BLE001  (its recording unreadable, or an analysis that fails now)
         rec.update(kept)
-        rec["analysis"] = _as_measured(rec, f"it couldn't be analysed again: {getattr(e, 'message', None) or e}")
+        rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be analysed again: {getattr(e, 'message', None) or e}"), "as measured"
 
 
 def _num(v: float, unit: str, tolerance: bool = False) -> str:

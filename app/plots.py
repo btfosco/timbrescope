@@ -789,12 +789,23 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     return view
 
 
-def _annotate(ax, t, m: str, view: str, annotations: Optional[list]) -> None:
-    """The run's annotations made on this view, numbered as the window numbers them: by view, in order."""
-    label = view_label(m, view)
+def note_place(view: Optional[str], part: Optional[str]) -> str:
+    """A note's place on a DAC run's page drawn tone by tone (the window's QA.noteView, the same rule): the view and the
+    tone, "spectrum:t60", "density:t1", "checks"; the spectrum one place whether drawn from the raw capture or from
+    what the run kept (its near and log views among it)."""
+    v = str(view or "spectrum")
+    fam = "spectrum" if v == "kept" or v.startswith("spectrum") else v
+    return fam + (f":{part}" if part and fam in ("spectrum", "density") else "")
+
+
+def _annotate(ax, t, m: str, view: str, annotations: Optional[list], places: Optional[set] = None) -> None:
+    """The run's annotations made on this view, numbered as the window numbers them: by view, in order. places: the
+    places a note of this graph is kept under (note_place's, and a spectrum's plain label before it), else the view's
+    label."""
+    label = places or {view_label(m, view)}
     k = 0
     for a in annotations or []:
-        if a.get("view", "") != label:
+        if a.get("view", "") not in label:
             continue
         k += 1                                         # numbered as the window numbers them: by view, in order
         if a.get("x2") is not None and a.get("y2") is not None:
@@ -855,9 +866,10 @@ def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "li
     lin = bool(sp.get("lin"))
     f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
          else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
-    for c in "RL":
+    chans = [c for c in "RL" if c in str(stimulus.get("channels") or "LR")] or list("RL")
+    for c in chans:
         ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
-    top = math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10
+    top = math.ceil(max(max(sp[c + "mx"]) for c in chans) / 100) * 10 + 10
     ax.set_ylim(top - 190, top)
     if lin:
         from matplotlib.ticker import FuncFormatter
@@ -871,7 +883,8 @@ def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "li
         from . import dacviews
         codes = list((((results.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
         for s in (((results.get("graph") or {}).get("views") or {}).get("spectrum") or {}).get("series") or []:
-            if s.get("kind") == "stem" and dacviews.of_part(s.get("key"), stimulus.get("id"), codes):
+            if s.get("kind") == "stem" and dacviews.of_part(s.get("key"), stimulus.get("id"), codes) and \
+                    (s.get("channel") not in ("L", "R") or s.get("channel") in chans):
                 xs = [x for x, y in zip(s.get("x") or [], s.get("y") or []) if x is not None and y is not None]
                 ys = [y for x, y in zip(s.get("x") or [], s.get("y") or []) if x is not None and y is not None]
                 if xs:
@@ -907,7 +920,8 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
         spec = gv.startswith("spectrum")
         kept = "remainder floor and fitted lines, as the run kept them" if stimulus.get("kept") else REDUCED_NOTE
         dacviews.draw(ax, results, gv, theme, part=stimulus.get("id") if spec or gv == "density" else None,
-                      note=(stimulus.get("name") or "") + (", " + kept if spec else "") if spec or gv == "density" else "")
+                      note=(stimulus.get("name") or "") + (", " + kept if spec else "") if spec or gv == "density" else "",
+                      channels=stimulus.get("channels"))
     elif gv is not None:
         dacviews.draw(ax, results, gv, theme)
     elif view == "checks":
@@ -921,7 +935,10 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_title(f"{ST.TITLES[m]} · {view_label(m, view) or view}", color=t["text"], fontsize=10, loc="left")
-    if view in VIEWS[m]:                              # notes are kept by the page's view label: a view of the result's own has none
+    if stimulus:                                       # one tone: its notes by their place, and a spectrum's kept before it
+        place = note_place(stimulus.get("view") or gv or view, stimulus.get("id"))
+        _annotate(ax, t, m, view, annotations, {place} | ({view_label(m, "spectrum")} if place.startswith("spectrum") else set()))
+    elif view in VIEWS[m]:                            # notes are kept by the page's view label: a view of the result's own has none
         _annotate(ax, t, m, view, annotations)
     return view
 
@@ -1370,8 +1387,11 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
                 ax.set_xlim(float(z["x0"]), float(z["x1"]))
             if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
                 ax.set_ylim(float(z["y0"]), float(z["y1"]))
-        done = draw_overlays(ax, m, overlays, settings, view, theme, main=results,
-                              own=own if zoom else None) if overlays else []
+        if stimulus is not None and overlays:          # one tone of a DAC run: no other run's lines laid on it
+            done = [(lab, False, "not drawn on one tone of a DAC run") for lab, _ in overlays]
+        else:
+            done = draw_overlays(ax, m, overlays, settings, view, theme, main=results,
+                                  own=own if zoom else None) if overlays else []
         if overlays_out is not None:
             overlays_out.extend(done)
         if callable(stamp):

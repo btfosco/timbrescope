@@ -1,6 +1,8 @@
-"""Freezes, beside each frozen run, every tile main's page (0.6.0's window code, its own tiles) drew for it:
-main_tiles_<name>.json, [{key, head, rows [{ch, val, unit, sub}], foot}]. The page drawn from a presentation must say
-every one of them as main said it (tests/test_present_page.py). Run once from the repository's root, on macOS (the
+"""Freezes, beside each frozen run, every tile main's page (0.6.0's window code, its own tiles) drew for it, under each
+of the page's settings in VARIANTS (as set up, the ratios in %, an external gain, the limits on):
+main_tiles_<name>.json, {variant: [{key, head, rows [{ch, val, unit, sub}], feet [every foot's words], grade, gradeWhy}]}.
+The page drawn from a presentation must say every one of them as main said it, each where it now stands
+(tests/test_present_page.py). Run once from the repository's root, on macOS (the
 window's scripts run in JavaScriptCore): `python tests/fixtures/present/make_main_tiles.py <tmp>`. Main's scripts are
 taken from the tagged 0.6.0 commit (MAIN); the page stand-in and the run's state are today's."""
 from __future__ import annotations
@@ -20,10 +22,25 @@ from present_claims import FIXTURES, HERE, load  # noqa: E402
 MAIN = "454704ec"                                   # version 0.6.0, the page as it stood before the presentation
 MAIN_FILES = ("core.js", "panels.js", "tiles.js", "graph.js", "pages.js", "help.js", "creator.js", "main.js")
 
-READ = """
-var all = {}; QA.S.ui.tilesAll = { thd: true };
-var t = __tilesRead('thd');
-return t.tiles.map(function (x) { return { key: x.key, head: x.head, rows: x.rows.map(function (r) { return { ch: r.ch, val: r.val, unit: r.unit, sub: r.sub }; }), foot: x.foot }; });
+# the page's settings each fixture is drawn under: as set up, THD and THD+N in %, an external gain, the limits on
+VARIANTS = {"": None, "pct": {"thd": {"thdUnit": "%"}}, "ext": {"thd": {"extGain": 20.0}}, "limits": {"limits": {"on": True}}}
+
+# a tile's claims as the page drew them: its key, title, every row, every foot (the leak foot too) and its grade
+CLAIMS = """
+function __claim(t) {
+  var head = t.querySelector('.tile-head span'), fv = t.querySelector('.fv');
+  return { key: t.getAttribute('data-tile'), head: head ? head.textContent : '',
+           rows: t.querySelectorAll('.trow').map(function (r) { return { ch: (r.querySelector('.ch') || {}).textContent || '', val: (r.querySelector('.tval') || {}).textContent || '',
+             unit: (r.querySelector('.tunit') || {}).textContent || '', sub: (r.querySelector('.tsub') || {}).textContent || '' }; }),
+           feet: t.querySelectorAll('.tfoot').map(function (f) { return f.textContent; }),
+           grade: fv ? fv.textContent : '', gradeWhy: fv ? fv.getAttribute('title') || '' : '' };
+}
+"""
+
+READ = CLAIMS + """
+QA.S.ui.tilesAll = { thd: true };
+var body = __lay(QA.tiles('thd'));
+return __select(body, '#tiles .tile').map(__claim);
 """
 
 
@@ -47,11 +64,16 @@ def main_tiles(tmp: Path, rec: dict, state: dict, schema: dict, help_topics: dic
 
 
 def make(tmp: Path) -> dict:
+    return {name: {v: tiles for v, tiles in by.items()} for name, by in _make(tmp).items()}
+
+
+def _make(tmp: Path) -> dict:
     from app.client import Client
     from app.controller import Controller
     from app.server import AppServer
     from app.store import Store
     from test_window_js import HELP
+    from app import settings as ST
     out = {}
     for name in FIXTURES:
         rec = load(name)
@@ -63,7 +85,13 @@ def make(tmp: Path) -> dict:
             ctl.new_project("Main", {"dut": "none"})
             if rec["results"].get("generic"):
                 ctl.patch_settings({"dac": {"source": "Audio device"}})
-            out[name] = main_tiles(d, rec, ctl.state(), cl.schema(), HELP)
+            out[name] = {}
+            for v, patch in VARIANTS.items():
+                if patch:
+                    ctl.patch_settings(patch)
+                out[name][v] = main_tiles(d, rec, ctl.state(), cl.schema(), HELP)
+                if patch:                          # each variant from the settings as set up
+                    ctl.patch_settings({g: {k: ST.SCHEMA[g][k].default for k in x} for g, x in patch.items()})
         finally:
             ctl.shutdown()
             srv.stop()
@@ -73,4 +101,4 @@ def make(tmp: Path) -> dict:
 if __name__ == "__main__":
     for name, tiles in make(Path(sys.argv[1])).items():
         (HERE / f"main_tiles_{name}.json").write_text(json.dumps(tiles, ensure_ascii=False, indent=0), encoding="utf-8")
-        print(name, len(tiles))
+        print(name, {v: len(t) for v, t in tiles.items()})

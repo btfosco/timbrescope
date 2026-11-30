@@ -1265,6 +1265,19 @@ def as_measured_words(created, why: str = "") -> str:
     return f"As measured: analysed and graded on {when}, with the analysis settings and limits then in force" + (f" ({why})" if why else "")
 
 
+def as_shown_measured_words(created, made, graded_now: bool) -> str:
+    """How a run given as the window shows it as measured says so: its stored readings, and its grade as kept or, where
+    the limits have changed since, graded again with today's (made: when)."""
+    if not graded_now:
+        return as_measured_words(created) + ", as the window shows it"
+    try:
+        when = _dt.datetime.fromisoformat(str(created)).strftime("%d %b %Y %H:%M")
+    except ValueError:
+        when = str(created or "its time")
+    return (f"As measured: analysed on {when} with the analysis settings of its time, and graded again on "
+            f"{made.strftime('%d %b %Y %H:%M')} with the limits then in force, as the window shows it")
+
+
 def as_now_words(made) -> str:
     """How a run analysed again as the window shows it says so (made: when)."""
     return f"Analysed again on {made.strftime('%d %b %Y %H:%M')} with the analysis settings and limits then in force, as the window shows it"

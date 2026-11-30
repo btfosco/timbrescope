@@ -20,6 +20,8 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from dac import names as NM
+
+from . import limits as LM
 from dac import text as T
 
 V = 1
@@ -49,7 +51,8 @@ def clip_dashed(fid: str) -> bool:
 MINUS = "−"
 
 
-def present(m: str, got: Dict[str, Any], mode: str = "as measured") -> Optional[Dict[str, Any]]:
+def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Optional[Dict[str, Any]] = None
+            ) -> Optional[Dict[str, Any]]:
     res = (got or {}).get("results")
     if m not in PAGES or not isinstance(res, dict):
         return None
@@ -59,7 +62,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured") -> Optional[
         f["tile"] = ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
-    out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out)
+    out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
     out["stopped"] = res.get("stopped") or None
     out["line"], out["problems"] = _line(out)
     return _public(out)
@@ -67,21 +70,28 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured") -> Optional[
 
 # what the page prints names a standard, never its clause numbers, and no design reference: a citation is left out of
 # the words, never a qualification a claim needs ("relative to an unverified input" stays whole)
-_CITED = re.compile(r"\s*\((?:clause |section |design )?(?:\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)* item \d+)(?:[;,] (?:\d+\.\d+(?:\.\d+)*(?: item \d+)?))*\)")
-_CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+(?:(?:,| and) \d+(?:\.\d+)+)*")
+_CITED = re.compile(r"\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)"
+                    r"(?:[;,] (?:\d+\.\d+(?:\.\d+)*[a-z]?(?: item \d+)?))*\)|\s*\(SB [A-Z](?:\.\d+)*\)")
+_CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*")
+# a clause number at the end of a bracket ("(it has not been characterised, 7.6)"), and one naming a thing ("the 6.7.3
+# toggle"): left out, the words round it kept
+_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))")
+_NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])")
+# what a record keeps to find itself by, never printed: a reading's key beside its label, a header's file name
+_RECORD_KEYS = re.compile(r"(?:(?<=^)|(?<=; ))(?:key|manifest): [^;]*(?:; |$)")
 _KEEP = ("id", "family", "stimulus", "check", "affects", "measurement", "runId", "created", "source", "metric", "figure")
 
 
 _DECIDED = re.compile(r"\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)")
-_CLAUSE_OF = re.compile(r"\bclause\s\d+(?:\.\d+)*")
+_CLAUSE_OF = re.compile(r"\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*")
 _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 
 def public(text: str) -> str:
     """Words as the page prints them: a standard named without its clause numbers, no design reference in brackets,
     no check or procedure code."""
-    t = _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _DECIDED.sub("", text)))
-    return _CODE.sub("", _CLAUSE_OF.sub("the standard", t))
+    t = _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _CITED_TAIL.sub("", _DECIDED.sub("", text))))
+    return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", t)))
 
 
 def _public(v: Any, key: str = "") -> Any:
@@ -589,9 +599,12 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         k["material"] = k["material"] or k["verdict"] == "failed" or (k["verdict"] == "cannot tell" and bool(at))
         if k["material"] and at and at != ["*"]:
             k["why"] = "bears on " + ", ".join(NM.reading_name(a) for a in at if a != "*")
-    named = {x["id"]: x["name"] for x in stimuli}
+    named = dict({str(p.get("procedure")): _section_title(DV._procedure_title(str(p.get("procedure") or "")))
+                  for p in results if p.get("procedure")}, **{x["id"]: x["name"] for x in stimuli})
     for k in checks:
         ev = k.get("evidence") or {}
+        if ev.get("words"):                        # a procedure named by its display name, never its code
+            ev = k["evidence"] = dict(ev, words=_by_name(str(ev["words"]), {c: n for c, n in named.items() if "." in c}))
         if ev.get("rows"):                         # a copy: the run's own record is never touched
             k["evidence"] = dict(ev, rows=[[_by_name(x, named) if isinstance(x, str) else x for x in r] for r in ev["rows"]])
     missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
@@ -600,10 +613,40 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for sec in DV.report_section(res):
         title = _section_title(sec.get("title") or "")
         record.append({"title": title,
-                       "rows": [[_by_name(str(x), named) for x in row] for row in sec.get("rows") or []],
+                       "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
                        "notes": [_by_name(str(x), named) for x in sec.get("notes") or []]})
     return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display")), "figures": figures, "missing": missing,
-            "checks": checks, "record": record}
+            "checks": checks, "record": record, "tones": _tones(results, tests, l1, levels, unverified)}
+
+
+TONE_QUANTITIES = ("thdn",) + tuple(f"h{n}" for n in range(2, 11))
+
+
+def _tones(results: Sequence[Dict[str, Any]], tests: Dict[str, Any], l1: Optional[float], levels: Any,
+           unverified: bool) -> Dict[str, Dict[str, Any]]:
+    """Each part's recorded THD+N and harmonics, as the run read them at that part: {part: {quantity: {name,
+    procedure, per: {channel: cell}}}}, the page's own procedures first, then any other that read it there (an
+    analyzer's own check's THD+N at −60 dBFS); a channel's first reading kept. What the graph says of a tone and its
+    markers look up here, and nowhere else."""
+    from . import dacviews as DV
+    out: Dict[str, Dict[str, Any]] = {}
+    order = sorted(results, key=lambda p: 0 if p.get("procedure") in _DAC_PROCS else 1)
+    for p in order:
+        parts = _part_names((p.get("record") or {}).get("parts"))
+        for r in p.get("readings") or []:
+            key = str(r.get("key") or "")
+            q = _figure_key(key.split(":")[0])
+            if q not in TONE_QUANTITIES:
+                continue
+            part = _dac_stimulus_of(dict(r, procedure=p.get("procedure"), _parts=parts), tests, l1)
+            if part is None:
+                continue
+            got = out.setdefault(part, {}).setdefault(q, {"name": NM.reading_name(q), "procedure": DV._procedure_title(str(p.get("procedure") or "")),
+                                                          "per": {}})
+            c = r.get("channel") or "LR"
+            if c not in got["per"] and (got["procedure"] == DV._procedure_title(str(p.get("procedure") or ""))):
+                got["per"][c] = _dac_cell(r, levels, unverified)
+    return out
 
 
 def _section_title(title: str) -> str:
@@ -872,7 +915,8 @@ def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
 _METRIC_FIGURE = {"THD+N": "thdn", "THD": "thd", "SNR": "snr", "Level": "level", "Gain": "gain"}
 
 
-def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out: Dict[str, Any],
+           limits: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """The grade as the grader gave it: its own metric and the figure it was of (the chip goes on that figure only),
     the channels it graded and those it couldn't (partial), marginal, the rules beyond it, and the reasons a limit
     graded nothing. None where nothing was graded and no limit stood."""
@@ -902,7 +946,10 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
     per = (v.get("ownPerChannel") if "ownPerChannel" in v else (v.get("perChannel") if not rules and not curve else None)) or {}
     return {"state": state or overall, "own": state, "overall": overall, "metric": v.get("metric"), "figure": fig,
             "limit": v.get("limit"), "qualifier": v.get("qualifier"),
-            "channels": per, "unsure": unsure, "inForce": v.get("limitsOn") is not False, "atLeast": bool(v.get("atLeast")),
+            "channels": per, "unsure": unsure, "atLeast": bool(v.get("atLeast")),
+            # in force as the window shows a verdict: graded with limits on (limits.in_force: an older verdict by the
+            # limits it was graded with, today's where they stand unchanged) and the limits on now
+            "inForce": LM.in_force(v, limits) and (limits is None or bool(limits.get("on", True))),
             "rules": [{"name": x.get("label") or x.get("reading"), "state": x.get("state"), "channels": x.get("passes")}
                       for x in v.get("more") or []],
             "curve": None if not v.get("curve") else {"pass": v["curve"].get("pass")},

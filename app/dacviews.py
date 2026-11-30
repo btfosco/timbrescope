@@ -1279,11 +1279,13 @@ def of_part(key: Any, part: Optional[str], parts: Iterable[str] = ()) -> bool:
     return not any(f":{p}:" in k for p in parts)
 
 
-def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = None, note: str = "") -> str:
+def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = None, note: str = "",
+         channels: Optional[str] = None) -> str:
     """Draw every Series of the view on ax (matplotlib), styled by role: measured solid in its channel's colour, as
     sent dashed grey, the analyzer dotted, a limit in the limit colour, a reference thin and dash-dotted; a log x axis
     where the series or the view says; the axes labelled with their units. part: only that part's series (one tone of
-    a spectrum, a graph per tone); note: words after the title (the tone, what the trace is). Returns the title."""
+    a spectrum, a graph per tone); note: words after the title (the tone, what the trace is); channels: L, R or LR, a
+    channel's series drawn only where it is among them (a series of no one channel always). Returns the title."""
     import numpy as np
     from app import plots as P
 
@@ -1293,7 +1295,8 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
         raise ValueError(f"this result's views are {', '.join(table) or 'none'}, not {view!r}")
     meta = table[view]
     codes = list((((res.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
-    series = [_json(s) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)]
+    series = [_json(s) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)
+              and (not channels or _json(s).get("channel") not in ("L", "R") or _json(s).get("channel") in channels)]
     P._style(ax, t)
     title = _words(meta.get("title") or (series[0].get("label") if series else "") or view) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}
@@ -1455,7 +1458,7 @@ def _tone_rows(res: dict, stimulus: dict) -> List[List[str]]:
     import numpy as np
     sp = stimulus.get("spectrum")
     name = str(stimulus.get("name") or "")
-    if sp:
+    if sp and str(stimulus.get("view") or "spectrum").startswith("spectrum"):
         n = int(sp["cols"])
         lin = bool(sp.get("lin"))
         f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
@@ -1467,8 +1470,11 @@ def _tone_rows(res: dict, stimulus: dict) -> List[List[str]]:
             out.append([_csv_num(float(f[i]))] + [_csv_num(sp[c + k][i] / 10.0) for c in "LR" for k in ("mx", "av")])
         return out
     codes = list(((_dac(res).get("record") or {}).get("testLevels") or {}))
-    out = [[], ["the spectrum on show", name, "remainder floor and fitted lines (the raw capture was not kept)"]]
-    for s in ((_view_table(res).get("spectrum") or {}).get("series") or []):
+    view = str(stimulus.get("view") or "spectrum")      # the run's own view the graph drew (spectrum-near zoomed, ...)
+    out = [[], ["the spectrum on show" if view.startswith("spectrum") else f"the graph on show, {view}", name,
+                ("remainder floor and fitted lines" + (", as the run kept them" if stimulus.get("kept") else
+                                                       " (the raw capture was not kept)")) if view.startswith("spectrum") else "as the run kept it"]]
+    for s in ((_view_table(res).get(view) or {}).get("series") or []):
         s = _json(s)
         if not of_part(s.get("key"), stimulus.get("id"), codes):
             continue

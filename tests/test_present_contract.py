@@ -498,3 +498,101 @@ def test_a_dsd_stream_check_names_its_level_in_db_sa_cd():
     p = PR.present("thd", dict(got, results=res))
     k = next(k for k in p["checks"] if k["family"] == "stream.glitch")
     assert k["stimulus"].endswith("dB SA-CD")
+
+
+# -- a report under today's settings: one path, its mode resolved once ------------------------------------------------------
+
+def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_readings_under_today_s_limits(ctl, monkeypatch):
+    from pathlib import Path
+    from app import engine as E
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    ctl.open_run(rid)
+    ctl.patch_settings({"limits": {"on": True, "thd": -150.0}})
+    assert ctl.results("thd")["gradedNow"] is True and ctl.results("thd")["verdict"]["pass"] is False
+
+    def refuse(*a, **k):
+        raise AssertionError("analysed again")
+    monkeypatch.setitem(E.ANALYSE, "thd", refuse)
+    r = make_report(ctl, "csv", [rid], analysis="now")
+    assert r["grades"] and r["grades"][0]["runId"] == rid and r["grades"][0]["grade"] == "fail"
+    text = Path(r["files"][0]).read_text(encoding="utf-8")
+    assert "As measured" in text and "graded again" in text and "Analysed again" not in text
+
+
+def test_a_report_under_today_s_settings_never_takes_the_controller_s_cached_result(ctl):
+    import copy as _copy
+    from pathlib import Path
+    from app.report import make_report
+    rid = ctl.current["thd"]
+    ctl.open_run(rid)
+    fake = _copy.deepcopy(ctl.session.run_record(rid)["results"])
+    fake["channels"]["L"]["thdn"] = -12.345
+    ctl._results["thd"] = fake                                        # a recalculation held while the run is shown as measured
+    r = make_report(ctl, "csv", [rid], analysis="now")
+    text = Path(r["files"][0]).read_text(encoding="utf-8")
+    assert "-12.345" not in text and "As measured" in text and "Analysed again" not in text    # its result and its label one
+
+
+# -- what is only drawn is never analysed again ---------------------------------------------------------------------------------
+
+def _columns_only(monkeypatch):
+    """The analyser refused unless it is asked for the spectrum's columns alone."""
+    from app import engine as E
+    real = E.ANALYSE["thd"]
+
+    def only(raw, s):
+        if not s.get("_columns"):
+            raise AssertionError("analysed again")
+        return real(raw, s)
+    monkeypatch.setitem(E.ANALYSE, "thd", only)
+
+
+def test_a_display_unit_is_drawn_from_the_stored_reading_and_never_analyses_again(ctl, monkeypatch):
+    rid = ctl.current["thd"]
+    ctl.open_run(rid)
+    _columns_only(monkeypatch)
+    ctl.error = None
+    for patch in ({"thdUnit": "%"}, {"units": "dBu"}, {"thdUnit": "dB", "units": "dBV"}):
+        ctl.patch_settings({"thd": patch})
+        got = ctl.results("thd")
+        assert got["analysis"] == "as measured" and got["results"]["channels"]["L"]["thdn"] is not None and ctl.error is None
+    monkeypatch.undo()
+    ctl.set_analysis("thd", "analysed again")
+    ctl.results("thd")
+    _columns_only(monkeypatch)
+    ctl.patch_settings({"thd": {"thdUnit": "%"}})
+    assert ctl.results("thd")["analysis"] == "analysed again" and ctl.error is None
+
+
+def test_a_step_opened_as_measured_an_axis_and_a_zoom_take_the_spectrum_s_columns_only(ctl, monkeypatch):
+    rid = ctl.current["thd"]
+    ctl.patch_settings({"thd": {"notch": "One octave (AES17-2015)"}})
+    _columns_only(monkeypatch)
+    ctl.error = None
+    got = ctl.open_run(rid, settings="run")                    # its own notch put back: what it was measured with
+    assert got["analysis"] == "as measured" and ctl.error is None
+    ctl.patch_settings({"thd": {"fscale": "Linear"}})
+    got = ctl.results("thd")
+    assert got["drawnAgain"] is True and got["results"]["graph"]["spectrum"]["lin"] is True
+    z = ctl.spectrum_zoom("thd", 900.0, 1100.0)
+    assert z["spectrum"]["fmax"] == 1100.0 and z["analysis"] == "as measured"
+
+
+def test_a_run_kept_before_its_checks_said_their_scope_is_the_same_as_kept_when_nothing_changed():
+    from app import reanalyse as RA
+    kept = load("analogue_thd")["results"]
+    assert all(set(c) <= {"level", "text"} for c in kept.get("checks") or [])        # as an older version kept them
+    new = copy.deepcopy(kept)
+    for c in new.get("checks") or []:
+        c.update(id="thd.window_chosen", outcome="noted", affects=[], about="the window", channel="L")
+    assert RA.same_figures(new, kept) == []
+    assert RA.same_figures({"v": {"pass": True, "ownPerChannel": {"L": True}}}, {"v": {"pass": True}}) == []
+
+
+def test_a_verdict_kept_before_it_said_its_limits_were_on_is_not_in_force_with_limits_off():
+    got = _got("analogue_thd_failed")
+    v = {k: x for k, x in got["verdict"].items() if k != "limitsOn"}
+    p = PR.present("thd", dict(got, verdict=v), "as measured", {"on": False})
+    assert p["grade"]["inForce"] is False and "limit failed" not in p["line"]["text"]
+    assert PR.present("thd", dict(got, verdict=v), "as measured", {"on": True})["grade"]["inForce"] is True

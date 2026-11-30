@@ -1558,6 +1558,10 @@
     return M;
   }
 
+  // the marker open on the page's graph: the one opened on this run, mode, view and tone (QA.S.ui.mkAt), never another's
+  const mkOpen = (page) => (QA.S.ui.mk && (QA.S.ui.mkAt || '') === (QA.present && QA.present.of(page) ? QA.present.key(page) : '') ? QA.S.ui.mk : null);
+  QA.markerAt = (page) => { QA.S.ui.mkAt = QA.present && QA.present.of(page) ? QA.present.key(page) : ''; };
+  QA.markerOpen = mkOpen;
   // Pins: readings left on the graph, per page and view (the x they were put at); at most four.
   const pinKey = (page) => page + ':' + QA.viewLabel(page) + (QA.present && QA.present.of(page) ? '|' + QA.present.key(page) : '');
   QA.pins = {
@@ -1717,29 +1721,51 @@
   // tones as stems where asked; where the raw capture is gone, what the run kept of that tone (the remainder floor and
   // fitted lines, the near view zoomed in, the log view on a log axis), named so; the other views, that tone's series.
   const PART_OF = (s, id, codes) => { const k = ':' + String(s.key || '') + ':'; return k.indexOf(':' + id + ':') >= 0 || !codes.some((c) => k.indexOf(':' + c + ':') >= 0); };
+  // a view of a DAC run's own: from its views, or (an older run) from its procedures' series of that view
+  const keptView = (res, name) => {
+    const V = res.graph && res.graph.views && res.graph.views[name];
+    if (V) return V;
+    const series = [];
+    ((res.dac || {}).results || []).forEach((q) => (q.series || []).forEach((s) => { if (s && s.view === name) series.push(s); }));
+    return series.length ? { title: name, series } : null;
+  };
+  // What a DAC page's graph draws, resolved once: the page's view, the tone, the raw capture's display of it or what the
+  // run kept (the near view's finer points zoomed under its top, the log view on a log axis), the run's own view of
+  // series drawn (`drawn`), the fitted tones. The painter draws it and every writer is asked for it (QA.graph.selection).
+  const dacPick = (page, r, S) => {
+    const P = QA.present, res = r.results, v = P.view(page), st = P.stim(page);
+    const spec = v === 'spectrum' || v === 'kept';
+    const disp = v === 'spectrum' && st && r.display && r.display.spectrum && r.display.spectrum[st.id] || null;
+    let drawn = v, zk = null;
+    if (spec && !disp) {
+      const zsk = QA.zoom.stack(page, { kind: 'dac', title: 'Spectrum' });
+      zk = zsk.length ? zsk[zsk.length - 1] : null;
+      const near = keptView(res, 'spectrum-near'), nearTop = near ? Math.max.apply(null, [0].concat((near.series || []).map((s) => Math.max.apply(null, (s.x || [0]).filter(ok))))) : 0;
+      drawn = zk && near && zk.x1 <= nearTop ? 'spectrum-near' : S.fscale !== 'Linear' && keptView(res, 'spectrum-log') ? 'spectrum-log' : 'spectrum';
+    } else if (spec) drawn = 'spectrum';
+    return { v, st, disp, drawn, zk, kept: spec && !disp, fitted: !!disp && P.fitted(page) };
+  };
   function presentDacModel(page, r, S, ovs) {
-    const P = QA.present, res = r.results, v = P.view(page), st = P.stim(page), p = r.present;
+    const P = QA.present, res = r.results, p = r.present;
+    const pick = dacPick(page, r, S), v = pick.v, st = pick.st;
     if (!v) return null;
     const codes = (p.stimuli || []).map((s) => s.id);
-    // a view of the run's own: from its views, or (an older run) from its procedures' series of that view
-    const viewOf = (name) => {
-      const V = res.graph && res.graph.views && res.graph.views[name];
-      if (V) return V;
-      const series = [];
-      ((res.dac || {}).results || []).forEach((q) => (q.series || []).forEach((s) => { if (s && s.view === name) series.push(s); }));
-      return series.length ? { title: name, series } : null;
-    };
+    const viewOf = (name) => keptView(res, name);
     const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)) }) }) }) }) : res; };
+    // overlays of another run and a second pane are not drawn on a DAC run's page: each said so in the legend
+    const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
     if (v !== 'spectrum' && v !== 'kept') {
-      const M = genericModel(page, v === 'density' ? only('density') : res, v);
+      // every view from the run's own series of it (an older run's from its procedures'), the tone's alone where one is chosen
+      const M = genericModel(page, only(v), v);
       if (M && st && v === 'density') M.title += ' · ' + st.name;
-      return M;
+      return leftOut(M);
     }
     if (!st) return null;
-    const disp = v === 'spectrum' && r.display && r.display.spectrum && r.display.spectrum[st.id];
+    const disp = pick.disp;
     if (disp) {
-      // the tone's figures as the run read them, for the markers and the head: its level, THD+N and each harmonic in dBc
-      const fig = (id) => (p.figures || []).find((f) => f.id === id && f.stimulus === st.id);
+      // the tone's figures as the run recorded them at that tone (present's `tones`: the one lookup), for the markers and
+      // the head: THD+N and each harmonic in dBc, each with the procedure that read it, its bound and its reason
+      const fig = (id) => ((p.tones || {})[st.id] || {})[id] || null;
       const chans = {};
       ['L', 'R'].forEach((c) => {
         const at = (f) => (f ? f.per[c] || f.per.LR || null : null);
@@ -1756,14 +1782,14 @@
       const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
       M.hint = st.name + ' · dBFS per bin, drawn from the raw capture for display: no reading is read from it · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + disp.window + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
-      const th = fig('thdn') || fig('sinad:' + (st.re ? String(st.re.value) : ''));
+      const th = fig('thdn');
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
       const ht = (n, c) => { const f = fig('h' + n), x = f ? f.per[c] || f.per.LR : null; return x ? String(x.text || '—').replace(/ dBc$/, '') : null; };
       const hsText = ['L', 'R'].map((c) => c + ' ' + ([2, 3, 4, 5].map((n) => ht(n, c)).filter((x) => x !== null).join(', ') || '—')).join(' · ');
       M.chip = st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
       if (P.fitted(page)) {
-        const V = res.graph && res.graph.views && res.graph.views.spectrum;
+        const V = viewOf('spectrum');
         ((V && V.series) || []).filter((s) => s.kind === 'stem' && PART_OF(s, st.id, codes) && (!(s.channel === 'L' || s.channel === 'R') || chOn(s.channel))).forEach((s) => {
           const up = [];
           s.x.forEach((x, i) => { if (ok(x) && ok(s.y[i])) up.push([x, M.y.lo], [x, s.y[i]], [x, null]); });
@@ -1776,21 +1802,17 @@
       M.markerWords = (mk) => {
         if (mk.id === 'tone') {
           const tn = fig('thdn');
-          return { title: 'The tone', sub: st.name + (disp.toneHz ? ' · ' + QA.hz(disp.toneHz) : ''), rows: ['L', 'R'].map((c) => ({ c, t: tn ? 'THD+N ' + cellText(tn, c) : 'THD+N not read at this tone' })), note: 'The tone played from the DAC, its spectrum drawn from the raw capture.' };
+          return { title: 'The tone', sub: st.name + (disp.toneHz ? ' · ' + QA.hz(disp.toneHz) : ''), rows: ['L', 'R'].map((c) => ({ c, t: tn ? 'THD+N ' + cellText(tn, c) : 'THD+N not read at this tone' })), note: 'The tone played from the DAC, its spectrum drawn from the raw capture.' + (tn ? ' THD+N as ' + tn.procedure + ' read it.' : '') };
         }
         const n = parseInt(String(mk.id).slice(1), 10), h = fig('h' + n);
-        return { title: 'H' + n, sub: QA.hz(n * disp.toneHz), rows: ['L', 'R'].map((c) => ({ c, t: cellText(h, c) })), note: 'Its level against the tone as the run read it at ' + st.name + '.' };
+        return { title: 'H' + n, sub: QA.hz(n * disp.toneHz), rows: ['L', 'R'].map((c) => ({ c, t: cellText(h, c) })), note: 'Its level against the tone as ' + (h ? h.procedure : 'the run') + ' read it at ' + st.name + '.' };
       };
-      // overlays of another run are not drawn on one tone of a DAC run: each said so in the legend
-      if (ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' }));
       M.presentKey = P.key(page);
-      return M;
+      return leftOut(M);
     }
     // what the run kept, under its true name: the remainder floor and fitted lines (the near view's finer points when
     // zoomed under its top, the log view on a log axis)
-    const zsk = QA.zoom.stack(page, { kind: 'dac', title: 'Spectrum' }), zk = zsk.length ? zsk[zsk.length - 1] : null;
-    const near = viewOf('spectrum-near'), nearTop = near ? Math.max.apply(null, [0].concat((near.series || []).map((s) => Math.max.apply(null, (s.x || [0]).filter(ok))))) : 0;
-    const name = zk && near && zk.x1 <= nearTop ? 'spectrum-near' : S.fscale !== 'Linear' && viewOf('spectrum-log') ? 'spectrum-log' : 'spectrum';
+    const zk = pick.zk, name = pick.drawn;
     const M = genericModel(page, only(name), name);
     if (!M) return null;
     M.title = 'Spectrum';                             // one spectrum, its log axis a way of drawing it, never a view of its own
@@ -1800,9 +1822,24 @@
       M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zk.x0 && pt[0] <= zk.x1) n++; }));
       if (n < 40) M.hint += ' · zoomed past the kept points: ' + n + ' of them here, none finer kept';
     }
-    if (ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' }));
-    return M;
+    return leftOut(M);
   }
+
+  // What the page's graph draws, as one object every writer is given whole (a picture, a report, its CSV): the run, its
+  // analysis mode, the view of the run drawn, and on a DAC run's page the tone, the raw capture or what the run kept,
+  // the fitted tones and the channels on show; the overlays actually drawn (none on a DAC run's page). The zoom is the
+  // drawn graph's own (the picture adds it).
+  const selectionOf = (page, r, S, drawnOverlays) => {
+    const P = QA.present, pres = P && P.of(page);
+    const sel = { page, runId: r.runId, view: QA.isGeneric(r.results) ? QA.graph.dacView(page) || QA.viewLabel(page) : QA.viewLabel(page), overlays: drawnOverlays || [] };
+    if (pres) sel.analysis = pres.mode.analysis;
+    if (pres && pres.source === 'dac') {
+      const d = dacPick(page, r, S);
+      Object.assign(sel, { view: d.drawn, stimulus: d.st ? d.st.id : null, kept: d.kept, fitted: d.fitted, overlays: [],
+        channels: (chOn('L') ? 'L' : '') + (chOn('R') ? 'R' : '') });
+    }
+    return sel;
+  };
 
   function model0(page, view, cvId) {
     const settings = QA.settings();
@@ -1816,7 +1853,9 @@
     const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
     if (!live && QA.present && QA.present.dac(page)) {
       if (view) return null;                         // a second pane: not drawn beside one tone of a DAC run
-      return presentDacModel(page, r, S, (QA.S.server.overlays[page] || []).map((id) => ({ id })));
+      const D = presentDacModel(page, r, S, (QA.S.server.overlays[page] || []).map((id) => ({ id })));
+      if (D) D.selection = selectionOf(page, r, S, []);
+      return D;
     }
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
@@ -1854,6 +1893,7 @@
       M.series = under.concat(M.series);
       if (left.length) M.ovLeftOut = left;
     }
+    if (M && !live && !view && r.runId) M.selection = selectionOf(page, r, S, ovs.map((o) => o.id).filter((id) => !(M.ovLeftOut || []).some((x) => x.id === id)));
     return M;
   }
 
@@ -2305,11 +2345,11 @@
       placed.push({ x, y, mk });
     });
     placed.forEach((p) => {
-      const on = QA.S.ui.mk === p.mk.id;
+      const on = mkOpen(page) === p.mk.id;
       parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .75;' : ''}" title="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
     });
-    if (QA.S.ui.mk && res) {
-      const p = placed.find((q) => q.mk.id === QA.S.ui.mk);
+    if (mkOpen(page) && res) {
+      const p = placed.find((q) => q.mk.id === mkOpen(page));
       if (p) parts.push(markerCard(page, p.mk, res, S, { x: p.x, y: p.y }, M && M.markerWords ? M.markerWords(p.mk) : null));
     }
     // the limit handle
@@ -2328,12 +2368,11 @@
       }));
     }
     // the run's notes made on this view, and one being written
-    const label = QA.noteView(page);
     const notes = !live && r && r.annotations ? r.annotations : [];
     let num = 0;
     const mv = QA.S.ui.noteDrag;                           // a note being dragged: drawn where the pointer has it
     notes.forEach((a0, n) => {
-      if (a0.view !== label) return;
+      if (!QA.noteHere(page, a0)) return;
       num += 1;
       const a = mv && mv.n === n && mv.page === page && mv.to ? Object.assign({}, a0, { x: a0.x + mv.to.dx, y: a0.y + mv.to.dy }, a0.x2 !== undefined ? { x2: a0.x2 + mv.to.dx, y2: a0.y2 + mv.to.dy } : {}) : a0;
       const boxed = a.x2 !== undefined && a.y2 !== undefined;
@@ -2564,6 +2603,12 @@
   QA.graph = {
     PAD,
     model: () => M,
+    // what the page's graph draws, for a writer to be given whole: the drawn model's own, else resolved as it would be
+    selection(page) {
+      if (M && M.selection && M.selection.page === page) return M.selection;
+      const r = QA.S.results[page], settings = QA.settings();
+      return r && r.runId && r.results && settings && settings[page] ? selectionOf(page, r, settings[page], []) : null;
+    },
     render(page) {
       const cv = document.getElementById('plot');
       const pb = document.getElementById('plotBox'), hpx = QA.plotHeight() + 'px';
@@ -2576,7 +2621,7 @@
       const arriving = !busy && !live && QA.arriving(page);
       const away = (!!busy && !growing) || arriving;
       const key = JSON.stringify([away, page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
-        QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
+        QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => (QA.S.overlayData[id] || {}).key || null), QA.S.ui.showL, QA.S.ui.showR,
         QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight, (QA.S.ui.dacView || {})[page] || null,
         QA.present ? QA.present.key(page) : '']);
       if (key !== lastKey) {
@@ -2593,8 +2638,8 @@
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
       // the notes of this view, by number, under the graph
-      const rr = QA.S.results[page], lab = QA.noteView(page), nl = document.getElementById('noteList');
-      const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => a.view === lab);
+      const rr = QA.S.results[page], nl = document.getElementById('noteList');
+      const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => QA.noteHere(page, a));
       nl.classList.toggle('hidden', !mine.length || !M || !!M.growing);
       QA.setHTML(nl, mine.map((a, i) => `<span><b>${i + 1}</b>${QA.esc(a.text)}${a.x2 !== undefined ? ' <span class="muted">(a box)</span>' : ''}</span>`).join(''));
       QA.setHTML(document.getElementById('plotOverlay'), M && M.growing ? '' : overlayHtml(page, M));

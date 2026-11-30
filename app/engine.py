@@ -2992,6 +2992,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             resampled = True
         except ValueError:
             fit = {"how": "Window", "window": g["win"], "why": "too few cycles in the block to resample"}
+    if s.get("_columns"):                         # the spectrum's columns alone (a zoom, another axis): nothing read
+        return {"graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear")}}
     # a typed fundamental with no tone near it: say so, rather than reading noise there as the tone
     typed_missing = g["fund"] == "Typed" and not typed_fundamental(float(g["fundHz"]), sps["L"])[1] and not typed_fundamental(float(g["fundHz"]), sps["R"])[1]
     # a window that leaks a bin-centred tone across the band (its sidelobes never vanish) can't read THD+N, SNR or the
