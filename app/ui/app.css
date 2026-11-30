@@ -806,7 +806,10 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 
 /* the cards of a page built on its presentation: the stimulus beside the title, the value and its unit never apart,
    the percentage beside a ratio, small; "below the noise" unlike a figure measured; the run's analysis mode above */
-.pc .tile-head .pc-stim { color: var(--text-3); font-weight: 500; white-space: nowrap; }
+.pc .tile-head .pc-stim { color: var(--text-3); font-weight: 500; white-space: normal; min-width: 0; }
+/* a card's head: its title, the stimulus and a grade's chip wrap within the card, never past its edge */
+.pc .tile-head { flex-wrap: wrap; row-gap: 2px; }
+.pc > .tile { border: 0; padding: 0; background: transparent; box-shadow: none; }
 .pc-v { white-space: nowrap; display: inline-flex; align-items: baseline; gap: 4px; }
 .pc-alt { font-size: 11px; color: var(--text-3); white-space: nowrap; }
 .stand.s-noise { background: transparent; color: var(--text-2); border: 1px dashed var(--line-strong); font-style: italic; }

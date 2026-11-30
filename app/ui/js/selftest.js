@@ -359,9 +359,12 @@
       const M = QA.graph.model();
       if (!M || M.kind !== 'spectrum') throw new Error('no spectrum');
       // what the THD+N is made of: three shares that add up, the largest named on its card where no standing needs the line
-      const said = (e) => e && (/analyzer/.test(e.textContent) || /%\s*(noise|distortion|hum)/.test(e.textContent));
-      const made = r.results.channels.L.made, mt = await until('the THD+N card', () => (said($('#tiles .pc[data-fig="thdn"] .pc-foot .pc-why')) ? $('#tiles .pc[data-fig="thdn"]') : null), 5000).catch(() => null);
-      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
+      // (a page drawn from its presentation has that tile among every reading)
+      const every = $('#tiles [data-act="present-detail"][data-fig="*"]');
+      if (every && !$('[data-tile="thdn_made"]')) await click('#tiles [data-act="present-detail"][data-fig="*"]');
+      const made = r.results.channels.L.made, mt = await until('what THD+N is made of', () => $('[data-tile="thdn_made"]'), 5000).catch(() => null);
+      if (every && $('#tiles .detail [data-act="present-detail"][data-fig="*"]')) await click('#tiles .detail [data-act="present-detail"][data-fig="*"]');
+      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/%\s*(noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
     def('the spectrum on a linear frequency axis, and back', async () => {
@@ -495,7 +498,7 @@
       let pk = $('[data-tile="peaks"]');
       if (!pk && $('#tiles [data-act="present-detail"][data-fig="*"]')) {
         await click('#tiles [data-act="present-detail"][data-fig="*"]');
-        pk = await until('every reading', () => $$('#tiles .detail tr').find((tr) => /The two peaks/.test(tr.textContent)), 5000).catch(() => null);
+        pk = await until('every reading', () => $('#tiles .detail [data-tile="peaks"]'), 5000).catch(() => null);
         await click('#tiles .detail [data-act="present-detail"][data-fig="*"]');
       }
       if (!pol || !/Normal/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
