@@ -1584,7 +1584,7 @@
   // a page drawn from its run's presentation (present.js): each selection kept for its page and run
   const presentToggle = (k, page, val) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); const cur = u[page]; u[page] = cur && cur.run === val.run && cur[val.f] === val[val.f] ? null : val; };
   QA.on('present-detail', (t) => { const pg = QA.page(); presentToggle('presentDetail', pg, { run: (QA.S.results[pg] || {}).runId, fig: t.dataset.fig, f: 'fig' }); QA.render(); });
-  QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !u[pg]; QA.render(); });
+  QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !QA.present.checksOpen(pg); QA.render(); });
   QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.render(); });
   QA.on('present-card', (t) => {
     const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), i = cur.indexOf(t.dataset.fig);

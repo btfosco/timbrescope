@@ -177,9 +177,14 @@
   };
 
   // -- the checks ----------------------------------------------------------------------------------------------------------
+  // the checks open: as the person last left them on this page, else open where one matters
+  P.checksOpen = (page) => {
+    const p = P.of(page), u = ui('presentChecks', page);
+    return u === undefined ? !!p && (p.checks || []).some((k) => k.material) : !!u;
+  };
   const checksHtml = (page, p) => {
     const L = p.line || { level: 'ok', head: '', text: '' };
-    const openAll = !!ui('presentChecks', page) || (p.checks || []).some((k) => k.material);
+    const openAll = P.checksOpen(page);
     const opened = ui('presentCheck', page);
     const mark = L.level === 'bad' ? ['bad', '✗'] : L.level === 'warn' ? ['warn', '!'] : ['ok', '✓'];
     const line = `<div class="ck-line"><span class="ck-mark ${mark[0]}" aria-hidden="true">${mark[1]}</span><span class="grow"><b>${esc(L.head)}.</b> <span class="ck-counts">${esc(L.text)}</span></span>${QA.infoBtn('session_check', 'About the checks')}${(p.checks || []).length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${openAll}">${openAll ? 'Hide checks' : 'Show checks'}</button>` : ''}</div>`;

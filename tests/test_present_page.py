@@ -211,6 +211,14 @@ def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes
     assert rows and all(c in ans["cells"] for c in rows), (rows, ans["cells"])
 
 
+def test_hide_checks_hides_them_even_when_one_matters(tmp_path):
+    got = _got(load("dac_thd"))
+    assert any(k["material"] for k in got["present"]["checks"])
+    ans = _drawn(tmp_path, got, " var a = QA.tiles('thd'); QA.S.ui.presentChecks = { thd: false }; var b = QA.tiles('thd');"
+                 " return { a: a.indexOf('ck-grid') >= 0 && a.indexOf('Hide checks') >= 0, b: b.indexOf('ck-grid') < 0 && b.indexOf('Show checks') >= 0 };")
+    assert ans["a"] and ans["b"]
+
+
 # -- every tile main's page drew, said as main said it ------------------------------------------------------------------
 
 TILES = r"""

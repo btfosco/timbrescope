@@ -393,10 +393,17 @@ def test_each_figure_s_stimulus_is_its_own_never_a_count_or_another_tone():
     q = PR.present("thd", {"results": rec["results"]})
     t1 = next(s for s in q["stimuli"] if s["id"] == "t1")
     assert t1["re"]["unit"] == "dB re 0 dBFS (L1 not known)" and not t1["belowL1"]
-    a = PR.present("thd", _got("analogue_thd"))
-    sid = {f["id"]: f["stimulus"] for f in a["figures"]}
-    if "snrMeasured" in sid:
-        assert sid["snrMeasured"] == "off"
+    # the analogue spectrum draws the tone: its one stimulus; the readings taken with the generator off or the tone
+    # 60 dB down say so in their own names
+    got = _got("analogue_thd")
+    res = copy.deepcopy(got["results"])
+    for c in "LR":
+        res["channels"][c].update(snrMeasured=110.0, dynamicRange=112.0)
+    a = PR.present("thd", dict(got, results=res))
+    assert [s["id"] for s in a["stimuli"]] == ["tone"]
+    by = {f["id"]: f for f in a["figures"]}
+    assert by["snrMeasured"]["stimulus"] is None and "generator off" in by["snrMeasured"]["name"]
+    assert by["dynamicRange"]["stimulus"] is None and "60 dB down" in by["dynamicRange"]["name"]
 
 
 def test_a_clipped_run_dashes_what_its_tiles_dash_and_keeps_its_bounds_outward():
@@ -432,3 +439,62 @@ def test_a_partial_grade_keeps_its_channels_beside_a_rule_and_a_bound_s_percent_
     g = PR.present("thd", dict(got, verdict=v))["grade"]
     assert g["own"] == "partial" and g["channels"] == {"R": True}
     assert PR._pct(-100.8, "<") == "<0.00092 %"                                       # < 0.00091201 %, rounded up
+
+
+# -- every check the producer made, once, in its own words and scope ----------------------------------------------------------
+
+def test_continuity_s_evidence_is_each_pilot_s_row_as_the_page_drew_it():
+    p = PR.present("thd", _got("dac_thd"))
+    k = next(k for k in p["checks"] if k["family"] == "continuity")
+    rows = k["evidence"]["rows"]
+    named = {s["id"]: s["name"] for s in p["stimuli"]}
+    # the four pilot observations, each its record, channel, word and what the pilots found
+    assert len(rows) == 4 and {r[2] for r in rows} == {"confirmed"}
+    first = next(r for r in rows if r[0] == named["t90"])
+    assert first[1] == "L" and "+14.8 ps" in first[3] and "25.7 ns" in first[3] and "34.3 ns" in first[3]
+    assert any(r[0] == PR._by_name("pol:burst", named) and r[1] == "R" for r in rows)
+    # a record that kept its parts as a list says the same
+    rec = load("dac_thd")
+    path = next(c for proc in rec["results"]["dac"]["results"] for c in proc["checks"] if c["name"] == "continuity")
+    from dac import names as NM
+    listed = dict(path["figures"], parts=[dict(v, name=n) for n, v in path["figures"]["parts"].items()])
+    assert NM.pilot_rows(listed) == NM.pilot_rows(path["figures"])
+
+
+def test_a_producer_check_with_no_known_id_keeps_its_words_severity_and_scope_and_only_a_duplicate_goes():
+    got = _got("dac_thd")
+    res = copy.deepcopy(got["results"])
+    n0 = len(PR.present("thd", got)["checks"])
+    res["checks"] += [{"level": "warn", "text": "3 readings shown as a dash by the clock's gate (8.4): the clock drifts."},
+                      {"level": "warn", "text": "The block check (7.3) flagged the record of t1: a step. No slip shows."}]
+    p = PR.present("thd", dict(got, results=res))
+    assert len(p["checks"]) == n0 + 2                                          # the K-checks' copies are not listed again
+    gate = next(k for k in p["checks"] if "clock's gate" in k["evidence"]["words"])
+    glitch = next(k for k in p["checks"] if "flagged the record" in k["evidence"]["words"])
+    assert gate["severity"] == "warn" and gate["verdict"] == "cannot tell" and gate["material"]
+    assert glitch["coverage"] == "−1 dBFS" and glitch["severity"] == "warn"
+
+
+def test_a_check_s_scope_is_the_producer_s():
+    # the analyzer's own check says no figure can be judged against it: it bears on every figure it names
+    p = PR.present("thd", _got("dac_thd"))
+    own = next(k for k in p["checks"] if k["family"] == "own")
+    assert "thdn" in own["affects"] and own["material"] and p["line"]["head"] == "Read with a reservation"
+    # an analogue check the producer scoped to one channel stays that channel's
+    got = _got("analogue_thd")
+    res = copy.deepcopy(got["results"])
+    res["checks"] = [{"level": "warn", "id": "path.unheard", "outcome": "failed", "affects": ["level", "gain"], "channel": "R",
+                      "text": "IN R reads no signal, so the gain check leaves it out: is its cable in?"}]
+    a = PR.present("thd", dict(got, results=res))
+    assert a["checkRows"][0]["coverage"] == "channel R"
+
+
+def test_a_dsd_stream_check_names_its_level_in_db_sa_cd():
+    got = _got("dac_thd")
+    res = copy.deepcopy(got["results"])
+    res["dac"]["record"]["signals"]["t1"]["spec"]["fmt"] = "dsd"
+    res["checks"].append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "affects": ["*"], "part": "t1",
+                          "text": "The block check flagged the record of t1."})
+    p = PR.present("thd", dict(got, results=res))
+    k = next(k for k in p["checks"] if k["family"] == "stream.glitch")
+    assert k["stimulus"].endswith("dB SA-CD")

@@ -198,11 +198,7 @@ def rows(fam: Optional[str], f: Dict[str, Any]) -> Dict[str, Any]:
                           _db(x.get("earlierDb"), signed=True), "yes" if x.get("earlierOk") else "no" if x.get("earlierOk") is False else _text.DASH]
                          for c, x in sorted(ch.items())]}
     if fam == "continuity":
-        parts = f.get("parts") if isinstance(f.get("parts"), dict) else {}
-        return {"head": ["Record", "Breaks", "Smallest slip it would see"],
-                "rows": [[n, str(len(x.get("flags") or [])) if x.get("flags") else "none",
-                          _text.num((x.get("smallestSlipS") or 0) * 1e9, "ns") if x.get("smallestSlipS") is not None else _text.DASH]
-                         for n, x in parts.items() if isinstance(x, dict)]}
+        return {"head": PILOT_HEAD, "rows": pilot_rows(f)}
     if fam == "methods":
         return {"head": ["Channel", "One method", "The other", "Difference"],
                 "rows": [[c, _db(x.get("chain")), _db(x.get("bands")), _db(x.get("diff"), signed=True)]
@@ -232,6 +228,31 @@ def rows(fam: Optional[str], f: Dict[str, Any]) -> Dict[str, Any]:
         return {"head": ["Reading", "Channel", "Standing"],
                 "rows": [[reading_name(k.split("|")[0]), k.split("|")[1] if "|" in k else "", v] for k, v in st.items()]}
     return {"head": [], "rows": []}
+
+
+PILOT_HEAD = ["Record", "Channel", "Verdict", "What the pilots found"]
+PILOT_WORDS = ("confirmed", "not shown", "cannot tell", "failed")
+
+
+def pilot_rows(f: Dict[str, Any]) -> List[List[str]]:
+    """Continuity's evidence: each part played between pilots, what its pilots found ([design 7.3, 8.5]; the check's
+    figures.parts, a map by part or, older, a list of parts by name), a row each: the part, the channel, the word and
+    the words after it, as the page has always drawn them under the check."""
+    parts = f.get("parts") if isinstance(f, dict) else None
+    items = (list(parts.items()) if isinstance(parts, dict) else
+             [(p.get("name"), p) for p in parts if isinstance(p, dict)] if isinstance(parts, list) else [])
+    out = []
+    for name, x in items:
+        pl = x.get("pilots") if isinstance(x, dict) else None
+        if not isinstance(pl, dict):
+            continue
+        word = pl.get("word") if pl.get("word") in PILOT_WORDS else None
+        text = str(pl.get("text") or "").strip()
+        if word and text.lower().startswith(word + ": "):
+            text = text[len(word) + 2:]
+        ch = pl.get("channel") if pl.get("channel") in ("L", "R") else "L R"
+        out.append([str(name), ch, word or _text.DASH, text if word else "came back without one of the four words"])
+    return out
 
 
 def reading_name(key: str) -> str:

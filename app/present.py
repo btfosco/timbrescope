@@ -164,10 +164,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     hz = tone.get("hz") or res.get("fundamentalHz")
     stimuli = [{"id": stim_id, "name": (_hz(hz) + (f" at {_m(tone['dbv'], 1)} dBV" if _ok(tone.get("dbv")) else "")) if hz else "what came back",
                 "level": {"value": tone.get("dbv"), "unit": "dBV"} if _ok(tone.get("dbv")) else None, "hz": hz, "default": True}]
-    if any("snrMeasured" in (C.get(c) or {}) for c in "LR"):
-        stimuli.append({"id": "off", "name": "the generator off", "level": None, "hz": None, "default": False})
-    if any(_ok((C.get(c) or {}).get("dynamicRange")) for c in "LR"):
-        stimuli.append({"id": "down60", "name": "the tone 60 dB down", "level": None, "hz": hz, "default": False})
+    # (the spectrum draws the tone: the readings taken with the generator off or the tone 60 dB down are named so)
     figures: List[Dict[str, Any]] = []
 
     def idle(c: str) -> bool:
@@ -384,7 +381,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 per[c] = dash("below the noise", "below the noise")
             else:
                 per[c] = dash(reason(x, c, key) or "no reading")
-        sid = {"snrMeasured": "off", "dynamicRange": "down60"}.get(fid, stim_id)   # read with the generator off, or 60 dB down
+        sid = None if fid in ("snrMeasured", "dynamicRange") else stim_id      # its signal in its name
         figures.append(_figure(fid, name, per, False, 20 + i, sid))
     # the noise's density at 1 kHz, printed no finer than it is known (tiles.js QA.density)
     if any(((C.get(c) or {}).get("density") or {}).get("at", {}).get("1000") is not None for c in "LR"):
@@ -589,7 +586,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         hit = [a for a in k["affects"] if a in shown or a == "*"]
         at = [a for a in hit if a == "*" or shown.get(a) is None or k.get("part") in (None, shown.get(a))
               or k.get("stimulus") in (None, names.get(shown.get(a)))]
-        k["material"] = k["verdict"] == "failed" or (k["verdict"] == "cannot tell" and bool(at))
+        k["material"] = k["material"] or k["verdict"] == "failed" or (k["verdict"] == "cannot tell" and bool(at))
         if k["material"] and at and at != ["*"]:
             k["why"] = "bears on " + ", ".join(NM.reading_name(a) for a in at if a != "*")
     named = {x["id"]: x["name"] for x in stimuli}
@@ -790,57 +787,83 @@ def _by_name(text: str, named: Dict[str, str]) -> str:
     return text
 
 
+def _figure_key(key: str) -> str:
+    """The figure a check's own reading of it stands for: "k1Thdn:t0" is THD+N's ("thdn"), "k1H2:t0" H2's."""
+    code = key.split(":")[0]
+    m = re.fullmatch(r"k\d+([A-Z]\w*)", code)
+    return (m.group(1)[0].lower() + m.group(1)[1:]) if m else code
+
+
 def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Every check of the run once: each procedure's own (a path check is not listed again from the run's list of
-    paths), with its word and coverage as the producer gave them, its evidence as rows where the run kept them; the
-    stream's own (a slip, a glitch, a procedure that failed) with what they withheld."""
+    """Every check the producer made, once: each procedure's own (a path check is not listed again from the run's
+    list of paths), with its word and scope as the producer gave them, its evidence as rows where the run kept them
+    (continuity's: each pilot's row); then every check of the run's own list that is not a copy of one of those (a
+    slip, a glitch, a procedure that failed, the clock's gate, an older run's warnings), in its own words, severity
+    and scope."""
+    from dac import text as W
     d = res.get("dac") or {}
+    tests = (d.get("record") or {}).get("testLevels") or {}
+    sig = (d.get("record") or {}).get("signals") or {}
+
+    def stim_of(part: Optional[str]) -> Optional[str]:
+        if part not in tests:
+            return None
+        return NM.level_name((tests[part] or {}).get("level"), ((sig.get(part) or {}).get("spec") or {}).get("fmt"))
+
     out = []
     seen = set()
+    copies = set()                                 # the run's list repeats each procedure's check in these words
     for p in d.get("results") or []:
         for k in p.get("checks") or []:
             name = k.get("name")
+            n = str(name or "")
+            copies.add(W.minus(f"{n[:1].upper() + n[1:]} {k.get('word')}: {k.get('detail')}"))
             if (p.get("procedure"), name) in seen:
                 continue
             seen.add((p.get("procedure"), name))
             ev = k.get("evidence") or {}
             fam, plain = (ev.get("family"), ev.get("name")) if ev else NM.family(name)
             word = k.get("word") if k.get("word") in VERDICTS else "cannot tell"
-            tests = (d.get("record") or {}).get("testLevels") or {}
-            sig = (d.get("record") or {}).get("signals") or {}
             part = ev.get("part") if ev else None
             part = part or NM.code_in(name, tests)
             stim = (ev.get("stimulus") or {}).get("name") if ev else None
-            if stim is None and part in tests:
-                stim = NM.level_name((tests[part] or {}).get("level"), ((sig.get(part) or {}).get("spec") or {}).get("fmt"))
+            stim = stim or stim_of(part)
             # a check of one quantity of several at a stimulus ("two methods (THD+N, t60)"): the quantity in its name
             what = [x.strip() for x in re.findall(r"\(([^)]*)\)", str(name))[:1] for x in x.split(",")
                     if x.strip() and NM.code_in(x.strip(), tests) is None and x.strip() not in tests]
             if what and fam in ("methods",):
                 plain = f"{plain}: {what[0]}"
             aff = NM.AFFECTS.get(fam, {})
-            rows = ev.get("rows") if ev else None
+            f = k.get("figures") if isinstance(k.get("figures"), dict) else {}
+            affects = list(aff.get("keys") or ([] if not aff.get("all") else ["*"]))
+            if aff.get("standings"):
+                # a check of the figures' standing: it bears on every figure it names
+                affects += [x for x in dict.fromkeys(_figure_key(str(s).split("|")[0]) for s in (f.get("standings") or {}))
+                            if x not in affects]
+            rows = {"head": NM.PILOT_HEAD, "rows": NM.pilot_rows(f)} if fam == "continuity" else ev.get("rows") if ev else None
             words = str(k.get("detail") or "")
             out.append({"id": f"{p.get('procedure')}#{len(out)}", "family": fam, "name": plain, "verdict": word,
                         "symbol": VERDICTS[word], "stimulus": stim, "part": part, "coverage": stim or "the whole run",
-                        "affects": list(aff.get("keys") or ([] if not aff.get("all") else ["*"])),
-                        "standings": bool(aff.get("standings")), "material": False, "severity": word,
+                        "affects": affects, "standings": bool(aff.get("standings")), "material": False, "severity": word,
                         "why": "", "evidence": dict(rows, words=words) if rows and rows.get("rows") else
                         ({"head": [], "rows": [], "words": words} if words else
                          {"head": [], "rows": [], "notKept": "not kept in this run's record"}), "kept": bool(ev) or bool(words)})
+    named = {"stream.slip": "Continuity of the stream", "stream.glitch": "Continuity of the stream",
+             "procedure.failed": "A procedure ran"}
     for i, c in enumerate(res.get("checks") or []):
-        if c.get("id") in ("stream.slip", "stream.glitch", "procedure.failed"):
-            word = c.get("outcome") if c.get("outcome") in VERDICTS else "cannot tell"
-            name = {"stream.slip": "Continuity of the stream", "stream.glitch": "Continuity of the stream",
-                    "procedure.failed": "A procedure ran"}[c["id"]]
-            tests = ((d.get("record") or {}).get("testLevels") or {})
-            part = c.get("part") or NM.code_in(c.get("text") or "", tests)
-            stim = NM.level_name((tests.get(part) or {}).get("level")) if part in tests else None
-            out.append({"id": f"{c['id']}:{i}", "family": c["id"], "name": name, "verdict": word, "symbol": VERDICTS[word],
-                        "stimulus": stim, "part": part, "coverage": stim or "the whole run",
-                        "affects": list(c.get("affects") or []), "standings": False, "material": False,
-                        "severity": c.get("level") or word, "why": "",
-                        "evidence": {"head": [], "rows": [], "words": str(c.get("text") or "")}, "kept": True})
+        text = str(c.get("text") or "")
+        if c.get("id") not in named and W.minus(text) in copies:
+            continue                               # a procedure's check, already listed as its producer gave it
+        word = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
+        fam, plain = (c["id"], named[c["id"]]) if c.get("id") in named else NM.family(text)
+        part = c.get("part") or NM.code_in(text, tests)
+        stim = stim_of(part)
+        out.append({"id": f"{c.get('id') or 'check'}:{i}", "family": fam or c.get("id"), "name": plain, "verdict": word,
+                    "symbol": VERDICTS[word], "stimulus": stim, "part": part, "coverage": stim or "the whole run",
+                    "affects": list(c.get("affects") or []), "standings": False,
+                    "material": c.get("level") == "bad" or word == "failed" or (c.get("level") == "warn" and not c.get("id")),
+                    "severity": c.get("level") or word, "why": "",
+                    "evidence": {"head": [], "rows": [], "words": text}, "kept": True})
     return out
 
 
@@ -902,15 +925,15 @@ def check_rows(checks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                            "members": [], "material": False, "affects": []}
             rows.append(r)
         r["members"].append(k["id"])
-        if k.get("stimulus") and k["stimulus"] not in r["at"]:
-            r["at"].append(k["stimulus"])
+        if k.get("coverage") and k["coverage"] not in r["at"]:
+            r["at"].append(k["coverage"])
         if WEAKEST.index(k["verdict"]) < WEAKEST.index(r["verdict"]):
             r["verdict"] = k["verdict"]
         r["material"] = r["material"] or bool(k.get("material"))
         r["affects"] += [a for a in k.get("affects") or [] if a not in r["affects"]]
     for r in rows:
         r["symbol"] = VERDICTS[r["verdict"]]
-        r["coverage"] = ", ".join(r["at"]) if r["at"] else "the whole run"
+        r["coverage"] = ", ".join(r["at"]) if r["at"] else "the whole run"   # each member's scope, as its producer gave it
     return rows
 
 
