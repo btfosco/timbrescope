@@ -335,3 +335,95 @@ def test_an_overlay_as_measured_is_its_own_run_with_its_own_settings_never_the_r
     shown = ctl.results("thd")["results"]["graph"]["spectrum"]
     assert over["results"]["graph"]["spectrum"]["lin"] is True and over["results"]["graph"]["spectrum"]["Lmx"] != shown["Lmx"]
     assert over["results"]["fundamentalHz"] == kept["fundamentalHz"]
+
+
+# -- every recorded figure, each claim whole ------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["dac_thd", "dac_thd_old_series", "dac_thd_old_records"])
+def test_every_recorded_reading_has_its_row_under_its_procedure(name):
+    from app import dacviews as DV
+    rec = load(name)
+    p = PR.present("thd", _got(name))
+    named = {s["id"]: s["name"] for s in p["stimuli"]}
+    rows = [r for sec in p["record"] for r in sec["rows"]]
+    labels = [str(r[0]).strip() for r in rows]
+    want = {}
+    unplayed = " ".join(str(r) for sec in p["record"] if sec["title"].startswith("Not measured") for r in sec["rows"])
+    for proc in rec["results"]["dac"]["results"]:
+        for r in proc["readings"]:
+            if r.get("value") is None and proc["procedure"].split(".")[-1].split("_", 1)[-1].replace("_", " ") in unplayed:
+                continue                                   # a procedure this run did not play: said once, with its name
+            lab = PR._by_name(PR.public(DV.label(r)), named)
+            want.setdefault((proc["procedure"], r["key"]), set()).add(lab)
+    for (proc, key), labs in want.items():
+        # each reading's row (L and R its columns, labelled by one of them), under each procedure that read it
+        assert any(lab in labels for lab in labs), (proc, key, labs)
+    narrow = [r for r in rows if str(r[0]).startswith("THD+N, narrow notch")]
+    assert len(narrow) >= 2 and len({tuple(r[1:]) for r in narrow}) >= 1
+
+
+def test_a_bound_and_an_interval_on_one_reading_are_both_kept():
+    from app import dacviews as DV
+    r = {"key": "h2", "label": "H2", "value": -120.0, "unit": "dBc", "channel": "L", "bound": "<", "reason": None,
+         "interval": [None, -120.0], "standing": {"word": "limited by the test signal", "text": "at most -120 dBc, perhaps nothing"}}
+    c = PR._dac_cell(r, DV._Levels({"dac": {}}), False)
+    assert c["bound"] == "<" and c["interval"] == [None, -120.0] and c["standing"] == "limited by the test signal"
+    open_top = PR._dac_cell(dict(r, interval=[-130.0, None]), DV._Levels({"dac": {}}), False)
+    assert open_top["interval"] == [-130.0, None]
+
+
+def test_each_figure_s_stimulus_is_its_own_never_a_count_or_another_tone():
+    p = PR.present("thd", _got("dac_thd"))
+    by = {f["id"]: f for f in p["figures"]}
+    assert by["repeat:thdn:0"]["stimulus"] == by["thdn"]["stimulus"] == "t1"        # a repeat's index is not a level
+    assert by["polarityTwoTone"]["stimulus"] == "pol:two-tone" and by["polarityBurst"]["stimulus"] == "pol:burst"
+    assert by["enob"]["stimulus"] == "t0"
+    old = PR.present("thd", _got("dac_thd_old_records"))                              # parts kept as a list
+    assert {f["id"]: f["stimulus"] for f in old["figures"]}["thdn"] == "t1"
+    names = [s["name"] for s in p["stimuli"]]
+    assert len(names) == len(set(names))
+    rec = copy.deepcopy(load("dac_thd"))
+    for t in rec["results"]["dac"]["record"]["testLevels"].values():                  # a run that never knew its L1
+        t["reference"] = "0 dBFS (L1 not known)"
+    q = PR.present("thd", {"results": rec["results"]})
+    t1 = next(s for s in q["stimuli"] if s["id"] == "t1")
+    assert t1["re"]["unit"] == "dB re 0 dBFS (L1 not known)" and not t1["belowL1"]
+    a = PR.present("thd", _got("analogue_thd"))
+    sid = {f["id"]: f["stimulus"] for f in a["figures"]}
+    if "snrMeasured" in sid:
+        assert sid["snrMeasured"] == "off"
+
+
+def test_a_clipped_run_dashes_what_its_tiles_dash_and_keeps_its_bounds_outward():
+    p = PR.present("thd", _got("analogue_thd_clipped"))
+    for f in p["figures"]:
+        if PR.clip_dashed(f["id"]):
+            assert all(c["standing"] == "clipped" and c["value"] is None for c in f["per"].values()), f["id"]
+    by = {f["id"]: f for f in p["figures"]}
+    assert all(c["bound"] == ">" and c["alt"].endswith("°") for c in by["gain"]["per"].values())     # its phase kept
+    # the one list of what a clipped run dashes: the tiles' own
+    tiles = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "tiles.js").read_text(encoding="utf-8")
+    import re as _re
+    js = _re.search(r"const CLIP_DASH = \{([^}]*)\}", tiles).group(1)
+    assert set(_re.findall(r"([a-z_]+): 1", js)) == set(PR.CLIP_DASH_TILES)
+
+
+def test_a_warning_that_a_shown_figure_could_not_be_read_is_a_problem_and_no_line_is_clean_without_checks():
+    got = _got("analogue_thd")
+    res = copy.deepcopy(got["results"])
+    res["checks"] = [{"level": "warn", "id": "thd.leak_read_nothing", "outcome": "cannot tell", "affects": ["thdn", "snr"],
+                      "text": "The window leaks over the noise: THD+N and SNR could not be read."}]
+    p = PR.present("thd", dict(got, results=res))
+    assert p["line"]["head"] == "Read with a reservation" and "THD+N and SNR could not be read" in p["problems"][0]["text"]
+    res["checks"] = []
+    q = PR.present("thd", dict(got, results=res))
+    assert q["line"]["head"] == "No checks made"
+
+
+def test_a_partial_grade_keeps_its_channels_beside_a_rule_and_a_bound_s_percent_rounds_outward():
+    got = _got("analogue_thd_failed")
+    v = dict(got["verdict"], own=True, unsure={"L": "straddles"}, ownPerChannel={"R": True},
+             perChannel={"R": False}, more=[{"reading": "Gain", "state": "fail", "passes": {"R": False}}])
+    g = PR.present("thd", dict(got, verdict=v))["grade"]
+    assert g["own"] == "partial" and g["channels"] == {"R": True}
+    assert PR._pct(-100.8, "<") == "<0.00092 %"                                       # < 0.00091201 %, rounded up

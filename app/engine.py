@@ -1805,7 +1805,8 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
         loopish = loopish and abs(delay_frames - ref) < 1.0
     if dut == "none":
         if loopish:
-            return [{"level": "ok", "id": "path.loopback", "outcome": "confirmed", "affects": [], "text": f"Reads like a straight loopback: {label or 'gain'} {gain_db:+.3f} dB" + (f" ({expect:+.2f} expected for {w['out']} out into {w['in']} in)" if expect else "")
+            # confirmed only where the delay was measured too: the gain alone is what any unity-gain path reads
+            return [{"level": "ok", "id": "path.loopback", "outcome": "confirmed" if delay_known else "noted", "affects": [], "text": f"Reads like a straight loopback: {label or 'gain'} {gain_db:+.3f} dB" + (f" ({expect:+.2f} expected for {w['out']} out into {w['in']} in)" if expect else "")
                                              + (f", delay {delay_frames:.2f} frames" if delay_frames is not None else "") + "."}]
         return [{"level": "warn", "id": "path.loopback", "outcome": "cannot tell", "affects": ["gain"], "text": f"The Project page says nothing is connected, but {label or 'the gain'} reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
     if loopish and delay_known:

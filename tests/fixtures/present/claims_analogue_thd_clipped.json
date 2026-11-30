@@ -93,5 +93,30 @@
   ]
  ],
  "own": null,
- "series": {}
+ "series": {
+  "Lav": {
+   "columns": 960,
+   "gaps": []
+  },
+  "Lmn": {
+   "columns": 960,
+   "gaps": []
+  },
+  "Lmx": {
+   "columns": 960,
+   "gaps": []
+  },
+  "Rav": {
+   "columns": 960,
+   "gaps": []
+  },
+  "Rmn": {
+   "columns": 960,
+   "gaps": []
+  },
+  "Rmx": {
+   "columns": 960,
+   "gaps": []
+  }
+ }
 }

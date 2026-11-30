@@ -67,6 +67,12 @@ window.QA = (() => {
   };
   // n significant figures in plain decimals, however small: toPrecision turns to exponent notation below a millionth (4.0e-7)
   QA.plain = (x, n) => { if (x === null || x === undefined || !isFinite(x)) return '—'; if (x === 0) return (0).toFixed(Math.max(0, n - 1)); return Number(x).toFixed(Math.min(100, Math.max(0, n - 1 - Math.floor(Math.log10(Math.abs(x)))))); };
+  // a bound's percentage, rounded outward at the places it is printed to ("<": up), never inside the bound in dB
+  QA.pctBound = (db, sign) => {
+    if (db === null || db === undefined || !isFinite(db)) return '—';
+    const p = 100 * Math.pow(10, db / 20), n = p < 0.001 ? Math.max(0, 1 - Math.floor(Math.log10(Math.abs(p)))) : p < 0.01 ? 5 : p < 1 ? 4 : 2, k = Math.pow(10, n);
+    return ((sign === '>' ? Math.floor(p * k + 1e-9) : Math.ceil(p * k - 1e-9)) / k).toFixed(n) + ' %';
+  };
   QA.pct = (db) => { if (db === null || db === undefined || !isFinite(db)) return '—'; const p = 100 * Math.pow(10, db / 20); return (p < 0.001 ? QA.plain(p, 2) : p < 0.01 ? p.toFixed(5) : p < 1 ? p.toFixed(4) : p.toFixed(2)) + ' %'; };
   QA.hz = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 10000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 1000 ? (f / 1000).toFixed(3) + ' kHz' : f.toFixed(1) + ' Hz');
   QA.hzShort = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 1000 ? (Math.round(f / 10) / 100) + ' kHz' : (Math.round(f * 10) / 10) + ' Hz');
@@ -412,6 +418,14 @@ window.QA = (() => {
     // Intermodulation's spectrum keeps '' (notes made before have it); a multitone at one level has a second view
     if (page === 'imd') return g.std === 'Multitone' && g.mode === 'Single' && g.view === 'Distortion against frequency' ? g.view : '';
     return page === 'xtalk' || page === 'cmrr' ? '' : String(g.view || g.show || '');
+  };
+  // the view a note is made on: on one tone of a DAC run, that view and tone ("Spectrum · −60 dBFS"), so a note on one
+  // tone never shows on another
+  QA.noteView = (page) => {
+    const P = QA.present && QA.present.dac(page) ? QA.present : null;
+    if (!P) return QA.viewLabel(page);
+    const v = P.viewOf(page), s = P.stim(page);
+    return [v ? v.name : QA.viewLabel(page), s ? s.name : ''].filter(Boolean).join(' · ');
   };
   QA.report = (where, e) => { QA.errors.push(where + ': ' + (e && e.message ? e.message : e && e.code ? e.code + ' ' + e.message : e)); };
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));

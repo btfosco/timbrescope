@@ -1559,7 +1559,7 @@
   }
 
   // Pins: readings left on the graph, per page and view (the x they were put at); at most four.
-  const pinKey = (page) => page + ':' + QA.viewLabel(page);
+  const pinKey = (page) => page + ':' + QA.viewLabel(page) + (QA.present && QA.present.of(page) ? '|' + QA.present.key(page) : '');
   QA.pins = {
     list: (page) => ((QA.S.ui.pins || {})[pinKey(page)] || []),
     toggle(page, x, near) {
@@ -1584,11 +1584,14 @@
     },
   };
   // What a zoomed spectrum's full-resolution data belongs to: the run's analysis and the box on show.
-  QA.zoomDataKey = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; const z = zs && zs[zs.length - 1]; return z ? JSON.stringify([QA.S.resultsKey[page], QA.present ? QA.present.key(page) : '', z.x0, z.x1]) : null; };
-  QA.zoomBox = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; return zs ? zs[zs.length - 1] : null; };
+  // the spectrum's zoom of this page as it now stands (its run, mode, view and stimulus): never another tone's
+  const spectrumZoom = (page) => { const suf = zoomSuffix(page); const k = Object.keys(QA.S.ui.zoom || {}).find((x) => x.indexOf(page + ':spectrum:') === 0 && (suf ? x.slice(-suf.length) === suf : x.indexOf('|') < 0) && (QA.S.ui.zoom[x] || []).length); return k ? QA.S.ui.zoom[k] : null; };
+  QA.zoomDataKey = (page) => { const zs = spectrumZoom(page); const z = zs && zs[zs.length - 1]; return z ? JSON.stringify([QA.S.resultsKey[page], QA.present ? QA.present.key(page) : '', z.x0, z.x1]) : null; };
+  QA.zoomBox = (page) => { const zs = spectrumZoom(page); return zs ? zs[zs.length - 1] : null; };
 
   // Zoom: each page and view keeps a stack of boxes, the last on show; Back pops one, Reset empties it.
-  const zoomKey = (page, M) => page + ':' + (M ? M.kind + ':' + M.title : '');
+  const zoomSuffix = (page) => (QA.present && QA.present.of(page) ? '|' + QA.present.key(page) : '');
+  const zoomKey = (page, M) => page + ':' + (M ? M.kind + ':' + M.title : '') + zoomSuffix(page);
   QA.zoom = {
     stack: (page, M) => (QA.S.ui.zoom || (QA.S.ui.zoom = {}))[zoomKey(page, M)] || [],
     push(page, M, box) { const z = QA.S.ui.zoom || (QA.S.ui.zoom = {}), k = zoomKey(page, M); (z[k] = z[k] || []).push(box); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
@@ -1718,14 +1721,22 @@
     const P = QA.present, res = r.results, v = P.view(page), st = P.stim(page), p = r.present;
     if (!v) return null;
     const codes = (p.stimuli || []).map((s) => s.id);
-    const only = (name) => { const V = res.graph && res.graph.views && res.graph.views[name]; return V && st ? Object.assign({}, res, { graph: Object.assign({}, res.graph, { views: Object.assign({}, res.graph.views, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => PART_OF(s, st.id, codes)) }) }) }) }) : res; };
-    if (v !== 'spectrum') {
+    // a view of the run's own: from its views, or (an older run) from its procedures' series of that view
+    const viewOf = (name) => {
+      const V = res.graph && res.graph.views && res.graph.views[name];
+      if (V) return V;
+      const series = [];
+      ((res.dac || {}).results || []).forEach((q) => (q.series || []).forEach((s) => { if (s && s.view === name) series.push(s); }));
+      return series.length ? { title: name, series } : null;
+    };
+    const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)) }) }) }) }) : res; };
+    if (v !== 'spectrum' && v !== 'kept') {
       const M = genericModel(page, v === 'density' ? only('density') : res, v);
       if (M && st && v === 'density') M.title += ' · ' + st.name;
       return M;
     }
     if (!st) return null;
-    const disp = r.display && r.display.spectrum && r.display.spectrum[st.id];
+    const disp = v === 'spectrum' && r.display && r.display.spectrum && r.display.spectrum[st.id];
     if (disp) {
       // the tone's figures as the run read them, for the markers and the head: its level, THD+N and each harmonic in dBc
       const fig = (id) => (p.figures || []).find((f) => f.id === id && f.stimulus === st.id);
@@ -1747,7 +1758,9 @@
       M.hint = st.name + ' · dBFS per bin, drawn from the raw capture for display: no reading is read from it · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + disp.window + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
       const th = fig('thdn') || fig('sinad:' + (st.re ? String(st.re.value) : ''));
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
-      const hsText = ['L', 'R'].map((c) => c + ' ' + (chans[c].harmonics.filter((h) => h.n <= 5).map((h) => (h.floorDbc !== null ? '<' : '') + QA.m(h.dbc, 1)).join(', ') || '—')).join(' · ');
+      // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
+      const ht = (n, c) => { const f = fig('h' + n), x = f ? f.per[c] || f.per.LR : null; return x ? String(x.text || '—').replace(/ dBc$/, '') : null; };
+      const hsText = ['L', 'R'].map((c) => c + ' ' + ([2, 3, 4, 5].map((n) => ht(n, c)).filter((x) => x !== null).join(', ') || '—')).join(' · ');
       M.chip = st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
       if (P.fitted(page)) {
         const V = res.graph && res.graph.views && res.graph.views.spectrum;
@@ -1758,21 +1771,36 @@
         });
         M.chip += ' · dashed stems: the fitted tones';
       }
+      // a marker's card: the tone's own figure cells (bounds and reasons as the run gave them), never the run's first tone
+      const cellText = (f, c) => { const x = f ? f.per[c] || f.per.LR : null; return !x ? 'not read at this tone' : (x.text || '—') + (x.why ? ' (' + x.why + ')' : ''); };
+      M.markerWords = (mk) => {
+        if (mk.id === 'tone') {
+          const tn = fig('thdn');
+          return { title: 'The tone', sub: st.name + (disp.toneHz ? ' · ' + QA.hz(disp.toneHz) : ''), rows: ['L', 'R'].map((c) => ({ c, t: tn ? 'THD+N ' + cellText(tn, c) : 'THD+N not read at this tone' })), note: 'The tone played from the DAC, its spectrum drawn from the raw capture.' };
+        }
+        const n = parseInt(String(mk.id).slice(1), 10), h = fig('h' + n);
+        return { title: 'H' + n, sub: QA.hz(n * disp.toneHz), rows: ['L', 'R'].map((c) => ({ c, t: cellText(h, c) })), note: 'Its level against the tone as the run read it at ' + st.name + '.' };
+      };
+      // overlays of another run are not drawn on one tone of a DAC run: each said so in the legend
+      if (ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' }));
       M.presentKey = P.key(page);
       return M;
     }
-    // the raw capture is gone: what the run kept, under its true name
-    const name = S.fscale !== 'Linear' && res.graph && res.graph.views && res.graph.views['spectrum-log'] ? 'spectrum-log' : 'spectrum';
+    // what the run kept, under its true name: the remainder floor and fitted lines (the near view's finer points when
+    // zoomed under its top, the log view on a log axis)
+    const zsk = QA.zoom.stack(page, { kind: 'dac', title: 'Spectrum' }), zk = zsk.length ? zsk[zsk.length - 1] : null;
+    const near = viewOf('spectrum-near'), nearTop = near ? Math.max.apply(null, [0].concat((near.series || []).map((s) => Math.max.apply(null, (s.x || [0]).filter(ok))))) : 0;
+    const name = zk && near && zk.x1 <= nearTop ? 'spectrum-near' : S.fscale !== 'Linear' && viewOf('spectrum-log') ? 'spectrum-log' : 'spectrum';
     const M = genericModel(page, only(name), name);
     if (!M) return null;
     M.title = 'Spectrum';                             // one spectrum, its log axis a way of drawing it, never a view of its own
-    M.hint = st.name + ' · remainder floor and fitted lines: the raw capture was not kept, so the floor left after the fitted tones is drawn, each tone a stem · ' + M.hint;
-    const zs = QA.zoom.stack(page, M), zb = zs.length ? zs[zs.length - 1] : null;
-    if (zb) {
+    M.hint = st.name + ' · remainder floor and fitted lines' + (v === 'spectrum' ? ': the raw capture was not kept, so the floor left after the fitted tones is drawn, each tone a stem' : ', as the run kept them') + ' · ' + M.hint;
+    if (zk) {
       let n = 0;
-      M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zb.x0 && pt[0] <= zb.x1) n++; }));
+      M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zk.x0 && pt[0] <= zk.x1) n++; }));
       if (n < 40) M.hint += ' · zoomed past the kept points: ' + n + ' of them here, none finer kept';
     }
+    if (ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' }));
     return M;
   }
 
@@ -1786,7 +1814,10 @@
     const res = r ? r.results : null;
     if (!res) return null;
     const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
-    if (!live && !view && QA.present && QA.present.dac(page)) return presentDacModel(page, r, S, []);
+    if (!live && QA.present && QA.present.dac(page)) {
+      if (view) return null;                         // a second pane: not drawn beside one tone of a DAC run
+      return presentDacModel(page, r, S, (QA.S.server.overlays[page] || []).map((id) => ({ id })));
+    }
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
@@ -1951,7 +1982,7 @@
         let k = -1, kd = Infinity;
         s.x.forEach((xv, i) => { if (ok(xv) && ok(s.y[i]) && Math.abs(xv - best) < kd) { kd = Math.abs(xv - best); k = i; } });
         // the series' name up to its notes in brackets (the window, the averages), its channel, the value
-        const name = String(s.label || s.key || '').split(' (')[0].replace(/,\s*[LR]$/, '');
+        const name = (QA.present ? QA.present.named(page, String(s.label || s.key || '')) : String(s.label || s.key || '')).split(' (')[0].replace(/,\s*[LR]$/, '');
         // each value in its own series' unit (a view kept from before may hold more than one), with its bound's sign;
         // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
         const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
@@ -2155,11 +2186,13 @@
   }
 
   // -- the HTML layer: markers, limit handle, cursor, marker card -------------------------------------------------------------
-  function markerCard(page, mk, res, S, px) {
+  function markerCard(page, mk, res, S, px, own) {
     const C = res.channels;
     const rowsHtml = (rows) => rows.map((r) => `<div class="r"><span class="ch ${r.c === 'L' ? 'l' : 'r'}">${r.c}</span><span class="num">${esc(r.t)}</span></div>`).join('');
     let title = '', sub = '', rows = [], note = '';
-    if (QA.isThd(page)) {
+    if (own) {                                       // a model's own words for its marker (one tone of a DAC run)
+      ({ title, sub, rows, note } = own);
+    } else if (QA.isThd(page)) {
       const lvl = (dbv) => { const t = QA.fmtLevel(dbv, S, res, 'thd'); return t[0] + ' ' + t[1]; };
       const ratio = (db) => { const t = QA.fmtRatio(db, S.thdUnit); return t[0] + (t[1] ? ' ' + t[1] : ''); };
       if (mk.id === 'tone') {
@@ -2277,7 +2310,7 @@
     });
     if (QA.S.ui.mk && res) {
       const p = placed.find((q) => q.mk.id === QA.S.ui.mk);
-      if (p) parts.push(markerCard(page, p.mk, res, S, { x: p.x, y: p.y }));
+      if (p) parts.push(markerCard(page, p.mk, res, S, { x: p.x, y: p.y }, M && M.markerWords ? M.markerWords(p.mk) : null));
     }
     // the limit handle
     if (M.limit) {
@@ -2295,7 +2328,7 @@
       }));
     }
     // the run's notes made on this view, and one being written
-    const label = QA.viewLabel(page);
+    const label = QA.noteView(page);
     const notes = !live && r && r.annotations ? r.annotations : [];
     let num = 0;
     const mv = QA.S.ui.noteDrag;                           // a note being dragged: drawn where the pointer has it
@@ -2560,7 +2593,7 @@
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
       // the notes of this view, by number, under the graph
-      const rr = QA.S.results[page], lab = QA.viewLabel(page), nl = document.getElementById('noteList');
+      const rr = QA.S.results[page], lab = QA.noteView(page), nl = document.getElementById('noteList');
       const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => a.view === lab);
       nl.classList.toggle('hidden', !mine.length || !M || !!M.growing);
       QA.setHTML(nl, mine.map((a, i) => `<span><b>${i + 1}</b>${QA.esc(a.text)}${a.x2 !== undefined ? ' <span class="muted">(a box)</span>' : ''}</span>`).join(''));

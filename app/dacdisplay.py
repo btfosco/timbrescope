@@ -55,8 +55,9 @@ def _parts(raw: Any) -> Dict[str, Dict[str, Any]]:
 
 def _full_scale_v(raw: Any, entry: Dict[str, Any], c: str) -> Optional[float]:
     """Volts RMS of a full-scale sine on channel c: the part's own fit, else the run's gain to full scale."""
-    fit = ((entry.get("meta") or {}).get("fitFullScaleV") or {}).get(c)
-    if isinstance(fit, (int, float)) and math.isfinite(fit) and fit > 0:
+    fit = (entry.get("meta") or {}).get("fitFullScaleV")
+    fit = fit.get(c) if isinstance(fit, dict) else fit       # per channel, or one figure for both (an older capture)
+    if isinstance(fit, (int, float)) and not isinstance(fit, bool) and math.isfinite(fit) and fit > 0:
         return float(fit)
     g = ((raw.meta or {}).get("gainDbVfsByChannel") or {}).get(c)
     if g is None:

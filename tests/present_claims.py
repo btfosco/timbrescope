@@ -59,13 +59,13 @@ def claims(rec: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _gaps(sp: Dict[str, Any]) -> Dict[str, Any]:
-    """Where a spectrum's columns hold nothing, by channel: the positions only (a gap moving is a claim moving)."""
+    """Where a spectrum's columns hold nothing, by its own keys (Lmx, Lmn, Lav, Rmx, ...: each channel's loudest,
+    quietest and power-mean bin per column): the positions only (a gap moving is a claim moving), and how many columns
+    each holds."""
     out = {}
-    for c in ("L", "R"):
-        s = sp.get(c) or {}
-        for k, v in s.items() if isinstance(s, dict) else ():
-            if isinstance(v, list):
-                out[f"{c}.{k}"] = [i for i, x in enumerate(v) if x is None]
+    for k, v in sorted(sp.items()):
+        if isinstance(v, list):
+            out[k] = {"columns": len(v), "gaps": [i for i, x in enumerate(v) if x is None]}
     return out
 
 

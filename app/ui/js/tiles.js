@@ -488,7 +488,7 @@
       };
       const tiles = [
         tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : fewBack(c) ? ((t) => [t[0], t[1], (t[2] ? t[2] + ' · ' : '') + 'little of the noise played'])(QA.fmtLevel(C[c].level, S, res, 'thd')) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : toneless ? 'What came back: everything in the band, no tone in it' : res.signal && !ok(res.fundamentalHz) ? 'What came back' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : C[c].harmonicsBeside ? BESIDE : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : '', { leak: QA.leakSaid(C, (k) => /^H\d+$/.test(k)) }),
+        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : C[c].harmonicsBeside ? BESIDE : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pctBound(C[c].thdBound, '<').replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : '', { leak: QA.leakSaid(C, (k) => /^H\d+$/.test(k)) }),
         madeTile(res, C, idle),
         tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread && !C[c].harmonicsBeside ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtOf(res) + notchText(res) : '', { verdict: v, menus: menus('thd', S), leak: QA.leakSaid(C, (k) => k === 'thdn') }),
         ownTile(),
@@ -1669,6 +1669,28 @@
     return order.length ? 'Blocks’ overlap, and the averages in effect: ' + order.map((w) => w + ' (' + groups[w].join(', ') + ')').join('; ') : '';
   };
   QA.DAC_ONLY.forEach((p) => { T[p] = (res) => dacTiles(res, p); });
+
+  // Every tile of the run on show, as this page has always drawn them (the same rules: what a clipped run dashes and
+  // why, which readings a leak or a widened notch limits, each level's reference point, a bound rounded outward), each
+  // {key, html}: the cards of a page drawn from its presentation are these tiles, chosen and named by it (present.js).
+  // v: the verdict the page's own limit gave, for the chip on the figure it graded (null: none).
+  QA.tileList = (page, r, v) => {
+    const settings = QA.settings();
+    if (!settings || !T[page] || !r || !r.results) return [];
+    const res = r.results;
+    tileEdit = false;
+    tileOff = {};
+    tileSeen = {};
+    tileShown = 0;
+    ownNow = r.own || null;
+    fetching = false;
+    unread = false;
+    notRun = false;
+    clipped = res.overloaded === true && (page === 'thd' || page === 'noise');
+    ungradedNow = !v && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
+    const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, settings[page], v, settings)).filter(Boolean);
+    return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html }; });
+  };
 
   QA.tiles = (page) => {
     const settings = QA.settings();

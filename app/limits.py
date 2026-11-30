@@ -455,6 +455,8 @@ def _grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] 
         return None                                    # nothing was graded (no own limit, no rule read, no curve): no verdict, never a pass
     out = dict(v) if v else {"metric": "Limits on readings" if graded else "Limit curve", "limit": None, "values": {}, "perChannel": {}}
     out["own"] = None if v is None else bool(v["pass"])
+    if v is not None:                                  # the own limit's channels, kept apart from the rules' and the curve's
+        out["ownPerChannel"] = dict(v.get("perChannel") or {})
     # a curve not read in full (its pass None: inside where graded, but the run doesn't reach its ends) is no pass: the
     # run wasn't held to the whole of it, so the verdict doesn't pass it (the curve itself says not read in full)
     ok = (v is None or v["pass"]) and all(x["ok"] for x in graded) and (curve is None or curve["pass"] is True)

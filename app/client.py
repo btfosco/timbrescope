@@ -680,14 +680,14 @@ class Client:
         return self.request("PUT", f"/api/v1/runs/{run_id}/annotations", {"annotations": annotations})
 
     def export_png(self, run_id=None, measurement=None, view=None, theme="light", width=None, height=None, overlays=None,
-                   zoom=None, title=None, stamp=None, stimulus=None, analysis=None, fitted=None):
+                   zoom=None, title=None, stamp=None, stimulus=None, analysis=None, fitted=None, kept=None):
         """overlays: run ids, or True for the ones on the window's graph; zoom {x0, x1, y0, y1}; stamp: True or text;
         analysis: "as measured" or "analysed again" (Level & distortion); stimulus: a DAC run's tone, fitted: its
         fitted tones as stems."""
         return self.request("POST", "/api/v1/export/png", {k: v for k, v in (
             ("runId", run_id), ("measurement", measurement), ("view", view), ("theme", theme), ("width", width), ("height", height),
             ("overlays", overlays), ("zoom", zoom), ("title", title), ("stamp", stamp), ("stimulus", stimulus),
-            ("analysis", analysis), ("fitted", fitted)) if v is not None})
+            ("analysis", analysis), ("fitted", fitted), ("kept", kept)) if v is not None})
 
     def step_preview(self, run_id: str, i: int):
         """One step of a stepped sweep on file as it was recorded: its spectrum and waveform. i counts from 0."""

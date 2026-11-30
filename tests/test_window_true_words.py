@@ -28,9 +28,7 @@ def bench(c, ctl, **fake):
 
 
 def tiles(tmp, c, ctl, page, res, ui=None, pre=""):
-    """A page's tiles as (title, [row texts], foot): a run as a page without its presentation draws it (the tiles' own
-    builder; the page drawn from a presentation is tests/test_present_page.py's)."""
-    res = {k: v for k, v in res.items() if k != "present"} if isinstance(res, dict) else res
+    """A page's tiles as (title, [row texts], foot)."""
     h = run(tmp, c, ctl, pre + "QA.S.server.view.page = " + json.dumps(page) + "; QA.S.results[" + json.dumps(page) + "] = " + json.dumps(res)
             + "; return QA.tiles(" + json.dumps(page) + ");", ui)
     out = {}

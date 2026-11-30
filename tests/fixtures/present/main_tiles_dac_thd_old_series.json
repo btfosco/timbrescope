@@ -1,0 +1,122 @@
+[
+{
+"key": "dac_thdn",
+"head": "THD+N",
+"rows": [
+{
+"ch": "L",
+"val": "−116",
+"unit": "dB",
+"sub": "not judged"
+},
+{
+"ch": "R",
+"val": "−116",
+"unit": "dB",
+"sub": "not judged"
+}
+],
+"foot": "By the method of AES17 6.3.1 · Departs from AES17 4.2 · Departs from AES17 4.1 · Departs from AES17 5.2.11 · Repeatability: L 0.067 dB between 2 readings (highest less lowest); R 0.01 dB between 2 readings (highest less lowest)"
+},
+{
+"key": "dac_dynamicRange",
+"head": "Dynamic range",
+"rows": [
+{
+"ch": "L",
+"val": "117",
+"unit": "dB CCIR-RMS",
+"sub": "not judged"
+},
+{
+"ch": "R",
+"val": "117",
+"unit": "dB CCIR-RMS",
+"sub": "not judged"
+}
+],
+"foot": "By the method of AES17 6.4.1 · Departs from AES17 4.2 · Departs from AES17 4.1 · Departs from AES17 5.2.11"
+},
+{
+"key": "dac_enob",
+"head": "ENOB (effective number of bits), at 0 dB re L1",
+"rows": [
+{
+"ch": "L",
+"val": "18.5",
+"unit": "bits",
+"sub": "not judged"
+},
+{
+"ch": "R",
+"val": "18.5",
+"unit": "bits",
+"sub": "not judged"
+}
+],
+"foot": ""
+},
+{
+"key": "dac_gainMatching",
+"head": "Gain matching",
+"rows": [
+{
+"ch": "L R",
+"val": "0.000",
+"unit": "dB",
+"sub": ""
+}
+],
+"foot": "By the method of AES17 6.2.4 · Departs from AES17 4.2 · Departs from AES17 4.1 · Departs from AES17 5.2.11"
+},
+{
+"key": "dac_path_words",
+"head": "Level",
+"rows": [
+{
+"ch": "L R",
+"val": "confirmed",
+"unit": "",
+"sub": ""
+}
+],
+"foot": "Full-scale output L 2 V: L2 at L1 2 V, 0.00 dB against this DAC's earlier run's L2 2 V (within 0.05 dB); R 2 V: L2 at L1 2 V, 0.00 dB against this DAC's earlier run's L2 2 V (within 0.05 dB)."
+},
+{
+"key": "dac_path_words",
+"head": "Continuity",
+"rows": [
+{
+"ch": "L R",
+"val": "confirmed",
+"unit": "",
+"sub": ""
+},
+{
+"ch": "L",
+"val": "confirmed",
+"unit": "",
+"sub": "the pilots around t90: the second pilot lands +14.8 ps from where the first predicts it, inside 25.7 ns; the smallest slip the pilots could show is 34.3 ns, so a slip of one frame (20.8 µs) would have shown."
+},
+{
+"ch": "L",
+"val": "confirmed",
+"unit": "",
+"sub": "the pilots around t90 one range up: the second pilot lands +48.8 ps from where the first predicts it, inside 25 ns; the smallest slip the pilots could show is 33.3 ns, so a slip of one frame (20.8 µs) would have shown."
+},
+{
+"ch": "L",
+"val": "confirmed",
+"unit": "",
+"sub": "the pilots around t90 read again: the second pilot lands −93.3 ps from where the first predicts it, inside 25.2 ns; the smallest slip the pilots could show is 33.5 ns, so a slip of one frame (20.8 µs) would have shown."
+},
+{
+"ch": "R",
+"val": "confirmed",
+"unit": "",
+"sub": "the pilots around pol:burst: the second pilot lands +24.4 ps from where the first predicts it, inside 11.2 ns; the smallest slip the pilots could show is 15 ns, so a slip of one frame (20.8 µs) would have shown."
+}
+],
+"foot": "No dropout, repeat or splice in t1, t1 one range up, t1 read again, t0, t0 one range up, t0 read again, t20, t20 one range up, t20 read again, t60, t60 one range up, t60 read again, t90, t90 one range up, t90 read again, pol:two-tone, pol:burst; the smallest slip these records could show is 14 ns; timed by the pilots around them: t90, t90 one range up, t90 read again, pol:burst; checked by their periods (6.2), no tone fit judging them: pol:burst; t1 checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t1 one range up checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t1 read again checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t0 checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t0 one range up checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t0 read again checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t20 checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t20 one range up checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t20 read again checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t60 checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t60 one range up checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; t60 read again checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends; pol:two-tone checked by its block check alone, which tried a slip at 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends."
+}
+]

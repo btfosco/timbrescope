@@ -2383,6 +2383,13 @@ below say, measurement by measurement, what is in it and which settings shape it
   confirmed, not shown, cannot tell, failed, noted (an after-run note explaining a figure: an analogue check's "ok"
   is never read as confirmed) or not applicable, each with its sign. Against the analyzer's own, each channel stands on
   its own margin, and a figure under a weighting or detector the baseline has none of has no such standing.
+  Each figure names the tile the page draws it in (`tile`): a card is that tile, said by the same rules as the tiles
+  of every other page, its stimulus beside its title and each channel's standing apart. `record` (a DAC run) is every
+  reading of the run as the report's tables have it, a section per procedure, a row per reading with its L and R and
+  the producer's notes: what "Every reading" shows (an analogue run's is every tile). A DAC run's views include `kept`,
+  the remainder floor and fitted lines the run kept, drawn under that name (and what its spectrum draws without its raw
+  capture). The state's `analysisMode` gives each such page's mode for its run on show; a mode belongs to the run it
+  was set for, and a run put on show, made, deleted or restored is shown as measured.
   The page's words name a standard without its clause numbers and a record by its stimulus, never its code. An overlay
   on such a page is read as the page reads its run: `GET /runs/{id}/results?analysis=measured` gives a run as it was
   made, and the comparison table follows the same way (`?analysis=measured`).
@@ -2393,7 +2400,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   named by its real level everywhere a person reads it; the code (`t1`) is what a script sends as `stimulus` to `GET
   /results/thd/spectrum` (a zoom of that tone, from the raw capture; 409 where it is gone), `GET .../plot.png`, `POST
   /export/png` (the file named by the tone's level, so two tones never overwrite each other; `fitted: true` adds the
-  fitted tones as stems), `GET /runs/{id}/data.csv` (the spectrum on show at that tone after the whole run) and `POST
+  fitted tones as stems, `kept: true` draws what the run kept of the tone; the zoom on screen is drawn from the same
+  columns the window fetched), `GET /runs/{id}/data.csv` (the spectrum on show at that tone after the whole run) and `POST
   /report` with `tones: "shown"`. A report draws a run of several tones at the default tone with the others' figures
   in a table under it (`tones: "default"`), the tone on screen (`"shown"`) or once per tone (`"every"`).
   `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.

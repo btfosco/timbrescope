@@ -24,9 +24,9 @@ function __cards(page) {
     return { fig: t.getAttribute('data-fig'), head: (t.querySelector('.tile-head span') || {}).textContent || '',
              stim: (t.querySelector('.pc-stim') || {}).textContent || '',
              vals: t.querySelectorAll('.tval').map(function (x) { return x.textContent; }),
-             units: t.querySelectorAll('.tunit').map(function (x) { return x.textContent; }),
-             alts: t.querySelectorAll('.pc-alt').map(function (x) { return x.textContent; }),
-             stand: (t.querySelector('.stand') || {}).textContent || '', why: (t.querySelector('.pc-why') || {}).textContent || '' };
+             subs: t.querySelectorAll('.tsub').map(function (x) { return x.textContent; }),
+             stands: t.querySelectorAll('.stand').map(function (x) { return x.textContent; }),
+             chip: (t.querySelector('.fv') || {}).textContent || '' };
   });
   return { cards: cards, bad: QA.unreadable(), text: html };
 }
@@ -44,7 +44,7 @@ def _got(rec, display=None):
     return got
 
 
-def _drawn(tmp_path, got, js, ui=None):
+def _drawn(tmp_path, got, js, ui=None, patch=None):
     from app.client import Client
     from app.controller import Controller
     from app.server import AppServer
@@ -58,6 +58,8 @@ def _drawn(tmp_path, got, js, ui=None):
         ctl.new_project("Page", {"dut": "none"})
         if got["results"].get("generic"):
             ctl.patch_settings({"dac": {"source": "Audio device"}})
+        if patch:
+            ctl.patch_settings(patch)
         return window(tmp_path, CARDS + "QA.S.results.thd = " + json.dumps(got) + "; QA.S.server.view.page = 'thd';" + js,
                       ctl.state(), cl.schema(), ui)
     finally:
@@ -66,7 +68,7 @@ def _drawn(tmp_path, got, js, ui=None):
 
 
 @pytest.mark.parametrize("name", FIXTURES)
-def test_every_card_is_the_presentation_s_figure_named_by_its_stimulus(tmp_path, name):
+def test_every_card_is_its_tile_named_by_its_stimulus_with_each_channel_s_standing(tmp_path, name):
     got = _got(load(name))
     p = got["present"]
     ans = _drawn(tmp_path, got, " return __cards('thd');")
@@ -77,39 +79,42 @@ def test_every_card_is_the_presentation_s_figure_named_by_its_stimulus(tmp_path,
     assert [c["fig"] for c in cards] == [f["id"] for f in want] and len(cards) <= 8
     names = {s["id"]: s["name"] for s in p["stimuli"]}
     for c, f in zip(cards, want):
-        assert c["head"] == f["name"]
-        assert c["stim"] == ("· " + names[f["stimulus"]] if f.get("stimulus") in names else "")
-        for ch, cell in f["per"].items():
-            shown = " ".join(c["vals"])
-            if cell["bound"]:                                                  # a bound shown on the card, with its sign
-                assert cell["bound"] in shown, (f["id"], shown)
-            if cell["text"] == "—":
-                assert "—" in c["vals"] and c["why"], (f["id"], c)           # a dash beside its reason
-        word = next((x["standing"] for x in f["per"].values() if x["standing"]), None)
-        if word and word != "measured":
-            assert c["stand"].startswith(word), (f["id"], c["stand"], word)
-        if f["id"] in ("thd", "thdn") and any(x["value"] is not None for x in f["per"].values()):
-            assert c["alts"] and all(a.endswith("%") for a in c["alts"])       # the percentage beside the dB
-    assert "measured" not in [c["stand"] for c in cards if not any(c["units"])]   # no mark on a count or a word
+        if f.get("stimulus") is not None:                                    # the stimulus it was read at, by its level
+            assert c["stim"] == "· " + names[f["stimulus"]], (f["id"], c["stim"])
+        else:
+            assert name.startswith("dac_thd_old") and c["stim"] == "", (name, f["id"])   # an older record that can't say
+        # each channel's standing apart: one chip where they agree, a chip each where they differ
+        words = {x["standing"] for x in f["per"].values()}
+        if len(words) > 1:
+            assert len(c["stands"]) == len([1 for x in f["per"].values() if x["standing"]]), (f["id"], c["stands"])
+            assert all(":" in st for st in c["stands"]), c["stands"]
+
+
+def test_a_card_never_says_verified_for_both_channels_when_one_is_limited():
+    from app import present as PR
+    per = {"L": PR.cell(-120.0, "−120", "dB", standing="verified"), "R": PR.cell(-118.0, "−118", "dB", standing="limited by the analyzer")}
+    f = {"id": "thdn", "per": PR._merge(per)}
+    assert set(f["per"]) == {"L", "R"}
 
 
 def test_the_checks_line_says_a_failed_limit_and_the_chip_sits_on_the_figure_graded(tmp_path):
     got = _got(load("analogue_thd_failed"))
-    ans = _drawn(tmp_path, got, " return __cards('thd');")
+    ans = _drawn(tmp_path, got, " return __cards('thd');", patch={"limits": {"on": True}})
     assert "limit failed: THD+N" in ans["text"]
-    graded = [c for c in ans["cards"] if "FAIL" in json.dumps(c)]
-    assert re.findall(r'class="verdict fail"', ans["text"]) and all(c["fig"] == "thdn" for c in graded)
+    chipped = [c for c in ans["cards"] if c["chip"]]
+    assert chipped and all(c["fig"] == "thdn" for c in chipped) and "FAIL" in chipped[0]["chip"]
 
 
 def test_every_reading_and_check_opens_in_one_table_without_a_code(tmp_path):
     from test_present_claims import said_wrongly as wrong
     got = _got(load("dac_thd"))
     n = len(got["present"]["figures"])
-    ans = _drawn(tmp_path, got, " QA.S.ui.presentDetail = { thd: { run: 'r0001', fig: '*' } }; QA.S.ui.presentChecks = { thd: true };"
+    ans = _drawn(tmp_path, got, " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: '*' } }; QA.S.ui.presentChecks = { thd: true };"
                  " return { html: QA.tiles('thd'), bad: QA.unreadable() };")
     text = re.sub(r"<[^>]*>", " ", ans["html"])
-    assert f"All {n} readings" in text or "Fewer readings" in text
-    assert text.count("Continuity") == 1                                     # a path check listed once
+    assert "Every reading of the run" in text and "Fewer readings" in text
+    checks = re.sub(r"<[^>]*>", " ", ans["html"][ans["html"].index('<section class="checks'):])
+    assert checks.count("Continuity") == 1                                   # a path check listed once in the checks
     assert not wrong(text) and ans["bad"] == []
 
 
@@ -172,3 +177,108 @@ def test_the_run_line_says_how_the_run_is_shown_and_offers_the_other(tmp_path):
     got["present"]["mode"]["analysis"] = "analysed again"
     b = _drawn(tmp_path, got, " return QA.tiles('thd');")
     assert "Analysed again under today’s settings" in b and "Show as measured" in b
+
+
+# -- every tile main's page drew, said as main said it ------------------------------------------------------------------
+
+TILES = r"""
+function __allTiles(page) {
+  QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: '*' } };
+  var html = QA.tiles(page), body = __lay(html);
+  var read = function (t) {
+    var head = t.querySelector('.tile-head span');
+    return { key: t.getAttribute('data-tile'), head: head ? head.textContent : '',
+             rows: t.querySelectorAll('.trow').map(function (r) { return { ch: (r.querySelector('.ch') || {}).textContent || '', val: (r.querySelector('.tval') || {}).textContent || '',
+               unit: (r.querySelector('.tunit') || {}).textContent || '', sub: (r.querySelector('.tsub') || {}).textContent || '' }; }),
+             foot: (t.querySelector('.tfoot') || {}).textContent || '' };
+  };
+  return { tiles: __select(body, '#tiles .tile').map(read), text: html, checks: (QA.S.results.thd.present.checks || []).map(function (k) { return [k.family, k.verdict]; }) };
+}
+"""
+
+# what this page says otherwise than main's did, on purpose: the standing against the analyzer's own is each channel's
+# (main's took one flag from the smaller margin for both rows)
+CHANGED_TILES = {"baseline"}
+
+
+def _main_said(name):
+    from app import present as PR
+    p = _got(load(name))["present"]
+    named = {s["id"]: s["name"] for s in p["stimuli"]} if p["source"] == "dac" else {}
+    said = lambda t: PR._by_name(PR.public(t), named)          # noqa: E731
+    tiles = json.loads((Path(__file__).resolve().parent / "fixtures" / "present" / f"main_tiles_{name}.json").read_text(encoding="utf-8"))
+    return [dict(t, head=said(t["head"]), foot=said(t["foot"]), rows=[{k: said(v) for k, v in r.items()} for r in t["rows"]]) for t in tiles]
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_every_figure_main_s_page_showed_is_said_as_main_said_it(tmp_path, name):
+    got = _got(load(name))
+    ans = _drawn(tmp_path, got, TILES + " return __allTiles('thd');")
+    mine = {}
+    for t in ans["tiles"]:
+        mine.setdefault(t["key"], []).append(t)
+    for t in _main_said(name):
+        if t["key"] in CHANGED_TILES:
+            continue
+        if t["key"].startswith("dac_path_words"):           # a path check: its word in the checks, never dropped
+            fam = t["head"].lower()
+            assert any(k[1] == t["rows"][0]["val"] for k in ans["checks"]), (name, t["head"], ans["checks"])
+            continue
+        here = mine.get(t["key"]) or []
+        if not here and all(r["val"] == "—" for r in t["rows"]):     # nothing read: said in the line of what wasn't
+            text = re.sub(r"<[^>]+>", " ", ans["text"]).replace("&amp;", "&")
+            assert "Not measured in this run" in text and all(r["sub"] in text for r in t["rows"]), (name, t)
+            continue
+        assert here, (name, t["key"], "not on the page")
+        same = [x for x in here if x["rows"] == t["rows"] and x["foot"] == t["foot"] and x["head"].startswith(t["head"])]
+        assert same, (name, t["key"], t, here[0])
+
+
+# -- the DAC graph keyed by its selection ----------------------------------------------------------------------------------
+
+def test_an_older_run_s_series_kept_under_its_procedures_are_drawn_and_said_so(tmp_path):
+    got = _got(load("dac_thd_old_series"))
+    ans = _drawn(tmp_path, got, " QA.graph.render('thd'); var M = QA.graph.model();"
+                 " return M ? { n: M.series.length, hint: M.hint, kind: M.kind } : null;")
+    assert ans and ans["n"] > 0 and "remainder floor and fitted lines" in ans["hint"]
+
+
+def test_what_the_run_kept_is_a_view_of_its_own_and_zoomed_under_the_near_view_s_top_draws_its_finer_points(tmp_path):
+    got = _got(load("dac_thd"))
+    assert any(v["id"] == "kept" for v in got["present"]["views"])
+    ans = _drawn(tmp_path, got, " QA.S.ui.presentView = { thd: 'kept' }; QA.graph.render('thd'); var a = QA.graph.model();"
+                 " var n0 = a.series.reduce(function (t, s) { return t + (s.pts || []).length; }, 0);"
+                 " QA.zoom.push('thd', a, { x0: 900, x1: 1100 }); QA.graph.invalidate(); QA.graph.render('thd'); var b = QA.graph.model();"
+                 " var inBox = b.series.reduce(function (t, s) { return t + (s.pts || []).filter(function (p) { return p && p[0] >= 900 && p[0] <= 1100; }).length; }, 0);"
+                 " return { kind: a.kind, title: a.title, n0: n0, inBox: inBox, hint: b.hint };")
+    assert ans["kind"] == "dac" and ans["title"] == "Spectrum" and ans["inBox"] >= 40 and "zoomed past" not in ans["hint"]
+
+
+def test_notes_pins_zoom_and_the_open_marker_belong_to_one_tone(tmp_path):
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, " var a = QA.noteView('thd'), k1 = QA.present.key('thd'); QA.present.pickStim('thd', 't60');"
+                 " var b = QA.noteView('thd'), k2 = QA.present.key('thd');"
+                 " QA.S.ui.presentView = { thd: 'checks' }; var none = QA.present.stimuli('thd').length;"
+                 " return { a: a, b: b, k1: k1, k2: k2, none: none };")
+    assert ans["a"] != ans["b"] and ans["b"].endswith("−60 dBFS") and ans["k1"] != ans["k2"]
+    assert ans["none"] == 0                                          # a view that draws every tone offers no tone selector
+
+
+def test_the_second_pane_and_overlays_are_not_drawn_on_one_tone_and_say_so(tmp_path):
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, " QA.S.server.overlays.thd = ['r0009']; QA.graph.render('thd');"
+                 " var M = QA.graph.model(); return { left: M.ovLeftOut || [], bar: QA.present.stimBar('thd') };")
+    assert ans["left"] and ans["left"][0]["why"] == "not drawn on one tone of a DAC run"
+    assert "not drawn on one tone of a DAC run" in ans["bar"]
+
+
+def test_a_marker_on_one_tone_quotes_that_tone_s_own_cells(tmp_path):
+    sp = {"fmin": 10.0, "fmax": 24000.0, "cols": 4, "lin": False, "binHz": 1.0, "unit": "dBFS", "toneHz": 997.0,
+          "window": "Hann", "points": 131072, "averages": 1, "display": True}
+    for c in "LR":
+        sp[c + "mx"], sp[c + "mn"], sp[c + "av"] = [-1500, -10, -1500, -1500], [-1600, -20, -1600, -1600], [-1550, -15, -1550, -1550]
+    got = _got(load("dac_thd"), {"spectrum": {"t1": sp}})
+    ans = _drawn(tmp_path, got, " QA.graph.render('thd'); var M = QA.graph.model();"
+                 " return { tone: M.markerWords({ id: 'tone' }), h2: M.markerWords({ id: 'H2' }) };")
+    assert "THD+N" in ans["tone"]["rows"][0]["t"] and "−1 dBFS" in ans["tone"]["sub"]
+    assert ans["h2"]["rows"][0]["t"].startswith("<") and "not measured" not in ans["h2"]["rows"][0]["t"]

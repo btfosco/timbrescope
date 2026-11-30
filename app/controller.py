@@ -87,6 +87,22 @@ def _bad_recipe(e: "RC.RecipeError", where: str = "") -> ApiError:
     return ApiError(400, "bad_recipe", f"{where}: {e}" if where else str(e), step=e.step, field=e.field)
 
 
+def picture_tag(stim: Optional[dict], mode: Optional[str]) -> str:
+    """What a picture's or a CSV's file name carries beside the run and view, so no export overwrites another: the
+    tone's stable part (its level beside it), the fitted tones, what the run kept, and a run shown analysed again."""
+    bits = []
+    if stim:
+        bits.append(re.sub(r"[^0-9A-Za-z.+-]+", "-", str(stim["id"])).strip("-") + "_"
+                    + re.sub(r"[^0-9A-Za-z.+-]+", "", str(stim["name"]).replace("\u2212", "-")))
+        if stim.get("fitted"):
+            bits.append("fitted")
+        if stim.get("kept"):
+            bits.append("kept")
+    if mode == "analysed again":
+        bits.append("analysed-again")
+    return "".join("_" + b for b in bits)
+
+
 class Shown(dict):
     """The results on show, by measurement, with a count beside each that goes up whenever they are replaced or set
     aside to be analysed again (a first analysis, filling an empty place, doesn't count: the run's own id says that).
@@ -10030,7 +10046,7 @@ class Controller:
     def export_png(self, rid: Optional[str], m: Optional[str], view: Optional[str], theme: str = "light",
                    width: int = 1800, height: int = 780, overlays=None, zoom: Optional[dict] = None,
                    title: Optional[str] = None, stamp=None, stimulus: Optional[str] = None,
-                   analysis: Optional[str] = None, fitted: bool = False) -> dict:
+                   analysis: Optional[str] = None, fitted: bool = False, kept: bool = False) -> dict:
         """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw.
         overlays: run ids to lay on it (True: the ones on the window's graph); zoom {x0, x1, y0, y1}; title: instead of
         the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text. On a page
@@ -10059,7 +10075,7 @@ class Controller:
             else:
                 res = rec["results"]
             settings = copy.deepcopy(self.settings)
-            stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted)
+            stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted, kept, zoom)
             have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
             key = view if view in have else VIEW_MAP[meas].get(view or "")
             if view and key is None:                   # never another graph in its place
@@ -10090,7 +10106,7 @@ class Controller:
         ids = [i for i in ov_ids if i != rid]
         laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
         off = [i for i, (_, ok, _w) in zip(ids, done) if not ok]  # and those left out apart: never the plain export's name
-        tone = "_" + re.sub(r"[^0-9A-Za-z.+-]+", "", stim["name"].replace("\u2212", "-")) if stim else ""
+        tone = picture_tag(stim, mode if meas in PR.PAGES else None)
         p = out / (f"{rid}_{meas}{'_' + key if key else ''}{tone}_{theme}{'_with_' + '_'.join(laid) if laid else ''}"
                    f"{'_without_' + '_'.join(off) if off else ''}.png")
         p.write_bytes(png)
@@ -10623,11 +10639,14 @@ class Controller:
         return out
 
     def picture_stimulus(self, m: str, rid: Optional[str], res: Optional[dict], stimulus: Optional[str] = None,
-                         analysis: Optional[str] = None, fitted: bool = False) -> Optional[dict]:
+                         analysis: Optional[str] = None, fitted: bool = False, kept: bool = False,
+                         zoom: Optional[dict] = None) -> Optional[dict]:
         """The tone a picture of a digital run that played several is drawn at: {id, name, spectrum, fitted} (the
         default tone unless `stimulus` names one; its spectrum drawn from the raw capture, for display, where kept,
         under the page's analysis mode unless `analysis` names one), for plots.draw; None for a run with no tones to
-        choose from (an analogue run: a stimulus named for one is 400)."""
+        choose from (an analogue run: a stimulus named for one is 400). kept: what the run kept of the tone (its
+        remainder floor and fitted lines), never its raw capture; zoom {x0, x1}: the stretch the window shows, its columns
+        made for it as the window's are, so the picture holds the points on screen."""
         if not (rid and E.is_generic(res) and m in PR.PAGES):
             if stimulus:
                 raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
@@ -10641,10 +10660,13 @@ class Controller:
             if stimulus:
                 raise ApiError(400, "bad_stimulus", f"Run {rid} has no tone {stimulus!r}: one of {', '.join(x['id'] for x in stims)}.")
             return None
-        mode = analysis or (self.analysis_mode.get(m) if rid == self.current.get(m) else "as measured")
+        mode = analysis or (self._mode_of(m, rid) if rid == self.current.get(m) else "as measured")
+        box = None
+        if isinstance(zoom, dict) and all(isinstance(zoom.get(k), (int, float)) for k in ("x0", "x1")) and 0 < zoom["x0"] < zoom["x1"]:
+            box = (float(zoom["x0"]), float(zoom["x1"]))
         with self.lock:
-            sp = self._display(m, rid, res, mode, part)
-        return {"id": part, "name": pick["name"], "spectrum": sp, "fitted": bool(fitted)}
+            sp = None if kept else self._display(m, rid, res, mode, part, box)
+        return {"id": part, "name": pick["name"], "spectrum": sp, "fitted": bool(fitted), "kept": bool(kept), "mode": mode}
 
     def set_analysis(self, m: str, mode: str) -> dict:
         """Show the run on show of a page built on `present` as measured (its stored results and grade) or analysed

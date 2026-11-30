@@ -845,9 +845,11 @@ GENERIC_EMPTY = "Nothing to draw in this view for this run"
 REDUCED_NOTE = "remainder floor and fitted lines (the raw capture was not kept)"
 
 
-def _draw_display(ax, t, m: str, results: dict, stimulus: dict) -> None:
+def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "light") -> None:
     """One tone of a digital run drawn from its raw capture for display (app.dacdisplay's columns, dBFS), as the
-    analogue spectrum is drawn; its fitted tones as stems over it where asked (stimulus["fitted"])."""
+    analogue spectrum is drawn (its theme, the right channel dashed in black and white, its legend); its fitted tones
+    as stems over it where asked (stimulus["fitted"])."""
+    _style(ax, t)
     sp = stimulus["spectrum"]
     n = sp["cols"]
     lin = bool(sp.get("lin"))
@@ -874,6 +876,14 @@ def _draw_display(ax, t, m: str, results: dict, stimulus: dict) -> None:
                 ys = [y for x, y in zip(s.get("x") or [], s.get("y") or []) if x is not None and y is not None]
                 if xs:
                     ax.vlines(xs, top - 190, ys, colors=t.get(s.get("channel"), t["L"]), linewidth=0.9, linestyles="dashed")
+    if theme == "bw":                                  # the right channel dashed, the left solid: no colour needed
+        for ln in ax.get_lines():
+            if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":
+                ln.set_linestyle((0, (4, 2)))
+    if ax.get_legend_handles_labels()[0]:
+        leg = ax.legend(loc="upper right", fontsize=8, frameon=False)
+        for txt in leg.get_texts():
+            txt.set_color(t["muted"])
     ax.set_title(f"{ST.TITLES[m]} · spectrum · {stimulus.get('name') or ''}, drawn from the raw capture"
                  + (" · fitted tones as stems" if stimulus.get("fitted") else ""), color=t["text"], fontsize=10, loc="left")
 
@@ -892,11 +902,12 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
         raise ValueError(f"view for {m} is one of {', '.join(views_of(m, results))}")
     gv = generic_view(m, results, view)
     if stimulus and gv in ("spectrum", "spectrum-near", "spectrum-log") and stimulus.get("spectrum"):
-        _draw_display(ax, t, m, results, stimulus)
+        _draw_display(ax, t, m, results, stimulus, theme)
     elif gv is not None and stimulus:
         spec = gv.startswith("spectrum")
+        kept = "remainder floor and fitted lines, as the run kept them" if stimulus.get("kept") else REDUCED_NOTE
         dacviews.draw(ax, results, gv, theme, part=stimulus.get("id") if spec or gv == "density" else None,
-                      note=(stimulus.get("name") or "") + (", " + REDUCED_NOTE if spec else "") if spec or gv == "density" else "")
+                      note=(stimulus.get("name") or "") + (", " + kept if spec else "") if spec or gv == "density" else "")
     elif gv is not None:
         dacviews.draw(ax, results, gv, theme)
     elif view == "checks":

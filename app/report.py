@@ -1096,11 +1096,15 @@ def _tones_of(ctl, rec: dict, mode: str, stimulus, how: str) -> Optional[dict]:
         for x in stims:
             if x["id"] == default["id"]:
                 continue
-            figs = [f for f in pres.get("figures") or [] if f.get("stimulus") == x["id"]][:5]
+            figs = [f for f in pres.get("figures") or [] if f.get("stimulus") == x["id"]]
             words = []
-            for f in figs:
+            for f in figs:                             # each figure whole: its text, then its standing and reason
                 per = f.get("per") or {}
-                words.append(f["name"] + " " + " / ".join(f"{c} {p['text']}" if c != "LR" else p["text"] for c, p in per.items()))
+
+                def said(p):
+                    q = "; ".join(w for w in ((p.get("standing") if p.get("standing") not in (None, "measured") else ""), p.get("why") or "") if w)
+                    return (p.get("text") or "—") + (f" ({q})" if q else "")
+                words.append(f["name"] + " " + " / ".join(f"{c} {said(p)}" if c != "LR" else said(p) for c, p in per.items()))
             others.append(f"{x['name']}: " + ("; ".join(words) if words else "no figure of its own in this run"))
     return {"draw": [shown[x["id"]] for x in pick if shown.get(x["id"])], "others": others}
 
@@ -1140,8 +1144,10 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
     files, pages = [], 0
     if fmt in ("csv", "both"):
         for rec in recs:
+            drawn = ((tones or {}).get(rec["id"]) or {}).get("draw") or []
             p = out_dir / f"{rec['id']}_{rec['meas']}.csv"
-            write_csv(p, rec["meas"], rec, entry_of.get((_ref(rec) or {}).get("run")))
+            # a run of several tones: the tone its graph was drawn at follows the whole run's points
+            write_csv(p, rec["meas"], rec, entry_of.get((_ref(rec) or {}).get("run")), drawn[0] if len(drawn) == 1 else None)
             files.append(str(p))
         if tables:                                     # each series of the report as its table: each step down, each level across
             p = out_dir / "series_summary.csv"

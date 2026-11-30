@@ -260,7 +260,7 @@
     QA.S.zoomData = QA.S.zoomData || {};
     // a DAC's generic graph has no spectrum to fetch finer, but its page drawn from its presentation has one tone's,
     // drawn from its raw capture where it was kept
-    const P = QA.present && QA.present.of(page), st = P && P.source === 'dac' ? QA.present.stim(page) : null;
+    const P = QA.present && QA.present.of(page), st = P && P.source === 'dac' && QA.present.view(page) === 'spectrum' ? QA.present.stim(page) : null;
     if (!key || !box || !r || !r.runId || !QA.S.resultsKey[page]) return;
     if (QA.isGeneric(r.results) && !(st && r.display && r.display.spectrum && r.display.spectrum[st.id])) return;
     if ((QA.S.zoomData[page] && QA.S.zoomData[page].key === key) || zoomBusy[page] === key) return;
@@ -269,6 +269,7 @@
       const q = { fmin: box.x0, fmax: box.x1 };
       if (P) q.analysis = P.mode.analysis;
       if (st) q.stimulus = st.id;
+      q.run = r.runId;                                    // the run this zoom belongs to, never whichever is on show by then
       const z = await QA.get('/api/v1/results/' + page + '/spectrum', q);
       if (QA.zoomDataKey(page) === key) { QA.S.zoomData[page] = { key, sp: z.spectrum }; QA.graph.invalidate(); }
     } catch (e) { QA.S.zoomData[page] = { key, sp: null }; }
@@ -1135,6 +1136,19 @@
     if (name === 'tile' || name === 'tiles-all') {                               // which readings show on the page on show
       const pg = QA.page();
       if (!QA.isMeas(pg)) return false;
+      if (QA.present && QA.present.of(pg)) {                                      // a page drawn from its presentation: its cards
+        const p = QA.present.of(pg), u = ui.cardsOff || (ui.cardsOff = {});
+        if (name === 'tiles-all') delete u[pg];
+        else {
+          const f = (p.figures || []).find((x) => x.card && (x.id === a.tile || x.tile === a.tile));
+          if (!f) return false;
+          const cur = (u[pg] || []).slice(), i = cur.indexOf(f.id), shown = flip(i < 0, a.shown);
+          if (!shown && i < 0) cur.push(f.id);
+          if (shown && i >= 0) cur.splice(i, 1);
+          if (cur.length) u[pg] = cur; else delete u[pg];
+        }
+        QA.saveUi(); QA.render(); return true;
+      }
       if (name === 'tiles-all') delete ui.tilesOff[pg];
       else {
         const k = String(a.tile || ''), cur = (ui.tilesOff[pg] || []).slice(), i = cur.indexOf(k);
@@ -1574,8 +1588,9 @@
     if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.fig);
     u[pg] = cur; QA.saveUi(); QA.render();
   });
-  QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });
-  QA.on('present-view', (t) => { (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[QA.page()] = t.dataset.v; QA.graph.invalidate(); QA.render(); });
+  // another tone or view: the open marker is that selection's, and closes
+  QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.S.ui.mk = null; QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });
+  QA.on('present-view', (t) => { (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[QA.page()] = t.dataset.v; QA.S.ui.mk = null; QA.graph.invalidate(); QA.render(); });
   QA.on('present-fitted', () => { const pg = QA.page(), u = QA.S.ui.presentFitted || (QA.S.ui.presentFitted = {}); u[pg] = !u[pg]; QA.graph.invalidate(); QA.render(); });
   QA.on('present-mode', async (t) => {
     const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;
@@ -1685,7 +1700,7 @@
     if (e.key === 'Enter') {
       const text = e.target.value.trim(), r = QA.S.results[d.page];
       QA.S.ui.annotDraft = null;
-      if (text && r) saveNotes(d.page, (r.annotations || []).concat([Object.assign({ view: QA.viewLabel(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {})]));
+      if (text && r) saveNotes(d.page, (r.annotations || []).concat([Object.assign({ view: QA.noteView(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {})]));
       else QA.render();
       return true;
     }
@@ -1737,7 +1752,13 @@
     const view = QA.isGeneric(r.results) ? QA.graph.dacView(page) || QA.viewLabel(page) : QA.viewLabel(page);
     const body = { runId: r.runId, view, theme: t.dataset.theme, overlays: (QA.S.server.overlays[page] || []), zoom: z, stamp: true };
     const P = QA.present && QA.present.of(page);
-    if (P) { body.analysis = P.mode.analysis; const st = P.source === 'dac' ? QA.present.stim(page) : null; if (st) { body.stimulus = st.id; body.fitted = QA.present.fitted(page); } }
+    if (P) {
+      body.analysis = P.mode.analysis;
+      const st = P.source === 'dac' ? QA.present.stim(page) : null;
+      if (st) { body.stimulus = st.id; body.fitted = QA.present.fitted(page); }
+      // what the run kept of the tone: its own view of the spectrum, drawn as the window draws it
+      if (body.view === 'kept' || (st && QA.present.trace(page) === 'reduced')) { body.view = 'spectrum'; body.kept = true; }
+    }
     const out = await call(() => QA.post('/api/v1/export/png', body));
     if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });

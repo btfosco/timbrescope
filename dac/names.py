@@ -19,6 +19,20 @@ from . import text as _text
 # the procedures whose readings with no part in their key belong to the highest-level part the procedure read
 # (spectra.x2_figures: "sinad", "enob" and the rest are the loudest tone's; the others carry ":<level re L1>")
 HIGHEST_UNSUFFIXED = ("spectra.x2_figures",)
+# readings whose key names no part though each is of one: polarity's two signals
+KEY_PART = {"polarityBurst": "pol:burst", "polarityTwoTone": "pol:two-tone"}
+# keys whose last code is a count, never a level re L1 (a repeat's index)
+COUNTED = ("repeat:",)
+
+
+def code_in(text: str, codes: Iterable[str]) -> Optional[str]:
+    """The part code that a name or key names among `codes`, the longest first so "pol:two-tone" is never read as a
+    part "pol"; None where it names none."""
+    t = str(text or "")
+    for code in sorted((str(c) for c in codes), key=len, reverse=True):
+        if re.search(r"(?<![\w-])" + re.escape(code) + r"(?![\w-])", t):
+            return code
+    return None
 
 # a reading's plain name, by its key's code (the key's first part: "thdn", "h2", "dynamicRange", "floor:-1" ...)
 READINGS = {
@@ -98,13 +112,15 @@ def _by_key(key: str, inp: Any, used: Iterable[str], l1: Optional[float]) -> Opt
     """The part a key names: one of its colon-separated codes that is a part the input holds ("k1Thdn:t0", "spectrum:
     t1:L:floor"), or a level re L1 as its last code ("floor:-1", "sinad:-60") matched to a part read at that level."""
     parts = getattr(inp, "parts", None) or {}
+    if KEY_PART.get(str(key)) in parts:
+        return KEY_PART[str(key)]
     bits = str(key).split(":")
     for i in range(len(bits)):
         for j in range(len(bits), i, -1):
             cand = ":".join(bits[i:j])
             if cand in parts and (i > 0 or j < len(bits)):
                 return cand
-    last = bits[-1] if len(bits) > 1 else None
+    last = bits[-1] if len(bits) > 1 and not str(key).startswith(COUNTED) else None
     if last is not None and re.fullmatch(r"-?\d+(?:\.\d+)?", last) and l1 is not None:
         want = float(last)
         for n in used or parts:
@@ -147,7 +163,7 @@ def stamp(res: Any, inp: Any) -> Any:
         f = c.figures if isinstance(c.figures, dict) else {}
         # the part a check was made on: a part's code among its name's codes ("K2 two ranges (t1)"), else the one part
         # the procedure read
-        part = next((t for t in re.split(r"[\s(),:]+", str(c.name)) if t in parts), None) or only
+        part = code_in(c.name, parts) or only
         ch = f.get("channels") if isinstance(f.get("channels"), dict) else f
         c.evidence = {"family": fam, "name": plain, "part": part,
                       "stimulus": stimulus(part, parts[part], l1) if part in parts else None,

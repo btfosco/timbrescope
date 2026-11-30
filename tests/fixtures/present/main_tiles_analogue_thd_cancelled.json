@@ -1,0 +1,307 @@
+[
+{
+"key": "level",
+"head": "Level",
+"rows": [
+{
+"ch": "L",
+"val": "−10.000",
+"unit": "dBV",
+"sub": "316.2 mV"
+},
+{
+"ch": "R",
+"val": "−10.000",
+"unit": "dBV",
+"sub": "316.2 mV"
+}
+],
+"foot": "Tone 1.000 kHz at −10.0 dBV"
+},
+{
+"key": "thd",
+"head": "THD",
+"rows": [
+{
+"ch": "L",
+"val": "< −125.3",
+"unit": "dB",
+"sub": "no harmonic above the noise"
+},
+{
+"ch": "R",
+"val": "< −125.0",
+"unit": "dB",
+"sub": "no harmonic above the noise"
+}
+],
+"foot": "H2 to H10"
+},
+{
+"key": "thdn_made",
+"head": "THD+N is made of",
+"rows": [
+{
+"ch": "L",
+"val": "100",
+"unit": "%",
+"sub": "noise · distortion <1 % · hum <1 %"
+},
+{
+"ch": "R",
+"val": "100",
+"unit": "%",
+"sub": "noise · distortion <1 % · hum <1 %"
+}
+],
+"foot": "Shares of its power, in the band"
+},
+{
+"key": "thdn",
+"head": "THD+N",
+"rows": [
+{
+"ch": "L",
+"val": "−106.7",
+"unit": "dB",
+"sub": "0.00046 %"
+},
+{
+"ch": "R",
+"val": "−106.7",
+"unit": "dB",
+"sub": "0.00046 %"
+}
+],
+"foot": "20 Hz – 20 kHz"
+},
+{
+"key": "snr",
+"head": "SNR",
+"rows": [
+{
+"ch": "L",
+"val": "106.7",
+"unit": "dB",
+"sub": ""
+},
+{
+"ch": "R",
+"val": "106.7",
+"unit": "dB",
+"sub": ""
+}
+],
+"foot": "The tone against the noise, harmonics left out"
+},
+{
+"key": "harm_groups",
+"head": "Even, odd and group",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "both below the noise"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "both below the noise"
+}
+],
+"foot": "Even harmonics / odd harmonics, against the tone · —: below the noise"
+},
+{
+"key": "residual_levels",
+"head": "Residual levels",
+"rows": [
+{
+"ch": "L",
+"val": "−116.7",
+"unit": "dBV",
+"sub": "noise −116.7 · 10.1 nV/√Hz"
+},
+{
+"ch": "R",
+"val": "−116.7",
+"unit": "dBV",
+"sub": "noise −116.7 · 11.2 nV/√Hz"
+}
+],
+"foot": "THD+N as a level · the noise alone, and its density at 1 kHz"
+},
+{
+"key": "oob",
+"head": "Above the audio band",
+"rows": [
+{
+"ch": "L",
+"val": "—",
+"unit": "",
+"sub": "not seen at 48 kHz"
+},
+{
+"ch": "R",
+"val": "—",
+"unit": "",
+"sub": "not seen at 48 kHz"
+}
+],
+"foot": "At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further"
+},
+{
+"key": "peaks",
+"head": "The two peaks",
+"rows": [
+{
+"ch": "L",
+"val": "0.00",
+"unit": "dB",
+"sub": "+447.2 mV / −447.2 mV"
+},
+{
+"ch": "R",
+"val": "0.00",
+"unit": "dB",
+"sub": "+447.2 mV / −447.2 mV"
+}
+],
+"foot": "Positive over negative: 0 for a wave treated alike both ways"
+},
+{
+"key": "wideband",
+"head": "Wideband level",
+"rows": [
+{
+"ch": "L",
+"val": "−10.00",
+"unit": "dBV",
+"sub": "true peak 447.2 mV · crest 3.01 dB"
+},
+{
+"ch": "R",
+"val": "−10.00",
+"unit": "dBV",
+"sub": "true peak 447.2 mV · crest 3.01 dB"
+}
+],
+"foot": "Everything, no band or weighting: RMS, the true peak between samples, crest factor"
+},
+{
+"key": "sinad",
+"head": "SINAD and ENOB",
+"rows": [
+{
+"ch": "L",
+"val": "106.7",
+"unit": "dB",
+"sub": "17.43 bits"
+},
+{
+"ch": "R",
+"val": "106.7",
+"unit": "dB",
+"sub": "17.43 bits"
+}
+],
+"foot": "The tone against everything else · the bits that equals"
+},
+{
+"key": "window_costs",
+"head": "Hann window",
+"rows": [
+{
+"ch": "L R",
+"val": "−31.5",
+"unit": "dB",
+"sub": "highest side lobe · main lobe 4 bins (1.46 Hz) wide · noise bandwidth 1.5 bins (0.549 Hz) · worst error between bins −1.42 dB"
+}
+],
+"foot": "At 128k points and 48 kHz, the window the readings were read through"
+},
+{
+"key": "averaging",
+"head": "Averages in effect",
+"rows": [
+{
+"ch": "L R",
+"val": "1",
+"unit": "",
+"sub": "overlap 0 %: 1 average"
+}
+],
+"foot": "Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer"
+},
+{
+"key": "polarity",
+"head": "Polarity",
+"rows": [
+{
+"ch": "L",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+},
+{
+"ch": "R",
+"val": "Normal",
+"unit": "",
+"sub": "phase 0.0°"
+}
+],
+"foot": "From the tone’s phase against the generator: near 0° is normal, near 180° inverted"
+},
+{
+"key": "gain",
+"head": "Gain and phase",
+"rows": [
+{
+"ch": "L",
+"val": "0.000",
+"unit": "dB",
+"sub": "0.00°"
+},
+{
+"ch": "R",
+"val": "0.000",
+"unit": "dB",
+"sub": "0.00°"
+}
+],
+"foot": "Against the generator, the analyzer’s delay removed"
+},
+{
+"key": "match",
+"head": "Channel match",
+"rows": [
+{
+"ch": "R−L",
+"val": "0.000",
+"unit": "dB",
+"sub": "0.000°"
+}
+],
+"foot": "At 1 kHz"
+},
+{
+"key": "xtalk",
+"head": "Crosstalk",
+"rows": [
+{
+"ch": "L→R",
+"val": "< −136",
+"unit": "dB",
+"sub": "below the listening input’s noise"
+},
+{
+"ch": "R→L",
+"val": "< −133",
+"unit": "dB",
+"sub": "below the listening input’s noise"
+}
+],
+"foot": "Each output alone; the other input listens"
+}
+]

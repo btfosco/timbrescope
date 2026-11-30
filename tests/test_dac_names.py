@@ -110,8 +110,12 @@ def test_the_level_and_distortion_checks_say_what_they_bear_on_where_they_are_ma
     s["session"]["dut"] = "none"
     out = E.loopback_checks(s, {"L": 0.0, "R": 0.0}, None, 48000,
                             unheard={"R": -90.0})
-    assert [(c["id"], c["outcome"], c.get("channel")) for c in out] == [("path.loopback", "confirmed", None),
+    # the gain alone: what any unity-gain path reads, so noted; with the analyzer's own delay measured too, confirmed
+    assert [(c["id"], c["outcome"], c.get("channel")) for c in out] == [("path.loopback", "noted", None),
                                                                         ("path.unheard", "failed", "R")]
+    from qa403.sweep import LOOPBACK_DELAY_FRAMES
+    timed = E.loopback_checks(s, {"L": 0.0, "R": 0.0}, {"L": LOOPBACK_DELAY_FRAMES[48000], "R": LOOPBACK_DELAY_FRAMES[48000]}, 48000)
+    assert [(c["id"], c["outcome"]) for c in timed] == [("path.loopback", "confirmed")]
     assert json.dumps(out)
 
 
