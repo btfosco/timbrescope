@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import io
 import math
-from typing import List, Optional
+import re
+from typing import List, Optional, Tuple
 
 import matplotlib
 matplotlib.use("Agg")
@@ -130,12 +131,152 @@ def _style(ax, t):
 
 
 def _freq_axis(ax, lo, hi):
+    """A log frequency axis from lo to hi, ticked as the window ticks it (log_ticks)."""
+    from matplotlib.ticker import FixedLocator, FixedFormatter
     ax.set_xscale("log")
     ax.set_xlim(lo, hi)
-    ticks = [t for t in (10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000) if lo <= t <= hi]
-    ax.set_xticks(ticks)
-    ax.set_xticklabels([f"{t // 1000}k" if t >= 1000 else str(t) for t in ticks])
+    ticks = log_ticks(lo, hi)
+    ax.xaxis.set_major_locator(FixedLocator([v for v, _, mj in ticks if mj]))
+    ax.xaxis.set_major_formatter(FixedFormatter([lab for _, lab, mj in ticks if mj]))
+    ax.xaxis.set_minor_locator(FixedLocator([v for v, _, mj in ticks if not mj]))
+    ax.xaxis.set_minor_formatter(FixedFormatter([]))
     ax.set_xlabel("Hz")
+
+# -- the axes as the window labels them ---------------------------------------------------------------------------------
+# One rule per axis kind, the window's own (graph.js niceStep, linAxis, logAxis, pctAxis: tests/test_axes_alike.py runs
+# both for the same ranges and holds them alike): a picture, the API's plot and a report's graph tick and label each
+# axis where and as the window does for the same range, never matplotlib's own (no powers of ten).
+
+def _js_num(x: float) -> str:
+    """A number as JavaScript's String() writes it: a whole number without a point, else the shortest round trip."""
+    if x == int(x) and abs(x) < 1e21:
+        return str(int(x))
+    if 1e-6 <= abs(x) < 1e21:                         # no exponent, as JavaScript writes these
+        from decimal import Decimal
+        return format(Decimal(repr(float(x))), "f")
+    return repr(float(x))
+
+
+def _fixed(v: float, dp: int) -> str:
+    """QA.m: v to dp places, the minus sign the window prints, never "−0"."""
+    t = f"{v:.{dp}f}"
+    if re.fullmatch(r"-0(\.0*)?", t):
+        t = t[1:]
+    return ("\u2212" + t[1:]) if t.startswith("-") else t
+
+
+def nice_step(span: float, n: int = 6, unit: Optional[float] = None) -> float:
+    """graph.js niceStep: the spacing for about n ticks over span, 1, 2, 2.5 or 5 times a power of ten."""
+    raw = max(span, 1e-12) / (n or 6)
+    p = 10 ** math.floor(math.log10(raw))
+
+    def whole(s):
+        return not (unit and unit > 0) or (s >= unit * (1 - 1e-9) and abs(s / unit - round(s / unit)) < 1e-6)
+    for k in (1, 2, 2.5, 5, 10):
+        if k * p >= raw * (1 - 1e-9) and whole(k * p):
+            return k * p
+    return max(1, math.ceil(raw / unit - 1e-9)) * unit if unit and unit > 0 else 10 * p
+
+
+def _dp_of(step: float) -> int:
+    dp = 0
+    while dp < 6 and abs(math.floor(step * 10 ** dp + 0.5) - step * 10 ** dp) > 1e-6:
+        dp += 1
+    return dp
+
+
+def lin_ticks(lo: float, hi: float, step: Optional[float] = None) -> List[Tuple[float, str, bool]]:
+    """graph.js linAxis: (value, label, major) at every whole step from lo to hi, each labelled to the step's places."""
+    step = step or nice_step(hi - lo)
+    dp = _dp_of(step)
+    out = []
+    k = math.ceil(lo / step - 1e-9)
+    while k * step <= hi + step * 1e-6:
+        v = k * step
+        out.append((v, _fixed(0.0 if abs(v) < step * 1e-6 else v, dp), True))
+        k += 1
+    return out
+
+
+def log_ticks(lo: float, hi: float) -> List[Tuple[float, str, bool]]:
+    """graph.js logAxis: a line at 1 to 9 times each power of ten from lo to hi, those at 1, 2 and 5 major and labelled
+    (1k, 2k, 5k from a thousand up), the rest a minor line with no label."""
+    out = []
+    d = 10 ** math.floor(math.log10(lo))
+    while d <= hi * 1.001:
+        for k in range(1, 10):
+            f = float(f"{k * d:.6g}")
+            if f < lo * 0.999 or f > hi * 1.001:
+                continue
+            major = k in (1, 2, 5)
+            out.append((f, (_js_num(f / 1000) + "k" if f >= 1000 else _js_num(f)) if major else "", major))
+        d *= 10
+    return out
+
+
+def pct_ticks(lo_db: float, hi_db: float) -> List[Tuple[float, str, bool]]:
+    """graph.js pctAxis: distortion in percent on its dB scale, a line at 1, 2 and 5 times each power of ten (a decade
+    every 20 dB), each labelled where the span is 70 dB or less, else the decades only; (dB, label, major)."""
+    out = []
+    d = math.floor(lo_db / 20) * 20
+    while d <= hi_db + 1e-9:
+        for i, o in enumerate((0, 6.0206, 13.9794)):
+            v = d + o
+            if lo_db - 1e-9 <= v <= hi_db + 1e-9:
+                out.append((v, _js_num(float(f"{100 * 10 ** (v / 20):.2g}")) if i == 0 or hi_db - lo_db <= 70 else "", True))
+        d += 20
+    return out
+
+
+def _numeric(text: str) -> bool:
+    """Whether a tick's label is a number (matplotlib's own powers of ten among them), not a word."""
+    if "mathdefault" in text or "10^" in text:
+        return True
+    t = text.replace("\u2212", "-").replace("k", "").replace("%", "").replace("°", "").strip()
+    try:
+        float(t)
+        return True
+    except ValueError:
+        return not t
+
+
+def window_axes(axes) -> None:
+    """Each axis of drawn axes (and their twins) ticked and labelled as the window's graph does for the same range: a
+    log axis by log_ticks (a percentage's, its label saying %, by pct_ticks), a linear one by lin_ticks, minor lines
+    only where the window draws them (a log axis's 3, 4, 6 to 9). An axis ticked with words (a run's steps, a band's
+    name) keeps them."""
+    from matplotlib.ticker import FixedLocator, FixedFormatter, NullLocator
+    seen = []
+    for a0 in axes:
+        for ax in [a0] + list(a0.get_shared_x_axes().get_siblings(a0)):
+            if ax in seen or ax.get_label() == MARK_LABEL or not ax.axison:
+                continue
+            seen.append(ax)
+            ax.figure.canvas.draw()
+            for axis, lim, scale in ((ax.xaxis, ax.get_xlim(), ax.get_xscale()), (ax.yaxis, ax.get_ylim(), ax.get_yscale())):
+                if not axis.get_visible() or not len(axis.get_ticklocs()):
+                    continue
+                if not all(_numeric(t.get_text()) for t in axis.get_ticklabels()):
+                    continue                           # words for ticks: kept
+                lo, hi = sorted(lim)
+                if scale == "log" and lo > 0:
+                    if "%" in str(axis.get_label_text()):
+                        ticks = [(100 * 10 ** (v / 20), lab, mj) for v, lab, mj in
+                                 pct_ticks(20 * math.log10(lo / 100), 20 * math.log10(hi / 100))]
+                        major, minor = [(v, lab) for v, lab, _ in ticks], []
+                    else:
+                        ticks = log_ticks(lo, hi)
+                        major, minor = [(v, lab) for v, lab, mj in ticks if mj], [v for v, _, mj in ticks if not mj]
+                elif scale == "linear" and hi > lo:
+                    major, minor = [(v, lab) for v, lab, _ in lin_ticks(lo, hi)], []
+                else:
+                    continue
+                axis.set_major_locator(FixedLocator([v for v, _ in major]))
+                axis.set_major_formatter(FixedFormatter([lab for _, lab in major]))
+                axis.set_minor_locator(FixedLocator(minor) if minor else NullLocator())
+                axis.set_minor_formatter(FixedFormatter([]))
+                (ax.set_xlim if axis is ax.xaxis else ax.set_ylim)(*lim)
+
 
 
 def _volts_scale(peak: float):
@@ -1484,6 +1625,7 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
                     txt.set_color(t["muted"])
         if title:
             ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
+        window_axes([ax])                              # each axis ticked and labelled as the window's graph labels it
         # the bottom margin is the stamp's: the date and run at the right, and over them what of the overlays wasn't laid
         # on or is cut; the maker's mark inside the plot, under the legend (in the margin, at the left, where the plot is
         # an image the name could not be read over)

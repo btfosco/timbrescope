@@ -4349,7 +4349,10 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   logo and its name, inside the plot directly under the legend, as wide as the legend's entries (no smaller than the
   tick labels, no taller than one and a half legend rows; with no legend, in its upper left corner; in the bottom
   margin where the plot is an image: the spectrogram, the waterfall and the burst decay), as `POST /export/png` draws it
-  (a report's graphs carry it above their top right corner), `?view=` (thd:
+  (a report's graphs carry it above their top right corner). Its axes, like a saved picture's and a report's graphs',
+  are ticked and labelled as the window's graph labels the same range: a log frequency axis at 1, 2 and 5 of each
+  decade (20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k) with minor lines between, never powers of ten; a linear axis at
+  the window's step; a percentage at 1, 2 and 5 of each decade. `?view=` (thd:
   `spectrum`, `bands`, `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`; gen: `spectrum`, `bands`,
   `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
   `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,

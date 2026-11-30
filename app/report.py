@@ -1702,6 +1702,7 @@ def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None) -> None:
     plots.brand(fig, theme, x=box[0] + box[2], y=box[1] + box[3] + 0.004, anchor="right", size=7.0)      # above the graph's top right corner
     try:
         plots.draw(ax, m, r, s, view, theme, notes, stimulus)
+        plots.window_axes([ax])                        # each axis ticked and labelled as the window's graph labels it
     except Exception as e:                             # noqa: BLE001  (a view this run has no data for)
         ax.clear()
         ax.set_axis_off()

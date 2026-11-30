@@ -2602,6 +2602,9 @@
   // -- the public part -------------------------------------------------------------------------------------------------------------
   QA.graph = {
     PAD,
+    // the axes' ticks and words by kind, as every picture of a graph has them too (app/plots.py log_ticks, lin_ticks,
+    // pct_ticks follow these, and tests/test_axes_alike.py holds the two alike)
+    axes: { niceStep, linAxis, logAxis, pctAxis },
     model: () => M,
     // what the page's graph draws, for a writer to be given whole: the drawn model's own, else resolved as it would be
     selection(page) {
