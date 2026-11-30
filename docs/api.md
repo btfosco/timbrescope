@@ -4349,10 +4349,14 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   logo and its name, inside the plot directly under the legend, as wide as the legend's entries (no smaller than the
   tick labels, no taller than one and a half legend rows; with no legend, in its upper left corner; in the bottom
   margin where the plot is an image: the spectrogram, the waterfall and the burst decay), as `POST /export/png` draws it
-  (a report's graphs carry it above their top right corner). Its axes, like a saved picture's and a report's graphs',
-  are ticked and labelled as the window's graph labels the same range: a log frequency axis at 1, 2 and 5 of each
-  decade (20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k) with minor lines between, never powers of ten; a linear axis at
-  the window's step; a percentage at 1, 2 and 5 of each decade. `?view=` (thd:
+  (a report's graphs carry it above their top right corner; a view that writes words in its plot, such as a DAC's
+  checks drawn as text, keeps it in the margin too). An axis whose kind its painter declares is ticked as the window
+  ticks that kind, here, in a saved picture and in a report: a log frequency axis at 1, 2 and 5 of each decade (20, 50,
+  100, 200, 500, 1k, 2k, 5k, 10k, 20k) with minor lines between, never powers of ten; a linear frequency axis as 5k;
+  a percentage on its dB scale at 1, 2 and 5 of each decade; degrees signed, every 45° over a whole turn. The window's
+  PNG button sends its own axes (`axes` of `POST /export/png`: each axis's range and ticks in the plot's data
+  coordinates), so its picture says exactly what the window's graph says; an axis drawn in a unit the window's can't be
+  put into keeps the picture's own. `?view=` (thd:
   `spectrum`, `bands`, `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`; gen: `spectrum`, `bands`,
   `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
   `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,

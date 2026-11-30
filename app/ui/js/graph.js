@@ -128,7 +128,7 @@
     const vals = [];
     chans.forEach((c) => B[c].forEach((v) => { if (ok(v)) vals.push(v + off); }));
     const y = fitAxis(vals, 30, { n: 7 });
-    const M = { kind: 'bands', x: logAxis(B.lo[0], B.hi[B.hi.length - 1]), y, xUnit: 'Hz', yUnit: unit, series: [], markers: [] };
+    const M = { kind: 'bands', x: logAxis(B.lo[0], B.hi[B.hi.length - 1]), y, xUnit: 'Hz', yUnit: unit, series: [], markers: [], off };
     chans.forEach((c, j) => {
       // each channel takes its own half of the band (the whole of it when the other is hidden), a hair apart
       const bars = B.f.map((f, i) => { const a = Math.log(B.lo[i]), w = (Math.log(B.hi[i]) - a) / chans.length; return [Math.exp(a + j * w + w * 0.06), Math.exp(a + (j + 1) * w - w * 0.06), ok(B[c][i]) ? B[c][i] + off : null]; });
@@ -1006,7 +1006,7 @@
     for (let d = Math.floor(L0); d <= Math.ceil(L1); d++) {
       [1, 2, 5].forEach((k) => { const v = Math.log10(k) + d; if (v >= L0 - 1e-9 && v <= L1 + 1e-9) ticks.push({ v, major: k === 1, label: fmt(k * Math.pow(10, d)) }); });
     }
-    return { lo: L0, hi: L1, log: false, ticks, map: (v) => (v - L0) / (L1 - L0), inv: (t) => L0 + t * (L1 - L0) };
+    return { lo: L0, hi: L1, log: false, log10: true, ticks, map: (v) => (v - L0) / (L1 - L0), inv: (t) => L0 + t * (L1 - L0) };
   };
   const ohmFmt = (z) => (z >= 1000 ? +(z / 1000).toPrecision(3) + 'k' : z >= 1 ? String(+z.toPrecision(3)) : +(z * 1000).toPrecision(3) + 'm');
 
@@ -2605,6 +2605,23 @@
     // the axes' ticks and words by kind, as every picture of a graph has them too (app/plots.py log_ticks, lin_ticks,
     // pct_ticks follow these, and tests/test_axes_alike.py holds the two alike)
     axes: { niceStep, linAxis, logAxis, pctAxis },
+    // The one conversion of the graph's axes into the plot's data coordinates, as a picture is to draw them: each its
+    // range, the unit its data is in, the words of its unit, and its ticks (position and words). An axis drawn as log10
+    // on a linear scale (impedance, damping factor) is put back into its unit; a level drawn in another unit or as a
+    // density (dBu, dBr, W, an external gain: the model's `off`) is put back into the dBV its data is in, its words
+    // still the window's; a percentage stays on the dB scale it is drawn on. The picture puts each into its own unit
+    // or, where the two units can't be compared, leaves that axis as its painter drew it (app/plots.py window_ticks).
+    pictureAxes(Mo) {
+      const one = (A, unit, off, words) => {
+        if (!A || !unit || !ok(A.lo) || !ok(A.hi) || !(A.hi > A.lo)) return null;
+        const at = (v) => (A.log10 ? Math.pow(10, v) : v - off);
+        const ticks = (A.ticks || []).filter((t) => ok(t.v) && t.v >= A.lo - 1e-9 * Math.abs(A.hi - A.lo) && t.v <= A.hi + 1e-9 * Math.abs(A.hi - A.lo)).map((t) => [at(t.v), t.label || '']);
+        return { lo: at(A.lo), hi: at(A.hi), unit, words: words || unit, ticks, zoomed: !!Mo.zoomed };
+      };
+      if (!Mo || !Mo.x || !Mo.y) return null;
+      const off = ok(Mo.off) && Mo.off !== 0 && (Mo.kind === 'spectrum' || Mo.kind === 'bands') ? Mo.off : 0;
+      return { x: one(Mo.x, Mo.xUnit, 0), y: one(Mo.y, Mo.y.pct ? '%' : off ? 'dBV' : Mo.yUnit, off, Mo.y.pct ? '%' : Mo.yUnit) };
+    },
     model: () => M,
     // what the page's graph draws, for a writer to be given whole: the drawn model's own, else resolved as it would be
     selection(page) {

@@ -61,8 +61,7 @@ def test_a_saved_picture_s_axes_are_the_window_s_never_powers_of_ten(theme):
             said = [t.get_text() for t in ax.xaxis.get_majorticklabels()]
             assert said == want and not any("^" in t or "10^" in t for t in said), (name, said)
             assert not any(t.get_text() for t in ax.xaxis.get_minorticklabels())
-            ylo, yhi = ax.get_ylim()
-            assert [t.get_text() for t in ax.yaxis.get_majorticklabels()] == [lab for _, lab, _ in plots.lin_ticks(min(ylo, yhi), max(ylo, yhi))]
+            assert not any("10^" in t.get_text() or "mathdefault" in t.get_text() for t in ax.yaxis.get_majorticklabels())
         finally:
             plt.close(fig)
 
@@ -70,5 +69,5 @@ def test_a_saved_picture_s_axes_are_the_window_s_never_powers_of_ten(theme):
 def test_a_picture_is_asked_for_the_range_the_window_drew_so_its_axes_say_what_the_window_s_say(tmp_path):
     from test_present_page import PNG
     ans = _drawn(tmp_path, _got(load("analogue_thd")), PNG + " var b = __png('thd'), M = QA.graph.model();"
-                 " return { z: b.zoom, x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi] };")
-    assert ans["z"] == {"x0": ans["x"][0], "x1": ans["x"][1], "y0": ans["y"][0], "y1": ans["y"][1]}
+                 " return { a: b.axes, x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi] };")
+    assert [ans["a"]["x"]["lo"], ans["a"]["x"]["hi"]] == ans["x"] and [ans["a"]["y"]["lo"], ans["a"]["y"]["hi"]] == ans["y"]

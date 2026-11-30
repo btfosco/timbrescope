@@ -193,3 +193,59 @@ def test_a_legend_set_outside_the_plot_leaves_the_mark_inside_it():
         assert ab.x0 <= mb.x0 and mb.x1 <= ab.x1 and ab.y0 <= mb.y0 and mb.y1 <= ab.y1
     finally:
         plt.close(fig)
+
+
+def test_a_view_that_writes_words_in_its_plot_and_a_legend_with_no_room_keep_the_mark_in_the_margin():
+    pytest.importorskip("matplotlib")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import sys as _sys
+    from pathlib import Path
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from present_claims import load
+    from app import settings as ST
+    res = load("dac_thd")["results"]
+    views = {k: v for k, v in res["graph"]["views"].items() if k != "checks"}
+    dac = dict(res, graph=dict(res["graph"], views=views))           # the path checks drawn as words
+    fig = plots.picture("dac", dac, ST.defaults(), view="checks")
+    try:
+        mark, ax = _mark_of(fig), fig.axes[0]
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        assert plots.writes_words(ax) and mark.get_window_extent(r).y1 <= ax.get_window_extent(r).y0   # in the margin
+    finally:
+        plt.close(fig)
+    fig = plt.figure(figsize=(8, 3.0), dpi=150)
+    try:
+        ax = fig.add_subplot(111)
+        for i in range(14):
+            ax.plot([1, 2], [i, i], label=f"series {i}")
+        ax.legend(loc="center right", fontsize=8, frameon=False)
+        fig.tight_layout()
+        assert plots.mark_in_plot(fig, ax, "dark") is None              # neither below nor above: the caller's margin
+        assert not [a for a in fig.axes if a.get_label() == plots.MARK_LABEL]
+    finally:
+        plt.close(fig)
+
+
+def test_beside_a_legend_at_the_right_the_mark_keeps_the_legend_s_inset_from_the_frame():
+    pytest.importorskip("matplotlib")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=(1800 / 150, 780 / 150), dpi=150)
+    try:
+        ax = fig.add_subplot(111)
+        for lab in ("IN R", "IN L"):
+            ax.plot([1, 2], [0, 1], label=lab)
+        ax.legend(loc="upper right", fontsize=8, frameon=False)
+        fig.tight_layout()
+        plots.mark_in_plot(fig, ax, "dark")
+        mark = _mark_of(fig)
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        eb, ab, mb = plots._entries_box(ax.get_legend(), r), ax.get_window_extent(r), mark.get_window_extent(r)
+        assert ab.x1 - mb.x1 >= ab.x1 - eb.x1 - 1.0                       # as far from the frame as the entries are
+    finally:
+        plt.close(fig)

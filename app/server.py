@@ -773,7 +773,7 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_annotations(self, rid):
         self._json(200, {"annotations": self.ctl.set_annotations(rid, self._body().get("annotations"))})
 
-    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text, analysis?: as measured|analysed again (Level & distortion), stimulus?, fitted?, kept?, channels? (a DAC run's tone, its fitted tones as stems, what the run kept of it, the channels drawn: L, R or LR; a picture of one tone draws no overlay)}.")
+    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text, analysis?: as measured|analysed again (Level & distortion), stimulus?, fitted?, kept?, channels? (a DAC run's tone, its fitted tones as stems, what the run kept of it, the channels drawn: L, R or LR; a picture of one tone draws no overlay), axes? (the window's axes: {x, y: {lo, hi, unit, ticks: [[value, words]]}} in data coordinates; each put into the picture's unit, or left as the picture draws it where the units can't be compared)}.")
     def post_export_png(self):
         b = self._body()
         width, height = b.get("width", 1800), b.get("height", 780)
@@ -783,7 +783,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, self.ctl.export_png(b.get("runId"), b.get("measurement"), b.get("view"), str(b.get("theme", "light")),
                                             int(width), int(height), b.get("overlays"), b.get("zoom"),
                                             b.get("title"), b.get("stamp"), b.get("stimulus"), b.get("analysis"),
-                                            bool(b.get("fitted", False)), bool(b.get("kept", False)), b.get("channels")))
+                                            bool(b.get("fitted", False)), bool(b.get("kept", False)), b.get("channels"),
+                                            b.get("axes")))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/steps/([0-9]+)", "A stepped sweep's step (from 0): its spectrum and triggered waveform.")
     def get_run_step(self, rid, i):
@@ -1266,7 +1267,7 @@ BODY: Dict[str, tuple] = {
     "post_run_residual": ("path",),
     "post_tvf_testfile": ("path",),
     "put_run_annotations": ("annotations",),
-    "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp", "stimulus", "analysis", "fitted", "kept", "channels"),
+    "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp", "stimulus", "analysis", "fitted", "kept", "channels", "axes"),
     "put_run_note": ("note",),
     "post_run_open": ("settings",),
     "post_run_analyse": ("settings", "keep"),

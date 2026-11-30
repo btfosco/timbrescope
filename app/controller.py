@@ -10066,7 +10066,7 @@ class Controller:
                    width: int = 1800, height: int = 780, overlays=None, zoom: Optional[dict] = None,
                    title: Optional[str] = None, stamp=None, stimulus: Optional[str] = None,
                    analysis: Optional[str] = None, fitted: bool = False, kept: bool = False,
-                   channels: Optional[str] = None) -> dict:
+                   channels: Optional[str] = None, axes: Optional[dict] = None) -> dict:
         """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw.
         overlays: run ids to lay on it (True: the ones on the window's graph); zoom {x0, x1, y0, y1}; title: instead of
         the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text. On a page
@@ -10074,7 +10074,9 @@ class Controller:
         default); a digital run's tone (stimulus, the default tone by default; fitted: its fitted tones as stems;
         kept: what the run kept of it, in the run's own view named, spectrum-near or spectrum-log among them; channels:
         L, R or LR, those drawn), named in the file's name, so pictures of different tones never overwrite each other.
-        A picture of one tone draws no overlay (each is named as left out, as the window leaves it out)."""
+        A picture of one tone draws no overlay (each is named as left out, as the window leaves it out). axes: the
+        window's axes for the view ({x, y: {lo, hi, unit, ticks}}, in data coordinates): the picture takes each whose
+        unit it can put into its own (plots.window_ticks)."""
         from .plots import VIEW_MAP, render_png, views_of
         if theme not in ("light", "dark", "bw"):
             raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
@@ -10129,7 +10131,8 @@ class Controller:
         done = []
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
-                         title=title, stamp=stamp, overlays_out=done, stimulus=stim)
+                         title=title, stamp=stamp, overlays_out=done, stimulus=stim,
+                         axes=axes if isinstance(axes, dict) else None)
         ids = [i for i in ov_ids if i != rid]
         laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
         off = [i for i, (_, ok, _w) in zip(ids, done) if not ok]  # and those left out apart: never the plain export's name

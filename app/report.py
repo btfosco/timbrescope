@@ -2151,6 +2151,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
             plots.draw(ax, m, main["results"], main["settings"], view, theme)
             done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme,
                                        main=main["results"])
+            plots.window_axes([ax])                    # each declared axis ticked as the window ticks its kind
             for r, (_, ok, why) in zip(earlier, done):
                 (drawn.append(_run_label(r) + (f" ({why})" if why else "")) if ok else left.append((_run_label(r), why)))
             if ax.get_legend_handles_labels()[1]:

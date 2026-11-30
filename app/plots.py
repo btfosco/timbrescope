@@ -95,10 +95,11 @@ DIST_VIEWS = ("thdn", "harmonics", "evenodd", "thdnorm", "hnorm")
 
 
 def _pct_axis(ax):
-    """The dB scale labelled in percent: a log axis, a decade every 20 dB."""
-    from matplotlib.ticker import FuncFormatter, MultipleLocator
-    ax.yaxis.set_major_locator(MultipleLocator(20))
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{100 * 10 ** (v / 20):g}"))
+    """The dB scale labelled in percent: a log axis, a decade every 20 dB, lines at 1, 2 and 5 (pct_ticks)."""
+    lo, hi = sorted(ax.get_ylim())
+    declare(ax.yaxis, "pct")
+    _set_ticks(ax.yaxis, *_kind_ticks("pct", lo, hi))
+    _pct_words(ax.yaxis, hi - lo)
     ax.set_ylabel("%")
 
 
@@ -132,14 +133,10 @@ def _style(ax, t):
 
 def _freq_axis(ax, lo, hi):
     """A log frequency axis from lo to hi, ticked as the window ticks it (log_ticks)."""
-    from matplotlib.ticker import FixedLocator, FixedFormatter
     ax.set_xscale("log")
     ax.set_xlim(lo, hi)
-    ticks = log_ticks(lo, hi)
-    ax.xaxis.set_major_locator(FixedLocator([v for v, _, mj in ticks if mj]))
-    ax.xaxis.set_major_formatter(FixedFormatter([lab for _, lab, mj in ticks if mj]))
-    ax.xaxis.set_minor_locator(FixedLocator([v for v, _, mj in ticks if not mj]))
-    ax.xaxis.set_minor_formatter(FixedFormatter([]))
+    declare(ax.xaxis, "logfreq")
+    _set_ticks(ax.xaxis, *_kind_ticks("logfreq", lo, hi))
     ax.set_xlabel("Hz")
 
 # -- the axes as the window labels them ---------------------------------------------------------------------------------
@@ -228,55 +225,137 @@ def pct_ticks(lo_db: float, hi_db: float) -> List[Tuple[float, str, bool]]:
     return out
 
 
-def _numeric(text: str) -> bool:
-    """Whether a tick's label is a number (matplotlib's own powers of ten among them), not a word."""
-    if "mathdefault" in text or "10^" in text:
-        return True
-    t = text.replace("\u2212", "-").replace("k", "").replace("%", "").replace("°", "").strip()
-    try:
-        float(t)
-        return True
-    except ValueError:
-        return not t
+# The kinds of axis a painter declares (declare): each ticked by its kind's rule, the window's for that kind, over the
+# range drawn; an axis no painter declared keeps the ticks its painter gave it
+AXIS_KINDS = ("logfreq", "linfreq", "pct", "degrees")
+
+
+def declare(axis, kind: str) -> None:
+    """A painter's word on what an axis is: one of AXIS_KINDS (window_axes ticks it so, and nothing else)."""
+    assert kind in AXIS_KINDS, kind
+    axis._timbrescope_kind = kind
+
+
+def _hz_label(v: float) -> str:
+    """graph.js hzFmt on a linear frequency axis: 5k from a thousand up."""
+    return (_js_num(v / 1000) + "k") if abs(v) >= 1000 else _js_num(v)
+
+
+def _kind_ticks(kind: str, lo: float, hi: float) -> Tuple[list, list]:
+    """(major [(value, words)], minor [value]) of an axis of `kind` from lo to hi, as the window ticks that kind."""
+    if kind == "logfreq":
+        t = log_ticks(lo, hi)
+        return [(v, lab) for v, lab, mj in t if mj], [v for v, _, mj in t if not mj]
+    if kind == "linfreq":                      # graph.js: linAxis(fmin, fmax, niceStep(span, 10), hzFmt)
+        step = nice_step(hi - lo, 10)
+        return [(v, _hz_label(v)) for v, _, _ in lin_ticks(lo, hi, step)], []
+    if kind == "pct":                          # the dB scale labelled in percent (graph.js pctAxis)
+        return [(v, lab) for v, lab, _ in pct_ticks(lo, hi)], []
+    # degrees: a whole turn and more every 45°, else the window's step, each signed and with its sign of degrees
+    step = 45.0 if hi - lo >= 270 else nice_step(hi - lo)
+    dp = _dp_of(step)
+    return [(v, (("+" if v > 0 else "") + _fixed(v, dp) if abs(v) > 1e-9 else _fixed(0.0, dp)) + "°")
+            for v, _, _ in lin_ticks(lo, hi, step)], []
+
+
+def _pct_words(axis, span: float) -> None:
+    """A percentage on its dB scale says each line by its value (pct_ticks' words: every line where the span is 70 dB
+    or less, else the decades), so the words follow the value wherever it is asked."""
+    from matplotlib.ticker import FuncFormatter
+
+    def say(v, _pos=None):
+        decade = abs(v / 20 - round(v / 20)) < 1e-6
+        return _js_num(float(f"{100 * 10 ** (v / 20):.2g}")) if decade or span <= 70 else ""
+    axis.set_major_formatter(FuncFormatter(say))
+
+
+def _set_ticks(axis, major: list, minor: list) -> None:
+    from matplotlib.ticker import FixedLocator, FixedFormatter, NullLocator
+    axis.set_major_locator(FixedLocator([v for v, _ in major]))
+    axis.set_major_formatter(FixedFormatter([lab for _, lab in major]))
+    axis.set_minor_locator(FixedLocator(minor) if minor else NullLocator())
+    axis.set_minor_formatter(FixedFormatter([]))
 
 
 def window_axes(axes) -> None:
-    """Each axis of drawn axes (and their twins) ticked and labelled as the window's graph does for the same range: a
-    log axis by log_ticks (a percentage's, its label saying %, by pct_ticks), a linear one by lin_ticks, minor lines
-    only where the window draws them (a log axis's 3, 4, 6 to 9). An axis ticked with words (a run's steps, a band's
-    name) keeps them."""
-    from matplotlib.ticker import FixedLocator, FixedFormatter, NullLocator
+    """Each axis a painter declared (declare), on these axes and their twins, ticked by its kind's rule over the range
+    drawn: the window's rule for that kind. An axis the window's own ticks were put on (window_ticks), and one no
+    painter declared, is left as it is."""
     seen = []
     for a0 in axes:
         for ax in [a0] + list(a0.get_shared_x_axes().get_siblings(a0)):
             if ax in seen or ax.get_label() == MARK_LABEL or not ax.axison:
                 continue
             seen.append(ax)
-            ax.figure.canvas.draw()
-            for axis, lim, scale in ((ax.xaxis, ax.get_xlim(), ax.get_xscale()), (ax.yaxis, ax.get_ylim(), ax.get_yscale())):
-                if not axis.get_visible() or not len(axis.get_ticklocs()):
-                    continue
-                if not all(_numeric(t.get_text()) for t in axis.get_ticklabels()):
-                    continue                           # words for ticks: kept
+            for axis, lim in ((ax.xaxis, ax.get_xlim()), (ax.yaxis, ax.get_ylim())):
+                kind = getattr(axis, "_timbrescope_kind", None)
                 lo, hi = sorted(lim)
-                if scale == "log" and lo > 0:
-                    if "%" in str(axis.get_label_text()):
-                        ticks = [(100 * 10 ** (v / 20), lab, mj) for v, lab, mj in
-                                 pct_ticks(20 * math.log10(lo / 100), 20 * math.log10(hi / 100))]
-                        major, minor = [(v, lab) for v, lab, _ in ticks], []
-                    else:
-                        ticks = log_ticks(lo, hi)
-                        major, minor = [(v, lab) for v, lab, mj in ticks if mj], [v for v, _, mj in ticks if not mj]
-                elif scale == "linear" and hi > lo:
-                    major, minor = [(v, lab) for v, lab, _ in lin_ticks(lo, hi)], []
-                else:
+                if kind is None or getattr(axis, "_timbrescope_window", False) or not hi > lo or (kind == "logfreq" and lo <= 0):
                     continue
-                axis.set_major_locator(FixedLocator([v for v, _ in major]))
-                axis.set_major_formatter(FixedFormatter([lab for _, lab in major]))
-                axis.set_minor_locator(FixedLocator(minor) if minor else NullLocator())
-                axis.set_minor_formatter(FixedFormatter([]))
+                _set_ticks(axis, *_kind_ticks(kind, lo, hi))
+                if kind == "pct":
+                    _pct_words(axis, hi - lo)
                 (ax.set_xlim if axis is ax.xaxis else ax.set_ylim)(*lim)
 
+
+def _axis_unit(label: str) -> str:
+    """An axis label's unit: the first of its comma-separated parts that begins with a unit ("IN L, mV" says mV, "dBV
+    at the output" dBV, "% of its peak" %), else what its head names in brackets ("Level (dBFS)"), else the first word
+    of its head ("DF, against 8 Ω" says DF)."""
+    parts = [x.strip() for x in str(label or "").split(",")]
+    for part in parts:
+        if part and part.split(" ", 1)[0] in _UNIT_WORDS:
+            return part.split(" ", 1)[0]
+    head = parts[0] if parts else ""
+    m = re.fullmatch(r"[^()]*\(([^()]+)\)", head)
+    if m:
+        return m.group(1).strip()
+    return head.split(" ", 1)[0] if head else ""
+
+
+# the units an axis label can begin with, as the window and the pictures write them
+_UNIT_WORDS = ("Hz", "dB", "dBV", "dBu", "dBr", "dBW", "dBFS", "dBc", "V", "mV", "µV", "W", "mW", "Ω", "%", "ms", "µs", "s",
+               "seconds", "minutes", "degrees", "ppm")
+
+
+def window_ticks(ax, axes: Optional[dict]) -> dict:
+    """The window's own axes put on a picture of the same view (axes: {x, y: {lo, hi, unit, words, ticks [[value,
+    words]], zoomed}} in the plot's data coordinates, QA.graph.pictureAxes): each axis whose unit is the picture's own,
+    or one of its dimension (mV onto V), takes the window's ticks, words and all (an unlabelled tick a minor line), and
+    its unit's words; its range is the window's where the window is zoomed, else the window's widened to hold what the
+    painter drew (its room for a legend and limit lines). An axis whose units can't be compared is left as its painter
+    drew it. Returns the range applied, as a zoom."""
+    out = {}
+    for k, axis in (("x", ax.xaxis), ("y", ax.yaxis)):
+        a = (axes or {}).get(k)
+        if not isinstance(a, dict) or not isinstance(a.get("ticks"), list):
+            continue
+        mine = ax.get_xlabel() if k == "x" else ax.get_ylabel()
+        unit = _axis_unit(str(a.get("unit") or ""))
+        f = 1.0 if unit == _axis_unit(mine) else _scale(unit, _axis_unit(mine))
+        try:
+            lo, hi = float(a["lo"]) * f, float(a["hi"]) * f
+        except (TypeError, ValueError, KeyError):
+            continue
+        if f is None or not (math.isfinite(lo) and math.isfinite(hi) and hi > lo):
+            continue
+        if (ax.get_xscale() if k == "x" else ax.get_yscale()) == "log" and lo <= 0:
+            continue
+        ticks = [(float(v) * f, str(w)) for v, w in a["ticks"] if isinstance(v, (int, float)) and math.isfinite(v)]
+        if not a.get("zoomed"):                      # unzoomed: the painter's own room kept too
+            own = sorted(ax.get_xlim() if k == "x" else ax.get_ylim())
+            lo, hi = min(lo, own[0]), max(hi, own[1])
+        _set_ticks(axis, [(v, w) for v, w in ticks if w], [v for v, w in ticks if not w])
+        axis._timbrescope_window = True
+        (ax.set_xlim if k == "x" else ax.set_ylim)(lo, hi)
+        words = str(a.get("words") or "")
+        if words and _axis_unit(words) != _axis_unit(mine):   # the unit as the window says it (its ticks' words are in it)
+            if _unit_key(mine) == _axis_unit(mine):          # a label that is its unit, and words after it: the unit replaced
+                (ax.set_xlabel if k == "x" else ax.set_ylabel)(words + mine[len(_unit_key(mine)):])
+            else:                                            # else the window's own words for the axis
+                (ax.set_xlabel if k == "x" else ax.set_ylabel)(words)
+        out[k + "0"], out[k + "1"] = lo, hi
+    return out
 
 
 def _volts_scale(peak: float):
@@ -325,6 +404,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.axhline(0, color=t["major"], linewidth=0.6)
             ax.set_xlabel("ms, two cycles of the mains" + (f", found at {w['hz']:.3f} Hz" if w.get("locked") else ""))
             ax.set_ylabel(unit)
+            if unit == "degrees":
+                declare(ax.yaxis, "degrees")
         title += " · the hum by itself" + ("" if (w or {}).get("locked") else " (no hum to lock to: the noise, averaged)")
     elif m == "thd" and view == "transfer":
         tr = g.get("transfer") or {"x": []}
@@ -339,8 +420,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                             label=f"IN {c}, {'going up' if h == 'up' else 'coming down'}")
         ax.axhline(0, color=t["major"], linewidth=0.6)
         ax.set_xlim(-100, 100)
-        ax.set_xlabel("the tone's own value, % of its peak")
+        ax.set_xlabel("% of the tone’s peak")             # the window's words for this axis
         ax.set_ylabel(unit)
+        if unit == "degrees":
+            declare(ax.yaxis, "degrees")
         title += " · transfer curve: departure from a straight line"
     elif m == "zout" and view == "spk":
         if not results.get("speaker"):
@@ -398,9 +481,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         top = max(10 if m == "thd" else -90, math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10)
         ax.set_ylim(top - (190 if m == "thd" else 90), top)
         if lin:
-            from matplotlib.ticker import FuncFormatter
             ax.set_xlim(sp["fmin"], sp["fmax"])
-            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+            declare(ax.xaxis, "linfreq")                # 5k from a thousand up, the window's step
             ax.set_xlabel("Hz, linear")
         else:
             _freq_axis(ax, sp["fmin"], sp["fmax"])
@@ -430,6 +512,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=0.8, label="IN " + c)
         ax.set_xlabel("ms, from the fundamental's rising zero crossing")
         ax.set_ylabel(unit)
+        if unit == "degrees":
+            declare(ax.yaxis, "degrees")
         title += " · residual: the signal less its fundamental"
     elif m == "thd" and view == "xy":
         w = g["waveform"]
@@ -449,6 +533,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else
                               f", from the {tk.lower()} crossing of {w['trig']['level']:g} V on IN {w['trig']['ch']}" if tk in ("Rising", "Falling") and w["trig"]["found"] else ""))
         ax.set_ylabel(unit)
+        if unit == "degrees":
+            declare(ax.yaxis, "degrees")
         title += " · waveform"
     elif m == "fr" and results.get("nothingRead") and view in ("gain", "phase", "bode", "gd", "pd", "harmonics", "nyquist", "nichols", "coherence"):
         # no point of the response was kept: no drawing, and why in its place (the time views keep the impulse response)
@@ -492,6 +578,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         last = max((s["f"][-1] for k, _, _ in series for s in [g.get(k)] if s and s["f"]), default=min(24000, fs / 2))
         _freq_axis(ax, 10, last)                                            # to the sweep's last point (the headline may point above 20 kHz)
         ax.set_ylabel({"gain": "dB", "phase": "degrees", "gd": "µs", "pd": "µs"}[view])
+        if view == "phase":
+            declare(ax.yaxis, "degrees")
         if view == "gain" and show_lim and not rel and settings["fr"]["norm"] == "1 kHz":
             for sgn in (1, -1):
                 ax.hlines(sgn * lim["fr"], 20, 20000, colors=t["limit"], linestyles="dashed", linewidth=1)
@@ -540,6 +628,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                         color=t["muted"], linestyle="dotted", linewidth=1)
         _freq_axis(ax, min(f) / 1.2, max(f) * 1.2)
         ax.set_ylabel(unit)
+        if unit == "degrees":
+            declare(ax.yaxis, "degrees")
         if view == "thdn" and show_lim:
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid), THD (dashed)" + (", noise floor (dotted)" if results.get("floors") else ""), "level": "level", "gain": "gain",
@@ -572,6 +662,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         if view == "impedance":
             ax.set_yscale("log")
         ax.set_ylabel({"impedance": "Ω", "phase": "degrees", "rx": "Ω"}[view])
+        if view == "phase":
+            declare(ax.yaxis, "degrees")
         title = f"Impedance of {results.get('part') or 'the part'} through {results['rs']:g} Ω"
     elif m == "pop":
         if view == "whole":
@@ -809,7 +901,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         drawn = [v for c in "LR" if g.get(c) for v in (g[c].get("mag" if view == "impedance" else "df") or []) if v is not None and np.isfinite(v) and v > 0]
         if view in ("impedance", "df") and drawn:        # a log scale needs something above zero (an input's run has no damping factor)
             ax.set_yscale("log")
-        ax.set_ylabel({"impedance": "Ω", "df": f"against {results['nominal']:g} Ω", "phase": "degrees", "rx": "Ω"}[view])
+        ax.set_ylabel({"impedance": "Ω", "df": f"DF, against {results['nominal']:g} Ω", "phase": "degrees", "rx": "Ω"}[view])
+        if view == "phase":
+            declare(ax.yaxis, "degrees")
         loads = " and ".join("open" if r <= 0 else f"{r:g} Ω" for r in results["loads"])
         if results.get("side") == "input":
             if view == "df":
@@ -1013,9 +1107,8 @@ def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "li
     top = math.ceil(max(max(sp[c + "mx"]) for c in chans) / 100) * 10 + 10
     ax.set_ylim(top - 190, top)
     if lin:
-        from matplotlib.ticker import FuncFormatter
         ax.set_xlim(sp["fmin"], sp["fmax"])
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+        declare(ax.xaxis, "linfreq")                    # 5k from a thousand up, the window's step
         ax.set_xlabel("Hz, linear")
     else:
         _freq_axis(ax, sp["fmin"], sp["fmax"])
@@ -1449,7 +1542,14 @@ def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str
 MARK_LABEL = "the maker's mark"
 # the views whose plot is an image the name could not be read over: the mark stays in the margin there
 MARK_IN_MARGIN = ("spectrogram", "waterfall", "burst")
-MARK_TYPICAL = ("IN L", "IN R")                     # the legend a mark with none beside it is sized by
+MARK_TYPICAL = ("IN L", "IN R")
+
+
+def writes_words(ax) -> bool:
+    """Whether a view writes words in its plot area (a DAC run's checks drawn as text, a view with nothing to draw saying
+    why): the mark then stays in the margin, never over them. A note on the graph is not such words."""
+    from matplotlib.text import Annotation
+    return any(not isinstance(tx, Annotation) and str(tx.get_text()).strip() for tx in ax.texts)                     # the legend a mark with none beside it is sized by
 
 
 def _entries_box(leg, renderer):
@@ -1466,7 +1566,8 @@ def mark_in_plot(fig, ax, theme: str = "light"):
     edge on the entries' left edge, as wide as the entries (handles and labels as drawn), the name no smaller than the
     tick labels and the mark no taller than one and a half of the legend's rows; above the legend where there is no
     room below it; with no legend, in the corner the legend would have had (the upper left), sized as beside a typical
-    two-entry legend. Inside the axes, clear of the legend, the title and the axis labels. Returns the mark's axes."""
+    two-entry legend. Inside the axes, clear of the legend, the title and the axis labels. Returns the mark's axes, or
+    None where it fits neither below nor above the legend (the caller puts it in the margin)."""
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
     dpi = fig.dpi
@@ -1498,12 +1599,20 @@ def mark_in_plot(fig, ax, theme: str = "light"):
         x, y = a.x0 + pad, a.y1 - pad - h
     else:
         x, y = box.x0, min(lb.y0, box.y0) - gap - h
-        if y < a.y0 + pad and max(lb.y1, box.y1) + gap + h <= a.y1 - 1:
+        if y < a.y0 + pad:
             y = max(lb.y1, box.y1) + gap              # no room under it: above it
-    x = min(max(x, a.x0 + 1), a.x1 - w - 1)
+            if y + h > a.y1 - 1:                      # nor above: in the margin, never over the legend's entries
+                return None
+    right = box.x1 if lb is not None and box.x1 + box.x0 > a.x1 + a.x0 else a.x1 - 1   # a legend at the right: its inset
+    x = min(max(x, a.x0 + 1), right - w)
     y = min(max(y, a.y0 + 1), a.y1 - h - 1)           # inside the plot, whatever is there: clear of the axes' words
     W, H = fig.get_size_inches() * dpi
-    return brand(fig, theme, x=x / W, y=y / H, anchor="left", size=size)
+    mark = brand(fig, theme, x=x / W, y=y / H, anchor="left", size=size)
+    over = mark.get_window_extent(r).x1 - right        # as drawn: never past the right edge it keeps
+    if over > 0:
+        p = mark.get_position()
+        mark.set_position([p.x0 - over / W, p.y0, p.width, p.height])
+    return mark
 
 
 STAMP_PT = 6.5                                     # the PNG's bottom line, in points
@@ -1569,7 +1678,7 @@ def _brand_px(size: float) -> float:
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
                theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
                zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
-               overlays_out: Optional[list] = None, stimulus: Optional[dict] = None) -> bytes:
+               overlays_out: Optional[list] = None, stimulus: Optional[dict] = None, axes: Optional[dict] = None) -> bytes:
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
     missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
     function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
@@ -1577,10 +1686,11 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     zoom, the span of the zoomed and the main run's own scales: a zoom in cuts an overlay as it cuts the main run, a
     zoom out can hold more of it; some of it must still lie within the zoom), is left out of the legend and named along the
     bottom (one cut at the edges is named there too), wrapped clear of the mark; overlays_out, a list, is given
-    draw_overlays' [(label, drawn, why)]."""
+    draw_overlays' [(label, drawn, why)]; axes: the window's axes for the same view (window_ticks), their range then the
+    picture's in place of a zoom."""
     t = THEMES.get(theme, THEMES["light"])
     fig = picture(m, results, settings, view, width, height, theme, annotations, overlays, zoom, title, stamp,
-                  overlays_out, stimulus)
+                  overlays_out, stimulus, axes)
     try:
         buf = io.BytesIO()
         fig.savefig(buf, format="png", facecolor=t["bg"])
@@ -1592,7 +1702,7 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
 def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
             theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
             zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
-            overlays_out: Optional[list] = None, stimulus: Optional[dict] = None):
+            overlays_out: Optional[list] = None, stimulus: Optional[dict] = None, axes: Optional[dict] = None):
     """render_png's figure, drawn and laid out, not yet saved (the caller closes it)."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
@@ -1601,6 +1711,9 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
         ax = fig.add_subplot(111)
         drawn = draw(ax, m, results, settings, view, theme, annotations, stimulus)
         own = (ax.get_xlim(), ax.get_ylim())           # the main run's own scales, before any zoom
+        if axes:                                       # the window's axes: their range is the picture's, as a zoom is
+            got = window_ticks(ax, axes)
+            zoom = got or None
         if zoom:                                       # first: the overlays are judged against the scales drawn
             z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
             if z["x0"] is not None and z["x1"] is not None and z["x1"] > z["x0"] and (ax.get_xscale() != "log" or z["x0"] > 0):
@@ -1629,7 +1742,7 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
         # the bottom margin is the stamp's: the date and run at the right, and over them what of the overlays wasn't laid
         # on or is cut; the maker's mark inside the plot, under the legend (in the margin, at the left, where the plot is
         # an image the name could not be read over)
-        inside = drawn not in MARK_IN_MARGIN
+        inside = drawn not in MARK_IN_MARGIN and not writes_words(ax)
         room = width * 0.995 - 10.0 - (0.0 if inside else _brand_px(9.0) + 16.0)
         lines = _wrap_px(" · ".join(([stamp] if stamp else []) + notes), STAMP_PT, room)
         rows = min(len(lines), max(1, int((height * 0.3) // STAMP_ROW)))
@@ -1640,9 +1753,7 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
                      multialignment="right", linespacing=1.25)
         strip = max(24.0, 8.0 + STAMP_ROW * len(lines)) / height
         fig.tight_layout(rect=(0, strip, 1, 1))
-        if inside:
-            mark_in_plot(fig, ax, theme)
-        else:
+        if not inside or mark_in_plot(fig, ax, theme) is None:
             brand(fig, theme, x=10.0 / width, y=4.0 / height, anchor="left", size=9.0)
         return fig
     except BaseException:

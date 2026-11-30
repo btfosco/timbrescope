@@ -1372,6 +1372,8 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
             ax.plot(x, y, label=name, **style)
     if log_x:
         ax.set_xscale("log")
+        if all(str(s.get("xUnit") or "Hz") == "Hz" for s in series):
+            P.declare(ax.xaxis, "logfreq")          # ticked as the window ticks a log frequency axis
     ax.set_xlabel(_axis_words(xmeta, [str(s.get("xUnit") or "") for s in series]))
     ax.set_ylabel(_axis_words(ymeta, [str(s.get("yUnit") or "") for s in series]))
     if ax.get_legend_handles_labels()[0]:
