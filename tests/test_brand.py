@@ -172,3 +172,24 @@ def test_a_saved_picture_carries_the_mark_once_inside_its_plot_and_an_image_keep
             assert mark.get_window_extent(r).y1 <= ax.get_window_extent(r).y0                # under the image, in the margin
         finally:
             plt.close(fig)
+
+
+def test_a_legend_set_outside_the_plot_leaves_the_mark_inside_it():
+    pytest.importorskip("matplotlib")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=(8, 3.5), dpi=150)
+    try:
+        ax = fig.add_subplot(111)
+        for i in range(12):
+            ax.plot([1, 2], [i, i], label=f"a series of a run, its long label {i}")
+        ax.legend(loc="upper right", bbox_to_anchor=(-0.05, 1.0), fontsize=7, frameon=False)
+        plots.mark_in_plot(fig, ax, "light")
+        mark = _mark_of(fig)
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        mb, ab = mark.get_window_extent(r), ax.get_window_extent(r)
+        assert ab.x0 <= mb.x0 and mb.x1 <= ab.x1 and ab.y0 <= mb.y0 and mb.y1 <= ab.y1
+    finally:
+        plt.close(fig)

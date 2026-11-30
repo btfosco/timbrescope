@@ -1351,6 +1351,8 @@ def mark_in_plot(fig, ax, theme: str = "light"):
     w, h = per_pt * size, 1.5 * size * dpi / 72
     a = ax.get_window_extent(r)
     gap = max(2.0, 0.25 * row)
+    if lb is not None and (lb.x0 < a.x0 - 1 or lb.x1 > a.x1 + 1 or lb.y0 < a.y0 - 1 or lb.y1 > a.y1 + 1):
+        lb = None                                     # a legend set outside the plot: the mark takes the legend's corner
     if lb is None:                                    # the legend's corner: the upper left, inside the plot
         x, y = a.x0 + pad, a.y1 - pad - h
     else:
@@ -1358,6 +1360,7 @@ def mark_in_plot(fig, ax, theme: str = "light"):
         if y < a.y0 + pad and max(lb.y1, box.y1) + gap + h <= a.y1 - 1:
             y = max(lb.y1, box.y1) + gap              # no room under it: above it
     x = min(max(x, a.x0 + 1), a.x1 - w - 1)
+    y = min(max(y, a.y0 + 1), a.y1 - h - 1)           # inside the plot, whatever is there: clear of the axes' words
     W, H = fig.get_size_inches() * dpi
     return brand(fig, theme, x=x / W, y=y / H, anchor="left", size=size)
 
