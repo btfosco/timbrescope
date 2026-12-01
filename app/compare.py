@@ -19,6 +19,9 @@ from .readings import readings_rows
 _NUM = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*?)\s*$")
 # what follows the number, as its unit (the first word) and any words after that ("dB at 1 kHz": dB, then "at 1 kHz"): the
 # unit alone says how a difference is put, and the words must be the same in every run
+# a verified harmonic's range beside its word, "(verified; between −104 and −97.5 dBc)": each cell keeps its own, and
+# the figures are compared as two verified figures
+_RANGE = re.compile(r"^\(verified; (?:between \S+ and \S+|at most \S+)(?: [^\s,;()]+)?(?:, perhaps nothing)?\)$")
 _UNIT = re.compile(r"^([^\s,;(]*)\s*(.*?)$")
 DIFF_UNIT = {"dBV": "dB", "dBu": "dB", "dBr": "dB", "dBc": "dB"}
 RELATIVE = ("dB", "dBV", "dBu", "dBr", "dBc", "°", "deg")        # units whose difference is already a ratio or an angle
@@ -89,7 +92,7 @@ def _part(cells: List[str], raw=None):
     parsed = [_parse_unit(c) for c in cells]
     if any(p[0] is None for p in parsed):
         return None
-    units, words = [p[1] for p in parsed], [p[2] for p in parsed]
+    units, words = [p[1] for p in parsed], [_RANGE.sub("(verified)", p[2]) for p in parsed]
     if len(set(words)) != 1:
         return None                                                # a figure at another place, or another kind of reading
     scales = [_scale(u) for u in units]

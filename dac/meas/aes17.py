@@ -1330,7 +1330,9 @@ def under_noise_bound(key: str, label: str, ch: str, floor: float, own_dbc: Opti
         line = _W.db(sig[0], "dBc") if signal_seen else f"under {_W.num(sig[0], 'dBc', toward=_W.UP)}"
         text = _W.minus(f"Under the noise ({_W.db(floor_db, 'dBc')}) beside the analyzer's own "
                         f"{_W.db(own_dbc, 'dBc')} in loopback and the test signal's own line, {line}: as vectors "
-                        f"they may cancel, so the DAC's {_S.between(lo, hi, 'dBc')}, the top the sum of them all "
+                        f"they may cancel, so the DAC's "
+                        f"{_S.between(lo if floor_db - sig[0] < _T.THREE_TIMES_DB else -math.inf, hi, 'dBc')}, the "
+                        f"top the sum of them all "
                         f"(5.5, 11.2).")
         st = _sig_limits(text) or _M.Standing("bound", floor_db - own_dbc, own_dbc, text)
         tail = "a bound at the sum of that, the analyzer in loopback and the test signal's own line"

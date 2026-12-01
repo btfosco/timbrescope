@@ -1547,6 +1547,7 @@ def _two_ranges_answers(record: Dict[str, Any], results: Sequence[_M.Result], pa
             n = _NM.code_in(c.name, parts)
             if n is not None and isinstance(c.figures, dict):
                 answers[n] = c.figures
+    limited = set()
     for n, e in two.items():
         figs = answers.get(n)
         for ch, row in ((e or {}).get("channels") or {}).items():
@@ -1558,6 +1559,40 @@ def _two_ranges_answers(record: Dict[str, Any], results: Sequence[_M.Result], pa
             for h, hrow in (row.get("harmonics") or {}).items():
                 fe = (frow.get("harmonics") or {}).get(str(h))
                 hrow["limitedByAnalyzer"] = fe.get("limitedByAnalyzer", "not judged") if fe else "not judged"
+                if fe and fe.get("difference") is not None:
+                    hrow["difference"] = _plain(fe["difference"])     # the figure the verdict was made with
+                if hrow["limitedByAnalyzer"] is True:
+                    limited.add((n, ch, str(h)))
+    if limited:
+        _no_range_where_limited(results, parts, limited)
+
+
+def _no_range_where_limited(results: Sequence[_M.Result], parts: Dict[str, _M.Part], limited: set) -> None:
+    """[design 7.2 item 4, 11.2]: a harmonic the two-ranges check marks limited by the analyzer, for a part and
+    channel, is given no range beside it (THD+N's harmonic, the analyzer's own check's): the analyzer's own there was
+    shown to differ from the loopback figure the range would be worked from. Its sentence loses the range with it, and
+    the analyzer's own check's evidence says the same; its standing word is unchanged."""
+    from dac import names as _NM
+    from dac import standing as _S
+    for res in results:
+        for i, r in enumerate(res.readings):
+            if r.vector_range is None:
+                continue
+            code = r.key.split(":")[0]
+            order = code[1:] if code.startswith("h") else code[3:] if code.startswith("k1H") else None
+            part = (r.stimulus or {}).get("part") or _NM.code_in(r.key, parts)
+            if order is None or (part, r.channel, order) not in limited:
+                continue
+            text = r.standing.text.replace(_S.range_clause(*r.vector_range), "")
+            res.readings[i] = r = dataclasses.replace(r, vector_range=None,
+                                                      standing=dataclasses.replace(r.standing, text=text))
+            for c in res.checks:
+                said = c.figures.get("standingWords") if isinstance(c.figures, dict) else None
+                if isinstance(said, dict) and f"{r.key}|{r.channel}" in said:
+                    said[f"{r.key}|{r.channel}"] = _S.standing_words(r.to_json())
+                    if c.evidence is not None:
+                        fam = c.evidence.get("family")
+                        c.evidence["rows"] = _NM.rows(fam, c.figures)
 
 
 def _departures(results: Sequence[_M.Result]) -> Dict[str, List[str]]:

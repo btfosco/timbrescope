@@ -1254,8 +1254,7 @@ def k4_known(inp: MeasInput) -> Result:
                              channel=ch, notes=("dBc re the fundamental's line",
                                                 _own_words("harmonic in loopback",
                                                            None if lb is None else lb["dbc"], "dBc")))
-                res.readings.append(_A17.with_held(_ST.judged(rd, _lb_db(lb), kind="harmonic",
-                                                              ranged=_CP.measured_at_level(lb)),
+                res.readings.append(_A17.with_held(_ST.judged(rd, _lb_db(lb), kind="harmonic"),
                                                    lb if lb is not None and lb.get("heldNearerTop") else None))
                 inj = [abs(p["injected"]) for p in pts if p["injected"] is not None]
                 rr = Reading(key="k4Radius", label=f"Known distortion: the circle's radius (harmonic {h} injected)",
