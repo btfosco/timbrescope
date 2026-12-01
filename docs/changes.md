@@ -3,6 +3,46 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.7.0, 30 November 2026: Level & distortion shows a run as it was measured, and saved pictures look like the window
+
+**What changed.** Level & distortion, from the analyzer's generator and from a DAC alike, now shows a run as it was
+measured: its stored readings and its grade, never analysed again on opening. "Analyse again now" does that, and the
+page says which of the two it shows. The page is built from shared pieces for both sources: cards (each card is the
+tile the page drew before), a Detail panel, "Every reading" (every figure the run recorded: for a DAC run the
+report's own tables, with the notes made when it was measured), the checks, a choice of tone, and one spectrum with
+markers and zoom. A DAC run's spectrum is one tone per graph, drawn from its raw capture for display only; what the
+run kept is drawn under its own name, "Remainder floor and fitted lines". Changing a display unit, opening a recipe
+step with its own settings, changing the frequency axis or zooming never analyses a run again. A saved picture, a
+report and its CSV take what the graph shows: the picture is the screen (view, tone, range, channels, overlays); a
+report and its CSV take the view and tone on show and draw them whole, and the report dialog says so. A report
+states how each run's figures were arrived at on that run's page, not on its cover.
+
+Saved pictures: the Timbrescope mark now sits inside the plot, under the legend and sized to it (in the margin, as
+before, on a spectrogram, a waterfall, a view that writes words in its plot, or where a tall legend leaves no room).
+A saved picture, the interface's plot and a report's graphs label their axes as the window does (20, 50, 100 … 1k,
+2k … 20k on a log frequency axis, never powers of ten; percent, degrees and linear frequency likewise), and the PNG
+button draws the range the window shows.
+
+**How far readings move.** No measured figure moves. What can differ from 0.6.0 for the same saved run:
+
+- A reopened run shows its stored readings and grade. 0.6.0 analysed the recording again under the settings of the
+  day, so a figure could differ from the one measured; that now happens only on "Analyse again now". Where the
+  limits have changed since the run, its grade is given against today's limits from the stored readings, and said
+  so.
+- The standing against the analyzer's own is each channel's: a card or row marks only the channel it is true of.
+  0.6.0 marked both from the smaller margin. No standing is given under a weighting or detector the analyzer's
+  characterisation has no figure for; 0.6.0 gave the unweighted comparison.
+- A DAC run whose figures cannot be judged against the analyzer's own (the analyzer not characterised) is headed
+  "Read with a reservation"; every check made on the run is listed once, in its own words and for the channel and
+  figure it concerns; the stream's continuity shows each pilot's row.
+- A loopback is "confirmed" only where its delay was measured too; otherwise "noted".
+- A THD bound shown in percent is rounded outward, so it never reads tighter than the bound in decibels.
+- A reading that is both a bound and an interval says both in the record and the report; an interval open at the
+  top reads "at least …". A reading no larger than the analyzer's own stays a bound alone, as before. A marker at a
+  quieter tone quotes what the run recorded at that tone.
+- Analysing a run saved by 0.6.0 again with nothing changed now says the result is the same as kept.
+- The page's words carry no clause numbers and no internal codes.
+
 ## Version 0.6.0, 29 November 2026: one margin against the analyzer's own, the three-times rule
 
 **What changed.** Every measurement now judges a reading against what the analyzer reads by itself by one margin,
