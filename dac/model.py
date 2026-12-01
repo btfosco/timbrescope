@@ -631,6 +631,11 @@ class Reading:
     # procedure's result is made (dac.meas.run); None where no one part is its stimulus. Beside the figures: never read
     # by the analysis, and left out of the JSON while None, so a record kept before it reads as it was.
     stimulus: Optional[Dict[str, Any]] = field(default=None, compare=False)
+    # a verified harmonic less than VECTOR_RANGE_DB over the analyzer's own (dac.standing.judged): (lo, hi), the range
+    # the DAC's own harmonic lies in, the analyzer's adding to it as a vector at a phase nobody knows. A field of its
+    # own, never `interval`: the standing stays "verified", and no reader takes it for an interval or a bound. Left out
+    # of the JSON while None ("vectorRange"), so a record kept before it reads as it was.
+    vector_range: Optional[Tuple[float, float]] = None
 
     def __post_init__(self):
         if self.bound is not None and self.bound not in BOUNDS:
@@ -647,6 +652,8 @@ class Reading:
         self.notes = tuple(self.notes)
         if self.interval is not None:
             self.interval = (float(self.interval[0]), float(self.interval[1]))
+        if self.vector_range is not None:
+            self.vector_range = (float(self.vector_range[0]), float(self.vector_range[1]))
 
     @property
     def is_dash(self) -> bool:
@@ -670,17 +677,20 @@ class Reading:
                "named": self.named, "departures": list(self.departures), "notes": list(self.notes)}
         if self.stimulus is not None:
             out["stimulus"] = _plain(self.stimulus)
+        if self.vector_range is not None:
+            out["vectorRange"] = [_f(self.vector_range[0]), _f(self.vector_range[1])]
         return out
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "Reading":
-        iv = d.get("interval")
+        iv, vr = d.get("interval"), d.get("vectorRange")
         return Reading(key=d["key"], label=d.get("label", ""), value=d.get("value"), unit=d.get("unit", ""),
                        channel=d.get("channel", ""), bound=d.get("bound"), reason=d.get("reason"),
                        standing=Standing.from_json(d["standing"]) if d.get("standing") else None,
                        interval=(float("-inf") if iv[0] is None else iv[0], iv[1]) if iv else None,
                        named=d.get("named", ""), departures=tuple(d.get("departures") or ()),
-                       notes=tuple(d.get("notes") or ()), stimulus=d.get("stimulus"))
+                       notes=tuple(d.get("notes") or ()), stimulus=d.get("stimulus"),
+                       vector_range=(float("-inf") if vr[0] is None else vr[0], vr[1]) if vr else None)
 
 
 @dataclass

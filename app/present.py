@@ -140,7 +140,8 @@ def _merge(per: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """L and R as one figure only when value, text, unit, bound, interval, standing, reason and second form all agree."""
     if set(per) == {"L", "R"}:
         a, b = per["L"], per["R"]
-        if all(a.get(k) == b.get(k) for k in ("value", "text", "unit", "bound", "interval", "standing", "why", "alt", "kind")):
+        if all(a.get(k) == b.get(k) for k in ("value", "text", "unit", "bound", "interval", "standing", "why", "alt", "kind",
+                                              "vectorRange")):
             return {"LR": a}
     return per
 
@@ -777,8 +778,11 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
     alt = ((f"{b} " if b else "") + vv) if vv else ""
     if not alt and unit == "dB" and str(r.get("key") or "").split(":")[0] in PCT_KEYS:     # THD and THD+N: % beside dB
         alt = _pct(_outward(float(v), 2, b == "<") if b else float(v), f"{b} " if b else "")
+    # the range beside a verified harmonic, as the reading carries it: a field of its own, never the interval
+    vr = r.get("vectorRange")
+    extra = {"vectorRange": [None if vr[0] is None else float(vr[0]), float(vr[1])]} if vr else {}
     return cell(float(v), text, unit, "dac", bound=b, interval=[None if iv[0] is None else float(iv[0]), None if iv[1] is None else float(iv[1])] if iv else None,
-                standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt)
+                standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt, **extra)
 
 
 REDUCED = "remainder floor and fitted lines"

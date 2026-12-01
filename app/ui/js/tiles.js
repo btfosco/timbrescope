@@ -1418,6 +1418,9 @@
     let between = '';
     // each end rounded outward, so the printed interval holds it [design errata E20]
     if (iv && (w === 'interval' || w === 'limited by the test signal') && !r.bound && ok(iv[1])) between = ok(iv[0]) ? 'between ' + QA.dacFig(iv[0], unit, false, 'down') + ' and ' + QA.dacNum(iv[1], unit, false, 'up') : 'at most ' + QA.dacNum(iv[1], unit, false, 'up') + ', perhaps nothing';
+    // a verified harmonic near the analyzer's own: the range its own lies in, beside the word (dacviews._standing_words)
+    const vr = r.vectorRange;
+    if (w === 'verified' && vr && ok(vr[1])) between = ok(vr[0]) ? 'between ' + QA.dacFig(vr[0], unit, false, 'down') + ' and ' + QA.dacNum(vr[1], unit, false, 'up') : 'at most ' + QA.dacNum(vr[1], unit, false, 'up') + ', perhaps nothing';
     if (w === 'interval') return between || 'an interval';
     return (DAC_STANDING[w] || w) + (between ? '; ' + between : '');
   };

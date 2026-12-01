@@ -307,6 +307,14 @@ def _standing_words(r: dict) -> Optional[str]:
                        if lo is not None else f"at most {T.num(hi, unit, toward=T.UP)}, perhaps nothing")
         elif lo is not None:
             between = f"at least {T.num(lo, unit, toward=T.DOWN)}"
+    vr = r.get("vectorRange")
+    if word == "verified" and vr and len(vr) > 1 and _finite(vr[1]) is not None:
+        # a verified harmonic near the analyzer's own: the range the DAC's own lies in, beside the word, each end
+        # rounded outward as an interval's (the analyzer's harmonic adds to it at a phase nobody knows) [design 11.2]
+        lo = _finite(vr[0]) if vr[0] is not None else None
+        hi = _finite(vr[1])
+        between = (f"between {T.sig(lo, step=T.step_for(unit), toward=T.DOWN)} and {T.num(hi, unit, toward=T.UP)}"
+                   if lo is not None else f"at most {T.num(hi, unit, toward=T.UP)}, perhaps nothing")
     if word == "interval":
         return between or "an interval"
     words = STANDING_WORDS.get(word, word)
@@ -1405,17 +1413,22 @@ def _csv_num(v: Any) -> str:
 
 def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
     """The run's CSV after its readings table: every reading at full precision (key, channel, value, unit, bound,
-    reason, standing, interval, name, departures, notes), what every AES17 result states once (aes17_notes), every
+    reason, standing, interval, name, departures, notes, and the range beside a verified harmonic), what every AES17
+    result states once (aes17_notes), every
     check, then every point of every graph; stimulus {id, name, spectrum?}: then the graph on show at that tone, its
     spectrum's columns as drawn from the raw capture for display, or what the run kept of it, named so."""
     from dac.meas import aes17 as A17
     rows: List[List[str]] = [["readings at full precision"],
                              ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
-                              "interval low", "interval high", "named", "departures", "notes"]]
+                              "interval low", "interval high", "named", "departures", "notes", "range low",
+                              "range high"]]
     for result in _results(res):
         for r in _readings(result):
             st = r.get("standing") or {}
             iv = r.get("interval") or [None, None]
+            # the range beside a verified harmonic (vectorRange), in columns of its own after the notes: never in the
+            # interval's, which say an interval standing
+            vr = r.get("vectorRange") or [None, None]
             # a figure the standard reports as a word ([AES17 6.2.8]'s polarity) is that word here too; its degrees stay
             # in the notes and the record
             word = A17.reading_word(r)
@@ -1425,7 +1438,7 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
                          "" if not _is_dash(r) else str(r.get("reason") or NO_REASON), str(st.get("word") or ""),
                          _csv_num(iv[0]), _csv_num(iv[1]), str(r.get("named") or ""),
                          "; ".join(str(d) for d in r.get("departures") or ()),
-                         "; ".join(str(n) for n in r.get("notes") or ())])
+                         "; ".join(str(n) for n in r.get("notes") or ()), _csv_num(vr[0]), _csv_num(vr[1])])
     said = aes17_notes(res)
     if said:
         rows += [[], ["note"]] + [[n] for n in said]

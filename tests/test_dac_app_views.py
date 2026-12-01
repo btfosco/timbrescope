@@ -669,7 +669,7 @@ def test_the_analysed_result_runs_through_every_view_function(analysed):
     out = V.csv_rows(gres)
     n = sum(len(r.readings) for r in results)
     i = out.index(["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
-                   "interval low", "interval high", "named", "departures", "notes"])
+                   "interval low", "interval high", "named", "departures", "notes", "range low", "range high"])
     assert len(out[i + 1: i + 1 + n]) == n
     assert V.views(gres) == list(gres["graph"]["views"])
 
@@ -761,7 +761,8 @@ def test_csv_rows_parse_as_csv_at_full_precision(real, hand):
         assert back == rows
         n = sum(len(r.readings) for r in results)
         head = rows.index(["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
-                           "interval low", "interval high", "named", "departures", "notes"])
+                           "interval low", "interval high", "named", "departures", "notes", "range low",
+                           "range high"])
         body = rows[head + 1: head + 1 + n]
         assert len(body) == n
         for row, r in zip(body, _all_readings(results)):

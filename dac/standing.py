@@ -16,6 +16,12 @@ so the DAC's lies between the difference and the sum of the two amplitudes. In t
 ends are rounded outward, as the reading's own cell rounds them ([design 11.2]; [design errata E20]). A "<" bound is never set at the
 analyzer's figure alone: when the reading is no larger than the analyzer's own the bound is their sum.
 
+A verified harmonic less than VECTOR_RANGE_DB (20 dB) over the analyzer's own is still uncertain by decibels: the two
+add as vectors at a phase nobody knows. It stays "verified", and beside it the range the DAC's own lies in (the
+interval's arithmetic, its ends rounded outward in the words) is given, in its sentence and as the reading's
+vector_range, never as its interval (the program's own rule [design 11.2]). At 20 dB or more, under 1 dB either way,
+nothing is added; where the analyzer's own harmonic is not known, nothing can be.
+
 Noise adds as powers, so within the three-times margin the reading itself bounds the DAC's: its noise is below the
 reading, its dynamic range or SNR above it ([design 2.2]: above the verified figure, a figure is a bound). A residual
 that holds harmonics as well (THD+N [AES17 6.3.1]) is not noise alone: the analyzer's own harmonics add to the DAC's as
@@ -40,7 +46,7 @@ from typing import Optional, Sequence, Tuple
 
 from dac import text as T
 from dac.model import Reading, Standing
-from dac.thresholds import THREE_TIMES_DB
+from dac.thresholds import THREE_TIMES_DB, VECTOR_RANGE_DB
 
 KINDS = ("harmonic", "noise")
 NOT_KNOWN_WORDS = "The analyzer's own figure is not known here, so this figure is not judged against it."
@@ -200,6 +206,24 @@ def _under(lines: Tuple[float, ...]) -> Tuple[bool, ...]:
     return (False, False) + tuple(getattr(lines, "under", ()) or (False,) * len(lines))
 
 
+def _ranged(st: Standing, kind: str) -> bool:
+    """Whether a standing is a verified harmonic less than VECTOR_RANGE_DB over the analyzer's own: one that is given
+    the range the DAC's own lies in."""
+    return (kind == "harmonic" and st.word == "verified" and st.margin_db is not None
+            and st.margin_db < VECTOR_RANGE_DB)
+
+
+def _ranged_text(st: Standing, reading_db: float, lines: Tuple[float, ...]) -> str:
+    """A verified harmonic's sentence with the range beside it: verified by the rule, and, the analyzer's harmonic (and
+    the test signal's own line, where there is one) adding to it at a phase nobody knows, where the DAC's own lies."""
+    lo, hi = interval(reading_db, float(st.own_db), *lines, under=_under(lines))
+    adds = (f"a harmonic of the analyzer's and the test signal's own line, {_line_words(lines)}, add to it at phases "
+            f"nobody knows" if lines else "a harmonic of the analyzer's adds to it at a phase nobody knows")
+    return (f"{shown_margin(st.margin_db, (THREE_TIMES_DB, VECTOR_RANGE_DB))} clear of the analyzer's own, "
+            f"{T.db(float(st.own_db))}: verified by the three-times rule, but {adds}, so the DAC's own "
+            f"{between(lo, hi)}.")
+
+
 def _with_signal_words(reading_db: float, own_db: float, lines: Tuple[float, ...]) -> str:
     lo, hi = interval(reading_db, own_db, *lines, under=_under(lines))
     return (f"The test signal's own line, {_line_words(lines)}, adds to the DAC's as a vector too: with the "
@@ -254,6 +278,8 @@ def standing(reading_db: Optional[float], own_db: Optional[float], signal_db: Op
             if lines and own_db is not None and st.word not in ("interval", "bound", "not judged"):
                 text += f" {_with_signal_words(reading_db, float(own_db), lines)}"
             return Standing("limited by the test signal", sig_margin, signal_db, text)
+    if _ranged(st, kind):
+        return dataclasses.replace(st, text=_ranged_text(st, reading_db, lines))
     return st
 
 
@@ -289,6 +315,11 @@ def judged(reading: Reading, own_db: Optional[float], signal_db: Optional[float]
             hi = _db(_amp(float(reading.value)) + _amp(coherent_db))
             return dataclasses.replace(reading, standing=st, value=hi, bound="<")
         return dataclasses.replace(reading, standing=st, bound=">" if larger_is_better else "<")
+    if _ranged(st, kind):
+        # a verified harmonic near the analyzer's own: the range the DAC's own lies in, beside the figure, never as
+        # its interval (the standing stays "verified") [design 11.2]
+        return dataclasses.replace(reading, standing=st, vector_range=interval(reading.value, own_db, *lines,
+                                                                               under=_under(lines)))
     return dataclasses.replace(reading, standing=st)
 
 

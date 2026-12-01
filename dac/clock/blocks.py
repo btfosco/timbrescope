@@ -1399,7 +1399,8 @@ class Gate:
         """The reading as the gate leaves it: unchanged when ok, else a dash with the gate's reason."""
         if self.ok:
             return reading
-        return dataclasses.replace(reading, value=None, bound=None, interval=None, standing=None, reason=self.reason)
+        return dataclasses.replace(reading, value=None, bound=None, interval=None, vector_range=None, standing=None,
+                                   reason=self.reason)
 
     def to_json(self) -> Dict[str, Any]:
         return {"ok": bool(self.ok), "excessS": _f(self.excess_s), "leakageDbc": _f(self.leakage_dbc),

@@ -2035,7 +2035,8 @@ A DAC run's results are the generic DAC result (see [The analyzer](#the-analyzer
 `graph.views`, and `dac`: `{route, device, format, procedures, results, paths, record, clock {ppm, driftPpmPerS,
 sigmaNs, leakageDbc, gate, fromPart, label}, sentence, headline, l1Dbfs, l2V, gated, pathsWords, repeat,
 channelBounds}`. `results` holds each procedure's `{procedure, readings, series, checks, record, summary}`; a reading
-is `{key, label, value, unit, channel, bound, reason, standing, interval, named, departures, notes}`: a number, a bound
+is `{key, label, value, unit, channel, bound, reason, standing, interval, named, departures, notes}`, with
+`vectorRange` beside them on a verified harmonic near the analyzer's own (below): a number, a bound
 (`bound` `"<"` or `">"`) or a dash (`value` null, `reason` saying why), never anything else. A procedure not built yet
 is a dash "not built yet". `record` is what the run was: route, device, format, dither and seed, every signal's
 description and digest, test levels, band and weighting, capture rate, ranges, the path checks' words, the answers
@@ -2068,7 +2069,14 @@ truth lies between `interval`'s two figures, which the summary and the report pr
 nothing keeps it from nought the text says it "is below" the top "and may be nought"), `bound` (no closer than the analyzer's own allows: a `<` or `>`),
 `limited by the analyzer` (noise within 9.54 dB of the analyzer's own), `limited by the test signal` (within 9.54 dB of
 what the signal itself carries as sent, the analyzer's own standing said beside it in `text`), or `not judged` (no
-figure of the analyzer's own to hold it against: see the characterisation below). The analyzer's own figures come from
+figure of the analyzer's own to hold it against: see the characterisation below). A `verified` harmonic less than 20 dB
+clear of the analyzer's own harmonic also carries `vectorRange` `[low, high]` in its own units: the range the DAC's own
+harmonic lies in, the difference and the sum of the reading and the analyzer's own (and the test signal's own line,
+where there is one) as amplitudes, since the two add at a phase nobody knows (at the rule, 3.52 dB under to 2.50 dB over
+the reading; at 20 dB, under 1 dB). The standing stays `verified` and `interval` stays null: `interval` is only ever an
+interval standing's (or a limit of the test signal's). The summary, the report and the CSV (columns `range low` and
+`range high`) print it, each end rounded outward; `text` says it in words. A reading without it has no `vectorRange`
+key, nor has a run saved by 0.7.0 or earlier. The analyzer's own figures come from
 its characterisation. The analyzer's own THD+N holds every one of its harmonics in the band of the orders the
 characterisation reads, 2 to 20 of 997 Hz (beyond the tenth too): where any of them has no loopback figure, a THD+N
 (and the residual's level in dBV beside it) is never `verified`; 9.54 dB or more clear of the noise and the harmonics
@@ -2377,7 +2385,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   its producer made it, once), checkRows [{id, name, verdict, symbol, at, coverage, members, material, affects}] (the
   grid's rows: a check a row, its verdict the weakest of the stimuli it was made at, `members` its checks), grade {state ("pass", "marginal", "partial", "fail", "ungraded"), metric, figure,
   channels, unsure, limit, qualifier, inForce, rules}, line {level, head, text}, problems}`. A cell is `{value, text,
-  unit, kind, bound, interval, standing, why, alt}`: the value, bound, interval and standing copied from the reading
+  unit, kind, bound, interval, standing, why, alt}` (and `vectorRange` where the reading has it): the value, bound,
+  interval and standing copied from the reading
   (never judged again), a bound and an interval's ends rounded outward, the reason a claim needs kept in `why` whatever
   its length ("at most …, perhaps nothing", "relative to an unverified input"); L and R are one cell (`LR`) only where
   every field agrees. Standings: verified, measured, between, a bound, below the noise, limited by the analyzer,

@@ -823,7 +823,7 @@ def _gate_result(procedure: str, readings: Sequence[_M.Reading], rep: Any, f0: f
             if k is not None:
                 lab = src.upper() if isinstance(src, str) else str(labels.get((k, r.channel)) or k)
                 lab = lab[:1].lower() + lab[1:] if lab.startswith("The ") else lab
-                out[i] = dataclasses.replace(r, value=None, bound=None, interval=None, standing=None,
+                out[i] = dataclasses.replace(r, value=None, bound=None, interval=None, vector_range=None, standing=None,
                                              reason=f"taken from {lab}, which the clock's gate shows as a "
                                                     f"dash: {reasons[(k, r.channel)]}")
                 n += 1
@@ -1052,7 +1052,8 @@ def _withheld(full: _M.Result, kept: Optional[_M.Result], why: str) -> Tuple[_M.
         elif k is not None and _same(k, r):
             out.append(k)
         else:
-            out.append(dataclasses.replace(r, value=None, bound=None, interval=None, standing=None, reason=why))
+            out.append(dataclasses.replace(r, value=None, bound=None, interval=None, vector_range=None, standing=None,
+                                           reason=why))
             n += 1
     full.readings = out
     if kept is not None:
@@ -1652,7 +1653,8 @@ def _summary(results: Sequence[_M.Result], headline: Sequence[str], sentence: st
             # [design 11.2; design errata E20]: an interval is printed as its two ends rounded outward, as the
             # report prints it, never the bare word
             from app import dacviews as _V
-            txt += f", {(_V._standing_words(first.to_json()) if first.interval and not first.bound else None) or first.standing.word}"
+            shown = (first.interval or first.vector_range) and not first.bound
+            txt += f", {(_V._standing_words(first.to_json()) if shown else None) or first.standing.word}"
         bits.append(txt + ".")
         spread = ((repeat or {}).get(first.key) or {}).get(first.channel or "both") or {}
         if spread.get("spread") is not None:
