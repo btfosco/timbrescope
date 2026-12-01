@@ -293,8 +293,10 @@ def _standing_words(r: dict) -> Optional[str]:
     unit = str(r.get("unit") or "")
     iv = r.get("interval")
     between = None
-    if iv:
-        # the interval said whatever the bound beside it: a reading can carry both, and each is a claim of its own
+    if iv and word in ("interval", "limited by the test signal"):
+        # the interval said whatever the bound beside it: a reading can carry both, and each is a claim of its own.
+        # Not under "a bound": a reading no larger than the analyzer's own is only known to be under the sum of the
+        # two, and a lower end printed there would say the device has a harmonic the program cannot know it has
         lo = _finite(iv[0]) if iv[0] is not None else None
         hi = _finite(iv[1]) if len(iv) > 1 and iv[1] is not None else None
         if hi is not None:

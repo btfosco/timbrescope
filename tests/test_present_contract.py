@@ -636,11 +636,15 @@ def test_a_check_bears_on_a_figure_only_as_its_producer_scoped_it():
     assert all(by[f]["stimulus"] in (None, "t60") for f in slip["bears"])
 
 
-def test_a_recorded_interval_is_said_whatever_its_standing_word():
+def test_a_reading_no_larger_than_the_analyzer_s_own_is_given_no_lower_end():
+    """Under "a bound" the device's part is only known to be under the sum of the two: a lower end printed beside it
+    would say the device has a harmonic the program cannot know it has. An interval's own standing keeps both ends."""
     from app import dacviews as DV
     r = {"key": "h2", "value": -150.0, "unit": "dBc", "channel": "L", "bound": "<", "interval": [-160.0, -150.0],
          "standing": {"word": "bound", "text": "at or below the analyzer's own"}}
-    assert "between −160" in DV.cell(r)
+    assert DV.cell(r) == "< −150 dBc (a bound)"
+    both = dict(r, standing={"word": "limited by the test signal"})
+    assert "between −160 and −150 dBc" in DV.cell(both)
 
 
 def test_a_run_kept_without_results_is_never_labelled_as_measured(ctl, monkeypatch):
