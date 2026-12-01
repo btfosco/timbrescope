@@ -157,9 +157,15 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
     """A figure: the card's standing and reason are the weaker channel's (each channel's own in its cell). Its detail
     is not its own: the window shows the figure's tile, or its rows of the record (a DAC run's `record` by key)."""
     cells = [c for c in per.values() if c]
-    weak = min(cells, key=lambda c: _rank(c.get("standing"))) if cells else {}
+    # the weaker channel; between equals, the one that carries the range its own lies in
+    weak = min(cells, key=lambda c: (_rank(c.get("standing")), not c.get("vectorRange"))) if cells else {}
+    why = weak.get("why", "")
+    tied = [(k, c) for k, c in per.items() if c and _rank(c.get("standing")) == _rank(weak.get("standing"))]
+    if any(c.get("vectorRange") for _, c in tied) and len({c.get("why", "") for _, c in tied}) > 1:
+        # two channels of one standing with ranges of their own: each channel's, never one for both
+        why = "; ".join(f"{k}: {c.get('why', '')}" for k, c in tied if c.get("why"))
     return {"id": fid, "name": name, "card": card, "order": order, "stimulus": stimulus, "per": _merge(per),
-            "standing": weak.get("standing"), "why": weak.get("why", ""), "graded": graded}
+            "standing": weak.get("standing"), "why": why, "graded": graded}
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------
@@ -780,7 +786,8 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
         alt = _pct(_outward(float(v), 2, b == "<") if b else float(v), f"{b} " if b else "")
     # the range beside a verified harmonic, as the reading carries it: a field of its own, never the interval
     vr = r.get("vectorRange")
-    extra = {"vectorRange": [None if vr[0] is None else float(vr[0]), float(vr[1])]} if vr else {}
+    ok_vr = isinstance(vr, (list, tuple)) and len(vr) > 1 and _ok(vr[1])
+    extra = {"vectorRange": [float(vr[0]) if _ok(vr[0]) else None, float(vr[1])]} if ok_vr else {}
     return cell(float(v), text, unit, "dac", bound=b, interval=[None if iv[0] is None else float(iv[0]), None if iv[1] is None else float(iv[1])] if iv else None,
                 standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt, **extra)
 

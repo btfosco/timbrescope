@@ -59,7 +59,8 @@ __all__ = [
     "UP_NOT_CHARACTERISED_WORDS", "TWO_RANGES_LIMIT_WORDS", "LOW_FREQ_BELOW_HZ",
     "peak_dbv", "clip_point_dbv", "lowest_range", "range_up", "is_attenuator", "under_range_db", "harmonics_allowed",
     "second_range", "refer", "range_difference", "DIFF_SEEN_TIMES_NOISE", "difference_as_printed",
-    "limited_on_two_ranges", "moved", "limited_by_analyzer", "sweep_range_marks", "steady", "steady_from",
+    "limited_on_two_ranges", "measured_at_level", "moved", "limited_by_analyzer", "sweep_range_marks", "steady",
+    "steady_from",
     "rate_from_arrivals", "warm_up_s", "rate_change_wait_s", "Characterisation", "characterisation_from",
 ]
 
@@ -286,6 +287,14 @@ def difference_as_printed(d: Optional[Dict[str, Any]]) -> Tuple[Optional[float],
     seen = d.get("overNoiseDb") is not None and float(d["overNoiseDb"]) >= over
     v = float(d["dbc"]) if seen else max(float(d["dbc"]), float(d["noiseDbc"]) + over)
     return (v if math.isfinite(v) else None), seen
+
+
+def measured_at_level(loopback: Optional[Dict[str, Any]]) -> bool:
+    """Whether the analyzer's figure in loopback (Characterisation.loopback's) was measured at the tone's level
+    (interpolated between distances measured), not held from another tone, louder or quieter: only then is a verified
+    harmonic given the range its own lies in (dac.standing's ranged). Whether a harmonic is judged against it at all
+    is decided elsewhere and is not changed by this."""
+    return bool(loopback) and loopback.get("heldFromDb") is None
 
 
 def limited_on_two_ranges(harm_dbc: float, difference: Optional[Dict[str, Any]],

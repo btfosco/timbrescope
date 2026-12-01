@@ -68,6 +68,7 @@ from dac import model as _M
 from dac import standing as _S
 from dac import text as _W
 from dac import thresholds as _T
+from dac import capture as _CP
 from dac.capture import Characterisation
 from dac.clock import coherent as _C
 from dac.meas import grid_why
@@ -1333,7 +1334,9 @@ def under_noise_bound(key: str, label: str, ch: str, floor: float, own_dbc: Opti
                         f"(5.5, 11.2).")
         st = _sig_limits(text) or _M.Standing("bound", floor_db - own_dbc, own_dbc, text)
         tail = "a bound at the sum of that, the analyzer in loopback and the test signal's own line"
-    return Reading(key=key, label=label, value=hi, unit="dBc", channel=ch, bound="<", standing=st, interval=(lo, hi),
+    # a bound alone keeps no lower end, stored or exported: the DAC's may be nothing at all [design 11.2]
+    return Reading(key=key, label=label, value=hi, unit="dBc", channel=ch, bound="<", standing=st,
+                   interval=(-math.inf if st.word == "bound" else lo, hi),
                    notes=tuple(notes) + (_W.minus(f"{under} ({_W.db(floor_db, 'dBc')}): {tail}"),))
 
 
@@ -1361,10 +1364,10 @@ def _harmonic_readings(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> 
         floor = bin_noise * 10.0 ** (LINE_SEEN_OVER_NOISE_DB / 10.0)
         notes = [f"{_hz(fh)}, the fitted line in its own bin ({_W.num(bin_hz, 'Hz')} wide)",
                  "dBc re the fundamental's line"]
-        lb = ctx.loopback_dbc(part, ch, h, t["toneDbv"], f0)
+        lbd = ctx.loopback(part, ch, h, t["toneDbv"], f0)
+        lb = None if lbd is None or lbd.get("heldNearerTop") else float(lbd["dbc"])
         # a figure held from a quieter tone is shown, never judged against [design 2.2, 11.2]
-        held = ctx.loopback(part, ch, h, t["toneDbv"], f0) if lb is None else None
-        held = held if held is not None and held.get("heldNearerTop") else None
+        held = lbd if lb is None and lbd is not None and lbd.get("heldNearerTop") else None
         if held is not None:
             notes.append(_W.minus(f"analyzer in loopback {_W.db(float(held['dbc']), 'dBc')}: {held['words']}"))
         if p <= floor:
@@ -1374,7 +1377,9 @@ def _harmonic_readings(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> 
             continue
         val = _db20(lf.amp_v / fund_amp)
         r = Reading(key=key, label=label, value=val, unit="dBc", channel=ch, notes=tuple(notes))
-        r = _S.judged(r, lb, kind="harmonic")
+        # a single harmonic against the analyzer's own of the same order: the range its own lies in where that figure
+        # was measured at this level
+        r = _S.judged(r, lb, kind="harmonic", ranged=_CP.measured_at_level(lbd))
         r = with_held(r, held)
         if lf.may_include_mains:
             r = dataclasses.replace(r, notes=r.notes + ("may include mains (8.3)",))

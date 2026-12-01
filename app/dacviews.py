@@ -50,6 +50,7 @@ import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from dac import standing as S
 from dac import text as T
 
 from . import words as W
@@ -57,8 +58,7 @@ from . import words as W
 # Standings (dac.model.STANDINGS) as the cell prints them beside the figure [design 11.2, 12.7]. An interval is printed
 # as its two ends, since the truth near the analyzer's own is not symmetric about the reading (2.5 dB high, 3.5 dB
 # low, at the three-times margin of [AES17 5.2.11]).
-STANDING_WORDS = {"verified": "verified", "bound": "a bound", "limited by the analyzer": "limited by the analyzer",
-                  "limited by the test signal": "limited by the test signal", "not judged": "not judged"}
+STANDING_WORDS = S.STANDING_WORDS
 # Which standing says most about a figure's limits: the headline sentence gives the most limited channel's sentence.
 STANDING_RANK = {"verified": 0, "interval": 1, "limited by the analyzer": 2, "bound": 3,
                  "limited by the test signal": 4, "not judged": 5}
@@ -286,39 +286,9 @@ def _checks_named(res: Optional[dict], name: str) -> List[dict]:
 # ---------------------------------------------------------------------------------------------------------------------
 
 def _standing_words(r: dict) -> Optional[str]:
-    st = r.get("standing") or {}
-    word = st.get("word")
-    if not word:
-        return None
-    unit = str(r.get("unit") or "")
-    iv = r.get("interval")
-    between = None
-    if iv and word in ("interval", "limited by the test signal"):
-        # the interval said whatever the bound beside it: a reading can carry both, and each is a claim of its own.
-        # Not under "a bound": a reading no larger than the analyzer's own is only known to be under the sum of the
-        # two, and a lower end printed there would say the device has a harmonic the program cannot know it has
-        lo = _finite(iv[0]) if iv[0] is not None else None
-        hi = _finite(iv[1]) if len(iv) > 1 and iv[1] is not None else None
-        if hi is not None:
-            # [design 11.2]: the truth lies between the difference and the sum of the reading and the analyzer's own;
-            # with the two equal the difference may be nothing at all
-            # each end rounded outward, so the printed interval holds it [design errata E20]
-            between = (f"between {T.sig(lo, step=T.step_for(unit), toward=T.DOWN)} and {T.num(hi, unit, toward=T.UP)}"
-                       if lo is not None else f"at most {T.num(hi, unit, toward=T.UP)}, perhaps nothing")
-        elif lo is not None:
-            between = f"at least {T.num(lo, unit, toward=T.DOWN)}"
-    vr = r.get("vectorRange")
-    if word == "verified" and vr and len(vr) > 1 and _finite(vr[1]) is not None:
-        # a verified harmonic near the analyzer's own: the range the DAC's own lies in, beside the word, each end
-        # rounded outward as an interval's (the analyzer's harmonic adds to it at a phase nobody knows) [design 11.2]
-        lo = _finite(vr[0]) if vr[0] is not None else None
-        hi = _finite(vr[1])
-        between = (f"between {T.sig(lo, step=T.step_for(unit), toward=T.DOWN)} and {T.num(hi, unit, toward=T.UP)}"
-                   if lo is not None else f"at most {T.num(hi, unit, toward=T.UP)}, perhaps nothing")
-    if word == "interval":
-        return between or "an interval"
-    words = STANDING_WORDS.get(word, word)
-    return f"{words}; {between}" if between else words
+    """A reading's standing in words beside its figure (dac.standing.standing_words: the one formatter the record,
+    the report, the page and the checks' evidence print a standing with)."""
+    return S.standing_words(r)
 
 
 def cell(r: Any, levels: Optional[_Levels] = None) -> str:
@@ -1235,8 +1205,16 @@ def headline(res: dict) -> Optional[dict]:
                 text = f"{lab}: " + ", ".join(f"{v} on the {_CHANNEL_WORDS[c]}" for c, v in cells.items())
         judged = [r for r in shown if (r.get("standing") or {}).get("text")]
         if judged:
-            worst = max(judged, key=lambda r: STANDING_RANK.get((r.get("standing") or {}).get("word"), 0))
-            text = text.rstrip(".") + ". " + str(worst["standing"]["text"])
+            # the most limited channel's sentence; between two verified, the one with the range its own lies in
+            worst = max(judged, key=lambda r: (STANDING_RANK.get((r.get("standing") or {}).get("word"), 0),
+                                               bool(r.get("vectorRange"))))
+            said = str(worst["standing"]["text"])
+            vr = worst.get("vectorRange")
+            if vr and len(vr) > 1 and _finite(vr[1]) is not None:
+                # the cell prints the range's ends: the sentence keeps why, and the ends are said once
+                lo = _finite(vr[0]) if vr[0] is not None else -math.inf
+                said = said.replace(S.range_clause(-math.inf if lo is None else lo, _finite(vr[1])), "")
+            text = text.rstrip(".") + ". " + said
         break
     if not text:
         text = str(res.get("summary") or "")

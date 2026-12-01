@@ -66,8 +66,8 @@ B: Dict[str, Any] = {
     "amp_factor": {"blackman": 0.7610, "blackmanharris": 0.7063},
     # De-emphasis, 50/15 us: the response of a pole at 50 us and a zero at 15 us, the design's own arithmetic
     "deemphasis_db": {1000: -0.37, 20000: -9.49},
-    # A reading near the analyzer's own, at a three-times margin [AES17 5.2.11]: as vectors, 20 log10(1 + 1/3) high
-    # and 20 log10(1 - 1/3) low [design 11.2]
+    # A reading near the analyzer's own, at a three-times margin [AES17 5.2.11]: as vectors, the DAC's own lies up to
+    # 20 log10(1 + 1/3) over and 20 log10(1 - 1/3) under the reading [design 11.2]
     "near_own_db": (2.50, -3.52),
     # Ripple of 0.05 dB peak-to-peak as echoes: a pre- and post-echo pair, each 20 log10(10^(ripple/80) - 1), which
     # [Dunn AN-5 p.94] rounds to -57 dB; a single echo making the same ripple, 6 dB larger (the design's arithmetic)

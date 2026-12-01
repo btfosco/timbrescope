@@ -6,7 +6,8 @@ to four times it). So:
   was held from, and the words built from it do not fail;
 - K2 never clears a harmonic ("not limited by the analyzer", "confirmed") against the difference between ranges alone:
   the analyzer in loopback at the operating level has to be known too;
-- the record's limitedByAnalyzer takes no held figure as a limit, and says nothing (None) where it can't tell.
+- the record's limitedByAnalyzer (the two-ranges check's answer) takes no held figure as a limit, and says nothing
+  (None) where it can't tell.
 Simulated DAC and analyzer only."""
 import math
 
@@ -96,10 +97,18 @@ def _held_char(part, dbc=-150.0, over=(20.0, 30.0)):
 
 
 def test_limited_by_analyzer_in_the_record_takes_no_held_figure(k2_same):
+    # the record takes the two-ranges check's answers (app.dacanalyse._two_ranges_answers)
+    from app import dacanalyse as DA
     from dac import run as R
-    held = R._two_ranges(k2_same, _held_char(k2_same))
-    known = R._two_ranges(k2_same, _held_char(k2_same, over=(-20.0, 30.0)))
-    none = R._two_ranges(k2_same, None)
+
+    def record(char):
+        k2 = meas.run("checks.k2_ranges", TK._inp({"t1": k2_same}, analyzer=None if char is None else char.to_json()))
+        rec = {"twoRanges": {"t1": R._two_ranges(k2_same, char)}}
+        DA._two_ranges_answers(rec, [k2], {"t1": k2_same})
+        return rec["twoRanges"]["t1"]
+    held = record(_held_char(k2_same))
+    known = record(_held_char(k2_same, over=(-20.0, 30.0)))
+    none = record(None)
     for ch in "LR":
         h_held = held["channels"][ch]["harmonics"]["3"]
         assert h_held["loopback"]["heldNearerTop"] is True

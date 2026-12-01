@@ -363,10 +363,10 @@ def analyse_part(name: str, sent: Any, capture: _M.Capture, *, fit: Optional[_M.
     meta["plan"]["periods"] whole periods when the capture has them (else every whole period it holds); GridRecord.fit
     is for the whole capture.
 
-    With up and again and a tone with harmonics, capture.meta["twoRanges"] holds the check of [design 7.2]: the second
-    range (dac.capture.second_range), the difference between ranges per harmonic (range_difference), whether the DAC
-    moved between the first reading and the reading again (moved), and the analyzer in loopback beside each harmonic
-    from `characterisation` (Characterisation.loopback; None without one)."""
+    With up and again and a tone with harmonics, capture.meta["twoRanges"] holds the figures of [design 7.2]'s check:
+    the second range (dac.capture.second_range), the difference between ranges per harmonic (range_difference) and the
+    analyzer in loopback beside each harmonic from `characterisation` (Characterisation.loopback; None without one).
+    Its verdicts (limited by the analyzer, moved) are the two-ranges check's, written in by the analysis."""
     meta = capture.meta
     info: Dict[str, Any] = {"fit": None, "why": []}
     meta["analysis"] = info
@@ -553,7 +553,11 @@ def _vector(lf: _M.LineFit) -> complex:
 
 
 def _two_ranges(part: _M.Part, ch_figs: Optional[_CP.Characterisation]) -> Optional[Dict[str, Any]]:
-    """[design 7.2 items 2 to 6] for a part with a tone and its harmonics, per driven channel."""
+    """[design 7.2 items 2 to 6] for a part with a tone and its harmonics, per driven channel: the figures (the second
+    range, each harmonic's difference between ranges, its dBc and the analyzer in loopback beside it). No verdict of
+    its own: whether a harmonic is limited by the analyzer and whether the DAC moved are the two-ranges check's answers
+    (dac.meas.checks), which the analysis writes into the run's record beside these figures
+    (app.dacanalyse._two_ranges_answers), so the record and the check never say two things."""
     first = part.capture
     rng = int(first.input_range)
     out: Dict[str, Any] = {"range": rng, "second": _CP.second_range(rng, ch_figs), "channels": {}}
@@ -585,23 +589,6 @@ def _two_ranges(part: _M.Part, ch_figs: Optional[_CP.Characterisation]) -> Optio
                 row["harmonics"].setdefault(str(h), {})["loopback"] = lb
                 dbc = 20.0 * math.log10(lf.amp_v / tone.amp_v) if lf.amp_v > 0 and tone.amp_v > 0 else None
                 row["harmonics"][str(h)]["dbc"] = dbc
-                if dbc is not None and math.isfinite(dbc):
-                    # [design 7.2 items 2 and 4, 2.2, 11.2]: the two-ranges check's own answer, by its own function:
-                    # the difference as printed (its bound where it is under its noise), a loopback figure held from
-                    # a quieter tone no limit here yet counting toward "limited", and not known (None) where nothing
-                    # applies at the level
-                    row["harmonics"][str(h)]["limitedByAnalyzer"] = _CP.limited_on_two_ranges(
-                        dbc, row["harmonics"][str(h)].get("difference"), lb)
-        if part.again is not None:
-            t_ag, h_ag = _harmonics(part.again, ch)
-            if t_ag is not None and tone_dbv is not None and t_ag.amp_v > 0:
-                common = [h for h in harm if h in h_ag]
-                a = {"level_db": tone_dbv, "fundamental": fund,
-                     "harmonics": {h: _vector(harm[h]) for h in common}, "noise_v": {h: noise[h] for h in common}}
-                b = {"level_db": 20.0 * math.log10(t_ag.amp_v / math.sqrt(2.0)), "fundamental": _vector(t_ag),
-                     "harmonics": {h: _vector(h_ag[h]) for h in common},
-                     "noise_v": {h: _bin_noise_v(part.again, ch, h_ag[h].line.freq) for h in common}}
-                row["moved"] = _CP.moved(a, b)
         out["channels"][ch] = row
     return out
 

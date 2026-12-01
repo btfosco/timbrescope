@@ -1529,6 +1529,37 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
 _CLAUSE = re.compile(r"^(AES17\s+[0-9][0-9.]*[a-z]?|SB\s+[A-Z0-9.]+|[0-9]+\.[0-9.]+)\s*:")
 
 
+def _two_ranges_answers(record: Dict[str, Any], results: Sequence[_M.Result], parts: Dict[str, _M.Part]) -> None:
+    """[design 7.2 items 2 to 4]: the run's record of the two ranges (its figures, dac.run._two_ranges) takes its
+    verdicts from the two-ranges check, by part and channel: each harmonic's limitedByAnalyzer (True, False, None where
+    no loopback figure applies at its level, "not judged" where the check did not judge it: not seen over its noise,
+    or out of its band) and the channel's moved. One computation, the check's, with its own noise: the record can never
+    say one thing beside the check saying another. Where the check did not run, the record carries no verdict."""
+    from dac import names as _NM
+    two = record.get("twoRanges")
+    if not isinstance(two, dict) or not two:
+        return
+    answers: Dict[str, Dict[str, Any]] = {}
+    for res in results:
+        if res.procedure != "checks.k2_ranges":
+            continue
+        for c in res.checks:
+            n = _NM.code_in(c.name, parts)
+            if n is not None and isinstance(c.figures, dict):
+                answers[n] = c.figures
+    for n, e in two.items():
+        figs = answers.get(n)
+        for ch, row in ((e or {}).get("channels") or {}).items():
+            frow = ((figs or {}).get("channels") or {}).get(ch) if figs is not None else None
+            if not isinstance(row, dict) or frow is None:
+                continue
+            if frow.get("moved") is not None:
+                row["moved"] = _plain(frow["moved"])
+            for h, hrow in (row.get("harmonics") or {}).items():
+                fe = (frow.get("harmonics") or {}).get(str(h))
+                hrow["limitedByAnalyzer"] = fe.get("limitedByAnalyzer", "not judged") if fe else "not judged"
+
+
 def _departures(results: Sequence[_M.Result]) -> Dict[str, List[str]]:
     """The departures from the standard gathered from every reading, by clause [design 11.1; design 0, rule 3]."""
     out: Dict[str, List[str]] = {}
@@ -2260,6 +2291,7 @@ def analyse(raw: Any, s: dict) -> dict:
             figs = _DSDM.rate_figures(results, rate)
             if figs:
                 record["dsdRateFigures"] = _plain(figs)
+    _two_ranges_answers(record, results, parts)
     paths = [c for res in results for c in res.checks if c.name in _M.PATH_CHECKS]
     record["paths"] = {c.name: c.word for c in paths}
     record["departures"] = _departures(results)

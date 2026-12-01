@@ -237,9 +237,11 @@ def test_the_figures_the_help_quotes_are_appendix_b_s():
     from dac.checkvalues import B
     from dac.thresholds import THREE_TIMES_DB
     standing = _text(TOPICS["dac_standing"])
-    assert f"three times better than what it verifies (5.2.11): {THREE_TIMES_DB:.2f} dB" in standing
+    # no clause number in the window's words; the direction as it is: the DAC's own harmonic about the reading
+    assert f"three times better than what it verifies: {THREE_TIMES_DB:.2f} dB" in standing
     hi, lo = B["near_own_db"]
-    assert f"can be {hi:.2f} dB high or {-lo:.2f} dB low" in standing
+    assert f"the DAC’s own harmonic may lie {-lo:.2f} dB under to {hi:.2f} dB over the reading" in standing
+    assert "dB high or" not in standing
     eq2, ver2 = B["analyzer_vs_dac"][2.0]
     eq4, ver4 = B["analyzer_vs_dac"][4.0]
     assert f"about {ver2:.1f} dB for a DAC of 2 V at full scale ({eq2:.0f} dB where the two noises are equal)" in standing

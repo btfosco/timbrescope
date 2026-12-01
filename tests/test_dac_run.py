@@ -289,7 +289,8 @@ def test_first_capture_on_the_top_range_then_down_and_a_part_on_two_ranges(state
     assert h3["difference"]["label"] == "difference between ranges"
     assert h3["difference"]["dbc"] < -130.0            # the DAC's harmonic is the same on both ranges
     assert h3["loopback"] is None                      # no characterisation given
-    assert two["channels"]["L"]["moved"]["moved"] is False
+    # whether the DAC moved is the two-ranges check's answer, written into the record by the analysis: none here
+    assert "moved" not in two["channels"]["L"] and "limitedByAnalyzer" not in h3
     json.dumps(part.capture.to_json())                 # the meta is plain JSON (for the record)
 
 

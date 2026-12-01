@@ -2069,14 +2069,19 @@ truth lies between `interval`'s two figures, which the summary and the report pr
 nothing keeps it from nought the text says it "is below" the top "and may be nought"), `bound` (no closer than the analyzer's own allows: a `<` or `>`),
 `limited by the analyzer` (noise within 9.54 dB of the analyzer's own), `limited by the test signal` (within 9.54 dB of
 what the signal itself carries as sent, the analyzer's own standing said beside it in `text`), or `not judged` (no
-figure of the analyzer's own to hold it against: see the characterisation below). A `verified` harmonic less than 20 dB
-clear of the analyzer's own harmonic also carries `vectorRange` `[low, high]` in its own units: the range the DAC's own
-harmonic lies in, the difference and the sum of the reading and the analyzer's own (and the test signal's own line,
-where there is one) as amplitudes, since the two add at a phase nobody knows (at the rule, 3.52 dB under to 2.50 dB over
-the reading; at 20 dB, under 1 dB). The standing stays `verified` and `interval` stays null: `interval` is only ever an
-interval standing's (or a limit of the test signal's). The summary, the report and the CSV (columns `range low` and
-`range high`) print it, each end rounded outward; `text` says it in words. A reading without it has no `vectorRange`
-key, nor has a run saved by 0.7.0 or earlier. The analyzer's own figures come from
+figure of the analyzer's own to hold it against: see the characterisation below). A `verified` single harmonic, measured
+and judged against the analyzer's own harmonic of the same order where that figure was measured at its level (not
+held from another tone), also carries `vectorRange` `[low, high]` in its own units while what adds to it as a vector
+(the analyzer's harmonic, and for a DSD stream the stream's own line or its bound) totals more than a tenth of the
+reading in amplitude (for the analyzer's harmonic alone, less than 20 dB under it): the range the DAC's own harmonic
+lies in, the difference and the sum of the reading and what adds to it, as amplitudes, since they add at a phase
+nobody knows (at the three-times margin the DAC's own may lie 3.52 dB under to 2.50 dB over the reading; at a tenth,
+within about 1 dB). A sum of bands, sidebands or noise judged against the analyzer's own (modulation distortion, the
+power-line products) has none. The standing stays `verified` and `interval` stays null: `interval` is only ever an
+interval standing's (or a limit of the test signal's). The summary and the report print the range, each end rounded
+outward, and `text` says it in words; the CSV gives its two ends at full precision in the columns `range low` and
+`range high`. A reading either has the field or has no `vectorRange` key at all. Under `bound` the `interval` holds
+the upper end alone (its low end null): nothing keeps the DAC's own from nought. The analyzer's own figures come from
 its characterisation. The analyzer's own THD+N holds every one of its harmonics in the band of the orders the
 characterisation reads, 2 to 20 of 997 Hz (beyond the tenth too): where any of them has no loopback figure, a THD+N
 (and the residual's level in dBV beside it) is never `verified`; 9.54 dB or more clear of the noise and the harmonics
@@ -2092,7 +2097,11 @@ was characterised nearer the range's top, where the analyzer's own is usually la
 from, and nothing is verified or bounded against it; a harmonic less than 9.54 dB over it is still `limited by the
 analyzer`, the analyzer's own there being at least the held figure. A harmonic is `limited by the analyzer` (a note on
 it, and the two-ranges check's standing) by the same three-times margin that verifies it: less than 9.54 dB over the
-larger of the difference between the two ranges and the analyzer's own in loopback, judged on the margin itself. A DSD harmonic's interval and bound take in the test stream's own
+larger of the difference between the two ranges and the analyzer's own in loopback, judged on the margin itself. The
+run's record of the two ranges (`record.twoRanges`, its figures by part and channel) takes each harmonic's
+`limitedByAnalyzer` (true, false, null where no loopback figure applies at its level, `"not judged"` where the check
+did not judge it) and each channel's `moved` from the two-ranges check itself, so the two never disagree; where that
+check did not run, the record carries neither. A DSD harmonic's interval and bound take in the test stream's own
 line (or its bound under the stream's floor), which adds to the DAC's as a vector too. A term known only as under a
 limit (the noise floor, a stream line not seen over its floor) raises the interval's top and lowers its bottom, never
 raises the bottom; a harmonic not 9.54 dB clear of such a stream line's limit (or, under the noise, whose floor is

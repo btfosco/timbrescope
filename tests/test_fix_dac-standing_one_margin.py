@@ -15,6 +15,7 @@ import pytest
 import tests.test_dac_aes17 as TA
 import tests.test_dac_checks as TC
 from dac import meas
+from app import dacanalyse as DA
 from dac import run as R
 from dac import standing as S
 from dac import text as T
@@ -26,7 +27,7 @@ from dac.sim.dac import SimulatedDac
 from tests.test_dac_aes17 import _native_dir  # noqa: F401  (temp build folder)
 
 ROOT = Path(__file__).resolve().parent.parent
-RULE = TH.THREE_TIMES_DB
+RULE = 20.0 * math.log10(3.0)          # the three-times rule, written out [AES17 5.2.11]
 MARGINS = (9.50, RULE - 1e-6, RULE + 1e-6, 9.8, 10.0, 15.0, 19.9, 20.0)
 OLD_NAME = "LIMITED_BY_" + "ANALYZER_DB"
 LIMITED_NOTE = "limited by the analyzer"
@@ -46,6 +47,7 @@ def _shown_ok(text: str, margin: float) -> None:
 
 def test_the_second_margin_is_gone_from_the_thresholds():
     assert not hasattr(TH, OLD_NAME)
+    assert TH.THREE_TIMES_DB == pytest.approx(RULE, abs=1e-12)
 
 
 def _sources():
@@ -146,7 +148,9 @@ def test_the_analyzer_s_own_check_and_the_two_ranges_check_agree_at_every_margin
     k2 = meas.run("checks.k2_ranges", TC._inp({"t1": k2_part}, analyzer=char))
     TC._readable(k1)
     TC._readable(k2)
-    record = R._two_ranges(k2_part, Characterisation.from_json(char))
+    record = {"twoRanges": {"t1": R._two_ranges(k2_part, Characterisation.from_json(char))}}
+    DA._two_ranges_answers(record, [k2], {"t1": k2_part})
+    record = record["twoRanges"]["t1"]
     short = margin < RULE
     for c in "LR":
         h1, h2 = k1.reading("k1H3:t1", c), k2.reading("k2Harmonic:h3:t1", c)
@@ -182,3 +186,22 @@ def test_a_margin_printed_beside_the_rule_is_on_its_own_side():
     for m in (9.5, 9.54, 9.5424, 9.5425, 12.0):
         shown = float(S.shown_margin(m).split()[0])
         assert (shown >= float(T.sig(RULE))) is (m >= RULE), m
+
+
+def test_noise_modulation_prints_its_margin_on_its_own_side():
+    from dac.meas import aes17more as AM
+    r = Reading(key="noiseModLow:200", label="Noise modulation at 200 Hz", value=1.0, unit="dB", channel="L")
+    p = 10 ** ((-110.0 + 9.541) / 10.0)                 # 9.541 dB over the analyzer's −110 dBV: short of the rule
+    st = AM._nmod_judged(r, [p, p * 2], [-110.0, -110.0])
+    assert st.standing.word == "limited by the analyzer"
+    assert "only 9.53 dB clear" in st.standing.text and "9.54 dB clear" not in st.standing.text
+    head = AM._nmod_headline(r, [st])
+    assert "the least 9.53 dB clear" in head.standing.text, head.standing.text
+
+
+def test_the_two_ranges_check_names_no_clause_where_the_loopback_is_missing(k2_part):
+    k2 = meas.run("checks.k2_ranges", TC._inp({"t1": k2_part}))
+    missing = [k2.checks[0].detail] + [n for r in k2.readings for n in r.notes if "is not shown" in n]
+    assert "nothing clears it" in missing[0] and len(missing) > 1
+    for text in missing:
+        assert not re.search(r"\d+\.\d+ items? \d", text), text

@@ -58,10 +58,11 @@ def test_an_unseen_stream_bound_never_raises_the_bottom_under_the_floor():
 def test_the_floor_is_a_limit_on_the_reading_not_its_size(own, lo):
     r = A17.under_noise_bound("h3", "Harmonic 3", "L", 10.0 ** (-110.0 / 20.0), own, ())
     assert r.interval[1] == pytest.approx(_sum(-110.0, own), abs=1e-9)
-    if lo == -math.inf:
-        assert r.interval[0] == -math.inf, r.interval
-    else:
-        assert r.interval[0] == pytest.approx(lo, abs=0.005), r.interval
+    # the arithmetic's low end, as before (the floor a limit, never a size)
+    got = S.interval(-110.0, own, under=(True, False))[0]
+    assert got == -math.inf if lo == -math.inf else got == pytest.approx(lo, abs=0.005)
+    # but a reading that stands as "a bound" keeps no lower end, stored or exported: only its upper end is said
+    assert r.standing.word == "bound" and r.interval[0] == -math.inf, r.interval
 
 
 def test_a_seen_stream_line_is_still_exact():

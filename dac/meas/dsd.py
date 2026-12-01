@@ -35,6 +35,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 
 from dac import filters as _F
+from dac import capture as _CP
 from dac import model as _M
 from dac import pathcheck as _PCK
 from dac import spectra as _SP
@@ -744,10 +745,10 @@ def _harmonics(inp: MeasInput, part: _M.Part, ch: str, suffix: str = "") -> List
         p = 0.5 * hl.amp_v ** 2
         notes = (f"{_hz(fh)}, the fitted line in its own bin ({_W.num(bin_hz, 'Hz')} wide)", "dBc re the fundamental's "
                  "line", own_note, f"{part.name}")
-        lb = char.loopback_dbc(part, ch, h, tone_dbv, f0)
+        lbd = char.loopback(part, ch, h, tone_dbv, f0)
+        lb = None if lbd is None or lbd.get("heldNearerTop") else float(lbd["dbc"])
         # a figure held from a quieter tone is shown, never judged against [design 2.2, 11.2]
-        held = char.loopback(part, ch, h, tone_dbv, f0) if lb is None else None
-        held = held if held is not None and held.get("heldNearerTop") else None
+        held = lbd if lb is None and lbd is not None and lbd.get("heldNearerTop") else None
         if held is not None:
             notes = notes + (_W.minus(f"analyzer in loopback {_W.db(float(held['dbc']), 'dBc')}: {held['words']}"),)
         if own is None:
@@ -777,7 +778,8 @@ def _harmonics(inp: MeasInput, part: _M.Part, ch: str, suffix: str = "") -> List
             out.append(_beside(out[-1], own, "dBc", bound=None if seen_own else "<"))
             continue
         r = Reading(key=key, label=label, value=_db20(hl.amp_v / lf.amp_v), unit="dBc", channel=ch, notes=notes)
-        r = _S.judged(r, lb, own if seen_own else None, kind="harmonic", signal_bound_db=None if seen_own else own)
+        r = _S.judged(r, lb, own if seen_own else None, kind="harmonic", signal_bound_db=None if seen_own else own,
+                      ranged=_CP.measured_at_level(lbd))
         r = _A17.with_held(r, held)
         out.append(r)
         out.append(_beside(r, own, "dBc", bound=None if seen_own else "<"))

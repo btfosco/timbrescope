@@ -216,7 +216,7 @@ def rows(fam: Optional[str], f: Dict[str, Any]) -> Dict[str, Any]:
         for c, x in sorted(ch.items()):
             for h, y in sorted(((x or {}).get("harmonics") or {}).items(), key=lambda t: int(t[0]) if str(t[0]).isdigit() else 0):
                 d = (y or {}).get("difference") or {}
-                out.append([c, f"H{h}", _db(d.get("dbc"), "dBc"), _db(d.get("overNoiseDb"), signed=True)])
+                out.append([c, f"H{h}", _difference_words(d), _db(d.get("overNoiseDb"), signed=True)])
         return {"head": ["Channel", "Harmonic", "Difference between ranges", "Over the noise"], "rows": out}
     if fam == "clock":
         return {"head": ["Agreement needed", "Least over the noise", "Largest difference"],
@@ -225,9 +225,24 @@ def rows(fam: Optional[str], f: Dict[str, Any]) -> Dict[str, Any]:
         return {"head": ["Flagged"], "rows": [[str(len(f.get("flagged") or [])) if f.get("flagged") else "none"]]}
     if fam == "own":
         st = f.get("standings") if isinstance(f.get("standings"), dict) else {}
+        said = f.get("standingWords") if isinstance(f.get("standingWords"), dict) else {}
         return {"head": ["Reading", "Channel", "Standing"],
-                "rows": [[reading_name(k.split("|")[0]), k.split("|")[1] if "|" in k else "", v] for k, v in st.items()]}
+                "rows": [[reading_name(k.split("|")[0]), k.split("|")[1] if "|" in k else "", said.get(k) or v]
+                         for k, v in st.items()]}
     return {"head": [], "rows": []}
+
+
+def _difference_words(d: Dict[str, Any]) -> str:
+    """A difference between ranges as the two-ranges check's verdict used it (dac.capture.difference_as_printed): its
+    figure where it stands over its noise, else its "<" bound, rounded outward."""
+    from dac import capture as _CP
+    try:
+        v, seen = _CP.difference_as_printed(d)
+    except (KeyError, TypeError, ValueError):
+        return _db(d.get("dbc"), "dBc")
+    if v is None:
+        return _text.DASH
+    return _db(v, "dBc") if seen else _text.bound("<", v, "dBc")
 
 
 PILOT_HEAD = ["Record", "Channel", "Verdict", "What the pilots found"]

@@ -122,7 +122,7 @@ def test_not_judged_says_characterising_does_not_clear_gain_non_linearity():
     assert "gain non-linearity is not known" in A17M.LIN_ACCURACY_UNKNOWN     # the code: never in the characterisation
     para = next(p for p in HELP["topics"]["dac_standing"]["paras"] if "Not judged" in p)
     nj = para[para.index("Not judged"):]
-    assert "gain non-linearity" in nj and "6.3.7" in nj, nj
+    assert "gain non-linearity" in nj and "6.3.7" not in nj, nj           # no clause number in the window's words
     assert "every run" in nj, nj
     assert "as loud as the DAC’s" in nj, nj
     assert not nj.rstrip().endswith("characterise the analyzer first."), nj
@@ -132,5 +132,5 @@ def test_the_figures_kept_are_still_the_design_s():
     """Control: the full-level limit of [design 2.2] and the three-times margin are still quoted."""
     text = _standing()
     assert "about −104 to −107 dB" in text
-    assert "(5.2.11): 9.54 dB" in text
+    assert "three times better than what it verifies: 9.54 dB" in text and "5.2.11" not in text
     assert math.isclose(20 * math.log10(3), 9.54, abs_tol=0.005)

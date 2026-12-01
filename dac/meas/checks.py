@@ -500,7 +500,7 @@ def _k1_tone(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
         if lf.may_include_mains:
             notes.append("may include mains (8.3)")
         rh = _ST.judged(Reading(key=key, label=label, value=val, unit="dBc", channel=ch, notes=tuple(notes)),
-                        _lb_db(lb), kind="harmonic")
+                        _lb_db(lb), kind="harmonic", ranged=_CP.measured_at_level(lb))
         rh = _A17.with_held(rh, held)
         if lb is not None and _ST.limited_by_analyzer(val, None, lb["dbc"]):
             rh = dataclasses.replace(rh, notes=rh.notes + ("limited by the analyzer (7.2 item 4)",))
@@ -623,8 +623,12 @@ def k1_analyzer(inp: MeasInput) -> Result:
         near = [f"{r.label} ({r.channel}): {r.standing.word}" for r in judged if r.standing.word != "verified"]
         word, detail = "cannot tell", _sentence("Not every figure is three times clear of the analyzer's own: "
                                                 + "; ".join(near) + ".")
+    # each figure's standing as its word, and in the words its cell has (a verified harmonic's range included), for
+    # the check's evidence
     res.checks.append(PathCheck("K1 the analyzer's own figure", word, detail,
-                                {"standings": {f"{r.key}|{r.channel}": r.standing.word for r in judged}}))
+                                {"standings": {f"{r.key}|{r.channel}": r.standing.word for r in judged},
+                                 "standingWords": {f"{r.key}|{r.channel}": _ST.standing_words(r.to_json())
+                                                   for r in judged}}))
     res.summary = _summary("The analyzer's own figure beside each result", res)
     return res
 
@@ -743,6 +747,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                                            held=lb if lb is not None and lb.get("heldNearerTop") else None)
                     if floor > 0 and math.isfinite(floor)
                     else _M.dash(hkey, hlabel, "dBc", "the harmonic was not found in the capture", channel=ch))
+                entry["limitedByAnalyzer"] = "not judged"      # not seen over its noise: a bound, never judged
                 continue
             seen_any = True
             # [design 7.2 item 4] judges the harmonic against the difference as printed: when the difference is under
@@ -755,7 +760,8 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             lim_db = float(lb["dbc"]) if lb is not None else None
             known = [v for v in (diff_db, lim_db) if v is not None]
             hr = Reading(key=hkey, label=hlabel, value=harm_dbc, unit="dBc", channel=ch, notes=tuple(notes))
-            limited = _CP.limited_on_two_ranges(harm_dbc, d, lb)     # the record's answer too (dac.run)
+            limited = _CP.limited_on_two_ranges(harm_dbc, d, lb)
+            entry["limitedByAnalyzer"] = limited                # the run's record takes this answer, and no other
             if limited:
                 top = max(known)
                 which = (diff_words if diff_db is not None and top == diff_db
@@ -781,7 +787,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                         if diff_db is not None else f"the analyzer in loopback is {why}")
                 hr = dataclasses.replace(hr, notes=hr.notes + (_sentence(
                     f"{over}: the difference between ranges is not the analyzer's share, so whether the analyzer "
-                    f"limits it is not shown (7.2 items 2 and 4)"),))
+                    f"limits it is not shown"),))       # [design 7.2 items 2 and 4]
             res.readings.append(hr)
         if xs:
             res.series.append(_A17.linked(Series(key=f"k2Diff:{name}:{ch}", label=f"Difference between ranges, {name}",
@@ -798,7 +804,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             words_all.append("cannot tell")
             detail.append(f"{ch}: the analyzer in loopback is not known at this level for harmonic "
                           f"{', '.join(str(h) for h in no_lb)}, and the difference between ranges alone is not the "
-                          f"analyzer's share, so nothing clears it (7.2 items 2 and 4).")
+                          f"analyzer's share, so nothing clears it.")     # [design 7.2 items 2 and 4]
         elif seen_any:
             words_all.append("confirmed")
             detail.append(f"{ch}: every harmonic seen stands the three-times margin of {_db(_T.THREE_TIMES_DB)} or "
@@ -1248,7 +1254,8 @@ def k4_known(inp: MeasInput) -> Result:
                              channel=ch, notes=("dBc re the fundamental's line",
                                                 _own_words("harmonic in loopback",
                                                            None if lb is None else lb["dbc"], "dBc")))
-                res.readings.append(_A17.with_held(_ST.judged(rd, _lb_db(lb), kind="harmonic"),
+                res.readings.append(_A17.with_held(_ST.judged(rd, _lb_db(lb), kind="harmonic",
+                                                              ranged=_CP.measured_at_level(lb)),
                                                    lb if lb is not None and lb.get("heldNearerTop") else None))
                 inj = [abs(p["injected"]) for p in pts if p["injected"] is not None]
                 rr = Reading(key="k4Radius", label=f"Known distortion: the circle's radius (harmonic {h} injected)",
