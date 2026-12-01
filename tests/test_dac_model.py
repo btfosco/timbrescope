@@ -396,7 +396,7 @@ def test_dr_limits_are_appendix_b():
 
 
 def test_limited_by_analyzer():
-    # [design 7.2 item 4]: within LIMITED_BY_ANALYZER_DB (10 dB) of the larger
+    # [design 7.2 item 4]: within the three-times margin (THREE_TIMES_DB, 9.54 dB) of the larger
     assert ST.limited_by_analyzer(-125.0, -130.0, -140.0)        # 5 dB over the larger
     assert not ST.limited_by_analyzer(-115.0, -130.0, -126.0)    # 11 dB over the larger
     assert ST.limited_by_analyzer(-120.0, None, -126.0)
@@ -490,7 +490,6 @@ THRESHOLD_VALUES = {
     "RANGES_DBV": (0, 6, 12, 18, 24, 30, 36, 42), "ATTENUATOR_FROM_DBV": 24,
     "RANGE_CLIP_ABOVE_NAME_DB": 0.5, "RANGE_SPARE_DB": 1.0, "HARMONICS_RANGE_MAX_UNDER_DB": 20.0,
     "REREAD_LEVEL_TOL_DB": 0.06, "REREAD_HARMONIC_TIMES_NOISE": 3.0, "LOOPBACK_TOL_DB": 1.0,
-    "LIMITED_BY_ANALYZER_DB": 10.0,
     "BLOCK_SCATTER_TIMES": 6.0, "BLOCK_FLOOR_S": 5e-9, "SINGLE_CLOCK_SPAN_S": 1e-9,
     "GATE_EXCESS_MAX_S": 100e-9, "GATE_MARGIN_DB": 10.0, "GATE_MIN_SEEN": 0.6, "WEAK_TONE_SCATTER_S": 10e-9,
     "STEADY_LEVEL_DB": 0.01, "STEADY_BLOCKS": 3, "METHODS_TOL_DB": 0.5, "METHODS_MIN_OVER_NOISE_DB": 20.0,
@@ -537,7 +536,7 @@ def test_thresholds_name_their_section():
     src = open(TH.__file__, encoding="utf-8").read()
     names = ["RANGES_DBV", "ATTENUATOR_FROM_DBV", "RANGE_CLIP_ABOVE_NAME_DB", "RANGE_SPARE_DB",
              "HARMONICS_RANGE_MAX_UNDER_DB", "REREAD_LEVEL_TOL_DB", "REREAD_HARMONIC_TIMES_NOISE", "LOOPBACK_TOL_DB",
-             "LIMITED_BY_ANALYZER_DB", "THREE_TIMES_DB", "BLOCK_SCATTER_TIMES", "BLOCK_FLOOR_S",
+             "THREE_TIMES_DB", "BLOCK_SCATTER_TIMES", "BLOCK_FLOOR_S",
              "SINGLE_CLOCK_SPAN_S", "GATE_EXCESS_MAX_S", "GATE_MARGIN_DB", "GATE_MIN_SEEN", "WEAK_TONE_SCATTER_S",
              "STEADY_LEVEL_DB", "STEADY_BLOCKS", "METHODS_TOL_DB", "METHODS_MIN_OVER_NOISE_DB", "OFFSET_TOL_TONE_DB",
              "OFFSET_TOL_HARMONIC_DB", "OFFSET_TOL_NOISE_DB", "LEVEL_CONFIRM_MAKER_DB", "LEVEL_CONFIRM_EARLIER_DB",

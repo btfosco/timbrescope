@@ -1,8 +1,8 @@
-"""[design 7.2 item 4; design 2.2, 11.2]: K2 marks a harmonic limited by the analyzer when it stands less than 10 dB
-over the larger of the difference between ranges and the analyzer in loopback. A loopback figure held from a quieter
-tone is a lower estimate of the analyzer's own here (its own is usually larger nearer the range's top), so a harmonic
-under 10 dB over it is limited all the more: K2 counts it, as K1 and AES17's harmonics do. A harmonic clear of a held
-figure is still not cleared ("cannot tell", never "not limited by the analyzer"). Simulated DAC and analyzer only."""
+"""[design 7.2 item 4; design 2.2, 11.2]: K2 marks a harmonic limited by the analyzer when it stands less than the
+three-times margin (9.54 dB) over the larger of the difference between ranges and the analyzer in loopback. A loopback
+figure held from a quieter tone is a lower estimate of the analyzer's own here (its own is usually larger nearer the
+range's top), so a harmonic less than that over it is limited all the more: K2 counts it, as K1 and AES17's harmonics
+do. A harmonic clear of a held figure is still not cleared ("cannot tell", never "not limited by the analyzer"). Simulated DAC and analyzer only."""
 import math
 
 import pytest

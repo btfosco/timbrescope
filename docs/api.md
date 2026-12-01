@@ -2081,8 +2081,10 @@ under the band's noise; a note on the reading says so. SINAD and ENOB taken from
 harmonics, and by the same rule: where any of them has no loopback figure they have no bound, `limited by the
 analyzer` within 9.54 dB of what is known, `not judged` clear of it. A loopback harmonic held from a quieter tone (none
 was characterised nearer the range's top, where the analyzer's own is usually larger) is shown with where it was held
-from, and nothing is verified or bounded against it; a harmonic less than 10 dB over it is still `limited by the
-analyzer`, the analyzer's own there being at least the held figure. A DSD harmonic's interval and bound take in the test stream's own
+from, and nothing is verified or bounded against it; a harmonic less than 9.54 dB over it is still `limited by the
+analyzer`, the analyzer's own there being at least the held figure. A harmonic is `limited by the analyzer` (a note on
+it, and the two-ranges check's standing) by the same three-times margin that verifies it: less than 9.54 dB over the
+larger of the difference between the two ranges and the analyzer's own in loopback, judged on the margin itself. A DSD harmonic's interval and bound take in the test stream's own
 line (or its bound under the stream's floor), which adds to the DAC's as a vector too. A term known only as under a
 limit (the noise floor, a stream line not seen over its floor) raises the interval's top and lowers its bottom, never
 raises the bottom; a harmonic not 9.54 dB clear of such a stream line's limit (or, under the noise, whose floor is

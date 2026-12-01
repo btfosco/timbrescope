@@ -14,10 +14,10 @@ procedure ends in readings (a number, a "<" bound or a dash with its reason, [de
   characterisation every figure is "not judged".
 - k2_ranges (K2, [design 7.2] items 2 to 8): for each harmonic of each part read on two ranges, the difference between
   ranges as a vector in dBc with its noise (dac.capture.range_difference), never called the analyzer's share;
-  "limited by the analyzer" when the harmonic stands less than 10 dB over the larger of the difference and the
-  analyzer in loopback; the first range read again (dac.capture.moved); the weaker check into an attenuator range and
-  what the two readings can't see (dac.capture.second_range); below 200 Hz the reading one range up given more weight
-  in the words. The program's own method [design 7.2]; no publication describes it.
+  "limited by the analyzer" when the harmonic stands less than the three-times margin (9.54 dB [AES17 5.2.11], the
+  margin that verifies it) over the larger of the difference and the analyzer in loopback; the first range read again
+  (dac.capture.moved); the weaker check into an attenuator range and what the two readings can't see
+  (dac.capture.second_range); below 200 Hz the reading one range up given more weight in the words. The program's own method [design 7.2]; no publication describes it.
 - k3_lowpass (K3): two results of one measurement, with and without a passive low-pass ahead of the input, compared
   once the filter's own response is taken off. The low-pass between the device and the analyzer is [TI SLAA114 p. 5]'s
   remedy for out-of-band energy, and [AP 2700 pp. 34-35] describes filtering ahead of the analyzer's own circuits;
@@ -768,12 +768,12 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                 limited_any.append(h)
                 hr = dataclasses.replace(hr, standing=_M.Standing(
                     "limited by the analyzer", harm_dbc - top, top,
-                    _sentence(f"Only {_db(harm_dbc - top)} over {_db(top, 'dBc')} ({which}, the larger of the "
-                              f"difference and the analyzer in loopback): under the "
-                              f"{_db(_T.LIMITED_BY_ANALYZER_DB)} of 7.2 item 4.")))
+                    _sentence(f"Only {_ST.shown_margin(harm_dbc - top)} over {_db(top, 'dBc')} ({which}, the larger "
+                              f"of the difference and the analyzer in loopback): less than the three-times margin of "
+                              f"{_db(_T.THREE_TIMES_DB)}.")))
             elif lb_db is not None:
                 hr = dataclasses.replace(hr, notes=hr.notes + (_sentence(
-                    f"{_db(harm_dbc - max(known))} over the larger of {diff_words} and the "
+                    f"{_ST.shown_margin(harm_dbc - max(known))} over the larger of {diff_words} and the "
                     f"analyzer in loopback: not limited by the analyzer (7.2 item 4)"),))
             else:
                 # [design 7.2 items 2 and 4, 2.2]: the difference between ranges is not the analyzer's share, so
@@ -805,9 +805,9 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                           f"analyzer's share, so nothing clears it (7.2 items 2 and 4).")
         elif seen_any:
             words_all.append("confirmed")
-            detail.append(f"{ch}: every harmonic seen stands {_db(_T.LIMITED_BY_ANALYZER_DB)} or more over the "
-                          f"difference between ranges (over its bound, where it is under its noise) and the analyzer "
-                          f"in loopback.")
+            detail.append(f"{ch}: every harmonic seen stands the three-times margin of {_db(_T.THREE_TIMES_DB)} or "
+                          f"more over the difference between ranges (over its bound, where it is under its noise) and "
+                          f"the analyzer in loopback.")
         else:
             words_all.append("not shown")
             detail.append(f"{ch}: no harmonic stood over the noise, so nothing was shown either way.")
@@ -845,8 +845,8 @@ def k2_ranges(inp: MeasInput) -> Result:
       on both ranges within the noise;
     - beside it the analyzer in loopback at the same distance under the range, with its tolerance
       (Characterisation.loopback); a harmonic is "limited by the analyzer" (its standing) when it stands less than
-      LIMITED_BY_ANALYZER_DB over the larger of the two, the difference taken as printed (its "<" bound when it is
-      under its noise);
+      the three-times margin (THREE_TIMES_DB [AES17 5.2.11], the margin a harmonic is verified by) over the larger of
+      the two, the difference taken as printed (its "<" bound when it is under its noise);
     - the first range read again (dac.capture.moved): when it differs, the DAC moved between captures and the
       difference between ranges means less, and the words say so;
     - where the range above is an attenuator range the check is weaker, and what the two readings can't see is printed

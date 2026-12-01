@@ -665,7 +665,7 @@ def test_k2_an_analyzer_term_that_changes_with_range_is_a_difference(k2_parts):
         d = res.reading("k2Diff:h3:t1", ch)
         assert d.bound is None and d.value == pytest.approx(-107.0, abs=0.5), (ch, d.value)
         h = res.reading("k2Harmonic:h3:t1", ch)
-        # within 10 dB of the difference: limited by the analyzer ([design 7.2] item 4)
+        # within the three-times margin of the difference: limited by the analyzer ([design 7.2] item 4)
         assert h.standing is not None and h.standing.word == "limited by the analyzer"
         assert h.standing.own_db == pytest.approx(d.value, abs=1e-9)
         # the first range read again after a 0.1 dB step of the DAC's volume: the DAC moved between captures
@@ -701,7 +701,7 @@ def test_k2_below_200_hz_weighs_the_range_up():
 def test_k2_harmonic_close_over_an_unseen_difference_is_not_confirmed():
     """[design 7.2] items 2 and 4: a harmonic of -121 dBc in noise (30 uV): the difference between ranges is under its
     noise and printed as a "<" bound some -125 dBc. The harmonic is only a few dB over that bound, so it is limited by
-    the analyzer as far as the two ranges can tell, and the check can't say it stands 10 dB clear."""
+    the analyzer as far as the two ranges can tell, and the check can't say it stands the three-times margin clear."""
     sig = _sine(-1.0)
     amp = sig.lines[0].amp
     r = 10 ** (-121 / 20)
@@ -714,7 +714,7 @@ def test_k2_harmonic_close_over_an_unseen_difference_is_not_confirmed():
         h = res.reading("k2Harmonic:h3:t1", ch)
         assert d.bound == "<", (ch, d)
         assert h.bound is None and h.value == pytest.approx(-121.0, abs=2.0), (ch, h)   # noise in its bin about -134 dBc
-        assert h.value - d.value < T.LIMITED_BY_ANALYZER_DB, (ch, h.value, d.value)
+        assert h.value - d.value < T.THREE_TIMES_DB, (ch, h.value, d.value)
         assert h.standing is not None and h.standing.word == "limited by the analyzer", (ch, h)
         assert h.standing.own_db == pytest.approx(d.value, abs=1e-9)
         assert "under its noise" in h.standing.text
@@ -729,7 +729,7 @@ def test_k2_with_a_loopback_figure(k2_parts):
     res = meas.run("checks.k2_ranges", _inp({"t1": same}, analyzer=char))
     _readable(res)
     h = res.reading("k2Harmonic:h3:t1", "L")
-    # -100 dBc is under 10 dB over the analyzer's -95 dBc in loopback: limited by the analyzer ([design 7.2] item 4)
+    # -100 dBc is under the analyzer's -95 dBc in loopback: limited by the analyzer ([design 7.2] item 4)
     assert h.standing.word == "limited by the analyzer" and h.standing.own_db == pytest.approx(-95.0)
     d = res.reading("k2Diff:h3:t1", "L")
     assert any("analyzer in loopback" in n and "starting value" in n for n in d.notes)

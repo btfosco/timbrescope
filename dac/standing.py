@@ -3,7 +3,9 @@
 
 Only the rule itself, equipment three times better than what it verifies (9.54 dB), is the standard's. The standings
 built on it (the interval, the bound, the two "limited by" words, the test signal held to the same rule) are the
-design's own rules.
+design's own rules. A harmonic is "limited by the analyzer" (limited_by_analyzer) by the same margin that verifies it,
+judged on the margin itself, so the two never disagree; a margin printed beside the rule is never on the wrong side of
+it (shown_margin).
 
 Levels here are levels of the same thing in the same decibels, the larger the louder: a harmonic in dBc against the
 analyzer's own harmonic in dBc, noise in dBV against the analyzer's noise in dBV. A dynamic range or an SNR (larger is
@@ -38,7 +40,7 @@ from typing import Optional, Sequence, Tuple
 
 from dac import text as T
 from dac.model import Reading, Standing
-from dac.thresholds import LIMITED_BY_ANALYZER_DB, THREE_TIMES_DB
+from dac.thresholds import THREE_TIMES_DB
 
 KINDS = ("harmonic", "noise")
 NOT_KNOWN_WORDS = "The analyzer's own figure is not known here, so this figure is not judged against it."
@@ -80,6 +82,20 @@ def between(lo: float, hi: float, unit: str = "dB") -> str:
     return f"lies between {T.num(lo, unit, toward=T.DOWN)} and {T.num(hi, unit, toward=T.UP)}"
 
 
+def shown_margin(margin: float, rules: Sequence[float] = (THREE_TIMES_DB,)) -> str:
+    """A margin as the sentences print it (T.db, three figures), never on the wrong side of a rule judged on the margin
+    itself: a margin short of a rule that would print at or over the rule as printed is printed one step under it
+    (9.541 dB, short of the three-times rule, as 9.53 dB, never 9.54); a margin at or over a rule never prints under it,
+    the rule as printed being rounded to the nearest (9.5424 dB as 9.54). As app.baseline.shown_margin does it to a
+    tenth. The rules are judged on the margin, never on this."""
+    v = float(margin)
+    for rule in rules:
+        at = T.round_sig(rule, 3)
+        if 0 < v < rule and T.round_sig(v, 3) >= at:
+            return T.db(at - 10.0 ** (math.floor(math.log10(abs(at))) - 2))
+    return T.db(v)
+
+
 def _near(margin: float, what: str, beyond: str, only: str = "Only") -> Tuple[str, str]:
     """(lead, tail) of a sentence for a figure less than THREE_TIMES_DB clear of `what`: "Only 4.2 dB clear of" it,
     "less than the three-times margin", while the margin is above nought as printed; "Level with" it at nought; else
@@ -89,7 +105,8 @@ def _near(margin: float, what: str, beyond: str, only: str = "Only") -> Tuple[st
     if float(T.sig(abs(margin), 3, step=T.step_for("dB"))) == 0:
         return f"{'Level' if only[0].isupper() else 'level'} with {what}", tail
     if margin > 0:
-        return f"{only} {T.db(margin)} clear of {what}", f"less than the three-times margin of {T.db(THREE_TIMES_DB)}"
+        return (f"{only} {shown_margin(margin)} clear of {what}",
+                f"less than the three-times margin of {T.db(THREE_TIMES_DB)}")
     return f"{T.db(-margin)} {beyond} {what}", tail
 
 
@@ -113,8 +130,8 @@ def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, lar
                         f"own figure is not known and the three-times margin is not shown.")
     if margin >= THREE_TIMES_DB:
         return Standing("verified", margin, own_db,
-                        f"{T.db(margin)} clear of the analyzer's own, {T.db(own_db)}: verified by the three-times "
-                        f"rule.")
+                        f"{shown_margin(margin)} clear of the analyzer's own, {T.db(own_db)}: verified by the "
+                        f"three-times rule.")
     beyond = "above" if larger_is_better else "below"
     if partial:
         lead, tail = _near(margin, "the analyzer's noise and the harmonics of its own that are characterised", beyond)
@@ -141,8 +158,8 @@ def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, lar
     sig = f" and the test signal's own line, {_line_words(lines)}," if lines else ""
     if margin > 0:
         return Standing("interval", margin, own_db,
-                        f"Only {T.db(margin)} over the analyzer's own, {T.db(own_db)}: as vectors with it{sig} the "
-                        f"DAC's figure {between(lo, hi)}.")
+                        f"Only {shown_margin(margin)} over the analyzer's own, {T.db(own_db)}: as vectors with "
+                        f"it{sig} the DAC's figure {between(lo, hi)}.")
     return Standing("bound", margin, own_db,
                     f"No larger than the analyzer's own, {T.db(own_db)}: as vectors with it{sig} the DAC's figure is "
                     f"below {T.num(hi, 'dB', toward=T.UP)}, the sum of them all, and may be as large as the "
@@ -286,10 +303,12 @@ def dr_limits(full_scale_v: float, noise_dbv: float) -> Tuple[float, float]:
 
 
 def limited_by_analyzer(harm_dbc: float, diff_dbc: Optional[float], loopback_dbc: Optional[float]) -> bool:
-    """[design 7.2 item 4]: a harmonic is limited by the analyzer when it is less than LIMITED_BY_ANALYZER_DB over the
-    larger of the difference between ranges and the analyzer in loopback. With neither known it is not marked (its
-    standing says "not judged")."""
+    """[design 7.2 item 4]: a harmonic is limited by the analyzer when it stands less than the three-times margin
+    (THREE_TIMES_DB [AES17 5.2.11]) over the larger of the difference between ranges and the analyzer in loopback: the
+    margin that verifies it, compared as standing() compares it (the margin itself, unrounded), so a harmonic verified
+    against the loopback is never also limited by it. With neither known it is not marked (its standing says "not
+    judged")."""
     known = [float(v) for v in (diff_dbc, loopback_dbc) if v is not None and math.isfinite(float(v))]
     if not known:
         return False
-    return float(harm_dbc) < max(known) + LIMITED_BY_ANALYZER_DB
+    return float(harm_dbc) - max(known) < THREE_TIMES_DB

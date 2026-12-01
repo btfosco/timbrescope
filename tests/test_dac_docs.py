@@ -211,15 +211,17 @@ def test_the_path_sentence_follows_the_route():
     assert "audio device" in bullet[max(0, i - 80):i + 80]
 
 
-def test_limited_by_the_analyzer_is_explained_for_harmonics_by_its_10_db_rule():
-    """[design 7.2] item 4: a harmonic is limited by the analyzer when it stands less than 10 dB over the larger of the
-    difference between ranges and the analyzer in loopback; the standing topic says so, with the program's figure."""
-    from dac.thresholds import LIMITED_BY_ANALYZER_DB
+def test_limited_by_the_analyzer_is_explained_for_harmonics_by_the_three_times_rule():
+    """[design 7.2] item 4: a harmonic is limited by the analyzer when it stands less than the three-times margin
+    [AES17 5.2.11] over the larger of the difference between ranges and the analyzer in loopback: the one margin that
+    verifies it. The standing topic says so, with the program's figure, and no clause number."""
+    from dac.thresholds import THREE_TIMES_DB
     s = _text(TOPICS["dac_standing"])
     para = next(p for p in TOPICS["dac_standing"]["paras"] if p.startswith("Limited by the analyzer"))
     assert "harmonic" in para.lower()
-    assert f"less than {LIMITED_BY_ANALYZER_DB:g} dB over the larger of" in para
-    assert "difference between the two ranges" in para and "loopback" in para and "(7.2)" in para
+    said = f"less than the three-times margin ({THREE_TIMES_DB:.2f} dB, the margin that verifies it) over the larger of"
+    assert said in para
+    assert "difference between the two ranges" in para and "loopback" in para and "(7.2)" not in para
     assert "noise within the three-times margin" in s                       # and the noise case is still there
 
 

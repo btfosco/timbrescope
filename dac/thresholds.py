@@ -18,8 +18,7 @@ HARMONICS_RANGE_MAX_UNDER_DB = 20.0             # [design 7.2 item 1]: harmonics
 REREAD_LEVEL_TOL_DB = 0.06                      # [design 7.2 item 3]: two readings on the first range agree in level; starting value (15.2), set from B2
 REREAD_HARMONIC_TIMES_NOISE = 3.0               # [design 7.2 item 3]: a harmonic re-read agrees within three times the noise in its bin, as vectors; starting value (15.2), set from B2
 LOOPBACK_TOL_DB = 1.0                           # [design 7.2 item 4]: the tolerance of the analyzer's loopback figure; [design 15.2] gives no starting value (the spread of B1's three pairs), so this is the program's assumption until B1
-LIMITED_BY_ANALYZER_DB = 10.0                   # [design 7.2 item 4]: a harmonic less than this over the larger of the difference and the loopback is limited by the analyzer; the design's own rule
-THREE_TIMES_DB = 20.0 * math.log10(3.0)         # [AES17 5.2.11, Table 2 NOTE (1)]: equipment three times better than what it verifies, 20 lg 3 = 9.54 dB; applied in [design 5.5, 7.2, 11.2]
+THREE_TIMES_DB = 20.0 * math.log10(3.0)         # [AES17 5.2.11, Table 2 NOTE (1)]: equipment three times better than what it verifies, 20 lg 3 = 9.54 dB; applied in [design 5.5, 7.2, 11.2], and the one margin by which a harmonic is limited by the analyzer, against the larger of the difference between ranges and the loopback [design 7.2 item 4] (in place of the design's own, larger figure there, so that the standing and the note never disagree)
 
 # --- Records and block checks [design 7.3], the gate [design 8.4], signals with no strong tone [design 8.5] ------------
 # The block checks, the gate and the pilots are the program's own methods; none of these numbers has a publication.

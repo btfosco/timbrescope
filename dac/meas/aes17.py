@@ -1341,7 +1341,8 @@ def _harmonic_readings(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> 
     """Each harmonic in band, from its own fitted line, in dBc ([design 11.2]: harmonics have their own limits, read in
     single
     bins); a "<" bound where it does not stand LINE_SEEN_OVER_NOISE_DB over the noise in its bin; its standing
-    against the analyzer in loopback, as vectors; "limited by the analyzer" marked [design 7.2 item 4]."""
+    against the analyzer in loopback, as vectors; "limited by the analyzer" marked [design 7.2 item 4] by the margin
+    that verifies it (dac.standing.limited_by_analyzer), so never beside "verified"."""
     out: List[Reading] = []
     f0, fund_amp = t["f0"], t["tone"].amp_v
     n_grid = len(part.split.remainder[ch])

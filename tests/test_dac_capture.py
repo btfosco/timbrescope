@@ -167,13 +167,14 @@ def test_moved_by_a_harmonic_as_vectors():
         C.moved(first, {"level_db": 0.0, "fundamental": 1.0, "harmonics": {3: h}})   # no noise for the harmonic
 
 
-def test_limited_by_analyzer_at_the_10_db_edge():
-    edge = -120.0 + TH.LIMITED_BY_ANALYZER_DB
-    assert not C.limited_by_analyzer(edge, -120.0, -125.0)
-    assert C.limited_by_analyzer(edge - 0.01, -120.0, -125.0)
-    assert C.limited_by_analyzer(edge - 0.01, -125.0, -120.0)                # the larger of the two counts
-    assert not C.limited_by_analyzer(edge - 0.01, None, -130.0)
-    assert C.limited_by_analyzer(edge - 0.01, None, -120.0)
+def test_limited_by_analyzer_at_the_three_times_edge():
+    # the margin that verifies a harmonic [AES17 5.2.11], judged on the margin itself: at it exactly, not limited
+    edge = TH.THREE_TIMES_DB
+    assert not C.limited_by_analyzer(edge, 0.0, -5.0)
+    assert C.limited_by_analyzer(edge - 1e-9, 0.0, -5.0)
+    assert C.limited_by_analyzer(edge - 0.01, -5.0, 0.0)                     # the larger of the two counts
+    assert not C.limited_by_analyzer(edge - 0.01, None, -10.0)
+    assert C.limited_by_analyzer(edge - 0.01, None, 0.0)
     assert C.limited_by_analyzer(-200.0, None, None) is False
 
 
