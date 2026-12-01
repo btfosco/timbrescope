@@ -3,6 +3,47 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.8.0, 30 November 2026: one margin against the analyzer's own on the DAC side too, and the range a verified harmonic can still lie in
+
+**What changed.** A single harmonic from a DAC is now marked "limited by the analyzer" by the three-times rule
+(9.54 dB), the margin that verifies it, instead of a second figure of 10 dB. The two-ranges check judges by it too,
+so the analyzer's own check and the two-ranges check never disagree on the same figures.
+
+Beside a verified single harmonic, measured against the analyzer's own harmonic of the same order at its level, the
+program now gives the range the DAC's own harmonic lies in, while what adds to it as a vector totals more than a
+tenth of the reading. What adds is the analyzer's harmonic, and for a DSD stream the stream's own line; for one
+line, a tenth means less than 20 dB under the reading. The two add at a phase nobody knows, so a harmonic that
+passes the rule by little is still uncertain by decibels. The range is printed in the record, the report, the page
+and the tiles, for example "−101 dBc (verified; between −104 and −99 dBc)", each end rounded outward. It is also in
+the CSV (columns "range low" and "range high", full precision) and in the interface (`vectorRange`). Modulation
+distortion and the power-line products, which are not single harmonics, get no range; nor does a harmonic judged
+against an analyzer's figure held from another tone.
+
+The run's record of the two input ranges now takes "limited by the analyzer", "moved" and the difference between
+ranges from the two-ranges check itself ("not judged" where the check did not judge a harmonic). A reading that is a
+bound keeps no lower end in its stored interval or in its sentence. The help says which way the error goes.
+
+**How far readings move.** No figure moves. What moves:
+
+- A harmonic 9.54 to 10 dB over the analyzer's own loses the "limited by the analyzer" note it carried beside
+  "verified". The two-ranges check says "confirmed" where only that sliver held it at "cannot tell".
+- A verified single harmonic carries its range while what adds to it is more than a tenth of it, except the
+  known-distortion check's own harmonic (which holds the injected one) and a harmonic the two-ranges check marks
+  limited by the analyzer on that part and channel, which carry none; their standing word is unchanged. At the rule
+  the DAC's own lies 3.52 dB under to 2.50 dB over the figure read; at a tenth, within about 1 dB. The standing
+  stays verified.
+- A DSD harmonic keeps its range while the stream's own line still adds that much, even when the analyzer's own is
+  more than 20 dB under.
+- The record's "limited by the analyzer", "moved" and the difference between ranges printed beside them are now the
+  two-ranges check's own; they can change wherever the record's own noise estimate disagreed with the check's. They
+  read "not judged" for harmonics the check did not judge, and are absent where the check did not run.
+- A bound's stored interval has no lower end (null in the interface, empty in the CSV); the "<" figure is unchanged.
+  A harmonic under its noise that stands as a bound says no lower end in its sentence either.
+- A margin printed beside the rule is never on its wrong side (9.541 dB prints 9.53), noise modulation included.
+- Runs side by side give the difference between two verified harmonics whose ranges differ.
+- A run saved earlier opens as measured. "Analyse again now" on it shows the new ranges, notes, words, record
+  verdicts and bound intervals, and the interface's comparison counts them as differences from what was kept.
+
 ## Version 0.7.0, 30 November 2026: Level & distortion shows a run as it was measured, and saved pictures look like the window
 
 **What changed.** Level & distortion, from the analyzer's generator and from a DAC alike, now shows a run as it was
