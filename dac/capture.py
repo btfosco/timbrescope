@@ -58,7 +58,8 @@ __all__ = [
     "RANGES_DBV", "CHANNELS", "KEY_DECIMALS", "WARM_UP_DEFAULT_S", "UP_ATTENUATOR_WORDS",
     "UP_NOT_CHARACTERISED_WORDS", "TWO_RANGES_LIMIT_WORDS", "LOW_FREQ_BELOW_HZ",
     "peak_dbv", "clip_point_dbv", "lowest_range", "range_up", "is_attenuator", "under_range_db", "harmonics_allowed",
-    "second_range", "refer", "range_difference", "moved", "limited_by_analyzer", "sweep_range_marks", "steady", "steady_from",
+    "second_range", "refer", "range_difference", "DIFF_SEEN_TIMES_NOISE", "difference_as_printed",
+    "limited_on_two_ranges", "moved", "limited_by_analyzer", "sweep_range_marks", "steady", "steady_from",
     "rate_from_arrivals", "warm_up_s", "rate_change_wait_s", "Characterisation", "characterisation_from",
 ]
 
@@ -266,6 +267,41 @@ def range_difference(low: complex, up: complex, noise_low_v: float, noise_up_v: 
         "noiseDbc": ndbc, "overNoiseDb": (dbc - ndbc) if math.isfinite(dbc) and math.isfinite(ndbc) else None,
         "lowDbc": _amp_db(abs(lo), 1.0), "upDbc": _amp_db(abs(hi), 1.0), "label": "difference between ranges",
     }
+
+
+# [design 7.2 item 2]: a difference between ranges is "seen" when it stands this many times over its own noise, as
+# vectors; the same test [design 7.2 item 3] applies to a harmonic read again (bound to the threshold's own object).
+# A starting value of the build [design 15.2].
+DIFF_SEEN_TIMES_NOISE = _T.REREAD_HARMONIC_TIMES_NOISE
+
+
+def difference_as_printed(d: Optional[Dict[str, Any]]) -> Tuple[Optional[float], bool]:
+    """(figure, seen): the difference between ranges (range_difference's) as the two-ranges check prints it. Seen (it
+    stands DIFF_SEEN_TIMES_NOISE times or more over its noise): its own figure. Not seen: its "<" bound, the larger of
+    the figure and that many times its noise; the raw figure, lost in the noise, proves nothing [design 7.2 items 2
+    and 4]. The figure is None where there is no difference or it is not finite."""
+    if not d:
+        return None, False
+    over = _amp_db(DIFF_SEEN_TIMES_NOISE, 1.0)
+    seen = d.get("overNoiseDb") is not None and float(d["overNoiseDb"]) >= over
+    v = float(d["dbc"]) if seen else max(float(d["dbc"]), float(d["noiseDbc"]) + over)
+    return (v if math.isfinite(v) else None), seen
+
+
+def limited_on_two_ranges(harm_dbc: float, difference: Optional[Dict[str, Any]],
+                          loopback: Optional[Dict[str, Any]]) -> Optional[bool]:
+    """Whether a harmonic (dBc) is limited by the analyzer on the two-ranges check [design 7.2 items 2 and 4; 2.2,
+    11.2]: True when it stands less than the three-times margin (limited_by_analyzer) over the larger of the difference
+    between ranges as printed (difference_as_printed) and the analyzer in loopback (Characterisation.loopback's; one
+    held from a quieter tone counts here, the analyzer's own being at least it); False when it stands clear of both and
+    the loopback figure applies at its level; None (not known) when it stands clear but no loopback figure applies (none,
+    or one held from a quieter tone): the difference between ranges is not the analyzer's share, so it clears nothing.
+    The one answer the two-ranges check (dac.meas.checks) and the run's record (dac.run) both give."""
+    diff_db = difference_as_printed(difference)[0]
+    lim_db = float(loopback["dbc"]) if loopback else None
+    if limited_by_analyzer(harm_dbc, diff_db, lim_db):
+        return True
+    return False if loopback and not loopback.get("heldNearerTop") else None
 
 
 def moved(first: Dict[str, Any], again: Dict[str, Any]) -> Dict[str, Any]:

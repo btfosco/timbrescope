@@ -92,9 +92,8 @@ DR_PART = "t60"                              # [AES17 6.4.1]: the dynamic range 
 IDLE_PART = "zero"                           # [AES17 6.4.2]: idle noise, digital zero ([design 5.3]: dither alone)
 
 # K2 [design 7.2 item 2]: a difference between ranges is "seen" when it stands this many times over its own noise, as
-# vectors; the same test [design 7.2 item 3] applies to a harmonic read again (bound to the threshold's own object).
-# A starting value of the build [design 15.2].
-DIFF_SEEN_TIMES_NOISE = _T.REREAD_HARMONIC_TIMES_NOISE
+# vectors (dac.capture's, the one figure the record uses too).
+DIFF_SEEN_TIMES_NOISE = _CP.DIFF_SEEN_TIMES_NOISE
 LOW_FREQ_BELOW_HZ = _CP.LOW_FREQ_BELOW_HZ    # [design 7.2 item 8]: below this the reading one range up matters more
 LOW_FREQ_WORDS = ("Below 200 Hz the lower range's own second harmonic rises (2.2), so the reading one range up "
                   "carries more weight here than the first range's (7.2 item 8).")
@@ -705,7 +704,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             d = _CP.range_difference(_vector(lf), _vector(harm_up[h]), n_lo, n_up, _vector(tone), _vector(tone_up), h)
             lb = _loopback(char, part, ch, h, tone_dbv, f0)
             harm_dbc = _db20(lf.amp_v / tone.amp_v)
-            seen = (d["overNoiseDb"] is not None and d["overNoiseDb"] >= _db20(DIFF_SEEN_TIMES_NOISE))
+            printed, seen = _CP.difference_as_printed(d)
             h_seen = lf.amp_v > n_lo * 10.0 ** (SEEN_OVER_NOISE_DB / 20.0)
             entry = {"difference": d, "loopback": lb, "dbc": harm_dbc, "seen": h_seen, "differs": seen}
             row["harmonics"][str(h)] = entry
@@ -721,12 +720,11 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             else:
                 dnotes.append("the analyzer in loopback is not known at this distance under the range")
             key, label = f"k2Diff:h{h}:{name}", f"Harmonic {h} of {name}, difference between ranges"
-            bound = max(d["dbc"], d["noiseDbc"] + _db20(DIFF_SEEN_TIMES_NOISE))
             if seen:
                 r = Reading(key=key, label=label, value=d["dbc"], unit="dBc", channel=ch,
                             notes=tuple(dnotes + [f"phase {_W.num(d['phaseDeg'], '°')}"] + notes))
-            elif math.isfinite(bound):
-                r = Reading(key=key, label=label, value=bound, unit="dBc", channel=ch, bound="<",
+            elif printed is not None:
+                r = Reading(key=key, label=label, value=printed, unit="dBc", channel=ch, bound="<",
                             notes=tuple(dnotes + [f"under {_W.num(DIFF_SEEN_TIMES_NOISE)} times its noise: the "
                                                   "same on both ranges within the noise"] + notes))
             else:
@@ -749,18 +747,16 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             seen_any = True
             # [design 7.2 item 4] judges the harmonic against the difference as printed: when the difference is under
             # its noise, only its "<" bound is known, and the raw figure (lost in the noise) proves nothing
-            if seen:
-                diff_db = d["dbc"] if math.isfinite(d["dbc"]) else None
-                diff_words = "the difference between ranges"
-            else:
-                diff_db = bound if math.isfinite(bound) else None
-                diff_words = "the bound on the difference between ranges (under its noise)"
+            diff_db = printed
+            diff_words = ("the difference between ranges" if seen
+                          else "the bound on the difference between ranges (under its noise)")
             lb_db = _lb_db(lb)                  # one held from a quieter tone clears nothing [design 2.2, 11.2]
             # a held figure still counts toward "limited": the analyzer's own here is at least it [design 2.2, 11.2]
             lim_db = float(lb["dbc"]) if lb is not None else None
             known = [v for v in (diff_db, lim_db) if v is not None]
             hr = Reading(key=hkey, label=hlabel, value=harm_dbc, unit="dBc", channel=ch, notes=tuple(notes))
-            if _ST.limited_by_analyzer(harm_dbc, diff_db, lim_db):
+            limited = _CP.limited_on_two_ranges(harm_dbc, d, lb)     # the record's answer too (dac.run)
+            if limited:
                 top = max(known)
                 which = (diff_words if diff_db is not None and top == diff_db
                          else "the analyzer in loopback, known only from a quieter tone" if lb_db is None
@@ -771,7 +767,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                     _sentence(f"Only {_ST.shown_margin(harm_dbc - top)} over {_db(top, 'dBc')} ({which}, the larger "
                               f"of the difference and the analyzer in loopback): less than the three-times margin of "
                               f"{_db(_T.THREE_TIMES_DB)}.")))
-            elif lb_db is not None:
+            elif limited is False:
                 hr = dataclasses.replace(hr, notes=hr.notes + (_sentence(
                     f"{_ST.shown_margin(harm_dbc - max(known))} over the larger of {diff_words} and the "
                     f"analyzer in loopback: not limited by the analyzer (7.2 item 4)"),))

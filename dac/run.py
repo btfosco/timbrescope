@@ -585,17 +585,13 @@ def _two_ranges(part: _M.Part, ch_figs: Optional[_CP.Characterisation]) -> Optio
                 row["harmonics"].setdefault(str(h), {})["loopback"] = lb
                 dbc = 20.0 * math.log10(lf.amp_v / tone.amp_v) if lf.amp_v > 0 and tone.amp_v > 0 else None
                 row["harmonics"][str(h)]["dbc"] = dbc
-                diff = (row["harmonics"][str(h)].get("difference") or {}).get("dbc")
                 if dbc is not None and math.isfinite(dbc):
-                    # [design 7.2 items 2 and 4, 2.2, 11.2]: a loopback figure held from a quieter tone is no limit
-                    # here, and the difference alone is not the analyzer's share: without the loopback figure a
-                    # harmonic is marked limited when the difference shows it, and otherwise not known (None). A held
-                    # figure still counts toward "limited": the analyzer's own here is at least it, as K2 has it
-                    lb_db = float(lb["dbc"]) if lb and not lb.get("heldNearerTop") else None
-                    lim_db = float(lb["dbc"]) if lb else None
-                    lim = _CP.limited_by_analyzer(dbc, diff if diff is not None and math.isfinite(diff) else None,
-                                                  lim_db)
-                    row["harmonics"][str(h)]["limitedByAnalyzer"] = lim if lim or lb_db is not None else None
+                    # [design 7.2 items 2 and 4, 2.2, 11.2]: the two-ranges check's own answer, by its own function:
+                    # the difference as printed (its bound where it is under its noise), a loopback figure held from
+                    # a quieter tone no limit here yet counting toward "limited", and not known (None) where nothing
+                    # applies at the level
+                    row["harmonics"][str(h)]["limitedByAnalyzer"] = _CP.limited_on_two_ranges(
+                        dbc, row["harmonics"][str(h)].get("difference"), lb)
         if part.again is not None:
             t_ag, h_ag = _harmonics(part.again, ch)
             if t_ag is not None and tone_dbv is not None and t_ag.amp_v > 0:
