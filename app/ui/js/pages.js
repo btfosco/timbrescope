@@ -616,9 +616,9 @@
     const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
     const grid = 'grid-template-columns: 34px minmax(84px, 1.1fr) minmax(60px, 0.8fr) repeat(6, minmax(82px, 1fr)) 52px';   // the minimums keep the headings whole; the table scrolls sideways when narrower
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
-    const IN = 'The analyzer’s input range; blue where it changed', GAIN = ': output over input', TN = ': distortion and noise against the tone';
-    const heads = tvf ? [['i', '#', '', 'The step, in the order played'], ['x', 'Frequency', '', 'The tone played at this step'], ['in', 'Input', '', IN], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lphase', 'L phase', cl, 'Left: output against input'], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rphase', 'R phase', cr, 'Right: output against input'], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']]
-      : [['i', '#', '', 'The step, in the order played'], ['x', d ? 'Generator, dBV' : 'Set, dBV', '', 'The generator level played at this step'], ['in', 'Input', '', IN], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level,\u00a0dBV', cl, 'Left: the level it put out'], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level,\u00a0dBV', cr, 'Right: the level it put out'], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']];
+    const IN = 'The analyzer’s input range; blue where it changed', GAIN = ': the gain read at this step', TN = ': distortion and noise against the tone';
+    const heads = tvf ? [['i', '#', '', 'The step’s number'], ['x', 'Frequency', '', 'The tone played at this step'], ['in', 'Input', '', IN], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lphase', 'L phase', cl, 'Left: the phase read at this step'], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rphase', 'R phase', cr, 'Right: the phase read at this step'], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']]
+      : [['i', '#', '', 'The step’s number'], ['x', d ? 'Generator, dBV' : 'Set, dBV', '', 'The generator level played at this step'], ['in', 'Input', '', IN], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level,\u00a0dBV', cl, 'Left: the level it put out'], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level,\u00a0dBV', cr, 'Right: the level it put out'], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']];
     // sorted by a click on a heading; each row keeps its step number, and whether the input range changed going into it
     const table = 'steps-' + page;
     const numbered = rows.map((st, k) => ({ s: st, i: k, changed: k > 0 && rows[k - 1].inputRange !== st.inputRange }));
@@ -923,7 +923,7 @@
   // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
   // -- the DAC page [design 12.7]: the DAC as set up, from GET /state's dac block and the dac run on show ------------------
   // The path checks by name, as a person reads them (dac.model.PATH_CHECKS)
-  const PATH_NAMES = { readback: 'Format it reported', rate: 'Rate', level: 'Level', 'word length (toggle)': 'Word length, by toggling bits', 'word length (sub-LSB tone)': 'Word length, by a tone under 1 LSB',
+  const PATH_NAMES = { readback: 'Format the device reported', rate: 'Rate', level: 'Level', 'word length (toggle)': 'Word length, by toggling bits', 'word length (sub-LSB tone)': 'Word length, by a tone under 1 LSB',
     'word length (dither)': 'Word length, by its dither', continuity: 'Continuity', channels: 'Channels', dop: 'DoP', 'de-emphasis': 'De-emphasis', 'bit for bit': 'Bit for bit' };
   const topicOr = (want, have) => (QA.S.help.topics[want] ? want : have);      // a guide topic once it is written, else its neighbour
   // A tile drawn as the readings' tiles are (app.css .tile): a head, rows of a figure, its unit and the note beside it
@@ -964,12 +964,12 @@
     // held no device (app.dacviews' words)
     const rb = D ? (rec.readback && typeof rec.readback === 'object' ? rec.readback : null) : sd.readback;
     const filesRun = D && /^test files/i.test(String(route || ''));
-    const held = D ? (rb ? 'Opened while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', shared with other programs' : '') : filesRun ? 'Not opened by this program' : null)
-      : sd.open ? 'Open since ' + QA.timeOfDay(sd.heldSince) + (sd.soleUse ? ', for this program alone' : '') : 'Not opened by this program';
+    const held = D ? (rb ? 'Open while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', not exclusively' : '') : filesRun ? 'No readback on this route' : null)
+      : sd.open ? 'Open since ' + QA.timeOfDay(sd.heldSince) + (sd.soleUse ? ', for this program alone' : ', not exclusively') : 'Closed';
     const head = [['Signal from', route, D ? NR : 'not given'], ['Device', dev ? dev.name : null, D ? NR : digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays: choose an audio device or test files'],
       ['Format', D ? D.format : digital ? QA.dacFormat(d) : null, 'no digital source'],
-      ['Device opened', held, D ? NR : ''],
-      ['Format it reported', rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, D ? (filesRun ? 'not known on this route' : NR) : sd.open ? 'the device answered nothing' : 'no device opened']];
+      ['Playback device', held, D ? NR : ''],
+      ['Format the device reported', rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, D ? (filesRun ? 'not known on this route' : NR) : sd.open ? 'the device answered nothing' : 'no device opened']];
     if (dev && dev.about) head.push(['About it', dev.about]);
     const notes = [];
     if (sd.words) notes.push(sd.words);
@@ -1564,7 +1564,7 @@
     const body = QA.sortRows(list, 'marks', (o, k) => (k === 'i' ? o.i : k === 'hz' ? o.hz : o[k[0]] ? o[k[0]][k.slice(1)] : null), 'i', 1)
       .map((o) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(QA.hzShort(o.hz) + (o.readHz ? ', read at ' + QA.hzShort(o.readHz) : '') + (o.between ? ', not read: the nearest points, ' + QA.hzShort(o.between[0]) + ' and ' + QA.hzShort(o.between[1]) + ', are too far apart' : '')))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
     return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">${QA.riaaCurve(res) ? esc('against ' + QA.riaaCurve(res) + ', relative to ' + QA.hzShort(res.refHz || 1000)) : esc('against the gain at ' + QA.hzShort(res.refHz || 1000))}, and the gain ${res.reference === 'Right input' ? 'itself (L: L over R)' : 'against the generator'} · phase ${QA.riaaCurve(res) ? 'against the curve, ' : ''}with the analyzer’s delay removed</span></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency', '', 'Where the response is read'], ['Lgain', 'L relative', cl, 'Left: gain against the reference frequency'], ['Labs', 'L gain', cl, 'Left: output over input'], ['Lphase', 'L phase', cl, 'Left: output against input'], ['Rgain', 'R relative', cr, 'Right: gain against the reference frequency'], ['Rabs', 'R gain', cr, 'Right: output over input'], ['Rphase', 'R phase', cr, 'Right: output against input']], 'i', 1)}</div>${body}</div>`;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency', '', 'Where the response is read'], ['Lgain', 'L relative', cl, 'Left: gain against the reference frequency'], ['Labs', 'L gain', cl, 'Left: output over input'], ['Lphase', 'L phase', cl, 'Left: the phase read at this step'], ['Rgain', 'R relative', cr, 'Right: gain against the reference frequency'], ['Rabs', 'R gain', cr, 'Right: output over input'], ['Rphase', 'R phase', cr, 'Right: the phase read at this step']], 'i', 1)}</div>${body}</div>`;
   }
 
   // -- recipes: the list, the one running or last run, and each one's level ---------------------------------------------------
@@ -1759,7 +1759,7 @@
     const roundsHint = !pv ? '' : pv.rounds > 1 ? roundWords + ', each kept as a run of its own; steps that don’t follow the level run once'
       : roundWords + ': on this project they all come to the same level, so the recipe runs once, kept as a run of its own';
     const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>${esc(QA.everyWords(L[multi[0]].label, pv.rounds))}<small class="muted rc-every-hint">${esc(roundsHint)}${multi.length > 1 ? '; any other level stays at what its pulldown shows' : ''}.</small></span></label>` : '';
-    const ceil = 'A step over the project’s ceiling is skipped; the rest still run' + (everyOn ? ', in each round.' : '.');
+    const ceil = 'A step up to 0.1 dB over the ceiling plays at the ceiling; further over, it is kept as couldn’t run and the rest still run' + (everyOn ? ', in each round.' : '.');
     return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
   }
   // -- a recipe's run, as the Recipes page and the left list show it ----------------------------------------------------------

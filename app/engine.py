@@ -1348,8 +1348,8 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                                              + f" {what}: a larger FFT size per step reads them."})
     elif no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too low for this FFT size to tell harmonics from the "
-                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no {what}: a larger FFT per step, or "
-                                             "an adaptive size, fixes that."})
+                                             f"fundamental: {what} can't be read there on at least one channel. A larger FFT per step, or "
+                                             "an adaptive size, reads it."})
     beside = [st for st in steps if any(st.get(c) and st[c].get("harmonicsBeside") for c in played)]
     if beside:
         out.append({"level": "warn", "text": f"{_steps(len(beside))} at {', '.join(W.hz(st['f']) for st in beside[:4])}{' …' if len(beside) > 4 else ''}: "
@@ -7953,7 +7953,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     if nm and len(nm["ranges"]) > 1:
         checks.append({"level": "warn", "text": "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
                        + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
-                       "so the Noise modulation view's figure may be the range change, not the device. For that view, set Input range to the one "
+                       "so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Input range to the one "
                        "the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],

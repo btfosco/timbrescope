@@ -183,11 +183,13 @@ def test_what_is_shown_unopened_is_short_the_rest_folded_or_in_the_guide(pages):
         if text:
             body = text.split(": ", 1)[1]
             assert topics[f"scale_{m}"]["paras"] == [body[0].upper() + body[1:]], m
+    body = HL.GOOD_ZOUT_INPUT.split(": ", 1)[1]
+    assert topics["scale_zout_input"]["paras"] == [body[0].upper() + body[1:]]
     for name in pages:
         for page, got in pages[name].items():
-            assert "For scale (rules of thumb)" not in got["visible"], (name, page)
-            # a recipe card: its name, a line, its step count, its level and Run; the rest folded
-            assert all(len(c.split()) <= 140 for c in got["cards"]), (name, page, [c for c in got["cards"] if len(c.split()) > 140])
+            assert "For scale" not in got["visible"], (name, page)
+            # a recipe card: its name, a line, its step count, its levels (two for some), what the ceiling does to a step, and Run; the rest folded
+            assert all(len(c.split()) <= 170 for c in got["cards"]), (name, page, [c for c in got["cards"] if len(c.split()) > 140])
             # a settings hint: a line or two to act on, the explanation folded after it
             assert all(len(h) <= 230 for h in got["hints"]), (name, page, [h for h in got["hints"] if len(h) > 230][:3])
             # the project's log: an event in a line
@@ -276,3 +278,16 @@ def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
     words += [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
     bad = sorted({s for w in words for s in _sentences(w) if any(r in s for r in RETIRED) and "earlier versions" not in s})
     assert not bad, "\n".join(bad)
+
+
+def test_sentences_hold_for_the_run_and_the_route_that_show_them(pages):
+    # the low tone the analyzer plays: not offered where a DAC plays test files, and never promised clear of the mains
+    assert "SMPTE low tone" not in _all(pages, "a", "imd") and "SMPTE low tone" in _all(pages, "x", "imd")
+    assert not [t for n in pages for t in _all(pages, n) if "clear of the mains" in t]
+    # the ceiling as a recipe step meets it: a hair over plays at the ceiling, further over is kept as couldn't run
+    assert [t for t in _all(pages, "x", "recipes") if "plays at the ceiling" in t]
+    # the second load's rating and what to do with it, before Run, never folded
+    loads = [h for h in pages["x"]["zout"]["hints"] if "first pass for you to" in h]
+    assert loads and all("More" not in h and ("into it at this drive" in h or "Rate it" in h) for h in loads), loads
+    # a sweep's step number is not said to be the order played (a refined level sweep sorts its steps)
+    assert not [t for n in pages for t in _all(pages, n) if "in the order played" in t]

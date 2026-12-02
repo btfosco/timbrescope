@@ -45,6 +45,9 @@ GOOD = {
     # the DAC's own measurements: a DAC's figures carry their standing beside them and no yardstick [design 11.3, 11.2]
     "dac": "", "nmod": "", "oob": "", "lowlevel": "", "jtest": "",
 }
+# an input impedance's own rules of thumb (Output & input impedance run on a device's input)
+GOOD_ZOUT_INPUT = ("For scale (rules of thumb): a line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). "
+                   "The source driving it should be a tenth of that or less; a valve stage's 1 MΩ grid suits almost anything.")
 ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 # a run whose input clipped: its figures are the analyzer's clipped input, not the device (a clipped sine reads less level
 # and power than it had, and distortion the device needn't have), so none of them is given as the device's
@@ -176,6 +179,5 @@ def headline(m: str, results: Optional[dict], own: Optional[dict] = None, ext_db
     text = re.sub(r"(?<![\w.])-(?=\d)", "−", text)       # a minus sign before a number, as the tiles print it
     good = GOOD.get(m, "")
     if m == "zout" and results.get("side") == "input":
-        good = ("For scale (rules of thumb): a line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). The source "
-                "driving it should be a tenth of that or less; a valve stage's 1 MΩ grid suits almost anything.")
+        good = GOOD_ZOUT_INPUT
     return {"text": text, "good": good}

@@ -3825,93 +3825,99 @@
    ]
   },
   "scale_thd": {
-   "title": "For scale: Level & distortion",
+   "title": "Typical figures: Level & distortion",
    "paras": [
     "Under 0.01 % (−80 dB) is usual for solid-state line gear; 0.05 to 1 % (−66 to −40 dB) for valve stages at working level, mostly second harmonic; above 1 % can be heard on most music."
    ]
   },
   "scale_noise": {
-   "title": "For scale: Noise & hum",
+   "title": "Typical figures: Noise & hum",
    "paras": [
     "A quiet line stage is under −90 dBV (32 µV) unweighted, and −100 dBV A-weighted is very quiet. Hum that stands out of the hiss is heard long before the total says so."
    ]
   },
   "scale_fr": {
-   "title": "For scale: Frequency response",
+   "title": "Typical figures: Frequency response",
    "paras": [
     "±0.1 dB from 20 Hz to 20 kHz is flat for solid-state gear; ±0.5 dB for valve gear with transformers. A droop of 1 dB at 20 Hz or 20 kHz is common and hard to hear; a peak above 20 kHz points at a transformer resonance or too little stability margin."
    ]
   },
   "scale_tvf": {
-   "title": "For scale: Stepped frequency sweep",
+   "title": "Typical figures: Stepped frequency sweep",
    "paras": [
     "Distortion that rises toward 20 Hz is a transformer or a coupling capacitor running out; toward 20 kHz, feedback running out. Flat across the band is the ideal."
    ]
   },
   "scale_tvl": {
-   "title": "For scale: Stepped level sweep",
+   "title": "Typical figures: Stepped level sweep",
    "paras": [
     "At low levels THD+N falls 1 dB for each dB of level (it is noise); where it turns and rises, distortion has taken over; where it shoots up, the stage clips. The lowest point is its best working level."
    ]
   },
   "scale_xtalk": {
-   "title": "For scale: Crosstalk sweep",
+   "title": "Typical figures: Crosstalk sweep",
    "paras": [
     "−60 dB is inaudible in normal listening. Valve stereo gear is typically −50 to −70 dB at 1 kHz and up to 26 dB worse at 20 kHz where capacitance couples the channels (6 dB an octave from 1 kHz, AMH p.88); solid-state line gear −80 dB or better."
    ]
   },
   "scale_zout": {
-   "title": "For scale: Output & input impedance",
+   "title": "Typical figures: Output & input impedance",
    "paras": [
     "Solid-state power amplifiers are under 0.1 Ω (a damping factor over 80 against 8 Ω); valve amplifiers with feedback 0.5 to 2 Ω, without 2 to 8 Ω. A line stage under 1 kΩ drives any cable and any input."
    ]
   },
   "scale_imd": {
-   "title": "For scale: Intermodulation",
+   "title": "Typical figures: Intermodulation",
    "paras": [
     "SMPTE under 0.1 % (−60 dB) is clean; valve gear reads 0.3 to 2 %. The high-frequency pair (CCIF) shows what the SMPTE pair doesn’t: trouble near the top of the band."
    ]
   },
   "scale_maxout": {
-   "title": "For scale: Maximum output",
+   "title": "Typical figures: Maximum output",
    "paras": [
     "1 % THD+N is the EIA/CTA-2006 clipping convention and the usual definition of an amplifier’s power; makers rate home amplifiers at their own figure, often 0.1 % or less; 3 to 10 % is guitar and single-ended valve practice, where clipping is soft."
    ]
   },
   "scale_cmrr": {
-   "title": "For scale: Common-mode rejection",
+   "title": "Typical figures: Common-mode rejection",
    "paras": [
     "40 dB is a plain balanced input; 60 dB a good one; 80 dB or more needs a transformer or trimmed resistors, and matters most at mains frequency."
    ]
   },
   "scale_wave": {
-   "title": "For scale: Square & triangle",
+   "title": "Typical figures: Square & triangle",
    "paras": [
     "A square wave’s overshoot under 10 % with ringing that dies in a cycle or two is well behaved; tilt on a low square is the low-frequency rolloff; ringing that doesn’t die is too little stability margin."
    ]
   },
   "scale_trend": {
-   "title": "For scale: Readings over time",
+   "title": "Typical figures: Readings over time",
    "paras": [
     "A valve amplifier’s level and bias drift for 10 to 30 minutes from cold; a few hundredths of a dB afterwards is steady."
    ]
   },
   "scale_pop": {
-   "title": "For scale: Switching transients",
+   "title": "Typical figures: Switching transients",
    "paras": [
     "A switch-on thump under 100 mV at a power amplifier’s input is harmless; a volt or more wants a muting delay."
    ]
   },
   "scale_imp": {
-   "title": "For scale: Impedance",
+   "title": "Typical figures: Impedance",
    "paras": [
     "A line input is usually 10 kΩ to 1 MΩ, falling at high frequencies with its capacitance; a loudspeaker swings between about 0.8 and 5 times its nominal impedance."
    ]
   },
   "scale_wf": {
-   "title": "For scale: Wow & flutter",
+   "title": "Typical figures: Wow & flutter",
    "paras": [
     "A good turntable reads under 0.05 % weighted (peak, two sigma); 0.1 % is fair; above 0.2 % is heard on held piano notes. A cassette deck is good under 0.1 %, a reel-to-reel under 0.05 %. A test record's own centre hole and warps add a few hundredths."
+   ]
+  },
+  "scale_zout_input": {
+   "title": "Typical figures: an input’s impedance",
+   "paras": [
+    "A line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). The source driving it should be a tenth of that or less; a valve stage's 1 MΩ grid suits almost anything."
    ]
   }
  },

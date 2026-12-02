@@ -2921,7 +2921,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 else "a low tone off the mains' multiples avoids it")
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on {where}: the device's own supply ripple on the high tone "
                                                 f"lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. {cure[0].upper() + cure[1:]}; "
-                                                "a pass with the high tone alone shows the ripple sidebands by themselves."})
+                                                "Level & distortion at the high tone's frequency shows the ripple sidebands by themselves."})
     if mains and std not in PERIODIC and n_blk > 0:
         pairs = list(dict.fromkeys((float(st.get("f1", f1_set)), float(st.get("f2", f2_set))) for st in meta["steps"])) or [(float(f1), float(f2))]
         for nm, f, m in products_on_mains(std, pairs, fs, n_blk, how["kind"], how["max_order"], mains):

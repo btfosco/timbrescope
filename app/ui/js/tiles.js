@@ -1735,7 +1735,9 @@
     const generic = QA.isGeneric(res);
     const list = (generic ? dacTiles(res, page) : T[page](res, settings[page], vf, settings)).filter(Boolean);
     tileShown = list.length;
-    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good && (QA.S.help.topics || {})['scale_' + page] ? `<span class="hl-good">For scale ${QA.infoBtn('scale_' + page, 'For scale: what is usual for this reading')}</span>` : ''}</div>` : '';
+    // the rules of thumb in the Guide, an input impedance's own where the run read an input
+    const scaleTopic = 'scale_' + page + (page === 'zout' && res && res.side === 'input' ? '_input' : '');
+    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
