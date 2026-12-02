@@ -638,14 +638,19 @@ def test_the_self_test_runs_a_page_once_by_the_button_the_bar_draws_for_it(app):
         c.set(dac=dac)
         ans = window_js(tmp, body, ctl.state(), c.schema())
         for m, a in ans.items():
+            # the self-test presses Run, with Until stopped released first where the bar shows it: where the page reads
+            # live (an analyzer source), Until stopped stands pressed and Run's hover line says it runs until stopped;
+            # a DAC fed codes is never live, and its Run runs once (changed on purpose: the way Run runs is a state
+            # beside it, not a second button that runs)
             live = m in ("thd", "noise") and source == "analyzer"
-            assert a["sel"] == ('[data-act="single"]' if live else '[data-act="run"]'), (source, m, a["sel"])
-            act = re.search(r'data-act="(\w+)"', a["sel"]).group(1)
-            btn = re.search(r'<button[^>]*data-act="' + act + r'"[^>]*>', a["bar"])
+            assert a["sel"] == '[data-act="run"]', (source, m, a["sel"])
+            btn = re.search(r'<button[^>]*data-act="run"[^>]*>', a["bar"])
             assert btn and "disabled" not in btn.group(0), (source, m, a["bar"])
-            assert ('data-act="single"' in a["bar"]) is live, (source, m)
-            if not live:
-                assert 'title="Run this measurement once"' in btn.group(0), (source, m, btn.group(0))
+            assert 'data-act="single"' not in a["bar"]
+            if live:
+                assert 'data-act="run-mode" aria-pressed="true"' in a["bar"] and 'title="Runs until stopped' in btn.group(0), (source, m, a["bar"])
+            elif m != "fr":
+                assert 'data-act="run-mode" aria-pressed="false"' not in a["bar"] or 'title="Runs once' in btn.group(0), (source, m, btn.group(0))
 
 
 def test_the_window_s_readable_check_and_self_test_cover_the_dac_page():

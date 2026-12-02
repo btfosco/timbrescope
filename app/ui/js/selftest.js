@@ -119,14 +119,24 @@
   };
   // The button that runs a page once, as the bar draws it: Once where Run starts live mode, Run where the page can't go
   // live (a DAC fed codes has no live mode [design 12.4], and no Once)
-  const onceButton = (page) => ((page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings()) ? '[data-act="single"]' : '[data-act="run"]');
+  // Run, with Until stopped (beside it, where the page can run either way) released first: one run
+  const onceButton = () => '[data-act="run"]';
+  // released through the button (as a person would); put back as it was once Run has been pressed (the run started
+  // takes its way when pressed), so a later Run on the page runs as it did
+  const runWayOnce = async () => {
+    const pg = QA.page(), t = $('[data-act="run-mode"][aria-pressed="true"]');
+    if (!t) return () => {};
+    t.click(); await until('Until stopped released', () => $('[data-act="run-mode"][aria-pressed="false"]'));
+    return () => { QA.S.ui.untilStopped[pg] = true; QA.render(); };
+  };
   const runOnce = async (page, ms) => {
     const runs0 = QA.S.server.session.runs;
     const before = QA.S.server.job ? QA.S.server.job.id : null;
     // on a page that can go live, wait for Once (it may be a frame behind a page change)
-    const sel = onceButton(page);
-    const btn = sel === '[data-act="single"]' ? await until('the Once button', () => $(sel + ':not([disabled])')) : $(sel);
-    btn.click();
+    await until('Run', () => $('[data-act="run"]:not([disabled])'));
+    const putBack = await runWayOnce();
+    $(onceButton(page)).click();
+    putBack();
     // either the hookup sheet opens, or a new job starts
     await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
     if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
@@ -814,7 +824,8 @@
       await nav('wave');
       const before = QA.S.server.session.runs;
       const job0 = QA.S.server.job ? QA.S.server.job.id : null;
-      await click('[data-act="repeat"]');
+      if (!$('[data-act="run-mode"][aria-pressed="true"]')) await click('[data-act="run-mode"]');
+      await click('[data-act="run"]');
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== job0), 10000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('three passes', () => QA.S.server.job && QA.S.server.job.id !== job0 && QA.S.server.job.kind === 'repeat' && QA.S.server.job.cycle >= 3, 60000);
@@ -959,7 +970,9 @@
       await type('input[data-set="thd.level"]', '-30');
       await until('−30 dBV at the device', () => QA.settings().thd.level === -30);
       const before = QA.S.server.job ? QA.S.server.job.id : null;
-      (await until('the Once button', () => $('[data-act="single"]:not([disabled])'))).click();
+      const putBack = await runWayOnce();
+      (await until('Run', () => $('[data-act="run"]:not([disabled])'))).click();
+      putBack();
       await until('the hookup sheet: asked again, the attenuator among its checks and drawn on the leads', () => { const d = $('#sheet:not(.hidden) .dialog'); return d && /attenuator of 40 dB/.test(d.textContent) && /would get all of it/.test(d.textContent) && /−40 dB/.test(d.textContent); });
       await confirmSheet();
       const j = await until('the run', () => { const x = QA.S.server.job; return x && x.id !== before && !QA.jobActive(x) ? x : null; }, 60000);

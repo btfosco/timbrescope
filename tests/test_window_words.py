@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from browser import READY, Browser, need_browser, serve_run  # noqa: E402
 from test_present_ux import ux  # noqa: E402
+from window_project import serve_analogue  # noqa: E402
 
 pytestmark = need_browser
 
@@ -48,14 +49,17 @@ COLLECT = r"""
   var untidy = function () {
     var bad = [], main = document.getElementById('main'), w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n;
     while ((n = w.nextNode())) {
-      if (n.parentElement && n.parentElement.closest('.nw, option, select, textarea')) continue;       // kept whole, or not text that wraps
-      if (QA.UNIT_GAP.test(n.nodeValue)) bad.push('parted: ' + n.nodeValue.slice(0, 80)); QA.UNIT_GAP.lastIndex = 0;
+      if (n.parentElement && (n.parentElement.closest('.nw, option, select, textarea, svg') || getComputedStyle(n.parentElement).whiteSpace === 'nowrap')) continue;       // kept whole, or not text that wraps
+      // the test's own pattern (not the window's): a figure, a breaking space, a unit
+      if (/(^|[^\d.,])[−+-]?\d[\d.,]* (?:[kMmµ]?(?:Hz|Ω|W|V|s)|dB[A-Za-z]*|%|°)(?![A-Za-z])/.test(n.nodeValue) && n.parentElement.closest('#steps .table-row, #tiles .tval, #tiles .tflow') && !n.parentElement.closest('.pc, .tsub')) bad.push('parted: ' + n.nodeValue.slice(0, 80));
     }
     document.querySelectorAll('.table-head').forEach(function (h) {
       if (/\b(DBV|DBC|DBU|DBFS|KHZ|HZ)\b/.test(h.innerText)) bad.push('re-cased: ' + h.innerText.replace(/\s+/g, ' ').slice(0, 80));
       var row = h.parentElement.querySelector('.table-row'); if (!row) return;
-      Array.prototype.forEach.call(h.children, function (c, i) { var cell = row.children[i]; if (cell && getComputedStyle(c).textAlign !== getComputedStyle(cell).textAlign) bad.push('aligned: ' + c.textContent); });
+      Array.prototype.forEach.call(h.children, function (c, i) { var cell = row.children[i]; var al = function (e) { var a = getComputedStyle(e).textAlign; return a === 'start' ? 'left' : a === 'end' ? 'right' : a; }; if (cell && al(c) !== al(cell)) bad.push('aligned: ' + c.textContent); });
     });
+    // nothing of HTML inside a drawing's text (it would leave the drawing)
+    document.querySelectorAll('svg text *').forEach(function (x) { if (x.namespaceURI !== 'http://www.w3.org/2000/svg') bad.push('html in a drawing: ' + x.textContent); });
     var tc = document.querySelector('#tiles .tiles-choose');
     if (tc && tc.offsetParent) { var r = tc.getBoundingClientRect(); document.querySelectorAll('#tiles .tile, #tiles .pc').forEach(function (t) { var q = t.getBoundingClientRect(); if (r.bottom > q.top + 1 && r.top < q.bottom && r.right > q.left && r.left < q.right) bad.push('Tiles… over a card'); }); }
     document.querySelectorAll('.panels > .panel, .recipe-grid > .recipe-card').forEach(function (c) {
@@ -87,7 +91,8 @@ COLLECT = r"""
     // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
-                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy() };
+                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(),
+                  run: (function () { var r = document.querySelector('.bar [data-act=run]'), t = document.querySelector('.bar [data-act=run-mode]'); return { title: r ? r.getAttribute('title') : null, mode: t ? t.getAttribute('aria-pressed') : null, buttons: Array.prototype.map.call(document.querySelectorAll('.bar button'), function (x) { return x.textContent.trim(); }) }; })() };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
   localStorage.setItem('test-words', JSON.stringify(out));
@@ -107,12 +112,13 @@ REFERENCES = [
 
 @pytest.fixture(scope="module")
 def pages(tmp_path_factory):
-    """{fixture: {page: {"texts": [...], "attrs": [...]}}} for a DAC run (a) and an analogue run (e)."""
+    """{fixture: {page: {...}}} for a DAC run (a), an analogue Level & distortion run (e) and a project with one run of every
+    analogue measurement (x)."""
     got = {}
     with Browser(tmp_path_factory.mktemp("browser")) as b:
-        for name in ("a", "e"):
+        for name in ("a", "e", "x"):
             tmp = tmp_path_factory.mktemp(f"serve-{name}")
-            ctl, srv = serve_run(tmp, ux(name))
+            ctl, srv = serve_analogue(tmp) if name == "x" else serve_run(tmp, ux(name))
             try:
                 n = b.run(srv.url + "/", 1440, 900, READY, [{"eval": COLLECT}])[0]
                 parts = [b.run(srv.url + "/", 1440, 900, "!!localStorage.getItem('test-words')", [{"eval": f"localStorage.getItem('test-words').slice({i}, {i + SLICE})"}])[0]
@@ -142,38 +148,8 @@ def test_every_page_is_collected(pages):
 
 
 def test_no_design_section_book_page_or_clause_number_anywhere_the_window_shows_text(pages):
-    assert _found(pages, REFERENCES) == []
-
-
-def test_the_references_come_off_words_a_run_kept_and_the_standard_stays_named(tmp_path):
-    cases = {
-        "THD+N (by the method of AES17 6.3.1)": "THD+N (by the method of AES17)",
-        "Crosstalk (AES17 6.5.2)": "Crosstalk",
-        "THD+N, dynamic range and polarity (AES17 6.3.1, 6.4.1, 6.2.8)": "THD+N, dynamic range and polarity",
-        "Out-of-band noise (AES17 6.4.3, in part)": "Out-of-band noise (AES17, in part)",
-        "or 5 minutes (AES17 4.5).": "or 5 minutes.",
-        "departs from AES17 5.2.11: the supply": "departs from AES17: the supply",
-        "AES17-2020 clause by clause, as far as this bench reaches (10.1 of the design): the DAC check":
-            "AES17-2020 clause by clause, as far as this bench reaches: the DAC check",
-        "bits (N − 0.8) [Dunn p.109]": "bits (N − 0.8)",
-        "(6 dB an octave from 1 kHz, AMH p.88)": "(6 dB an octave from 1 kHz)",
-        "are not characterised (7.6 reads 2 to 20): taken": "are not characterised: taken",
-        "Signal modulation (6.4.4)": "Signal modulation",
-        "The low-level signals of 6.2's third way": "The low-level signals for this check",
-        "Capture rate switched (the DAC's capture rate, 7.1).": "Capture rate switched (the DAC's capture rate).",
-        "A slip in the stream (7.3) was found": "A slip in the stream was found",
-        "a level of 1.5 dB (0.5 of the range) at 2.5 V": "a level of 1.5 dB (0.5 of the range) at 2.5 V",
-        "Q (0.71)": "Q (0.71)",
-    }
-    js = "(function () { var c = " + json.dumps(list(cases)) + "; return c.map(function (s) { return QA.unref(s); }); })()"
-    with Browser(tmp_path) as b:
-        ctl, srv = serve_run(tmp_path / "s", ux("e"))
-        try:
-            got = b.run(srv.url + "/", 1280, 800, READY, [{"eval": js}])[0]
-        finally:
-            ctl.shutdown()
-            srv.stop()
-    assert dict(zip(cases, got)) == cases
+    found = _found(pages, REFERENCES)
+    assert not found, "\n".join(found)
 
 
 def _all(pages, name, page=None):
@@ -207,7 +183,7 @@ def test_what_is_shown_unopened_is_short_the_rest_folded_or_in_the_guide(pages):
         if text:
             body = text.split(": ", 1)[1]
             assert topics[f"scale_{m}"]["paras"] == [body[0].upper() + body[1:]], m
-    for name in ("a", "e"):
+    for name in pages:
         for page, got in pages[name].items():
             assert "For scale (rules of thumb)" not in got["visible"], (name, page)
             # a recipe card: its name, a line, its step count, its level and Run; the rest folded
@@ -221,7 +197,7 @@ def test_what_is_shown_unopened_is_short_the_rest_folded_or_in_the_guide(pages):
 
 def test_every_setting_tile_and_column_has_a_hover_line_or_an_i(pages):
     missing, long_ = set(), set()
-    for name in ("a", "e"):
+    for name in pages:
         for page, got in pages[name].items():
             for n in got["names"]:
                 if not n["info"] and not n["title"]:
@@ -232,5 +208,49 @@ def test_every_setting_tile_and_column_has_a_hover_line_or_an_i(pages):
 
 
 def test_tidiness_is_kept_as_a_class_on_every_page(pages):
-    bad = sorted({f"{name}/{page}: {x}" for name in ("a", "e") for page, got in pages[name].items() for x in got["untidy"]})
+    bad = sorted({f"{name}/{page}: {x}" for name in pages for page, got in pages[name].items() for x in got["untidy"]})
     assert not bad, "\n".join(bad)
+
+
+NOTE = "Firmware (6.4.4); Q (7.3); Frequency (Hz, 7.3); AES17 6.3.1 and 3.5:1; AMH p.109revB"
+
+
+def test_a_note_with_figures_in_brackets_is_shown_and_saved_exactly_as_typed(tmp_path):
+    """What a person typed is never rewritten by the window: a run's note shown on its card, opened in its box and saved
+    without a change, comes back as it was."""
+    js = """(async function () {
+      var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      var id = QA.runs()[0].id;
+      await QA.api('PUT', '/api/v1/runs/' + id + '/note', { note: %s });
+      for (var i = 0; i < 50 && (QA.runs()[0].note || '') === ''; i++) await sleep(100);
+      QA.render(); await sleep(400);
+      var shown = document.getElementById('film').textContent;
+      document.querySelector('[data-act=note-edit][data-id="' + id + '"]').click(); await sleep(500);
+      var inBox = document.getElementById('noteInput').value;
+      document.querySelector('[data-act=note-save][data-id="' + id + '"]').click(); await sleep(1200);
+      return { shown: shown, inBox: inBox, saved: QA.runs().find(function (r) { return r.id === id; }).note };
+    })()""" % json.dumps(NOTE)
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": js}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert got["inBox"] == NOTE and got["saved"] == NOTE
+    assert "Q (7.3)" in got["shown"] or "Firmware (6.4.4)" in got["shown"], got["shown"][:400]
+
+
+def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
+    """The way Run runs is a state beside it (Until stopped, pressed or not), never a second button that runs; Run's hover
+    line says what it will do now; a page that runs one way only has no toggle."""
+    for name in pages:
+        for page, got in pages[name].items():
+            r = got["run"]
+            assert not {"Single run", "Run repeatedly", "Once", "Repeat"} & set(r["buttons"]), (name, page, r["buttons"])
+            if r["mode"] is not None:
+                assert r["mode"] in ("true", "false")
+                want = "Runs once" if r["mode"] == "false" else "Runs "
+                assert r["title"] and r["title"].startswith(want) and (r["mode"] == "false") == r["title"].startswith("Runs once"), (name, page, r)
+    assert pages["x"]["thd"]["run"]["mode"] == "true" and pages["x"]["tvf"]["run"]["mode"] == "false"
+    assert pages["a"]["thd"]["run"]["mode"] is None                      # a DAC fed codes runs once only

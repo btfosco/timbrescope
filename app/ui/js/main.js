@@ -706,7 +706,8 @@
       + ', confirm that hookup, then run the recipe again.';
   }
   // Run: the page on show; continuously where the page can (Level & distortion, Noise & hum), with Once beside it
-  QA.on('run', () => start(canLive() ? 'live' : 'run'));
+  QA.on('run', () => { const pg = QA.page(); start(!QA.runsUntilStopped(pg) ? 'run' : QA.runWays(pg) === 'live' && canLive() ? 'live' : 'repeat'); });
+  QA.on('run-mode', () => { const pg = QA.page(); QA.S.ui.untilStopped = QA.S.ui.untilStopped || {}; QA.S.ui.untilStopped[pg] = !QA.runsUntilStopped(pg); QA.render(); });
   QA.on('single', () => start('run'));
   QA.on('live', () => start('live'));
   QA.on('repeat', () => start('repeat'));
@@ -1452,6 +1453,11 @@
   // a fold opened or closed (QA.fold): kept, so the next draw leaves it as it is
   document.addEventListener('toggle', (e) => {
     const d = e.target;
+    // a menu near its column's left edge opens to the right, so its items never run past the box that holds it
+    if (d && d.classList && d.classList.contains('menu') && d.open) {
+      const sm = d.querySelector('summary'), items = d.querySelector('.menu-items'), box = d.closest('main') || document.body;
+      if (sm && items) d.classList.toggle('open-right', sm.getBoundingClientRect().right - box.getBoundingClientRect().left < items.offsetWidth + 8);
+    }
     if (!d || !d.dataset || d.dataset.fold === undefined) return;
     QA.S.ui.opened = QA.S.ui.opened || {};
     if (d.open) QA.S.ui.opened[d.dataset.fold] = true; else delete QA.S.ui.opened[d.dataset.fold];

@@ -126,7 +126,7 @@
     // a dash never stands alone: its note says why. A tile that knows the reason gives it; without one it is at least "not run" or "no reading"
     if (!sub && String(value).indexOf(DASH) >= 0 && !/\d/.test(String(value))) sub = notRun ? 'not run' : fetching ? 'analysing…' : unread ? 'couldn’t be read' : 'no reading';
     const two = /\S \/ \S/.test(String(value));
-    const inner = `<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `${two ? '\u00a0' : ''}<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}`;
+    const inner = `<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${two ? QA.keepUnits(esc(value)) : esc(value)}</span>${unit ? `${two ? '\u00a0' : ''}<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}`;
     return `<div class="trow${two ? ' two' : ''}">${ch(c)}${two ? `<span class="tflow">${inner}</span>` : inner}</div>`;
   };
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
@@ -298,7 +298,7 @@
       // the hum lines' skirts through this window cover most of the band (or its bass, where a pink hiss has most of its
       // power): too little floor left to read the hiss from
       const hiss = x.hiss === null && x.hissCovered ? 'hiss ' + DASH + ': the hum’s skirts hide the hiss, a window with lower sidelobes reads it' : 'hiss ' + m(x.hiss, 1) + ' dBV';
-      return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + hiss + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
+      return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + hiss + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join('\u00a0') + '\u00a0p-p' : '')));
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].humCoarse), found = C && ['L', 'R'].some((c) => C[c] && C[c].hum !== null && C[c].hum !== undefined);

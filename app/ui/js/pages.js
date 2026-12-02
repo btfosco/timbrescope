@@ -153,14 +153,14 @@
     if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="Cancel: the outputs go silent at once">${svg(ICON.stop, 14, true)}Stop</button>`;
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a recipe runs from the Recipes page' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a recipe runs from the Recipes page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is kept' : QA.runWays(page) === 'live' ? 'Runs until stopped: live readings, kept with Keep' : 'Runs again and again until stopped; the last pass is kept'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the run history">Keep</button>`);
     if (!live && !job && proj && isMeas) {
       const dis = !a.connected ? 'disabled' : '';
-      if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the run history${page === 'thd' ? ', crosstalk included' : ''}">Single run</button>`);
-      if (QA.REPEAT(page)) extra.push(`<button type="button" class="tool" data-act="repeat" ${dis} title="Run ${esc(QA.titles[page])} again and again until Stop; the last pass is kept">Run repeatedly</button>`);
+      // the way Run runs, as a state: pressed, Run runs until stopped; not pressed, it runs once
+      if (QA.runWays(page)) { const on = QA.runsUntilStopped(page); extra.push(`<button type="button" class="tool toggle${on ? ' on' : ''}" data-act="run-mode" aria-pressed="${on}" title="${on ? 'Pressed: Run runs until stopped. Press for one run' : 'Not pressed: Run runs once. Press to run until stopped'}">Until stopped</button>`); }
     }
     if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the run history">Keep</button>`);
     if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed ? ' confirmed' : ''}" data-act="check" title="${st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed ? '✓ Hookup checked' : 'Check hookup'}</button>`);
@@ -273,7 +273,7 @@
       + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + ' through ' + S.session.rs + ' Ω' : 'A part, through a series resistor'),
       // the measurements only a DAC plays [design 12.4]: the device itself and its path are under Hardware
-      S.nmod ? meas('nmod', QA.titles.nmod, S.nmod.what) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
+      S.nmod ? meas('nmod', QA.titles.nmod, QA.choiceWord(S.nmod.what)) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
         + meas('jtest', QA.titles.jtest, 'J-test at ' + S.jtest.bits + ' bits · jitter') : '',
     ];
     const dacTag = (() => { const s = status('dac'); return s ? ` <span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${esc(s[0])}</span>` : ''; })();
@@ -624,11 +624,11 @@
     const numbered = rows.map((st, k) => ({ s: st, i: k, changed: k > 0 && rows[k - 1].inputRange !== st.inputRange }));
     const sortVal = (o, k) => { if (k === 'i') return o.i; if (k === 'x') return tvf ? o.s.f : o.s.dbv; if (k === 'in') return o.s.inputRange; const c = o.s[k[0]], f = k.slice(1); return !c ? null : f === 'out' ? c[ok] : c[f]; };
     const outOf = (o) => (o && o[ok] !== null && o[ok] !== undefined ? +o[ok].toPrecision(4) + '' : '—');
-    const cell = (x) => (Array.isArray(x) ? `<span style="${x[1]}">${esc(x[0])}</span>` : `<span>${esc(x)}</span>`);
+    const cell = (x) => (Array.isArray(x) ? `<span style="${x[1]}">${QA.keepUnits(esc(x[0]))}</span>` : `<span>${QA.keepUnits(esc(x))}</span>`);
     const v = (o, k, dp, signed, suf) => (o ? (signed ? sg(o[k], dp) : m(o[k], dp)) + (suf || '') : '—');
     const body = QA.sortRows(numbered, table, sortVal, 'i', 1).map((o) => {
       const s = o.s, i = o.i;
-      const inp = `<span style="color: ${o.changed ? 'var(--accent)' : 'var(--text-2)'}"${o.changed ? ' title="Blue: the input range changed going into this step"' : ''}>${s.inputRange ? '+' + s.inputRange : '0'} dBV${s.overloaded ? ' ⚠' : ''}</span>`;
+      const inp = `<span style="color: ${o.changed ? 'var(--accent)' : 'var(--text-2)'}"${o.changed ? ' title="Blue: the input range changed going into this step"' : ''}><span class="nw">${s.inputRange ? '+' + s.inputRange : '0'} dBV</span>${s.overloaded ? ' ⚠' : ''}</span>`;
       const reads = `<span style="color: ${s.settled === false ? 'var(--warn)' : 'var(--text-3)'}" title="${s.settled === false ? 'Never settled' : 'Readings taken'}">${s.tries}${s.settled === false ? ' ✕' : ''}</span>`;
       const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
       const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
@@ -657,7 +657,7 @@
   QA.sortHead = (table, heads, defKey, defDir) => {
     const st = QA.sortOf(table, defKey, defDir);
     // each heading's hover line (h[3]) says what the column holds; a sortable one adds that a click sorts by it
-    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" title="${esc(h[3] ? h[3] + '; click sorts' : 'Sort by this column')}">${esc(h[1])}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}"${h[3] ? ` title="${esc(h[3])}"` : ''}>${esc(h[1])}</span>`)).join('');
+    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" title="${esc(h[3] ? h[3] + '; click sorts' : 'Sort by this column')}">${QA.headUnits(esc(h[1]))}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}"${h[3] ? ` title="${esc(h[3])}"` : ''}>${QA.headUnits(esc(h[1]))}</span>`)).join('');
   };
 
   // -- the harmonics table: every harmonic to H20, both channels, with phase ---------------------------------------------------------
@@ -696,7 +696,7 @@
     // (a floor to one decimal, as the levels read in the same column; each cell kept on one line, its unit with its figure)
     const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 1) + ' dBV' : 'floor ' + m(h.floorDbc, 1) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span class="nw" style="${cl}">${esc(lvl(x.L))}</span><span class="nw" style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span class="nw" style="${cr}">${esc(lvl(x.R))}</span><span class="nw" style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw">${esc(QA.hz(x.hz))}</span><span class="nw" style="${cl}">${esc(lvl(x.L))}</span><span class="nw" style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span class="nw" style="${cr}">${esc(lvl(x.R))}</span><span class="nw" style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
@@ -734,7 +734,7 @@
     const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${m(x.L.level, 3)}</span><span style="color: var(--trace-r-text)">${m(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
       + (tone ? `<span style="color: var(--trace-l)">${m(x.L.thdn, 1)}</span><span style="color: var(--trace-r-text)">${m(x.R.thdn, 1)}</span>` : '') + '</div>').join('');
     return `<div class="card-head"><b>Every reading</b>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
-      + `<div class="table-scroll hand-table"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r-text)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r-text)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
+      + `<div class="table-scroll hand-table"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · <span class="u-case">dBV</span></span><span style="color: var(--trace-r-text)">R · <span class="u-case">dBV</span></span><span>R−L · <span class="u-case">dB</span></span>${tone ? '<span style="color: var(--trace-l)">L · THD+N <span class="u-case">dB</span></span><span style="color: var(--trace-r-text)">R · THD+N <span class="u-case">dB</span></span>' : ''}</div>${body}</div>`;
   }
 
   // Limits on other readings of this page, and (response, frequency sweep) a limit curve: shown with the limits.
@@ -782,7 +782,7 @@
         const good = QA.curveNow(page);
         cv += `<div class="curve-editor"><div class="hrow"><span class="muted">Name</span><input type="text" data-curve="name" value="${esc(ed.name)}" style="flex: 1; max-width: 280px" aria-label="The curve’s name">`
           + `<span class="grow"></span><span class="muted">± dB</span><input type="text" inputmode="decimal" class="num" data-curve="tol" value="${esc(String(ed.tol))}" style="width: 56px" aria-label="Tolerance for From this run"><button type="button" class="tool" data-act="curve-from-run" ${r && r.results ? '' : 'disabled'} title="Fill the table from the run on show: this many dB ${tvfp ? 'above' : 'either side of'} it, at the usual frequencies">From this run</button></div>`
-          + `<div class="table-scroll"><div class="table-head" style="${g2}"><span>Hz</span><span>${tvfp ? '(not used)' : 'Lowest, dB'}</span><span>${tvfp ? 'THD+N at most, dB' : 'Highest, dB'}</span><span></span></div>`
+          + `<div class="table-scroll"><div class="table-head" style="${g2}"><span><span class="u-case">Hz</span></span><span>${tvfp ? '(not used)' : 'Lowest, dB'}</span><span>${tvfp ? 'THD+N at most, dB' : 'Highest, dB'}</span><span></span></div>`
           + ed.points.map((p, i) => `<div class="table-row" style="${g2}; align-items: center"><span>${cell(i, 0, 'Hz')}</span><span>${tvfp ? '' : cell(i, 1, 'lowest')}</span><span>${cell(i, 2, 'highest')}</span><span><button type="button" class="tool" data-act="curve-point-del" data-i="${i}" aria-label="Remove this point" title="Remove this point">×</button></span></div>`).join('')
           + `</div><div class="hrow" style="margin-top: 8px"><button type="button" class="tool" data-act="curve-point-add">Add a point</button><span class="muted" style="font-size: 12px">${good ? good.points.length + ' points make a curve, drawn dashed on the graph. There, click to add a point and drag a corner to move it' : 'A curve needs two points or more, each with a frequency and a lowest or a highest. Type them, or click on the graph'}</span><span class="grow"></span><button type="button" class="tool" data-act="curve-cancel">Cancel</button><button type="button" class="tool primary" data-act="curve-save" ${good ? '' : 'disabled'}>Save the curve</button></div></div>`;
       }
@@ -837,9 +837,9 @@
     const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
     const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) + ' dB' : '—');
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
-    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r-text)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
+    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(QA.hz(x.hz)))}</span><span style="color: var(--trace-l)">${QA.keepUnits(esc(cell(x.L)))}</span><span style="color: var(--trace-r-text)">${QA.keepUnits(esc(cell(x.R)))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
     return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
-      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-l)', 'Left: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-r-text)', 'Right: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['', 'What', '', 'What the peak is likely to be']], 'big', -1)}</div>${body}</div>` : '');
+      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · dB above floor', 'color: var(--trace-l)', 'Left: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · dB above floor', 'color: var(--trace-r-text)', 'Right: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['', 'What', '', 'What the peak is likely to be']], 'big', -1)}</div>${body}</div>` : '');
   }
 
   // -- the film strip ----------------------------------------------------------------------------------------------------------
@@ -1552,13 +1552,13 @@
     const grid = 'grid-template-columns: minmax(0, 1fr) repeat(6, minmax(0, 1fr))';
     const v = (x, k, dp, unit) => (!x || x[k] === null || x[k] === undefined ? '—' : sg(x[k], dp) + unit);
     const cell = (x, c, st) => (pl.indexOf(c) < 0 ? `<span style="${st}">—</span><span style="${st}">—</span><span style="${st}">—</span>`
-      : `<span style="${st}">${esc(v(x, 'gain', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'abs', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
+      : `<span style="${st}">${QA.keepUnits(esc(v(x, 'gain', 3, ' dB')))}</span><span style="${st}">${QA.keepUnits(esc(v(x, 'abs', 3, ' dB')))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
     const list = [];
     for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz, readHz: (L[i] || Rr[i]).readHz, between: ((L[i] && L[i].between) || (Rr[i] && Rr[i].between)) });
     const body = QA.sortRows(list, 'marks', (o, k) => (k === 'i' ? o.i : k === 'hz' ? o.hz : o[k[0]] ? o[k[0]][k.slice(1)] : null), 'i', 1)
-      .map((o) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort(o.hz) + (o.readHz ? ', read at ' + QA.hzShort(o.readHz) : '') + (o.between ? ', not read: the nearest points, ' + QA.hzShort(o.between[0]) + ' and ' + QA.hzShort(o.between[1]) + ', are too far apart' : ''))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
+      .map((o) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(QA.hzShort(o.hz) + (o.readHz ? ', read at ' + QA.hzShort(o.readHz) : '') + (o.between ? ', not read: the nearest points, ' + QA.hzShort(o.between[0]) + ' and ' + QA.hzShort(o.between[1]) + ', are too far apart' : '')))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
     return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">${QA.riaaCurve(res) ? esc('against ' + QA.riaaCurve(res) + ', relative to ' + QA.hzShort(res.refHz || 1000)) : esc('against the gain at ' + QA.hzShort(res.refHz || 1000))}, and the gain ${res.reference === 'Right input' ? 'itself (L: L over R)' : 'against the generator'} · phase ${QA.riaaCurve(res) ? 'against the curve, ' : ''}with the analyzer’s delay removed</span></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency'], ['Lgain', 'L relative', cl], ['Labs', 'L gain', cl], ['Lphase', 'L phase', cl], ['Rgain', 'R relative', cr], ['Rabs', 'R gain', cr], ['Rphase', 'R phase', cr]], 'i', 1)}</div>${body}</div>`;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency', '', 'Where the response is read'], ['Lgain', 'L relative', cl, 'Left: gain against the reference frequency'], ['Labs', 'L gain', cl, 'Left: output over input'], ['Lphase', 'L phase', cl, 'Left: output against input'], ['Rgain', 'R relative', cr, 'Right: gain against the reference frequency'], ['Rabs', 'R gain', cr, 'Right: output over input'], ['Rphase', 'R phase', cr, 'Right: output against input']], 'i', 1)}</div>${body}</div>`;
   }
 
   // -- recipes: the list, the one running or last run, and each one's level ---------------------------------------------------
@@ -2223,7 +2223,7 @@
       + (ro.noise || []).map((n) => `<div class="table-row num" style="${ng}"><span>${esc(rng(n.range))}</span>${rates.map((r) => { const x = n.byRate[String(r)] || {}; return `<span style="${cl}">${dbv(x.L)}</span><span style="${cr}">${dbv(x.R)}</span>`; }).join('')}</div>`).join('') + `</div>`;
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
     const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">THD from H2 to H20 read nearest each range’s top; clip points in dBV</span></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, dB</span><span style="${cr}">THD R, dB</span><span>Read at</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Step up</span></div>`
+      + `<div class="table-scroll"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, <span class="u-case">dB</span></span><span style="${cr}">THD R, <span class="u-case">dB</span></span><span>Read at</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Step up</span></div>`
       + (ro.ranges || []).map((r) => `<div class="table-row num" style="${rg}"><span>${esc(rng(r.range))}</span><span style="${cl}">${dbv(r.thd.L)}</span><span style="${cr}">${dbv(r.thd.R)}</span><span>${r.thdUnderDb === null || r.thdUnderDb === undefined ? '—' : esc(m(r.thdUnderDb, 1) + ' dB under')}</span>${r.clipShared ? `<span style="grid-column: span 2" title="Kept before each input's own clip point was read: one bound for both">${dbv(r.clip.L)} (both, one bound)</span>` : `<span style="${cl}">${dbv(r.clip.L)}</span><span style="${cr}">${dbv(r.clip.R)}</span>`}<span>${r.stepDb === null || r.stepDb === undefined ? '—' : esc(db2(r.stepDb) + ' dB to ' + rng(r.stepTo))}</span></div>`).join('') + `</div>`;
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L less R)' : '— (the swap was not read)'],

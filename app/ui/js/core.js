@@ -81,6 +81,27 @@ window.QA = (() => {
   QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   // Words a narrow cell wraps: a number kept with the unit after it ("at 1 W" never breaks as "at 1" / "W")
+  // A figure and its unit kept on one line where they are written (a tile's note, a table's cell): the pair in a span
+  // that doesn't wrap, the words themselves unchanged. `html` is already escaped; a match starts only at a number's
+  // first digit, so a long run of digits is read once.
+  const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
+  QA.keepUnits = (html) => String(html).replace(FIG_UNIT, (x) => `<span class="nw">${x}</span>`);
+  // A unit in a heading set in capitals keeps its case ("dBV", never "DBV"); `html` already escaped
+  QA.headUnits = (html) => String(html).replace(/(^|[^A-Za-z])(dB(?:V|u|r|c|FS|A|rG)?|[kMmµ]?Hz|mW|ppm)(?![A-Za-z])/g, '$1<span class="u-case">$2</span>');
+  // A stored setting value whose own words carry a standard's clause, as the window names it (the value is kept)
+  QA.CHOICE_WORDS = { 'Signal modulation (6.4.4)': 'Signal modulation', 'Low-level noise modulation (6.4.5)': 'Low-level noise modulation' };
+  QA.choiceWord = (v) => QA.CHOICE_WORDS[v] || String(v);
+  // What Run does on a page: once, or until stopped (live readings where the page reads live, else run after run, the
+  // last kept). Pages that can do both show the choice as a pressed or unpressed Until stopped beside Run; the
+  // window remembers it per page. Live pages start pressed, as Run on them always went live.
+  QA.runWays = (page) => {
+    const live = (page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings());
+    return live ? 'live' : QA.REPEAT(page) ? 'repeat' : '';
+  };
+  QA.runsUntilStopped = (page) => {
+    const w = QA.runWays(page), own = (QA.S.ui.untilStopped || {})[page];
+    return !!w && (own === undefined ? w === 'live' : !!own);
+  };
   QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.
@@ -130,90 +151,6 @@ window.QA = (() => {
   // name in capitals (THD+N, Ω, IN L): for a phrase put after a colon or into a sentence
   QA.lowerFirst = (t) => { const s = String(t || ''); return /^([A-Z][a-z]|A\s)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // What the window shows never sends a person to a design document's section, a book's page or a standard's clause:
-  // the standard is named ("by the method of AES17"), its clause numbers are the Guide's and the documents'. Words a
-  // run kept (a reading's method, a departure, a note) carry them for the report and the interface; they come off
-  // here, as each region is drawn (QA.setHTML), so old runs and new read alike. The Guide keeps them.
-  const CLAUSES = '(?:[A-Z]\\.)?\\d+(?:\\.\\d+)+(?:(?:, | and | to | or )(?:[A-Z]\\.)?\\d+(?:\\.\\d+)+)*';
-  QA.UNREF = [
-    [/\s*\((?:see )?\d+(?:\.\d+)*[a-z]? of the design\)/g, ''],                       // "(10.1 of the design)"
-    [/\s*\[(?:design|Dunn|AMH)\b[^\]]*\]/g, ''],                                     // "[Dunn p.109]", "[design 8.4]"
-    [/,?\s*\b(?:Dunn|AMH)(?: AN-\d+)? pp?\.\s?\d+(?:[-–]\d+)?/g, ''],                 // ", AMH p.88"
-    [/\s*\(\d+\.\d+ reads [^)]*\)/g, ''],                                             // "(7.6 reads 2 to 20)"
-    [/ of \d+\.\d+['’]s third way/g, ' for this check'],                              // "The low-level signals of 6.2's third way"
-    [new RegExp('\\s*[(\\[]AES\\d+ ' + CLAUSES + '[)\\]]', 'g'), ''],                 // "(AES17 6.5.2)": nothing left to say
-    [new RegExp('\\b(AES\\d+) ' + CLAUSES, 'g'), '$1'],                              // "by the method of AES17 6.3.1"
-    [/\s\(\d+\.\d+\.\d+\)/g, ''],                                                    // "Signal modulation (6.4.4)"
-    [/(?<=[A-Za-z’'])\s\((?:[1-9]|1[0-2])\.\d\)(?=[\s.,:;)]|$)/g, ''],               // "a slip in the stream (7.3)"
-    [/(?<=[A-Za-z’'])\s?,\s(?:[1-9]|1[0-2])\.\d\)/g, ')'],                            // "(the DAC's capture rate, 7.1)"
-  ];
-  QA.unref = (s) => { let t = String(s === null || s === undefined ? '' : s); if (!/\d\.\d|design|Dunn|AMH/.test(t)) return t; for (const [re, by] of QA.UNREF) t = t.replace(re, by); return t; };
-  // Tidiness kept as a class, as each region is drawn (QA.tidyIn): a figure and its unit never part at a line's end
-  // (a no-break space between them: "−90.1 dBV", "0.00028 %", "39 µs"); a unit in a heading set in capitals keeps
-  // its case ("dBV", never "DBV"); a table's heading stands where its column's figures stand.
-  const UNIT_GAP = /([\d<>])[ ](?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z]))/g;
-  const UNIT_WORD = /(^|[^A-Za-z])((?:[kMmµun]?(?:Hz|Ω|W|V|s)|dB(?:V|u|r|c|FS|A|rG)?|mW|ppm))(?![A-Za-z])/g;
-  const FIGURE_UNIT = /[−+\-<>]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/;
-  QA.UNIT_GAP = UNIT_GAP;
-  QA.tidyIn = (el) => {
-    if (!el || !el.ownerDocument) return;
-    // each figure and its unit in a span that doesn't wrap: the words stay as written (a search, a copy, a test of
-    // the text finds them), only the line never breaks between them
-    const doc = el.ownerDocument, w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT), parted = [];
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      const t = n.nodeValue, p = n.parentElement;
-      if (t.indexOf(' ') < 0 || !/\d /.test(t) || !p || p.closest('option, select, textarea, script, style, .nw')) continue;
-      UNIT_GAP.lastIndex = 0; if (UNIT_GAP.test(t)) parted.push(n);
-    }
-    parted.forEach((n) => {
-      const t = n.nodeValue, frag = doc.createDocumentFragment(), re = new RegExp(FIGURE_UNIT.source, 'g');
-      let at = 0;
-      for (let m = re.exec(t); m; m = re.exec(t)) {
-        if (m.index > at) frag.appendChild(doc.createTextNode(t.slice(at, m.index)));
-        const sp = doc.createElement('span'); sp.className = 'nw'; sp.textContent = m[0]; frag.appendChild(sp); at = m.index + m[0].length;
-      }
-      if (at === 0) return;
-      if (at < t.length) frag.appendChild(doc.createTextNode(t.slice(at)));
-      n.parentNode.replaceChild(frag, n);
-    });
-    // a menu near the column's left edge opens to the right, so its items never run past the box that holds it
-    el.querySelectorAll('details.menu').forEach((d) => {
-      const sm = d.querySelector('summary'), items = d.querySelector('.menu-items'), box = d.closest('main') || doc.body;
-      if (!sm || !items || !sm.getBoundingClientRect) return;
-      d.classList.toggle('open-right', sm.getBoundingClientRect().right - box.getBoundingClientRect().left < Math.max(items.offsetWidth, 180) + 8);
-    });
-    el.querySelectorAll('.table-head, .hb-row.head').forEach((h) => {
-      // units in a heading set in capitals: in a span that keeps their case
-      const tw = doc.createTreeWalker(h, NodeFilter.SHOW_TEXT), hits = [];
-      for (let n = tw.nextNode(); n; n = tw.nextNode()) if (!(n.parentElement && n.parentElement.classList.contains('u-case')) && /dB|Hz|Ω|µ|mW|ppm|[0-9 ](?:V|W|s)\b/.test(n.nodeValue)) hits.push(n);
-      hits.forEach((n) => {
-        const parts = n.nodeValue.split(UNIT_WORD); if (parts.length < 2) return;
-        const frag = doc.createDocumentFragment();
-        for (let i = 0; i < parts.length; i++) {
-          if (i % 3 === 2) { const sp = doc.createElement('span'); sp.className = 'u-case'; sp.textContent = parts[i]; frag.appendChild(sp); } else if (parts[i]) frag.appendChild(doc.createTextNode(parts[i]));
-        }
-        n.parentNode.replaceChild(frag, n);
-      });
-      // each heading aligned as the first row's cell beneath it
-      const row = h.parentElement && h.parentElement.querySelector('.table-row');
-      if (!row || !window.getComputedStyle) return;
-      Array.prototype.forEach.call(h.children, (c, i) => {
-        const cell = row.children[i]; if (!cell) return;
-        const a = getComputedStyle(cell).textAlign, j = getComputedStyle(cell).justifySelf;
-        if (getComputedStyle(c).textAlign !== a) c.style.textAlign = a;
-        if (j && j !== 'auto' && j !== 'normal' && getComputedStyle(c).justifySelf !== j) c.style.justifySelf = j;
-      });
-    });
-  };
-  // every run of text, hover line and label in `el` without references
-  QA.unrefIn = (el) => {
-    if (!el || !el.ownerDocument) return;
-    const w = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue, u = QA.unref(t); if (u !== t) n.nodeValue = u; }
-    el.querySelectorAll('[title], [aria-label]').forEach((x) => ['title', 'aria-label'].forEach((a) => {
-      const t = x.getAttribute(a); if (t) { const u = QA.unref(t); if (u !== t) x.setAttribute(a, u); }
-    }));
-  };
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
@@ -561,7 +498,7 @@ window.QA = (() => {
     if (next.length !== now.length) return;
     for (let i = 0; i < now.length; i++) {
       if (now[i].contains(active)) continue;
-      if (now[i].innerHTML !== next[i].innerHTML) { now[i].innerHTML = next[i].innerHTML; QA.unrefIn(now[i]); }
+      if (now[i].innerHTML !== next[i].innerHTML) now[i].innerHTML = next[i].innerHTML;
       if (now[i].className !== next[i].className) now[i].className = next[i].className;
     }
   };
@@ -575,16 +512,12 @@ window.QA = (() => {
       const id = active.id, a = active.selectionStart, b = active.selectionEnd;
       last[el.id] = html;
       el.innerHTML = html;
-      if (el.id !== 'guide') QA.unrefIn(el);
-      QA.tidyIn(el);
       const again = document.getElementById(id);
       if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
       return;
     }
     last[el.id] = html;
     el.innerHTML = html;
-    if (el.id !== 'guide') QA.unrefIn(el);           // the Guide keeps its clause numbers; nothing else shows them
-    QA.tidyIn(el);
   };
 
   QA.toastLog = [];

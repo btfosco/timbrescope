@@ -2664,7 +2664,7 @@
         if (M && !M.growing && want && want !== 'None' && want !== settings[page].view) { try { M2 = model0(page, want, 'plot2'); } catch (e) { M2 = null; QA.report('graph', e); } }
         box2.classList.toggle('hidden', !M2);
         t2.classList.toggle('hidden', !M2);
-        if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(QA.unref(M2.hint || '')); draw(document.getElementById('plot2'), M2, true); }
+        if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); }
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
       // the notes of this view, by number, under the graph
