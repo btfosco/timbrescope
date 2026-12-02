@@ -4210,10 +4210,14 @@ def test_the_chosen_window_s_four_costs_stand_under_the_select_at_the_page_s_fft
                     f"noise bandwidth {_qa_sig(bh['enbwBins'])} bins ({hz(bh['enbwBins'])}); worst error between bins {T.num(bh['betweenBinsDb'], 'dB')}; "
                     f"highest side lobe {T.num(bh['highestSideLobeDb'], 'dB')}."), text
     assert "main lobe 8 bins" in text and "highest side lobe −92 dB" in text
-    # the others' costs are reached from the select: each option carries its side lobes and noise bandwidth
+    # the others' costs are reached from the select: each option carries its side lobes and noise bandwidth; the chosen
+    # one is named alone, so the closed select is never cut short (its costs stand under it)
     for o in _select_options(ans["h"], "thd.win"):
         name = o.split(" (recommended)")[0].split(" · ")[0]
         w = got[f"8192|{name}"]
+        if name == "Blackman-Harris":
+            assert o == "Blackman-Harris (recommended)", o
+            continue
         assert o.endswith(f" · side lobes {T.num(w['highestSideLobeDb'], 'dB')}, noise bandwidth {_qa_sig(w['enbwBins'])} bins"), o
     # another page's own size: the noise page asks at 16k, Hann first
     assert ans["calls"] == ["/api/v1/windows?n=16384&name=Hann"], ans["calls"]

@@ -941,3 +941,4 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .tiles:not(:has(> .headline)):has(> .tiles-choose) { padding-top: 20px; }
 .tiles:not(:has(> .headline)) > .tiles-choose { top: -2px; }
 details.menu.open-right > .menu-items { right: auto; left: 0; }
+.film-head > b { white-space: nowrap; }
