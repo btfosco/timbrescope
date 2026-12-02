@@ -4393,3 +4393,23 @@ def test_ccir_rms_is_offered_among_the_weightings_and_its_hint_names_aes17(app):
     btn = re.search(r'<button type="button" data-set="thd.weight" data-v="CCIR-RMS" class="on"[^>]*>CCIR-RMS</button>', h)
     assert btn, "no CCIR-RMS weighting button, pressed"
     assert "CCIR-RMS: AES17-2020’s name for the same curve set 0 dB at 2 kHz, read RMS" in h
+
+
+def test_imd_higher_orders_say_the_largest_found_round_a_bound_outward_and_say_no_signal(app):
+    """With order 4 read at -90 dB and order 5 under a bound of -70.6 dB, order 4 is the largest found, not the largest
+    of them; the bound reads < -70 (rounded outward, never the stricter -71); a channel with no signal says so."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch.update(orders={"2": -60.0, "3": -70.0, "4": -90.0, "5": None}, orderBounds={"2": -120.0, "3": -120.0, "4": -120.0, "5": -70.6})
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-")
+    tile = t[t.index("Higher orders"):]
+    assert "order 4, the largest found" in tile and "the largest of" not in tile and "&lt; -70 dB" in tile and "-71" not in tile
+    got["results"]["channels"]["L"]["noSignal"] = True
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    tile = t[t.index("Higher orders"):]
+    assert "no signal" in tile[:tile.index("data-tile") if "data-tile" in tile else len(tile)]

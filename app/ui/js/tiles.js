@@ -1005,12 +1005,15 @@
           tile('Third order, d3', 'imd_orders', lr((c) => orderRow(c, 3, C[c].d3), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
           ? [tile('Higher orders', 'imd_orders', lr((c) => {
-            // the largest of them, one figure a channel; every order is in the readings table
+            // one figure a channel: the largest order found above the noise (an order under it may be larger still,
+            // and its bound is said beside it); with none found, the least strict of their bounds, rounded outward
+            if (C[c].noSignal) return [DASH, '', NOSIG_IMD];
             const o = C[c].orders || {}, ks = Object.keys(o).filter((k) => +k > 3), seen = ks.filter((k) => o[k] !== null && o[k] !== undefined);
-            if (seen.length) { const k = seen.reduce((a, b) => (o[b] > o[a] ? b : a)); return [order(c, k, o[k], 0), 'dB', 'order ' + k + (ks.length > 1 ? ', the largest of ' + ks.length : '')]; }
-            const kb = ks.filter((k) => ob(c, k) !== null);
-            return kb.length ? [lt(Math.max(...kb.map((k) => ob(c, k))), 0), 'dB', 'all ' + BELOW] : [DASH, '', ks.length ? 'all ' + BELOW : ''];
-          }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ': the largest · each in the readings table')] : []),
+            const kb = ks.filter((k) => (o[k] === null || o[k] === undefined) && ob(c, k) !== null), top = kb.length ? Math.max(...kb.map((k) => ob(c, k))) : null;
+            const ltOut = (v) => lt(Math.ceil(v), 0);
+            if (seen.length) { const k = seen.reduce((a, b) => (o[b] > o[a] ? b : a)); return [order(c, k, o[k], 0), 'dB', 'order ' + k + ', the largest found' + (top !== null && top > o[k] ? ' · the others ' + ltOut(top) + ' dB' : '')]; }
+            return top !== null ? [ltOut(top), 'dB', 'all ' + BELOW] : [DASH, '', ks.length ? 'all ' + BELOW : ''];
+          }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ': the largest found · each one clear of the floor is marked on the spectrum')] : []),
         ...(res && res.kind === 'Sidebands' ? [tile('AM and FM parts', 'imd_amfm', lr((c) => {
           const s = C[c].amfm;
           // a part under the noise in its two bins: "<" its bound (amBound, fmBound), never the noise as a figure
