@@ -525,3 +525,18 @@ def test_a_dac_run_folds_the_panels_it_does_not_read_under_one_line(tmp_path):
     head = dac.split('<details class="panel-unused">')[0]
     assert ">Analysis</b>" in head and ">Display</b>" in head
     assert "panel-unused" not in _drawn(tmp_path, _got(load("analogue_thd")), " return QA.panels('thd');")
+
+
+def test_while_another_run_measures_the_run_on_show_keeps_its_mode_and_drops_its_notices(tmp_path):
+    """A new run clears the last run's notices: while this page measures, the readings on show are the run before (said
+    so), its notices and flags are not drawn; the mode it is shown in stays offered."""
+    import gzip
+    rec = json.load(gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "ux_a.json.gz", "rt"))
+    got = _got(rec)
+    js = (" var a = QA.tiles('thd'), fa = QA.present.flags('thd').length;"
+          " QA.S.server.job = { id: 'j1', kind: 'run', state: 'running', measurements: ['thd'], progress: { measurement: 'thd', k: 1, n: 3 } };"
+          " var b = QA.tiles('thd');"
+          " return { a: a.indexOf('class=\"notice ') >= 0, b: b.indexOf('class=\"notice ') >= 0, fa: fa,"
+          " stale: b.indexOf('from the run before') >= 0, mode: b.indexOf('data-act=\"present-mode\"') >= 0 };")
+    ans = _drawn(tmp_path, got, js)
+    assert ans["a"] and ans["fa"] == 2 and not ans["b"] and ans["stale"] and ans["mode"], ans
