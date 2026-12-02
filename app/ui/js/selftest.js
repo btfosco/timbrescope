@@ -132,13 +132,14 @@
   const runOnce = async (page, ms) => {
     const runs0 = QA.S.server.session.runs;
     const before = QA.S.server.job ? QA.S.server.job.id : null;
-    // on a page that can go live, wait for Once (it may be a frame behind a page change)
-    await until('Run', () => $('[data-act="run"]:not([disabled])'));
+    // the bar as drawn for this page (it may be a frame behind a page change): Run, and Until stopped where the page has it
+    await until('Run', () => { QA.renderNow(); return QA.page() === page && $('[data-act="run"]:not([disabled])') && (!QA.runWays(page) || $('[data-act="run-mode"]')); });
     const putBack = await runWayOnce();
     $(onceButton(page)).click();
-    putBack();
-    // either the hookup sheet opens, or a new job starts
+    // either the hookup sheet opens, or a new job starts (Run's action is taken when its click is handled: the way is
+    // put back only after)
     await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
+    putBack();
     if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
     const j = await jobDone(ms, before);
     await until('the new run', () => QA.S.server.session.runs > runs0);
@@ -970,8 +971,10 @@
       await type('input[data-set="thd.level"]', '-30');
       await until('−30 dBV at the device', () => QA.settings().thd.level === -30);
       const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await until('Level & distortion’s own bar', () => { QA.renderNow(); return QA.page() === 'thd' && $('[data-act="run-mode"]'); });
       const putBack = await runWayOnce();
       (await until('Run', () => $('[data-act="run"]:not([disabled])'))).click();
+      await until('Run taken', () => $('#sheet:not(.hidden) .dialog') || QA.S.server.job);
       putBack();
       await until('the hookup sheet: asked again, the attenuator among its checks and drawn on the leads', () => { const d = $('#sheet:not(.hidden) .dialog'); return d && /attenuator of 40 dB/.test(d.textContent) && /would get all of it/.test(d.textContent) && /−40 dB/.test(d.textContent); });
       await confirmSheet();
