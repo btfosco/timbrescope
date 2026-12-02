@@ -241,7 +241,7 @@
     if (!document.querySelector) return;
     const sel = document.querySelector('select[data-set="' + w.meas + '.win"]');
     const opt = sel && sel.querySelector ? sel.querySelector('option[value="' + String(w.name).replace(/"/g, '\\"') + '"]') : null;
-    if (opt && winShown(w.meas, w.n)) opt.textContent = winOptLabel(w.name, winRec(w.meas), winHave(w.n, w.name));
+    if (opt && winShown(w.meas, w.n) && !opt.selected) opt.textContent = winOptLabel(w.name, winRec(w.meas), winHave(w.n, w.name));
   };
   // The person opened the window select of `meas` (drawn at n points, offering `names`): each window's costs not yet had
   // are asked, one at a time, the list's order
@@ -377,7 +377,8 @@
       if (ok) winForget(meas, n);
       const mine = ok ? winCost(meas, n, g.win, true) : null;       // the chosen window's, asked when drawn
       // the others' as they have come: asked only once the list is opened (QA.winListOpen)
-      const opts = names.map((wn) => ({ v: wn, label: winOptLabel(wn, rec, wn === g.win ? mine : ok ? winHave(n, wn) : null) }));
+      // the chosen one by its name alone, so the closed list is never cut short (its costs are in the line under it)
+      const opts = names.map((wn) => ({ v: wn, label: winOptLabel(wn, rec, wn === g.win ? null : ok ? winHave(n, wn) : null) }));
       return R.sel(meas, 'win', 'Window', opts, 'win', h, hc, QA.fold('win:' + meas, 'What this window costs, and the four marked', (ok ? winCostsHtml(meas, g.win, n, rate, mine, +longest || 0) : '') + winNoteHtml(meas, rec), 'hint-fold'));
     };
     const winHint = (wn) => ({ 'Kaiser 5': 'Kaiser, β = 5: a narrow peak like Hamming’s, skirts 37 dB down.', 'Kaiser 7': 'Kaiser, β = 7: about Hann’s width, skirts 51 dB down and falling.', 'Kaiser 14': 'Kaiser, β = 14: a wide peak, skirts about 106 dB down: small lines beside a big one.', Equiripple: 'Dolph-Chebyshev: every skirt 170 dB down, a peak about 13 bins wide: the smallest lines beside a big one.', Hann: 'The general choice: narrow peaks, skirts that fall fast.', Hamming: 'A slightly narrower peak than Hann; its skirts stop falling.', 'Blackman-Harris': 'Lower skirts, a wider peak: small lines beside a big one.', 'Flat top': 'The widest peak, but a tone’s level reads true even off-bin: the choice for level.', Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else.', Bartlett: 'A triangle: its skirts fall slowly, so the tone spills into THD+N.' }[wn]);

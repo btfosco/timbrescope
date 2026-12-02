@@ -43,6 +43,24 @@ COLLECT = r"""
     });
     return got;
   };
+  // what is untidy as a class: a figure parted from its unit, a unit re-cased in a heading, a heading not where its
+  // column stands, Tiles… over a card, a short card stretched to its row
+  var untidy = function () {
+    var bad = [], main = document.getElementById('main'), w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { if (QA.UNIT_GAP.test(n.nodeValue)) bad.push('parted: ' + n.nodeValue.slice(0, 80)); QA.UNIT_GAP.lastIndex = 0; }
+    document.querySelectorAll('.table-head').forEach(function (h) {
+      if (/\b(DBV|DBC|DBU|DBFS|KHZ|HZ)\b/.test(h.innerText)) bad.push('re-cased: ' + h.innerText.replace(/\s+/g, ' ').slice(0, 80));
+      var row = h.parentElement.querySelector('.table-row'); if (!row) return;
+      Array.prototype.forEach.call(h.children, function (c, i) { var cell = row.children[i]; if (cell && getComputedStyle(c).textAlign !== getComputedStyle(cell).textAlign) bad.push('aligned: ' + c.textContent); });
+    });
+    var tc = document.querySelector('#tiles .tiles-choose');
+    if (tc && tc.offsetParent) { var r = tc.getBoundingClientRect(); document.querySelectorAll('#tiles .tile, #tiles .pc').forEach(function (t) { var q = t.getBoundingClientRect(); if (r.bottom > q.top + 1 && r.top < q.bottom && r.right > q.left && r.left < q.right) bad.push('Tiles… over a card'); }); }
+    document.querySelectorAll('.panels > .panel, .recipe-grid > .recipe-card').forEach(function (c) {
+      var last = c.lastElementChild; if (!last) return;
+      if (c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 48) bad.push('stretched: ' + (c.querySelector('b, .panel-title') || c).textContent.slice(0, 40));
+    });
+    return bad;
+  };
   var out = {}, seen = {};             // a text or a label is given once, under the first page that shows it (the
   var once = function (t) { if (seen[t]) return false; seen[t] = 1; return true; };      // whole answer stays small)
   for (var k = 0; k < pages.length; k++) {
@@ -66,7 +84,7 @@ COLLECT = r"""
     // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
-                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names() };
+                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy() };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
   localStorage.setItem('test-words', JSON.stringify(out));
@@ -208,3 +226,8 @@ def test_every_setting_tile_and_column_has_a_hover_line_or_an_i(pages):
                 if n["title"] and len(n["title"].split()) > 12:
                     long_.add(f"{n['kind']}: {n['text']}: {n['title']}")
     assert not missing and not long_, "\n".join(sorted(missing) + sorted(long_))
+
+
+def test_tidiness_is_kept_as_a_class_on_every_page(pages):
+    bad = sorted({f"{name}/{page}: {x}" for name in ("a", "e") for page, got in pages[name].items() for x in got["untidy"]})
+    assert not bad, "\n".join(bad)

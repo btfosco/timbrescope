@@ -148,6 +148,45 @@ window.QA = (() => {
     [/(?<=[A-Za-z’'])\s?,\s(?:[1-9]|1[0-2])\.\d\)/g, ')'],                            // "(the DAC's capture rate, 7.1)"
   ];
   QA.unref = (s) => { let t = String(s === null || s === undefined ? '' : s); if (!/\d\.\d|design|Dunn|AMH/.test(t)) return t; for (const [re, by] of QA.UNREF) t = t.replace(re, by); return t; };
+  // Tidiness kept as a class, as each region is drawn (QA.tidyIn): a figure and its unit never part at a line's end
+  // (a no-break space between them: "−90.1 dBV", "0.00028 %", "39 µs"); a unit in a heading set in capitals keeps
+  // its case ("dBV", never "DBV"); a table's heading stands where its column's figures stand.
+  const UNIT_GAP = /([\d<>])[ ](?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z]))/g;
+  const UNIT_WORD = /(^|[^A-Za-z])((?:[kMmµun]?(?:Hz|Ω|W|V|s)|dB(?:V|u|r|c|FS|A|rG)?|mW|ppm))(?![A-Za-z])/g;
+  QA.UNIT_GAP = UNIT_GAP;
+  QA.tidyIn = (el) => {
+    if (!el || !el.ownerDocument) return;
+    const doc = el.ownerDocument, w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue; if (t.indexOf(' ') >= 0 && /\d /.test(t)) { const u = t.replace(UNIT_GAP, '$1\u00a0'); if (u !== t) n.nodeValue = u; } }
+    // a menu near the column's left edge opens to the right, so its items never run past the box that holds it
+    el.querySelectorAll('details.menu').forEach((d) => {
+      const sm = d.querySelector('summary'), items = d.querySelector('.menu-items'), box = d.closest('main') || doc.body;
+      if (!sm || !items || !sm.getBoundingClientRect) return;
+      d.classList.toggle('open-right', sm.getBoundingClientRect().right - box.getBoundingClientRect().left < Math.max(items.offsetWidth, 180) + 8);
+    });
+    el.querySelectorAll('.table-head, .hb-row.head').forEach((h) => {
+      // units in a heading set in capitals: in a span that keeps their case
+      const tw = doc.createTreeWalker(h, NodeFilter.SHOW_TEXT), hits = [];
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) if (!(n.parentElement && n.parentElement.classList.contains('u-case')) && /dB|Hz|Ω|µ|mW|ppm|[0-9 ](?:V|W|s)\b/.test(n.nodeValue)) hits.push(n);
+      hits.forEach((n) => {
+        const parts = n.nodeValue.split(UNIT_WORD); if (parts.length < 2) return;
+        const frag = doc.createDocumentFragment();
+        for (let i = 0; i < parts.length; i++) {
+          if (i % 3 === 2) { const sp = doc.createElement('span'); sp.className = 'u-case'; sp.textContent = parts[i]; frag.appendChild(sp); } else if (parts[i]) frag.appendChild(doc.createTextNode(parts[i]));
+        }
+        n.parentNode.replaceChild(frag, n);
+      });
+      // each heading aligned as the first row's cell beneath it
+      const row = h.parentElement && h.parentElement.querySelector('.table-row');
+      if (!row || !window.getComputedStyle) return;
+      Array.prototype.forEach.call(h.children, (c, i) => {
+        const cell = row.children[i]; if (!cell) return;
+        const a = getComputedStyle(cell).textAlign, j = getComputedStyle(cell).justifySelf;
+        if (getComputedStyle(c).textAlign !== a) c.style.textAlign = a;
+        if (j && j !== 'auto' && j !== 'normal' && getComputedStyle(c).justifySelf !== j) c.style.justifySelf = j;
+      });
+    });
+  };
   // every run of text, hover line and label in `el` without references
   QA.unrefIn = (el) => {
     if (!el || !el.ownerDocument) return;
@@ -519,6 +558,7 @@ window.QA = (() => {
       last[el.id] = html;
       el.innerHTML = html;
       if (el.id !== 'guide') QA.unrefIn(el);
+      QA.tidyIn(el);
       const again = document.getElementById(id);
       if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
       return;
@@ -526,6 +566,7 @@ window.QA = (() => {
     last[el.id] = html;
     el.innerHTML = html;
     if (el.id !== 'guide') QA.unrefIn(el);           // the Guide keeps its clause numbers; nothing else shows them
+    QA.tidyIn(el);
   };
 
   QA.toastLog = [];
