@@ -67,7 +67,7 @@ from dac.checkvalues import B as _B
 from dac.clock import blocks as _BK
 from dac.clock import fit as _FIT
 from dac.model import (NOT_MEASURED, ClockFit, DsdStream, MeasInput, Part, PathCheck, Reading, Result,
-                       dash as _dash)
+                       check_why, dash as _dash)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Named values. Those of [design 6.2] that [design 15.2] gives (LEVEL_CONFIRM_*, TOGGLE_DROP_DB, WORDLEN_FROM_BITS)
@@ -655,7 +655,7 @@ def _ratecheck_ch(ratecheck: Part, reference: Optional[Part], ch: str) -> PathCh
                      f"{pc.detail} A line at {hz}, where a converter at another rate would put an image, lies on a "
                      f"multiple of the USB frame rate and stands less than {_X.db(LINE_SEEN_DB)} over the stronger of "
                      f"the lines at the multiples beside it: a USB frame-rate line, not the DAC's (8.3), so it is not "
-                     f"taken for an image.", pc.figures)
+                     f"taken for an image.", pc.figures, reason=pc.reason, reasons=pc.reasons)
 
 
 def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str) -> PathCheck:
@@ -943,7 +943,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
     l2 = _per_channel(l2_v)
     missing = dict(missing or {})
     if not l2 and not missing:
-        return PathCheck(name, "not shown", "The full-scale output was not measured in this run.", {})
+        return PathCheck(name, "not shown", "The full-scale output was not measured in this run.", {}).why("not-measured")
     earlier = _per_channel(earlier_v)
     now = l2 if now_l2_v is _SAME else _per_channel(now_l2_v)
     maker = float(maker_v) if maker_v is not None and maker_v > 0 else None
@@ -952,11 +952,16 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
         figs["makerV"] = maker
     per: Dict[str, Dict[str, Any]] = {}
     parts, words, unjudged = [], [], []
+    members: List[Tuple[str, str, Optional[str]]] = []           # (channel, word, reason) beside each word
+
+    def add(ch: str, word: str, code: Optional[str]) -> None:
+        words.append(word)
+        members.append((ch or "LR", word, None if word == "confirmed" else code))
     worst_maker, worst_earlier = None, None
     for ch in [c for c in _PCM_CHANNELS if c in missing]:
         gone = bool(missing[ch])
         per[ch] = {"l2V": None, "seen": False, "gone": gone}
-        words.append("failed" if gone else "cannot tell")
+        add(ch, "failed" if gone else "cannot tell", "channel-gone" if gone else "channel-unseen")
         parts.append(f"{ch} not seen over the noise" + (", where it would stand well over it: that channel's output "
                                                          "is gone" if gone else ", and can't be judged"))
     for ch, v in l2.items():
@@ -971,7 +976,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
         if vn is None and e is not None:
             # nothing of this run on the earlier run's basis: the earlier L2 was given but can't be held against it
             info.update(earlierV=e, earlierL2Missing=True)
-            words.append("cannot tell")
+            add(ch, "cannot tell", "no-l2-now")
             said.append(f"no L2 at L1 from this run ({now_why or 'no ladder, or none it gives'}) to hold against "
                         f"this DAC's earlier run's L2 {_X.num(e, 'V', n=4)}")
             e = None
@@ -979,7 +984,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
             d = _db(v / maker)
             ok = abs(d) <= LEVEL_CONFIRM_MAKER_DB
             info.update(makerDb=d, makerOk=bool(ok))
-            words.append("confirmed" if ok else "failed")
+            add(ch, "confirmed" if ok else "failed", "level-moved")
             said.append(f"{_db2(d)} against the maker's {_X.num(maker, 'V')} "
                         f"({'within' if ok else 'outside'} {_X.db(LEVEL_CONFIRM_MAKER_DB)})")
             if worst_maker is None or abs(d) > abs(worst_maker):
@@ -988,7 +993,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
             d = _db(vn / e)
             ok = abs(d) <= LEVEL_CONFIRM_EARLIER_DB
             info.update(earlierV=e, earlierDb=d, earlierOk=bool(ok))
-            words.append(_earlier_word(d))
+            add(ch, _earlier_word(d), "level-moved" if _earlier_word(d) == "failed" else "in-doubt-band")
             what = "" if now_l2_v is _SAME else f"L2 at L1 {_X.num(vn, 'V', n=4)}, "
             if now_l2_v is not _SAME:
                 info["nowL2V"] = vn
@@ -1001,7 +1006,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
             d = float(g[0]) - float(g[1])
             ok = abs(d) <= LEVEL_CONFIRM_EARLIER_DB
             info.update(gainDb=d, gainOk=bool(ok))
-            words.append(_earlier_word(d))
+            add(ch, _earlier_word(d), "level-moved" if _earlier_word(d) == "failed" else "in-doubt-band")
             said.append(f"gain {_db2(d)} against the earlier run's {_X.num(float(g[1]), 'dB(V/FS)', n=4)} "
                         f"({_earlier_within(d)})")
         per[ch] = info
@@ -1016,10 +1021,10 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
         # the same output at another L1: a gain change before a limit in the path, which the output at L1 does not show
         # [design 6.2, 9.1]; with no gain at a linear drive to hold against, "cannot tell"
         l1_moved = float(l1s[0]) - float(l1s[1])
-        words.append("cannot tell")
+        add("", "cannot tell", "l1-moved")
     if words and unjudged:
         # a channel held against nothing is not confirmed by the other channel's comparison [design 6.2, T14]
-        words.append("not shown")
+        add("", "not shown", "no-reference")
         for i in unjudged:
             parts[i] += ": no earlier run of this channel to hold it against"
     if any(ch for ch in per):
@@ -1051,9 +1056,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
                                                              if i.get("seen") is False) else "."
     else:
         tail = "."
-    code = {"failed": "level-moved", "not shown": "no-reference",
-            "cannot tell": "l1-moved" if l1_moved is not None else "channel-unseen"}.get(w)
-    return PathCheck(name, w, head + tail, figs).why(code)
+    return PathCheck(name, w, head + tail, figs).why(*check_why(w, members))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2109,13 +2112,14 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     each: Dict[str, str] = {}
     for lb, x in parts.items():
         if isinstance(x, Mapping) and x.get("flags"):
-            each[lb] = "slip"
+            each[lb] = "flagged"
     for codes, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
                           ("pilots-unclear", doubt)):
         for lb in labels:
             each.setdefault(lb, codes)
     if pc.word == "failed":
-        return pc.why("slip", each)
+        # what failed: a record's own flags, else the stream's report of underruns or overloads alone
+        return pc.why("flagged" if "flagged" in each.values() else "stream-reported", each)
     if pc.word == "confirmed":
         return pc
     slip = f.get("smallestSlipS")
@@ -2135,7 +2139,7 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
         bits.append(f"{len(f['leftOut'])} left out of the run")
     detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
     code = ("untimed" if pc.word == "not shown" else "pilots-depart" if dep else "partial-records" if nc or nt
-            else "pilots-unclear" if doubt else "coarse-slip")
+            else "pilots-unclear")
     return dataclasses.replace(pc, detail=detail).why(code, each)
 
 
@@ -2986,8 +2990,10 @@ def left_out_check(pc: PathCheck, gone: Sequence[str]) -> PathCheck:
     figs["leftOut"] = gone
     word = "cannot tell" if pc.word == "confirmed" else pc.word
     out = _dc.replace(pc, word=word, detail=f"{pc.detail.rstrip()} {words}".strip(), figures=figs)
-    if pc.word == "confirmed":                         # what kept it from confirmed: the parts never heard
-        out.reason, out.reasons = "left-out", {g: "left-out" for g in gone}
+    # the parts never heard are members of their own; what kept a confirmed check from confirmed is they
+    out.reasons = dict(pc.reasons or {}, **{g: "left-out" for g in gone})
+    codes = {c for v in out.reasons.values() for c in (v if isinstance(v, list) else [v])}
+    out.reason = (pc.reason if pc.word == "failed" else next(iter(codes)) if len(codes) == 1 else "several")
     return out
 
 
@@ -3127,7 +3133,8 @@ def _proc_dop(inp: MeasInput) -> Result:
     pc = _lock_elsewhere(_dop(chosen, None, fs_by), chosen, cands[1:], fs_by)
     held = [f"{ch}, {how[ch]}" for ch in pc.figures.get("channels", {}) if ch not in fs_by and inp.has("pcm:t0")]
     if held:
-        pc = PathCheck(pc.name, pc.word, f"{pc.detail} PCM full scale withheld: {'; '.join(held)}.", pc.figures)
+        pc = PathCheck(pc.name, pc.word, f"{pc.detail} PCM full scale withheld: {'; '.join(held)}.", pc.figures,
+                       reason=pc.reason, reasons=pc.reasons)
     rds = []
     for ch, info in pc.figures.get("channels", {}).items():
         rds.append(_fig_reading("dopThdnDb", "Decoded DSD tone's THD+N, 20 Hz to 20 kHz", info.get("thdnDb"), "dB",

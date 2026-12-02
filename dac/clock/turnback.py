@@ -816,9 +816,8 @@ def _part_result(name: str, part: Part, res: Result) -> Dict[str, Any]:
     if worst_all and known:
         figures["largestDiffDb"] = max(worst_all, key=abs)
     members = [(f"{ch}|{_W.num(c['toneHz'], 'Hz')}", c["word"], c.get("code")) for ch, ts in rec.items() for c in ts]
-    if word == "cannot tell" and not any(m[1] == "cannot tell" for m in members):
-        # every tone confirmed or not compared alone: what kept the part from confirmed is a tone left unread
-        members.append(("", "cannot tell", "one-method-only"))
+    if word == "cannot tell" and not members:
+        members.append(("LR", "cannot tell", "no-tone-sent"))            # no tone of its own sent on either channel
     res.checks.append(PathCheck(f"{CHECK_NAME}: {name}", word, " ".join(words), figures).why(*_M_why(word, members)))
     return {"word": word, "channels": rec}
 

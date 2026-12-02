@@ -564,10 +564,10 @@ def _k1_idle(inp: MeasInput, char: Optional[Characterisation], part: _M.Part, ch
 
 # a figure's standing as the analyzer's own margin counts it, and the reason it gives for it
 K1_STANDING_WORDS = {"not judged": "not judged", "limited by the analyzer": "limited by the analyzer",
-                     "limited by the test signal": "limited by the test signal", "bound": "a bound under the noise",
-                     "interval": "near the analyzer's own"}
+                     "limited by the test signal": "limited by the test signal", "bound": "a bound",
+                     "interval": "between two ends"}
 K1_REASON = {"not judged": "no-own-figure", "limited by the analyzer": "analyzer-limited",
-             "limited by the test signal": "signal-limited", "bound": "under-noise", "interval": "near-analyzer"}
+             "limited by the test signal": "signal-limited", "bound": "bound", "interval": "near-analyzer"}
 
 
 def k1_analyzer(inp: MeasInput) -> Result:
@@ -625,6 +625,7 @@ def k1_analyzer(inp: MeasInput) -> Result:
         word, detail = "cannot tell", ("The analyzer's own figures are not known (it has not been characterised, "
                                        "7.6), so no figure is judged against them.")
         reason = "no-characterisation"
+        members = [(f"{r.key}|{r.channel}", "cannot tell", reason) for r in judged]
     elif not judged:
         word, detail = "cannot tell", "No figure was read to judge against the analyzer's own."
         reason = "no-figure"
@@ -640,8 +641,8 @@ def k1_analyzer(inp: MeasInput) -> Result:
         for r in near:
             counts[r.standing.word] = counts.get(r.standing.word, 0) + 1
         said = ", ".join(f"{n} {K1_STANDING_WORDS.get(w, w)}" for w, n in sorted(counts.items(), key=lambda t: -t[1]))
-        word, detail = "cannot tell", _sentence(f"{len(near)} of {len(judged)} figures are not three times clear of "
-                                                f"the analyzer's own: {said}.")
+        word, detail = "cannot tell", _sentence(f"Of {len(judged)} figures beside the analyzer's own, {len(judged) - len(near)} "
+                                                f"verified; {said}.")
         members = [(f"{r.key}|{r.channel}", "cannot tell", K1_REASON.get(r.standing.word, "no-own-figure")) for r in near]
         reason = None
     # each figure's standing as its word, and in the words its cell has (a verified harmonic's range included), for
@@ -1318,7 +1319,7 @@ def k4_known(inp: MeasInput) -> Result:
                     why_k4.append("no-sent-level")
                 if weak:
                     words.append("cannot tell")
-                    why_k4.append("under-noise")
+                    why_k4.append("weak-phase")
                     detail.append(f"Under the noise at {', '.join(weak)}.")
                 res.series.append(Series(key=f"k4Points:{ch}", label=f"Harmonic {h} read at each phase step",
                                          view="checks", x=[float(p["name"][len(KNOWN_PREFIX):]) if
@@ -1887,7 +1888,7 @@ def k8_averages(inp: MeasInput) -> Result:
                                                     "here", channel=ch))
                 if verdict in ("power only", "vector only"):
                     words.append("failed")
-                    members.append((ch, "failed", "not-locked"))
+                    members.append((ch, "failed", "power-only" if verdict == "power only" else "vector-only"))
                     detail.append(_sentence(f"{ch}, harmonic {h}: {vw}."))
                 elif verdict == "agree":
                     words.append("confirmed")

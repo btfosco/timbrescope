@@ -397,7 +397,7 @@ def test_t6_equal_and_opposite_harmonics_never_hide_the_dacs(t6_equal_parts):
     assert abs(deg["t4"] + 180.0) < 0.1 and {("t4", "L"), ("t4", "R")} <= set(under), under
     assert res.checks[0].word == "cannot tell"
     # each figure that falls short is a row of the check's evidence, its standing beside it (never listed in its words)
-    assert res.checks[0].figures["standings"]["k1H3:t4|L"] == "bound" and res.checks[0].reasons["k1H3:t4|L"] == "under-noise"
+    assert res.checks[0].figures["standings"]["k1H3:t4|L"] == "bound" and res.checks[0].reasons["k1H3:t4|L"] == "bound"
 
 
 def test_k1_harmonic_under_the_noise_without_the_analyzers_figure_is_not_judged(t6_equal_parts):

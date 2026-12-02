@@ -740,21 +740,22 @@ class PathCheck:
 _WORST_FIRST = ("failed", "cannot tell", "not shown", "confirmed")
 
 
-def check_why(word: str, members: Sequence[Tuple[str, str, Optional[str]]]) -> Tuple[Optional[str], Dict[str, str]]:
-    """A check's reason and its members' from what each member found: members are (member, word, reason code), a
-    member's code the one of its weakest word (the first given among equals); the check's the commonest code among
-    the members whose word is the check's own (the first given on a tie), else the first member's. Nothing for a
-    confirmed member."""
-    each: Dict[str, Tuple[str, str]] = {}
+def check_why(word: str, members: Sequence[Tuple[str, str, Optional[str]]]) -> Tuple[Optional[str], Dict[str, Any]]:
+    """A check's reason and its members' from what each member found: members are (member, word, reason code). Each
+    member keeps every reason it was given (one code, or a list of them in the order given); the check's reason is the
+    one code every member of the check's word shares, else "several". Nothing for a confirmed member."""
+    each: Dict[str, List[str]] = {}
     for m, w, code in members:
         if code is None or w == "confirmed" or w not in _WORST_FIRST:
             continue
-        old = each.get(m)
-        if old is None or _WORST_FIRST.index(w) < _WORST_FIRST.index(old[0]):
-            each[m] = (w, code)
-    same = [c for w, c in each.values() if w == word]
-    reason = max(same, key=same.count) if same else (next(iter(each.values()))[1] if each else None)
-    return reason, {m: c for m, (w, c) in each.items()}
+        got = each.setdefault(m, [])
+        if code not in got:
+            got.append(code)
+    # the check's own: shared by every member whose word is the check's (a failed check: what failed)
+    own = [c for m, w, c in members if c is not None and w == word] or [c for v in each.values() for c in v]
+    codes = set(own)
+    reason = None if not codes else next(iter(codes)) if len(codes) == 1 else "several"
+    return reason, {m: v[0] if len(v) == 1 else v for m, v in each.items()}
 
 
 @dataclass

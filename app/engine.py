@@ -1651,7 +1651,7 @@ def input_peak_checks(reach, overloaded: bool = False) -> List[dict]:
         return []
     names = " and ".join(f"IN {c}" for c, _ in over)
     least = "at least " if overloaded else ""         # a clipped input read less than it had
-    return [{"level": "bad", "text": f"{names} read {'up to ' if len(over) > 1 else ''}{least}{W.sig(max(v for _, v in over))} V peak, more than "
+    return [{"level": "bad", "id": "input.peak", "reason": "input-peak", "text": f"{names} read {'up to ' if len(over) > 1 else ''}{least}{W.sig(max(v for _, v in over))} V peak, more than "
                                      f"the {INPUT_PEAK_LIMIT_V:g} V peak this app lets the analyzer's inputs take (they are rated "
                                      "40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them "
                                      "(Signal path)."}]
@@ -3235,7 +3235,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if meta.get("overloaded"):
         checks.append({"level": "bad", "id": "thd.clipped", "outcome": "failed", "reason": "clipped", "affects": ["level", "thd", "thdn", "snr", "sinad", "gain", "harmonics"], "text": "The input clipped: choose a higher input range."})
     elif meta.get("reranged"):
-        checks.append({"level": "ok", "id": "thd.clipped_retaken", "outcome": "noted", "affects": [], "text": f"A peak the first look missed clipped the input; the reading was taken again "
+        checks.append({"level": "ok", "id": "thd.clipped_retaken", "outcome": "noted", "reason": "retaken", "affects": [], "text": f"A peak the first look missed clipped the input; the reading was taken again "
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
         # the band THD+N's notch removes outright: for the AES17-2020 notch the lobe and a bin, past which hum is
