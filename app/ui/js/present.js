@@ -120,7 +120,7 @@
 
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
   const cellHtml = (page, f) => Object.keys(f.per).map((ch) => {
-    const c = f.per[ch] || {}, v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ').replace(/^([<>] )?[−-](0(?:\.0+)?)(?!\d)/, '$1$2');
+    const c = f.per[ch] || {}, v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ');
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     const why = v === '—' && c.why && !(f.said && f.said.reason) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
     return `<div class="trow"><span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${c.alt ? `<span class="tsub num">${esc(c.alt)}</span>` : ''}${why}</div>`

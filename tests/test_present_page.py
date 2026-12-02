@@ -204,8 +204,11 @@ def test_an_analogue_card_s_detail_is_its_tile_with_its_unit_phase_and_reasons(t
     got = _got(load(name))
     ans = _drawn(tmp_path, got, DETAIL + " return __detail('thd', '" + fig + "');")
     # everything the tile always said is in the card's Detail; the card keeps each channel's figure
+    # (the one difference allowed: a figure that rounds to zero keeps the presentation's sign on the card, "−0.000",
+    # where the tile drops it, "0.000": the card draws the reading's text as given)
     flat = [re.sub(r"\s", "", d) for d in ans["detail"] or []]
-    assert flat and ans["figs"] and all(any(re.sub(r"\s", "", v) in d for d in flat) for v in ans["figs"]), (ans["figs"], ans["detail"])
+    zero = lambda v: re.sub(r"^([<>]?)−(0(?:\.0+)?)$", r"\1\2", re.sub(r"\s", "", v))      # noqa: E731
+    assert flat and ans["figs"] and all(any(zero(v) in d for d in flat) for v in ans["figs"]), (ans["figs"], ans["detail"])
     assert "both below the noise" not in ans["text"] and "Harmonics counted" not in ans["text"]
 
 
@@ -567,3 +570,16 @@ def test_today_s_characterisation_never_changes_what_the_run_s_notices_say(tmp_p
     assert said[:len(own)] == own, said
     extra = said[len(own):]
     assert all("next run" in t for t in extra) and (not extra or state in ("outOfDate", "none")), extra
+
+
+@pytest.mark.parametrize("text", ("−0.125", "> −0.125", "< −0.05", "−0.000"))
+def test_a_card_draws_the_reading_s_text_as_given(tmp_path, text):
+    """A card draws a reading's text exactly as the presentation gives it (as 0.8.0's tile did): a sign is never taken
+    away, a negative zero included."""
+    got = _got(load("analogue_thd"))
+    f = next(f for f in got["present"]["figures"] if f.get("card") and f["per"])
+    ch = next(iter(f["per"]))
+    f["per"][ch] = dict(f["per"][ch], text=text, unit="dB", bound=None)
+    vals = _drawn(tmp_path, got, " return __cards('thd');")["cards"]
+    got_vals = [v for c in vals if c["fig"] == f["id"] for v in c["vals"]]
+    assert text.replace(" ", "") in [v.replace(" ", "") for v in got_vals], got_vals      # (a "<" may take a space)
