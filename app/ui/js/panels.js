@@ -1311,7 +1311,7 @@
     if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
-      const off = own.filter((h, i) => unused.indexOf(i) >= 0), names = off.map((h) => (/class="panel-fold"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<b>([^<]*)<\/b>/.exec(h) || [])[1]).filter(Boolean);
+      const off = own.filter((h, i) => unused.indexOf(i) >= 0), names = off.map((h) => (/class="panel-fold"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<b>([^<]*)<\/b>/.exec(h) || [])[1]).filter(Boolean).map((t) => t.replace(/&amp;/g, '&'));
       own = own.filter((h, i) => unused.indexOf(i) < 0).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(names.length ? names.join(', ') : off.length + ' panels')}</summary>${off.join('')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');

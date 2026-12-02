@@ -105,6 +105,11 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], stim_name: str) -> D
         reason = "not read"
     else:
         reason = ""
+    if not one and len(set(words)) > 1 and reason and weak:
+        # two channels that stand apart: the reason is the weaker channel's, and says which
+        ch = next((c for c, w in st.items() if w == weak), None)
+        if ch and ch not in ("LR",) and len(reason.split()) < CARD_WORDS:
+            reason = f"{ch}: {reason}"
     return {"standing": one, "per": None if one or not words else st, "reason": reason}
 
 
@@ -1288,7 +1293,9 @@ def _flags(table: Dict[str, Any], notices: Sequence[Dict[str, Any]]) -> List[Dic
     warn = [x for x in notices if x["level"] != "bad"]
     if warn:
         x = warn[0]
-        if x["cause"] == "characterisation":
+        if x["cause"] == "unrecorded":
+            text = f"{len(x['rows'])} check{'s' if len(x['rows']) != 1 else ''} kept without a reason"
+        elif x["cause"] == "characterisation":
             m = re.match(r"(\d+) readings are not judged", x["text"])
             text = f"{m.group(1)} readings not judged" if m else "readings not judged against the analyzer"
         else:

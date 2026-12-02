@@ -108,8 +108,8 @@ FAMILIES = {
 }
 # the analogue after-run checks, by their id: the family each is a member of, its plain name and what it guards
 ANALOGUE = {
-    "thd.clipped": ("clipped", "Input not clipped", "the readings come from an unclipped input"),
-    "thd.clipped_retaken": ("clipped", "Input not clipped", "the readings come from an unclipped input"),
+    "thd.clipped": ("clipped", "Input headroom", "the readings come from an unclipped input"),
+    "thd.clipped_retaken": ("clipped", "Input headroom", "the readings come from an unclipped input"),
     "thd.thd_over_thdn": ("thdthdn", "THD against THD+N", "THD and THD+N count the same harmonics"),
     "thd.window_chosen": ("window", "Window", "the window suits the tone"),
     "thd.skirt_past_notch": ("settled", "Tone settled", "a steady tone through the notch"),
@@ -374,7 +374,7 @@ LABELS = {
     "confirmed": ("✓", "confirmed"), "failed": ("✗", "failed"),
     "missing": ("○", "not checked"), "unusable": ("○", "not checked"),
     "inconclusive": ("?", "inconclusive"), "limited": ("◐", "limited by the analyzer"),
-    "noted": ("i", "noted"), "unrecorded": ("·", "reason not recorded"), "none": ("–", "does not apply"),
+    "noted": ("i", "noted"), "unrecorded": ("◇", "reason not recorded"), "none": ("–", "does not apply"),
 }
 # limits on what the table below holds, so a cell, a notice and a row stay short (tests/test_check_reasons.py)
 CELL_MAX, WHY_MAX, MEANS_MAX, DO_MAX = 18, 150, 110, 100
@@ -569,7 +569,7 @@ def describe(family: Optional[str], word: str, reason: Optional[str]) -> Dict[st
              "do": "Open its evidence, then measure again."}
     else:
         label = "unrecorded"
-        r = {"cell": NOT_RECORDED, "why": "", "means": "", "do": ""}
+        r = {"cell": "not recorded", "why": "", "means": "", "do": ""}
     mark, said = LABELS[label]
     return {"label": label, "mark": mark, "word": said, "cell": r["cell"], "why": r["why"], "means": r["means"],
             "do": r["do"], "reason": reason if reason in REASONS else None}

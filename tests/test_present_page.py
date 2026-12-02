@@ -513,3 +513,15 @@ def test_a_note_an_earlier_version_kept_shows_on_the_view_its_label_drew(tmp_pat
                  " return out;")
     assert ans == {"Spectrum": True, "Bands": True, "Spectrum · −60 dBFS": False, "spectrum:t60": True, "density:t60": False}
     assert {"Spectrum", "Bands"} <= plots.older_places("thd", got["results"], "spectrum:t60")
+
+
+def test_a_dac_run_folds_the_panels_it_does_not_read_under_one_line(tmp_path):
+    """On a DAC run the page's own generator, input, band and LTspice panels are read by nothing (a DAC's Level &
+    distortion plays from the DAC page's settings): kept, folded under one line that says so. Its Analysis and Display
+    stay open: its spectrum for display takes their FFT size, window and markers."""
+    dac = _drawn(tmp_path, _got(load("dac_thd")), " return QA.panels('thd');")
+    m = re.search(r'<details class="panel-unused"><summary>Not used by a DAC run: ([^<]*)</summary>', dac)
+    assert m and m.group(1) == "Generator, Input, Band &amp; weighting, LTspice", m and m.group(1)
+    head = dac.split('<details class="panel-unused">')[0]
+    assert ">Analysis</b>" in head and ">Display</b>" in head
+    assert "panel-unused" not in _drawn(tmp_path, _got(load("analogue_thd")), " return QA.panels('thd');")

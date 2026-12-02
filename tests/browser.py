@@ -44,7 +44,7 @@ class Browser:
         self.proc = subprocess.Popen([CHROME, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={prof}",
                                       "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio",
                                       "--disable-background-networking", "--use-mock-keychain", "--password-store=basic",
-                                      "--disable-crash-reporter", "--disable-breakpad", "about:blank"],
+                                      "--disable-crash-reporter", "--disable-breakpad", "--disable-smooth-scrolling", "about:blank"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=str(home)))
         port_file = prof / "DevToolsActivePort"
         for _ in range(200):
