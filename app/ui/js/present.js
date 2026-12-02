@@ -82,8 +82,9 @@
   const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*/g;
   const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
   const CITED_TAIL = /,\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))/g, NAMED_BY = /(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])/g;
+  const PAGE_REF = /\s*\[[A-Z][^\]]*?\bpp?\.\s?\d+[^\]]*\]/g, SECTION_SAYS = /\s*\(\d+\.\d+(?:\.\d+)* (?:reads|item|items|and)\b[^()]*\)/g;
   // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
-  P.public = (t) => String(t).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
+  P.public = (t) => String(t).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(PAGE_REF, '').replace(SECTION_SAYS, '').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
   // a tile's words as this page prints them, its codes put as the stimuli they were
   const once = (t) => t.split(' · ').filter((x, i, a) => a.indexOf(x) === i).join(' · ');
   const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + once(P.named(page, P.public(txt))) + '<');
@@ -93,12 +94,12 @@
   const STAND = { verified: ['s-ok', '✓'], measured: ['s-plain', ''], between: ['s-plain', '↔'], 'a bound': ['s-plain', '<'], 'below the noise': ['s-noise', '<'],
     'limited by the analyzer': ['s-warn', '◐'], 'limited by the test signal': ['s-warn', '◐'], 'limited by the window': ['s-warn', '◐'], 'not judged': ['s-plain', '○'],
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
-  const standChip = (w, ch) => { const s = STAND[w] || ['s-plain', '']; return `<span class="stand ${s[0]}">${s[1] ? `<i aria-hidden="true">${esc(s[1])}</i>` : ''}${esc((ch ? ch + ': ' : '') + w)}</span>`; };
+  const standChip = (w, ch, words) => { const s = STAND[w] || ['s-plain', '']; return `<span class="stand ${s[0]}">${s[1] ? `<i aria-hidden="true">${esc(s[1])}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || w))}</span>`; };
   // the card's standing once: one word for both channels where it is true of both, else each channel's own
   const chips = (f) => {
     const s = f.said || {};
-    if (s.standing) return s.standing === 'measured' && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing);
-    return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch)).join('');
+    if (s.standing) return s.standing === 'measured' && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing, '', s.words);
+    return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch, (s.perWords || {})[ch])).join('');
   };
   const stimName = (p, id) => { const s = (p.stimuli || []).find((x) => x.id === id); return s ? s.name : ''; };
 
@@ -155,24 +156,40 @@
 
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------
   // (its first column is a row's heading where it names the row: a record, a reading, a channel)
-  const tableHtml = (head, rows, cls) => { const rowHeads = /^(Record|Reading|Channel)$/.test((head || [])[0] || ''); return `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col"${i ? '' : ' class="what"'}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => {
-    const t = String(x === null || x === undefined ? '' : x);
-    // a cell of a figure (a number, a sign, a unit) stays on one line; words wrap in their own column
-    const num = i > 0 && t.length <= 24 && /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|µs|ms|s|°|frames?))?$/.test(t);
-    return i === 0 && rowHeads ? `<th scope="row" class="what">${esc(t)}</th>` : `<td class="${num ? 'n' : i === 0 ? 'what' : 'w'}">${esc(t)}</td>`;
-  }).join('')}</tr>`).join('')}</tbody></table>`; };
+  // a figure: a number with its sign and unit, a bound, or a dash (it stays on one line and is set to the right)
+  const FIG = /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|µs|ms|s|°|frames?))?$/;
+  const cellText = (x) => (x && typeof x === 'object' ? String(x.text || '') : String(x === null || x === undefined ? '' : x));
+  P.isFigure = (t) => t.length <= 24 && /\d|^[—–]$/.test(t) && FIG.test(t);
+  // each column right-aligned only where every cell of it is a figure (the producer's numeric columns where it names
+  // them), and its header with it: a header always takes its column's alignment
+  P.figureColumns = (head, rows, numeric) => (head || []).map((h, i) => (numeric ? numeric.indexOf(i) >= 0
+    : i > 0 && rows.length > 0 && rows.every((r) => { const t = cellText(r[i]).trim(); return !t || P.isFigure(t); }) && rows.some((r) => cellText(r[i]).trim())));
+  const cellHtmlOf = (x) => (x && typeof x === 'object' && x.more
+    ? `${esc(x.text)}<details class="ck-more"><summary>The whole finding</summary><div>${esc(x.more)}</div></details>` : esc(cellText(x)));
+  const tableHtml = (head, rows, cls, numeric) => {
+    const rowHeads = /^(Record|Reading|Channel)$/.test((head || [])[0] || ''), figs = P.figureColumns(head, rows, numeric);
+    return `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => {
+      return i === 0 && rowHeads ? `<th scope="row" class="what">${cellHtmlOf(x)}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${cellHtmlOf(x)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table>`;
+  };
   // a table that may be wider or longer than its box scrolls inside a box marked for it, reachable by keyboard
   const scrollBox = (html, label) => `<div class="table-scroll ck-scroll" data-name="${esc(label)}">${html}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
-  const cls = (x) => (String(x || '').length <= 24 ? 'n' : 'w');
-  const sectionsHtml = (page, secs) => (secs || []).map((sec) => `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="n">L</th><th scope="col" class="n">R</th></tr></thead><tbody>`
-    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${esc(QA.present.named(page, P.public(String(r[0]).trim())))}</th>${String(r[2] || '') === '' && r[1] ? `<td colspan="2" class="w">${esc(QA.present.named(page, P.public(r[1])))}</td>` : `<td class="${cls(r[1])}">${esc(r[1] || '')}</td><td class="${cls(r[2])}">${esc(r[2] || '')}</td>`}</tr>`).join('')
+  const sectionsHtml = (page, secs) => (secs || []).map((sec) => {
+    const two = (sec.rows || []).filter((r) => !(String(r[2] || '') === '' && r[1]));
+    const fig = [1, 2].map((i) => two.length > 0 && two.every((r) => { const t = String(r[i] || '').trim(); return !t || P.isFigure(t); }));
+    const c = (i) => (fig[i - 1] ? 'n' : 'w');
+    return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">L</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">R</th></tr></thead><tbody>`
+    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${esc(QA.present.named(page, P.public(String(r[0]).trim())))}</th>${String(r[2] || '') === '' && r[1] ? `<td colspan="2" class="w">${esc(QA.present.named(page, P.public(r[1])))}</td>` : `<td class="${c(1)}">${esc(r[1] || '')}</td><td class="${c(2)}">${esc(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => esc(QA.present.named(page, P.public(n)))).join('<br>')}</td></tr>` : '')
-    + '</tbody></table>').join('');
+    + '</tbody></table>';
+  }).join('');
+  // what is said of many readings, once, above them all (present.hoist_shared)
+  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Said once for many readings</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.public(x.text)))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></div>` : '');
   const recordHtml = (page, p, tiles) => (p.source !== 'dac'
     ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
-    : sectionsHtml(page, p.record));
+    : sharedHtml(page, p) + sectionsHtml(page, p.record));
   // one figure's detail: everything the tile always said of it (its methods, references, departures, signs), the rows
   // of the record for a DAC figure; never a check's evidence again (that is in the checks)
   const figureHtml = (page, p, f, tiles) => {
@@ -235,13 +252,44 @@
   // -- the checks: one summary line; opened, the whole run's checks as a table and the tone-by-tone checks as a matrix ----
   P.checksOpen = (page) => !!ui('presentChecks', page);
   const LCLASS = { confirmed: 'v-confirmed', failed: 'v-failed', missing: 'v-notshown', unusable: 'v-notshown', inconclusive: 'v-cannot', limited: 'v-limited', signal: 'v-limited', noted: 'v-noted', unrecorded: 'v-na', none: 'v-na' };
-  const result = (x, extra) => `<span class="vw ${LCLASS[x.label] || 'v-na'}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(x.labelWord)}</span>${extra ? `<span class="vw-more">${esc(extra)}</span>` : ''}`;
+  // a hover line: shown beside the pointer and on keyboard focus (one shared box, set where it fits), and read by a
+  // screen reader from its own words (aria-describedby); never anything a person needs to act
+  // (each line's words for a screen reader are kept in one hidden list at the end of the checks, never drawn)
+  let tipN = 0, tips = [];
+  const tipId = (tip) => { const id = 'cktip' + (++tipN); tips.push(`<span id="${id}">${esc(tip)}</span>`); return id; };
+  const tipsHtml = () => { const out = tips.length ? `<div hidden>${tips.join('')}</div>` : ''; tips = []; return out; };
+  const tipped = (inner, tip, cls, tag) => {
+    if (!tip) return inner;
+    return `<${tag || 'span'} class="${cls || 'ck-tipped'}" tabindex="0" data-tip="${esc(tip)}" aria-describedby="${tipId(tip)}">${inner}</${tag || 'span'}>`;
+  };
+  P.tipBox = () => document.getElementById('ckTipBox');
+  const showTip = (el) => {
+    let box = P.tipBox();
+    if (!box) { box = document.createElement('div'); box.id = 'ckTipBox'; box.setAttribute('aria-hidden', 'true'); (document.getElementById('app') || document.body).appendChild(box); }
+    box.textContent = el.getAttribute('data-tip');
+    box.className = 'on';
+    const r = el.getBoundingClientRect(), W = document.documentElement.clientWidth, w = box.offsetWidth, h = box.offsetHeight;
+    box.style.left = Math.max(8, Math.min(W - w - 8, r.left)) + 'px';
+    box.style.top = (r.top - h - 6 >= 4 ? r.top - h - 6 : r.bottom + 6) + 'px';
+  };
+  const hideTip = () => { const box = P.tipBox(); if (box) box.className = ''; };
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    ['mouseover', 'focusin'].forEach((ev) => document.addEventListener(ev, (e) => { const el = e.target && e.target.closest && e.target.closest('[data-tip]'); if (el && el.getAttribute('data-tip')) showTip(el); else if (ev === 'focusin') hideTip(); }));
+    ['mouseout', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => { const el = e.target && e.target.closest && e.target.closest('[data-tip]'); if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) hideTip(); }));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  }
+  const result = (x, extra, tip) => `<span class="vw ${LCLASS[x.label] || 'v-na'}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(x.labelWord)}</span>${extra ? tipped(`<span class="vw-more">${esc(extra)}</span>`, tip || x.tip) : ''}`;
+  // a check's name: its hover line on it, its (i) beside it
+  const nameHtml = (r) => tipped(esc(r.name), r.hover, 'ck-name') + (r.topic ? QA.infoBtn(r.topic, 'About ' + r.name) : '');
   const summaryHtml = (page, p) => {
     const t = p.checkTable || { run: [], tone: [], counts: {}, marks: {} };
     const L = p.line || {};
+    const failed = t.failedNames || [];
     const counts = Object.keys(t.counts || {}).map((w) => {
       const m = (t.marks || {})[w] || ['', ''];
-      return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${t.counts[w]} ${esc(w)}${w === 'failed' ? ' (above)' : ''}</span>`;
+      // what failed by name ("1 failed: No dropouts"), two at most
+      const named = w === 'failed' && failed.length && failed.length <= 2 ? ': ' + failed.join(', ') : '';
+      return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${t.counts[w]} ${esc(w)}${esc(named)}</span>`;
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
       .concat(counts.length ? counts : ['<span>No checks made</span>'])
@@ -249,54 +297,59 @@
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
-    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts">${said}</span>${QA.infoBtn('session_check', 'About the checks')}${toggle}</div>`;
+    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
   };
-  // a check's evidence, opened under its row: what it guards and why, then its rows (a table that scrolls inside its own
-  // box where long), its short words, and a run kept before: its stored words behind a control, in a bounded box
+  // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
+  // scrolls inside its own box where long), its short words, and a run kept before: its stored words behind a
+  // control, in a bounded box
   const evidenceHtml = (page, p, r, member) => {
     const ev = (member ? member.evidence : r.evidence) || {};
     const x = member || r;
-    const lines = [r.guards ? `<span><b>Guards:</b> ${esc(r.guards)}</span>` : '', x.whyWords ? `<span><b>Why:</b> ${esc(x.whyWords)}</span>` : '',
-      !r.notice && x.do ? `<span><b>What to do:</b> ${esc(x.do)}</span>` : ''].filter(Boolean).join('');
+    const lines = [x.whyWords ? `<span><b>Why:</b> ${esc(QA.present.named(page, x.whyWords))}</span>` : '',
+      (x.compared || r.compared) ? `<span><b>Compared:</b> ${esc(QA.present.named(page, x.compared || r.compared))}</span>` : '',
+      x.do ? `<span><b>What to do:</b> ${esc(x.do)}</span>` : ''].filter(Boolean).join('');
     const rows = (ev.rows || []).map((row) => row.map((c) => (typeof c === 'string' ? QA.present.named(page, P.public(c)) : c)));
-    const table = rows.length ? (rows.length > 8 ? scrollBox(tableHtml(ev.head, rows, 'ev'), r.name + ': evidence') : tableHtml(ev.head, rows, 'ev')) : '';
+    const table = rows.length ? (rows.length > 8 ? scrollBox(tableHtml(ev.head, rows, 'ev', ev.numeric), r.name + ': evidence') : tableHtml(ev.head, rows, 'ev', ev.numeric)) : '';
     const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${esc(QA.present.named(page, P.public(w)))}</div>`).join('');
     const stored = [].concat(ev.stored || []).filter(Boolean);
     const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
     const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter(Boolean)
-      .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { guards: '', notice: true }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords }))}</div>`).join('');
+      .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { compared: '' }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords, do: k.do === x.do ? '' : k.do }))}</div>`).join('');
     const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
     return (lines ? `<div class="ck-say">${lines}</div>` : '') + table + words + kept + members + none;
   };
+  // the count words of the analyzer's share (its figures by how each stands), as the table's words have them
+  const COUNT_SAID = { 'a bound': 'as upper bounds', between: 'within a range' };
   const runTableHtml = (page, p, rows, head) => {
     const opened = ui('presentCheck', page);
     const body = rows.map((r) => {
       const on = !!(opened && opened.run === runOf(page) && opened.id === r.id);
-      // its count by the window's words (the analyzer's own margin: its figures by standing), else its short reason
-      const by = r.count && r.count.by ? Object.keys(r.count.by).map((w) => r.count.by[w] + ' ' + w).join(' · ') : '';
-      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', by || (r.label !== 'failed' && r.cell !== r.labelWord ? r.cell : '')].filter(Boolean).join(' · ');
-      const why = r.label === 'confirmed' ? '' : r.notice ? (r.label === 'failed' ? 'said above' : 'see the notice above') : (r.whyWords || '');
-      return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}"><th scope="row" class="what">${esc(r.name)}</th><td class="w">${result(r, extra)}</td><td class="w nt">${esc(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}" title="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
+      // its count by the window's words (the analyzer's share: its figures by how each stands), else its short reason
+      const by = r.count && r.count.by ? Object.keys(r.count.by).sort((a, b) => r.count.by[b] - r.count.by[a]).map((w) => r.count.by[w] + ' ' + (COUNT_SAID[w] || w)).join(' · ') : '';
+      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', by || (r.cell !== r.labelWord ? r.cell : '')].filter(Boolean).join(' · ');
+      const tip = by ? 'Of its readings, how many stand each way against the analyzer.' : r.tip;
+      const why = r.label === 'confirmed' ? '' : QA.present.named(page, r.whyWords || r.tip || '');
+      return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}"><th scope="row" class="what">${nameHtml(r)}</th><td class="w">${result(r, extra, tip)}</td><td class="w nt">${esc(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}" title="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
         + (on ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, r)}</td></tr>` : '');
     }).join('');
-    return `<table class="dt ck-run"><colgroup><col class="c-check"><col class="c-result"><col class="c-why"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col">Result</th><th scope="col">Why</th><th scope="col"><span class="sr">Evidence</span></th></tr></thead><tbody>${body}</tbody></table>`;
+    return `<table class="dt ck-run"><colgroup><col class="c-check"><col class="c-result"><col class="c-why"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col" class="what">Result</th><th scope="col" class="what">Why</th><th scope="col" class="n">Evidence</th></tr></thead><tbody>${body}</tbody></table>`;
   };
   const toneTableHtml = (page, p, t) => {
     const sel = ui('presentCell', page), on = sel && sel.run === runOf(page) ? sel : null;
     const head = `<tr><th scope="col" class="what">By tone</th>${t.columns.map((c) => `<th scope="col" class="tc">${esc(c.name)}</th>`).join('')}</tr>`;
-    const body = t.tone.map((r) => `<tr${r.label === 'failed' ? ' class="ck-failed"' : ''}><th scope="row" class="what">${esc(r.name)}</th>${t.columns.map((c) => {
+    const body = t.tone.map((r) => `<tr${r.label === 'failed' ? ' class="ck-failed"' : ''}><th scope="row" class="what">${nameHtml(r)}</th>${t.columns.map((c) => {
       const x = r.cells[c.id];
-      if (!x) return '<td class="tc na"><span aria-label="does not apply">–</span></td>';
+      if (!x) return '<td class="tc na"><span aria-label="not made at this tone">–</span></td>';
       const picked = !!(on && on.row === r.id && on.part === c.id);
       const words = x.label === 'confirmed' ? '' : x.cell;          // (confirmed: its mark alone, the legend says it)
-      return `<td class="tc"><button type="button" class="cellbtn ${LCLASS[x.label] || ''}${picked ? ' on' : ''}" data-act="present-cell" data-row="${esc(r.id)}" data-part="${esc(c.id)}" aria-expanded="${picked}" aria-controls="ckCell" aria-label="${esc(r.name + ' at ' + c.name + ': ' + x.labelWord + (x.label === 'confirmed' ? '' : ', ' + x.cell))}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(words)}</button></td>`;
+      return `<td class="tc"><button type="button" class="cellbtn ${LCLASS[x.label] || ''}${picked ? ' on' : ''}" data-act="present-cell" data-row="${esc(r.id)}" data-part="${esc(c.id)}" data-tip="${esc(x.tip || '')}"${x.tip ? ` aria-describedby="${tipId(x.tip)}"` : ''} aria-expanded="${picked}" aria-controls="ckCell" aria-label="${esc(r.name + ' at ' + c.name + ': ' + x.labelWord + (x.label === 'confirmed' ? '' : ', ' + x.cell))}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(words)}</button></td>`;
     }).join('')}</tr>`).join('');
-    let said = '<div class="ck-legend">✓ confirmed · – does not apply at this tone. Select a cell for its reason.</div>';     // (in the one region a cell explains itself in)
+    let said = '<div class="ck-legend">✓ confirmed · – not made at this tone. Select a cell for its reason.</div>';     // (in the one region a cell explains itself in)
     const r = on && t.tone.find((x) => x.id === on.row), x = r && r.cells[on.part];
     if (x) {
       const k = (p.checks || []).find((y) => y.id === x.id);
       const col = t.columns.find((c) => c.id === on.part) || {};
-      said = `<div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b> ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, Object.assign({}, r, { notice: r.notice }), k ? Object.assign({}, k, { whyWords: x.whyWords, do: x.do }) : x)}`;
+      said = `<div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b>${r.topic ? QA.infoBtn(r.topic, 'About ' + r.name) : ''} ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, r, k ? Object.assign({}, k, { whyWords: x.whyWords, do: x.do, compared: x.compared }) : x)}`;
     }
     return scrollBox(`<table class="dt ck-tone">${'<thead>' + head + '</thead>'}<tbody>${body}</tbody></table>`, 'Checks by tone') + `<div class="ck-cell" id="ckCell" role="status">${said}</div>`;
   };
@@ -304,10 +357,11 @@
     const t = p.checkTable || { run: [], tone: [], columns: [], counts: {} };
     const failed = t.run.concat(t.tone).some((r) => r.label === 'failed');
     const open = P.checksOpen(page) && t.run.concat(t.tone).length;
+    tips = [];
     if (!open) return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}</section>`;     // (no checks: its one line)
     const run = t.run.length ? scrollBox(runTableHtml(page, p, t.run, t.flat ? 'Check' : 'The whole run'), 'Checks of the whole run') : '';
     const tone = t.tone.length ? toneTableHtml(page, p, t) : '';
-    return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}<div class="ck-grid">${run}${tone}</div></section>`;
+    return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}<div class="ck-grid">${run}${tone}</div>${tipsHtml()}</section>`;
   };
 
   // focus kept on the control that was used, once the page has been drawn again (QA.render puts it back)
@@ -372,7 +426,7 @@
     const note = p.source === 'dac' ? [on.hz ? QA.hzShort(on.hz) : '', on.belowL1 ? '1 dB below the maximum usable level' : on.re && on.re.reference !== 'L1' ? 're ' + on.re.reference : ''].filter(Boolean).join(' · ') : on.hz ? QA.hzShort(on.hz) : '';
     const trace = P.trace(page);
     const tone = p.source === 'dac' && (P.view(page) === 'spectrum' || P.view(page) === 'kept');
-    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'remainder floor and fitted lines' + (P.view(page) === 'spectrum' ? ': the raw capture was not kept' : ', as the run kept them') : 'no trace kept of this tone') : '';
+    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted tones and leftover noise' + (P.view(page) === 'spectrum' ? ': the raw capture was not kept' : ', as the run kept them') : 'no trace kept of this tone') : '';
     const fit = tone && trace === 'full' ? `<button type="button" class="legend${P.fitted(page) ? ' on' : ''}" data-act="present-fitted" aria-pressed="${P.fitted(page)}" title="The fitted level of each tone and harmonic, as stems">Fitted tones</button>` : '';
     // overlays and a second pane are drawn on the analogue spectrum; on one tone of a DAC run they are not offered
     const S = (QA.settings() || {})[page] || {};

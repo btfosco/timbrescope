@@ -121,7 +121,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_the_first_ste
     n = p["notices"][0]
     assert n["cause"] == "failed" and len(n["text"]) <= PR.NOTICE_MAX
     t = n["text"]
-    assert re.match(r"Samples (lost|spliced|lost or spliced|lost, repeated or spliced) in the 0 dBFS record \(one range up\)", t), t
+    assert re.match(r"Samples (lost|spliced|lost or spliced|lost, repeated or spliced) at 0 dBFS \(one range up\)", t), t
     assert re.search(r"\b36 readings use it\b", t), t                    # the readings that hold the record, counted
     assert "Measure again" in t and t.index("Measure again") < t.index("this computer's sound output"), t
     assert "player" not in t.lower()
@@ -149,9 +149,11 @@ def test_the_characterisation_notice_gives_its_cause_as_the_run_recorded_it():
     a, b = present("a"), present("b")
     na = next(n for n in a["notices"] if n["cause"] == "characterisation")
     nb = next(n for n in b["notices"] if n["cause"] == "characterisation")
-    assert re.match(r"\d+ readings are not judged: no usable saved characterisation of the analyzer was found", nb["text"]), nb
-    assert "reach only to 8 dB under the input range's top" in na["text"], na                # an incomplete one: up to where
-    assert "polarity was not checked" in na["text"]
+    assert re.match(r"\d+ readings not judged: no usable characterisation for these inputs", nb["text"]), nb
+    assert "characterised only to 8 dB under the range's top" in na["text"], na                        # an incomplete one: up to where
+    # (its polarity not checked: said on the polarity card, where it applies)
+    pol = next(f for f in present("a")["figures"] if f["id"] == "polarityTwoTone")
+    assert "polarity not checked" in pol["said"]["reason"]
     assert na["action"] == nb["action"] == "characterise" and na["text"] != nb["text"]
 
 

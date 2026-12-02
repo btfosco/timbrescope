@@ -41,7 +41,8 @@ MEASURE = r"""
   // the first column of every table of the checks, in lines: never more than two
   var textLines = function (el) { var r = document.createRange(); r.selectNodeContents(el); var rs = Array.prototype.slice.call(r.getClientRects());
     var tops = rs.map(function (q) { return Math.round(q.top); }).filter(function (t, i, a) { return a.indexOf(t) === i; }); return tops.length; };
-  var heads = Array.prototype.map.call(document.querySelectorAll('#tiles .checks th[scope=row]'), function (x) { return { text: x.textContent, lines: textLines(x) }; });
+  // (a check's name, measured without the (i) beside it: changed on purpose, each row now carries its own)
+  var heads = Array.prototype.map.call(document.querySelectorAll('#tiles .checks th[scope=row]'), function (x) { var n = x.querySelector('.ck-name') || x; return { text: n.textContent, lines: textLines(n) }; });
   return { texts: texts, notices: notices, heads: heads, bad: QA.unreadable(), flagsBottom: top('#titlebar .run-flags') || top('#titlebar .sub'),
            noticesBottom: top('#tiles .notices'), cardsRowBottom: row.length ? Math.round(Math.max.apply(null, row.map(function (c) { return c.getBoundingClientRect().bottom; }))) : null,
            graphTop: (function () { var g = document.getElementById('graph'); return g ? Math.round(g.getBoundingClientRect().top) : null; })(),
@@ -181,3 +182,81 @@ def test_every_opener_opens_says_so_keeps_the_focus_and_what_it_shows_fits(brows
             assert f["cell"].strip(), (name, f)
         if what in ("detail", "every"):
             assert f["detail"], (name, what, f)
+
+
+# a table planted in the page: its figure column right-aligned under a header set to the left (a failing control), and
+# the same table drawn by the page's own rule, its header taking its column's alignment (a passing one)
+MISALIGNED = r"""
+(function (wrong) {
+  var rows = ['−17.4 dB', '+6.0 dB', '0.0 dB'].map(function (v, i) { return '<tr><td class="what">H' + (i + 2) + '</td><td class="n">' + v + '</td></tr>'; }).join('');
+  document.getElementById('tiles').insertAdjacentHTML('beforeend', '<section class="checks" id="planted"><table class="dt"><thead><tr>'
+    + '<th scope="col" class="what">Harmonic</th><th scope="col" class="' + (wrong ? 'what' : 'n') + '">Difference vs noise</th></tr></thead><tbody>' + rows + '</tbody></table></section>');
+  return QA.misaligned();
+})
+"""
+
+
+def test_the_readability_check_finds_a_header_not_aligned_with_its_column_and_passes_one_that_is(browser, tmp_path):
+    ctl, srv = serve_run(tmp_path, ux("c"))
+    try:
+        url = srv.url + "/"
+        QA_stop = "(function () { QA.render = function () {}; QA.renderNow = function () {}; return true; })()"
+        wrong = browser.run(url, 1280, 800, READY, [{"eval": QA_stop}, {"eval": MISALIGNED + "(true)"}, {"eval": "QA.unreadable()"}])
+        assert any("Difference vs noise" in x and "not aligned" in x for x in wrong[1]), wrong[1]
+        assert any("not aligned" in x for x in wrong[2])                          # QA.unreadable says it too
+        right = browser.run(url, 1280, 800, READY, [{"eval": QA_stop}, {"eval": MISALIGNED + "(false)"}])
+        assert right[1] == [], right[1]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+# every table of the page as a person opens it: the checks, a cell's evidence, a check's evidence, a card's Detail,
+# every reading; no header misaligned with its column in any of them
+ALIGN_STEPS = [{"eval": OPEN_CHECKS}, {"wait": 300}, {"eval": "QA.misaligned()"},
+               {"eval": "(function () { var c = Array.prototype.find.call(document.querySelectorAll('.cellbtn'), function (b) { return !/v-confirmed/.test(b.className); }); if (c) c.click(); return !!c; })()"},
+               {"wait": 300}, {"eval": "QA.misaligned()"},
+               {"eval": "(function () { var b = document.querySelector('.ck-row-btn'); if (b) b.click(); return !!b; })()"}, {"wait": 300},
+               {"eval": "QA.misaligned()"},
+               {"eval": "(function () { var b = document.querySelector('.pc-detail'); if (b) b.click(); return !!b; })()"}, {"wait": 300},
+               {"eval": "QA.misaligned()"},
+               {"eval": "(function () { var b = document.querySelector('[data-act=present-detail][data-fig=\"*\"]'); if (b) b.click(); return !!b; })()"},
+               {"wait": 400}, {"eval": "QA.misaligned()"}]
+
+
+@pytest.mark.parametrize("name", ("a", "e"))
+def test_no_header_of_the_page_is_misaligned_with_its_column(browser, tmp_path, name):
+    out = _measured(browser, tmp_path, name, (1440, 900), ALIGN_STEPS)
+    for got in (out[1], out[3], out[5], out[7], out[9]):          # (an eval's answer each; a wait answers nothing)
+        assert got == [], (name, got[:5])
+
+
+# a check's hover line, reached by the keyboard as by the pointer: its name takes the focus and the line shows; its own
+# (i) is beside it, and the column of evidence buttons has a header a person can see
+HOVER = r"""
+(function () {
+  var n = document.querySelector('#tiles .ck-name'); n.focus();
+  // (a page without the window's focus, as a headless one is, gets no focus event: the one the keyboard gives is sent)
+  n.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  var box = document.getElementById('ckTipBox'), r = box ? box.getBoundingClientRect() : null;
+  var said = document.getElementById(n.getAttribute('aria-describedby'));
+  var head = Array.prototype.map.call(document.querySelectorAll('#tiles .ck-run thead th'), function (h) { return { t: h.textContent, w: h.getBoundingClientRect().width, sr: !!h.querySelector('.sr') }; });
+  return { name: n.textContent, focused: document.activeElement === n, tip: box ? box.textContent : '', shown: !!(r && r.width && r.height),
+           said: said ? said.textContent : '', infos: document.querySelectorAll('#tiles .ck-run th[scope=row] .info, #tiles .ck-tone th[scope=row] .info').length,
+           rows: document.querySelectorAll('#tiles .ck-run tbody > tr[data-row], #tiles .ck-tone tbody > tr').length,
+           checksInfo: (document.querySelector('#tiles .ck-line .info') || {}).getAttribute ? document.querySelector('#tiles .ck-line .info').getAttribute('data-topic') : null,
+           head: head, line: document.querySelector('#tiles .ck-counts').textContent };
+})()
+"""
+
+
+def test_a_check_s_hover_line_is_reached_by_the_keyboard_and_each_row_has_its_own_i(browser, tmp_path):
+    out = _measured(browser, tmp_path, "a", (1440, 900), [{"eval": OPEN_CHECKS}, {"wait": 300}, {"eval": HOVER}])
+    h = out[1]
+    assert h["focused"] and h["shown"] and h["tip"] and h["tip"] == h["said"], h
+    assert len(h["tip"].split()) <= 12
+    assert h["infos"] == h["rows"], h                                       # every row its own (i)
+    assert h["checksInfo"] == "run_checks", h
+    ev = h["head"][-1]
+    assert ev["t"] == "Evidence" and not ev["sr"] and ev["w"] > 0, h["head"]
+    assert "1 failed: No dropouts" in h["line"], h["line"]

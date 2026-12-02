@@ -122,6 +122,35 @@
     });
     return out.filter((x, i, a) => a.indexOf(x) === i);
   };
+  // A table's header that does not take its column's alignment (figures and their headers to the right, words and
+  // theirs to the left): each header of a table in the page's column, against the cells under it, by the alignment
+  // each is drawn with (a cell that spans columns, or holds nothing, says nothing of a column).
+  QA.misaligned = () => {
+    const out = [], main = document.getElementById('main');
+    if (!main || !main.getBoundingClientRect) return out;
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const side = (el) => { const a = getComputedStyle(el).textAlign; return a === 'right' || a === 'end' || a === '-webkit-right' ? 'right' : /center/.test(a) ? 'center' : 'left'; };
+    main.querySelectorAll('table').forEach((t) => {
+      const hr = t.tHead && t.tHead.rows.length ? t.tHead.rows[t.tHead.rows.length - 1] : null;
+      if (!hr || !shown(t)) return;
+      const heads = [];
+      let i = 0;
+      Array.prototype.forEach.call(hr.cells, (c) => { if (c.colSpan === 1) heads[i] = c; i += c.colSpan; });
+      const cols = [];
+      Array.prototype.forEach.call(t.tBodies, (b) => Array.prototype.forEach.call(b.rows, (r) => {
+        let j = 0;
+        Array.prototype.forEach.call(r.cells, (c) => { if (c.colSpan === 1 && c.textContent.trim() && shown(c)) (cols[j] = cols[j] || []).push(side(c)); j += c.colSpan; });
+      }));
+      heads.forEach((h, j) => {
+        if (!h || !h.textContent.trim() || !shown(h) || !cols[j]) return;
+        const right = cols[j].filter((x) => x === 'right').length, left = cols[j].filter((x) => x === 'left').length;
+        const col = right > left ? 'right' : left > right ? 'left' : null;
+        const hs = side(h);
+        if (col && hs !== 'center' && hs !== col) out.push('a header not aligned with its column: “' + h.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) + '” (' + hs + ', its column ' + col + ')');
+      });
+    });
+    return out;
+  };
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -143,6 +172,7 @@
       if (title.indexOf(txt(el).slice(0, 20)) < 0) out.push('cut off: “' + txt(el).slice(0, 60) + '”');
     });
     out.push(...QA.offEdges());
+    out.push(...QA.misaligned());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
     document.querySelectorAll('#tiles .tile, #tiles .pc, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;

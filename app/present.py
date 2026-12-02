@@ -1422,16 +1422,16 @@ def _plain_label(text: str) -> str:
 
 
 def _record_words(where: str) -> str:
-    """" at 0 dBFS one range up" as a notice says it: "the 0 dBFS record (read one range up)"; several: "3 records"."""
+    """" at 0 dBFS one range up" as a notice says it: "at 0 dBFS (one range up)"; several: "in 3 records"."""
     w = where.strip()
     if w.startswith("at "):
         w = w[3:]
     if not w:
         return ""
     if re.fullmatch(r"\d+ records?", w):
-        return w
+        return "in " + w
     m = re.fullmatch(r"(.+?) (one range up|read again)", w)
-    return f"the {m.group(1)} record ({m.group(2)})" if m else f"the {w} record"
+    return f"at {m.group(1)} ({m.group(2)})" if m else f"at {w}"
 
 
 def _found_words(checks: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> str:
@@ -1473,18 +1473,18 @@ def _char_cause(own: Dict[str, Any], checks: Sequence[Dict[str, Any]], unverifie
     by = ((own.get("count") or {}).get("by") or {})
     if own.get("reason") == "no-characterisation":
         n = own.get("judged") or sum(by.values())
-        return {"text": f"{n} reading{'s are' if n != 1 else ' is'} not judged: no usable saved characterisation of the "
-                        "analyzer was found for these inputs.", "head": f"{n} readings not judged"}
+        return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: no usable characterisation for these inputs.",
+                "head": f"{n} readings not judged"}
     n = by.get("not judged", 0)
     if not n:
         return None
     held = own.get("heldUnder")
+    # (where the polarity was not checked either, its own card says so; the notice gives the cause of the count)
     if _ok(held):
-        why = f"the saved characterisation's harmonics reach only to {_m(held, 0)} dB under the input range's top"
+        why = f"characterised only to {_m(held, 0)} dB under the range's top"
     else:
-        why = "the saved characterisation has no figure of the analyzer's own for the range or rate used"
-    pol = "; the analyzer's polarity was not checked" if unverified else ""
-    return {"text": f"{n} reading{'s are' if n != 1 else ' is'} not judged: {why}{pol}.", "head": f"{n} readings not judged"}
+        why = "no characterisation for the range or rate used"
+    return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: {why}.", "head": f"{n} readings not judged"}
 
 
 def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[str, str], figures: Sequence[Dict[str, Any]],
@@ -1514,11 +1514,11 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             touch = (f"{touched['withheld']} reading{'s' if touched['withheld'] != 1 else ''} withheld" if touched["withheld"]
                      else f"{touched['flagged']} reading{'s use' if touched['flagged'] != 1 else ' uses'} it" if touched["flagged"]
                      else "")
-            where_rec = f" in {where}" if where else " in a record"
+            where_rec = f" {where}" if where else " in a record"
             r["do"] = (f"Measure again. If it fails at the same tone again, check {src['look']}: this run does not "
                        "show which of them it was.")
-            first = f"{found}{where_rec}" + (f"; {touch}" if touch else "") + "."
-            text = f"{first} Measure again; if it recurs there, check {src['what']}."
+            first = f"{found}{where_rec}" + (f", {touch}" if touch else "") + "."
+            text = f"{first} Measure again; if it recurs, check {src['what']}."
             if len(text) > NOTICE_MAX:
                 text = f"{first} Measure again."
             if len(text) > NOTICE_MAX:

@@ -82,14 +82,14 @@ def test_the_owner_s_case_says_the_failure_and_the_characterisation_each_once():
     causes = [n["cause"] for n in p["notices"]]
     assert causes[:2] == ["failed", "characterisation"], causes
     # (what was found, where: changed on purpose, the check's name said nothing of what broke)
-    assert p["notices"][0]["text"].startswith("Samples ") and "0 dBFS record" in p["notices"][0]["text"]
+    assert p["notices"][0]["text"].startswith("Samples ") and "at 0 dBFS (one range up)" in p["notices"][0]["text"]
     assert p["notices"][1]["action"] == "characterise"
     assert [f["level"] for f in p["flags"]] == ["bad", "warn"]
     # (the record that broke is named whole: changed on purpose, "at 0 dBFS" said the tone's readings had failed)
     assert p["flags"][0]["text"] == "Dropout found at 0 dBFS one range up" and re.fullmatch(r"\d+ readings not judged", p["flags"][1]["text"])
     b = present("b")
     # ("no usable characterisation": changed on purpose, the run may have had one out of date or for other inputs)
-    assert any(n["cause"] == "characterisation" and "no usable saved characterisation" in n["text"] for n in b["notices"])
+    assert any(n["cause"] == "characterisation" and "no usable characterisation" in n["text"] for n in b["notices"])
     c = present("c")
     assert not any(n["level"] == "bad" for n in c["notices"]) and not any(f["level"] == "bad" for f in c["flags"])
 

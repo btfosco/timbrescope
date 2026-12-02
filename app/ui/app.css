@@ -866,7 +866,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .ck-grid { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
 .ck-grid .table-scroll.ck-scroll { max-height: none; margin-top: 0; }
 .ck-run, .ck-tone { width: 100%; }
-.ck-run col.c-check { width: 26%; } .ck-run col.c-result { width: 32%; } .ck-run col.c-open { width: 44px; }
+.ck-run col.c-check { width: 30%; } .ck-run col.c-result { width: 30%; } .ck-run col.c-open { width: 44px; }
 .detail .dt th, .checks .dt th { text-transform: none; letter-spacing: 0; }
 .ck-grid .dt th, .dt.ev th { white-space: normal; }
 .dt th[scope="row"] { text-align: left; font-weight: 500; font-size: 12px; color: var(--text); text-transform: none; letter-spacing: 0; padding: 5px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -897,3 +897,21 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .panel-unused > summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); padding: 8px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; list-style-position: inside; }
 .panel-unused[open] > summary { margin-bottom: 10px; }
 .panel-unused > .panel { opacity: .85; margin-bottom: 10px; }
+/* -- the checks' words: a hover line beside a name, a result or a cell (one shared box, also on keyboard focus), the
+   (i) beside each check's name, the header of the evidence column, a finding's whole text on demand; what is said of
+   many readings once, above every reading ----------------------------------------------------------------------- */
+#ckTipBox { position: fixed; z-index: 60; display: none; max-width: 300px; padding: 5px 9px; border-radius: 7px; background: var(--text); color: var(--panel); font-size: 12px; line-height: 1.35; pointer-events: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+#ckTipBox.on { display: block; }
+.ck-name, .ck-tipped { cursor: help; border-radius: 4px; }
+.ck-name { text-decoration: underline dotted var(--line-strong); text-underline-offset: 3px; }
+.ck-name:focus-visible, .ck-tipped:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.checks th[scope="row"] .info, .ck-why .info { margin-left: 4px; vertical-align: -2px; }
+.ck-run col.c-open { width: 76px; }
+.ck-more summary { cursor: pointer; color: var(--accent); font-size: 11.5px; margin-top: 2px; }
+.ck-more > div { color: var(--text-2); margin-top: 2px; }
+.rec-shared { margin: 8px 14px 10px; font-size: 12px; color: var(--text-2); }
+.rec-shared b { color: var(--text); font-weight: 600; }
+.rec-shared ul { margin: 4px 0 0; padding-left: 18px; }
+.rec-shared li { margin: 2px 0; }
+.dt th.n { text-align: right; }
+.dt th.what { text-align: left; }
