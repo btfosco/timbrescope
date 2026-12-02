@@ -25,7 +25,8 @@ COLLECT = r"""
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var pages = [];
   document.querySelectorAll('#nav [data-act=nav][data-page]').forEach(function (b) { var p = b.getAttribute('data-page'); if (pages.indexOf(p) < 0) pages.push(p); });
-  var out = {};
+  var out = {}, seen = {};             // a text or a label is given once, under the first page that shows it (the
+  var once = function (t) { if (seen[t]) return false; seen[t] = 1; return true; };      // whole answer stays small)
   for (var k = 0; k < pages.length; k++) {
     var page = pages[k], b = document.querySelector('#nav [data-act=nav][data-page="' + page + '"]');
     b.click();
@@ -38,11 +39,11 @@ COLLECT = r"""
       var el = n.parentElement;
       if (!el || el.closest('#guide, script, style, template')) continue;
       var t = n.nodeValue.replace(/\s+/g, ' ').trim();
-      if (t) texts.push(t);
+      if (t && once(t)) texts.push(t);
     }
     document.querySelectorAll('[title], [aria-label]').forEach(function (x) {
       if (x.closest('#guide')) return;
-      ['title', 'aria-label'].forEach(function (a) { var t = x.getAttribute(a); if (t) attrs.push(t); });
+      ['title', 'aria-label'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
     });
     out[page] = { texts: texts, attrs: attrs };
   }
@@ -89,7 +90,7 @@ def _found(pages, patterns):
 def test_every_page_is_collected(pages):
     for name in ("a", "e"):
         assert {"thd", "session", "analyzer", "signal", "recipes"} <= set(pages[name]), sorted(pages[name])
-        assert all(got["texts"] for got in pages[name].values())
+        assert sum(len(got["texts"]) for got in pages[name].values()) > 500
 
 
 def test_no_design_section_book_page_or_clause_number_anywhere_the_window_shows_text(pages):
