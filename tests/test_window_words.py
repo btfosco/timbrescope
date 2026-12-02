@@ -133,3 +133,25 @@ def test_the_references_come_off_words_a_run_kept_and_the_standard_stays_named(t
             ctl.shutdown()
             srv.stop()
     assert dict(zip(cases, got)) == cases
+
+
+def _all(pages, name, page=None):
+    by = pages[name]
+    return [t for p, got in by.items() if page in (None, p) for t in got["texts"] + got["attrs"]]
+
+
+def test_advice_points_to_what_the_page_shows_and_says_what_is_true_where_it_stands(pages):
+    # Intermodulation's warning about the mains names "SMPTE low tone": the page shows that setting
+    assert "SMPTE low tone" in _all(pages, "e", "imd")
+    # Run is live on Level & distortion and Noise & hum; there is no Live button, and a DAC run is never live
+    for name in ("a", "e"):
+        assert not [t for t in _all(pages, name) if "or Live for" in t]
+    # the noise tile names the field it asks for
+    assert not [t for t in _all(pages, "e") if "gain under Display for" in t]
+    # a DAC run's pages give its format, never one level for signals each page sets itself; the sweep's tones come
+    # from the DAC, not "the analyzer plays each tone"
+    assert not [t for t in _all(pages, "a") if re.search(r"bit at [−-]?\d+(\.\d+)? dBFS$", t)]
+    assert not [t for t in _all(pages, "a", "tvf") if t == "The analyzer plays each tone and measures it."]
+    # the analyzer's subtitle never calls a project with a DAC or a device a loopback
+    for name in ("a",):
+        assert not [t for t in _all(pages, name) if "wired as a balanced stereo loopback" in t]

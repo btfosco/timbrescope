@@ -2680,7 +2680,7 @@
       if (busy) { QA.setHTML(empty, busyHtml(busy, growing)); return; }
       if (arriving) { QA.setHTML(empty, 'The result is on its way…'); return; }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
-        : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
+        : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + ((page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings()) ? ' for live readings, or Single run for one run' : '') + '.');
     },
     invalidate() { lastKey = null; },
     // a DAC's generic result on a page: the view of it drawn (its own name, or null for none), the page's setting that

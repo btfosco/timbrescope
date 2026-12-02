@@ -575,7 +575,7 @@
   // The compact form a DAC-capable page shows: the format in a line, set on the DAC page
   const formatLine = (pg) => {
     const d = S.dac;
-    return [R.txt('Plays', QA.dacFormat(d) + ' at ' + QA.dacNum(+d.level, 'dBFS'), 'var(--text-2)', 'dac_format',
+    return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
       (OWN_READS[pg] ? 'A DAC run reads ' + OWN_READS[pg] + ' from this page, and the rest from the DAC page.' : 'A DAC run is read with the DAC page’s settings, not this page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
@@ -800,7 +800,7 @@
         + QA.wParts(p2 * (R2 / R1) * (R2 / R1)).join(' ') + '): the run stops if it passes the rating Your loads gives it.'
         : 'About ' + QA.wParts(p2).join(' ') + ' into it at this drive: rate it for twice that.';
       const loads = [R.txt('First load', dut ? ld(R1) : 'Name the device first', dut ? 'var(--text)' : 'var(--danger)', 'zout_loads', 'Set on the Project page, with the device: the hookup check confirms it.'),
-        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? (isFinite(p2) ? p2hint : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : '', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
+        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? 'The run stops after the first pass for you to swap to it, on its own wires. ' + (isFinite(p2) ? p2hint : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : '', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
         R.seg('zout', 'openOk', 'A pass with no load', [{ v: false, label: 'Not allowed' }, { v: true, label: 'Allowed: line stages' }], 'zout_open',
           Z.openOk ? 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' : 'A load on both passes: the safe choice for amplifiers.', Z.openOk ? 'warn' : (open ? 'bad' : ''))];
       const sweep = [R.inp('zout', 'start', 'From', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'To', 'Hz', 'fr_range'),
@@ -992,6 +992,9 @@
       const smpteLow = QA.binCentred(I.lowTone === 'Off the mains' && S.noise && +S.noise.mains === 60 ? 50 : 60, c.rate, I.fft);
       const smpteOrder = Math.max(2, Math.floor(750 / smpteLow) + 1), rp120Order = Math.max(2, Math.floor(400 / smpteLow) + 1);
       const rows = [R.seg('imd', 'std', 'Standard', [{ v: 'SMPTE', label: 'SMPTE' }, { v: 'DIN', label: 'DIN' }, { v: 'CCIF', label: 'CCIF' }, { v: 'DIM30', label: 'DIM 30' }, { v: 'DIM100', label: 'DIM 100' }, { v: 'Custom', label: 'Your own' }, { v: 'Multitone', label: 'Multitone', tip: 'Many tones at once; the products land between them' }, { v: 'NPR', label: 'NPR', tip: 'Noise power ratio: noise with notches, the products fill them' }], 'imd_std', own ? 'Any two tones, read as sidebands or as difference tones.' : I.std === 'DIM30' || I.std === 'DIM100' ? 'A 3.15 kHz square (rolled off at ' + (I.std === 'DIM30' ? '30' : '100') + ' kHz) and a 15 kHz sine: transient intermodulation.' + (c.rate < 96000 ? ' It needs 96 kHz or more: set the sample rate on the Analyzer page.' : '') : stdTip, (I.std === 'DIM30' || I.std === 'DIM100') && c.rate < 96000 ? 'bad' : '', 'repeat(4, minmax(0, 1fr))'),
+        // the low tone the warning about the mains points to: the setting it names, where it can be changed
+        ...(I.std === 'SMPTE' ? [R.seg('imd', 'lowTone', 'SMPTE low tone', [{ v: 'As the standard', label: 'As the standard', tip: '60 Hz, as SMPTE asks' }, { v: 'Off the mains', label: 'Off the mains', tip: '50 Hz on 60 Hz mains; 60 Hz on 50 Hz mains' }], 'imd_std',
+          'Plays ' + QA.hzShort(smpteLow) + (I.lowTone === 'Off the mains' ? ', clear of the mains.' : ', as SMPTE asks.'))] : []),
         ...(own ? [R.inp('imd', 'f1', 'Lower tone', 'Hz', 'imd_std'), R.inp('imd', 'f2', 'Upper tone', 'Hz', 'imd_std', I.f2 > I.f1 ? '' : 'Above the lower tone.', I.f2 > I.f1 ? '' : 'bad', !(I.f2 > I.f1)),
           R.inp('imd', 'ratio', 'Lower tone to upper', ':1', 'imd_std', I.ratio === 1 ? 'Equal tones.' : 'The lower tone ' + m(20 * Math.log10(I.ratio), 1) + ' dB above the upper.'),
           R.seg('imd', 'kind', 'Products', [{ v: 'Sidebands', label: 'Sidebands' }, { v: 'Difference', label: 'Difference tones' }], 'imd_std', I.kind === 'Difference' ? 'At multiples of ' + QA.hzShort(I.f2 - I.f1) + ' and beside the pair: for two close tones.' : 'Round the upper tone, ' + QA.hzShort(I.f1) + ' apart: for a low tone and a high one.')] : []),
@@ -1224,7 +1227,7 @@
     const ownPts = tvf && F.pts === 'Custom';
     const lh = c.levelHint(top);
     const outside = tvf && F.source === 'Outside source';
-    const srcRow = R.seg('tvf', 'source', 'The tones come from', ['The analyzer', 'Outside source'], 'st_outside', outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
+    const srcRow = R.seg('tvf', 'source', 'The tones come from', ['The analyzer', 'Outside source'], 'st_outside', QA.isDigital(S) ? 'Not used by a DAC run: the DAC plays the tones, from Signal from above.' : outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
     const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
       R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],

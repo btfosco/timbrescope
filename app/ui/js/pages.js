@@ -443,7 +443,7 @@
     } else if (page === 'analyzer') {
       const a = st.analyzer;
       const dd = st.settings.analyzer.demoDevice || 'Loopback';
-      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? ', wired as a balanced stereo loopback' : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
+      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? (QA.isDigital(st.settings) ? ', with a simulated DAC on its inputs' : st.settings.session.dut !== 'none' ? ', simulating cables only, not the project’s device' : ', wired as a balanced stereo loopback') : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
     } else if (page === 'recipes') {
       // the recipe runs the project keeps, truly counted (the state carries the newest 12: from 12 on the whole list is asked for)
       const n = (st.recipes || []).filter((r) => r.kind !== 'planned').length, all = QA.recipeRunsAll(st), k = all.list.length, last = all.list[k - 1];
