@@ -124,7 +124,7 @@ def test_every_reason_a_producer_records_has_its_words_within_their_limits():
         assert r["label"] in NM.LABELS, code
         assert 0 < len(r["cell"]) <= NM.CELL_MAX, (code, r["cell"])
         # (a why or a what-to-do that would be false at one of its writers is not said: either may be empty)
-        assert len(r["why"]) <= NM.WHY_MAX and len(r["do"]) <= NM.DO_MAX and set(r) == {"label", "cell", "why", "do"}, code
+        assert len(r["why"]) <= NM.WHY_MAX and len(r["do"]) <= NM.DO_MAX and set(r) == {"label", "cell", "tip", "why", "do"}, code   # (and its hover line, added on purpose)
         for w in r.values():
             assert "cannot tell" not in w and not re.search(r"\b[KX]\d|\d+\.\d+\.\d|\(\d", w), (code, w)
     # every (word, reason) a producer can pair: its label and its cell, never "reason not recorded"

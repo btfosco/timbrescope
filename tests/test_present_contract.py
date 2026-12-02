@@ -354,7 +354,9 @@ def test_every_recorded_reading_has_its_row_under_its_procedure(name):
         for r in proc["readings"]:
             if r.get("value") is None and proc["procedure"].split(".")[-1].split("_", 1)[-1].replace("_", " ") in unplayed:
                 continue                                   # a procedure this run did not play: said once, with its name
-            lab = PR._by_name(PR.public(DV.label(r)), named)
+            # (a label in the program's own terms is shown in a bench user's: changed on purpose, "removed bins" is a
+            # brick-wall notch)
+            lab = PR._plain_label(PR._by_name(PR.public(DV.label(r)), named))
             want.setdefault((proc["procedure"], r["key"]), set()).add(lab)
     for (proc, key), labs in want.items():
         # each reading's row (L and R its columns, labelled by one of them), under each procedure that read it
@@ -429,7 +431,7 @@ def test_a_warning_that_a_shown_figure_could_not_be_read_is_a_problem_and_no_lin
     p = PR.present("thd", dict(got, results=res))
     # a reason with nothing true to do is the Checks line's alone, never a notice (changed on purpose); the check's own
     # words are its evidence
-    assert p["line"]["head"] == "Read with a reservation" and not p["notices"]
+    assert p["line"]["head"] == "Read with caveats" and not p["notices"]
     assert "THD+N and SNR could not be read" in p["checks"][0]["evidence"]["words"]
     res["checks"] = []
     q = PR.present("thd", dict(got, results=res))
@@ -452,7 +454,9 @@ def test_continuity_s_evidence_is_each_pilot_s_row_as_the_page_drew_it():
     k = next(k for k in p["checks"] if k["family"] == "continuity")
     named = {s["id"]: s["name"] for s in p["stimuli"]}
     # every record a row; the four played between pilots: its record, channel, word and what the pilots found
-    rows = [r for r in k["evidence"]["rows"] if "the pilots around" in r[3]]
+    # (what was found is short, the whole of it on demand: changed on purpose)
+    whole = lambda x: x["more"] if isinstance(x, dict) else x                  # noqa: E731
+    rows = [r[:3] + [whole(r[3])] for r in k["evidence"]["rows"] if "the pilots around" in whole(r[3])]
     parts = next(c for pp in _got("dac_thd")["results"]["dac"]["results"] for c in pp["checks"] if c["name"] == "continuity")["figures"]["parts"]
     said = [n for r in k["evidence"]["rows"] for n in r[0].split("; ")]
     assert len(said) == len(parts) > 4                                         # every record named, once
@@ -478,7 +482,8 @@ def test_a_producer_check_with_no_known_id_keeps_its_words_severity_and_scope_an
     assert len(p["checks"]) == n0 + 2                                          # the K-checks' copies are not listed again
     gate = next(k for k in p["checks"] if "clock's gate" in k["evidence"].get("words", ""))
     glitch = next(k for k in p["checks"] if "flagged the record" in k["evidence"].get("words", ""))
-    assert (gate["name"], glitch["name"]) == ("The clock's gate", "Continuity")      # an older run's words: named by what they are
+    # an older run's words: named by what they are (the names changed on purpose: each says what the check does)
+    assert (gate["name"], glitch["name"]) == ("Readings held for clock timing", "No dropouts")
     assert gate["severity"] == "warn" and gate["verdict"] == "cannot tell" and gate["material"]
     assert glitch["coverage"] == "−1 dBFS" and glitch["severity"] == "warn"
 
@@ -487,7 +492,7 @@ def test_a_check_s_scope_is_the_producer_s():
     # the analyzer's own check says no figure can be judged against it: it bears on every figure it names
     p = PR.present("thd", _got("dac_thd"))
     own = next(k for k in p["checks"] if k["family"] == "own")
-    assert "thdn" in own["affects"] and own["material"] and p["line"]["head"] == "Read with a reservation"
+    assert "thdn" in own["affects"] and own["material"] and p["line"]["head"] == "Read with caveats"
     # an analogue check the producer scoped to one channel stays that channel's
     got = _got("analogue_thd")
     res = copy.deepcopy(got["results"])

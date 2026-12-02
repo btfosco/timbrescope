@@ -35,10 +35,11 @@ def test_a_failed_check_names_the_record_and_says_only_what_the_figures_show():
     rec = ux("a")
     p = PR.present("thd", got_of(rec))
     n = next(x for x in p["notices"] if x["level"] == "bad")
-    assert "0 dBFS one range up" in n["text"], n["text"]
+    # (changed on purpose: the notice says what was found in which record, the flag the same place in a few words)
+    assert "the 0 dBFS record (one range up)" in n["text"], n["text"]
     # nothing withheld: nothing said of it (changed on purpose: "No reading is withheld" was counted from the cards)
     assert _withheld(rec["results"]) == 0 and "withheld" not in n["text"].lower(), n["text"]
-    assert n["text"].startswith(p["flags"][0]["text"] + ".")                    # the flag names the same place
+    assert p["flags"][0]["text"].endswith("at 0 dBFS one range up")              # the flag names the same place
 
 
 def test_a_withheld_card_names_the_tone_of_the_record_that_broke():
@@ -159,7 +160,7 @@ def test_continuity_s_records_with_one_finding_are_one_row_marked_failed_first()
     k = next(k for k in p["checks"] if k["family"] == "continuity" and k["evidence"].get("rows"))
     rows = k["evidence"]["rows"]
     assert rows[0][2].startswith("✗"), rows[0]
-    finds = [(r[1], r[2], r[3]) for r in rows]
+    finds = [(r[1], r[2], str(r[3])) for r in rows]          # (a finding: its few words and the whole of it)
     assert len(finds) == len(set(finds)), "a finding said twice"
     assert all(re.match(r"^[✓✗○?◐◇–]\u00a0", r[2]) for r in rows), [r[2] for r in rows]    # (never apart)
 

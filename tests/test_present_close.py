@@ -45,7 +45,7 @@ def test_withheld_readings_are_counted_per_channel_over_every_reading_of_the_rec
                 n += 1
     p = PR.present("thd", dict(got, results=res))
     bad = next(x for x in p["notices"] if x["level"] == "bad")
-    assert f"{n} readings are withheld" in bad["text"], (n, bad["text"])
+    assert f"{n} readings withheld" in bad["text"], (n, bad["text"])            # (fewer words: changed on purpose)
 
 
 # -- G3: one failed capture named once ------------------------------------------------------------------------------------
@@ -58,7 +58,7 @@ def test_a_capture_that_slipped_is_named_once():
                  "depend on it are withheld."}]
     p = PR.present("thd", dict(got, results=res))
     bad = next(x for x in p["notices"] if x["level"] == "bad")
-    assert "0 dBFS one range up" in bad["text"] and " and 0 dBFS" not in bad["text"], bad["text"]
+    assert "the 0 dBFS record (one range up)" in bad["text"] and " and 0 dBFS" not in bad["text"], bad["text"]
 
 
 def test_an_older_failed_continuity_with_clean_rows_keeps_the_words_of_its_failure():
@@ -139,8 +139,9 @@ def test_after_a_colon_the_sentence_goes_on_in_lower_case_and_own_says_own_what(
         for x in present(name)["notices"]:
             assert not re.search(r": [A-Z][a-z]", x["text"]), x["text"]
             assert not re.search(r"analyzer's own\.", x["text"]), x["text"]
+    # (the characterisation's notice gives its cause as the run recorded it: changed on purpose)
     a = present("a")
-    assert any("the analyzer's own figures" in x["text"] for x in a["notices"])
+    assert any("the saved characterisation" in x["text"] for x in a["notices"])
 
 
 def test_a_run_with_no_checks_says_a_limit_that_passed():
