@@ -88,6 +88,8 @@
       for (let a = what === 'a scrolling box' ? el.parentElement : el; a && a !== document.body; a = a.parentElement) {
         if (a !== el && a.classList.contains('table-scroll')) return;
         const cs = getComputedStyle(a);
+        // inside a box that scrolls sideways of its own (the film strip): it is read by scrolling it, never cut off
+        if (a !== el && a !== main && (cs.overflowX === 'auto' || cs.overflowX === 'scroll')) return;
         if (cs.overflowX === 'visible' && !a.matches(QA.HOLDERS)) continue;
         const b = a.getBoundingClientRect();
         if (r.right > b.right + 1 || r.left < b.left - 1) {

@@ -449,6 +449,9 @@
       return 'snapped to ' + QA.hzShort(near.x) + '; pinned, measured, removed';
     });
     def('Applied (blue) and Undo', async () => {
+      // the THD+N card's tile, its weighting menu and all, is its Detail
+      const det = $('#tiles .pc[data-fig="thdn"] [data-act="present-detail"]');
+      if (det && det.getAttribute('aria-expanded') !== 'true') await click('#tiles .pc[data-fig="thdn"] [data-act="present-detail"]');
       await choose('#tiles select[data-set="thd.weight"]', 'A');
       await until('the blue note', () => $('.note.blue'));
       await until('the A-weighted reading', () => QA.S.results.thd && QA.S.results.thd.results.weighting === 'A');
@@ -1423,7 +1426,8 @@
       await QA.set('thd', 'range', 0);                              // 0 dBV on the 0 dBV range: within 1 dB of clipping
       const res = await runOnce('thd', 60000);
       const run = await until('the run, flagged', () => { const r = QA.S.server.runs.find((x) => x.id === res.runId); return r && (r.flags || []).length ? r : null; });
-      await until('the mark on its card and in the title', () => $('.fcard .fv.suspect') && /clipping/.test($('.fcard .fv.suspect').title) && /suspect/.test($('#titlebar').textContent));
+      // the run's flag: on its card in the strip, and under the run in the page's head (its first clause)
+      await until('the mark on its card and in the title', () => $('.fcard .fv.suspect') && /clipping/.test($('.fcard .fv.suspect').title) && /clipping/.test(($('#titlebar .run-flags') || {}).textContent || ''));
       await QA.set('thd', 'range', was.range);
       await QA.set('thd', 'level', was.level);
       return saved.slice(0, 40) + '… · ' + run.flags[0].code;
