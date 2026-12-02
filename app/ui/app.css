@@ -915,3 +915,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .rec-shared li { margin: 2px 0; }
 .dt th.n { text-align: right; }
 .dt th.what { text-align: left; }
+/* a notice in a narrow column (the Guide open beside it): its actions go under its words, never a word broken */
+.notice { flex-wrap: wrap; }
+.notice .ntext { flex: 1 1 260px; overflow-wrap: break-word; }
+.notice .nacts { flex-wrap: wrap; margin-left: auto; }

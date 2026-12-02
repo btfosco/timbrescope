@@ -1517,6 +1517,9 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             where_rec = f" {where}" if where else " in a record"
             r["do"] = (f"Measure again. If it fails at the same tone again, check {src['look']}: this run does not "
                        "show which of them it was.")
+            for k in checks:                       # (each failed member of it: the same first step and the same look)
+                if k["id"] in r["members"] and k["label"] == "failed":
+                    k["do"] = r["do"]
             first = f"{found}{where_rec}" + (f", {touch}" if touch else "") + "."
             text = f"{first} Measure again; if it recurs, check {src['what']}."
             if len(text) > NOTICE_MAX:

@@ -1033,7 +1033,7 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None,
         # what was found, a few words, its whole finding on demand
         for r in out:
             few = short_finding(r[3])
-            r[3] = {"text": few, "more": r[3]} if few != r[3] else r[3]
+            r[3] = {"text": few, "more": r[3]} if few != r[3] and len(r[3]) > SHORT_FINDING else few
     return out
 
 
@@ -1054,6 +1054,9 @@ _FINDINGS = (
     (re.compile(r"^not judged for continuity\b.*"), "not timed by design"),
     (re.compile(r"^the pilots round it depart\b.*"), "pilots out of place"),
 )
+
+
+SHORT_FINDING = 60         # a finding this long or shorter says all it has in its few words: nothing more on demand
 
 
 def short_finding(text: str) -> str:
