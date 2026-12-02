@@ -21,6 +21,12 @@ from dac.sink.base import StreamStatus
 from test_dac_dsd_app import _demo, _settings, native  # noqa: F401
 from test_dac_pathcheck import _make, _part, _tone
 
+def said(pc):
+    """All a continuity check says: its words (a count, since records are rows of their own) and each record's row."""
+    from dac import names as _NM
+    return " ".join([pc.detail] + [" ".join(r) for r in _NM.continuity_rows(pc.figures, pc.reasons)])
+
+
 
 @pytest.fixture(scope="module")
 def oob(native, tmp_path_factory):
@@ -59,4 +65,4 @@ def test_a_pcm_record_with_no_tone_still_holds_the_run(native):
     pc = PC.continuity([t20, zero], StreamStatus())
     assert pc.word == "cannot tell", pc.detail
     assert pc.figures["notTimed"] == ["zero"] and pc.figures["setAside"] == [], pc.figures
-    assert "Nothing could show a slip in zero" in pc.detail, pc.detail
+    assert "zero" in said(pc) and "nothing in it could show a slip" in said(pc), said(pc)

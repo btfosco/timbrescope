@@ -704,6 +704,11 @@ class PathCheck:
     # stimulus, the channels, its evidence as rows); beside its figures, never read by the analysis, left out of the
     # JSON while None
     evidence: Optional[Dict[str, Any]] = field(default=None, compare=False)
+    # why the word is not "confirmed", as a short stable code (dac.names.REASONS says what each means for a person),
+    # and each member's own (a tone, a channel, a reading and channel: "L", "k1H3:t1|R"); beside the word, never
+    # read by the analysis or by the verdict, left out of the JSON while None (a run kept before them has none)
+    reason: Optional[str] = field(default=None, compare=False)
+    reasons: Optional[Dict[str, str]] = field(default=None, compare=False)
 
     def __post_init__(self):
         if self.word not in WORDS:
@@ -713,11 +718,43 @@ class PathCheck:
         out = {"name": self.name, "word": self.word, "detail": self.detail, "figures": _plain(self.figures)}
         if self.evidence is not None:
             out["evidence"] = _plain(self.evidence)
+        if self.reason is not None:
+            out["reason"] = self.reason
+        if self.reasons:
+            out["reasons"] = dict(self.reasons)
         return out
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "PathCheck":
-        return PathCheck(d["name"], d["word"], d.get("detail", ""), dict(d.get("figures") or {}), evidence=d.get("evidence"))
+        return PathCheck(d["name"], d["word"], d.get("detail", ""), dict(d.get("figures") or {}), evidence=d.get("evidence"),
+                         reason=d.get("reason"), reasons=dict(d["reasons"]) if isinstance(d.get("reasons"), dict) else None)
+
+    def why(self, reason: Optional[str], reasons: Optional[Dict[str, str]] = None) -> "PathCheck":
+        """The same check with its reason and its members' reasons set (a confirmed check keeps none); returns it."""
+        if self.word != "confirmed":
+            self.reason = reason
+            self.reasons = dict(reasons) if reasons else None
+        return self
+
+
+_WORST_FIRST = ("failed", "cannot tell", "not shown", "confirmed")
+
+
+def check_why(word: str, members: Sequence[Tuple[str, str, Optional[str]]]) -> Tuple[Optional[str], Dict[str, str]]:
+    """A check's reason and its members' from what each member found: members are (member, word, reason code), a
+    member's code the one of its weakest word (the first given among equals); the check's the commonest code among
+    the members whose word is the check's own (the first given on a tie), else the first member's. Nothing for a
+    confirmed member."""
+    each: Dict[str, Tuple[str, str]] = {}
+    for m, w, code in members:
+        if code is None or w == "confirmed" or w not in _WORST_FIRST:
+            continue
+        old = each.get(m)
+        if old is None or _WORST_FIRST.index(w) < _WORST_FIRST.index(old[0]):
+            each[m] = (w, code)
+    same = [c for w, c in each.values() if w == word]
+    reason = max(same, key=same.count) if same else (next(iter(each.values()))[1] if each else None)
+    return reason, {m: c for m, (w, c) in each.items()}
 
 
 @dataclass

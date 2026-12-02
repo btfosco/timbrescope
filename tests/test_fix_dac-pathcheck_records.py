@@ -17,6 +17,12 @@ from dac.sim.faults import fault
 from dac.sink.base import StreamStatus
 from test_dac_pathcheck import RATE, T0, _make, _part, _tone
 
+def said(pc):
+    """All a continuity check says: its words (a count, since records are rows of their own) and each record's row."""
+    from dac import names as _NM
+    return " ".join([pc.detail] + [" ".join(r) for r in _NM.continuity_rows(pc.figures, pc.reasons)])
+
+
 
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
@@ -51,4 +57,4 @@ def test_a_record_nothing_could_time_keeps_the_run_from_confirmed():
     assert PC.continuity([untimed], StreamStatus()).word == "not shown"
     pc = PC.continuity([timed, untimed], StreamStatus())
     assert pc.word == "cannot tell", pc.detail
-    assert "zero" in pc.detail and pc.figures["notTimed"] == ["zero"], (pc.detail, pc.figures)
+    assert "zero" in said(pc) and pc.figures["notTimed"] == ["zero"], (said(pc), pc.figures)

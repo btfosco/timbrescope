@@ -580,7 +580,8 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
     try:
         spec = _M.SignalSpec.from_json(entry["spec"])
     except (KeyError, TypeError, ValueError) as e:
-        checks.append({"level": "bad", "text": f"The description of part {name}'s signal could not be read: {e}."})
+        checks.append({"level": "bad", "id": "part.unreadable", "reason": "part-unreadable", "part": name,
+                       "text": f"The description of part {name}'s signal could not be read: {e}."})
         return None
     rng = int(entry.get("range") if entry.get("range") is not None else 0)
     first_key = _hash_arrays(raw.arrays.get(f"{name}:L"), raw.arrays.get(f"{name}:R"),
@@ -600,7 +601,8 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
     try:
         sent = _sent(spec, entry, int(raw.fs), route)
     except (Refused, ValueError) as e:
-        checks.append({"level": "bad", "text": f"The signal of part {name} could not be made again, so the part is "
+        checks.append({"level": "bad", "id": "part.unreadable", "reason": "part-unreadable", "part": name,
+                       "text": f"The signal of part {name} could not be made again, so the part is "
                                                f"left out: {getattr(e, 'words', None) or e}"})
         return None
     digest = str(entry.get("digest") or "")
@@ -608,7 +610,8 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
     cap = _capture(raw, name, "", spec, digest or getattr(sent, "digest", ""), entry.get("meta") or {}, rng,
                    bool(entry.get("overloaded")))
     if cap is None:
-        checks.append({"level": "warn", "text": f"The capture of part {name} is not in the run's arrays, so the "
+        checks.append({"level": "warn", "id": "part.unreadable", "reason": "part-missing", "part": name,
+                       "text": f"The capture of part {name} is not in the run's arrays, so the "
                                                 f"part is left out."})
         return None
     up = again = None
@@ -625,7 +628,8 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
         part = _RUN.analyse_part(name, sent, cap, fit=fallback, up=up, again=again, single_clock=single_clock,
                                  characterisation=char_obj, full_scale_v=_fit_full_scale(entry.get("meta")))
     except (Refused, ValueError) as e:
-        checks.append({"level": "bad", "text": f"The capture of part {name} could not be analysed, so the part is "
+        checks.append({"level": "bad", "id": "part.unreadable", "reason": "part-unreadable", "part": name,
+                       "text": f"The capture of part {name} could not be analysed, so the part is "
                                                f"left out: {getattr(e, 'words', None) or e}"})
         return None
     rep, why = _block_check(part, single_clock)
@@ -649,7 +653,7 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
                    digest_ok: bool) -> None:
     name = part.name
     if not digest_ok:
-        checks.append({"level": "bad", "text": (
+        checks.append({"level": "bad", "id": "part.unreadable", "reason": "digest-differs", "part": name, "text": (
             f"The signal of part {name} made again from its description does not match the digest recorded when it "
             f"was played, so what was compared is not what was sent: {entry.get('digest') or 'none recorded'} "
             f"against {getattr(part.sent, 'digest', '')}.")})
@@ -1920,14 +1924,18 @@ def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Op
     for res in results:
         for c in res.checks:
             name = c.name[:1].upper() + c.name[1:]
-            out.append({"level": _WORD_LEVEL.get(c.word, "warn"), "text": _W.minus(f"{name} {c.word}: {c.detail}")})
+            out.append({"level": _WORD_LEVEL.get(c.word, "warn"), "text": _W.minus(f"{name} {c.word}: {c.detail}"),
+                        **({"reason": c.reason} if c.reason else {})})
     for res in results:
         for r in res.readings:
             st = r.standing
             if st is not None and not r.is_dash and st.word in ("limited by the analyzer", "limited by the test signal"):
                 ch = f" ({r.channel})" if r.channel else ""
-                out.append({"level": "warn", "text": _W.minus(f"{_A17.claimed_label(r)}{ch} is {st.word}: "
-                                                              f"{_A17.reading_words(r)}.")})
+                # one reading's standing, said as the run's warning: its reading and channel kept beside the words, so
+                # the window lists such readings as one table rather than a row of words each
+                out.append({"level": "warn", "id": "reading.limited", "reason": "analyzer-limited" if st.word == "limited by the analyzer"
+                            else "signal-limited", "reading": r.key, "channel": r.channel, "procedure": res.procedure,
+                            "text": _W.minus(f"{_A17.claimed_label(r)}{ch} is {st.word}: {_A17.reading_words(r)}.")})
         if res.record.get("muteSuspected"):
             by = res.record.get("muteSuspectedBy") or {}
             chs = [k for k, v in by.items() if v] if isinstance(by, dict) else []
@@ -1943,14 +1951,14 @@ def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Op
             detail = "; ".join(said) or (
                 "they read quieter than the noise under the −60 dB tone, the stimulus's own dither taken out"
                 + (f" ({', '.join(chs)})" if chs else ""))
-            out.append({"level": "warn", "text": _W.minus("The DAC may mute on all-zero codes (mute suspected, "
+            out.append({"level": "warn", "id": "dac.mute", "reason": "mute-suspected", "text": _W.minus("The DAC may mute on all-zero codes (mute suspected, "
                                                           f"6.4.2): {detail}.")})
     if gated:
         n = sum(gated.values())
-        out.append({"level": "warn", "text": _W.minus(f"{n} reading{'s' if n != 1 else ''} shown as a dash by the "
+        out.append({"level": "warn", "id": "clock.gate", "reason": "gated", "text": _W.minus(f"{n} reading{'s' if n != 1 else ''} shown as a dash by the "
                                                       f"clock's gate (8.4): {gate_reason}.")})
     if not_built:
-        out.append({"level": "warn", "text": "Not built yet, shown as dashes: " + ", ".join(not_built) + "."})
+        out.append({"level": "warn", "id": "not.built", "reason": "not-built", "text": "Not built yet, shown as dashes: " + ", ".join(not_built) + "."})
     return out
 
 
@@ -2072,7 +2080,8 @@ def analyse(raw: Any, s: dict) -> dict:
     # is read
     for gone in meta.get("leftOut") or []:
         if isinstance(gone, dict) and gone.get("words"):
-            pre_checks.append({"level": "warn", "text": _W.minus(str(gone["words"]))})
+            pre_checks.append({"level": "warn", "id": "part.left", "reason": "left-out", "part": gone.get("name"),
+                               "text": _W.minus(str(gone["words"]))})
 
     # steps 1 to 4: every part rebuilt, analysed and checked block by block, the session's fit carried as the runner did
     parts: Dict[str, _M.Part] = {}
@@ -2167,7 +2176,7 @@ def analyse(raw: Any, s: dict) -> dict:
     broken_words = "; ".join(_capture_name(n, w) for n, w, _ in broken)
     withheld_why = f"withheld: a slip in the stream was found in the record of {broken_words} (7.3)"
     for n, which, text in broken:
-        pre_checks.append({"level": "bad", "id": "stream.slip", "outcome": "failed", "affects": ["*"], "part": n, "text": _W.minus(
+        pre_checks.append({"level": "bad", "id": "stream.slip", "outcome": "failed", "reason": "slip", "affects": ["*"], "part": n, "text": _W.minus(
             f"A slip in the stream (7.3) was found in the record of {_capture_name(n, which)}: "
             f"{text.rstrip('.')}. The readings that depend on it are withheld.")})
     if broken:
@@ -2176,7 +2185,7 @@ def analyse(raw: Any, s: dict) -> dict:
     glitch_note = (f"holds the record of {glitch_words}, where the block check flagged a glitch with no slip in the "
                    f"stream (7.3): kept, as it may be the device's")
     for n, which, text in glitched:
-        pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "affects": ["*"], "part": n, "text": _W.minus(
+        pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "reason": "glitch", "affects": ["*"], "part": n, "text": _W.minus(
             f"The block check (7.3) flagged the record of {_capture_name(n, which)}: {text.rstrip('.')}. No slip in "
             f"the stream shows there and a glitch may be the device's, so the readings that hold it are kept and "
             f"flagged.")})
@@ -2195,7 +2204,7 @@ def analyse(raw: Any, s: dict) -> dict:
             res = _M.Result(procedure=name, readings=[_M.dash(name.split(".")[-1], name, "",
                                                               f"the procedure failed: {type(e).__name__}: {e}")],
                             summary=f"{name}: the procedure failed.")
-            pre_checks.append({"level": "bad", "id": "procedure.failed", "outcome": "failed", "affects": [name], "procedure": name,
+            pre_checks.append({"level": "bad", "id": "procedure.failed", "outcome": "failed", "reason": "procedure-failed", "affects": [name], "procedure": name,
                                "text": f"The procedure {name} failed: {type(e).__name__}: {e}."})
         _left_out_paths(res, name, record)
         as_run = list(res.readings)
@@ -2340,7 +2349,7 @@ def analyse(raw: Any, s: dict) -> dict:
     checks = _checks(results, gated, gate_reason, pre_checks, not_built)
     if record.get("silenceMuteSuspected"):
         # [design 10.3 S4]: a DAC may mute on the DSD silence pattern, as a PCM one may on all-zero codes
-        checks.append({"level": "warn", "text": _W.minus(str(record.get("silenceMuteWords") or
+        checks.append({"level": "warn", "id": "dac.mute", "reason": "mute-suspected", "text": _W.minus(str(record.get("silenceMuteWords") or
                                                              "The DAC may mute on the DSD silence pattern."))})
     l1_out = record.get("l1Dbfs") if "l1Dbfs" in record else l1
     l2_out = record.get("l2V") if "l2V" in record else l2

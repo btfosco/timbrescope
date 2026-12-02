@@ -20,6 +20,12 @@ from test_dac_pathcheck import FS_HI, RATE, _make, _part, _tone
 FRAME_S = 1.0 / RATE
 
 
+def said(pc):
+    """All a continuity check says: its words (a count, since records are rows of their own) and each record's row."""
+    from dac import names as _NM
+    return " ".join([pc.detail] + [" ".join(r) for r in _NM.continuity_rows(pc.figures, pc.reasons)])
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
@@ -59,7 +65,7 @@ def test_a_block_check_that_cannot_tell_with_a_poor_slip_does_not_confirm_beside
     pc = PC.continuity([timed, doubt], StreamStatus())
     assert pc.word == "cannot tell", pc.detail
     assert "pair" not in pc.figures["checked"]
-    assert "The block check can't tell for pair" in pc.detail, pc.detail
+    assert "pair" in said(pc) and "the block check can't tell" in said(pc), said(pc)
 
 
 def test_a_block_check_that_cannot_tell_leaves_a_sines_periods_to_show_a_slip():

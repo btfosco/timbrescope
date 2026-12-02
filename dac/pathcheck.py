@@ -52,6 +52,7 @@ arguments they return a PathCheck, and given a MeasInput alone they return a Res
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -1037,7 +1038,7 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
     if not words:
         return PathCheck(name, "not shown",
                          f"{head}; no maker's figure and no earlier run to hold it against, so a volume control "
-                         f"already in the path would not show.", figs)
+                         f"already in the path would not show.", figs).why("no-reference")
     w = _worst(words)
     if w == "failed":
         bal = len(per) == 2 and len({i.get("makerOk", True) and i.get("earlierOk", True) and i.get("gainOk", True)
@@ -1050,7 +1051,9 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
                                                              if i.get("seen") is False) else "."
     else:
         tail = "."
-    return PathCheck(name, w, head + tail, figs)
+    code = {"failed": "level-moved", "not shown": "no-reference",
+            "cannot tell": "l1-moved" if l1_moved is not None else "channel-unseen"}.get(w)
+    return PathCheck(name, w, head + tail, figs).why(code)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2087,6 +2090,56 @@ def pilots_check(part: Part) -> Optional[Dict[str, Any]]:
 
 
 def _continuity(parts: Sequence[Part], status=None) -> PathCheck:
+    """The continuity check as kept: its words a short sentence with counts (each record's finding is a row of its
+    evidence, dac.names.continuity_rows), its reason and each record's beside its word."""
+    return _short_continuity(_continuity_long(parts, status))
+
+
+def _short_continuity(pc: PathCheck) -> PathCheck:
+    """A continuity check said in counts, never its records listed in prose; its reason and each record's (what
+    kept it, or that record, from confirmed) set beside its word. A failed check keeps its words: they name the
+    record that broke and what broke it."""
+    f = pc.figures or {}
+    parts = f.get("parts") or {}
+    n = len(parts)
+    checked, nc, nt = list(f.get("checked") or []), list(f.get("notChecked") or []), list(f.get("notTimed") or [])
+    dep, aside = list(f.get("pilotDeparts") or []), list(f.get("setAside") or [])
+    doubt = [lb for lb, x in parts.items() if isinstance(x, Mapping) and lb not in dep and lb not in aside and (
+        (x.get("pilots") or {}).get("word") == "cannot tell" or x.get("blocks") == "cannot tell")]
+    each: Dict[str, str] = {}
+    for lb, x in parts.items():
+        if isinstance(x, Mapping) and x.get("flags"):
+            each[lb] = "slip"
+    for codes, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
+                          ("pilots-unclear", doubt)):
+        for lb in labels:
+            each.setdefault(lb, codes)
+    if pc.word == "failed":
+        return pc.why("slip", each)
+    if pc.word == "confirmed":
+        return pc
+    slip = f.get("smallestSlipS")
+    bits = []
+    if checked:
+        bits.append(f"no dropout, repeat or splice in {len(checked)} of {n} records"
+                    + (f", the smallest slip they could show {_time(slip)}" if slip else ""))
+    else:
+        bits.append(f"nothing flagged in {n} record{'s' * (n != 1)}")
+    for k, what in ((len(nc), "could not show a slip of one frame"), (len(nt), "could show no slip at all"),
+                    (len(dep), "lie between pilots that depart from where they were expected"),
+                    (len(doubt), "have pilots or a block check that could not tell"),
+                    (len(aside), "are not judged for continuity")):
+        if k:
+            bits.append(f"{k} {what}")
+    if f.get("leftOut"):
+        bits.append(f"{len(f['leftOut'])} left out of the run")
+    detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
+    code = ("untimed" if pc.word == "not shown" else "pilots-depart" if dep else "partial-records" if nc or nt
+            else "pilots-unclear" if doubt else "coarse-slip")
+    return dataclasses.replace(pc, detail=detail).why(code, each)
+
+
+def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
     # [design 6.2] dropouts and data errors, the program's own check: the stream's flags, the block report of
     # [design 7.3], the pilots of [design 8.5] (a part with no tone strong enough to time, [design errata E19]), each
     # period against the others, and the predictor; the smallest slip the records could show beside them [design 7.3]
@@ -2157,6 +2210,7 @@ def _continuity(parts: Sequence[Part], status=None) -> PathCheck:
                 bt = str(blocks.get("text") or "").strip().rstrip(".")
                 bt = bt[len("Cannot tell: "):] if bt.startswith("Cannot tell: ") else "the block check could not tell"
                 block_doubts.append(f"{label}: {bt}")
+                info.setdefault("doubts", []).append(f"the block check can't tell: {bt}")
             info["blocks"] = bw
         # the last bullet of [design 7.3], [design 8.5; design errata E19]: a part played between two pilots is timed by
         # them too, the second pilot's phase
@@ -2171,6 +2225,7 @@ def _continuity(parts: Sequence[Part], status=None) -> PathCheck:
                                  [])
             elif pc_p["departs"]:
                 pilot_doubts.append(f"{label}: {pc_p['text'][len('Cannot tell: '):].rstrip('.')}")
+                info.setdefault("doubts", []).append(f"the pilots can't tell: {pc_p['text'][len('Cannot tell: '):].rstrip('.')}")
                 pilot_departs.append(label)
             else:
                 slip = min(slip, float(pc_p["smallestSlipS"]))
@@ -2184,11 +2239,13 @@ def _continuity(parts: Sequence[Part], status=None) -> PathCheck:
                 # but are not in the part's record, nor in one record together
                 info["pilots"] = {"word": "cannot tell", "text": f"Cannot tell: {FILE_PILOTS_WORDS}."}
                 pilot_doubts.append(f"{label}: {FILE_PILOTS_WORDS}")
+                info.setdefault("doubts", []).append(f"the pilots can't tell: {FILE_PILOTS_WORDS}")
             elif isinstance(pil, Mapping) and pil:
                 why = str(pil.get("why") or "their phases could not be read from the record").strip().rstrip(".")
                 words = f"the pilots around it were played but could not be timed ({why[:1].lower()}{why[1:]})"
                 info["pilots"] = {"word": "cannot tell", "text": f"Cannot tell: {words}."}
                 pilot_doubts.append(f"{label}: {words}")
+                info.setdefault("doubts", []).append(f"the pilots can't tell: {words}")
         sine = timed_as_sine(part)
         by_period = math.inf             # the smallest slip the period comparison could show on any channel
         for ch in _driven(part):
@@ -2577,7 +2634,7 @@ _REFERENCE_PARTS = ("t20", "t0", "t1", "t6", "left", "right")
 
 
 def _not_measured(procedure: str, check: str, key: str, label: str, unit: str, what: str) -> Result:
-    pc = PathCheck(check, "not shown", f"{what}: {NOT_MEASURED}.", {})
+    pc = PathCheck(check, "not shown", f"{what}: {NOT_MEASURED}.", {}).why("not-measured")
     return Result(procedure, readings=[_dash(key, label, unit, NOT_MEASURED)], checks=[pc],
                   summary=f"{check}: not shown ({NOT_MEASURED})")
 
@@ -2928,7 +2985,10 @@ def left_out_check(pc: PathCheck, gone: Sequence[str]) -> PathCheck:
     figs = dict(pc.figures or {})
     figs["leftOut"] = gone
     word = "cannot tell" if pc.word == "confirmed" else pc.word
-    return _dc.replace(pc, word=word, detail=f"{pc.detail.rstrip()} {words}".strip(), figures=figs)
+    out = _dc.replace(pc, word=word, detail=f"{pc.detail.rstrip()} {words}".strip(), figures=figs)
+    if pc.word == "confirmed":                         # what kept it from confirmed: the parts never heard
+        out.reason, out.reasons = "left-out", {g: "left-out" for g in gone}
+    return out
 
 
 def _proc_continuity(inp: MeasInput) -> Result:
@@ -2946,7 +3006,9 @@ def _proc_continuity(inp: MeasInput) -> Result:
         u, o, _ = _status_flags(st)
         st = {"underruns": max(u, caps["underruns"]), "overloads": max(o, caps["overloads"]),
               "where": caps["where"] + ([["the run's last play", u, o]] if u or o else [])}
-    pc = _continuity(list(inp.parts.values()), st)
+    pc = _continuity_long(list(inp.parts.values()), st)
+    long_detail = pc.detail
+    pc = _short_continuity(pc)
     gone = [str(x.get("name")) for x in ((inp.record or {}).get("leftOut") or []) if isinstance(x, Mapping)]
     if gone:
         # [design 4.3]: a part left out of the run (never heard) was not checked: the run as a whole is not shown
@@ -2956,7 +3018,7 @@ def _proc_continuity(inp: MeasInput) -> Result:
     # the dash's reason is the check's own: "none was played between pilots" only where that is so
     why = "no record carries a tone strong enough to time, and none was played between pilots"
     if pc.word != "not shown":
-        why = pc.detail.removeprefix("Continuity: ").removeprefix("Nothing flagged.").strip().rstrip(".")
+        why = long_detail.removeprefix("Continuity: ").removeprefix("Nothing flagged.").strip().rstrip(".")
         why = why.removeprefix("The pilots can't tell for ") or "nothing in the records could show a slip"
     rd = _fig_reading("smallestSlipNs", "Smallest slip the records could show", None if slip is None else slip * 1e9,
                       "ns", why)

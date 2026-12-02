@@ -33,6 +33,7 @@ import pytest
 from dac import dither as D
 from dac import filters as FL
 from dac import native as N
+from dac import names as NM
 from dac import pathcheck as PC
 from dac import signals
 from dac import text as X
@@ -920,8 +921,10 @@ def test_a_part_between_pilots_is_timed_by_them(_pilot_root):
     untimed = dataclasses.replace(clean, capture=dataclasses.replace(clean.capture, meta=meta), blocks=None)
     pc = PC.continuity([untimed], StreamStatus())
     assert pc.word == "cannot tell", pc.detail
-    assert "played between pilots" not in pc.detail and "could not be timed" in pc.detail, pc.detail
-    assert "the second pilot is missing" in pc.detail, pc.detail
+    # the check's words count its records; each record's own words are its row of the evidence
+    rows = " ".join(" ".join(r) for r in NM.continuity_rows(pc.figures, pc.reasons))
+    assert "played between pilots" not in pc.detail + rows and "could not be timed" in rows, rows
+    assert "the second pilot is missing" in rows, rows
     assert pc.figures["parts"]["zero"]["pilots"]["word"] == "cannot tell"
     rd = meas_run("path.continuity", MeasInput(parts={"zero": untimed}, settings={}, record={})).readings[0]
     assert rd.value is None and "could not be timed" in rd.reason and "none was played" not in rd.reason, rd.reason
@@ -929,7 +932,8 @@ def test_a_part_between_pilots_is_timed_by_them(_pilot_root):
     meta["pilots"] = {k: v for k, v in meta["pilots"].items() if k != "why"}
     pc = PC.continuity([dataclasses.replace(untimed, capture=dataclasses.replace(clean.capture, meta=meta))],
                        StreamStatus())
-    assert pc.word == "cannot tell" and "could not be read" in pc.detail, pc.detail
+    rows = " ".join(" ".join(r) for r in NM.continuity_rows(pc.figures, pc.reasons))
+    assert pc.word == "cannot tell" and "could not be read" in rows, rows
 
 
 # -- a signal that is not a sine is not judged by a block check made for one [design 7.3] ------------------------

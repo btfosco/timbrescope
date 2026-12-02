@@ -147,9 +147,10 @@ AVERAGES_AGREE_DB = 1.0
 class _Dash(Exception):
     """A reading that can't be made, with its reason [design 0, rule 2]."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, code: str = "unreadable"):
         super().__init__(reason)
         self.reason = reason
+        self.code = code            # why, as a check records it (dac.names.REASONS)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -193,13 +194,13 @@ def _q(inp: MeasInput) -> float:
 
 def _ready(part: _M.Part) -> None:
     if part.capture.overloaded:
-        raise _Dash("the analyzer's input was overloaded on this capture")
+        raise _Dash("the analyzer's input was overloaded on this capture", "overloaded")
     if part.grid is None:
         why = grid_why(part)
-        raise _Dash(f"{NOT_ON_GRID}: {why}" if why else NOT_ON_GRID)
+        raise _Dash(f"{NOT_ON_GRID}: {why}" if why else NOT_ON_GRID, "not-on-grid")
     if part.split is None:
         why = grid_why(part)
-        raise _Dash(f"{NO_SPLIT}: {why}" if why else NO_SPLIT)
+        raise _Dash(f"{NO_SPLIT}: {why}" if why else NO_SPLIT, "no-split")
 
 
 def _edge(inp: MeasInput, part: _M.Part) -> float:
@@ -218,10 +219,10 @@ def _tone(part: _M.Part, ch: str) -> _M.LineFit:
     fits = [lf for lf in part.split.lines.get(ch, []) if lf.line.role == "tone" and lf.line.amp > 0
             and lf.line.channel == ch]
     if not fits:
-        raise _Dash(f"no tone was sent on the {ch} channel")
+        raise _Dash(f"no tone was sent on the {ch} channel", "no-tone-sent")
     lf = max(fits, key=lambda x: x.line.amp)
     if not lf.amp_v > 0:
-        raise _Dash("the tone was not found in the capture")
+        raise _Dash("the tone was not found in the capture", "no-tone-found")
     return lf
 
 
@@ -352,10 +353,10 @@ def _thdn_bands(inp: MeasInput, part: _M.Part, ch: str) -> Dict[str, Any]:
     notch = _F.Notch(f0, _q(inp))
     total = _bsum(part, ch, LOW_HZ, edge, lowpass=True)
     if not total > 0:
-        raise _Dash("nothing was read in the band")
+        raise _Dash("nothing was read in the band", "empty-band")
     res = _bsum(part, ch, LOW_HZ, edge, notch=notch, lowpass=True)
     if not res > 0:
-        raise _Dash("the residual is empty")
+        raise _Dash("the residual is empty", "empty-band")
     return {"tone": tone, "f0": f0, "edge": edge, "notch": notch, "total": total, "res": res,
             "toneDbv": _db20(tone.amp_v / math.sqrt(2.0)), "fund": 0.5 * tone.amp_v ** 2}
 
@@ -530,7 +531,7 @@ def _k1_dr(inp: MeasInput, char: Optional[Characterisation], part: _M.Part, ch: 
         notch = _F.Notch(float(tone.line.freq), _q(inp))
         p = _bsum(part, ch, LOW_HZ, edge, weight=WEIGHTING, notch=notch, lowpass=True)
         if not p > 0:
-            raise _Dash("nothing was read under the tone")
+            raise _Dash("nothing was read under the tone", "empty-band")
         l2, l2_words = _l2(inp, part, ch)
     except _Dash as e:
         return _M.dash(key, label, unit, e.reason, channel=ch)
@@ -550,7 +551,7 @@ def _k1_idle(inp: MeasInput, char: Optional[Characterisation], part: _M.Part, ch
         edge = _edge(inp, part)
         p = _bsum(part, ch, LOW_HZ, edge, weight=WEIGHTING, lowpass=True)
         if not p > 0:
-            raise _Dash("nothing was read in the band")
+            raise _Dash("nothing was read in the band", "empty-band")
     except _Dash as e:
         return _M.dash(key, label, unit, e.reason, channel=ch)
     own = _own_noise_v2(char, part, ch, LOW_HZ, edge, weight=WEIGHTING)
@@ -559,6 +560,14 @@ def _k1_idle(inp: MeasInput, char: Optional[Characterisation], part: _M.Part, ch
                 notes=(f"band {_hz(LOW_HZ)} to {_hz(edge)}", "CCIR-RMS weighting", "detector RMS", "dB re 1 V",
                        _range_words(part), _own_words("noise", own_db, "dBV")))
     return _ST.judged(r, own_db, kind="noise")
+
+
+# a figure's standing as the analyzer's own margin counts it, and the reason it gives for it
+K1_STANDING_WORDS = {"not judged": "not judged", "limited by the analyzer": "limited by the analyzer",
+                     "limited by the test signal": "limited by the test signal", "bound": "a bound under the noise",
+                     "interval": "near the analyzer's own"}
+K1_REASON = {"not judged": "no-own-figure", "limited by the analyzer": "analyzer-limited",
+             "limited by the test signal": "signal-limited", "bound": "under-noise", "interval": "near-analyzer"}
 
 
 def k1_analyzer(inp: MeasInput) -> Result:
@@ -611,24 +620,36 @@ def k1_analyzer(inp: MeasInput) -> Result:
         return res
     judged = [r for r in res.readings if not r.is_dash and r.standing is not None]
     words = [r.standing.word for r in judged]
+    members = []
     if char is None:
         word, detail = "cannot tell", ("The analyzer's own figures are not known (it has not been characterised, "
                                        "7.6), so no figure is judged against them.")
+        reason = "no-characterisation"
     elif not judged:
         word, detail = "cannot tell", "No figure was read to judge against the analyzer's own."
+        reason = "no-figure"
     elif all(w == "verified" for w in words):
         word, detail = "confirmed", (f"Every figure stands {_db(_T.THREE_TIMES_DB)} or more clear of the analyzer's "
                                      f"own: verified by the three-times rule (AES17 5.2.11).")
+        reason = None
     else:
-        near = [f"{r.label} ({r.channel}): {r.standing.word}" for r in judged if r.standing.word != "verified"]
-        word, detail = "cannot tell", _sentence("Not every figure is three times clear of the analyzer's own: "
-                                                + "; ".join(near) + ".")
+        # the figures that fall short are the check's rows (its figures' standings): the sentence counts them, by
+        # standing, never lists them
+        near = [r for r in judged if r.standing.word != "verified"]
+        counts: Dict[str, int] = {}
+        for r in near:
+            counts[r.standing.word] = counts.get(r.standing.word, 0) + 1
+        said = ", ".join(f"{n} {K1_STANDING_WORDS.get(w, w)}" for w, n in sorted(counts.items(), key=lambda t: -t[1]))
+        word, detail = "cannot tell", _sentence(f"{len(near)} of {len(judged)} figures are not three times clear of "
+                                                f"the analyzer's own: {said}.")
+        members = [(f"{r.key}|{r.channel}", "cannot tell", K1_REASON.get(r.standing.word, "no-own-figure")) for r in near]
+        reason = None
     # each figure's standing as its word, and in the words its cell has (a verified harmonic's range included), for
     # the check's evidence
-    res.checks.append(PathCheck("K1 the analyzer's own figure", word, detail,
-                                {"standings": {f"{r.key}|{r.channel}": r.standing.word for r in judged},
-                                 "standingWords": {f"{r.key}|{r.channel}": _ST.standing_words(r.to_json())
-                                                   for r in judged}}))
+    pc = PathCheck("K1 the analyzer's own figure", word, detail,
+                   {"standings": {f"{r.key}|{r.channel}": r.standing.word for r in judged},
+                    "standingWords": {f"{r.key}|{r.channel}": _ST.standing_words(r.to_json()) for r in judged}})
+    res.checks.append(pc.why(*_M.check_why(word, members)) if members else pc.why(reason))
     res.summary = _summary("The analyzer's own figure beside each result", res)
     return res
 
@@ -644,6 +665,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
     second = _CP.second_range(rng, char)
     figures: Dict[str, Any] = {"range": rng, "second": second, "channels": {}}
     words_all: List[str] = []
+    members: List[Tuple[str, str, Optional[str]]] = []          # (channel, word, reason) for the check's reasons
     detail: List[str] = []
     if part.up is not None:
         figures["upRange"] = int(part.up.capture.input_range)
@@ -660,6 +682,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             res.readings.append(_M.dash(f"k2Diff:{name}", f"Difference between ranges, {name}", "dBc", e.reason,
                                         channel=ch))
             words_all.append("cannot tell")
+            members.append((ch, "cannot tell", e.code))
             continue
         f0 = float(tone.line.freq)
         edge = _edge(inp, part)
@@ -687,6 +710,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             res.readings.append(_M.dash(f"k2Diff:{name}", f"Difference between ranges, {name}", "dBc",
                                         "the part was not read one range up", channel=ch))
             words_all.append("cannot tell")
+            members.append((ch, "cannot tell", "not-read-up"))
             detail.append(f"{ch}: not read one range up.")
             continue
         try:
@@ -695,6 +719,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             res.readings.append(_M.dash(f"k2Diff:{name}", f"Difference between ranges, {name}", "dBc",
                                         f"one range up: {e.reason}", channel=ch))
             words_all.append("cannot tell")
+            members.append((ch, "cannot tell", e.code))
             continue
         harm = _harmonics(part, ch, f0, edge)
         harm_up = _harmonics(part.up, ch, float(tone_up.line.freq), _edge(inp, part.up))
@@ -796,12 +821,15 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                                           [f"k2Diff:h{int(h)}:{name}" for h in xs]))
         if moved is not None and moved["moved"]:
             words_all.append("cannot tell")
+            members.append((ch, "cannot tell", "moved"))
             detail.append(_sentence(f"{ch}: {moved['words']}"))
         if limited_any:
             words_all.append("cannot tell")
+            members.append((ch, "cannot tell", "analyzer-limited"))
             detail.append(f"{ch}: harmonic {', '.join(str(h) for h in limited_any)} limited by the analyzer.")
         elif no_lb:
             words_all.append("cannot tell")
+            members.append((ch, "cannot tell", "no-loopback"))
             detail.append(f"{ch}: the analyzer in loopback is not known at this level for harmonic "
                           f"{', '.join(str(h) for h in no_lb)}, and the difference between ranges alone is not the "
                           f"analyzer's share, so nothing clears it.")     # [design 7.2 items 2 and 4]
@@ -812,6 +840,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                           f"the analyzer in loopback.")
         else:
             words_all.append("not shown")
+            members.append((ch, "not shown", "under-noise"))
             detail.append(f"{ch}: no harmonic stood over the noise, so nothing was shown either way.")
     if low_freq:
         detail.append(LOW_FREQ_WORDS)
@@ -820,7 +849,8 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
         detail.append(second["words"])
     if second.get("limit"):
         detail.append(second["limit"])
-    return PathCheck(f"K2 two ranges ({name})", word, _sentence(" ".join(detail)), figures)
+    pc = PathCheck(f"K2 two ranges ({name})", word, _sentence(" ".join(detail)), figures)
+    return pc.why(*_M.check_why(word, members)) if members else pc.why("no-figure")
 
 
 def _k2_moved(part: _M.Part, again: _M.Part, ch: str, f0: float, edge: float) -> Optional[Dict[str, Any]]:
@@ -1048,6 +1078,7 @@ def k3_lowpass(inp: MeasInput) -> Result:
         res.summary = _sentence(f"With and without a low-pass: {e}.")
         return res
     words: List[str] = []
+    members: List[Tuple[str, str, Optional[str]]] = []
     detail: List[str] = []
     fname = str(lp.get("filter") or "the low-pass").strip()
     # coverage: figures compared, read on one side only, and matched but not comparable (each a "cannot tell")
@@ -1060,6 +1091,7 @@ def k3_lowpass(inp: MeasInput) -> Result:
             res.readings.append(_M.dash(rkey, f"{label}, with and without the low-pass", "dB",
                                         "not read without the low-pass", channel=ch))
             words.append("cannot tell")
+            members.append((f"{key}|{ch}", "cannot tell", "one-side-only"))
             with_only += 1
             continue
         corr, how = _k3_correction(w, resp, b)
@@ -1070,6 +1102,7 @@ def k3_lowpass(inp: MeasInput) -> Result:
         if corr is None:
             res.readings.append(_M.dash(rkey, f"{label}, with and without the low-pass", "dB", how, channel=ch))
             words.append("cannot tell")
+            members.append((f"{key}|{ch}", "cannot tell", "not-comparable"))
             uncomparable += 1
             continue
         compared += 1
@@ -1080,6 +1113,7 @@ def k3_lowpass(inp: MeasInput) -> Result:
         diff = off - vb
         ok = abs(diff) <= LOWPASS_AGREE_DB + 1e-12
         words.append("confirmed" if ok else "failed")
+        members.append((f"{key}|{ch}", words[-1], None if ok else "disagree"))
         res.readings.append(Reading(key=rkey, label=f"{label}, with the low-pass (its response taken off) less "
                                                     f"without", value=diff, unit="dB", channel=ch,
                                     notes=(_sentence(f"with {fname}: {_db(vw, unit)}; its response taken off "
@@ -1095,6 +1129,7 @@ def k3_lowpass(inp: MeasInput) -> Result:
                                                       "low-pass", "dB", "not read with the low-pass", channel=ch))
             # [design 10.4 K3]: a figure not read through the filter was not compared, so it can't be confirmed
             words.append("cannot tell")
+            members.append((f"{key}|{ch}", "cannot tell", "one-side-only"))
             without_only += 1
     word = _worst(words) if words else "cannot tell"
     total = compared + with_only + without_only + uncomparable
@@ -1115,8 +1150,8 @@ def k3_lowpass(inp: MeasInput) -> Result:
                 "rest.")
     else:
         text = "No figure could be compared with and without the low-pass." + (" " + coverage if coverage else "")
-    res.checks.append(PathCheck("K3 with and without a low-pass", word, _sentence(text),
-                                {"filter": fname, "agreeDb": LOWPASS_AGREE_DB}))
+    pc = PathCheck("K3 with and without a low-pass", word, _sentence(text), {"filter": fname, "agreeDb": LOWPASS_AGREE_DB})
+    res.checks.append(pc.why(*_M.check_why(word, members)) if members else pc.why("no-figure"))
     res.record["lowpass"] = {"filter": fname, "points": int(len(resp[0]))}
     res.summary = _summary("With and without a low-pass", res)
     return res
@@ -1157,7 +1192,7 @@ def _k4_point(part: _M.Part, ch: str) -> Dict[str, Any]:
     f0 = float(tone.line.freq)
     lf = _line_at(part, ch, h * f0)
     if lf is None:
-        raise _Dash(f"harmonic {h} was not on the split's line list")
+        raise _Dash(f"harmonic {h} was not on the split's line list", "no-harmonic-line")
     z = _CP.refer(_vector(lf), _vector(tone), h) / tone.amp_v
     sent = [ln for ln in part.sent.lines if ln.channel == ch and ln.role == "harmonic" and int(ln.order) == h]
     main = [ln for ln in part.sent.lines if ln.channel == ch and ln.role == "tone"]
@@ -1219,6 +1254,7 @@ def k4_known(inp: MeasInput) -> Result:
             continue
         h = pts[0]["h"]
         words: List[str] = []
+        why_k4: List[str] = []                 # beside each word, its reason (None where confirmed)
         detail: List[str] = []
         if len(pts) < KNOWN_MIN_PHASES:
             reason = (f"a circle needs {KNOWN_MIN_PHASES} phases or more; {len(pts)} were read"
@@ -1226,6 +1262,7 @@ def k4_known(inp: MeasInput) -> Result:
             res.readings.append(_M.dash("k4Centre", "Known distortion: the circle's centre", "dBc", reason,
                                         channel=ch))
             words.append("cannot tell")
+            why_k4.append("few-phases")
             detail.append(reason)
         else:
             weak = [p["name"] for p in pts if abs(p["z"]) <= p["noise"] * 10.0 ** (SEEN_OVER_NOISE_DB / 20.0)]
@@ -1235,6 +1272,7 @@ def k4_known(inp: MeasInput) -> Result:
                 res.readings.append(_M.dash("k4Centre", "Known distortion: the circle's centre", "dBc", str(e),
                                             channel=ch))
                 words.append("cannot tell")
+                why_k4.append("no-circle")
                 c = None
             if c is not None:
                 cdbc = _db20(abs(c))
@@ -1271,13 +1309,16 @@ def k4_known(inp: MeasInput) -> Result:
                                                 channel=ch, notes=(f"agree within {_db(KNOWN_AGREE_DB)}" if ok else
                                                                    f"differ by more than {_db(KNOWN_AGREE_DB)}",)))
                     words.append("confirmed" if ok else "failed")
+                    why_k4.append(None if ok else "disagree")
                     detail.append(_sentence(f"radius {_db(_db20(rad), 'dBc')} against {_db(sent_db, 'dBc')} sent"
                                             f" ({_db(err, signed=True)}); centre {_db(cdbc, 'dBc')}."))
                 else:
                     res.readings.append(rr)
                     words.append("cannot tell")
+                    why_k4.append("no-sent-level")
                 if weak:
                     words.append("cannot tell")
+                    why_k4.append("under-noise")
                     detail.append(f"Under the noise at {', '.join(weak)}.")
                 res.series.append(Series(key=f"k4Points:{ch}", label=f"Harmonic {h} read at each phase step",
                                          view="checks", x=[float(p["name"][len(KNOWN_PREFIX):]) if
@@ -1302,10 +1343,12 @@ def k4_known(inp: MeasInput) -> Result:
             res.readings.append(Reading(key="k4OtherError", label="Known distortion: the tone that is no harmonic "
                                                                   "less as sent", value=err, unit="dB", channel=ch))
             words.append("confirmed" if ok else "failed")
+            why_k4.append(None if ok else "disagree")
             detail.append(_sentence(f"the tone that is no harmonic read {_db(err, signed=True)} from as sent."))
-        res.checks.append(PathCheck(f"K4 known distortion ({ch})", _worst(words) if words else "cannot tell",
-                                    _sentence(" ".join(detail)) or "Nothing could be read.",
-                                    {"phases": len(pts), "h": h}))
+        w4 = _worst(words) if words else "cannot tell"
+        res.checks.append(PathCheck(f"K4 known distortion ({ch})", w4, _sentence(" ".join(detail)) or "Nothing could be read.",
+                                    {"phases": len(pts), "h": h}).why(*(_M.check_why(w4, [(ch, w, c) for w, c in zip(words, why_k4)])
+                                                                       if words else ("no-figure", None))))
     res.record["knownDistortion"] = record
     res.summary = _summary("Known distortion", res)
     return res
@@ -1521,7 +1564,8 @@ def k5_chain(inp: MeasInput) -> Result:
                                       else ("thdn", "THD+N", "dB"))
                 res.readings.append(_M.dash(f"k5Chain:{fig}:{name}", f"{flabel} of {name} by the time-domain chain",
                                             funit, reason, channel=ch))
-                by_fig.setdefault(fig, []).append((ch, {"reason": reason, "label": flabel}))
+                by_fig.setdefault(fig, []).append((ch, {"reason": reason, "label": flabel,
+                                                        "code": e.code if isinstance(e, _Dash) else "unreadable"}))
                 continue
             _note_lowpass_block(blocks, name, part, ch)
             for f in figs:
@@ -1546,20 +1590,22 @@ def k5_chain(inp: MeasInput) -> Result:
                                             notes=(f"agree within {_db(CHAIN_AGREE_DB)}" if ok else
                                                    f"differ by more than {_db(CHAIN_AGREE_DB)}",)))
         for fig, rows in by_fig.items():
-            words, detail = [], []
+            words, detail, members = [], [], []
             for ch, f in rows:
                 if "reason" in f:
                     words.append("cannot tell")
+                    members.append((ch, "cannot tell", f.get("code") or "unreadable"))
                     detail.append(_sentence(f"{ch}: {f['reason']}."))
                     continue
                 words.append("confirmed" if f["ok"] else "failed")
+                members.append((ch, words[-1], None if f["ok"] else "disagree"))
                 detail.append(_sentence(f"{ch}: the chain {_db(f['chain'], f['unit'])}, the band sums "
                                         f"{_db(f['bands'], f['unit'])}, {_db(f['diff'], signed=True)}"
                                         f" ({'within' if f['ok'] else 'outside'} {_db(CHAIN_AGREE_DB)})."))
             label = rows[0][1].get("label", fig)
             res.checks.append(PathCheck(f"K5 two methods ({label}, {name})", _worst(words), " ".join(detail),
                                         {ch: {k: f.get(k) for k in ("chain", "bands", "diff", "reason")}
-                                         for ch, f in rows}))
+                                         for ch, f in rows}).why(*_M.check_why(_worst(words), members)))
     res.record["chain"] = {"bandStopDb": CHAIN_STOP_DB, "transitionHz": CHAIN_TRANSITION_HZ,
                            "weightResolutionHz": CHAIN_WEIGHT_RES_HZ, "taps": taps}
     if blocks:
@@ -1581,7 +1627,7 @@ def _raw_span(part: _M.Part, ch: str) -> Tuple[np.ndarray, float]:
     x = np.asarray(part.capture.left if ch == "L" else part.capture.right, dtype=float)
     a, b = max(0, int(math.ceil(k0))), min(len(x), int(math.floor(k1)))
     if b - a < 2:
-        raise _Dash("the grid's stretch of the capture could not be found")
+        raise _Dash("the grid's stretch of the capture could not be found", "no-raw-span")
     return x[a:b], float(fit.a[1])
 
 
@@ -1595,7 +1641,7 @@ def _k5_split_part(inp: MeasInput, part: _M.Part, ch: str) -> List[Dict[str, Any
     fs = float(part.capture.fs)
     nb_raw = int(round(nb * fs / float(g.fs)))
     if len(raw) < nb_raw:
-        raise _Dash("the capture is shorter than one block")
+        raise _Dash("the capture is shorter than one block", "too-short")
     sp = _S.power_average(raw, fs, nb_raw, window="hann", overlap=_S.recommended_overlap("hann"),
                           detrend="record")
     out = [{"band": "band", "label": f"{_hz(LOW_HZ)} to {_hz(edge)}", "split": _bsum(part, ch, LOW_HZ, edge),
@@ -1645,7 +1691,7 @@ def k5_split(inp: MeasInput) -> Result:
         res.summary = f"Split against the raw capture: {NOT_MEASURED}."
         return res
     for name, part in parts:
-        words, detail = [], []
+        words, detail, members = [], [], []
         figures: Dict[str, Any] = {}
         for ch in CHANNELS:
             try:
@@ -1654,6 +1700,7 @@ def k5_split(inp: MeasInput) -> Result:
                 res.readings.append(_M.dash(f"k5Split:band:{name}", f"Band sums of {name} against the raw capture",
                                             "dB", e.reason, channel=ch))
                 words.append("cannot tell")
+                members.append((ch, "cannot tell", e.code))
                 detail.append(_sentence(f"{ch}: {e.reason}."))
                 continue
             for row in rows:
@@ -1666,9 +1713,11 @@ def k5_split(inp: MeasInput) -> Result:
                 if diff is None:
                     res.readings.append(_M.dash(key, label, "dB", "nothing was read in the band", channel=ch))
                     words.append("cannot tell")
+                    members.append((ch, "cannot tell", "empty-band"))
                     continue
                 ok = abs(diff) <= SPLIT_AGREE_DB
                 words.append("confirmed" if ok else "failed")
+                members.append((ch, words[-1], None if ok else "disagree"))
                 figures.setdefault(ch, {})[row["band"]] = {"splitDbv": _db10(row["split"]),
                                                            "rawDbv": _db10(row["raw"]), "diffDb": diff}
                 res.readings.append(Reading(
@@ -1678,8 +1727,9 @@ def k5_split(inp: MeasInput) -> Result:
                            f"agree within {_db(SPLIT_AGREE_DB)}" if ok else
                            f"differ by more than {_db(SPLIT_AGREE_DB)}", "the split less the raw capture")))
                 detail.append(_sentence(f"{ch}, {row['label']}: {_db(diff, signed=True)}."))
-        res.checks.append(PathCheck(f"K5 split against the raw capture ({name})",
-                                    _worst(words) if words else "cannot tell", " ".join(detail), figures))
+        w5 = _worst(words) if words else "cannot tell"
+        res.checks.append(PathCheck(f"K5 split against the raw capture ({name})", w5, " ".join(detail), figures)
+                          .why(*(_M.check_why(w5, members) if members else ("no-figure", None))))
     res.summary = _summary("Split against the raw capture", res)
     return res
 
@@ -1737,7 +1787,7 @@ def _k8_part(part: _M.Part, ch: str, inp: MeasInput) -> List[Dict[str, Any]]:
     tone = _tone(part, ch)
     g = part.grid
     if not g.period or g.periods < 2:
-        raise _Dash("the record holds fewer than two of the signal's periods, so there is no vector average")
+        raise _Dash("the record holds fewer than two of the signal's periods, so there is no vector average", "few-periods")
     f0 = float(tone.line.freq)
     edge = _edge(inp, part)
     x = np.asarray(g.left if ch == "L" else g.right, dtype=float)
@@ -1801,7 +1851,7 @@ def k8_averages(inp: MeasInput) -> Result:
         return res
     record: Dict[str, Any] = {}
     for name, part in parts:
-        words, detail = [], []
+        words, detail, members = [], [], []
         for ch in CHANNELS:
             if ch not in part.spec.channels:
                 continue
@@ -1811,6 +1861,7 @@ def k8_averages(inp: MeasInput) -> Result:
                 res.readings.append(_M.dash(f"k8Power:{name}", f"Harmonics of {name} by power and vector averages",
                                             "dBc", e.reason, channel=ch))
                 words.append("cannot tell")
+                members.append((ch, "cannot tell", e.code))
                 detail.append(_sentence(f"{ch}: {e.reason}."))
                 continue
             record.setdefault(name, {})[ch] = rows
@@ -1836,6 +1887,7 @@ def k8_averages(inp: MeasInput) -> Result:
                                                     "here", channel=ch))
                 if verdict in ("power only", "vector only"):
                     words.append("failed")
+                    members.append((ch, "failed", "not-locked"))
                     detail.append(_sentence(f"{ch}, harmonic {h}: {vw}."))
                 elif verdict == "agree":
                     words.append("confirmed")
@@ -1844,6 +1896,7 @@ def k8_averages(inp: MeasInput) -> Result:
                     detail.append(_sentence(f"{ch}, harmonic {h}: {vw}."))
             if not any(r["verdict"] in ("agree", "power only", "vector only") for r in rows):
                 words.append("not shown")
+                members.append((ch, "not shown", "under-noise"))
         if "failed" in words:
             word = "failed"
         elif "confirmed" in words:
@@ -1855,7 +1908,8 @@ def k8_averages(inp: MeasInput) -> Result:
         elif word == "not shown":
             detail.append("No harmonic stood over the noise in either average.")
         res.checks.append(PathCheck(f"K8 power and vector averages ({name})", word, " ".join(detail),
-                                    {"flagged": [d for d in detail if "not what it seems" in d or "not locked" in d]}))
+                                    {"flagged": [d for d in detail if "not what it seems" in d or "not locked" in d]})
+                          .why(*(_M.check_why(word, members) if members else ("no-figure", None))))
     res.record["averages"] = {n: {c: [{k: v for k, v in r.items() if k in ("h", "verdict", "powerDbc", "vectorDbc")}
                                       for r in rows] for c, rows in chs.items()} for n, chs in record.items()}
     res.summary = _summary("Power and vector averages", res)

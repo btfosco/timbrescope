@@ -48,6 +48,7 @@ from dac.clock import coherent as _CO          # the resampling method's split: 
 from dac.errors import Refused
 from dac.meas import grid_why
 from dac.model import MeasInput, Part, PathCheck, Reading, Result, Series, dash
+from dac.model import check_why as _M_why
 
 # ---- constants, each with its section --------------------------------------------------------------------------
 # The figures are the program's own choices within the rules of [design 8.6] unless a source is named.
@@ -611,11 +612,13 @@ def _compare_tone(part: Part, ch: str, f: float, x: np.ndarray, fs: int, noise_v
     fund = by_h.get(1)
     if fund is None or not fund.amp_v > 0:
         out["why"] = f"the resampling method fitted no tone at {_W.num(f, 'Hz')}"
+        out["code"] = "no-tone-found"
         return out
     try:
         tb = turnback(x, fs, f, HARMONICS, window=WINDOW_DEFAULT, others=others)
     except (Refused, ValueError) as e:
         out["why"] = f"the blocks could not be turned back: {getattr(e, 'words', None) or e}"
+        out["code"] = "unreadable"
         return out
     out["read"] = True
     out["turnback"] = {k: tb[k] for k in ("blocks", "window", "blockFrames", "hop", "overlap", "f0Hz", "ratio",
@@ -686,7 +689,9 @@ def _compare_tone(part: Part, ch: str, f: float, x: np.ndarray, fs: int, noise_v
     out["worst"] = worst
     if (worst is not None and abs(worst["diffDb"]) > METHODS_TOL_DB) or out["oneSided"]:
         out["word"] = "failed"
+        out["code"] = "disagree"
     elif out["missing"]:
+        out["code"] = "one-method-only"
         hs = ", ".join(str(h) for h in out["missing"])
         out["why"] = (f"harmonic{'s' if len(out['missing']) > 1 else ''} {hs} read by {TURNBACK} but with no level "
                       f"from {RESAMPLING} to hold against it")
@@ -694,6 +699,7 @@ def _compare_tone(part: Part, ch: str, f: float, x: np.ndarray, fs: int, noise_v
         out["word"] = "confirmed"
     else:
         out["why"] = f"no harmonic stands {_W.db(METHODS_MIN_OVER_NOISE_DB)} or more over the noise in its lobe"
+        out["code"] = "under-noise"
     return out
 
 
@@ -738,9 +744,11 @@ def _part_result(name: str, part: Part, res: Result) -> Dict[str, Any]:
     if part.grid is None or part.split is None or part.split.method != "lines":
         why = grid_why(part)
         reason = f"{NOT_ANALYSED}: {why}" if why else NOT_ANALYSED
+        code = "not-on-grid" if part.grid is None else "no-split"
         if part.split is not None and part.split.method != "lines":
             reason = "the resampling method read this signal by averaging its periods, not as lines"
-        res.checks.append(PathCheck(f"{CHECK_NAME}: {name}", "cannot tell", reason[:1].upper() + reason[1:] + "."))
+            code = "averaged"
+        res.checks.append(PathCheck(f"{CHECK_NAME}: {name}", "cannot tell", reason[:1].upper() + reason[1:] + ".").why(code))
         for ch in chans:
             res.readings.append(dash(key, label, "dB", reason, channel=ch))
         return {"word": "cannot tell", "why": reason}
@@ -807,7 +815,11 @@ def _part_result(name: str, part: Part, res: Result) -> Dict[str, Any]:
     known = all(c["read"] and not c.get("missing") and not c.get("oneSided") for ts in rec.values() for c in ts)
     if worst_all and known:
         figures["largestDiffDb"] = max(worst_all, key=abs)
-    res.checks.append(PathCheck(f"{CHECK_NAME}: {name}", word, " ".join(words), figures))
+    members = [(f"{ch}|{_W.num(c['toneHz'], 'Hz')}", c["word"], c.get("code")) for ch, ts in rec.items() for c in ts]
+    if word == "cannot tell" and not any(m[1] == "cannot tell" for m in members):
+        # every tone confirmed or not compared alone: what kept the part from confirmed is a tone left unread
+        members.append(("", "cannot tell", "one-method-only"))
+    res.checks.append(PathCheck(f"{CHECK_NAME}: {name}", word, " ".join(words), figures).why(*_M_why(word, members)))
     return {"word": word, "channels": rec}
 
 

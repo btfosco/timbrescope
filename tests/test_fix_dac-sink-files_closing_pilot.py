@@ -26,6 +26,12 @@ DRIFT = 0.2                    # ppm a second, planted in the simulated DAC
 PPM = 12.3
 READ_S = 8.0                   # the reading: the file's body some ten seconds with the run's margins
 
+def said(pc):
+    """All a continuity check says: its words (a count, since records are rows of their own) and each record's row."""
+    from dac import names as _NM
+    return " ".join([pc.detail] + [" ".join(r) for r in _NM.continuity_rows(pc.figures, pc.reasons)])
+
+
 
 @pytest.fixture(autouse=True)
 def _native_dir(monkeypatch, tmp_path_factory):
@@ -132,12 +138,12 @@ def test_continuity_does_not_say_a_part_between_the_files_pilots_had_none(tmp_pa
     zp = analyse_part("zero", sent, DS_capture(raw, row))
     pc = PC._continuity([zp])
     assert pc.word == "cannot tell", pc.detail
-    assert "separate records" in pc.detail, pc.detail
+    assert "separate records" in said(pc), said(pc)
     # a record whose periods could not be compared either: nothing else in it shows a slip
     monkeypatch.setattr(PC, "_period_bursts", lambda part, ch: None)
     pc = PC._continuity([zp])
-    assert "no pilots round it" not in pc.detail and "none was played between pilots" not in pc.detail, pc.detail
-    assert pc.word == "cannot tell" and "separate records" in pc.detail, pc.detail
+    assert "no pilots round it" not in said(pc) and "none was played between pilots" not in said(pc), said(pc)
+    assert pc.word == "cannot tell" and "separate records" in said(pc), said(pc)
 
 
 def test_a_part_planned_with_pilots_is_timed_by_them_even_when_its_body_could_time_itself(tmp_path, monkeypatch):
