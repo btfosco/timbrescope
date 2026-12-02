@@ -116,7 +116,8 @@ def test_every_reading_and_check_opens_in_one_table_without_a_code(tmp_path):
     text = re.sub(r"<[^>]*>", " ", ans["html"])
     assert "Every reading of the run" in text and "Fewer readings" in text
     checks = re.sub(r"<[^>]*>", " ", ans["html"][ans["html"].index('<section class="checks'):])
-    assert checks.count("Continuity") == 1                                   # a path check listed once in the checks
+    # a path check listed once in the checks (by its name now: changed on purpose)
+    assert checks.count("No dropouts") == 1 and "Continuity" not in checks
     assert not wrong(text) and ans["bad"] == []
 
 
@@ -361,7 +362,9 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
             assert k and k["verdict"].endswith(t["rows"][0]["val"]), (name, t["head"], k)
             for r in t["rows"][1:]:
                 # (its result now carries its mark: "✓ confirmed")
-                assert any(r["ch"] == row[1] and row[2].split(None, 1)[-1] == r["val"] and r["sub"] == row[3] and row[3].startswith(f"the pilots around {row[0]}: ")
+                # (what was found is a few words now, the whole of it on demand: changed on purpose)
+                whole = lambda x: x["more"] if isinstance(x, dict) else x      # noqa: E731
+                assert any(r["ch"] == row[1] and row[2].split(None, 1)[-1] == r["val"] and whole(row[3]).endswith(r["sub"]) and f"the pilots around {row[0]}: " in whole(row[3])
                            for row in k["rows"] if len(row) == 4), (name, r, k["rows"])
             continue
         if t["key"] in cards:                                   # a card: main's tile, every claim

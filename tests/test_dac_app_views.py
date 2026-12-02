@@ -437,10 +437,11 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert len(h2) == 1 and h2[0][1] and h2[0][2]
     # path checks by their plain names, each its result in the page's words, then the record
     names = [row[0] for row in rows]
-    lvl = next(row for row in rows if row[0] == "Level")
+    # (named by what it does: changed on purpose)
+    lvl = next(row for row in rows if row[0] == NM.FAMILIES["level"][0])
     assert lvl[1].split(":")[0].split(" (")[0] in {w for _, w in NM.LABELS.values()}
     i_rec = names.index("Route")
-    assert names.index("Level") < i_rec
+    assert names.index(NM.FAMILIES["level"][0]) < i_rec
     rec = {row[0]: row[1] for row in rows[i_rec:]}
     assert rec["Route"] == "Audio device"
     assert rec["Format"] == "PCM 48 kHz 24-bit"
@@ -475,7 +476,7 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert hrec["Dither and seed"] == "triangular (TPDF), seed 7"
     assert hrec["Capture rate as confirmed"].startswith("192000 Hz (nominal")
     # a check by its plain name, its result in the page's words (a hand-made check records no reason: said so)
-    assert hrec["Continuity"] == "failed: a slip of 3 frames at −12 s"
+    assert hrec[NM.FAMILIES["continuity"][0]] == "failed: a slip of 3 frames at −12 s"     # (its name now: on purpose)
     assert hrec["k1"].startswith("reason not recorded: ")
     assert hrec["Note"] == "kept"
 
