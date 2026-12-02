@@ -614,7 +614,7 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so(app):
     fs = L2 * 10 ** (-L1 / 20)
     assert by["dac_fs"][0][:2] == (DT.sig(20 * math.log10(fs), signed=True), "dBV")
     assert by["dac_fs"][1] == ("—", "", "compression: not known without the gain and L2")
-    assert "From L1 and L2: no gain measured" in html.unescape(ex)
+    assert "From the maximum input and output levels (L1, L2): no gain measured" in html.unescape(ex)
     # the gain without the check's own compression reading: L2 less the gain, as [design 9.1] words it
     res["channels"] = {"L": {"gainDbVfs": GAIN}, "R": {}}
     body = "QA.S.results.dac = { runId: 'r0009', results: " + json.dumps(res) + " };" + BODY_DAC

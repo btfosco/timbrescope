@@ -70,7 +70,7 @@ def raw_of(rid):
 def test_the_four_dac_recipes_ship_load_and_check_with_no_problems():
     assert [i for i in canned.ids() if i.startswith("dac-")] == list(DAC_IDS)          # after the quick check, in this order
     built = {r["id"]: r for r in RC.builtin()}
-    names = {"dac-aes17": "DAC: AES17", "dac-quick": "DAC: quick look", "dac-posting": "DAC: posting set", "dac-dsd": "DAC: DSD"}
+    names = {"dac-aes17": "DAC: AES17", "dac-quick": "DAC: quick look", "dac-posting": "DAC: graphs for a review (SBAF)", "dac-dsd": "DAC: DSD"}
     for rid in DAC_IDS:
         raw = raw_of(rid)
         clean = RC.check(raw)                                       # the check a user's recipe gets

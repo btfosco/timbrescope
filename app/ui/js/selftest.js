@@ -1462,7 +1462,7 @@
       const rate0 = QA.settings().analyzer.rate;
       const grey = await until('384 kHz shown, greyed out', () => $('button.off[data-off="384000"]'));
       if (!grey.disabled || $('[data-set="analyzer.rate"][data-v="384000"]') || $('[data-set="analyzer.capture384"]')) throw new Error('384 kHz can be chosen');
-      if (!/not confirmed for the QA403/i.test(grey.title) || !/Greyed out for now/.test($('#panels').textContent)) throw new Error('the greyed-out rate doesn’t say why');
+      if (!/not confirmed for the QA403/i.test(grey.title) || !/Not offered/.test($('#panels').textContent)) throw new Error('the greyed-out rate doesn’t say why');
       QA.S.ui.toast = null;
       await QA.set('analyzer', 'capture384', 'On');
       await until('the refusal', () => QA.S.ui.toast && /greyed out/.test(QA.S.ui.toast.text));
@@ -1858,7 +1858,7 @@
       await frame();
       if (!/QA403 outputs/.test(svgText) || !/QA403 inputs/.test(svgText) || !/OUT L\+/.test(svgText) || !/IN R−/.test(svgText)) throw new Error('the drawing: ' + svgText);
       await confirmSheet();
-      await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
+      await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Hookup checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
       if (QA.S.server.session.runs !== runs0 || (QA.S.server.job ? QA.S.server.job.id : null) !== job0) throw new Error('Check ran something');
       if (/50 Ω/.test(svgText) || /terminator is on IN L-/.test($('#sheet').textContent)) throw new Error('balanced inputs were drawn or listed with terminators');
       // unbalanced: the unused half of each input pair wears a 50 Ω terminator, drawn on it, with a box of its own to tick

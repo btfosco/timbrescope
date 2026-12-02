@@ -556,7 +556,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             if any(not _readable(r, metric) for c, r in st.readings.items() if c not in mute):
                 # neither the metric nor THD+N read anything (a tone too few FFT bins up): the search can't watch the
                 # distortion, so it goes no higher (judged at -300 dB it climbed until the gain fell)
-                raise E.MeasureError(f"at {f:g} Hz {metric} reads nothing on an FFT of {nf} points (the tone is too few bins up "
+                raise E.MeasureError(f"at {f:g} Hz {metric} reads nothing on an FFT of {nf} points (the tone is too low for this FFT size "
                                      "to tell its harmonics apart), so the search can't watch it: a larger FFT per step reads it")
             if any(by != metric for c, (_, by) in judged.items() if c not in mute):
                 state["by_thdn"] = True

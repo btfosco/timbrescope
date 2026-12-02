@@ -675,7 +675,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
                                               "device can't read faster than that, and the overshoot is its response to that edge, not to a "
                                               "step (a resonance above about 0.15 × the rate is barely excited: a 60 kHz one reads nothing at "
-                                              "48 kHz, 11 % at 192 kHz for 53 % on a true step). The limit and the yardsticks are for this edge."
+                                              "48 kHz, 11 % at 192 kHz for 53 % on a true step). The limit and the rules of thumb are for this edge."
                                               + (f" 192 kHz gives edges {({2: 'twice', 4: 'four times'}).get(round(192000 / fs), format(192000 / fs, '.3g') + ' times')} "
                                                  f"as fast ({ref['riseUs'] * fs / 192000:.1f} µs)." if fs < 192000 else "")})
         for c in played:

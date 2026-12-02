@@ -69,6 +69,8 @@
     return pctAxis(Math.floor((lo - 2) / 20) * 20, Math.ceil((hi + 2) / 20) * 20);
   };
   const DIST_VIEWS = ['THD+N', 'Harmonics', 'Even and odd', 'Harmonics, normalised', 'THD, normalised'];
+  // a sweep's views as the list names them (the setting keeps its value): what each draws, in a person's words
+  const VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'THD, normalised': 'THD, corrected for the response', 'Harmonics, normalised': 'Harmonics, corrected for the response' };
   const sgFmt = (v, dp) => (Math.abs(v) < 1e-9 ? m(0, dp) : sg(v, dp));
   const degFmt = (v, dp) => sgFmt(v, dp) + '°';
 
@@ -852,12 +854,12 @@
         { key: (r, c) => r[c].noise, dash: [1, 3], width: 1, alpha: 0.6, grey: true }],
       chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · dash-dot H6 to H10 · grey dots: the noise' },
     'Even and odd': { key: (r, c) => r[c].even, dash: (r, c) => r[c].odd, unit: 'dB', min: 20, title: 'Even and odd harmonics', hint: 'dB against the tone', chip: 'Solid: the even harmonics together (asymmetry) · dashed: the odd ones (symmetric bending, clipping)' },
-    'Harmonics, normalised': { key: (r, c) => (r[c].hNorm ? r[c].hNorm[0] : null), unit: 'dBc', min: 20, title: 'Harmonics, normalised to the response', hint: 'dB against the tone, each corrected for the device’s gain at its own frequency',
+    'Harmonics, normalised': { key: (r, c) => (r[c].hNorm ? r[c].hNorm[0] : null), unit: 'dBc', min: 20, title: 'Harmonics, corrected for the response', hint: 'dB against the tone, each corrected for the device’s gain at its own frequency',
       more: [{ key: (r, c) => (r[c].hNorm ? r[c].hNorm[1] : null), dash: [5, 4], width: 1.4 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[2] : null), dash: [2, 3], width: 1.2 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[3] : null), dash: [2, 3], width: 1, alpha: 0.5 }],
       chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · harmonics above the sweep’s top can’t be corrected and are left out, and so is one on a mains multiple where hum was read (said at the point)' },
     // dotted: the same from the harmonics that stand clear for the whole sweep (thdNormSweep), what Worst THD, normalised reads,
     // so a step's harmonic that clears its own gate but not the sweep's is seen as the gap between the two
-    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, normalised to the response', hint: 'dB against the tone',
+    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, corrected for the response', hint: 'dB against the tone',
       more: [{ key: (r, c) => (r[c].thdNormSweep === undefined ? null : r[c].thdNormSweep), dash: [1, 3], width: 1.4, alpha: 0.8 }],
       chip: 'Solid: THD with each harmonic corrected for the device’s gain at its frequency, each step gated alone, less any on a mains multiple where hum was read (said at the point) · dashed: THD as measured · dotted: from the harmonics that stand clear for the whole sweep, what Worst THD, normalised reads' },
   };
@@ -2485,7 +2487,7 @@
     else {
       const sch = QA.S.schema && QA.S.schema.groups[page] && QA.S.schema.groups[page].show;
       const opts = sch ? sch.choices : ['THD+N', 'Gain'];             // every view the setting offers
-      views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;
+      views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(VIEW_WORDS[o] || o)}</option>`).join('')}</select>`;
     }
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
@@ -2505,8 +2507,8 @@
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
       : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     if (M && M.kind === 'spectrum' && (page === 'noise' || QA.isThd(page))) { const lin = QA.settings()[page].fscale === 'Linear'; legend.push(`<button type="button" class="legend${lin ? ' on' : ''}" data-set="${page}.fscale" data-v="${lin ? 'Log' : 'Linear'}" aria-pressed="${lin}" title="${lin ? 'The frequency axis is linear: each hertz the same width. Click for log' : 'A linear frequency axis: each hertz the same width, harmonics evenly spaced'}">Linear</button>`); }
-    legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">No colour</button>`);
-    const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap</button>` : '';
+    legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">Monochrome</button>`);
+    const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap to peaks</button>` : '';
     const pinNote = M ? QA.pins.delta(page, M) : '';
     const zoomBtns = (snapBtn) + (pinNote ? `<span class="legend on" title="Click the graph to pin a reading; click a pin's number to remove it">${esc(pinNote)}</span>` : '') + (M && M.fine ? '<span class="legend on" title="This stretch was fetched again: every FFT bin shows">Full resolution</span>' : '') + (M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '');
     // the ranges by number: four fields under the legend while Axes is open (a typed zoom: Back and Reset undo it)
@@ -2529,7 +2531,7 @@
     const listenable = rOn && ((QA.isThd(page) && M && M.kind === 'residual') || (page === 'imd' && r.results && r.results.mode === 'Single' && ['SMPTE', 'DIN', 'Custom'].indexOf(r.results.std) >= 0));
     const playing = QA.S.listen && QA.S.listen.run === (r && r.runId);
     const listenBtn = listenable ? `<button type="button" class="small-btn${playing ? ' on' : ''}" data-act="${playing ? 'listen-stop' : 'listen'}" aria-pressed="${!!playing}" title="${playing ? 'Stop' : 'Play what’s left on the Mac’s speakers, raised to a comfortable level'}">${playing ? 'Stop' + (QA.S.listen.gainDb ? ' (raised ' + m(+QA.S.listen.gainDb, 0) + ' dB)' : '') : 'Listen'}</button>`
-      + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left to a WAV file in the project’s recordings folder">Save it</button>` : '';
+      + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left to a WAV file in the project’s recordings folder">Save as WAV</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')

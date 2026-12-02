@@ -2132,7 +2132,7 @@ def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
     assert thd["results"]["channels"]["L"]["harmonicsUnread"] and noise["results"]["channels"]["L"]["humCoarse"]
     ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
               + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
-    assert ans["thd"].count("too few bins up: a larger FFT reads it") >= 3 and "no harmonic above the noise" not in ans["thd"]
+    assert ans["thd"].count("too low for this FFT size: a larger FFT reads it") >= 3 and "no harmonic above the noise" not in ans["thd"]
     assert "bins too coarse: a larger FFT" in ans["noise"] and "not told apart" in ans["noise"] and "no hum line found" not in ans["noise"]
     # Level & distortion at 4096 points with hum: 'THD+N is made of' gives hum and noise together and says why (it said
     # 100 % noise, no hum)

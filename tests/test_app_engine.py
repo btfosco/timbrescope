@@ -232,10 +232,10 @@ def test_a_level_sweep_whose_tone_is_too_few_bins_up_says_so_and_names_the_tone_
     assert r["freq"] == 20.0 and r["freqPlayed"] == pytest.approx(17.578, abs=0.01)
     assert all(st["L"]["thdn"] is None for st in r["steps"])
     said = [c["text"] for c in r["checks"]]
-    assert ("The 17.6 Hz tone is too few FFT bins up to tell harmonics from it, so no step has THD, THD+N or SNR: a larger "
+    assert ("The 17.6 Hz tone is too low for this FFT size to tell its harmonics from it, so no step has THD, THD+N or SNR: a larger "
             "FFT size per step reads them.") in said, said
     assert not any("60 Hz)" in t for t in said), said
-    assert any(f["text"].startswith("The 17.6 Hz tone is too few") for f in E.run_flags("tvl", r))
+    assert any(f["text"].startswith("The 17.6 Hz tone is too low") for f in E.run_flags("tvl", r))
     q.close()
 
 
@@ -732,9 +732,9 @@ def test_sweep_averages_and_adaptive_fft(qa):
         assert abs(st["L"]["gain"]) < 0.02 and abs(st["L"]["phase"]) < 0.2 and st["L"]["thdn"] < -80
     pv = E.step_preview(raw, 0)
     assert pv["f"] == r["steps"][0]["f"] and pv["spectrum"]["cols"] > 0
-    assert not any("too few" in c["text"] for c in r["checks"])           # no harmonic above the noise isn't that
+    assert not any("too low for this FFT size" in c["text"] for c in r["checks"])           # no harmonic above the noise isn't that
     raw, r = run(qa, "tvf", ST.validate_patch(s, {"tvf": {"fftMode": "Fixed", "avg": 1, "floor": "Off"}}))
-    assert any("too few" in c["text"] for c in r["checks"])               # 20 Hz on bin 3 of an 8k FFT is
+    assert any("too low for this FFT size" in c["text"] for c in r["checks"])               # 20 Hz on bin 3 of an 8k FFT is
     # averaging steadies the floor: THD+N scatters less from step to step with 8 averages than with 1
     def scatter(avg):
         s = cfg(tvl={"from": -60, "to": -58, "step": 0.1, "fft": 8192, "avg": avg, "floor": "Off"})

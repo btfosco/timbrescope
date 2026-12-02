@@ -243,7 +243,7 @@ SBAF = RAW["headphone-sbaf"]
 
 def test_the_sbaf_set_is_the_one_asked_for():
     r = SBAF
-    assert (r["name"], r["device"], r["session"]) == ("Headphone amplifier, SBAF set", "headphone", {"dut": "device"})
+    assert (r["name"], r["device"], r["session"]) == ("Headphone amplifier, 330 Ω and 33 Ω (SBAF)", "headphone", {"dut": "device"})
     ids = canned.ids()
     assert ids.index("headphone-sbaf") == ids.index("headphone-solid") + 1 == ids.index("phono-valve") - 1
     st = r["steps"]

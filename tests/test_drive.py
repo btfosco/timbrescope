@@ -374,7 +374,7 @@ def test_a_low_tone_is_probed_and_trimmed_on_readings_long_enough_to_read_its_th
     # a tone too low for even the longest reading: refused for what it is, not as noise reading "+nan dB"
     s = amp_settings(drive="Output volts", outV=1.0, fft=131072, freq=2.0)
     s["analyzer"]["rate"] = 192000
-    with pytest.raises(E.MeasureError, match="too few FFT bins up") as e:
+    with pytest.raises(E.MeasureError, match="too low for its THD") as e:
         E.acquire_thd(E.Ctx(amp_at(192000), s))
     assert "nan" not in str(e.value) and "Is the device on" not in str(e.value)
 

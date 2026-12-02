@@ -156,14 +156,14 @@
       runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a recipe runs from the Recipes page' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
-    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the film strip">Keep</button>`);
+    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the run history">Keep</button>`);
     if (!live && !job && proj && isMeas) {
       const dis = !a.connected ? 'disabled' : '';
-      if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
-      if (QA.REPEAT(page)) extra.push(`<button type="button" class="tool" data-act="repeat" ${dis} title="Run ${esc(QA.titles[page])} again and again until Stop; the last pass is kept">Repeat</button>`);
+      if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the run history${page === 'thd' ? ', crosstalk included' : ''}">Single run</button>`);
+      if (QA.REPEAT(page)) extra.push(`<button type="button" class="tool" data-act="repeat" ${dis} title="Run ${esc(QA.titles[page])} again and again until Stop; the last pass is kept">Run repeatedly</button>`);
     }
-    if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the film strip">Keep</button>`);
-    if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed ? ' confirmed' : ''}" data-act="check" title="${st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed ? '✓ Checked' : 'Check'}</button>`);
+    if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the run history">Keep</button>`);
+    if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed ? ' confirmed' : ''}" data-act="check" title="${st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed ? '✓ Hookup checked' : 'Check hookup'}</button>`);
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
     const projChip = proj ? `<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ${esc(proj.name)} (${esc(proj.path)})">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<span class="chip"><span class="muted">No project open</span></span>`;
@@ -271,7 +271,7 @@
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ≈ ' + QA.secs(QA.genPlays(S.gen).s))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
-      + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig'),
+      + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + ' through ' + S.session.rs + ' Ω' : 'A part, through a series resistor'),
       // the measurements only a DAC plays [design 12.4]: the device itself and its path are under Hardware
       S.nmod ? meas('nmod', QA.titles.nmod, S.nmod.what) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
         + meas('jtest', QA.titles.jtest, 'J-test at ' + S.jtest.bits + ' bits · jitter') : '',
@@ -434,7 +434,7 @@
         notes.push(`<span class="note plain" title="${esc('As the recipe’s step set them' + (labels.length ? ': ' + some : '') + '. Change one and it is yours again.')}">${esc(set.text)}</span>`);
       }
       const hk = st.hookup;
-      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next tone asks again">Withdraw</button></span>`);
+      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Undo the confirmation: the next tone asks again">Undo</button></span>`);
       notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -913,7 +913,7 @@
     const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)" title="${esc(r.summary || '')}">${esc(r.summary || '')}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
-      + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
+      + `<div class="film-head"><b style="font-weight: 600">Run history</b>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
       + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}${every.length > runs.length ? `<button type="button" class="tool" data-act="film-more" title="Show the ${Math.min(60, every.length - runs.length)} runs before these">Earlier runs (${every.length - runs.length})…</button>` : ''}</div>`
       + (tOpen ? `<div class="film-head" style="margin-top: 12px"><b style="font-weight: 600">Trash</b><span class="muted" style="font-size: 12px">${trash.length} run${trash.length === 1 ? '' : 's'}: restore one to put it back with the others</span><span class="grow"></span><button type="button" class="toggle" data-act="trash-empty" style="${emptyAsk ? 'color: var(--danger); border-color: var(--danger)' : ''}" title="Delete these for good">${emptyAsk ? 'Delete ' + trash.length + ' for good?' : 'Empty the trash'}</button></div><div class="film-row">${tCards.join('')}</div>` : '');
   }
@@ -921,7 +921,7 @@
   // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
   // -- the DAC page [design 12.7]: the DAC as set up, from GET /state's dac block and the dac run on show ------------------
   // The path checks by name, as a person reads them (dac.model.PATH_CHECKS)
-  const PATH_NAMES = { readback: 'Read back', rate: 'Rate', level: 'Level', 'word length (toggle)': 'Word length, by toggling bits', 'word length (sub-LSB tone)': 'Word length, by a tone under 1 LSB',
+  const PATH_NAMES = { readback: 'Format it reported', rate: 'Rate', level: 'Level', 'word length (toggle)': 'Word length, by toggling bits', 'word length (sub-LSB tone)': 'Word length, by a tone under 1 LSB',
     'word length (dither)': 'Word length, by its dither', continuity: 'Continuity', channels: 'Channels', dop: 'DoP', 'de-emphasis': 'De-emphasis', 'bit for bit': 'Bit for bit' };
   const topicOr = (want, have) => (QA.S.help.topics[want] ? want : have);      // a guide topic once it is written, else its neighbour
   // A tile drawn as the readings' tiles are (app.css .tile): a head, rows of a figure, its unit and the note beside it
@@ -962,12 +962,12 @@
     // held no device (app.dacviews' words)
     const rb = D ? (rec.readback && typeof rec.readback === 'object' ? rec.readback : null) : sd.readback;
     const filesRun = D && /^test files/i.test(String(route || ''));
-    const held = D ? (rb ? 'Held while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', not for this program alone' : '') : filesRun ? 'Not held by this program' : null)
-      : sd.open ? 'Open since ' + QA.timeOfDay(sd.heldSince) + (sd.soleUse ? ', for this program alone' : '') : 'Not held by this program';
+    const held = D ? (rb ? 'Opened while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', shared with other programs' : '') : filesRun ? 'Not opened by this program' : null)
+      : sd.open ? 'Open since ' + QA.timeOfDay(sd.heldSince) + (sd.soleUse ? ', for this program alone' : '') : 'Not opened by this program';
     const head = [['Signal from', route, D ? NR : 'not given'], ['Device', dev ? dev.name : null, D ? NR : digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays: choose an audio device or test files'],
       ['Format', D ? D.format : digital ? QA.dacFormat(d) : null, 'no digital source'],
-      ['Held', held, D ? NR : ''],
-      ['Read back', rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, D ? (filesRun ? 'not known on this route' : NR) : sd.open ? 'the device answered nothing' : 'nothing held']];
+      ['Device opened', held, D ? NR : ''],
+      ['Format it reported', rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, D ? (filesRun ? 'not known on this route' : NR) : sd.open ? 'the device answered nothing' : 'no device opened']];
     if (dev && dev.about) head.push(['About it', dev.about]);
     const notes = [];
     if (sd.words) notes.push(sd.words);
@@ -1012,7 +1012,7 @@
     // the output at full scale from the gain; L2 raised by L1 only where no gain was measured, and said so [design 9.1]
     const fs = QA.dacFullScale(gain, l1, l2);
     const fsRow = fs ? dRow('', QA.dacFig(20 * Math.log10(fs.v), 'dBV', true), 'dBV', voltsWords(fs.v))
-      : dRow('', '—', '', checked ? 'not known: no gain measured, and L1 or L2 not known' : notYet);
+      : dRow('', '—', '', checked ? 'not known: no gain measured, and the maximum input or output level not known' : notYet);
     // [design 9.1]: L2 less the gain is the compression at full scale; the check's own reading at the 0 dBFS step first
     const compRow = num(comp) ? dRow('', QA.dacFig(comp, 'dB', true), 'dB', 'compression at full scale')
       : num(gain) && l2 > 0 ? dRow('', QA.dacFig(20 * Math.log10(l2) - gain, 'dB', true), 'dB', 'L2 less the gain')
@@ -1027,7 +1027,7 @@
     const why = (v, dflt) => (D && v === undefined ? NR : dflt);
     const ans = D ? fromRun('answers', ['shownRate', 'shownFormat', 'volume', 'fullScaleV', 'shows']) : { shownRate: d.shownRate, shownFormat: d.shownFormat, volume: d.volume, fullScaleV: d.fullScaleV, shows: d.shows };
     const fsMaker = ans.fullScaleV;
-    const fsFoot = (fs ? (fs.from === 'gain' ? 'From the gain at −20 dBFS' : 'From L1 and L2: no gain measured') + ' · ' : '')
+    const fsFoot = (fs ? (fs.from === 'gain' ? 'From the gain at −20 dBFS' : 'From the maximum input and output levels (L1, L2): no gain measured') + ' · ' : '')
       + (fsMaker > 0 ? 'The maker gives ' + QA.si(+fsMaker, 'V') : 'The maker’s figure: ' + why(fsMaker, 'not given'));
     // the DSD reference output, at 0 dB SA-CD [design 9.2]: as the check measured it, else from the offset and the full
     // scale
@@ -1042,7 +1042,7 @@
     parts.push(`<section class="dac-group"><div class="dac-group-head"><b>Levels and clock</b></div><div class="tiles dac-tiles">`
       + (dsd ? dTile('dac_l1', 'Highest usable level', topicOr('db_sacd', 'dac_level'), [l1Row], 'dB SA-CD: against 0 dB SA-CD, found as L1 is, up to +3.10')
         : dTile('dac_l1', 'Maximum input level (L1)', topicOr('max_input_level', 'dac_level'), [l1Row], 'dBFS: RMS against a full-scale sine'))
-      + dTile('dac_l2', 'Maximum output level (L2)', topicOr('max_input_level', 'dac_level'), l2Rows, dsd ? 'Its output at the highest usable level' : 'Its output at L1')
+      + dTile('dac_l2', 'Maximum output level (L2)', topicOr('max_input_level', 'dac_level'), l2Rows, dsd ? 'Its output at the highest usable level' : 'Its output at the maximum input level (L1)')
       + (dsd ? dTile('dac_sacd', 'Output at 0 dB SA-CD', topicOr('db_sacd', 'dac_level'), [sacdRow], sacd > 0 || !sacdV ? 'The DSD reference output, 1 kHz' : 'From the DSD-to-PCM offset and the output at full scale') : '')
       + dTile('dac_fs', 'Output at full scale', 'dac_full_scale', [fsRow, compRow], fsFoot)
       + dTile('dac_clock', 'Clock offset', 'dac_gate', [ppmRow, driftRow], '')

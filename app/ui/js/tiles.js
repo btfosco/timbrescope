@@ -95,7 +95,7 @@
   const outward = (v, dp, up) => { if (typeof v !== 'number') return v; const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
   // A mark between a tone that counted and one under the noise: the bound may be the counted tone's reading, well over the noise
   const MIXED = 'the leak at one tone beside it is ' + BELOW;
-  const UNREAD = 'too few bins up: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
+  const UNREAD = 'tone too low for this FFT size: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
   const SPREADS = 'the tone spreads too far: a smaller FFT reads it';   // a wandering tone's harmonics reach halfway to each other (spreadCrowded)
   const BESIDE = 'a harmonic beside the tone’s skirt';          // between bins, its skirt over a harmonic's bins: the two can't be told apart (harmonicsBeside)
   const LEAKS = 'the window leaks too much here';               // the tone's leakage stood too far over what it left (measure.leak_trust)
@@ -335,7 +335,7 @@
       const x = nm ? nm[c] : null;
       if (!nm) return row(c, DASH, '', res ? 'needs two steps or more' : '');
       if (!x) return row(c, DASH, '', 'not playing');
-      if (!x.worst) return row(c, DASH, '', 'every band too few bins: more averages or a larger FFT');
+      if (!x.worst) return row(c, DASH, '', 'too few FFT bins in every band: more averages or a larger FFT');
       // the input range changed: the analyzer's own floor stepped with it, about 6 dB a range, so the bands' movement isn't the device's alone
       if (nm.rangesChanged) return row(c, DASH, '', 'not judged: the input range changed (' + nm.ranges.map((r) => (r < 0 ? '−' : '+') + Math.abs(r)).join(', ') + ' dBV)');
       return row(c, m(x.worst.db, 2), 'dB', 'at ' + QA.hzShort(x.worst.hz) + (ok(x.worst.excessDb) ? (x.worst.excessDb > 0 ? ' · ' + m(x.worst.excessDb, 1) + ' dB over chance' : ' · within chance') : ' · chance ' + m(x.worst.chanceDb, 1)) + (nm.ranges && nm.ranges.length > 1 ? ' · ranges changed' : ' · from ' + QA.hzShort(x.from)));
@@ -1254,7 +1254,7 @@
   QA.DAC_HEADS = {
     dac: [['l1Dbfs', 'Maximum input level (L1)'], ['l2V', 'Maximum output level (L2)'], ['gainDbVfs', 'Gain'], ['compressionFs', 'Compression at full scale']],
     nmod: [['sigModNoise', 'Signal modulation noise'], ['noiseModLow', 'Low-level noise modulation']],
-    oob: [['oobNoise', 'Out-of-band noise'], ['images', 'Attenuation of image products'], ['overloadLevel', 'Output at 3 dB over L1']],
+    oob: [['oobNoise', 'Out-of-band noise'], ['images', 'Attenuation of image products'], ['overloadLevel', 'Output 3 dB over the maximum level (L1)']],
     lowlevel: [['lowtone', 'Low-level signals']], jtest: [['jtest', 'J-test']],
   };
   const DAC_STANDING = { verified: 'verified', bound: 'a bound', 'limited by the analyzer': 'limited by the analyzer', 'limited by the test signal': 'limited by the test signal', 'not judged': 'not judged' };

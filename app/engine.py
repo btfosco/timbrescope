@@ -1044,7 +1044,7 @@ def mains_move_checks(meta: dict, what: str) -> List[dict]:
     if mv:
         out.append({"level": "ok", "text": (
             f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin {MAINS_CLEAR_BINS} or more "
-            f"from it, out of the hum line's own lobe (a strong line's skirt reaching further is checked tone by tone): "
+            f"from it, clear of the hum line itself (a strong line's skirt reaching further is checked tone by tone): "
             + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
     if dr:
         out.append({"level": "warn", "text": (
@@ -1343,11 +1343,11 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
     what = "THD, THD+N or SNR" if any(st[c].get("thdn") is None for st in low for c in played if unread(st, c)) else "THD or SNR"
     if no_thd and level_sweep:
         f = steps[0]["f"]
-        out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too few FFT bins up to tell harmonics from it, so "
+        out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too low for this FFT size to tell its harmonics from it, so "
                                              + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have")
                                              + f" {what}: a larger FFT size per step reads them."})
     elif no_thd:
-        out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
+        out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too low for this FFT size to tell harmonics from the "
                                              f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no {what}: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
     beside = [st for st in steps if any(st.get(c) and st[c].get("harmonicsBeside") for c in played)]
@@ -2125,7 +2125,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             elif t.harmonics_unread and not t.harmonics_beside and math.isfinite(t.fundamental_dbv):
                 # a tone too low for the longest reading to tell its harmonics from it: nothing says it isn't noise
                 raise MeasureError(f"The probe, {p:+.1f} dBV at the device, reads {t.fundamental_dbv:+.1f} dBV at the {side} input, "
-                                   f"but at {rec.tone_hz:.3g} Hz on {n} points the tone is too few FFT bins up for its THD+N to be "
+                                   f"but at {rec.tone_hz:.3g} Hz on {n} points the tone is too low for its THD+N to be "
                                    "read, so it can't be told from noise: no gain to set the level from. A higher frequency, or a "
                                    f"lower sample rate, reads it. Nothing louder than {p:+.1f} dBV was played.")
             elif (t.thd_db is not None and math.isfinite(t.thd_db) and t.thd_db > PROBE_NOISY_DB
@@ -2347,7 +2347,7 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         # short of the target with no THD+N to say whether it is clipping (a tone too low for even the longest reading
         # to tell its harmonics apart): refused rather than run on unwatched
         raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
-                           f"and at {rec.tone_hz:.3g} Hz its THD+N can't be read (the tone too few FFT bins up), so whether it is "
+                           f"and at {rec.tone_hz:.3g} Hz its THD+N can't be read (the tone too low to tell its harmonics apart), so whether it is "
                            "clipping can't be told. Ask for less, a higher frequency or a lower sample rate.")
     d.update(achievedDbv=round(float(out), 4) if out is not None else None, shortDb=round(float(short), 4), thdnDb=round(float(thdn), 3) if thdn is not None else None,
              trimTries=k + 1)
@@ -3406,8 +3406,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         what = "THD and SNR" if any(chans[c].get("harmonicsUnread") for c in beside) else "SNR"
         # a tone on a bin has a skirt too through a window whose sidelobes never vanish (Kaiser, Equiripple): said as
         # that, with the windows that leave none, not as a tone between bins that Round to the FFT (already On) would cure
-        where = ("is between bins and a few bins up, so its skirt through the window" if window_between else
-                 f"is a few bins up, and {chans[beside[0]].get('noiseWindow') or g['win']} leaves a skirt even on a tone on a bin (its "
+        where = ("is between bins and low in the FFT, so its skirt through the window" if window_between else
+                 f"is low in the FFT, and {chans[beside[0]].get('noiseWindow') or g['win']} leaves a skirt even on a tone on a bin (its "
                  "sidelobes never vanish), which")
         checks.append({"level": "warn", "id": "thd.harmonics_beside", "outcome": "cannot tell", "reason": "harmonics-unresolved", "affects": ["thd", "harmonics"], "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) {where} stands over the bins of its "
                                                 "harmonics: a harmonic there can't be told "
@@ -7953,7 +7953,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     if nm and len(nm["ranges"]) > 1:
         checks.append({"level": "warn", "text": "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
                        + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
-                       "so the Noise modulation view's figure isn't judged against chance. For that view, set Input range to the one "
+                       "so the Noise modulation view's figure may be the range change, not the device. For that view, set Input range to the one "
                        "the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],

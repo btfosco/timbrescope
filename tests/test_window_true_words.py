@@ -181,7 +181,7 @@ def test_a_tone_too_few_bins_up_reads_no_harmonic_looked_for_and_the_level_sweep
     assert r["results"]["fs"] == 192000 and r["results"]["steps"][0]["L"]["harmonicsUnread"]
     rows, foot = tiles(tmp, c, ctl, "tvf", r)["THD at the first step"]
     assert not any("no harmonic above the noise" in x for x in rows), rows
-    assert rows[0].startswith("L —") and "too few bins up" in rows[0], rows
+    assert rows[0].startswith("L —") and "too low for this FFT size" in rows[0], rows
     c.set(tvl={"freq": 20.0, "from": -20.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 32768})
     c.run("tvl", wait=True)
     r = c.results("tvl")

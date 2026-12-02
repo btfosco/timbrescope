@@ -68,19 +68,19 @@ def test_held_and_read_back_are_the_runs_own_never_the_device_held_now(app):
     res = _plant(c, ctl)
     res["dac"]["record"]["readback"] = {"rate": 48000, "physical": "PCM 48k", "width": 24, "soleUse": True}
     kv = _kv(_extra_live(c, ctl, tmp, res, LIVE_HELD))
-    assert kv["Held"] == "Held while it played, for this program alone"
-    assert "48000 Hz" in kv["Read back"] and "24 bits" in kv["Read back"] and "96" not in kv["Read back"]
+    assert kv["Device opened"] == "Opened while it played, for this program alone"
+    assert "48000 Hz" in kv["Format it reported"] and "24 bits" in kv["Format it reported"] and "96" not in kv["Format it reported"]
     # a run that recorded no read-back: not known, never the device held now
     res["dac"]["record"].pop("readback")
     kv = _kv(_extra_live(c, ctl, tmp, res, LIVE_HELD))
-    assert kv["Held"] == "— (not recorded with the run)"
-    assert kv["Read back"] == "— (not recorded with the run)"
+    assert kv["Device opened"] == "— (not recorded with the run)"
+    assert kv["Format it reported"] == "— (not recorded with the run)"
     # a run on the test files route held no device and read none back
     res["dac"]["route"] = "Test files"
     res["dac"]["record"]["route"] = "Test files"
     kv = _kv(_extra_live(c, ctl, tmp, res, LIVE_HELD))
-    assert kv["Held"] == "Not held by this program"
-    assert kv["Read back"] == "— (not known on this route)"
+    assert kv["Device opened"] == "Not opened by this program"
+    assert kv["Format it reported"] == "— (not known on this route)"
 
 
 def test_a_run_without_its_answers_settings_or_power_never_shows_the_settings_in_force(app):
