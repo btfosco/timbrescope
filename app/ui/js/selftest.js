@@ -1831,7 +1831,7 @@
     def('Check: the hookup drawn and confirmed without running anything', async () => {
       await nav('thd');
       if (QA.S.server.hookup.confirmed) await QA.post('/api/v1/hookup/revoke', {});
-      await until('the hookup withdrawn, Check offered', () => !QA.S.server.hookup.confirmed && $('.bar [data-act="check"]') && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
+      await until('the hookup withdrawn, Check offered', () => !QA.S.server.hookup.confirmed && $('.bar [data-act="check"]') && /^Check hookup$/.test($('.bar [data-act="check"]').textContent.trim()));
       const runs0 = QA.S.server.session.runs, job0 = QA.S.server.job ? QA.S.server.job.id : null;
       await click('.bar [data-act="check"]');
       // the drawing as the window shows it, the app's own description of the hookup: across the sheet where it is 700 px

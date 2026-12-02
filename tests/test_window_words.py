@@ -47,7 +47,10 @@ COLLECT = r"""
   // column stands, Tiles… over a card, a short card stretched to its row
   var untidy = function () {
     var bad = [], main = document.getElementById('main'), w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n;
-    while ((n = w.nextNode())) { if (QA.UNIT_GAP.test(n.nodeValue)) bad.push('parted: ' + n.nodeValue.slice(0, 80)); QA.UNIT_GAP.lastIndex = 0; }
+    while ((n = w.nextNode())) {
+      if (n.parentElement && n.parentElement.closest('.nw, option, select, textarea')) continue;       // kept whole, or not text that wraps
+      if (QA.UNIT_GAP.test(n.nodeValue)) bad.push('parted: ' + n.nodeValue.slice(0, 80)); QA.UNIT_GAP.lastIndex = 0;
+    }
     document.querySelectorAll('.table-head').forEach(function (h) {
       if (/\b(DBV|DBC|DBU|DBFS|KHZ|HZ)\b/.test(h.innerText)) bad.push('re-cased: ' + h.innerText.replace(/\s+/g, ' ').slice(0, 80));
       var row = h.parentElement.querySelector('.table-row'); if (!row) return;

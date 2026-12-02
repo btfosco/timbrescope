@@ -153,11 +153,29 @@ window.QA = (() => {
   // its case ("dBV", never "DBV"); a table's heading stands where its column's figures stand.
   const UNIT_GAP = /([\d<>])[ ](?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z]))/g;
   const UNIT_WORD = /(^|[^A-Za-z])((?:[kMmµun]?(?:Hz|Ω|W|V|s)|dB(?:V|u|r|c|FS|A|rG)?|mW|ppm))(?![A-Za-z])/g;
+  const FIGURE_UNIT = /[−+\-<>]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/;
   QA.UNIT_GAP = UNIT_GAP;
   QA.tidyIn = (el) => {
     if (!el || !el.ownerDocument) return;
-    const doc = el.ownerDocument, w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue; if (t.indexOf(' ') >= 0 && /\d /.test(t)) { const u = t.replace(UNIT_GAP, '$1\u00a0'); if (u !== t) n.nodeValue = u; } }
+    // each figure and its unit in a span that doesn't wrap: the words stay as written (a search, a copy, a test of
+    // the text finds them), only the line never breaks between them
+    const doc = el.ownerDocument, w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT), parted = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const t = n.nodeValue, p = n.parentElement;
+      if (t.indexOf(' ') < 0 || !/\d /.test(t) || !p || p.closest('option, select, textarea, script, style, .nw')) continue;
+      UNIT_GAP.lastIndex = 0; if (UNIT_GAP.test(t)) parted.push(n);
+    }
+    parted.forEach((n) => {
+      const t = n.nodeValue, frag = doc.createDocumentFragment(), re = new RegExp(FIGURE_UNIT.source, 'g');
+      let at = 0;
+      for (let m = re.exec(t); m; m = re.exec(t)) {
+        if (m.index > at) frag.appendChild(doc.createTextNode(t.slice(at, m.index)));
+        const sp = doc.createElement('span'); sp.className = 'nw'; sp.textContent = m[0]; frag.appendChild(sp); at = m.index + m[0].length;
+      }
+      if (at === 0) return;
+      if (at < t.length) frag.appendChild(doc.createTextNode(t.slice(at)));
+      n.parentNode.replaceChild(frag, n);
+    });
     // a menu near the column's left edge opens to the right, so its items never run past the box that holds it
     el.querySelectorAll('details.menu').forEach((d) => {
       const sm = d.querySelector('summary'), items = d.querySelector('.menu-items'), box = d.closest('main') || doc.body;
