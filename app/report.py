@@ -1822,20 +1822,30 @@ def _dac_rows(r: dict) -> list:
 def _check_lines(r: dict, above: bool = True) -> List[str]:
     """The checks under a run's readings. A digital run's procedures' checks are rows of its readings table (each a short
     sentence, what fell short a row of its own: app.dacviews), and a reading's standing is said in its row: with the
-    readings printed above (above), those are left out here; every other check of the run in the page's words, one this
-    version does not know as an older run kept it. An analogue run's checks as they were."""
+    readings printed above (above), those are left out here; every other check of the run in the page's words (a
+    procedure's check with its own result and reason, one this version does not know as an older run kept it, its
+    reason not recorded). An analogue run's checks as they were."""
     if not plots.is_generic(r):
         return [("✓ " if c["level"] == "ok" else "! ") + c["text"] for c in r.get("checks", [])]
     from dac import names as NM
+    from dac import text as _T
+    copies = NM.procedure_copies(r)
     out = []
     for c in r.get("checks") or []:
         cid, text = NM.run_check_id(c), str(c.get("text") or "")
         word = c.get("outcome") or {"bad": "failed", "warn": "cannot tell", "ok": "confirmed"}.get(c.get("level"), "noted")
-        if cid is None or cid == "reading.limited":
-            fam = NM.family(text)[0]
-            if above and (fam or cid):
-                continue                           # said above: a procedure's own check, or a reading's standing
-            d = NM.describe(fam, word, None) if fam else NM.describe(None, word, NM.NOT_RECORDED)
+        k = copies.get(_T.minus(text)) if cid is None else None
+        if above and (k is not None or cid == "reading.limited"):
+            continue                               # said above: a procedure's own check, or a reading's standing
+        if k is not None:
+            d = NM.describe(NM.family(k.get("name"))[0], k.get("word"), k.get("reason"), k.get("reasons"))
+        elif cid == "reading.limited":
+            m = NM.RUN_WARNINGS[0][0].search(text)
+            st = m.group("st") if m else ""
+            d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or (
+                "analyzer-limited" if st == "limited by the analyzer" else "signal-limited" if st else None))
+        elif cid is None:
+            d = NM.describe(None, word, NM.NOT_RECORDED)
         else:
             d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or NM.RUN_REASONS.get(cid))
         out.append(f"{d['mark']} {d['word']}: {NM.said_words(text)}")
