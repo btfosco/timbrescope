@@ -1111,7 +1111,7 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
 
 WEAKEST = ("failed", "cannot tell", "not shown", "noted", "confirmed", "not applicable")
 # the labels from the most to the least that needs the person: a row's label is its weakest member's or cell's
-LABEL_ORDER = ("failed", "unrecorded", "missing", "unusable", "inconclusive", "limited", "noted", "confirmed", "none")
+LABEL_ORDER = ("failed", "unrecorded", "missing", "unusable", "inconclusive", "limited", "signal", "noted", "confirmed", "none")
 # the reasons that come of the analyzer's characterisation: one notice says them, with the way to the Analyzer page
 CHARACTERISATION = ("no-characterisation", "no-own-figure", "no-loopback")
 NOTICE_MAX = 160

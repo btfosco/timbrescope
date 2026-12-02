@@ -170,3 +170,8 @@ def test_no_two_checks_share_a_displayed_name():
     shared = {n: f for n, f in by_name.items() if len(f) > 1}
     assert not shared, shared
     assert NM.UNKNOWN_CHECK not in by_name
+
+
+def test_a_figure_limited_by_the_test_signal_is_never_said_to_be_limited_by_the_analyzer():
+    assert NM.describe("own", "cannot tell", "signal-limited")["word"] == "limited by the test signal"
+    assert NM.describe("own", "cannot tell", "analyzer-limited")["word"] == "limited by the analyzer"

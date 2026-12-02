@@ -376,6 +376,7 @@ LABELS = {
     "confirmed": ("✓", "confirmed"), "failed": ("✗", "failed"),
     "missing": ("○", "not checked"), "unusable": ("○", "not checked"),
     "inconclusive": ("?", "inconclusive"), "limited": ("◐", "limited by the analyzer"),
+    "signal": ("◐", "limited by the test signal"),
     "noted": ("i", "noted"), "unrecorded": ("◇", "reason not recorded"), "none": ("–", "does not apply"),
 }
 # limits on what the table below holds, so a cell, a notice and a row stay short (tests/test_check_reasons.py)
@@ -513,7 +514,7 @@ REASONS = {
     # limited by the analyzer or the signal
     "analyzer-limited": _r("limited", "analyzer's own", "Within three times of the analyzer's own figure.",
                            "Part of the figure may be the analyzer's: the device is at least this good.", "Nothing to do."),
-    "signal-limited": _r("limited", "test signal", "Within three times of the test signal's own figure.",
+    "signal-limited": _r("signal", "test signal", "Within three times of the test signal's own figure.",
                          "Part of the figure may be the signal's.", "Nothing to do."),
     "near-analyzer": _r("limited", "near analyzer", "Near the analyzer's own: the truth lies in a range.",
                         "The figure is a range, not a point.", "Nothing to do."),

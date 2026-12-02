@@ -228,13 +228,13 @@
 
   // -- the checks: one summary line; opened, the whole run's checks as a table and the tone-by-tone checks as a matrix ----
   P.checksOpen = (page) => !!ui('presentChecks', page);
-  const LCLASS = { confirmed: 'v-confirmed', failed: 'v-failed', missing: 'v-notshown', unusable: 'v-notshown', inconclusive: 'v-cannot', limited: 'v-limited', noted: 'v-noted', unrecorded: 'v-na', none: 'v-na' };
+  const LCLASS = { confirmed: 'v-confirmed', failed: 'v-failed', missing: 'v-notshown', unusable: 'v-notshown', inconclusive: 'v-cannot', limited: 'v-limited', signal: 'v-limited', noted: 'v-noted', unrecorded: 'v-na', none: 'v-na' };
   const result = (x, extra) => `<span class="vw ${LCLASS[x.label] || 'v-na'}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(x.labelWord)}</span>${extra ? `<span class="vw-more">${esc(extra)}</span>` : ''}`;
   const summaryHtml = (page, p) => {
     const t = p.checkTable || { run: [], tone: [], counts: {} };
     const rows = t.run.concat(t.tone);
     if (!rows.length) return `<section class="checks" aria-label="Checks"><div class="ck-line"><span class="grow">No checks were made after this run.</span></div></section>`;
-    const order = ['failed', 'reason not recorded', 'not checked', 'inconclusive', 'limited by the analyzer', 'noted', 'confirmed', 'does not apply'];
+    const order = ['failed', 'reason not recorded', 'not checked', 'inconclusive', 'limited by the analyzer', 'limited by the test signal', 'noted', 'confirmed', 'does not apply'];
     const counts = Object.keys(t.counts).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((w) => {
       const r = rows.find((x) => x.labelWord === w) || {};
       return `<span class="ck-count ${LCLASS[r.label] || ''}"><i aria-hidden="true">${esc(r.mark || '')}</i>${t.counts[w]} ${esc(w)}${w === 'failed' ? ' (above)' : ''}</span>`;
