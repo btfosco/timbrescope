@@ -162,7 +162,7 @@ def test_the_grade_is_on_the_figure_graded_and_a_failed_limit_is_in_the_line():
     g = p["grade"]
     assert g["state"] == "fail" and g["figure"] == "thdn" and g["metric"] == "THD+N" and g["channels"] == {"L": False, "R": False}
     assert [f["id"] for f in p["figures"] if f["graded"]] == ["thdn"]
-    assert "limit failed: THD+N" in p["line"]["text"] and p["line"]["level"] == "bad"
+    assert "limit FAIL: THD+N" in p["line"]["text"] and p["line"]["level"] == "bad"      # PASS and FAIL: a limit's words
     assert PR.present("thd", _got("analogue_thd_cancelled"))["grade"] is None
 
 
@@ -249,15 +249,16 @@ def test_an_analysis_setting_changed_shows_it_analysed_again_and_as_measured_put
         ctl.set_analysis("thd", "now")
 
 
-def test_the_grid_has_a_row_a_check_its_verdict_the_weakest_and_the_line_counts_the_rows():
+def test_the_table_has_a_row_a_check_its_label_the_weakest_and_the_line_counts_the_rows():
     p = PR.present("thd", _got("dac_thd"))
-    rows = p["checkRows"]
-    assert len({(r["family"], r["name"]) for r in rows}) == len(rows) and len(rows) < len(p["checks"])
+    rows = p["checkTable"]["run"] + p["checkTable"]["tone"]
+    assert len({r["name"] for r in rows}) == len(rows) and len(rows) < len(p["checks"])
     every = {k["id"]: k for k in p["checks"]}
     for r in rows:
-        words = [every[m]["verdict"] for m in r["members"]]
-        assert r["verdict"] == min(words, key=PR.WEAKEST.index)                  # never better than its worst stimulus
-    assert p["line"]["text"].startswith(f"{len(rows)} checks:")
+        labels = [every[m]["label"] for m in r["members"]]
+        assert r["label"] == min(labels, key=PR.LABEL_ORDER.index)              # never better than its worst member
+    assert sum(p["checkTable"]["counts"].values()) == len(rows)                 # counts of checks, not of tones
+    assert sum(int(x.split()[0]) for x in p["line"]["text"].split(" · ") if x.split()[0].isdigit()) == len(rows)
     assert sorted(m for r in rows for m in r["members"]) == sorted(every)      # every check of the run in one row
 
 
@@ -278,7 +279,7 @@ def test_a_limit_on_another_reading_that_fails_is_named_and_the_figure_s_chip_ke
     v = dict(got["verdict"], own=True, more=[{"reading": "Gain", "label": "Gain", "state": "fail", "passes": {"L": False}}])
     p = PR.present("thd", dict(got, verdict=v))
     assert p["grade"]["own"] == "pass" and p["grade"]["overall"] == "fail"
-    assert "limit failed: Gain" in p["line"]["text"] and "THD+N" not in p["line"]["text"].split("limit failed:")[1]
+    assert "limit FAIL: Gain" in p["line"]["text"] and "THD+N" not in p["line"]["text"].split("limit FAIL:")[1]
 
 
 
@@ -423,10 +424,12 @@ def test_a_clipped_run_dashes_what_its_tiles_dash_and_keeps_its_bounds_outward()
 def test_a_warning_that_a_shown_figure_could_not_be_read_is_a_problem_and_no_line_is_clean_without_checks():
     got = _got("analogue_thd")
     res = copy.deepcopy(got["results"])
-    res["checks"] = [{"level": "warn", "id": "thd.leak_read_nothing", "outcome": "cannot tell", "affects": ["thdn", "snr"],
+    res["checks"] = [{"level": "warn", "id": "thd.leak_read_nothing", "outcome": "cannot tell", "reason": "leakage", "affects": ["thdn", "snr"],
                       "text": "The window leaks over the noise: THD+N and SNR could not be read."}]
     p = PR.present("thd", dict(got, results=res))
-    assert p["line"]["head"] == "Read with a reservation" and "THD+N and SNR could not be read" in p["problems"][0]["text"]
+    # a notice says the consequence and what to do; the check's own words are its evidence, never the notice's
+    assert p["line"]["head"] == "Read with a reservation" and p["notices"] and p["notices"][0]["cause"] == "leakage"
+    assert "THD+N and SNR could not be read" in p["checks"][0]["evidence"]["words"]
     res["checks"] = []
     q = PR.present("thd", dict(got, results=res))
     assert q["line"]["head"] == "No checks made"
@@ -446,9 +449,10 @@ def test_a_partial_grade_keeps_its_channels_beside_a_rule_and_a_bound_s_percent_
 def test_continuity_s_evidence_is_each_pilot_s_row_as_the_page_drew_it():
     p = PR.present("thd", _got("dac_thd"))
     k = next(k for k in p["checks"] if k["family"] == "continuity")
-    rows = k["evidence"]["rows"]
     named = {s["id"]: s["name"] for s in p["stimuli"]}
-    # the four pilot observations, each its record, channel, word and what the pilots found
+    # every record a row; the four played between pilots: its record, channel, word and what the pilots found
+    rows = [r for r in k["evidence"]["rows"] if "the pilots around" in r[3]]
+    assert len(k["evidence"]["rows"]) == len(k["count"] and k["count"]["of"] and k["evidence"]["rows"]) > 4
     assert len(rows) == 4 and {r[2] for r in rows} == {"confirmed"}
     first = next(r for r in rows if r[0] == named["t90"])
     assert first[1] == "L" and "+14.8 ps" in first[3] and "25.7 ns" in first[3] and "34.3 ns" in first[3]
@@ -469,8 +473,9 @@ def test_a_producer_check_with_no_known_id_keeps_its_words_severity_and_scope_an
                       {"level": "warn", "text": "The block check (7.3) flagged the record of t1: a step. No slip shows."}]
     p = PR.present("thd", dict(got, results=res))
     assert len(p["checks"]) == n0 + 2                                          # the K-checks' copies are not listed again
-    gate = next(k for k in p["checks"] if "clock's gate" in k["evidence"]["words"])
-    glitch = next(k for k in p["checks"] if "flagged the record" in k["evidence"]["words"])
+    gate = next(k for k in p["checks"] if "clock's gate" in k["evidence"].get("words", ""))
+    glitch = next(k for k in p["checks"] if "flagged the record" in k["evidence"].get("words", ""))
+    assert (gate["name"], glitch["name"]) == ("The clock's gate", "Continuity")      # an older run's words: named by what they are
     assert gate["severity"] == "warn" and gate["verdict"] == "cannot tell" and gate["material"]
     assert glitch["coverage"] == "−1 dBFS" and glitch["severity"] == "warn"
 
@@ -486,7 +491,7 @@ def test_a_check_s_scope_is_the_producer_s():
     res["checks"] = [{"level": "warn", "id": "path.unheard", "outcome": "failed", "affects": ["level", "gain"], "channel": "R",
                       "text": "IN R reads no signal, so the gain check leaves it out: is its cable in?"}]
     a = PR.present("thd", dict(got, results=res))
-    assert a["checkRows"][0]["coverage"] == "channel R"
+    assert a["checks"][0]["coverage"] == "channel R" and a["checks"][0]["scope"] == "channel"
 
 
 def test_a_dsd_stream_check_names_its_level_in_db_sa_cd():
@@ -496,7 +501,7 @@ def test_a_dsd_stream_check_names_its_level_in_db_sa_cd():
     res["checks"].append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "affects": ["*"], "part": "t1",
                           "text": "The block check flagged the record of t1."})
     p = PR.present("thd", dict(got, results=res))
-    k = next(k for k in p["checks"] if k["family"] == "stream.glitch")
+    k = next(k for k in p["checks"] if k["id"].startswith("stream.glitch"))
     assert k["stimulus"].endswith("dB SA-CD")
 
 
@@ -630,7 +635,7 @@ def test_a_check_bears_on_a_figure_only_as_its_producer_scoped_it():
     res["checks"].append({"level": "bad", "id": "stream.slip", "outcome": "failed", "affects": ["*"], "part": "t60",
                           "text": "A slip in the record of t60."})
     p = PR.present("thd", dict(got, results=res))
-    slip = next(k for k in p["checks"] if k["family"] == "stream.slip")
+    slip = next(k for k in p["checks"] if k["id"].startswith("stream.slip"))
     by = {f["id"]: f for f in p["figures"]}
     assert "thdn" not in slip["bears"] and by["thdn"]["stimulus"] == "t1"
     assert all(by[f]["stimulus"] in (None, "t60") for f in slip["bears"])

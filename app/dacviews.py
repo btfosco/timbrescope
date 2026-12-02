@@ -384,11 +384,12 @@ def _rows_of(readings: Sequence[dict], levels: _Levels) -> List[List[str]]:
     return rows
 
 
-def _check_row(c: dict) -> List[str]:
-    """A path check or a check on the measurement: its name, its word and what was seen."""
-    word = str(c.get("word") or "")
-    detail = _words(c.get("detail") or "")
-    return [_words(c.get("name") or "check"), word + (f": {detail}" if detail else ""), ""]
+def _check_rows(c: dict) -> List[List[str]]:
+    """A path check or a check on the measurement: its name, what its result is and what was seen (dac.names.check_said:
+    never its members listed in a sentence), then a row each for the members that fell short."""
+    from dac import names as _NM
+    name, said, short = _NM.check_said(c)
+    return [[_words(name), _words(said), ""]] + [["    " + _words(a), _words(b), ""] for a, b in short]
 
 
 def _procedure_title(name: str) -> str:
@@ -1156,7 +1157,7 @@ def _sections(res: Optional[dict]) -> List[dict]:
             # a procedure this run did not ask for: named once with the others, not a dash for each of its readings
             unasked.append(_procedure_title(str(result.get("procedure") or "")))
             continue
-        rows = _rows_of(rs, levels) + [_check_row(c) for c in checks]
+        rows = _rows_of(rs, levels) + [row for c in checks for row in _check_rows(c)]
         if not rows:
             continue
         notes = ([_words(result["summary"])] if result.get("summary") else []) + _notes_of(rs)
@@ -1166,7 +1167,7 @@ def _sections(res: Optional[dict]) -> List[dict]:
                        "notes": [NOT_ASKED_NOTE]})
     if paths:
         sentence = _dac(res).get("sentence")
-        blocks.append({"title": "Path checks (section 6)", "rows": [_check_row(p) for p in paths],
+        blocks.append({"title": "Path checks (section 6)", "rows": [row for p in paths for row in _check_rows(p)],
                        "notes": [_words(sentence)] if sentence else []})
     blocks.append({"title": "The record (11.1)", "rows": _record_rows(res, levels), "notes": aes17_notes(res)})
     return blocks

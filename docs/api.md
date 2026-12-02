@@ -2023,8 +2023,19 @@ for lost lock, `figures.lockLookedAt`: a burst of hiss in any of them, or no dec
 at −20 dB SA-CD or over, `figures.lockLostElsewhere`, fails the check);
 `readback` and `bit for bit` where they exist; on the
 file route `de-emphasis`. Only `failed` says the path is wrong; `not shown` and `cannot tell` say what the run could
-not see, with the reason in `detail`. In a result's `checks` they come out as `ok` (confirmed), `warn` (not shown,
-cannot tell) and `bad` (failed). Every DAC result carries the sentence of what was checked: "path checked for rate,
+not see, with the reason in `detail`. Beside the word, a check records why it is not `confirmed` as a
+short stable code, `reason` (for example `no-loopback`, `not-on-grid`, `under-noise`, `slip`), and each member's own in
+`reasons` (by channel, part, record, or reading and channel: `{"L": "moved"}`, `{"k1H3:t1|R": "under-noise"}`); a
+confirmed check has neither, and a run kept before reasons were recorded has none (the window then says "reason not
+recorded"). The word,
+`detail` and `figures` stay as the producer made them; what each code means for the readings and what to do is
+dac/names.py `REASONS`. The analyzer's own margin and continuity say their members in counts in `detail` ("212 of
+240 figures are not three times clear of the analyzer's own: …"); the figures themselves are in `figures.standings`
+and `figures.parts`. In a result's `checks` they come out as `ok` (confirmed), `warn` (not shown, cannot tell) and
+`bad` (failed), each with its `reason` where it has one; the run's own checks carry an `id` (`stream.slip`,
+`stream.glitch`, `procedure.failed`, `reading.limited` with its `reading` and `channel`, `dac.mute`, `clock.gate`,
+`not.built`, `part.unreadable`, `part.left`) and their `reason`; an analogue run's checks carry `reason` beside
+`outcome` where the outcome is not confirmed. Every DAC result carries the sentence of what was checked: "path checked for rate,
 word length, level and continuity" (with test files: for rate and word length only, as a player's volume or equaliser
 passes every measured check).
 
@@ -2390,10 +2401,18 @@ below say, measurement by measurement, what is in it and which settings shape it
   "−1 dBFS", never its code; the default 1 dB below L1), views [{id, name, trace ("full", "reduced": only what an older
   run kept, "none"), stimuli, per}], figures [{id, name, card, order, stimulus, per {L, R | LR | R−L | L→R, R→L: cell},
   standing, why, detail, graded}], missing [{id, name, why}] (a card's figure with nothing read: one line, not a card),
-  checks [{id, family, name, verdict, symbol, stimulus, coverage, affects, material, evidence {head, rows}}] (each as
-  its producer made it, once), checkRows [{id, name, verdict, symbol, at, coverage, members, material, affects}] (the
-  grid's rows: a check a row, its verdict the weakest of the stimuli it was made at, `members` its checks), grade {state ("pass", "marginal", "partial", "fail", "ungraded"), metric, figure,
-  channels, unsure, limit, qualifier, inForce, rules}, line {level, head, text}, problems}`. A cell is `{value, text,
+  checks [{id, family, name, guards, scope, verdict, symbol, label, mark, labelWord, cell, whyWords, means, do, reason,
+  stimulus, coverage, affects, material, evidence {head, rows, words?, stored?}}] (each as its producer made it, once:
+  `label` one of confirmed, failed, missing and unusable (both said "not checked"), inconclusive, limited, noted,
+  unrecorded ("reason not recorded": a run kept before reasons were), from the producer's word and `reason` through
+  dac/names.py `describe`; `stored` the long words of a run kept before, where no rows say them), checkTable {run
+  [rows of the whole run], tone [rows made tone by tone, each with `cells` by part], columns [{id, name}], flat (one
+  tone: one table), counts {label word: n}} (a row a check by its plain name, its label its weakest member's),
+  notices [{id, level ("bad", "warn"), cause, text, rows, action}] (one per cause, failed first, at most 160
+  characters), flags [{level, mark, text}] (the run's worst, then its first reservation), figures' `said {standing,
+  per, reason}` (a card's standing once and its reason in at most eight words), grade {state ("pass", "marginal",
+  "partial", "fail", "ungraded"), metric, figure, channels, unsure, limit, qualifier, inForce, rules}, line {level,
+  head, text}}`. A cell is `{value, text,
   unit, kind, bound, interval, standing, why, alt}` (and `vectorRange` where the reading has it): the value, bound,
   interval and standing copied from the reading
   (never judged again), a bound and an interval's ends rounded outward, the reason a claim needs kept in `why` whatever

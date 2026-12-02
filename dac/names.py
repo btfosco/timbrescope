@@ -622,13 +622,15 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, str]] = None)
             d = describe("continuity", "cannot tell", code or "pilots-unclear")
             out.append([str(label), ch, d["word"], "; ".join(str(w) for w in x["doubts"])])
             continue
-        if pl.get("word") in PILOT_WORDS and pl.get("word") != "confirmed":
+        if pl.get("word") in PILOT_WORDS:
+            # a record played between pilots: what its pilots found, in their own words
             text = str(pl.get("text") or "").strip()
             for w in PILOT_WORDS:
                 if text.lower().startswith(w + ": "):
                     text = text[len(w) + 2:]
-            d = describe("continuity", "failed" if pl["word"] == "failed" else "cannot tell", code or "pilots-unclear")
-            out.append([str(label), ch, d["word"], "the pilots: " + text])
+            d = describe("continuity", {"confirmed": "confirmed", "failed": "failed"}.get(pl["word"], "cannot tell"),
+                         code or ("pilots-unclear" if pl["word"] != "confirmed" else None))
+            out.append([str(label), ch, d["word"], f"the pilots around {label}: " + text])
             continue
         if code:
             d = describe("continuity", "cannot tell", code)
@@ -657,3 +659,36 @@ def _part_of(key: str) -> str:
     """The part a reading's key names after its code ("k1H3:t1|L": " · t1"), put as its level by the page."""
     bits = key.split("|")[0].split(":")
     return (" · " + bits[1]) if len(bits) > 1 and bits[1] else ""
+
+
+SHORT_WORDS = 200          # a check's words printed whole up to this long; longer, a run kept before they were short
+
+
+def said_words(text: str) -> str:
+    """A check's stored words as a person reads them: the window's word for the producer's "cannot tell"."""
+    return re.sub(r"\b([Cc])annot tell\b", lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", str(text or ""))
+
+
+def check_said(c: Dict[str, Any]) -> tuple:
+    """A kept check (its JSON) as the record and the report print it: (its plain name, its label's word and its words,
+    the rows of what fell short). Its words whole where short (a run made now); a run kept before, whose words list
+    its members, said in counts from its figures, the members then rows."""
+    fam, plain = family(c.get("name"))
+    d = describe(fam, c.get("word"), c.get("reason"))
+    words = said_words(c.get("detail") or "")
+    f = c.get("figures") if isinstance(c.get("figures"), dict) else {}
+    short = []
+    if fam == "own":
+        st = f.get("standings") if isinstance(f.get("standings"), dict) else {}
+        short = [[f"{row[0]}, {row[1]}" if row[1] else row[0], row[2]] for k, row in own_rows(f) if st.get(k) != "verified"]
+        if len(words) > SHORT_WORDS:
+            words = f"{len(short)} of {len(st)} figures are not three times clear of the analyzer's own."
+    elif fam == "continuity" and len(words) > SHORT_WORDS:
+        parts = f.get("parts") if isinstance(f.get("parts"), dict) else {}
+        words = (f"No dropout, repeat or splice in {len(f.get('checked') or [])} of {len(parts)} records; "
+                 f"{len(f.get('notChecked') or []) + len(f.get('notTimed') or [])} could not show a slip of one frame.")
+    elif len(words) > SHORT_WORDS:
+        cut = words[:SHORT_WORDS].rsplit(". ", 1)[0]
+        words = cut + ("." if not cut.endswith(".") else "") + " (shortened: the run's record keeps it whole)"
+    head = d["word"] + (f" ({d['cell']})" if d["label"] not in ("confirmed", "failed", "unrecorded", "noted") and d["cell"] else "")
+    return plain if fam else str(c.get("name") or "check"), head + (f": {words}" if words else ""), short

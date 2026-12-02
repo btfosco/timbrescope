@@ -21,6 +21,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from dac import names as NM
+
 from app import dacviews as V
 from app import headline as HL
 from dac import meas, signals
@@ -300,8 +302,9 @@ def test_t19_every_cell_of_both_results_is_readable(real, hand, analysed):
                     # dash
                     assert not BARE_FIGURE.match(row[1]) and row[1] != T.DASH, row
                     continue
-                if row[0] == V.DEPARTURE_LABEL or row[1].split(":")[0] in WORDS:
-                    continue
+                head = row[1].split(":")[0].split(" (")[0]
+                if row[0] == V.DEPARTURE_LABEL or head in WORDS or head in {w for _, w in NM.LABELS.values()}:
+                    continue                    # a check's row: its result in the page's words, then what was seen
                 for x in row[1:]:
                     if x:
                         assert CELL.match(x) or DASH.match(x), (b["title"], row)
@@ -432,12 +435,12 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     # each harmonic appears once, both channels on its row
     h2 = [row for row in rows if row[0] == "Harmonic 2"]
     assert len(h2) == 1 and h2[0][1] and h2[0][2]
-    # path checks in the four words, then the record
+    # path checks by their plain names, each its result in the page's words, then the record
     names = [row[0] for row in rows]
-    lvl = next(row for row in rows if row[0] == "level")
-    assert lvl[1].split(":")[0] in WORDS
+    lvl = next(row for row in rows if row[0] == "Level")
+    assert lvl[1].split(":")[0].split(" (")[0] in {w for _, w in NM.LABELS.values()}
     i_rec = names.index("Route")
-    assert names.index("level") < i_rec
+    assert names.index("Level") < i_rec
     rec = {row[0]: row[1] for row in rows[i_rec:]}
     assert rec["Route"] == "Audio device"
     assert rec["Format"] == "PCM 48 kHz 24-bit"
@@ -471,8 +474,9 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert hrec["Clock offset, DAC against analyzer"] == "— (no clock fit in this result)"
     assert hrec["Dither and seed"] == "triangular (TPDF), seed 7"
     assert hrec["Capture rate as confirmed"].startswith("192000 Hz (nominal")
-    assert hrec["continuity"] == "failed: a slip of 3 frames at −12 s"
-    assert hrec["k1"].startswith("cannot tell: ")
+    # a check by its plain name, its result in the page's words (a hand-made check records no reason: said so)
+    assert hrec["Continuity"] == "failed: a slip of 3 frames at −12 s"
+    assert hrec["k1"].startswith("reason not recorded: ")
     assert hrec["Note"] == "kept"
 
 
@@ -565,7 +569,9 @@ def test_the_record_rows_say_what_the_analysis_record_holds(analysed):
     text = " | ".join(" ".join(row) for row in rows).lower()
     missing = [(p, w) for p, w in _leaves(rec) if T.minus(w).strip().lower() not in text
                and not (len(p) > 2 and p[0] == "signals" and p[2] == "spec")
-               and p != ("capture", "confirmed", "words")]
+               and p != ("capture", "confirmed", "words")
+               # a path check's own word: its row says it in the page's words (above)
+               and not (p[0] == "paths" and w in WORDS)]
     assert not missing, missing
 
 
