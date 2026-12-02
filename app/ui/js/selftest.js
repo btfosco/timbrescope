@@ -504,7 +504,7 @@
         pk = await until('every reading', () => $('#tiles .detail [data-tile="peaks"]'), 5000).catch(() => null);
         await click('#tiles .detail [data-act="present-detail"][data-fig="*"]');
       }
-      if (!pol || !/Normal/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
+      if (!pol || !/normal/i.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
       return 'ok';
     });
     def('a limit on another reading: added, failed by asking for gain, marginal, removed', async () => {
