@@ -8,7 +8,7 @@ APP_NAME = "Timbrescope"
 # The one place the version is set (dac.__version__ follows it; tests/test_version.py holds them together). MAJOR.MINOR.
 # PATCH: MINOR for a release to main that adds a measurement or feature or can move a reading, a verdict, a standing or
 # what an export carries; PATCH for one that moves no reading; each release a heading in docs/changes.md and a tag.
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.9.0"
 CONFIG_DIR = Path.home() / ".timbrescope"            # the app's own memory, apart from any project
 LEGACY_CONFIG_DIR = Path.home() / ".mac-" "qa403"    # what that folder was called under the app's first name
 LEGACY_PROJECTS_DIR = Path.home() / "Documents" / "QA403"      # and the default projects folder of that time

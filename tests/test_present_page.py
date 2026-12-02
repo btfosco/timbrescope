@@ -204,11 +204,8 @@ def test_an_analogue_card_s_detail_is_its_tile_with_its_unit_phase_and_reasons(t
     got = _got(load(name))
     ans = _drawn(tmp_path, got, DETAIL + " return __detail('thd', '" + fig + "');")
     # everything the tile always said is in the card's Detail; the card keeps each channel's figure
-    # (the one difference allowed: a figure that rounds to zero keeps the presentation's sign on the card, "−0.000",
-    # where the tile drops it, "0.000": the card draws the reading's text as given)
     flat = [re.sub(r"\s", "", d) for d in ans["detail"] or []]
-    zero = lambda v: re.sub(r"^([<>]?)−(0(?:\.0+)?)$", r"\1\2", re.sub(r"\s", "", v))      # noqa: E731
-    assert flat and ans["figs"] and all(any(zero(v) in d for d in flat) for v in ans["figs"]), (ans["figs"], ans["detail"])
+    assert flat and ans["figs"] and all(any(re.sub(r"\s", "", v) in d for d in flat) for v in ans["figs"]), (ans["figs"], ans["detail"])
     assert "both below the noise" not in ans["text"] and "Harmonics counted" not in ans["text"]
 
 
@@ -572,17 +569,29 @@ def test_today_s_characterisation_never_changes_what_the_run_s_notices_say(tmp_p
     assert all("next run" in t for t in extra) and (not extra or state in ("outOfDate", "none")), extra
 
 
-@pytest.mark.parametrize("text", ("−0.125", "> −0.125", "< −0.05", "−0.000"))
-def test_a_card_draws_the_reading_s_text_as_given(tmp_path, text):
-    """A card draws a reading's text exactly as the presentation gives it (as 0.8.0's tile did): a sign is never taken
-    away, a negative zero included."""
+@pytest.mark.parametrize("text,drawn", (("−0.125", "−0.125"), ("> −0.125", "> −0.125"), ("< −0.05", "< −0.05"),
+                                        ("−0.0005", "−0.0005"), ("−0.000", "0.000"), ("> −0.00", "> 0.00"), ("−0", "0")))
+def test_a_card_draws_the_reading_s_text_and_never_takes_a_sign_from_a_figure(tmp_path, text, drawn):
+    """A card draws a reading's text as the presentation gives it. The one thing it drops is the sign of a figure that
+    is all zeros ("−0.000" is drawn "0.000", as the tile draws it); a figure with any other digit keeps its sign."""
     got = _got(load("analogue_thd"))
     f = next(f for f in got["present"]["figures"] if f.get("card") and f["per"])
     ch = next(iter(f["per"]))
     f["per"][ch] = dict(f["per"][ch], text=text, unit="dB", bound=None)
     vals = _drawn(tmp_path, got, " return __cards('thd');")["cards"]
-    got_vals = [v for c in vals if c["fig"] == f["id"] for v in c["vals"]]
-    assert text.replace(" ", "") in [v.replace(" ", "") for v in got_vals], got_vals      # (a "<" may take a space)
+    got_vals = [v.replace(" ", "") for c in vals if c["fig"] == f["id"] for v in c["vals"]]
+    assert drawn.replace(" ", "") in got_vals and (drawn == text or text.replace(" ", "") not in got_vals), got_vals
+
+
+def test_a_card_s_second_figure_drops_the_sign_of_a_zero_only(tmp_path):
+    """The smaller figure beside a card's reading (a phase, a percentage) follows the same rule."""
+    got = _got(load("analogue_thd"))
+    f = next(f for f in got["present"]["figures"] if f.get("card") and f["per"])
+    chans = list(f["per"])
+    f["per"][chans[0]] = dict(f["per"][chans[0]], alt="phase −0.0°")
+    f["per"][chans[-1]] = dict(f["per"][chans[-1]], alt="−0.05°" if len(chans) > 1 else "phase −0.0°")
+    text = _drawn(tmp_path, got, " return __cards('thd');")["text"]
+    assert "phase 0.0°" in text and "phase −0.0°" not in text and (len(chans) == 1 or "−0.05°" in text), text
 
 
 def test_fewer_readings_closes_every_reading_whatever_opened_it(tmp_path):

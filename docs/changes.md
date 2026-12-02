@@ -3,6 +3,38 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.9.0, 2 December 2026: why a check is not confirmed, recorded beside it; Level & distortion made readable
+
+**What changed.** Every check now records, beside its word and without changing it, why it is not "confirmed": a
+short code for the check (`reason`) and one for each of its members, a channel, a tone, a record or a reading
+(`reasons`). Where the members differ the check's own reason is "several". The window no longer says "cannot tell":
+it says "not checked", "inconclusive", "limited by the analyzer", "limited by the test signal" or "failed", with the
+reason in a few words. A run saved by an earlier version has no reasons and says "reason not recorded"; analysing it
+again records them.
+
+Level & distortion is rebuilt on this. Under the run's line it gives the run's worst fault and its first
+reservation; then one notice for each failed check, one for the analyzer's characterisation, and one for any other
+reason there is something to do about, each with its action. A card shows each channel's figure, the standing once,
+and the reading's own qualification where it is short; the rest is in its Detail. The checks are one line of counts
+that opens into a table of the whole run and a table by tone; nothing opens by itself. The same rows are in the
+record, the CSV and the report.
+
+Two checks write shorter words. The analyzer's-own-margin check, when not every figure is verified, gives counts by
+standing ("Of 90 figures beside the analyzer's own, 0 verified; 36 not judged, 36 a bound, 18 limited by the
+analyzer.") where it listed every figure; the figures are rows of its evidence. The continuity check, when it is
+neither confirmed nor failed, gives counts of records where it wrote each record out; the records are rows.
+
+**How far readings move.** No reading, bound, interval, standing, verdict or grade moves: a run analysed again gives
+the same figures and the same verdict for every check. What differs in a stored run:
+
+- Added: `reason` and `reasons` on checks; an `id` on the run's own checks; each continuity record's own doubts.
+- Shorter: the `detail` of the two checks above, and with it the copies of those words in the run's list of checks,
+  in a procedure's summary and in a flag's text. A run's flags are stored in the order found, as before; the window
+  and the report rank a copy, what failed first.
+- For programs: the presentation of a run is version 2. `problems` and `checkRows` are gone; `checkTable`,
+  `notices` and `flags` take their place, and a check carries its label, its reason's words and what it guards
+  (`docs/api.md`).
+
 ## Version 0.8.0, 30 November 2026: one margin against the analyzer's own on the DAC side too, and the range a verified harmonic can still lie in
 
 **What changed.** A single harmonic from a DAC is now marked "limited by the analyzer" by the three-times rule
