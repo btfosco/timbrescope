@@ -1871,7 +1871,7 @@
       await confirmSheet();
       await until('confirmed', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
       await QA.api('PATCH', '/api/v1/settings', { path: { mode: mode0 } });
-      await until('the wiring as it was, to be checked once more', () => QA.settings().path.mode === mode0 && !QA.S.server.hookup.confirmed && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
+      await until('the wiring as it was, to be checked once more', () => QA.settings().path.mode === mode0 && !QA.S.server.hookup.confirmed && /^Check hookup$/.test($('.bar [data-act="check"]').textContent.trim()));
       await click('.bar [data-act="check"]');
       await confirmSheet();
       await until('confirmed as before', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
