@@ -102,7 +102,7 @@
     };
     main.querySelectorAll('table, tr').forEach((t) => { if (shown(t)) check(t, t.tagName === 'TABLE' ? 'a table' : 'a row', t.getBoundingClientRect()); });
     // each run of text where it is drawn: a word that overflows its cell is seen even when the cell fits
-    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .hidden, [hidden], .plot') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .hidden, [hidden], .plot, .sr') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
     const range = document.createRange();
     let n;
     while ((n = walk.nextNode())) {
@@ -127,7 +127,7 @@
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const ownText = (el) => Array.prototype.some.call(el.childNodes, (n) => n.nodeType === 3 && n.textContent.trim());
     document.querySelectorAll('body *').forEach((el) => {
-      if (!el.firstChild || !shown(el)) return;
+      if (!el.firstChild || !shown(el) || (el.closest && el.closest('.sr'))) return;      // (a screen reader's words: never drawn)
       const cs = getComputedStyle(el);
       const clips = cs.textOverflow === 'ellipsis' || ((cs.overflowX === 'hidden' || cs.overflowX === 'clip') && cs.whiteSpace === 'nowrap');
       if (!clips || el.scrollWidth <= el.clientWidth + 1) return;
@@ -144,17 +144,19 @@
     });
     out.push(...QA.offEdges());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
-    document.querySelectorAll('#tiles .tile, #pageExtra .tile').forEach((t) => {
+    document.querySelectorAll('#tiles .tile, #tiles .pc, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;
-      const R = t.getBoundingClientRect(), key = t.getAttribute('data-tile') || '';
+      // (a card of Level & distortion: its figure's text carries its unit, "18.5 bits", and its reason sits in its foot)
+      const R = t.getBoundingClientRect(), key = t.getAttribute('data-tile') || '', card = /(^| )pc( |$)/.test(t.getAttribute('class') || '');
       t.querySelectorAll('.tile-head span, .tval, .tunit, .tsub, .tfoot').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (r.right > R.right + 1 || r.left < R.left - 1)) out.push('out of its tile (' + key + '): “' + txt(el).slice(0, 50) + '”'); });
       const figs = Array.prototype.map.call(t.querySelectorAll('.tval, .tsub'), (x) => x.textContent).join(' ');
       txt(t.querySelector('.tfoot')).split(' · ').forEach((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); if (k && !k[1].split(', ').some((s) => figs.indexOf(s) >= 0)) out.push('a key to a sign that isn’t there (' + key + '): “' + seg.slice(0, 40) + '”'); });
       t.querySelectorAll('.trow').forEach((r) => {
         const v = txt(r.querySelector('.tval')), u = txt(r.querySelector('.tunit'));
         if (v && !/\d/.test(v) && u) out.push('a unit after a dash (' + key + '): “' + v + ' ' + u + '”');
-        if (v && v.indexOf('—') >= 0 && !/\d/.test(v) && !txt(r.querySelector('.tsub'))) out.push('a dash with no reason beside it (' + key + ')');
-        if (QA.WORD_TILES.indexOf(key.replace(/#\d+$/, '')) < 0 && /[A-Za-z]{3,}/.test(v.replace(/\b(of)\b/g, ''))) out.push('a word where a figure belongs (' + key + '): “' + v + '”');
+        if (v && v.indexOf('—') >= 0 && !/\d/.test(v) && !txt(r.querySelector('.tsub')) && !(card && txt(t.querySelector('.pc-why')))) out.push('a dash with no reason beside it (' + key + ')');
+        const word = card ? v && v.indexOf('—') < 0 && !/^(?:[<>≤≥] ?)?[−+-]?\d/.test(v) : /[A-Za-z]{3,}/.test(v.replace(/\b(of)\b/g, ''));
+        if (QA.WORD_TILES.indexOf(key.replace(/#\d+$/, '')) < 0 && word) out.push('a word where a figure belongs (' + key + '): “' + v + '”');
       });
     });
     return out;
@@ -525,28 +527,29 @@
   // A table wider than its column (the Guide open at 1024 to 1200) scrolls sideways rather than squeezing its columns:
   // its rows are made as wide as what they hold (the stripes run across), the scrollbar stays visible, and the edge
   // where more is hidden fades (cue-l, cue-r), until it is scrolled to that end.
-  const cueOne = (el) => {
-    if (el.style.getPropertyValue('--rowmin')) el.style.removeProperty('--rowmin');
-    const sw = el.scrollWidth, cw = el.clientWidth, over = sw > cw + 1;
-    if (over) el.style.setProperty('--rowmin', sw + 'px');
-    el.style.setProperty('--sbw', Math.max(0, el.offsetWidth - cw) + 'px');
+  // where more is hidden: the edge it is hidden past (cue-l, cue-r, cue-d); a box that scrolls is reached from the
+  // keyboard (its arrow keys move it) and named for a screen reader; one that no longer scrolls takes no tab stop
+  const cues = (el) => {
+    const sw = el.scrollWidth, cw = el.clientWidth, over = sw > cw + 1, down = el.scrollHeight > el.clientHeight + 1;
     el.classList.toggle('cue-l', over && el.scrollLeft > 1);
     el.classList.toggle('cue-r', over && el.scrollLeft + cw < sw - 1);
-    el.classList.toggle('cue-d', el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
-    // a box that scrolls is reached from the keyboard too: its arrow keys then move it
-    if ((over || el.scrollHeight > el.clientHeight + 1) && el.hasAttribute && !el.hasAttribute('tabindex')) el.tabIndex = 0;
+    el.classList.toggle('cue-d', down && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    return over || down;
+  };
+  const cueOne = (el) => {
+    if (el.style.getPropertyValue('--rowmin')) el.style.removeProperty('--rowmin');
+    const sw = el.scrollWidth, cw = el.clientWidth;
+    if (sw > cw + 1) el.style.setProperty('--rowmin', sw + 'px');
+    el.style.setProperty('--sbw', Math.max(0, el.offsetWidth - cw) + 'px');
+    const scrolls = cues(el);
+    if (el.hasAttribute && el.dataset) {
+      if (scrolls && !el.hasAttribute('tabindex')) { el.tabIndex = 0; el.dataset.tabbed = '1'; if (el.dataset.name) { el.setAttribute('role', 'region'); el.setAttribute('aria-label', el.dataset.name); } }
+      else if (!scrolls && el.dataset.tabbed) { el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('aria-label'); delete el.dataset.tabbed; }
+    }
   };
   const scrollCues = () => { document.querySelectorAll('.table-scroll').forEach(cueOne); };
   QA.scrollCues = scrollCues;
-  document.addEventListener('scroll', (e) => {
-    const t = e.target;
-    if (t && t.classList && t.classList.contains('table-scroll')) {
-      const sw = t.scrollWidth, cw = t.clientWidth, over = sw > cw + 1;
-      t.classList.toggle('cue-l', over && t.scrollLeft > 1);
-      t.classList.toggle('cue-r', over && t.scrollLeft + cw < sw - 1);
-      t.classList.toggle('cue-d', t.scrollHeight > t.clientHeight + 1 && t.scrollTop + t.clientHeight < t.scrollHeight - 1);
-    }
-  }, true);
+  document.addEventListener('scroll', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('table-scroll')) cues(t); }, true);
 
   // -- actions -----------------------------------------------------------------------------------------------------------------
   const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
@@ -1648,18 +1651,20 @@
   QA.on('tiles-all', () => { delete QA.S.ui.tilesOff[QA.page()]; QA.saveUi(); QA.render(); });
   // a page drawn from its run's presentation (present.js): each selection kept for its page and run
   const presentToggle = (k, page, val) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); const cur = u[page]; u[page] = cur && cur.run === val.run && cur[val.f] === val[val.f] ? null : val; };
-  QA.on('present-detail', (t) => { const pg = QA.page(); presentToggle('presentDetail', pg, { run: (QA.S.results[pg] || {}).runId, fig: t.dataset.fig, f: 'fig' }); QA.render(); });
-  QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !QA.present.checksOpen(pg); QA.render(); });
-  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.render(); QA.present.focus(pg, '[data-act="present-check"][data-id="' + CSS.escape(t.dataset.id) + '"]'); });
+  // each opener of the page drawn from its presentation: its state, then the page drawn again with the focus put back
+  // on the same control (a Detail's close: back on its card's Detail, the first of the two in the page)
+  QA.on('present-detail', (t) => { const pg = QA.page(); presentToggle('presentDetail', pg, { run: (QA.S.results[pg] || {}).runId, fig: t.dataset.fig, f: 'fig' }); QA.present.focus(pg, '[data-act="present-detail"][data-fig="' + CSS.escape(t.dataset.fig) + '"]'); QA.render(); });
+  QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !QA.present.checksOpen(pg); QA.present.focus(pg, '[data-act="present-checks"]'); QA.render(); });
+  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.present.focus(pg, '[data-act="present-check"][data-id="' + CSS.escape(t.dataset.id) + '"]'); QA.render(); });
   // a cell of the checks by tone: its reason under the table (again: put away)
-  QA.on('present-cell', (t) => { const pg = QA.page(); presentToggle('presentCell', pg, { run: (QA.S.results[pg] || {}).runId, row: t.dataset.row, part: t.dataset.part, f: 'key', key: t.dataset.row + '|' + t.dataset.part }); QA.render(); QA.present.focus(pg, '[data-act="present-cell"][data-row="' + CSS.escape(t.dataset.row) + '"][data-part="' + CSS.escape(t.dataset.part) + '"]'); });
+  QA.on('present-cell', (t) => { const pg = QA.page(); presentToggle('presentCell', pg, { run: (QA.S.results[pg] || {}).runId, row: t.dataset.row, part: t.dataset.part, f: 'key', key: t.dataset.row + '|' + t.dataset.part }); QA.present.focus(pg, '[data-act="present-cell"][data-row="' + CSS.escape(t.dataset.row) + '"][data-part="' + CSS.escape(t.dataset.part) + '"]'); QA.render(); });
   // a notice's evidence: the checks open at its first row (a row of the whole run opens; a row by tone, its first cell
   // that is not confirmed is chosen)
   QA.on('present-notice', (t) => { QA.present.openNotice(QA.page(), t.dataset.id); QA.render(); });
   QA.on('present-card', (t) => {
     const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), i = cur.indexOf(t.dataset.fig);
     if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.fig);
-    u[pg] = cur; QA.saveUi(); QA.render();
+    u[pg] = cur; QA.saveUi(); QA.present.focus(pg, '[data-act="present-card"][data-fig="' + CSS.escape(t.dataset.fig) + '"]'); QA.render();
   });
   // another tone or view: the open marker is that selection's, and closes
   QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.S.ui.mk = null; QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });
@@ -1667,6 +1672,7 @@
   QA.on('present-fitted', () => { const pg = QA.page(), u = QA.S.ui.presentFitted || (QA.S.ui.presentFitted = {}); u[pg] = !u[pg]; QA.graph.invalidate(); QA.render(); });
   QA.on('present-mode', async (t) => {
     const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;
+    QA.present.focus(page, '[data-act="present-mode"]');               // the mode's other button, drawn in its place
     (QA.S.ui.modeAsked || (QA.S.ui.modeAsked = {}))[page] = mode;          // the last asked for wins a quick double click
     const r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode }));
     // the reply is the run as now shown: painted at once if the run is still the one on show, nothing changed since, and

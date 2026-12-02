@@ -180,7 +180,7 @@
     return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(sch[k].default)).length };
   };
   const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
-  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
+  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
   // -- what each window costs (GET /windows) ---------------------------------------------------------------------------------
   // Kept per FFT size and window in QA.S.winCosts ({'n|name': the route's entry for it, or {error}}). Asked one window
@@ -1311,16 +1311,17 @@
     if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
-      const off = own.filter((h, i) => unused.indexOf(i) >= 0), names = off.map((h) => (/class="panel-fold"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<b>([^<]*)<\/b>/.exec(h) || [])[1]).filter(Boolean).map((t) => t.replace(/&amp;/g, '&'));
-      own = own.filter((h, i) => unused.indexOf(i) < 0).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(names.length ? names.join(', ') : off.length + ' panels')}</summary>${off.join('')}</details>`]);
+      const topic = (h) => (/^<div class="panel[^"]*" data-panel="([^"]*)"/.exec(h) || [])[1];
+      const off = own.filter((h) => topic(h) in unused);
+      own = own.filter((h) => !(topic(h) in unused)).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(off.map((h) => unused[topic(h)]).join(', '))}</summary>${off.join('')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
-  // what a DAC run of a page does not read, by the place of each panel the page draws (verified one by one: a DAC's
-  // Level & distortion plays from the dac group alone, app/dacsource.plans; its spectrum for display takes this page's
-  // FFT size and window, its markers this page's Display panel; overlays and imported transients are not drawn on one
-  // tone of a DAC run): Level & distortion's Generator, Input, Band and LTspice
-  const DAC_UNUSED = { thd: [0, 1, 2, 5] };
+  // what a DAC run of a page does not read, each panel by its topic and named (verified one by one: a DAC's Level &
+  // distortion plays from the dac group alone, app/dacsource.plans; its spectrum for display takes this page's FFT size
+  // and window, its markers this page's Display panel; overlays and imported transients are not drawn on one tone of a
+  // DAC run)
+  const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' } };
   // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
   // over the settings the step would run with (c.S: the page or the defaults, its saved setup, its own values). While
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any

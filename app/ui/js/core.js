@@ -401,6 +401,9 @@ window.QA = (() => {
       for (const fn of QA.renderers) {
         try { fn(); } catch (e) { console.error(e); QA.report('render', e); }
       }
+      // the control a person used, found again in what was just drawn: the keyboard stays where it was
+      const f = QA.S.ui.focusNext;
+      if (f) { QA.S.ui.focusNext = null; const el = document.querySelector(f); if (el) el.focus(); }
     };
     due = run;
     raf = requestAnimationFrame(run);

@@ -134,3 +134,50 @@ def test_the_readability_check_finds_a_table_past_its_box_and_passes_one_in_a_bo
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+# each opener of the page used as a person uses it: what it opens is open and said so (aria-expanded), the keyboard's
+# focus is back on the control once the page is drawn again, and nothing it shows runs past its box
+OPENED = r"""
+(function (sel) {
+  var el = document.querySelector(sel);
+  if (!el) return null;
+  var key = Array.prototype.map.call(el.attributes, function (a) { return /^data-/.test(a.name) ? '[' + a.name + '="' + a.value + '"]' : ''; }).join('');
+  el.click();
+  return key;
+})
+"""
+AFTER = r"""
+(function (key) {
+  var el = document.querySelector(key), a = document.activeElement;
+  return { expanded: el ? el.getAttribute('aria-expanded') : null, focused: !!(el && a === el), bad: QA.unreadable(),
+           cell: (document.getElementById('ckCell') || {}).textContent || '', detail: !!document.querySelector('#tiles .detail'),
+           ev: !!document.querySelector('#tiles .ck-ev') };
+})
+"""
+
+
+@pytest.mark.parametrize("name", ("a", "d"))
+def test_every_opener_opens_says_so_keeps_the_focus_and_what_it_shows_fits(browser, tmp_path, name):
+    seq = [("notice", "[data-act=present-notice]"), ("notice again", "[data-act=present-notice]"), ("row", ".ck-row-btn"),
+           ("cell", ".cellbtn"), ("detail", ".pc-detail"), ("every", "[data-act=present-detail][data-fig='*']")]
+    steps = [{"eval": OPEN_CHECKS}, {"wait": 300}]
+    for _, sel in seq:
+        steps += [{"eval": "window.__k = " + OPENED + f"({json.dumps(sel)})"}, {"wait": 300},
+                  {"eval": "window.__k ? " + AFTER + "(window.__k) : null"}]
+    out = _measured(browser, tmp_path, name, (1280, 800), steps)
+    for i, (what, _) in enumerate(seq):
+        f = out[2 + 2 * i]                       # (an eval's answer each; a wait answers nothing)
+        if f is None:
+            assert what in ("cell", "every"), (name, what, "no such control")
+            continue
+        assert f["bad"] == [], (name, what, f["bad"][:5])
+        assert f["focused"], (name, what, "the focus was lost")
+        if what in ("row", "notice", "cell"):
+            assert f["expanded"] == "true", (name, what, f)
+        if what == "notice again":
+            assert f["expanded"] == "false", (name, what, f)
+        if what == "cell":
+            assert f["cell"].strip(), (name, f)
+        if what in ("detail", "every"):
+            assert f["detail"], (name, what, f)

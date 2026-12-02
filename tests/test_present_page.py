@@ -360,7 +360,8 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
             k = next((k for k in ans["checks"] if k["family"] == t["head"].lower()), None)
             assert k and k["verdict"].endswith(t["rows"][0]["val"]), (name, t["head"], k)
             for r in t["rows"][1:]:
-                assert any(r["ch"] == row[1] and r["val"] == row[2] and r["sub"] == row[3] and row[3].startswith(f"the pilots around {row[0]}: ")
+                # (its result now carries its mark: "✓ confirmed")
+                assert any(r["ch"] == row[1] and row[2].split(" ", 1)[-1] == r["val"] and r["sub"] == row[3] and row[3].startswith(f"the pilots around {row[0]}: ")
                            for row in k["rows"] if len(row) == 4), (name, r, k["rows"])
             continue
         if t["key"] in cards:                                   # a card: main's tile, every claim
@@ -540,3 +541,29 @@ def test_while_another_run_measures_the_run_on_show_keeps_its_mode_and_drops_its
           " stale: b.indexOf('from the run before') >= 0, mode: b.indexOf('data-act=\"present-mode\"') >= 0 };")
     ans = _drawn(tmp_path, got, js)
     assert ans["a"] and ans["fa"] == 2 and not ans["b"] and ans["stale"] and ans["mode"], ans
+
+
+def test_the_readability_check_reads_the_cards(tmp_path):
+    """QA.unreadable reads Level & distortion's cards as it reads the tiles: a card whose figure is a word is found; the
+    run's own cards pass."""
+    got = _got(load("dac_thd"))
+    assert _drawn(tmp_path, got, " return __cards('thd');")["bad"] == []
+    f = next(f for f in got["present"]["figures"] if f.get("card") and f["per"])
+    ch = next(iter(f["per"]))
+    f["per"][ch] = dict(f["per"][ch], text="nothing here", unit="")
+    bad = _drawn(tmp_path, got, " return __cards('thd');")["bad"]
+    assert any("a word where a figure belongs" in b and "nothing here" in b for b in bad), bad
+
+
+@pytest.mark.parametrize("state", ("current", "skipped", "outOfDate", "none"))
+def test_today_s_characterisation_never_changes_what_the_run_s_notices_say(tmp_path, state):
+    """Whatever the analyzer holds today, for these inputs or another wiring, the run's notices are what the run
+    recorded; the next run's notice is added only where the run has none of its own and today's would not judge it."""
+    got = _got(load("dac_thd"))
+    js = (" QA.S.char = { connected: true, wirings: [{ wiring: 'unbalanced', state: '%s' }, { wiring: 'balanced', state: 'current' }] };"
+          " return QA.present.notices('thd').map(function (x) { return x.text; });" % state)
+    said = _drawn(tmp_path, got, js)
+    own = [x["text"] for x in got["present"]["notices"]]
+    assert said[:len(own)] == own, said
+    extra = said[len(own):]
+    assert all("next run" in t for t in extra) and (not extra or state in ("outOfDate", "none")), extra

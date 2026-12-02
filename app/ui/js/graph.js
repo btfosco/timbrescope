@@ -1786,7 +1786,9 @@
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
       const ht = (n, c) => { const f = fig('h' + n), x = f ? f.per[c] || f.per.LR : null; return x ? String(x.text || '—').replace(/ dBc$/, '') : null; };
-      const hsText = ['L', 'R'].map((c) => c + ' ' + ([2, 3, 4, 5].map((n) => ht(n, c)).filter((x) => x !== null).join(', ') || '—')).join(' · ');
+      // a channel's four said once where they are all the same ("H2 to H5 < −151"), and both channels once where alike
+      const hsOf = (c) => { const v = [2, 3, 4, 5].map((n) => ht(n, c)).filter((x) => x !== null); return !v.length ? '—' : v.every((x) => x === v[0]) ? 'each ' + v[0] : v.join(', '); };
+      const hsText = hsOf('L') === hsOf('R') ? 'L and R ' + hsOf('L') : ['L', 'R'].map((c) => c + ' ' + hsOf(c)).join(' · ');
       M.chip = st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
       if (P.fitted(page)) {
         const V = viewOf('spectrum');

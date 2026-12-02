@@ -9,7 +9,7 @@
 // presentation (any page but Level & distortion, a live view, a run of another version) is drawn by the tiles alone.
 (() => {
   const QA = window.QA, esc = QA.esc;
-  const V = 1;
+  const V = 2;
   const CARDS = 8;
   const P = (QA.present = {});
 
@@ -120,7 +120,7 @@
 
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
   const cellHtml = (page, f) => Object.keys(f.per).map((ch) => {
-    const c = f.per[ch] || {}, v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ');
+    const c = f.per[ch] || {}, v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ').replace(/^([<>] )?[−-](0(?:\.0+)?)(?!\d)/, '$1$2');
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     const why = v === '—' && c.why && !(f.said && f.said.reason) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
     return `<div class="trow"><span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${c.alt ? `<span class="tsub num">${esc(c.alt)}</span>` : ''}${why}</div>`
@@ -151,14 +151,15 @@
   };
 
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------
-  const tableHtml = (head, rows, cls) => `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col"${i ? '' : ' class="what"'}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => {
+  // (its first column is a row's heading where it names the row: a record, a reading, a channel)
+  const tableHtml = (head, rows, cls) => { const rowHeads = /^(Record|Reading|Channel)$/.test((head || [])[0] || ''); return `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col"${i ? '' : ' class="what"'}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => {
     const t = String(x === null || x === undefined ? '' : x);
     // a cell of a figure (a number, a sign, a unit) stays on one line; words wrap in their own column
     const num = i > 0 && t.length <= 24 && /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|µs|ms|s|°|frames?))?$/.test(t);
-    return i === 0 ? `<th scope="row" class="what">${esc(t)}</th>` : `<td class="${num ? 'n' : 'w'}">${esc(t)}</td>`;
-  }).join('')}</tr>`).join('')}</tbody></table>`;
+    return i === 0 && rowHeads ? `<th scope="row" class="what">${esc(t)}</th>` : `<td class="${num ? 'n' : i === 0 ? 'what' : 'w'}">${esc(t)}</td>`;
+  }).join('')}</tr>`).join('')}</tbody></table>`; };
   // a table that may be wider or longer than its box scrolls inside a box marked for it, reachable by keyboard
-  const scrollBox = (html, label) => `<div class="table-scroll ck-scroll" tabindex="0" role="region" aria-label="${esc(label)}">${html}</div>`;
+  const scrollBox = (html, label) => `<div class="table-scroll ck-scroll" data-name="${esc(label)}">${html}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
   const cls = (x) => (String(x || '').length <= 24 ? 'n' : 'w');
@@ -193,8 +194,9 @@
     return `<section class="detail" aria-label="Detail of ${esc(f.name)}"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as the run gave it')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div>${scrollBox(figureHtml(page, p, f, tiles), 'Detail of ' + f.name)}</section>`;
   };
 
-  // -- the run's notices: one per cause, the consequence and what to do, a way to its evidence; failed first -------------
-  // what today's analyzer holds, beside what the run recorded, where they differ (the Analyzer page's own words)
+  // -- the run's notices: one per cause, what failed and where, what the figures show, what to do; failed first --------
+  // (and the next run's: the analyzer's characterisation as it stands now, where the next run's readings would not be
+  // judged against it; never a claim about this run's)
   const todayChar = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !C || !C.connected) return null;
@@ -204,25 +206,25 @@
   P.notices = (page) => {
     const p = P.of(page);
     if (!p) return [];
-    const out = (p.notices || []).map((x) => Object.assign({}, x));
+    const out = (p.notices || []).slice();
     const w = p.source === 'dac' ? todayChar() : null;
-    const good = w && (w.state === 'current' || w.state === 'skipped');
-    const ch = out.find((x) => x.cause === 'characterisation');
-    if (ch && w) {
-      if (good && ch.noCharacterisation) Object.assign(ch, { text: ch.text + ' It has been characterised since: analyse again.', action: 'again' });
-      else if (w.state === 'outOfDate') ch.text += ch.noCharacterisation ? ' Today’s characterisation is out of date.' : ' Today’s is out of date.';
-    } else if (!ch && w && !good && w.state !== 'notBuilt' && p.source === 'dac') {
-      // nothing the run recorded, but the next run would not be judged: said for the next run, once
-      out.push({ id: 'characterisation', level: 'warn', cause: 'characterisation', rows: [], action: 'characterise',
+    if (w && (w.state === 'none' || w.state === 'outOfDate') && !out.some((x) => x.cause === 'characterisation')) {
+      out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: 'characterise',
         text: w.state === 'none' ? 'The analyzer is not characterised for these inputs: the next run’s readings will not be judged.' : 'The analyzer’s characterisation is out of date: the next run’s readings will not be judged.' });
     }
     return out;
   };
+  // a notice's evidence is open where the checks are open at its first row (a row of the whole run, or a cell of its row)
+  const noticeOpen = (page, x) => {
+    if (!P.checksOpen(page) || !(x.rows || []).length) return false;
+    const c = ui('presentCheck', page), e = ui('presentCell', page), run = runOf(page);
+    return !!((c && c.run === run && c.id === x.rows[0]) || (e && e.run === run && e.row === x.rows[0]));
+  };
   const noticeHtml = (page, x) => {
     const mark = x.level === 'bad' ? '✗' : '!';
-    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer">Characterise the analyzer…</button>`
-      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>` : '';
-    const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${!!(P.checksOpen(page) && (ui('presentCheck', page) || {}).id === x.rows[0])}">Evidence ▸</button>` : '';
+    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer">Characterise the analyzer…</button>` : '';
+    const open = noticeOpen(page, x);
+    const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
     return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${esc(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
   };
 
@@ -231,18 +233,19 @@
   const LCLASS = { confirmed: 'v-confirmed', failed: 'v-failed', missing: 'v-notshown', unusable: 'v-notshown', inconclusive: 'v-cannot', limited: 'v-limited', signal: 'v-limited', noted: 'v-noted', unrecorded: 'v-na', none: 'v-na' };
   const result = (x, extra) => `<span class="vw ${LCLASS[x.label] || 'v-na'}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(x.labelWord)}</span>${extra ? `<span class="vw-more">${esc(extra)}</span>` : ''}`;
   const summaryHtml = (page, p) => {
-    const t = p.checkTable || { run: [], tone: [], counts: {} };
-    const rows = t.run.concat(t.tone);
-    if (!rows.length) return `<section class="checks" aria-label="Checks"><div class="ck-line"><span class="grow">No checks were made after this run.</span></div></section>`;
-    const order = ['failed', 'reason not recorded', 'not checked', 'inconclusive', 'limited by the analyzer', 'limited by the test signal', 'noted', 'confirmed', 'does not apply'];
-    const counts = Object.keys(t.counts).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((w) => {
-      const r = rows.find((x) => x.labelWord === w) || {};
-      return `<span class="ck-count ${LCLASS[r.label] || ''}"><i aria-hidden="true">${esc(r.mark || '')}</i>${t.counts[w]} ${esc(w)}${w === 'failed' ? ' (above)' : ''}</span>`;
-    }).join('<span class="sep" aria-hidden="true"> · </span>');
+    const t = p.checkTable || { run: [], tone: [], counts: {}, marks: {} };
+    const L = p.line || {};
+    const counts = Object.keys(t.counts || {}).map((w) => {
+      const m = (t.marks || {})[w] || ['', ''];
+      return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${t.counts[w]} ${esc(w)}${w === 'failed' ? ' (above)' : ''}</span>`;
+    });
+    const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
+      .concat(counts.length ? counts : [`<span>${esc(L.head || 'No checks made')}</span>`])
+      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}</span>`] : []).filter(Boolean)
+      .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
-    const lim = /· (limit (?:FAIL|PASS).*)$/.exec((p.line || {}).text || '');
-    const limit = lim && (p.grade || {}).inForce ? `<span class="sep" aria-hidden="true"> · </span><span class="ck-limit">${esc(lim[1])}</span>` : '';
-    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts">${counts}${limit}</span>${QA.infoBtn('session_check', 'About the checks')}<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button></div>`;
+    const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
+    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts">${said}</span>${QA.infoBtn('session_check', 'About the checks')}${toggle}</div>`;
   };
   // a check's evidence, opened under its row: what it guards and why, then its rows (a table that scrolls inside its own
   // box where long), its short words, and a run kept before: its stored words behind a control, in a bounded box
@@ -250,12 +253,12 @@
     const ev = (member ? member.evidence : r.evidence) || {};
     const x = member || r;
     const lines = [r.guards ? `<span><b>Guards:</b> ${esc(r.guards)}</span>` : '', x.whyWords ? `<span><b>Why:</b> ${esc(x.whyWords)}</span>` : '',
-      !r.notice && x.means ? `<span><b>For the readings:</b> ${esc(x.means)}</span>` : '', !r.notice && x.do ? `<span><b>What to do:</b> ${esc(x.do)}</span>` : ''].filter(Boolean).join('');
+      !r.notice && x.do ? `<span><b>What to do:</b> ${esc(x.do)}</span>` : ''].filter(Boolean).join('');
     const rows = (ev.rows || []).map((row) => row.map((c) => (typeof c === 'string' ? QA.present.named(page, P.public(c)) : c)));
     const table = rows.length ? (rows.length > 8 ? scrollBox(tableHtml(ev.head, rows, 'ev'), r.name + ': evidence') : tableHtml(ev.head, rows, 'ev')) : '';
     const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${esc(QA.present.named(page, P.public(w)))}</div>`).join('');
     const stored = [].concat(ev.stored || []).filter(Boolean);
-    const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
+    const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
     const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter(Boolean)
       .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { guards: '', notice: true }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords }))}</div>`).join('');
     const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
@@ -265,12 +268,14 @@
     const opened = ui('presentCheck', page);
     const body = rows.map((r) => {
       const on = !!(opened && opened.run === runOf(page) && opened.id === r.id);
-      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', r.label !== 'failed' && r.cell !== r.labelWord ? r.cell : '', r.count && r.count.short ? r.count.short + ' of ' + r.count.of + ' ' + (r.count.what || '') : ''].filter(Boolean).join(' · ');
-      const means = r.label === 'confirmed' ? '' : r.notice ? (r.label === 'failed' ? 'said above' : 'see the notice above') : (r.means || '');
-      return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}"><th scope="row" class="what">${esc(r.name)}</th><td class="w">${result(r, extra)}</td><td class="w nt">${esc(means)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}" title="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
+      // its count by the window's words (the analyzer's own margin: its figures by standing), else its short reason
+      const by = r.count && r.count.by ? Object.keys(r.count.by).map((w) => r.count.by[w] + ' ' + w).join(' · ') : '';
+      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', by || (r.label !== 'failed' && r.cell !== r.labelWord ? r.cell : '')].filter(Boolean).join(' · ');
+      const why = r.label === 'confirmed' ? '' : r.notice ? (r.label === 'failed' ? 'said above' : 'see the notice above') : (r.whyWords || '');
+      return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}"><th scope="row" class="what">${esc(r.name)}</th><td class="w">${result(r, extra)}</td><td class="w nt">${esc(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}" title="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
         + (on ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, r)}</td></tr>` : '');
     }).join('');
-    return `<table class="dt ck-run"><colgroup><col class="c-check"><col class="c-result"><col class="c-means"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col">Result</th><th scope="col">What it means</th><th scope="col" aria-label="Evidence"></th></tr></thead><tbody>${body}</tbody></table>`;
+    return `<table class="dt ck-run"><colgroup><col class="c-check"><col class="c-result"><col class="c-why"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col">Result</th><th scope="col">Why</th><th scope="col"><span class="sr">Evidence</span></th></tr></thead><tbody>${body}</tbody></table>`;
   };
   const toneTableHtml = (page, p, t) => {
     const sel = ui('presentCell', page), on = sel && sel.run === runOf(page) ? sel : null;
@@ -279,43 +284,47 @@
       const x = r.cells[c.id];
       if (!x) return '<td class="tc na"><span aria-label="does not apply">–</span></td>';
       const picked = !!(on && on.row === r.id && on.part === c.id);
-      const words = x.label === 'confirmed' ? x.labelWord : x.cell;
-      return `<td class="tc"><button type="button" class="cellbtn ${LCLASS[x.label] || ''}${picked ? ' on' : ''}" data-act="present-cell" data-row="${esc(r.id)}" data-part="${esc(c.id)}" aria-pressed="${picked}" aria-label="${esc(r.name + ' at ' + c.name + ': ' + x.labelWord + (x.label === 'confirmed' ? '' : ', ' + x.cell))}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(words)}</button></td>`;
+      const words = x.label === 'confirmed' ? '' : x.cell;          // (confirmed: its mark alone, the legend says it)
+      return `<td class="tc"><button type="button" class="cellbtn ${LCLASS[x.label] || ''}${picked ? ' on' : ''}" data-act="present-cell" data-row="${esc(r.id)}" data-part="${esc(c.id)}" aria-expanded="${picked}" aria-controls="ckCell" aria-label="${esc(r.name + ' at ' + c.name + ': ' + x.labelWord + (x.label === 'confirmed' ? '' : ', ' + x.cell))}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(words)}</button></td>`;
     }).join('')}</tr>`).join('');
-    let said = '<div class="ck-legend">– does not apply at this tone. Select a cell for its reason.</div>';
+    let said = '<div class="ck-legend">✓ confirmed · – does not apply at this tone. Select a cell for its reason.</div>';     // (in the one region a cell explains itself in)
     const r = on && t.tone.find((x) => x.id === on.row), x = r && r.cells[on.part];
     if (x) {
       const k = (p.checks || []).find((y) => y.id === x.id);
       const col = t.columns.find((c) => c.id === on.part) || {};
-      said = `<div class="ck-cell" role="status"><div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b> ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, Object.assign({}, r, { notice: r.notice }), k ? Object.assign({}, k, { whyWords: x.whyWords, means: x.means, do: x.do }) : x)}</div>`;
+      said = `<div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b> ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, Object.assign({}, r, { notice: r.notice }), k ? Object.assign({}, k, { whyWords: x.whyWords, do: x.do }) : x)}`;
     }
-    return scrollBox(`<table class="dt ck-tone">${'<thead>' + head + '</thead>'}<tbody>${body}</tbody></table>`, 'Checks by tone') + said;
+    return scrollBox(`<table class="dt ck-tone">${'<thead>' + head + '</thead>'}<tbody>${body}</tbody></table>`, 'Checks by tone') + `<div class="ck-cell" id="ckCell" role="status">${said}</div>`;
   };
   const checksHtml = (page, p) => {
     const t = p.checkTable || { run: [], tone: [], columns: [], counts: {} };
     const failed = t.run.concat(t.tone).some((r) => r.label === 'failed');
     const open = P.checksOpen(page) && t.run.concat(t.tone).length;
-    if (!open) return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}</section>`;
+    if (!open) return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}</section>`;     // (no checks: its one line)
     const run = t.run.length ? scrollBox(runTableHtml(page, p, t.run, t.flat ? 'Check' : 'The whole run'), 'Checks of the whole run') : '';
     const tone = t.tone.length ? toneTableHtml(page, p, t) : '';
     return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}<div class="ck-grid">${run}${tone}</div></section>`;
   };
 
-  // focus kept on the control that was used, once the page is drawn again (a keyboard user stays where they were)
-  P.focus = (page, sel) => { setTimeout(() => { const el = document.querySelector('#tiles ' + sel); if (el) el.focus(); }, 0); };
+  // focus kept on the control that was used, once the page has been drawn again (QA.render puts it back)
+  P.focus = (page, sel) => { QA.S.ui.focusNext = '#tiles ' + sel; };
+  // a notice's evidence: the checks opened at its first row (a row of the whole run opens; a row by tone, its cell of
+  // the row's own result is chosen); asked again, that row or cell closed
   P.openNotice = (page, id) => {
     const p = P.of(page);
     const x = P.notices(page).find((n) => n.id === id);
     if (!p || !x || !(x.rows || []).length) return;
-    (QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}))[page] = true;
-    const t = p.checkTable || { run: [], tone: [] }, run = runOf(page);
+    P.focus(page, '[data-act="present-notice"][data-id="' + CSS.escape(id) + '"]');
+    const run = runOf(page);
+    if (noticeOpen(page, x)) { ui('presentCheck')[page] = null; ui('presentCell')[page] = null; return; }    // (the checks stay open)
+    ui('presentChecks')[page] = true;
+    const t = p.checkTable || { run: [], tone: [] };
     const r = t.run.find((y) => y.id === x.rows[0]);
-    if (r) { (QA.S.ui.presentCheck || (QA.S.ui.presentCheck = {}))[page] = { run, id: r.id }; P.focus(page, '[data-act="present-check"][data-id="' + CSS.escape(r.id) + '"]'); return; }
+    if (r) { ui('presentCheck')[page] = { run, id: r.id }; return; }
     const tr = t.tone.find((y) => y.id === x.rows[0]);
     if (tr) {
-      const part = Object.keys(tr.cells).find((k) => tr.cells[k].label !== 'confirmed') || Object.keys(tr.cells)[0];
-      (QA.S.ui.presentCell || (QA.S.ui.presentCell = {}))[page] = { run, row: tr.id, part, key: tr.id + '|' + part };
-      P.focus(page, '[data-act="present-cell"][data-row="' + CSS.escape(tr.id) + '"][data-part="' + CSS.escape(part) + '"]');
+      const part = Object.keys(tr.cells).find((k) => tr.cells[k].label === tr.label) || Object.keys(tr.cells)[0];
+      ui('presentCell')[page] = { run, row: tr.id, part, key: tr.id + '|' + part };
     }
   };
 
