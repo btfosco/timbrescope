@@ -1819,23 +1819,26 @@ def _dac_rows(r: dict) -> list:
     return rows
 
 
-def _check_lines(r: dict) -> List[str]:
+def _check_lines(r: dict, above: bool = True) -> List[str]:
     """The checks under a run's readings. A digital run's procedures' checks are rows of its readings table (each a short
-    sentence, what fell short a row of its own: app.dacviews): here only the run's own checks that no procedure made
-    (a slip in the stream, a procedure that failed, the clock's gate), in the page's words, never a reading's standing
-    again; an analogue run's checks as they were."""
+    sentence, what fell short a row of its own: app.dacviews), and a reading's standing is said in its row: with the
+    readings printed above (above), those are left out here; every other check of the run in the page's words, one this
+    version does not know as an older run kept it. An analogue run's checks as they were."""
     if not plots.is_generic(r):
         return [("✓ " if c["level"] == "ok" else "! ") + c["text"] for c in r.get("checks", [])]
     from dac import names as NM
-    from . import present as PR
     out = []
     for c in r.get("checks") or []:
-        cid = c.get("id") or next((i for rx, i in PR._OLD_RUN_WARNINGS if rx.search(str(c.get("text") or ""))), None)
+        cid, text = NM.run_check_id(c), str(c.get("text") or "")
+        word = c.get("outcome") or {"bad": "failed", "warn": "cannot tell", "ok": "confirmed"}.get(c.get("level"), "noted")
         if cid is None or cid == "reading.limited":
-            continue                               # a procedure's own check (a row above), or a reading's standing
-        d = NM.describe(NM.RUN_CHECKS.get(cid), c.get("outcome") or {"bad": "failed", "warn": "cannot tell"}.get(c.get("level"), "noted"),
-                        c.get("reason") or NM.RUN_REASONS.get(cid))
-        out.append(f"{d['mark']} {d['word']}: {NM.said_words(c.get('text') or '')}")
+            fam = NM.family(text)[0]
+            if above and (fam or cid):
+                continue                           # said above: a procedure's own check, or a reading's standing
+            d = NM.describe(fam, word, None) if fam else NM.describe(None, word, NM.NOT_RECORDED)
+        else:
+            d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or NM.RUN_REASONS.get(cid))
+        out.append(f"{d['mark']} {d['word']}: {NM.said_words(text)}")
     return out
 
 
@@ -1952,7 +1955,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
             lines = [ln for o in ["The other tones, not drawn:"] + tones["others"] for ln in _wrap(o, width, 8, indent="   ")]
             y = _put(fig, LEFT, y + 0.02, lines, 8) + _line_h(8) - 0.02
     # what goes under the readings, at the foot of the page: the checks and the settings, wrapped
-    chk = _check_lines(r) if sec["checks"] else []
+    chk = _check_lines(r, sec["readings"]) if sec["checks"] else []
     chk_lines = [ln for t in chk for ln in _wrap(t, width, 8, indent="   ")]
     foot = _wrap(_settings_text(rec, m), width, 7) if sec["settings"] else []
     below = (0.03 + _line_h(8) * len(chk_lines) if chk_lines else 0.0) + (0.01 + _line_h(7) * len(foot) if foot else 0.0)

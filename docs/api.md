@@ -2396,23 +2396,30 @@ below say, measurement by measurement, what is in it and which settings shape it
   `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
   `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
   /api/v1/results/thd/analysis {mode}` sets it (`"as measured"` or `"analysed again"`; 400 for another page).
-  `present` is the page's presentation, made from the run as it was kept (app/present.py): `{v, source ("analogue" or
+  `present` is the page's presentation, made from the run as it was kept (app/present.py): `{v (2: `problems` and
+  `checkRows` of version 1 are gone, their content in `notices`, `flags` and `checkTable`; `line` and
+  `checks[].evidence` take the shapes below), source ("analogue" or
   "dac"), mode {analysis, runId, created}, stimuli [{id, name, level, re, hz, default}] (each part by its real level,
   "−1 dBFS", never its code; the default 1 dB below L1), views [{id, name, trace ("full", "reduced": only what an older
   run kept, "none"), stimuli, per}], figures [{id, name, card, order, stimulus, per {L, R | LR | R−L | L→R, R→L: cell},
   standing, why, detail, graded}], missing [{id, name, why}] (a card's figure with nothing read: one line, not a card),
-  checks [{id, family, name, guards, scope, verdict, symbol, label, mark, labelWord, cell, whyWords, means, do, reason,
-  stimulus, coverage, affects, material, evidence {head, rows, words?, stored?}}] (each as its producer made it, once:
-  `label` one of confirmed, failed, missing and unusable (both said "not checked"), inconclusive, limited, noted,
+  checks [{id, family, name, guards, scope, verdict, symbol, label, mark, labelWord, cell, whyWords, do, reason,
+  reasons, stimulus, coverage, affects, material, count, evidence {head, rows, words?, stored?}}] (each as its producer
+  made it, once: `label` one of confirmed, failed, missing and unusable (both said "not checked"), inconclusive,
+  limited ("limited by the analyzer"), signal ("limited by the test signal"), noted, none ("does not apply"),
   unrecorded ("reason not recorded": a run kept before reasons were), from the producer's word and `reason` through
-  dac/names.py `describe`; `stored` the long words of a run kept before, where no rows say them), checkTable {run
+  dac/names.py `describe`; `reason` the code every member shares, or "several" where they differ, `reasons` each
+  member's own (a code or a list of them); `count` the analyzer's own margin's figures by standing, `{by {standing:
+  n}}`; `stored` the long words of a run kept before, where no rows say them), checkTable {run
   [rows of the whole run], tone [rows made tone by tone, each with `cells` by part], columns [{id, name}], flat (one
-  tone: one table), counts {label word: n}} (a row a check by its plain name, its label its weakest member's),
-  notices [{id, level ("bad", "warn"), cause, text, rows, action}] (one per cause, failed first, at most 160
-  characters), flags [{level, mark, text}] (the run's worst, then its first reservation), figures' `said {standing,
+  tone: one table), counts {label word: n} (worst first), marks {label word: [mark, label]}} (a row a check by its
+  plain name, its label its weakest member's),
+  notices [{id, level ("bad", "warn"), cause, text, head, count?, rows, action}] (one per cause, failed first, at most
+  160 characters; `head` the few words its flag says), flags [{level, mark, text}] (the run's worst, then its first
+  reservation: each the head of its notice), figures' `said {standing,
   per, reason}` (a card's standing once and its reason in at most eight words), grade {state ("pass", "marginal",
   "partial", "fail", "ungraded"), metric, figure, channels, unsure, limit, qualifier, inForce, rules}, line {level,
-  head, text}}`. A cell is `{value, text,
+  head, text, limit (the limits' PASS or FAIL in words, "" where none failed)}}`. A cell is `{value, text,
   unit, kind, bound, interval, standing, why, alt}` (and `vectorRange` where the reading has it): the value, bound,
   interval and standing copied from the reading
   (never judged again), a bound and an interval's ends rounded outward, the reason a claim needs kept in `why` whatever

@@ -84,9 +84,11 @@ def test_the_owner_s_case_says_the_failure_and_the_characterisation_each_once():
     assert p["notices"][0]["text"].startswith("Continuity failed at 0 dBFS")
     assert p["notices"][1]["action"] == "characterise"
     assert [f["level"] for f in p["flags"]] == ["bad", "warn"]
-    assert p["flags"][0]["text"] == "Continuity failed at 0 dBFS" and re.fullmatch(r"\d+ readings not judged", p["flags"][1]["text"])
+    # (the record that broke is named whole: changed on purpose, "at 0 dBFS" said the tone's readings had failed)
+    assert p["flags"][0]["text"] == "Continuity failed at 0 dBFS one range up" and re.fullmatch(r"\d+ readings not judged", p["flags"][1]["text"])
     b = present("b")
-    assert any(n["cause"] == "characterisation" and "not characterised" in n["text"] for n in b["notices"])
+    # ("no usable characterisation": changed on purpose, the run may have had one out of date or for other inputs)
+    assert any(n["cause"] == "characterisation" and "no usable characterisation" in n["text"] for n in b["notices"])
     c = present("c")
     assert not any(n["level"] == "bad" for n in c["notices"]) and not any(f["level"] == "bad" for f in c["flags"])
 
@@ -176,18 +178,22 @@ def test_a_run_kept_before_reasons_says_reason_not_recorded_and_never_prints_its
         ev = k.get("evidence") or {}
         w = ev.get("words") or ""
         # printed words are a sentence or two, never a list: a long one with items listed is kept behind a control
-        assert len(w) <= PR.SHORT_WORDS or (len(w) <= 3 * PR.SHORT_WORDS and len(re.findall(r"; |, ", w)) < 3), w[:120]
+        assert len(w) <= NM.SHORT_WORDS or (len(w) <= 3 * NM.SHORT_WORDS and len(re.findall(r"; |, ", w)) < 3), w[:120]
         if ev.get("stored"):
             assert not ev.get("rows"), k["name"]                         # where rows say it, the rows; else behind a control
     own = next(k for k in p["checks"] if k["family"] == "own")
     assert own["evidence"]["rows"] and not own["evidence"].get("words") and not own["evidence"].get("stored")
 
 
-def test_the_run_s_flag_is_its_worst_and_the_stored_flags_are_worst_first():
+def test_the_run_s_flags_are_stored_as_found_and_shown_worst_first():
+    """Changed on purpose: the stored flags are as the run found them (as 0.8.0 kept them); what shows them ranks a
+    copy. A run whose first flag is a reservation shows its failure first."""
     from app import engine as E
     res = copy.deepcopy(ux("a")["results"])
+    res["checks"] = [{"level": "warn", "text": "A reservation found first."}, {"level": "bad", "text": "A failure found later."}]
     flags = E.run_flags("thd", res)
-    assert flags and flags[0]["level"] == "bad", flags[:2]
+    assert [f["level"] for f in flags[:2]] == ["warn", "bad"]
+    assert E.ranked_flags(flags)[0]["text"] == "A failure found later." and flags[0]["text"] == "A reservation found first."
 
 
 @pytest.mark.parametrize("name", ("a", "d"))
@@ -205,7 +211,8 @@ def test_every_reading_and_the_report_say_a_check_shortly_and_its_members_as_row
             assert not listed.search(str(cell)), str(cell)[:200]
             assert "cannot tell" not in str(cell).lower(), str(cell)[:200]
     own = [r for r in rows if str(r[0]) == "Analyzer's own margin"]
-    assert own and len(own[0][1]) <= 200 and re.search(r"\d+ of \d+ figures", own[0][1]), own
+    # its figures counted by standing (changed on purpose: "N of M are not three times clear" counted unjudged figures)
+    assert own and len(own[0][1]) <= 200 and re.search(r"Of \d+ figures beside the analyzer's own[:,] \d+ ", own[0][1]), own
     sub = rows[rows.index(own[0]) + 1:]
     assert sub and str(sub[0][0]).startswith("    ")                      # what fell short: a row each
     assert len(RP._check_lines(res)) < 10                                  # never a line for each reading's standing
