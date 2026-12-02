@@ -209,3 +209,9 @@ def test_every_reading_and_the_report_say_a_check_shortly_and_its_members_as_row
     sub = rows[rows.index(own[0]) + 1:]
     assert sub and str(sub[0][0]).startswith("    ")                      # what fell short: a row each
     assert len(RP._check_lines(res)) < 10                                  # never a line for each reading's standing
+
+
+def test_every_figure_of_the_analyzer_s_own_margin_is_named():
+    p = present("a")
+    own = next(k for k in p["checks"] if k["family"] == "own")
+    assert own["evidence"]["rows"] and not any(r[0].startswith("a reading of this run") for r in own["evidence"]["rows"])

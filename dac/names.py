@@ -50,6 +50,8 @@ READINGS = {
 }
 for _h in range(2, 11):
     READINGS[f"h{_h}"] = f"H{_h}"
+# a check's own readings with no plain name of their own above ("k1Noise", "k1IdleNoise")
+CHECK_READINGS = {"noise": "Residual's level", "idleNoise": "Idle channel noise"}
 
 # a check's family, by the code its name begins with or its path name (the procedures' own names, dac.model.PATH_CHECKS
 # and the run's own checks by id), and its plain name; FAMILIES says what each guards and the scope its producer
@@ -363,7 +365,7 @@ def reading_name(key: str) -> str:
     m = re.fullmatch(r"k\d+([A-Z]\w*)", code)
     if m:
         inner = m.group(1)[0].lower() + m.group(1)[1:]
-        return READINGS.get(inner, READINGS.get(inner.lower(), "a reading of this run"))
+        return READINGS.get(inner, CHECK_READINGS.get(inner, READINGS.get(inner.lower(), "a reading of this run")))
     return "a reading of this run"
 
 
