@@ -901,3 +901,13 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .ck-tone th.tc { min-width: 64px; vertical-align: bottom; }
 .cellbtn { padding: 1px 4px; }
 .ck-run td .vw-more { white-space: nowrap; }
+/* the checks' tables fit the column at 1280 wide: a result's word whole, what follows it wraps; the matrix compact */
+.ck-run td .vw { white-space: nowrap; }
+.ck-run td .vw-more { white-space: normal; }
+.ck-run col.c-check { width: 26%; } .ck-run col.c-result { width: 32%; } .ck-run col.c-open { width: 44px; }
+.ck-grid .dt th[scope="row"], .ck-grid .dt th.what { min-width: 8.5em; }
+.ck-tone th.tc { min-width: 0; font-size: 10.5px; }
+.ck-tone th.tc, .ck-tone td.tc { padding: 3px 3px; }
+.cellbtn { font-size: 11.5px; padding: 1px 3px; }
+.ck-grid .dt.ck-tone th[scope="row"] { min-width: 15em; }
+.ck-row-btn { color: var(--accent); font-size: 13px; padding: 2px 8px; }

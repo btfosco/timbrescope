@@ -2066,6 +2066,7 @@ SEQUENCE = [
     # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
     "DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts",
     "Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn",
+    "Level & distortion at 1280 and 1440 wide, as opened and with its checks and a Detail open: nothing runs past its box",
     "Noise modulation from the DAC, quick: its tiles readable, every view of its result drawn",
     "Out of band from the DAC, quick: its tiles readable, every view of its result drawn",
     "Low-level signals from the DAC, quick: its tiles readable, every view of its result drawn",
@@ -2100,7 +2101,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 117        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 118        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:

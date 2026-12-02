@@ -38,7 +38,11 @@ MEASURE = r"""
   var row = firstCards.length ? firstCards.filter(function (c) { return Math.abs(c.getBoundingClientRect().top - firstCards[0].getBoundingClientRect().top) < 2; }) : [];
   var failedOrder = ['#titlebar .rf', '#tiles .notice', '#tiles .ck-run tbody > tr[data-row]', '#tiles .ck-tone tbody > tr'].map(function (sel) {
     return Array.prototype.map.call(document.querySelectorAll(sel), function (e) { return /\b(bad|ck-failed)\b/.test(e.className) ? 'bad' : 'other'; }); });
-  return { texts: texts, notices: notices, bad: QA.unreadable(), flagsBottom: top('#titlebar .run-flags') || top('#titlebar .sub'),
+  // the first column of every table of the checks, in lines: never more than two
+  var textLines = function (el) { var r = document.createRange(); r.selectNodeContents(el); var rs = Array.prototype.slice.call(r.getClientRects());
+    var tops = rs.map(function (q) { return Math.round(q.top); }).filter(function (t, i, a) { return a.indexOf(t) === i; }); return tops.length; };
+  var heads = Array.prototype.map.call(document.querySelectorAll('#tiles .checks th[scope=row]'), function (x) { return { text: x.textContent, lines: textLines(x) }; });
+  return { texts: texts, notices: notices, heads: heads, bad: QA.unreadable(), flagsBottom: top('#titlebar .run-flags') || top('#titlebar .sub'),
            noticesBottom: top('#tiles .notices'), cardsRowBottom: row.length ? Math.round(Math.max.apply(null, row.map(function (c) { return c.getBoundingClientRect().bottom; }))) : null,
            graphTop: (function () { var g = document.getElementById('graph'); return g ? Math.round(g.getBoundingClientRect().top) : null; })(),
            failedOrder: failedOrder, vh: vh, page: document.body.innerText };
@@ -84,6 +88,8 @@ def test_the_page_as_opened_and_with_its_checks_open_is_read_without_scrolling_s
         # every failed item before every one that is not: the flags, the notices, the rows of the checks
         for order in got["failedOrder"]:
             assert order == sorted(order, key=lambda x: 0 if x == "bad" else 1), (name, how, got["failedOrder"])
+    for h in checks["heads"]:
+        assert h["lines"] <= 2, (name, size, h)
     for n in opened["notices"]:
         assert n["lines"] <= 2, (name, size, n)
     # the first screen: the run's line, its notices and the first row of cards
