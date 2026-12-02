@@ -50,9 +50,11 @@
   QA.topicBox = (key) => {
     const T = QA.S.help.topics[key];
     if (!T) return '';
-    const body = (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
+    // an (i) opens its first paragraph, about the thing beside it; the rest of the topic folds under "More in the Guide"
+    const paras = T.paras || [], rest = paras.slice(1).map((p) => `<p>${esc(p)}</p>`).join('')
       + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
       + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
+    const body = (paras.length ? `<p>${esc(paras[0])}</p>` : '') + (rest ? QA.fold('topic:' + key, 'More in the Guide', rest, 'hint-fold') : '');
     return `<div class="topic"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="Close" title="Close">✕</button></div>${body}</div>`;
   };
 

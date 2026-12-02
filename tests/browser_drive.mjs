@@ -37,7 +37,7 @@ try {
     if (s.eval !== undefined) out.push(await ev(s.eval));
     else if (s.key) {
       for (let i = 0; i < (s.times || 1); i++) {
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: s.key, code: s.key, windowsVirtualKeyCode: s.vk || 0 });
+        await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown', key: s.key, code: s.key, windowsVirtualKeyCode: s.vk || 0 }, s.text ? { text: s.text } : {}));      // text: a key that types or activates (Enter)
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.key, windowsVirtualKeyCode: s.vk || 0 });
       }
     } else if (s.wait) await sleep(s.wait);

@@ -257,7 +257,7 @@ select.run { border-color: var(--warn); color: var(--warn); } select.applied { b
 .hint.warn { color: var(--warn); } .hint.bad { color: var(--danger); }
 textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 13px; resize: vertical; }
 
-.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(182px, 1fr)); gap: 12px; }
+.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tile.fail { border-color: var(--danger); }
 .sim-col { color: var(--ov3); }
@@ -379,6 +379,7 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .fcard b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard small { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard .fbtns { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }      /* the card keeps its width: its marks and buttons wrap */
+.fcard .fbtns > button:last-child { margin-left: auto; }      /* ✕ stays at the row's end, never alone on a line below */
 .fbtn { height: 20px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text-3); font-size: 10.5px; font-weight: 600; }
 .fbtn.on { background: var(--accent-weak); color: var(--accent); }
 .fv { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 6px; }

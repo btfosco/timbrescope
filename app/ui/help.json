@@ -3294,10 +3294,11 @@
    ]
   },
   "dac_gate": {
-   "title": "Clock wander allowed, clock leakage margin",
+   "hover": "Past these, a reading shows a dash rather than a figure.",
+   "title": "Clock wander limit, clock error margin",
    "paras": [
     "A DAC runs on its own clock, and the program fits the two clocks’ difference before reading anything. What the fit leaves (the scatter of the tone’s timing, σ) is compared with what the tone’s own level and noise predict, and only the excess counts.",
-    "A reading is a dash, with the reason, when the excess is over Clock wander allowed (100 ns by default: a clock being steered, as adaptive USB or a wireless link does), or when the leakage that excess implies stands within Clock leakage margin (10 dB by default) of the figure being reported (together, the clock gate; Clock gate: most excess scatter and Clock gate: margin in earlier versions). Both are starting values, to be confirmed with real DACs. The gate never hides a clock: the readings about the clock itself are never gated, and a gated reading always shows σ and its leakage under the label clock, DAC plus analyzer."
+    "A reading is a dash, with the reason, when the excess is over the Clock wander limit (100 ns by default: a clock being steered, as adaptive USB or a wireless link does), or when the error that excess adds to the figure being reported comes within the Clock error margin of it (10 dB by default). The gate never hides a clock: the readings about the clock itself are never gated, and a gated reading always shows σ and its error under the label clock, DAC plus analyzer. Earlier versions called the two settings Clock gate: most excess scatter and Clock gate: margin, then Clock wander allowed and Clock leakage margin."
    ]
   },
   "dac_formats": {

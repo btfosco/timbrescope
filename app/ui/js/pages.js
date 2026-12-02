@@ -20,8 +20,6 @@
   const chText = (w) => (w.outs.length === 2 ? 'both channels' : w.outs[0] === 'L' ? 'left channel' : 'right channel');
   const rangeText = (r) => (r === 'Auto' ? 'input automatic' : 'input ' + (r ? '+' + r : '0') + ' dBV');
   const time = (iso) => (iso ? iso.slice(11, 16) : '');
-  // a path or an address, escaped, that may break only after a slash (never inside a name)
-  const slashes = (p) => esc(p).replace(/\//g, '/<wbr>');
   const day = (iso) => QA.fmtDay(iso);
 
   // -- what a measurement will play, in words (the hookup sheet, the navigator, the title bar) ------------------------------
@@ -617,8 +615,8 @@
     const grid = 'grid-template-columns: 34px minmax(84px, 1.1fr) minmax(60px, 0.8fr) repeat(6, minmax(82px, 1fr)) 52px';   // the minimums keep the headings whole; the table scrolls sideways when narrower
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
     const IN = 'The analyzer’s input range; blue where it changed', GAIN = ': the gain read at this step', TN = ': distortion and noise against the tone';
-    const heads = tvf ? [['i', '#', '', 'The step’s number'], ['x', 'Frequency', '', 'The tone played at this step'], ['in', 'Input', '', IN], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lphase', 'L phase', cl, 'Left: the phase read at this step'], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rphase', 'R phase', cr, 'Right: the phase read at this step'], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']]
-      : [['i', '#', '', 'The step’s number'], ['x', d ? 'Generator, dBV' : 'Set, dBV', '', 'The generator level played at this step'], ['in', 'Input', '', IN], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level,\u00a0dBV', cl, 'Left: the level it put out'], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level,\u00a0dBV', cr, 'Right: the level it put out'], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']];
+    const heads = tvf ? [['i', '#', '', 'The step’s number'], ['x', 'Frequency', '', 'The tone played at this step'], ['in', 'Input', '', IN], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lphase', 'L phase', cl, 'Left: the phase read at this step'], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rphase', 'R phase', cr, 'Right: the phase read at this step'], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Tries', '', 'Readings taken until two agreed; ✕: they never did']]
+      : [['i', '#', '', 'The step’s number'], ['x', d ? 'Generator, dBV' : 'Set, dBV', '', 'The generator level played at this step'], ['in', 'Input', '', IN], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level,\u00a0dBV', cl, 'Left: the level it put out'], ['Lgain', 'L gain,\u00a0dB', cl, 'Left' + GAIN], ['Lthdn', 'L THD+N,\u00a0dB', cl, 'Left' + TN], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level,\u00a0dBV', cr, 'Right: the level it put out'], ['Rgain', 'R gain,\u00a0dB', cr, 'Right' + GAIN], ['Rthdn', 'R THD+N,\u00a0dB', cr, 'Right' + TN], ['', 'Tries', '', 'Readings taken until two agreed; ✕: they never did']];
     // sorted by a click on a heading; each row keeps its step number, and whether the input range changed going into it
     const table = 'steps-' + page;
     const numbered = rows.map((st, k) => ({ s: st, i: k, changed: k > 0 && rows[k - 1].inputRange !== st.inputRange }));
@@ -886,7 +884,7 @@
       // card is as measured, with the analysis and the limits of its time (C2)
       const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
       // a page drawn from its presentation says a run's summary in its words: no clause number or code
-      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.present.named(page, QA.present.public(x)) : x);
+      const words = (x) => QA.minus(QA.present && QA.present.of(page) && r.meas === page ? QA.present.named(page, QA.present.public(x)) : x);
       const summary = words(pr ? ((pr.results && pr.results.summary) || '') : (r.summary || ''));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
@@ -1077,8 +1075,7 @@
           .concat(cal.outputs.map((r) => ['Out ' + sg(r.rangeDbv, 0) + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)]));
         parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
-      const ap = QA.S.apiInfo || {};
-      parts.push(`<section class="card"><div class="card-head"><b>Scripts and the API</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${slashes(location.origin + '/api/v1')}</span></div><div><span class="muted2">Token and address</span><span>${slashes('~/.timbrescope/api.json')}</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Projects folder</span><span>${slashes(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
+      // Scripts and the API: one section, among the panels above (its address, the projects folder, the version)
       return parts.join('');
     }
     if (page === 'dac') return dacPage();
@@ -1087,7 +1084,7 @@
       // the log's words as kept (the interface reads them), with the hookup's state in the pill's own word; an entry
       // in a line, the rest behind More, except one that says something failed or was refused, given whole
       const logLine = (e) => {
-        const t = String(e.text || '').replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared');
+        const t = QA.minus(String(e.text || '').replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared'));
         return e.kind === 'error' || /\b(fail|FAIL|refus|could ?n[o’']t|stopp|clipp)/.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
       };
       return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;

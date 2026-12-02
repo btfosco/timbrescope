@@ -24,6 +24,39 @@ pytestmark = need_browser
 # every page in the sidebar, opened in turn: its text (outside the Guide) and its hover lines and labels
 COLLECT = r"""
 (async function () {
+  var UNTIDY = (function () {
+  // what is untidy as a class: a figure parted from its unit, a unit re-cased in a heading, a heading not where its
+  // column stands, Tiles… over a card, a short card stretched to its row
+    return function () {
+    var bad = [], main = document.getElementById('main'), w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+      if (n.parentElement && (n.parentElement.closest('.nw, option, select, textarea, svg') || getComputedStyle(n.parentElement).whiteSpace === 'nowrap')) continue;       // kept whole, or not text that wraps
+      // the test's own pattern (not the window's): a figure, a breaking space, a unit
+      if (/(^|[^\d.,])[−+-]?\d[\d.,]* (?:[kMmµ]?(?:Hz|Ω|W|V|s)|dB[A-Za-z]*|%|°)(?![A-Za-z])/.test(n.nodeValue) && n.parentElement.closest('#steps .table-row, #tiles .tval, #tiles .tflow') && !n.parentElement.closest('.pc, .tsub')) bad.push('parted: ' + n.nodeValue.slice(0, 80));
+    }
+    // a degree sign apart from its figure in a tile; an ASCII hyphen for a minus sign before a figure in the readings
+    document.querySelectorAll('#tiles .trow, #steps .table-row, #film .fcard').forEach(function (x) {
+      if (x.closest('.pc')) return;
+      var t = x.textContent;
+      if (/\d °/.test(t)) bad.push('degree: ' + t.slice(0, 60));
+      if (/(^|[\s(\/])-\d/.test(t)) bad.push('hyphen: ' + t.replace(/\s+/g, ' ').slice(0, 60));
+    });
+    document.querySelectorAll('.table-head').forEach(function (h) {
+      if (/\b(DBV|DBC|DBU|DBFS|KHZ|HZ)\b/.test(h.innerText)) bad.push('re-cased: ' + h.innerText.replace(/\s+/g, ' ').slice(0, 80));
+      var row = h.parentElement.querySelector('.table-row'); if (!row) return;
+      Array.prototype.forEach.call(h.children, function (c, i) { var cell = row.children[i]; var al = function (e) { var a = getComputedStyle(e).textAlign; return a === 'start' ? 'left' : a === 'end' ? 'right' : a; }; if (cell && al(c) !== al(cell)) bad.push('aligned: ' + c.textContent); });
+    });
+    // nothing of HTML inside a drawing's text (it would leave the drawing)
+    document.querySelectorAll('svg text *').forEach(function (x) { if (x.namespaceURI !== 'http://www.w3.org/2000/svg') bad.push('html in a drawing: ' + x.textContent); });
+    var tc = document.querySelector('#tiles .tiles-choose');
+    if (tc && tc.offsetParent) { var r = tc.getBoundingClientRect(); document.querySelectorAll('#tiles .tile, #tiles .pc').forEach(function (t) { var q = t.getBoundingClientRect(); if (r.bottom > q.top + 1 && r.top < q.bottom && r.right > q.left && r.left < q.right) bad.push('Tiles… over a card'); }); }
+    document.querySelectorAll('.panels > .panel, .recipe-grid > .recipe-card').forEach(function (c) {
+      var last = c.lastElementChild; if (!last) return;
+      if (c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 48) bad.push('stretched: ' + (c.querySelector('b, .panel-title') || c).textContent.slice(0, 40));
+    });
+    return bad;
+  };
+  })();
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var pages = [];
   document.querySelectorAll('#nav [data-act=nav][data-page]').forEach(function (b) { var p = b.getAttribute('data-page'); if (pages.indexOf(p) < 0) pages.push(p); });
@@ -44,30 +77,7 @@ COLLECT = r"""
     });
     return got;
   };
-  // what is untidy as a class: a figure parted from its unit, a unit re-cased in a heading, a heading not where its
-  // column stands, Tiles… over a card, a short card stretched to its row
-  var untidy = function () {
-    var bad = [], main = document.getElementById('main'), w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), n;
-    while ((n = w.nextNode())) {
-      if (n.parentElement && (n.parentElement.closest('.nw, option, select, textarea, svg') || getComputedStyle(n.parentElement).whiteSpace === 'nowrap')) continue;       // kept whole, or not text that wraps
-      // the test's own pattern (not the window's): a figure, a breaking space, a unit
-      if (/(^|[^\d.,])[−+-]?\d[\d.,]* (?:[kMmµ]?(?:Hz|Ω|W|V|s)|dB[A-Za-z]*|%|°)(?![A-Za-z])/.test(n.nodeValue) && n.parentElement.closest('#steps .table-row, #tiles .tval, #tiles .tflow') && !n.parentElement.closest('.pc, .tsub')) bad.push('parted: ' + n.nodeValue.slice(0, 80));
-    }
-    document.querySelectorAll('.table-head').forEach(function (h) {
-      if (/\b(DBV|DBC|DBU|DBFS|KHZ|HZ)\b/.test(h.innerText)) bad.push('re-cased: ' + h.innerText.replace(/\s+/g, ' ').slice(0, 80));
-      var row = h.parentElement.querySelector('.table-row'); if (!row) return;
-      Array.prototype.forEach.call(h.children, function (c, i) { var cell = row.children[i]; var al = function (e) { var a = getComputedStyle(e).textAlign; return a === 'start' ? 'left' : a === 'end' ? 'right' : a; }; if (cell && al(c) !== al(cell)) bad.push('aligned: ' + c.textContent); });
-    });
-    // nothing of HTML inside a drawing's text (it would leave the drawing)
-    document.querySelectorAll('svg text *').forEach(function (x) { if (x.namespaceURI !== 'http://www.w3.org/2000/svg') bad.push('html in a drawing: ' + x.textContent); });
-    var tc = document.querySelector('#tiles .tiles-choose');
-    if (tc && tc.offsetParent) { var r = tc.getBoundingClientRect(); document.querySelectorAll('#tiles .tile, #tiles .pc').forEach(function (t) { var q = t.getBoundingClientRect(); if (r.bottom > q.top + 1 && r.top < q.bottom && r.right > q.left && r.left < q.right) bad.push('Tiles… over a card'); }); }
-    document.querySelectorAll('.panels > .panel, .recipe-grid > .recipe-card').forEach(function (c) {
-      var last = c.lastElementChild; if (!last) return;
-      if (c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 48) bad.push('stretched: ' + (c.querySelector('b, .panel-title') || c).textContent.slice(0, 40));
-    });
-    return bad;
-  };
+  var untidy = UNTIDY;
   var out = {}, seen = {};             // a text or a label is given once, under the first page that shows it (the
   var once = function (t) { if (seen[t]) return false; seen[t] = 1; return true; };      // whole answer stays small)
   for (var k = 0; k < pages.length; k++) {
@@ -291,3 +301,42 @@ def test_sentences_hold_for_the_run_and_the_route_that_show_them(pages):
     assert loads and all("More" not in h and ("into it at this drive" in h or "Rate it" in h) for h in loads), loads
     # a sweep's step number is not said to be the order played (a refined level sweep sorts its steps)
     assert not [t for n in pages for t in _all(pages, n) if "in the order played" in t]
+
+
+def test_the_tidiness_check_finds_each_class_and_passes_its_tidy_form(tmp_path):
+    """A failing and a passing control for each class the page test reads: a figure parted from its unit, a degree sign
+    apart from its figure, a hyphen for a minus sign."""
+    src = COLLECT[COLLECT.index("  var UNTIDY = (function () {"):COLLECT.index("  var untidy = UNTIDY;")]
+    js = "(function () {\n" + src + r"""
+      var host = document.getElementById('steps'); host.classList.remove('hidden'); host.style.display = 'block';
+      var put = function (html) { host.innerHTML = '<div class="table-row">' + html + '</div>'; return UNTIDY().filter(function (x) { return x.indexOf('Control') >= 0 || /−90\.1|-3\.0|44\.5/.test(x); }); };
+      return { parted: put('<span>Control −90.1 dBV</span>'), kept: put('<span>Control <span class="nw">−90.1 dBV</span></span>'),
+               degree: put('<span>Control 44.5 °</span>'), degreeOk: put('<span>Control 44.5°</span>'),
+               hyphen: put('<span>Control -3.0</span>'), minus: put('<span>Control −3.0</span>') };
+    })()"""
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": js}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert got["parted"] and not got["kept"], got
+    assert got["degree"] and not got["degreeOk"], got
+    assert got["hyphen"] and not got["minus"], got
+
+
+def test_a_fold_opens_from_the_keyboard_keeps_it_across_a_redraw_and_belongs_to_its_project(tmp_path):
+    go = "(async function () { document.querySelector('[data-act=nav][data-page=recipes]').click(); for (var i = 0; i < 50 && QA.page() !== 'recipes'; i++) await new Promise(function (r) { setTimeout(r, 100); }); await new Promise(function (r) { setTimeout(r, 600); }); var s = document.querySelector('.recipe-card details.fold > summary'); s.focus(); return s.parentElement.dataset.fold; })()"
+    redraw = "(async function () { QA.S.ui.recipeFocus = 'line-valve'; QA.render(); await new Promise(function (r) { setTimeout(r, 400); }); var a = document.activeElement; return { tag: a && a.tagName, fold: a && a.parentElement && a.parentElement.dataset ? a.parentElement.dataset.fold : null, open: !!(a && a.parentElement && a.parentElement.open), path: QA.S.server.project.path }; })()"
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": go}, {"key": "Enter", "vk": 13, "text": "\r"}, {"wait": 300}, {"eval": "document.activeElement.parentElement.open"}, {"eval": redraw}])
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    key, opened, after = got[0], got[1], got[2]
+    assert opened, 'Enter on the fold\'s control opens it'
+    assert after["tag"] == "SUMMARY" and after["fold"] == key and after["open"], after
+    assert key.startswith(after["path"] + "|"), (key, after["path"])          # another project's fold is another key

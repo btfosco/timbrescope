@@ -104,6 +104,16 @@ window.QA = (() => {
   };
   // A sweep's graph views as the window names them (the setting keeps its value)
   QA.VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'THD, normalised': 'THD, corrected for the response', 'Harmonics, normalised': 'Harmonics, corrected for the response' };
+  // A topic's hover line: its own (`hover`, at most twelve words), or its first sentence where that is as short
+  QA.topicHover = (topic) => {
+    const T = ((QA.S.help || {}).topics || {})[topic];
+    if (!T) return '';
+    if (T.hover) return T.hover;
+    const first = String((T.paras || [])[0] || '').split(/(?<=[.!?])\s/)[0];
+    return first && first.split(/\s+/).length <= 12 ? first : '';
+  };
+  // a run's words as it kept them, with a true minus sign before a figure (as the tiles print it): "−21.2 dB"
+  QA.minus = (s) => String(s === null || s === undefined ? '' : s).replace(/(^|[^\w.\-])-(?=\d)/g, '$1−');
   QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.

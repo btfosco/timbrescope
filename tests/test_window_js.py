@@ -342,10 +342,10 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: "level"}})
     assert "Run at all 2 levels in “Into 33 Ω”" in page and "into 33 ω" not in page               # a person reads level on the card (R4)
     assert "2 rounds, each kept as a run of its own; steps that don’t follow the level run once" in page
-    assert "A stage at every level." in page and "A step over the project’s ceiling is skipped; the rest still run, in each round." in page
+    assert "A stage at every level." in page and "further over, it is kept as couldn’t run and the rest still run, in each round." in page
     assert "<option selected>every level in turn</option>" in page and ">Run all 2 levels</button>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
-    assert "A stage at 0.1 V." in page and "A step over the project’s ceiling is skipped; the rest still run." in page
+    assert "A stage at 0.1 V." in page and "A step up to 0.1 dB over the ceiling plays at the ceiling; further over, it is kept as couldn’t run and the rest still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
 
 
