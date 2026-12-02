@@ -964,8 +964,8 @@ levels, 19 s.
 
 A recipe measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
-valve and solid-state headphone amplifiers, a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check, and four for a
-DAC: `dac-aes17` "DAC: AES17", `dac-quick` "DAC: quick look", `dac-posting` "DAC: graphs for a review (SBAF)" and `dac-dsd` "DAC: DSD"), `user`
+valve and solid-state headphone amplifiers, `headphone-sbaf` "Headphone amplifier, 330 Ω and 33 Ω (SBAF)" (named "Headphone amplifier, SBAF set" before 0.9.2), a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check, and four for a
+DAC: `dac-aes17` "DAC: AES17", `dac-quick` "DAC: quick look", `dac-posting` "DAC: graphs for a review (SBAF)" ("DAC: posting set" before 0.9.2) and `dac-dsd` "DAC: DSD"), `user`
 (your own, kept with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
 for a device), `device` (the kind of device it is written for: `line`, `amp`, `headphone`, `phono`, `dac` or `analyzer`;
 a project whose `session.kind` names a recipe for a `dac` takes its rated output in volts, the full-scale output;
