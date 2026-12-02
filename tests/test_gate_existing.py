@@ -222,7 +222,8 @@ GOLDEN = {
 }
 
 
-CHECK_FIELDS = ("id", "outcome", "affects", "channel")
+# (and why a check is not confirmed, its reason: a code beside its words, never a figure)
+CHECK_FIELDS = ("id", "outcome", "affects", "channel", "reason", "reasons")
 
 
 def _digest(case):
