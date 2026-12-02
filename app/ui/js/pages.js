@@ -362,7 +362,7 @@
       // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
       // it: cut at the tag, the line read 'suspect: IN L'. The tag may name both inputs ('IN L and IN R: ') or the
       // ratio of the two ('L over R: ')
-      const t0 = run.flags[0].text, t = QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(t0)) : t0;   // by its stimulus's name
+      const t0 = QA.rankFlags(run.flags)[0].text, t = QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(t0)) : t0;   // by its stimulus's name
       const tag = /^(?:IN [LR](?: and IN [LR])*|L over R): /.exec(t);
       const clause = (x) => QA.lowerFirst(x.replace(/(: |\. |\.$).*$/, ''));
       parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
@@ -545,8 +545,9 @@
   // one line saying so, and the way to the Analyzer page's section, never a characterisation started from here (the
   // owner's design, 25 November). Its DAC readings say "not judged" for want of it.
   // a run's flags as the page says them: the worst first, each in the checks' words (never the producer's "cannot tell")
-  QA.flagWords = (flags) => (flags || []).slice().sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1))
-    .map((f) => (f.level === 'bad' ? '✗ ' : '! ') + (QA.present ? QA.present.public(String(f.text || '')) : String(f.text || '')).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive'));
+  // (a copy ranked: the run's record keeps them as it saved them)
+  QA.rankFlags = (flags) => (flags || []).slice().sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
+  QA.flagWords = (flags) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.public(String(f.text || '')));
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';

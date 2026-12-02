@@ -1429,7 +1429,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             origin = _origin_words(rec)
             return (f"{pad}{_run_name(rec, head)}  {what}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}"
                     + (f"  ·  imported from {origin}" if origin else "")
-                    + ("".join("  ⚠ " + f["text"] for f in rec["flags"][:2]) if rec.get("flags") else ""))
+                    + ("".join("  ⚠ " + f["text"] for f in E.ranked_flags(rec["flags"])[:2]) if rec.get("flags") else ""))
         for b in blocks:                               # the recipe runs, then the runs not from a recipe, together
             if b["kind"] == "run":
                 continue

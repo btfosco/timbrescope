@@ -8268,10 +8268,13 @@ def run_flags(meas: str, results: dict) -> List[dict]:
                 pk = ch[c].get("peakV")
                 if pk and 20 * math.log10(abs(pk)) + ext["LR".index(c)] > rng + 3.01 - 1.0:
                     add("warn", "near-clip", f"IN {c} is within 1 dB of clipping on the {rng:+g} dBV range.")
-    # the worst first: what failed before every reservation, each kind in the order it was found (the film strip and
-    # the run line take the first)
-    out.sort(key=lambda f: 0 if f["level"] == "bad" else 1)
     return out[:6]
+
+
+def ranked_flags(flags: List[dict]) -> List[dict]:
+    """A run's flags as they are shown: what failed before every reservation, each kind in the order it was found (the
+    film strip and the run line take the first). A copy: the run's record keeps them as it saved them."""
+    return sorted(flags or [], key=lambda f: 0 if (f or {}).get("level") == "bad" else 1)
 
 
 def tvl_worst_words(results: dict) -> str:
