@@ -6,6 +6,7 @@ What is tested: no design-document section, book page or standard's clause numbe
 standard may be named)."""
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -47,9 +48,12 @@ COLLECT = r"""
     });
     out[page] = { texts: texts, attrs: attrs };
   }
-  return out;
+  // fetched in slices, each by a run of its own: the driver's one line of output has a limit
+  localStorage.setItem('test-words', JSON.stringify(out));
+  return localStorage.getItem('test-words').length;
 })()
 """
+SLICE = 40000
 
 # what the window may never show: a design document's section, a book's page, a standard's clause
 REFERENCES = [
@@ -69,7 +73,10 @@ def pages(tmp_path_factory):
             tmp = tmp_path_factory.mktemp(f"serve-{name}")
             ctl, srv = serve_run(tmp, ux(name))
             try:
-                got[name] = b.run(srv.url + "/", 1440, 900, READY, [{"eval": COLLECT}])[0]
+                n = b.run(srv.url + "/", 1440, 900, READY, [{"eval": COLLECT}])[0]
+                parts = [b.run(srv.url + "/", 1440, 900, "!!localStorage.getItem('test-words')", [{"eval": f"localStorage.getItem('test-words').slice({i}, {i + SLICE})"}])[0]
+                         for i in range(0, n, SLICE)]
+                got[name] = json.loads("".join(parts))
             finally:
                 ctl.shutdown()
                 srv.stop()
@@ -117,7 +124,6 @@ def test_the_references_come_off_words_a_run_kept_and_the_standard_stays_named(t
         "a level of 1.5 dB (0.5 of the range) at 2.5 V": "a level of 1.5 dB (0.5 of the range) at 2.5 V",
         "Q (0.71)": "Q (0.71)",
     }
-    import json
     js = "(function () { var c = " + json.dumps(list(cases)) + "; return c.map(function (s) { return QA.unref(s); }); })()"
     with Browser(tmp_path) as b:
         ctl, srv = serve_run(tmp_path / "s", ux("e"))
