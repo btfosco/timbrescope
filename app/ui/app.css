@@ -924,3 +924,13 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .checks th.ck-name { text-decoration: none; }
 .checks th.ck-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .topic { margin-bottom: 16px; }                     /* a check's paragraph apart from the page's sections under it */
+/* -- words folded away (QA.fold): a "More" after a long hint's or a log entry's first sentence, a window's costs, a
+   recipe's details; a For scale (i) beside a headline ---------------------------------------------------------------- */
+.fold.inline { display: inline; }
+.fold.inline > summary { display: inline; cursor: pointer; color: var(--accent); list-style: none; }
+.fold.inline > summary::-webkit-details-marker { display: none; }
+.fold.inline[open] > summary { margin-right: 4px; }
+.fold.hint-fold > summary, .fold.rc-more > summary { cursor: pointer; font-size: 11.5px; color: var(--accent); margin-top: 4px; }
+.fold.hint-fold[open] > summary { margin-bottom: 4px; }
+.fold.rc-more > summary { font-size: 12px; margin: 2px 0 6px; }
+.headline .hl-good { display: inline-flex; align-items: center; gap: 4px; }

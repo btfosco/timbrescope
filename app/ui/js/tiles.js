@@ -1004,7 +1004,13 @@
         ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return [seen.length + ' of ' + ps.length, '']; }, (c) => { const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => orderRow(c, 2, C[c].d2), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
           tile('Third order, d3', 'imd_orders', lr((c) => orderRow(c, 3, C[c].d3), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
-          ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => order(c, k, o[k], 0)).join(' / '), 'dB', ks.length && ks.every((k) => o[k] === null) ? 'all ' + BELOW : undefined]; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · <: ' + BELOW + ', under that order’s own bound')] : []),
+          ? [tile('Higher orders', 'imd_orders', lr((c) => {
+            // the largest of them, one figure a channel; every order is in the readings table
+            const o = C[c].orders || {}, ks = Object.keys(o).filter((k) => +k > 3), seen = ks.filter((k) => o[k] !== null && o[k] !== undefined);
+            if (seen.length) { const k = seen.reduce((a, b) => (o[b] > o[a] ? b : a)); return [order(c, k, o[k], 0), 'dB', 'order ' + k + (ks.length > 1 ? ', the largest of ' + ks.length : '')]; }
+            const kb = ks.filter((k) => ob(c, k) !== null);
+            return kb.length ? [lt(Math.max(...kb.map((k) => ob(c, k))), 0), 'dB', 'all ' + BELOW] : [DASH, '', ks.length ? 'all ' + BELOW : ''];
+          }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ': the largest · each in the readings table')] : []),
         ...(res && res.kind === 'Sidebands' ? [tile('AM and FM parts', 'imd_amfm', lr((c) => {
           const s = C[c].amfm;
           // a part under the noise in its two bins: "<" its bound (amBound, fmBound), never the noise as a figure
@@ -1726,7 +1732,7 @@
     const generic = QA.isGeneric(res);
     const list = (generic ? dacTiles(res, page) : T[page](res, settings[page], vf, settings)).filter(Boolean);
     tileShown = list.length;
-    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';
+    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good && (QA.S.help.topics || {})['scale_' + page] ? `<span class="hl-good">For scale ${QA.infoBtn('scale_' + page, 'For scale: what is usual for this reading')}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')

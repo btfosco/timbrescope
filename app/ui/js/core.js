@@ -287,6 +287,18 @@ window.QA = (() => {
     ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
+  // Text folded away behind a control a person opens (a recipe's details, a long hint's explanation, a log entry's
+  // whole words): a <details> whose state is kept by its key (QA.S.ui.opened), so a redraw never closes it. `summary`
+  // and `body` are HTML.
+  QA.fold = (key, summary, body, cls) => `<details class="fold${cls ? ' ' + cls : ''}" data-fold="${QA.esc(key)}"${(QA.S.ui.opened || {})[key] ? ' open' : ''}><summary>${summary}</summary>${body}</details>`;
+  // A long run of explanation as one line to act on and the rest folded: its first sentence, then "More" (a hint, a
+  // log entry). Short text, or text with no sentence to stop at, is given whole.
+  QA.firstSentence = (t, least) => { const s = String(t || ''); const m = new RegExp('^(.{' + (least || 12) + ',}?[.!?])\\s+(?=[A-Z“"(‘0-9−+])').exec(s); return m ? [m[1], s.slice(m[0].length)] : [s, '']; };
+  QA.oneLine = (key, text, longer) => {
+    const t = String(text || ''); if (t.length <= (longer || 140)) return QA.esc(t);
+    const [one, rest] = QA.firstSentence(t); if (!rest) return QA.esc(t);
+    return QA.esc(one) + ' ' + QA.fold(key, 'More', '<span class="fold-rest">' + QA.esc(rest) + '</span>', 'inline');
+  };
   QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, cardsOff: QA.S.ui.cardsOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
   // The appearance in force: dark or light; Auto follows the system's.
   const sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;

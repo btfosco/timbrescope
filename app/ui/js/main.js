@@ -1449,6 +1449,13 @@
   QA.openTopic = (k) => { QA.S.ui.topic = k; QA.render(); const g = $('guide'); if (g) g.scrollTop = 0; };
 
   // -- events ------------------------------------------------------------------------------------------------------------------
+  // a fold opened or closed (QA.fold): kept, so the next draw leaves it as it is
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d || !d.dataset || d.dataset.fold === undefined) return;
+    QA.S.ui.opened = QA.S.ui.opened || {};
+    if (d.open) QA.S.ui.opened[d.dataset.fold] = true; else delete QA.S.ui.opened[d.dataset.fold];
+  }, true);
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act], [data-topic], button[data-set]');
     if (!t || t.disabled) return;

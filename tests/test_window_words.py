@@ -46,7 +46,10 @@ COLLECT = r"""
       if (x.closest('#guide')) return;
       ['title', 'aria-label'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
     });
-    out[page] = { texts: texts, attrs: attrs };
+    // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
+    var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
+    out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
+                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
   localStorage.setItem('test-words', JSON.stringify(out));
@@ -155,3 +158,24 @@ def test_advice_points_to_what_the_page_shows_and_says_what_is_true_where_it_sta
     # the analyzer's subtitle never calls a project with a DAC or a device a loopback
     for name in ("a",):
         assert not [t for t in _all(pages, name) if "wired as a balanced stereo loopback" in t]
+
+
+def test_what_is_shown_unopened_is_short_the_rest_folded_or_in_the_guide(pages):
+    from app import headline as HL
+    import json as _j
+    topics = _j.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    # the rules of thumb are the Guide's, word for word, with an (i) where they stood
+    for m, text in HL.GOOD.items():
+        if text:
+            body = text.split(": ", 1)[1]
+            assert topics[f"scale_{m}"]["paras"] == [body[0].upper() + body[1:]], m
+    for name in ("a", "e"):
+        for page, got in pages[name].items():
+            assert "For scale (rules of thumb)" not in got["visible"], (name, page)
+            # a recipe card: its name, a line, its step count, its level and Run; the rest folded
+            assert all(len(c.split()) <= 140 for c in got["cards"]), (name, page, [c for c in got["cards"] if len(c.split()) > 140])
+            # a settings hint: a line or two to act on, the explanation folded after it
+            assert all(len(h) <= 230 for h in got["hints"]), (name, page, [h for h in got["hints"] if len(h) > 230][:3])
+            # the project's log: an event in a line
+            assert all(len(x) <= 200 for x in got["log"]), (name, page, [x for x in got["log"] if len(x) > 200][:3])
+    assert pages["e"]["recipes"]["cards"] and pages["e"]["session"]["log"]

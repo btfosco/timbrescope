@@ -228,7 +228,8 @@ def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     # with a digital source, the format played in a line and the way to the DAC page; the audio device as a choice
     c.set(dac={"source": "Audio device"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    assert "PCM 48 kHz 24-bit at −1 dBFS" in ans["thd"] and 'data-act="nav" data-page="dac"' in ans["thd"]
+    # the format alone: each page plays its own levels, so none is given here
+    assert "PCM 48 kHz 24-bit<" in ans["thd"] and "24-bit at " not in ans["thd"] and 'data-act="nav" data-page="dac"' in ans["thd"]
     assert 'data-set="dac.device"' in ans["thd"] and "Sharp-filter DAC" in ans["thd"] and "DSD-capable DAC" in ans["thd"]
     assert "its tones" in ans["tvf"] and "how long it runs" in ans["trend"]
     # a DAC-only page with the analyzer's outputs asks for a digital source
@@ -509,7 +510,7 @@ def test_the_dsd_modulator_s_profiles_are_shown_with_their_own_figures(app):
         panels = html.unescape(window_js(tmp, "return QA.panels('dac');", st, c.schema()))
         line = lambda name, p: f"{name}: highest {DT.sig(p.highest_db_sacd, signed=True)} dB SA-CD, {DT.sig(p.snr_db)} dB signal to noise in 20 kHz."  # noqa: E731
         want = line("High level", h) + " " + line("Quiet", q)                     # the one chosen first
-        assert want in panels, rate
+        assert want in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", re.sub(r"<summary>[^<]*</summary>", " ", panels))), rate      # a long hint folds after its first sentence
     assert q.highest_db_sacd != PR.profile("quiet", 2822400).highest_db_sacd    # the figures follow the rate
 
 

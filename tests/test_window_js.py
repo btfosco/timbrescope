@@ -342,10 +342,10 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: "level"}})
     assert "Run at all 2 levels in “Into 33 Ω”" in page and "into 33 ω" not in page               # a person reads level on the card (R4)
     assert "2 rounds, each kept as a run of its own; steps that don’t follow the level run once" in page
-    assert "A stage at every level." in page and "kept as couldn’t run, and the steps after it still run, in each round." in page
+    assert "A stage at every level." in page and "A step over the project’s ceiling is skipped; the rest still run, in each round." in page
     assert "<option selected>every level in turn</option>" in page and ">Run all 2 levels</button>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
-    assert "A stage at 0.1 V." in page and "kept as couldn’t run, and the steps after it still run." in page
+    assert "A stage at 0.1 V." in page and "A step over the project’s ceiling is skipped; the rest still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
 
 
@@ -584,6 +584,11 @@ def test_the_analyzer_s_waits_show_measured_and_the_project_page_has_the_load_s_
     assert 'data-set="session.loadTol"' in ans["se"] and "±0.21 dB" in ans["se"]
 
 
+def _shown(html):
+    """A panel's HTML with a long hint's fold (its first sentence, More, the rest) read as one run of words."""
+    return re.sub(r"<summary>More</summary><span class=\"fold-rest\">", "", re.sub(r"\s*<details class=\"fold inline\"[^>]*>", " ", html)).replace("</span></details>", "")
+
+
 def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load(app):
     """Final pass, F4: while a recipe's step has left another load on the Project page, the rating stays into the load
     named with it, and editing it keeps that; the hint under the rating says which, and that naming a load moves it."""
@@ -592,7 +597,7 @@ def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load
     c.set(session={"load": 8, "rated": 6, "ratedUnit": "W"})
     ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": 8.0}})                     # as a recipe's step leaves it
     c.set(session={"rated": 7})                                                           # the rating edited: still into the 8 Ω
-    se = run(tmp, c, ctl, "return QA.panels('session');")
+    se = _shown(run(tmp, c, ctl, "return QA.panels('session');"))
     # the review's S1: a button names the 4 Ω above as the rating's, as with none named
     assert ("Into the 8 Ω named with it: the 4 Ω above was connected by a recipe’s step. Naming a load puts the rating "
             "into it; Rated into 4 Ω names that one. Taken as at 1 % THD+N") in se and 'data-act="rated-into"' in se
@@ -628,7 +633,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Your loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
     # the rating's hint says it is held, and no longer offers Rated into beside a button that can't be pressed
-    assert "Held while the recipe runs: stop it to change it. Into the 8 Ω named with it" in se and "names that one" not in se
+    assert "Held while the recipe runs: stop it to change it. Into the 8 Ω named with it" in _shown(se) and "names that one" not in se
     assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)
@@ -1095,7 +1100,8 @@ def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
             ch.update(d2=None, d3=None, orders={k: None for k in ("2", "3", "4", "5")}, orderBounds={"2": -121.0, "3": -124.0, "4": -125.0, "5": -126.0})
     t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-")
     assert "&lt; -121.0" in t and "&lt; -124.0" in t                   # d2 and d3, each under its own bound
-    assert "&lt; -125 / &lt; -126" in t and "—/—" not in t.replace(" ", "")        # one < an order, each with its figure
+    # the higher orders: the largest bound a channel on the tile (each order's own is in the readings table)
+    assert "&lt; -125" in t and "&lt; -126" not in t and "—/—" not in t.replace(" ", "")
 
 
 def test_the_third_order_tile_names_the_products_read_at_positive_frequencies(app):

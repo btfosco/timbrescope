@@ -1082,7 +1082,7 @@
     if (page === 'dac') return dacPage();
     if (page === 'session') {
       const log = (QA.S.log || []).slice(-40).reverse();
-      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${esc(e.text)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${QA.oneLine('log:' + e.at + ':' + String(e.text || '').slice(0, 24), e.text, 90)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
     }
     return '';
   }
@@ -1751,7 +1751,7 @@
     const roundsHint = !pv ? '' : pv.rounds > 1 ? roundWords + ', each kept as a run of its own; steps that don’t follow the level run once'
       : roundWords + ': on this project they all come to the same level, so the recipe runs once, kept as a run of its own';
     const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>${esc(QA.everyWords(L[multi[0]].label, pv.rounds))}<small class="muted rc-every-hint">${esc(roundsHint)}${multi.length > 1 ? '; any other level stays at what its pulldown shows' : ''}.</small></span></label>` : '';
-    const ceil = 'A step at a level the project’s ceiling doesn’t allow isn’t played: it is kept as couldn’t run, and the steps after it still run' + (everyOn ? ', in each round.' : '.');
+    const ceil = 'A step over the project’s ceiling is skipped; the rest still run' + (everyOn ? ', in each round.' : '.');
     return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
   }
   // -- a recipe's run, as the Recipes page and the left list show it ----------------------------------------------------------
@@ -2032,6 +2032,13 @@
     const everyOf = QA.everyOf;
     // a template's {level} as "every level" for the level run at every entry, the others at their picks
     const atEvery = (tpl, ev, words) => String(tpl).replace(/\{([A-Za-z0-9_]+)\}/g, (x, n) => (n === ev ? 'every level' : words && typeof words[n] === 'string' ? words[n] : x));
+    // a recipe's about in one line: its first sentence, or where that runs long its first clause; the rest beside its
+    // needs and steps
+    const aboutLine = (t) => {
+      let [one, rest] = QA.firstSentence(t, 20);
+      if (one.length > 160) { let k = one.indexOf(': '); if (!(k >= 20 && k <= 200)) k = one.lastIndexOf(', ', 160); if (k >= 20) { const r2 = one.slice(k + 2); rest = r2.charAt(0).toUpperCase() + r2.slice(1) + (rest ? ' ' + rest : ''); one = one.slice(0, k) + '.'; } }
+      return [one, rest];
+    };
     const card = (r) => {
       const planned = r.kind === 'planned', own = r.kind === 'user';
       const want = (r.session || {}).dut, wrong = want && want !== dut;
@@ -2052,10 +2059,15 @@
       // a built-in recipe with a help topic of its own (recipe_<its id>) has its (i) beside its name
       const topic = r.kind === 'builtin' ? 'recipe_' + r.id.replace(/-/g, '_') : '', info = topic && ((QA.S.help || {}).topics || {})[topic] ? QA.infoBtn(topic, 'About ' + r.name) : '';
       return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${info}${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
-        + `<p>${esc(roundTpl(r.aboutTpl) ? atEvery(r.aboutTpl, ev, words) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}${B.before || r.before ? `<p class="muted"><b style="font-weight: 600">Before it starts:</b> ${esc(B.before || r.before)}</p>` : ''}`
+        // what it is in a line; what it needs, what to do before it starts and its steps folded under it
+        + (() => {
+          const [one, rest] = aboutLine(roundTpl(r.aboutTpl) ? atEvery(r.aboutTpl, ev, words) : B.about || '');
+          const more = (rest ? `<p>${esc(rest)}</p>` : '') + (B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : '') + (B.before || r.before ? `<p class="muted"><b style="font-weight: 600">Before it starts:</b> ${esc(B.before || r.before)}</p>` : '')
+            + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = roundTpl(s.nameTpl) ? atEvery(s.nameTpl, ev, words) : s.name; return `<li>${esc(QA.unitsWhole(nm))}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`);
+          return `<p>${esc(one)}</p>` + (more ? QA.fold('rc:' + r.id, planned ? 'More' : 'What it needs, and its steps', more, 'rc-more') : '');
+        })()
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
-        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = roundTpl(s.nameTpl) ? atEvery(s.nameTpl, ev, words) : s.name; return `<li>${esc(QA.unitsWhole(nm))}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
         // with the tick on, Run says the series it starts ("Run all 3 levels": the rounds that will run), so a run at
         // every level is never started by accident from a card showing one level (R4)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || (ev && evRounds > 1 ? 'Run its steps at each level of “' + ((r.levels || {})[ev] || {}).label + '” in turn, as one job, each round kept as a run of its own; it stops to ask whatever it needs' : ev ? 'Run its steps once: every level of “' + ((r.levels || {})[ev] || {}).label + '” comes to the same here; it stops to ask whatever it needs' : 'Run its steps in order; it stops to ask whatever it needs'))}">${esc(QA.runWords(ev ? evRounds : null))}</button>`}`

@@ -91,7 +91,9 @@
   };
   const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st));
   const plainLabel = (lbl, topic, st) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, 'About ' + lbl.toLowerCase()) : ''}${st ? `<span class="tag ${st}" title="${st === 'run' ? 'Changed since the run on show: it applies to the next run' : 'Changed since the run on show: the readings already use it'}">${st === 'run' ? 'Next run' : 'Applied'}</span>` : ''}</div>`;
-  const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${esc(text)}</div>` : '');
+  // a setting's hint: what it does now, to act on, in a line or two; a longer explanation folds after its first
+  // sentence (a warning or a refusal is given whole)
+  const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${cls ? esc(text) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : '');
   const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
@@ -376,7 +378,7 @@
       const mine = ok ? winCost(meas, n, g.win, true) : null;       // the chosen window's, asked when drawn
       // the others' as they have come: asked only once the list is opened (QA.winListOpen)
       const opts = names.map((wn) => ({ v: wn, label: winOptLabel(wn, rec, wn === g.win ? mine : ok ? winHave(n, wn) : null) }));
-      return R.sel(meas, 'win', 'Window', opts, 'win', h, hc, (ok ? winCostsHtml(meas, g.win, n, rate, mine, +longest || 0) : '') + winNoteHtml(meas, rec));
+      return R.sel(meas, 'win', 'Window', opts, 'win', h, hc, QA.fold('win:' + meas, 'What this window costs, and the four marked', (ok ? winCostsHtml(meas, g.win, n, rate, mine, +longest || 0) : '') + winNoteHtml(meas, rec), 'hint-fold'));
     };
     const winHint = (wn) => ({ 'Kaiser 5': 'Kaiser, β = 5: a narrow peak like Hamming’s, skirts 37 dB down.', 'Kaiser 7': 'Kaiser, β = 7: about Hann’s width, skirts 51 dB down and falling.', 'Kaiser 14': 'Kaiser, β = 14: a wide peak, skirts about 106 dB down: small lines beside a big one.', Equiripple: 'Dolph-Chebyshev: every skirt 170 dB down, a peak about 13 bins wide: the smallest lines beside a big one.', Hann: 'The general choice: narrow peaks, skirts that fall fast.', Hamming: 'A slightly narrower peak than Hann; its skirts stop falling.', 'Blackman-Harris': 'Lower skirts, a wider peak: small lines beside a big one.', 'Flat top': 'The widest peak, but a tone’s level reads true even off-bin: the choice for level.', Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else.', Bartlett: 'A triangle: its skirts fall slowly, so the tone spills into THD+N.' }[wn]);
     // Live updates: overlapping blocks, a new reading every eighth of a block or quarter second, whichever is longer
