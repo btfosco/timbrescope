@@ -160,7 +160,7 @@ def test_continuity_s_records_with_one_finding_are_one_row_marked_failed_first()
     assert rows[0][2].startswith("✗"), rows[0]
     finds = [(r[1], r[2], r[3]) for r in rows]
     assert len(finds) == len(set(finds)), "a finding said twice"
-    assert all(re.match(r"^[✓✗○?◐◇–] ", r[2]) for r in rows), [r[2] for r in rows]
+    assert all(re.match(r"^[✓✗○?◐◇–]\u00a0", r[2]) for r in rows), [r[2] for r in rows]    # (never apart)
 
 
 def test_every_figure_and_row_is_named():

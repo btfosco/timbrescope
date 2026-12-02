@@ -619,7 +619,7 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None)
             row = ("unrecorded", "")
         d = (describe("continuity", row[0], codes[0] if codes else None) if row[0] != "unrecorded"
              else {"mark": LABELS["unrecorded"][0], "word": NOT_RECORDED})
-        found.setdefault((ch, f"{d['mark']} {d['word']}", row[1]), []).append(str(label))
+        found.setdefault((ch, f"{d['mark']}\u00a0{d['word']}", row[1]), []).append(str(label))   # (mark and word kept together)
     out = [["; ".join(labels), ch, said, words] for (ch, said, words), labels in found.items()]   # (a name may hold a comma)
     out.sort(key=lambda r: 0 if r[2].startswith(LABELS["failed"][0]) else 1)
     return out

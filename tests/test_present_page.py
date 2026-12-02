@@ -361,7 +361,7 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
             assert k and k["verdict"].endswith(t["rows"][0]["val"]), (name, t["head"], k)
             for r in t["rows"][1:]:
                 # (its result now carries its mark: "✓ confirmed")
-                assert any(r["ch"] == row[1] and row[2].split(" ", 1)[-1] == r["val"] and r["sub"] == row[3] and row[3].startswith(f"the pilots around {row[0]}: ")
+                assert any(r["ch"] == row[1] and row[2].split(None, 1)[-1] == r["val"] and r["sub"] == row[3] and row[3].startswith(f"the pilots around {row[0]}: ")
                            for row in k["rows"] if len(row) == 4), (name, r, k["rows"])
             continue
         if t["key"] in cards:                                   # a card: main's tile, every claim

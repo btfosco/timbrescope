@@ -455,7 +455,7 @@ def test_continuity_s_evidence_is_each_pilot_s_row_as_the_page_drew_it():
     parts = next(c for pp in _got("dac_thd")["results"]["dac"]["results"] for c in pp["checks"] if c["name"] == "continuity")["figures"]["parts"]
     said = [n for r in k["evidence"]["rows"] for n in r[0].split("; ")]
     assert len(said) == len(parts) > 4                                         # every record named, once
-    assert len(rows) == 4 and {r[2] for r in rows} == {"✓ confirmed"}
+    assert len(rows) == 4 and {r[2] for r in rows} == {"✓\u00a0confirmed"}
     first = next(r for r in rows if r[0] == named["t90"])
     assert first[1] == "L" and "+14.8 ps" in first[3] and "25.7 ns" in first[3] and "34.3 ns" in first[3]
     assert any(r[0] == PR._by_name("pol:burst", named) and r[1] == "R" for r in rows)
