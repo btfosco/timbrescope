@@ -67,6 +67,59 @@
   // tiles whose reading is itself a word or a count; dac_path (the DAC page's) and dac_path_words (a DAC result's): a
   // DAC's path check, one of its four words [design 6, 12.7]
   QA.WORD_TILES = ['polarity', 'steps', 'hum_kind', 'maxout_search', 'imd_std', 'imd_dim', 'dac_path', 'dac_path_words', 'dac_polarityBurst', 'dac_polarityTwoTone'];
+  // What runs past the box that holds it, a box that never scrolls (the page's column, the checks, a card, the window):
+  // a table, a row of a table, a run of text, measured where it is drawn; and the page's column against its own width
+  // (it scrolls down, never sideways). A table may be wider or longer than its place only inside a box marked to scroll
+  // (.table-scroll): that box itself must fit, be reachable from the keyboard (tabindex) and show where more is hidden
+  // (its cue). Any page is measured; the self-test asks it of the pages it names.
+  QA.HOLDERS = 'main, .checks, .pc, .notice, .detail, .tile';
+  QA.offEdges = () => {
+    const out = [], main = document.getElementById('main');
+    const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    // (a page with no layout to measure, as a test's stand-in has, says nothing here)
+    if (!main || !main.getBoundingClientRect || typeof NodeFilter === 'undefined' || !document.createTreeWalker || !document.createRange || !shown(main)) return out;
+    if (main.scrollWidth > main.clientWidth + 1) out.push('the page is wider than its column: it scrolls sideways (' + main.scrollWidth + ' for ' + main.clientWidth + ')');
+    const W = document.documentElement.clientWidth;
+    // each box between it and the page that cuts off what runs past it (overflow not visible, or a holder) is asked in
+    // turn; inside a box marked to scroll it may run on (that box is measured itself); a name shortened with an ellipsis
+    // and whole in its title is QA.unreadable's to judge
+    const check = (el, what, r) => {
+      for (let a = what === 'a scrolling box' ? el.parentElement : el; a && a !== document.body; a = a.parentElement) {
+        if (a !== el && a.classList.contains('table-scroll')) return;
+        const cs = getComputedStyle(a);
+        if (cs.overflowX === 'visible' && !a.matches(QA.HOLDERS)) continue;
+        const b = a.getBoundingClientRect();
+        if (r.right > b.right + 1 || r.left < b.left - 1) {
+          if (cs.textOverflow === 'ellipsis') return;
+          out.push(what + ' runs past its box (' + (a.id || String(a.className).split(' ')[0] || a.tagName.toLowerCase()) + '): “' + txt(el).slice(0, 50) + '”');
+          return;
+        }
+      }
+      if (r.right > W + 1) out.push(what + ' runs past the window: “' + txt(el).slice(0, 50) + '”');
+    };
+    main.querySelectorAll('table, tr').forEach((t) => { if (shown(t)) check(t, t.tagName === 'TABLE' ? 'a table' : 'a row', t.getBoundingClientRect()); });
+    // each run of text where it is drawn: a word that overflows its cell is seen even when the cell fits
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .hidden, [hidden], .plot') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+    const range = document.createRange();
+    let n;
+    while ((n = walk.nextNode())) {
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (r.width && r.height) check(n.parentElement, 'text', r);
+    }
+    // a box marked to scroll: fits its holders, is reachable from the keyboard, says where more is hidden
+    main.querySelectorAll('.table-scroll').forEach((b) => {
+      if (!shown(b)) return;
+      check(b, 'a scrolling box', b.getBoundingClientRect());
+      const over = b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1;
+      if (!over) return;
+      if (!(b.tabIndex >= 0)) out.push('a box that scrolls cannot be reached from the keyboard: “' + txt(b).slice(0, 40) + '”');
+      const atEnd = b.scrollLeft + b.clientWidth >= b.scrollWidth - 1 && b.scrollTop + b.clientHeight >= b.scrollHeight - 1;
+      if (!atEnd && !/\bcue-[rld]\b/.test(b.className)) out.push('a box that scrolls does not show that more is hidden: “' + txt(b).slice(0, 40) + '”');
+    });
+    return out.filter((x, i, a) => a.indexOf(x) === i);
+  };
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -87,6 +140,7 @@
       const title = el.getAttribute('title') || (el.parentElement && el.parentElement.getAttribute('title')) || '';
       if (title.indexOf(txt(el).slice(0, 20)) < 0) out.push('cut off: “' + txt(el).slice(0, 60) + '”');
     });
+    out.push(...QA.offEdges());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
     document.querySelectorAll('#tiles .tile, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;
@@ -476,6 +530,9 @@
     el.style.setProperty('--sbw', Math.max(0, el.offsetWidth - cw) + 'px');
     el.classList.toggle('cue-l', over && el.scrollLeft > 1);
     el.classList.toggle('cue-r', over && el.scrollLeft + cw < sw - 1);
+    el.classList.toggle('cue-d', el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    // a box that scrolls is reached from the keyboard too: its arrow keys then move it
+    if ((over || el.scrollHeight > el.clientHeight + 1) && el.hasAttribute && !el.hasAttribute('tabindex')) el.tabIndex = 0;
   };
   const scrollCues = () => { document.querySelectorAll('.table-scroll').forEach(cueOne); };
   QA.scrollCues = scrollCues;
@@ -485,6 +542,7 @@
       const sw = t.scrollWidth, cw = t.clientWidth, over = sw > cw + 1;
       t.classList.toggle('cue-l', over && t.scrollLeft > 1);
       t.classList.toggle('cue-r', over && t.scrollLeft + cw < sw - 1);
+      t.classList.toggle('cue-d', t.scrollHeight > t.clientHeight + 1 && t.scrollTop + t.clientHeight < t.scrollHeight - 1);
     }
   }, true);
 
@@ -1590,7 +1648,12 @@
   const presentToggle = (k, page, val) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); const cur = u[page]; u[page] = cur && cur.run === val.run && cur[val.f] === val[val.f] ? null : val; };
   QA.on('present-detail', (t) => { const pg = QA.page(); presentToggle('presentDetail', pg, { run: (QA.S.results[pg] || {}).runId, fig: t.dataset.fig, f: 'fig' }); QA.render(); });
   QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !QA.present.checksOpen(pg); QA.render(); });
-  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.render(); });
+  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.render(); QA.present.focus(pg, '[data-act="present-check"][data-id="' + CSS.escape(t.dataset.id) + '"]'); });
+  // a cell of the checks by tone: its reason under the table (again: put away)
+  QA.on('present-cell', (t) => { const pg = QA.page(); presentToggle('presentCell', pg, { run: (QA.S.results[pg] || {}).runId, row: t.dataset.row, part: t.dataset.part, f: 'key', key: t.dataset.row + '|' + t.dataset.part }); QA.render(); QA.present.focus(pg, '[data-act="present-cell"][data-row="' + CSS.escape(t.dataset.row) + '"][data-part="' + CSS.escape(t.dataset.part) + '"]'); });
+  // a notice's evidence: the checks open at its first row (a row of the whole run opens; a row by tone, its first cell
+  // that is not confirmed is chosen)
+  QA.on('present-notice', (t) => { QA.present.openNotice(QA.page(), t.dataset.id); QA.render(); });
   QA.on('present-card', (t) => {
     const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), i = cur.indexOf(t.dataset.fig);
     if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.fig);

@@ -1,0 +1,130 @@
+"""Level & distortion measured where it is drawn, in a rendering browser (tests/browser.py), for each of the six runs
+of tests/test_present_ux.py at 1280 by 800 and 1440 by 900: nothing runs past the box that holds it (QA.unreadable:
+a table or a run of text past its column, its checks' box, its card or the window, a column that scrolls sideways; a
+box that scrolls only where marked, reachable from the keyboard and showing that more is hidden); a notice two lines at
+most; the run's line, its notices and the first row of cards on the first screen; no sentence twice on a screen;
+"cannot tell" nowhere; what failed before everything else in the order the page gives it."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from browser import READY, Browser, need_browser, serve_run  # noqa: E402
+from test_present_ux import UX, ux  # noqa: E402
+
+pytestmark = need_browser
+SIZES = ((1280, 800), (1440, 900))
+
+# what a person can see: every run of text drawn on the screen in #titlebar and #workMain (the cards, notices, checks,
+# graph's head), each a sentence of the page; and the facts the tests measure
+MEASURE = r"""
+(function () {
+  var main = document.getElementById('main'), vh = window.innerHeight;
+  var seen = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh; };
+  var texts = [];
+  document.querySelectorAll('#titlebar, #tiles').forEach(function (root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { var t = n.textContent.replace(/\s+/g, ' ').trim(); if (t && n.parentElement && seen(n.parentElement)) texts.push(t); }
+  });
+  var lines = function (el) { var cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || 18; return Math.round(el.getBoundingClientRect().height / lh); };
+  var notices = Array.prototype.map.call(document.querySelectorAll('#tiles .notice .ntext'), function (x) { return { text: x.textContent, lines: lines(x) }; });
+  var top = function (sel) { var e = document.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().bottom) : null; };
+  var firstCards = Array.prototype.slice.call(document.querySelectorAll('#tiles .pc'));
+  var row = firstCards.length ? firstCards.filter(function (c) { return Math.abs(c.getBoundingClientRect().top - firstCards[0].getBoundingClientRect().top) < 2; }) : [];
+  var failedOrder = ['#titlebar .rf', '#tiles .notice', '#tiles .ck-run tbody > tr[data-row]', '#tiles .ck-tone tbody > tr'].map(function (sel) {
+    return Array.prototype.map.call(document.querySelectorAll(sel), function (e) { return /\b(bad|ck-failed)\b/.test(e.className) ? 'bad' : 'other'; }); });
+  return { texts: texts, notices: notices, bad: QA.unreadable(), flagsBottom: top('#titlebar .run-flags') || top('#titlebar .sub'),
+           noticesBottom: top('#tiles .notices'), cardsRowBottom: row.length ? Math.round(Math.max.apply(null, row.map(function (c) { return c.getBoundingClientRect().bottom; }))) : null,
+           graphTop: (function () { var g = document.getElementById('graph'); return g ? Math.round(g.getBoundingClientRect().top) : null; })(),
+           failedOrder: failedOrder, vh: vh, page: document.body.innerText };
+})()
+"""
+OPEN_CHECKS = "(function () { var b = document.querySelector('[data-act=present-checks]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()"
+
+
+@pytest.fixture(scope="module")
+def browser(tmp_path_factory):
+    with Browser(tmp_path_factory.mktemp("browser")) as b:
+        yield b
+
+
+def _measured(browser, tmp_path, name, size, steps):
+    ctl, srv = serve_run(tmp_path, ux(name))
+    try:
+        return browser.run(srv.url + "/", size[0], size[1], READY, steps)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+def _repeats(texts):
+    seen, twice = set(), []
+    for t in texts:
+        if len(t) > 40:
+            if t in seen:
+                twice.append(t)
+            seen.add(t)
+    return twice
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
+@pytest.mark.parametrize("name", UX)
+def test_the_page_as_opened_and_with_its_checks_open_is_read_without_scrolling_sideways_or_saying_anything_twice(browser, tmp_path, name, size):
+    out = _measured(browser, tmp_path, name, size, [{"eval": MEASURE}, {"eval": OPEN_CHECKS}, {"wait": 300}, {"eval": MEASURE}])
+    opened, checks = out[0], out[2]
+    for got, how in ((opened, "as opened"), (checks, "checks open")):
+        assert got["bad"] == [], (name, size, how, got["bad"][:5])
+        assert not _repeats(got["texts"]), (name, size, how, _repeats(got["texts"])[:3])
+        assert "cannot tell" not in got["page"].lower(), (name, how)
+        # every failed item before every one that is not: the flags, the notices, the rows of the checks
+        for order in got["failedOrder"]:
+            assert order == sorted(order, key=lambda x: 0 if x == "bad" else 1), (name, how, got["failedOrder"])
+    for n in opened["notices"]:
+        assert n["lines"] <= 2, (name, size, n)
+    # the first screen: the run's line, its notices and the first row of cards
+    vh = opened["vh"]
+    assert opened["cardsRowBottom"] is not None and opened["cardsRowBottom"] <= vh, (name, size, opened["cardsRowBottom"], vh)
+    assert (opened["noticesBottom"] or 0) <= vh and opened["flagsBottom"] <= vh
+    print(f"{name} {size[0]}x{size[1]}: graph's top at {opened['graphTop']} px of {vh}")
+
+
+UNREADABLE = r"""
+(function (marked) {
+  var box = document.getElementById('tiles');
+  var wide = '<table class="dt"><tbody><tr>' + Array.apply(null, Array(30)).map(function (_, i) { return '<td class="n">cell number ' + i + ' of a wide row</td>'; }).join('') + '</tr></tbody></table>';
+  box.insertAdjacentHTML('beforeend', '<section class="checks" id="planted">' + (marked ? '<div class="table-scroll ck-scroll" tabindex="0" id="sc">' + wide + '</div>' : wide) + '</section>');
+  QA.scrollCues && QA.scrollCues();
+  return QA.unreadable();
+})
+"""
+
+
+def test_the_readability_check_finds_a_table_past_its_box_and_passes_one_in_a_box_marked_to_scroll(browser, tmp_path):
+    ctl, srv = serve_run(tmp_path, ux("c"))
+    try:
+        url = srv.url + "/"
+        QA_stop = "(function () { QA.render = function () {}; QA.renderNow = function () {}; return true; })()"   # the planted table stays
+        hidden = browser.run(url, 1280, 800, READY, [{"eval": QA_stop}, {"eval": UNREADABLE + "(false)"}])[1]
+        assert any("runs past its box" in x for x in hidden), hidden
+        marked = browser.run(url, 1280, 800, READY, [
+            {"eval": QA_stop}, {"eval": UNREADABLE + "(true)"},
+            {"eval": "document.getElementById('sc').focus(); document.activeElement.id"},
+            {"key": "End", "vk": 35}, {"key": "ArrowRight", "vk": 39, "times": 400}, {"wait": 200},
+            {"eval": "(function () { var b = document.getElementById('sc'), cells = b.querySelectorAll('td'), last = cells[cells.length - 1];"
+                     " var r = last.getBoundingClientRect(), o = b.getBoundingClientRect();"
+                     " return { left: b.scrollLeft, max: b.scrollWidth - b.clientWidth, seen: r.right <= o.right + 1 && r.left >= o.left - 1 }; })()"}])
+        assert [x for x in marked[1] if "planted" in x or "cell number" in x] == [], marked[1]
+        assert marked[2] == "sc"
+        assert marked[3]["seen"] and marked[3]["left"] >= marked[3]["max"] - 1, marked[3]   # its last cell, by keyboard
+        # the same box unreachable from the keyboard or with no cue is said
+        cue = browser.run(url, 1280, 800, READY, [{"eval": QA_stop}, {"eval": UNREADABLE + "(true)"},
+                                                  {"eval": "(function () { var b = document.getElementById('sc'); b.removeAttribute('tabindex'); b.className = 'table-scroll ck-scroll'; return QA.offEdges(); })()"}])[2]
+        assert any("keyboard" in x for x in cue) and any("more is hidden" in x for x in cue), cue
+    finally:
+        ctl.shutdown()
+        srv.stop()

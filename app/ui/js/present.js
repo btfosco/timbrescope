@@ -82,22 +82,23 @@
   const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*/g;
   const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
   const CITED_TAIL = /,\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))/g, NAMED_BY = /(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])/g;
-  P.public = (t) => String(t).replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
+  // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
+  P.public = (t) => String(t).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
   // a tile's words as this page prints them, its codes put as the stimuli they were
   const once = (t) => t.split(' · ').filter((x, i, a) => a.indexOf(x) === i).join(' · ');
   const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + once(P.named(page, P.public(txt))) + '<');
 
   // -- a figure's standing, each channel's own ------------------------------------------------------------------------------
-  const STAND = { verified: 's-ok', measured: 's-plain', between: 's-plain', 'a bound': 's-plain', 'below the noise': 's-noise',
-    'limited by the analyzer': 's-warn', 'limited by the test signal': 's-warn', 'limited by the window': 's-warn', 'not judged': 's-plain',
-    withheld: 's-bad', clipped: 's-bad', 'not measured': 's-plain' };
+  // a standing's mark and word, never a colour alone (one word per standing everywhere on the page)
+  const STAND = { verified: ['s-ok', '✓'], measured: ['s-plain', ''], between: ['s-plain', '↔'], 'a bound': ['s-plain', '<'], 'below the noise': ['s-noise', '<'],
+    'limited by the analyzer': ['s-warn', '◐'], 'limited by the test signal': ['s-warn', '◐'], 'limited by the window': ['s-warn', '◐'], 'not judged': ['s-plain', '○'],
+    withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
+  const standChip = (w, ch) => { const s = STAND[w] || ['s-plain', '']; return `<span class="stand ${s[0]}">${s[1] ? `<i aria-hidden="true">${esc(s[1])}</i>` : ''}${esc((ch ? ch + ': ' : '') + w)}</span>`; };
+  // the card's standing once: one word for both channels where it is true of both, else each channel's own
   const chips = (f) => {
-    const chans = Object.keys(f.per || {});
-    const words = chans.map((ch) => [ch, (f.per[ch] || {}).standing || '']);
-    const same = words.every((w) => w[1] === words[0][1]);
-    const plain = (w) => !w || (w === 'measured' && chans.every((ch) => !(f.per[ch] || {}).unit));
-    if (same) return plain(words[0][1]) ? '' : `<span class="stand ${STAND[words[0][1]] || 's-plain'}">${esc(words[0][1])}</span>`;
-    return words.filter((w) => w[1]).map((w) => `<span class="stand ${STAND[w[1]] || 's-plain'}">${esc((w[0] === 'LR' ? '' : w[0] + ': ') + w[1])}</span>`).join('');
+    const s = f.said || {};
+    if (s.standing) return s.standing === 'measured' && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing);
+    return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch)).join('');
   };
   const stimName = (p, id) => { const s = (p.stimuli || []).find((x) => x.id === id); return s ? s.name : ''; };
 
@@ -109,119 +110,219 @@
     if (!g || !g.own) return null;
     return Object.assign({}, v, { pass: g.own !== 'fail', marginal: g.own === 'marginal', perChannel: g.channels || {}, more: undefined, curve: undefined });
   };
+  // the limit's grade of the figure it graded: PASS or FAIL, a limit's words alone
+  const gradeChip = (p, f, r) => {
+    const g = p.grade, v = ownVerdict(p, r);
+    if (!g || !g.inForce || !v || g.figure !== f.id || !g.own) return '';
+    const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on some channels'] : ['pass', 'PASS'];
+    return `<span class="fv ${w[0]}">${esc(w[1])}</span>`;
+  };
 
-  // -- the cards: the tiles, chosen and named ----------------------------------------------------------------------------------
-  const cellHtml = (p, f) => Object.keys(f.per).map((ch) => {
-    const c = f.per[ch], v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ');
-    return `<div class="trow"><span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${c.alt ? `<span class="tsub num">${esc(c.alt)}</span>` : ''}${c.why && v === '—' ? `<span class="tsub">${esc(c.why)}</span>` : ''}</div>`;
+  // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
+  const cellHtml = (page, f) => Object.keys(f.per).map((ch) => {
+    const c = f.per[ch] || {}, v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ');
+    const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
+    const why = v === '—' && c.why && !(f.said && f.said.reason) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
+    return `<div class="trow"><span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${c.alt ? `<span class="tsub num">${esc(c.alt)}</span>` : ''}${why}</div>`
+      + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
-  const cardHtml = (page, p, f, tiles, editing, off) => {
+  const cardHtml = (page, p, f, r, editing, off, tiles) => {
     const open = ui('presentDetail', page);
     const on = !!(open && open.run === runOf(page) && open.fig === f.id);
-    const t = tiles.find((x) => x.key === f.tile);
     const sn = stimName(p, f.stimulus);
-    const stim = sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : '';
-    // the tile as the page has always drawn it, its title followed by the stimulus; a figure with no tile of its own (a
-    // DAC's polarity) drawn from its cells
-    const body = t ? tileWords(page, t.html).replace(/(<div class="tile-head"><span>[^<]*<\/span>)/, '$1' + stim)
-      : `<div class="tile" data-tile="${esc(f.tile || '')}"><div class="tile-head"><span>${esc(f.name)}</span>${stim}<span class="grow"></span></div>${cellHtml(p, f)}${f.why ? `<div class="tfoot">${esc(QA.present.named(page, f.why))}</div>` : ''}</div>`;
-    // a Detail only where there is something to show: never an empty panel (an older run's figure kept only per channel)
-    const said = figureHtml(page, p, f, tiles) !== '';
     const toggle = editing ? `<button type="button" class="small-btn pc-toggle${off ? '' : ' on'}" data-act="present-card" data-fig="${esc(f.id)}" aria-pressed="${!off}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}" data-fig="${esc(f.id)}">${body}<div class="pc-foot">${chips(f)}<span class="grow"></span>${toggle}${said ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
+    const reason = f.said && f.said.reason ? `<div class="pc-why">${esc(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
+    const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
+    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head"><span>${esc(f.name)}</span>${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
+      + `<div class="pc-figs">${cellHtml(page, f)}</div>`
+      + `<div class="pc-foot">${chips(f)}${reason}<span class="grow"></span>${toggle}${figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
-  // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is
+  // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is, its foot in its Detail
   P.missing = (p, tiles) => (p.missing || []).filter((x) => {
     const f = (p.figures || []).find((y) => y.id === x.id), t = f && (tiles || []).find((y) => y.key === f.tile);
     return !(t && /<div class="tfoot[^"]*">[^<]*\S/.test(t.html));
   });
   P.cards = (page, p, tiles) => {
     const offs = ui('cardsOff', page) || [];
-    // a card with no figure at all is said in the one line of what wasn't measured, not drawn as a card
     const none = P.missing(p, tiles).map((x) => x.id);
     const all = (p.figures || []).filter((f) => f.card && none.indexOf(f.id) < 0).sort((a, b) => a.order - b.order);
     return { all, shown: all.filter((f) => offs.indexOf(f.id) < 0).slice(0, CARDS), offs };
   };
 
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------
-  // a check's evidence as its producer kept it: its rows, else its words
-  const VCLASS = { confirmed: 'v-confirmed', 'not shown': 'v-notshown', 'cannot tell': 'v-cannot', failed: 'v-failed', noted: 'v-noted', 'not applicable': 'v-na' };
-  const evidence = (page, k, own) => {
-    const ev = k.evidence || {};
-    const head = own ? `<div class="ck-why"><span class="vw ${VCLASS[k.verdict] || 'v-na'}"><i aria-hidden="true">${esc(k.symbol)}</i>${esc(k.verdict)}</span> · ${esc(k.stimulus || k.coverage || 'the whole run')}</div>` : '';
-    const table = ev.rows && ev.rows.length ? `<table class="dt"><thead><tr>${(ev.head || []).map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${ev.rows.map((r) => `<tr>${r.map((x, i) => `<td class="${i ? 'n' : 'what'}">${esc(String(x === null || x === undefined ? '' : x))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
-    const words = ev.words ? `<div class="ck-words">${esc(P.named(page, ev.words))}</div>` : '';
-    return head + table + (words || (table ? '' : `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>`));
-  };
+  const tableHtml = (head, rows, cls) => `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col"${i ? '' : ' class="what"'}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => {
+    const t = String(x === null || x === undefined ? '' : x);
+    // a cell of a figure (a number, a sign, a unit) stays on one line; words wrap in their own column
+    const num = i > 0 && t.length <= 24 && /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|µs|ms|s|°|frames?))?$/.test(t);
+    return i === 0 ? `<th scope="row" class="what">${esc(t)}</th>` : `<td class="${num ? 'n' : 'w'}">${esc(t)}</td>`;
+  }).join('')}</tr>`).join('')}</tbody></table>`;
+  // a table that may be wider or longer than its box scrolls inside a box marked for it, reachable by keyboard
+  const scrollBox = (html, label) => `<div class="table-scroll ck-scroll" tabindex="0" role="region" aria-label="${esc(label)}">${html}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
-  const sectionsHtml = (secs) => (secs || []).map((sec) => `<table class="dt"><thead><tr><th>${esc(sec.title)}</th><th class="n">L</th><th class="n">R</th></tr></thead><tbody>`
-    + (sec.rows || []).map((r) => `<tr><td class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${esc(String(r[0]).trim())}</td>${String(r[2] || '') === '' && r[1] ? `<td colspan="2">${esc(r[1])}</td>` : `<td class="n">${esc(r[1] || '')}</td><td class="n">${esc(r[2] || '')}</td>`}</tr>`).join('')
-    + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => esc(n)).join('<br>')}</td></tr>` : '')
+  // a figure alone stays on one line; a figure with its words wraps in its column
+  const cls = (x) => (String(x || '').length <= 24 ? 'n' : 'w');
+  const sectionsHtml = (page, secs) => (secs || []).map((sec) => `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="n">L</th><th scope="col" class="n">R</th></tr></thead><tbody>`
+    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${esc(QA.present.named(page, P.public(String(r[0]).trim())))}</th>${String(r[2] || '') === '' && r[1] ? `<td colspan="2" class="w">${esc(QA.present.named(page, P.public(r[1])))}</td>` : `<td class="${cls(r[1])}">${esc(r[1] || '')}</td><td class="${cls(r[2])}">${esc(r[2] || '')}</td>`}</tr>`).join('')
+    + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => esc(QA.present.named(page, P.public(n)))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>').join('');
   const recordHtml = (page, p, tiles) => (p.source !== 'dac'
-    // an analogue run: every tile this page draws, as it has always drawn them
     ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
-    : sectionsHtml(p.record));
-  // one figure's detail: what the page already says of it, never said a second way: an analogue figure's tile, a DAC
-  // figure's rows of the record; then each check that bears on it, with its evidence
+    : sectionsHtml(page, p.record));
+  // one figure's detail: everything the tile always said of it (its methods, references, departures, signs), the rows
+  // of the record for a DAC figure; never a check's evidence again (that is in the checks)
   const figureHtml = (page, p, f, tiles) => {
     const t = tiles.find((x) => x.key === f.tile);
-    const own = p.source === 'dac' ? sectionsHtml(f.record) : t ? `<div class="tiles">${tileWords(page, t.html)}</div>` : '';
-    const checks = (p.checks || []).filter((k) => k.material && (k.bears || []).indexOf(f.id) >= 0)    // as its producer scoped it
-      .map((k) => `<div class="ck-why"><b>${esc(k.name)}</b></div>${evidence(page, k, true)}`).join('');
-    return own + checks;
+    const tile = t ? `<div class="tiles">${tileWords(page, t.html)}</div>` : '';
+    if (p.source !== 'dac') return tile;
+    // the record's rows of this figure, without the notes the tile already says
+    const said = t ? t.html.replace(/<[^>]+>/g, ' ') : '';
+    const secs = (f.record || []).map((sec) => Object.assign({}, sec, { notes: (sec.notes || []).filter((n) => String(n).length <= 40 || said.indexOf(P.public(n).slice(0, 40)) < 0) }));
+    return tile + sectionsHtml(page, secs);
   };
-  // every reading open: asked for on this page and run, or the page's "all readings" kept open (QA.S.ui.tilesAll)
   const everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
   const detailHtml = (page, p, tiles) => {
     const open = ui('presentDetail', page);
     if (everyOpen(page)) {
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r) => !/^\s/.test(r[0])).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure, with what each says of itself' : 'tiles'}${p.mode.analysis === 'analysed again' ? ', analysed again under today’s settings' : ', as measured'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close the detail">×</button></div><div class="dt-wrap">${recordHtml(page, p, tiles)}</div></section>`;
+      return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'tiles'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${scrollBox(recordHtml(page, p, tiles), 'Every reading')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
     if (!f) return '';
-    return `<section class="detail" aria-label="Detail"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as the run gave it')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div><div class="dt-wrap">${figureHtml(page, p, f, tiles)}</div></section>`;
+    return `<section class="detail" aria-label="Detail of ${esc(f.name)}"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as the run gave it')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div>${scrollBox(figureHtml(page, p, f, tiles), 'Detail of ' + f.name)}</section>`;
   };
 
-  // -- the checks ----------------------------------------------------------------------------------------------------------
-  // the checks open: as the person last left them on this page, else open where one matters
-  P.checksOpen = (page) => {
-    const p = P.of(page), u = ui('presentChecks', page);
-    return u === undefined ? !!p && (p.checks || []).some((k) => k.material) : !!u;
+  // -- the run's notices: one per cause, the consequence and what to do, a way to its evidence; failed first -------------
+  // what today's analyzer holds, beside what the run recorded, where they differ (the Analyzer page's own words)
+  const todayChar = () => {
+    const s = QA.settings && QA.settings(), C = QA.S.char;
+    if (!s || !s.dac || !C || !C.connected) return null;
+    const win = String((s.path.mode === 'Mixed' ? s.path.in : s.path.mode) || '').toLowerCase();
+    return (C.wirings || []).find((x) => x.wiring === win) || null;
+  };
+  P.notices = (page) => {
+    const p = P.of(page);
+    if (!p) return [];
+    const out = (p.notices || []).map((x) => Object.assign({}, x));
+    const w = p.source === 'dac' ? todayChar() : null;
+    const good = w && (w.state === 'current' || w.state === 'skipped');
+    const ch = out.find((x) => x.cause === 'characterisation');
+    if (ch && w) {
+      if (good && ch.noCharacterisation) Object.assign(ch, { text: ch.text + ' It has been characterised since: analyse again.', action: 'again' });
+      else if (w.state === 'outOfDate') ch.text += ch.noCharacterisation ? ' Today’s characterisation is out of date.' : ' Today’s is out of date.';
+    } else if (!ch && w && !good && w.state !== 'notBuilt' && p.source === 'dac') {
+      // nothing the run recorded, but the next run would not be judged: said for the next run, once
+      out.push({ id: 'characterisation', level: 'warn', cause: 'characterisation', rows: [], action: 'characterise',
+        text: w.state === 'none' ? 'The analyzer is not characterised for these inputs: the next run’s readings will not be judged.' : 'The analyzer’s characterisation is out of date: the next run’s readings will not be judged.' });
+    }
+    return out;
+  };
+  const noticeHtml = (page, x) => {
+    const mark = x.level === 'bad' ? '✗' : '!';
+    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer">Characterise the analyzer…</button>`
+      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>` : '';
+    const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${!!(P.checksOpen(page) && (ui('presentCheck', page) || {}).id === x.rows[0])}">Evidence ▸</button>` : '';
+    return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${esc(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
+  };
+
+  // -- the checks: one summary line; opened, the whole run's checks as a table and the tone-by-tone checks as a matrix ----
+  P.checksOpen = (page) => !!ui('presentChecks', page);
+  const LCLASS = { confirmed: 'v-confirmed', failed: 'v-failed', missing: 'v-notshown', unusable: 'v-notshown', inconclusive: 'v-cannot', limited: 'v-limited', noted: 'v-noted', unrecorded: 'v-na', none: 'v-na' };
+  const result = (x, extra) => `<span class="vw ${LCLASS[x.label] || 'v-na'}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(x.labelWord)}</span>${extra ? `<span class="vw-more">${esc(extra)}</span>` : ''}`;
+  const summaryHtml = (page, p) => {
+    const t = p.checkTable || { run: [], tone: [], counts: {} };
+    const rows = t.run.concat(t.tone);
+    if (!rows.length) return `<section class="checks" aria-label="Checks"><div class="ck-line"><span class="grow">No checks were made after this run.</span></div></section>`;
+    const order = ['failed', 'reason not recorded', 'not checked', 'inconclusive', 'limited by the analyzer', 'noted', 'confirmed', 'does not apply'];
+    const counts = Object.keys(t.counts).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((w) => {
+      const r = rows.find((x) => x.labelWord === w) || {};
+      return `<span class="ck-count ${LCLASS[r.label] || ''}"><i aria-hidden="true">${esc(r.mark || '')}</i>${t.counts[w]} ${esc(w)}${w === 'failed' ? ' (above)' : ''}</span>`;
+    }).join('<span class="sep" aria-hidden="true"> · </span>');
+    const open = P.checksOpen(page);
+    const lim = /· (limit (?:FAIL|PASS).*)$/.exec((p.line || {}).text || '');
+    const limit = lim && (p.grade || {}).inForce ? `<span class="sep" aria-hidden="true"> · </span><span class="ck-limit">${esc(lim[1])}</span>` : '';
+    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts">${counts}${limit}</span>${QA.infoBtn('session_check', 'About the checks')}<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button></div>`;
+  };
+  // a check's evidence, opened under its row: what it guards and why, then its rows (a table that scrolls inside its own
+  // box where long), its short words, and a run kept before: its stored words behind a control, in a bounded box
+  const evidenceHtml = (page, p, r, member) => {
+    const ev = (member ? member.evidence : r.evidence) || {};
+    const x = member || r;
+    const lines = [r.guards ? `<span><b>Guards:</b> ${esc(r.guards)}</span>` : '', x.whyWords ? `<span><b>Why:</b> ${esc(x.whyWords)}</span>` : '',
+      !r.notice && x.means ? `<span><b>For the readings:</b> ${esc(x.means)}</span>` : '', !r.notice && x.do ? `<span><b>What to do:</b> ${esc(x.do)}</span>` : ''].filter(Boolean).join('');
+    const rows = (ev.rows || []).map((row) => row.map((c) => (typeof c === 'string' ? QA.present.named(page, P.public(c)) : c)));
+    const table = rows.length ? (rows.length > 8 ? scrollBox(tableHtml(ev.head, rows, 'ev'), r.name + ': evidence') : tableHtml(ev.head, rows, 'ev')) : '';
+    const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${esc(QA.present.named(page, P.public(w)))}</div>`).join('');
+    const stored = [].concat(ev.stored || []).filter(Boolean);
+    const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
+    const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter(Boolean)
+      .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { guards: '', notice: true }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords }))}</div>`).join('');
+    const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
+    return (lines ? `<div class="ck-say">${lines}</div>` : '') + table + words + kept + members + none;
+  };
+  const runTableHtml = (page, p, rows, head) => {
+    const opened = ui('presentCheck', page);
+    const body = rows.map((r) => {
+      const on = !!(opened && opened.run === runOf(page) && opened.id === r.id);
+      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', r.label !== 'failed' && r.cell !== r.labelWord ? r.cell : '', r.count && r.count.short ? r.count.short + ' of ' + r.count.of + ' ' + (r.count.what || '') : ''].filter(Boolean).join(' · ');
+      const means = r.label === 'confirmed' ? '' : r.notice ? (r.label === 'failed' ? 'said above' : 'see the notice above') : (r.means || '');
+      return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}"><th scope="row" class="what">${esc(r.name)}</th><td class="w">${result(r, extra)}</td><td class="w nt">${esc(means)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}">${on ? 'Evidence ▾' : 'Evidence ▸'}</button></td></tr>`
+        + (on ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, r)}</td></tr>` : '');
+    }).join('');
+    return `<table class="dt ck-run"><colgroup><col class="c-check"><col class="c-result"><col class="c-means"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col">Result</th><th scope="col">What it means</th><th scope="col" aria-label="Evidence"></th></tr></thead><tbody>${body}</tbody></table>`;
+  };
+  const toneTableHtml = (page, p, t) => {
+    const sel = ui('presentCell', page), on = sel && sel.run === runOf(page) ? sel : null;
+    const head = `<tr><th scope="col" class="what">By tone</th>${t.columns.map((c) => `<th scope="col" class="tc">${esc(c.name)}</th>`).join('')}</tr>`;
+    const body = t.tone.map((r) => `<tr${r.label === 'failed' ? ' class="ck-failed"' : ''}><th scope="row" class="what">${esc(r.name)}</th>${t.columns.map((c) => {
+      const x = r.cells[c.id];
+      if (!x) return '<td class="tc na"><span aria-label="does not apply">–</span></td>';
+      const picked = !!(on && on.row === r.id && on.part === c.id);
+      const words = x.label === 'confirmed' ? x.labelWord : x.cell;
+      return `<td class="tc"><button type="button" class="cellbtn ${LCLASS[x.label] || ''}${picked ? ' on' : ''}" data-act="present-cell" data-row="${esc(r.id)}" data-part="${esc(c.id)}" aria-pressed="${picked}" aria-label="${esc(r.name + ' at ' + c.name + ': ' + x.labelWord + (x.label === 'confirmed' ? '' : ', ' + x.cell))}"><i aria-hidden="true">${esc(x.mark)}</i>${esc(words)}</button></td>`;
+    }).join('')}</tr>`).join('');
+    let said = '<div class="ck-legend">– does not apply at this tone. Select a cell for its reason.</div>';
+    const r = on && t.tone.find((x) => x.id === on.row), x = r && r.cells[on.part];
+    if (x) {
+      const k = (p.checks || []).find((y) => y.id === x.id);
+      const col = t.columns.find((c) => c.id === on.part) || {};
+      said = `<div class="ck-cell" role="status"><div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b> ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, Object.assign({}, r, { notice: r.notice }), k ? Object.assign({}, k, { whyWords: x.whyWords, means: x.means, do: x.do }) : x)}</div>`;
+    }
+    return scrollBox(`<table class="dt ck-tone">${'<thead>' + head + '</thead>'}<tbody>${body}</tbody></table>`, 'Checks by tone') + said;
   };
   const checksHtml = (page, p) => {
-    const L = p.line || { level: 'ok', head: '', text: '' };
-    const openAll = P.checksOpen(page);
-    const opened = ui('presentCheck', page);
-    const mark = L.level === 'bad' ? ['bad', '✗'] : L.level === 'warn' ? ['warn', '!'] : ['ok', '✓'];
-    const line = `<div class="ck-line"><span class="ck-mark ${mark[0]}" aria-hidden="true">${mark[1]}</span><span class="grow"><b>${esc(L.head)}.</b> <span class="ck-counts">${esc(L.text)}</span></span>${QA.infoBtn('session_check', 'About the checks')}${(p.checks || []).length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${openAll}">${openAll ? 'Hide checks' : 'Show checks'}</button>` : ''}</div>`;
-    if (!openAll || !(p.checks || []).length) return `<section class="checks${L.level === 'bad' ? ' bad' : ''}" aria-label="Checks">${line}</section>`;
-    // a row a check, its verdict the weakest of the stimuli it was made at; opened, each stimulus's own verdict and evidence
-    const every = {};
-    (p.checks || []).forEach((k) => { every[k.id] = k; });
-    const list = p.checkRows || (p.checks || []).map((k) => Object.assign({}, k, { members: [k.id] }));
-    const rows = list.map((k) => {
-      const on = !!((opened && opened.run === runOf(page) && opened.id === k.id) || (k.material && !(opened && opened.run === runOf(page))));
-      const ms = (k.members || [k.id]).map((id) => every[id]).filter(Boolean);
-      const body = ms.map((x) => evidence(page, x, ms.length > 1)).join('');
-      const why = k.why || ms.map((x) => x.why).filter(Boolean)[0] || '';
-      return `<tr class="${on ? 'ck-open' : ''}"><td class="what">${esc(k.name)}</td><td><span class="vw ${VCLASS[k.verdict] || 'v-na'}"><i aria-hidden="true">${esc(k.symbol)}</i>${esc(k.verdict)}</span></td><td class="num">${esc(k.coverage || '')}</td><td class="nt">${esc(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(k.id)}" aria-expanded="${on}" aria-label="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
-        + (on ? `<tr class="ck-ev"><td colspan="5">${body}</td></tr>` : '');
-    }).join('');
-    return `<section class="checks${L.level === 'bad' ? ' bad' : ''}" aria-label="Checks">${line}<div class="ck-grid"><table class="dt"><colgroup><col class="c-check"><col class="c-verdict"><col class="c-figure"><col class="c-reason"><col class="c-open"></colgroup><thead><tr><th>Check</th><th>Verdict</th><th>At</th><th>Reason</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    const t = p.checkTable || { run: [], tone: [], columns: [], counts: {} };
+    const failed = t.run.concat(t.tone).some((r) => r.label === 'failed');
+    const open = P.checksOpen(page) && t.run.concat(t.tone).length;
+    if (!open) return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}</section>`;
+    const run = t.run.length ? scrollBox(runTableHtml(page, p, t.run, t.flat ? 'Check' : 'The whole run'), 'Checks of the whole run') : '';
+    const tone = t.tone.length ? toneTableHtml(page, p, t) : '';
+    return `<section class="checks${failed ? ' bad' : ''}" aria-label="Checks">${summaryHtml(page, p)}<div class="ck-grid">${run}${tone}</div></section>`;
   };
 
-  // -- the run line: how the run is shown, and the way to the other ------------------------------------------------------
-  const runLine = (page, p, r) => {
-    const when = p.mode.created ? String(p.mode.created).replace('T', ' ').slice(0, 16) : '';
-    if (p.mode.analysis === 'analysed again')
-      return `<div class="run-mode"><b>Analysed again under today’s settings</b><span class="muted">${esc(p.mode.runId || '')}${when ? ' · measured ' + esc(when) : ''}</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button></div>`;
-    const graded = r && r.gradedNow ? ' · graded under today’s limits' : '';
-    const drawn = r && r.drawnAgain ? ' · its spectrum drawn again for today’s axis' : '';
-    return `<div class="run-mode"><b>As measured</b><span class="muted">${esc(p.mode.runId || '')}${when ? ' · ' + esc(when) : ''}${esc(graded + drawn)}</span><button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button></div>`;
+  // focus kept on the control that was used, once the page is drawn again (a keyboard user stays where they were)
+  P.focus = (page, sel) => { setTimeout(() => { const el = document.querySelector('#tiles ' + sel); if (el) el.focus(); }, 0); };
+  P.openNotice = (page, id) => {
+    const p = P.of(page);
+    const x = P.notices(page).find((n) => n.id === id);
+    if (!p || !x || !(x.rows || []).length) return;
+    (QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}))[page] = true;
+    const t = p.checkTable || { run: [], tone: [] }, run = runOf(page);
+    const r = t.run.find((y) => y.id === x.rows[0]);
+    if (r) { (QA.S.ui.presentCheck || (QA.S.ui.presentCheck = {}))[page] = { run, id: r.id }; P.focus(page, '[data-act="present-check"][data-id="' + CSS.escape(r.id) + '"]'); return; }
+    const tr = t.tone.find((y) => y.id === x.rows[0]);
+    if (tr) {
+      const part = Object.keys(tr.cells).find((k) => tr.cells[k].label !== 'confirmed') || Object.keys(tr.cells)[0];
+      (QA.S.ui.presentCell || (QA.S.ui.presentCell = {}))[page] = { run, row: tr.id, part, key: tr.id + '|' + part };
+      P.focus(page, '[data-act="present-cell"][data-row="' + CSS.escape(tr.id) + '"][data-part="' + CSS.escape(part) + '"]');
+    }
+  };
+
+  // -- the run's flag: its worst fault, then its reservation, a few words each (the page head's run line) ----------------
+  P.flags = (page) => {
+    const p = P.of(page);
+    return p ? (p.flags || []).map((x) => ({ level: x.level, mark: x.mark, text: QA.present.named(page, x.text) })) : [];
   };
 
   // -- the page ------------------------------------------------------------------------------------------------------------
@@ -234,13 +335,17 @@
     const c = P.cards(page, p, tiles), gone = P.missing(p, tiles);
     const list = editing ? c.all : c.shown;
     const stale = !!res && (!!QA.measuring(page) || QA.arriving(page));
-    const problems = (p.problems || []).map((x) => `<div class="banner one ${x.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(P.named(page, x.text))}</span><button type="button" class="small-btn" data-act="present-check" data-id="${esc(x.check)}">Its evidence</button></div>`).join('');
-    const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(gone.map((x) => (x.name || x) + (x.why ? ' (' + x.why + ')' : '')).join(', '))}</div>` : '';
+    const notices = P.notices(page);
+    const notes = notices.length ? `<div class="notices" role="group" aria-label="Notices">${notices.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
+    const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(gone.map((x) => (x.name || x) + (x.why ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', '))}</div>` : '';
     const allOpen = everyOpen(page);
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}<span class="grow"></span><button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
+    const again = p.mode.analysis === 'analysed again'
+      ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
+      : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span><button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
-      + runLine(page, p, r) + problems
-      + `<div class="cards">${list.map((f) => cardHtml(page, p, f, tiles, editing, c.offs.indexOf(f.id) >= 0)).join('')}${missing}${bar}</div>`
+      + (stale ? '' : notes)
+      + `<div class="cards">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div>`
       + detailHtml(page, p, tiles) + checksHtml(page, p);
   };
 

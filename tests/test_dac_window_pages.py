@@ -335,7 +335,11 @@ def test_level_and_distortion_from_the_dac_shows_each_figure_with_its_standing_a
     assert thdn["card"] and thdn["name"] == "THD+N" and any("by the method of AES17" in r[0] for sec in thdn["record"] for r in sec["rows"])
     assert all(x["standing"] == "not judged" for x in thdn["per"].values())     # no characterisation in demo: said so, never verified
     html = ans["tiles"]["html"]
-    assert "Repeatability" in html                                              # read twice: its spread beside it, on its card [design 11.2]
+    # read twice: its spread beside it, in its card's Detail [design 11.2]
+    detail = window(tmp, "QA.S.results.thd = " + json.dumps(got) + "; QA.S.server.view.page = 'thd';"
+                    " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: 'thdn' } }; return QA.tiles('thd');",
+                    ctl.state(), c.schema())
+    assert "Repeatability" in detail
     default = next(x["name"] for x in p["stimuli"] if x["default"])             # 1 dB below the maximum usable level
     assert 'class="pc' in html and "· " + default in html
     # the log-frequency view takes a log axis; the spectrum's harmonic stems are drawn as lines up to their tops

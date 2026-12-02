@@ -1306,8 +1306,21 @@
     if (!S || !pages[pg]) return '';
     results = QA.S.results[pg] ? QA.S.results[pg].results : null;
     // each page a DAC can play [design 12.7]: where its signal comes from, first
-    return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(pages[pg](common())).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
+    let own = pages[pg](common());
+    const unused = QA.isDigital(S) && DAC_UNUSED[pg];
+    if (unused) {
+      // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
+      // line that says so, opened on demand
+      const off = own.filter((h, i) => unused.indexOf(i) >= 0), names = off.map((h) => (/class="panel-fold"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<b>([^<]*)<\/b>/.exec(h) || [])[1]).filter(Boolean);
+      own = own.filter((h, i) => unused.indexOf(i) < 0).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(names.length ? names.join(', ') : off.length + ' panels')}</summary>${off.join('')}</details>`]);
+    }
+    return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
+  // what a DAC run of a page does not read, by the place of each panel the page draws (verified one by one: a DAC's
+  // Level & distortion plays from the dac group alone, app/dacsource.plans; its spectrum for display takes this page's
+  // FFT size and window, its markers this page's Display panel; overlays and imported transients are not drawn on one
+  // tone of a DAC run): Level & distortion's Generator, Input, Band and LTspice
+  const DAC_UNUSED = { thd: [0, 1, 2, 5] };
   // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
   // over the settings the step would run with (c.S: the page or the defaults, its saved setup, its own values). While
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any

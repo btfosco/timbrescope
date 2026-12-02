@@ -3565,8 +3565,10 @@ def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_l
         c.run("thd", wait=True)
         res = c.results("thd")
         assert res["results"]["channels"]["L"]["thd"] == pytest.approx(-40.0, abs=0.2)
+        # the THD card's Detail holds its tile, foot and all
         out = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res)
-                  + "; return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
+                  + "; QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: 'thd' } };"
+                  + " return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
         assert _foot(out["tiles"], "thd").startswith("H2 to H200")                       # it said H2 to H99
         hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Harmonics counted"))
         assert "H2 to H200 here" in hc[0]                                                  # it said H23
@@ -3703,6 +3705,9 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
     bench(c, ctl)
     c.run("thd", wait=True)
     res = c.results("thd")
+    # a page drawn without a presentation (every page but Level & distortion): its run line says the first flag; Level &
+    # distortion says its run's flags in a line of their own, in its checks' words (tests/test_present_ux.py)
+    res = dict(res, present=None)
     ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd';"
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")

@@ -102,7 +102,7 @@ def test_a_card_never_says_verified_for_both_channels_when_one_is_limited():
 def test_the_checks_line_says_a_failed_limit_and_the_chip_sits_on_the_figure_graded(tmp_path):
     got = _got(load("analogue_thd_failed"))
     ans = _drawn(tmp_path, got, " return __cards('thd');", patch={"limits": {"on": True}})
-    assert "limit failed: THD+N" in ans["text"]
+    assert "limit FAIL: THD+N" in ans["text"]                                  # PASS and FAIL: a limit's words
     chipped = [c for c in ans["cards"] if c["chip"]]
     assert chipped and all(c["fig"] == "thdn" for c in chipped) and "FAIL" in chipped[0]["chip"]
 
@@ -175,7 +175,8 @@ def test_the_analogue_spectrum_plots_the_points_0_4_0_s_page_plotted(tmp_path):
 def test_the_run_line_says_how_the_run_is_shown_and_offers_the_other(tmp_path):
     got = _got(load("analogue_thd"))
     a = _drawn(tmp_path, got, " return QA.tiles('thd');")
-    assert "As measured" in a and 'data-v="analysed again"' in a and "Analyse again now" in a
+    # the run and its mode are said once, in the page's head; the page offers the other mode
+    assert 'data-v="analysed again"' in a and "Analyse again now" in a and got["runId"] not in re.sub(r"<[^>]*>", " ", a)
     got["present"]["mode"]["analysis"] = "analysed again"
     b = _drawn(tmp_path, got, " return QA.tiles('thd');")
     assert "Analysed again under today’s settings" in b and "Show as measured" in b
@@ -189,7 +190,9 @@ function __detail(page, fig) {
   var html = QA.tiles(page), body = __lay(html);
   var rows = function (t) { return t ? t.querySelectorAll('.trow').map(function (r) { return r.textContent; }) : null; };
   var sec = __select(body, '#tiles section.detail')[0];
-  return { card: rows(__select(body, '#tiles .pc[data-fig="' + fig + '"] .tile')[0]), detail: rows(sec ? sec.querySelector('.tile') : null),
+  var pc = __select(body, '#tiles .pc[data-fig="' + fig + '"]')[0];
+  return { card: rows(pc), figs: pc ? pc.querySelectorAll('.tval').map(function (x) { return x.textContent.replace(/^([<>]) /, '$1'); }).filter(function (v) { return v !== '—'; }) : null,
+           detail: rows(sec ? sec.querySelector('.tile') : null),
            text: sec ? sec.textContent : '', cells: sec ? sec.querySelectorAll('td').map(function (x) { return x.textContent; }) : [] };
 }
 """
@@ -200,7 +203,9 @@ function __detail(page, fig) {
 def test_an_analogue_card_s_detail_is_its_tile_with_its_unit_phase_and_reasons(tmp_path, name, fig):
     got = _got(load(name))
     ans = _drawn(tmp_path, got, DETAIL + " return __detail('thd', '" + fig + "');")
-    assert ans["card"] and ans["detail"] == ans["card"], (ans["card"], ans["detail"])
+    # everything the tile always said is in the card's Detail; the card keeps each channel's figure
+    flat = [re.sub(r"\s", "", d) for d in ans["detail"] or []]
+    assert flat and ans["figs"] and all(any(re.sub(r"\s", "", v) in d for d in flat) for v in ans["figs"]), (ans["figs"], ans["detail"])
     assert "both below the noise" not in ans["text"] and "Harmonics counted" not in ans["text"]
 
 
@@ -213,12 +218,15 @@ def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes
     assert rows and all(c in ans["cells"] for c in rows), (rows, ans["cells"])
 
 
-def test_hide_checks_hides_them_even_when_one_matters(tmp_path):
+def test_the_checks_open_only_when_asked_even_when_one_matters(tmp_path):
     got = _got(load("dac_thd"))
     assert any(k["material"] for k in got["present"]["checks"])
-    ans = _drawn(tmp_path, got, " var a = QA.tiles('thd'); QA.S.ui.presentChecks = { thd: false }; var b = QA.tiles('thd');"
-                 " return { a: a.indexOf('ck-grid') >= 0 && a.indexOf('Hide checks') >= 0, b: b.indexOf('ck-grid') < 0 && b.indexOf('Show checks') >= 0 };")
-    assert ans["a"] and ans["b"]
+    # nothing opens by itself: one line; Show checks opens the tables, Hide checks puts them away
+    ans = _drawn(tmp_path, got, " var a = QA.tiles('thd'); QA.S.ui.presentChecks = { thd: true }; var b = QA.tiles('thd');"
+                 " QA.S.ui.presentChecks = { thd: false }; var c = QA.tiles('thd');"
+                 " return { a: a.indexOf('ck-grid') < 0 && a.indexOf('Show checks') >= 0, b: b.indexOf('ck-grid') >= 0 && b.indexOf('Hide checks') >= 0,"
+                 " c: c.indexOf('ck-grid') < 0 };")
+    assert ans["a"] and ans["b"] and ans["c"]
 
 
 # -- one selection: what the graph drew is what a picture or a report is asked for ------------------------------------
@@ -259,16 +267,23 @@ function __mine(page) {
   var run = QA.S.results.thd.runId, p = QA.S.results.thd.present;
   QA.S.ui.presentDetail = { thd: { run: run, fig: '*' } }; QA.S.ui.presentChecks = { thd: true };
   var body = __lay(QA.tiles(page));
-  var cards = __select(body, '#tiles .pc').map(function (pc) { var t = pc.querySelector('.tile'); if (!t) return null; var c = __claim(t); c.fig = pc.getAttribute('data-fig'); return c; }).filter(Boolean);
+  // a card's claims: its tile, as its Detail holds it whole
+  var cards = __select(body, '#tiles .pc').map(function (pc) {
+    var fig = pc.getAttribute('data-fig');
+    QA.S.ui.presentDetail = { thd: { run: run, fig: fig } };
+    var t = __select(__lay(QA.tiles(page)), '#tiles section.detail .tile')[0];
+    if (!t) return null; var c = __claim(t); c.fig = fig; return c;
+  }).filter(Boolean);
+  QA.S.ui.presentDetail = { thd: { run: run, fig: '*' } };
   var every = [];
   __select(body, '#tiles section.detail').forEach(function (sec) { sec.querySelectorAll('.tile').forEach(function (t) { every.push(__claim(t)); }); });
   var missing = (__select(body, '#tiles .pc-missing')[0] || {}).textContent || '';
-  var checks = (p.checkRows || []).map(function (k) {
+  var checks = ((p.checkTable || {}).run || []).map(function (k) {
     QA.S.ui.presentCheck = { thd: { run: run, id: k.id } };
     var b = __lay(QA.tiles(page));
     var row = __select(b, '#tiles .ck-grid tr.ck-open')[0];
     return { family: k.family, name: k.name, verdict: (row && row.querySelector('.vw') || {}).textContent || '',
-             rows: __select(b, '#tiles .ck-ev tbody tr').map(function (tr) { return tr.querySelectorAll('td').map(function (td) { return td.textContent; }); }) };
+             rows: __select(b, '#tiles .ck-ev tbody tr').map(function (tr) { return tr.querySelectorAll('th, td').map(function (td) { return td.textContent; }); }) };
   });
   return { cards: cards, every: every, missing: missing, checks: checks };
 }
@@ -345,7 +360,7 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
             k = next((k for k in ans["checks"] if k["family"] == t["head"].lower()), None)
             assert k and k["verdict"].endswith(t["rows"][0]["val"]), (name, t["head"], k)
             for r in t["rows"][1:]:
-                assert any(r["ch"] == row[1] and r["val"] == row[2] and r["sub"] == f"the pilots around {row[0]}: {row[3]}"
+                assert any(r["ch"] == row[1] and r["val"] == row[2] and r["sub"] == row[3] and row[3].startswith(f"the pilots around {row[0]}: ")
                            for row in k["rows"] if len(row) == 4), (name, r, k["rows"])
             continue
         if t["key"] in cards:                                   # a card: main's tile, every claim
@@ -473,7 +488,7 @@ def test_the_quick_report_asks_for_the_screen_s_view_and_tone(tmp_path):
     assert ans["tones"] == "shown" and ans["selection"]["thd"]["stimulus"] == "t1"
 
 
-def test_an_older_run_s_card_with_nothing_to_detail_offers_no_detail(tmp_path):
+def test_an_older_run_s_card_offers_its_tile_as_its_detail_where_it_has_one(tmp_path):
     import copy as _copy
     rec = _copy.deepcopy(load("dac_thd_old_readings"))
     res = rec["results"]
@@ -485,8 +500,9 @@ def test_an_older_run_s_card_with_nothing_to_detail_offers_no_detail(tmp_path):
     assert not p["figures"][0].get("record")                        # its readings kept only per channel
     ans = _drawn(tmp_path, got, " var b = __lay(QA.tiles('thd'));"
                  " return __select(b, '#tiles .pc').map(function (c) { return [c.getAttribute('data-fig'), !!c.querySelector('.pc-detail')]; });")
+    # what the card does not say (its tile's foot: the method, the repeatability) is in its Detail: offered for both
     offered = dict(ans)
-    assert offered.get("thdn") is False and offered.get("polarityTwoTone") is True, ans
+    assert offered.get("thdn") is True and offered.get("polarityTwoTone") is True, ans
 
 
 def test_a_note_an_earlier_version_kept_shows_on_the_view_its_label_drew(tmp_path):

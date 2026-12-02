@@ -2106,7 +2106,40 @@
   // and the peaks test has views, its products and lines beside the headline and parts timed by their pilots
   const DAC_QUICK = { dac: { source: 'Audio device', checks: 'Rate, level and continuity', readS: 0.25 },
     nmod: { what: 'Signal modulation (6.4.4)' }, oob: { what: 'Peaks and headroom' }, lowlevel: { what: 'Low-level tone' }, jtest: { bits: 24 } };
-  const DAC_RUN_MS = 240000;                  // a DAC run is analysed at length (the two-clock fit of every part)
+  const DAC_RUN_MS = 240000;
+  // The pages read at the window's two usual sizes, as opened and with everything they hold open (their checks, their
+  // first figure's Detail, every reading): nothing runs past the box that holds it (QA.unreadable). A page is added by
+  // naming it here and saying what opens it.
+  const READ_AT_SIZES = [[1280, 800], [1440, 900]];
+  const READ_AT_PAGES = ['thd'];
+  const READ_AT_OPEN = { thd: ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'] };
+  const READ_AT_TITLE = 'Level & distortion at 1280 and 1440 wide, as opened and with its checks and a Detail open: nothing runs past its box';
+  async function readAtSizes(pg) {
+    await nav(pg);
+    await until('its page', () => $('#tiles .pc, #tiles .tile'));
+    const root = document.documentElement, was = root.style.zoom, bad = [];
+    try {
+      for (const [w, h] of READ_AT_SIZES) {
+        // the window laid out as one this wide: CSS zoom scales the layout's own width to it
+        root.style.zoom = String(window.innerWidth / w);
+        QA.render();
+        await frame(); await frame();
+        QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', as opened: ' + x));
+        for (const sel of READ_AT_OPEN[pg] || []) {
+          const b = $(sel);
+          if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+          await frame(); await frame();
+          QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', ' + sel + ' open: ' + x));
+        }
+        for (const sel of (READ_AT_OPEN[pg] || []).slice().reverse()) { const b = $(sel); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); await frame(); }
+      }
+    } finally {
+      root.style.zoom = was;
+      QA.render();
+    }
+    if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
+    return 'nothing past its box at ' + READ_AT_SIZES.map((x) => x.join('×')).join(' and ');
+  }                  // a DAC run is analysed at length (the two-clock fit of every part)
   async function dacRun(page) {
     if (QA.settings().dac.source !== DAC_QUICK.dac.source || QA.settings().dac.readS !== DAC_QUICK.dac.readS) await settings({ dac: DAC_QUICK.dac });
     if (page !== 'dac' && DAC_QUICK[page]) await settings({ [page]: DAC_QUICK[page] });
@@ -2175,6 +2208,11 @@
       }
       await click('#graphHead [data-act="present-view"][data-v="spectrum"]');
       return cards.length + ' cards, ' + named + ' naming their stimulus, ' + judged + ' with their standing; ' + tones.length + ' tones, ' + vs.length + ' views';
+    });
+    def(READ_AT_TITLE, async () => {
+      const said = [];
+      for (const pg of READ_AT_PAGES) said.push(pg + ': ' + await readAtSizes(pg));
+      return said.join(' · ');
     });
     [['nmod', 'Noise modulation'], ['oob', 'Out of band'], ['lowlevel', 'Low-level signals']].forEach(([page, title]) => {
       def(title + ' from the DAC, quick: its tiles readable, every view of its result drawn', async () => {
@@ -2568,6 +2606,7 @@
                      async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
         'DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts',
         'Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn',
+        READ_AT_TITLE,
       ] },
       dacmore: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed, the DAC checked',
                          async () => {

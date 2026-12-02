@@ -346,7 +346,8 @@
     const parts = [];
     if (r.runId) {
       parts.push('Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created));
-      parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+      if (!QA.isGeneric(res)) parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+      else if (run.dut === 'device' && run.device) parts.push(run.device);
     } else {
       // a Repeat's pass on show, not a run until the Repeat ends: what is connected as the Project page says now
       const j = st.job, sess = (st.settings && st.settings.session) || {};
@@ -354,7 +355,9 @@
       parts.push('Repeat · ' + (pass ? 'pass ' + pass + ', ' : '') + 'not kept yet');
       parts.push(sess.dut === 'device' ? (sess.device || 'device') : sess.dut === 'jig' ? (sess.device || 'the part') + ' on the impedance jig' : 'loopback check');
     }
-    if ((run.flags || []).length) {
+    const pres = QA.present && QA.present.of(page);
+    if (pres) parts.push(pres.mode.analysis);            // the mode on show, beside the run (its flags: the line under)
+    if ((run.flags || []).length && !pres) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
       // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
       // it: cut at the tag, the line read 'suspect: IN L'. The tag may name both inputs ('IN L and IN R: ') or the
@@ -368,7 +371,7 @@
     if (QA.isGeneric(res)) {
       // a DAC's run [design 12.7]: what played it, not the analogue page's tone or steps, which it has none of
       const D = res.dac || {}, dev = D.device && D.device.name;
-      parts.push((D.format || 'a DAC fed codes') + (dev ? ' on ' + dev : '') + (D.route ? ' (' + D.route + ')' : ''));
+      parts.push((D.format || 'a DAC fed codes') + (dev ? ' on ' + dev : '') + (D.route && D.route !== dev ? ' (' + D.route + ')' : ''));
       if (run.live) parts.push('kept from live');
       if (run.sequence) parts.push('one of a sequence, ' + run.sequence);
       return parts.join(' · ');
@@ -447,7 +450,16 @@
       const at = (iso) => (!iso ? '' : String(iso).slice(0, 10) === QA.today() ? ', the last at ' + time(iso) : ', the last on ' + day(iso) + ' at ' + time(iso));
       sub = n + ' recipes: built in for each kind of device, and your own' + (k ? ' · ' + k + (all.whole ? '' : ' or more') + ' recipe run' + (k === 1 ? '' : 's') + ' kept here' + at(last && (last.finished || last.started)) : '');
     } else sub = 'How the analyzer and the device connect, both channels';
-    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div>${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${esc(chain)}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
+    // the run's worst fault and its reservation, a few words each, under the run (a page drawn from its presentation)
+    let fl = QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.measuring(page) ? QA.present.flags(page) : [];
+    if (QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.measuring(page) && !fl.length) {
+      // a flag the run kept that is no check of the page's (channels apart, a level near clipping): its first clause
+      const r = QA.S.results[page], run = r && (QA.S.server.runs || []).find((x) => x.id === r.runId);
+      const w = run ? QA.flagWords(run.flags)[0] : '';
+      if (w) fl = [{ level: w[0] === '✗' ? 'bad' : 'warn', mark: w[0], text: w.slice(2).replace(/(: |\. |\.$).*$/, '') }];
+    }
+    const flags = fl.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
+    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${esc(chain)}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------
@@ -532,6 +544,9 @@
   // A DAC project whose inputs' wiring has no characterisation that stands (none, out of date, or balanced: not built):
   // one line saying so, and the way to the Analyzer page's section, never a characterisation started from here (the
   // owner's design, 25 November). Its DAC readings say "not judged" for want of it.
+  // a run's flags as the page says them: the worst first, each in the checks' words (never the producer's "cannot tell")
+  QA.flagWords = (flags) => (flags || []).slice().sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1))
+    .map((f) => (f.level === 'bad' ? '✗ ' : '! ') + (QA.present ? QA.present.public(String(f.text || '')) : String(f.text || '')).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive'));
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
@@ -559,7 +574,7 @@
     if (job && job.state === 'waiting' && job.prompt) out.push(QA.waitBanner(job));
     const chEnd = QA.charEnding();
     if (chEnd) out.push(chEnd);
-    const chWant = QA.charWanted();
+    const chWant = QA.present && QA.present.of(page) && QA.present.dac(page) ? '' : QA.charWanted();
     if (chWant) out.push(chWant);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
@@ -885,7 +900,7 @@
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
       const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.wiring || '');
       return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
-        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(r.flags.map((f) => f.text).join('\n'))}">Suspect</span>` : ''}<span class="grow"></span>`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(QA.flagWords(r.flags).join('\n'))}">${r.flags.some((f) => f.level === 'bad') ? '✗ check failed' : '! reservation'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;
