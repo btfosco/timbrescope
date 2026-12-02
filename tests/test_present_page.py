@@ -583,3 +583,26 @@ def test_a_card_draws_the_reading_s_text_as_given(tmp_path, text):
     vals = _drawn(tmp_path, got, " return __cards('thd');")["cards"]
     got_vals = [v for c in vals if c["fig"] == f["id"] for v in c["vals"]]
     assert text.replace(" ", "") in [v.replace(" ", "") for v in got_vals], got_vals      # (a "<" may take a space)
+
+
+def test_fewer_readings_closes_every_reading_whatever_opened_it(tmp_path):
+    """Every reading opened from the tiles (their own "all readings") or from the page: Fewer readings closes it."""
+    got = _got(load("dac_thd"))
+    js = (" if (typeof CSS === 'undefined') globalThis.CSS = { escape: function (x) { return String(x); } };"   # (the stand-in has none)
+          " QA.S.ui.tilesAll = { thd: true }; var a = QA.present.everyOpen('thd');"
+          " QA.actions['present-detail']({ dataset: { fig: '*' } }); var b = QA.present.everyOpen('thd');"
+          " QA.actions['present-detail']({ dataset: { fig: '*' } }); var c = QA.present.everyOpen('thd');"
+          " return [a, b, c];")
+    assert _drawn(tmp_path, got, js) == [True, False, True]
+
+
+def test_no_next_run_notice_when_the_analyzer_s_own_outputs_play_the_next_run(tmp_path):
+    got = _got(load("dac_thd"))
+    got["present"]["notices"] = [x for x in got["present"]["notices"] if x["cause"] != "characterisation"]
+    js = (" QA.S.char = { connected: true, wirings: [{ wiring: 'unbalanced', state: 'none' }, { wiring: 'balanced', state: 'none' }] };"
+          " var a = QA.present.notices('thd').map(function (x) { return x.id; });"
+          " var s = QA.settings(); s.dac.source = 'Analyzer outputs';"
+          " return [a, QA.present.notices('thd').map(function (x) { return x.id; }), s.dac.source, (QA.settings().dac || {}).source];")
+    a, b, src, again = _drawn(tmp_path, got, js)
+    assert again == "Analyzer outputs", (src, again)
+    assert "next" in a and "next" not in b, (a, b)

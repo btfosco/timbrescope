@@ -122,7 +122,8 @@
   const cellHtml = (page, f) => Object.keys(f.per).map((ch) => {
     const c = f.per[ch] || {}, v = String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 ');
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
-    const why = v === '—' && c.why && !(f.said && f.said.reason) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
+    // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
+    const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
     return `<div class="trow"><span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${c.alt ? `<span class="tsub num">${esc(c.alt)}</span>` : ''}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
@@ -181,7 +182,7 @@
     const secs = (f.record || []).map((sec) => Object.assign({}, sec, { notes: (sec.notes || []).filter((n) => String(n).length <= 40 || said.indexOf(P.public(n).slice(0, 40)) < 0) }));
     return tile + sectionsHtml(page, secs);
   };
-  const everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
+  const everyOpen = P.everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
   const detailHtml = (page, p, tiles) => {
     const open = ui('presentDetail', page);
     if (everyOpen(page)) {
@@ -199,7 +200,7 @@
   // judged against it; never a claim about this run's)
   const todayChar = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
-    if (!s || !s.dac || !C || !C.connected) return null;
+    if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return null;   // (the analyzer's own outputs: none needed)
     const win = String((s.path.mode === 'Mixed' ? s.path.in : s.path.mode) || '').toLowerCase();
     return (C.wirings || []).find((x) => x.wiring === win) || null;
   };
@@ -222,7 +223,8 @@
   };
   const noticeHtml = (page, x) => {
     const mark = x.level === 'bad' ? '✗' : '!';
-    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer">Characterise the analyzer…</button>` : '';
+    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer">Characterise the analyzer…</button>`
+      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>` : '';
     const open = noticeOpen(page, x);
     const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
     return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${esc(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
@@ -240,7 +242,7 @@
       return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${t.counts[w]} ${esc(w)}${w === 'failed' ? ' (above)' : ''}</span>`;
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
-      .concat(counts.length ? counts : [`<span>${esc(L.head || 'No checks made')}</span>`])
+      .concat(counts.length ? counts : ['<span>No checks made</span>'])
       .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}</span>`] : []).filter(Boolean)
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);

@@ -154,7 +154,7 @@
       t.querySelectorAll('.trow').forEach((r) => {
         const v = txt(r.querySelector('.tval')), u = txt(r.querySelector('.tunit'));
         if (v && !/\d/.test(v) && u) out.push('a unit after a dash (' + key + '): “' + v + ' ' + u + '”');
-        if (v && v.indexOf('—') >= 0 && !/\d/.test(v) && !txt(r.querySelector('.tsub')) && !(card && txt(t.querySelector('.pc-why')))) out.push('a dash with no reason beside it (' + key + ')');
+        if (v && v.indexOf('—') >= 0 && !/\d/.test(v) && !txt(r.querySelector('.tsub')) && !(card && (txt(t.querySelector('.pc-why')) || txt(t.querySelector('.stand'))))) out.push('a dash with no reason beside it (' + key + ')');
         const word = card ? v && v.indexOf('—') < 0 && !/^(?:[<>≤≥] ?)?[−+-]?\d/.test(v) : /[A-Za-z]{3,}/.test(v.replace(/\b(of)\b/g, ''));
         if (QA.WORD_TILES.indexOf(key.replace(/#\d+$/, '')) < 0 && word) out.push('a word where a figure belongs (' + key + '): “' + v + '”');
       });
@@ -1653,7 +1653,17 @@
   const presentToggle = (k, page, val) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); const cur = u[page]; u[page] = cur && cur.run === val.run && cur[val.f] === val[val.f] ? null : val; };
   // each opener of the page drawn from its presentation: its state, then the page drawn again with the focus put back
   // on the same control (a Detail's close: back on its card's Detail, the first of the two in the page)
-  QA.on('present-detail', (t) => { const pg = QA.page(); presentToggle('presentDetail', pg, { run: (QA.S.results[pg] || {}).runId, fig: t.dataset.fig, f: 'fig' }); QA.present.focus(pg, '[data-act="present-detail"][data-fig="' + CSS.escape(t.dataset.fig) + '"]'); QA.render(); });
+  QA.on('present-detail', (t) => {
+    const pg = QA.page(), run = (QA.S.results[pg] || {}).runId;
+    if (t.dataset.fig === '*') {
+      // every reading: opened or closed as it shows now (the tiles' own "all readings" may have opened it)
+      const u = QA.S.ui.presentDetail || (QA.S.ui.presentDetail = {}), open = QA.present.everyOpen(pg);
+      if (QA.S.ui.tilesAll) QA.S.ui.tilesAll[pg] = false;
+      u[pg] = open ? { run, fig: null } : { run, fig: '*' };
+    } else presentToggle('presentDetail', pg, { run, fig: t.dataset.fig, f: 'fig' });
+    QA.present.focus(pg, '[data-act="present-detail"][data-fig="' + CSS.escape(t.dataset.fig) + '"]');
+    QA.render();
+  });
   QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !QA.present.checksOpen(pg); QA.present.focus(pg, '[data-act="present-checks"]'); QA.render(); });
   QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.present.focus(pg, '[data-act="present-check"][data-id="' + CSS.escape(t.dataset.id) + '"]'); QA.render(); });
   // a cell of the checks by tone: its reason under the table (again: put away)
