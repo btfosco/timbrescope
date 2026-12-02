@@ -1185,7 +1185,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
                     ev["rows"] += (m.get("evidence") or {}).get("rows") or []
             else:
                 ev["members"] = [m["id"] for m in ms]
-            for m in ms:
+            for m in ms if not ev["members"] else ():   # (each member says its own words under its own result)
                 e = m.get("evidence") or {}
                 if e.get("words") and e["words"] not in ev["words"]:
                     ev["words"].append(e["words"])
