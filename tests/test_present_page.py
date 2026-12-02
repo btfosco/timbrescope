@@ -22,7 +22,7 @@ function __cards(page) {
   var html = QA.tiles(page), body = __lay(html);
   var cards = __select(body, '#tiles .pc').map(function (t) {
     return { fig: t.getAttribute('data-fig'), head: (t.querySelector('.tile-head span') || {}).textContent || '',
-             stim: (t.querySelector('.pc-stim') || {}).textContent || '',
+             stim: ((t.querySelector('.pc-stim') || {}).textContent || '').replace(/\u00a0/g, ' '),   // (a figure and its unit kept together)
              vals: t.querySelectorAll('.tval').map(function (x) { return x.textContent; }),
              subs: t.querySelectorAll('.tsub').map(function (x) { return x.textContent; }),
              stands: t.querySelectorAll('.stand').map(function (x) { return x.textContent; }),
@@ -117,6 +117,7 @@ def test_every_reading_and_check_opens_in_one_table_without_a_code(tmp_path):
     assert "Every reading of the run" in text and "Fewer readings" in text
     checks = re.sub(r"<[^>]*>", " ", ans["html"][ans["html"].index('<section class="checks'):])
     # a path check listed once in the checks (by its name now: changed on purpose)
+    checks = re.sub(r"\s+", " ", checks)
     assert checks.count("No dropouts") == 1 and "Continuity" not in checks
     assert not wrong(text) and ans["bad"] == []
 
@@ -216,7 +217,8 @@ def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes
     ans = _drawn(tmp_path, got, DETAIL + " return __detail('thd', 'gainMatching');")
     assert "the greater level less the lesser" in ans["text"] and "the left channel the louder" in ans["text"]
     rows = [c for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Gain matching") for c in r[1:2]]
-    assert rows and all(c in ans["cells"] for c in rows), (rows, ans["cells"])
+    cells = [str(c).replace("\u00a0", " ") for c in ans["cells"]]        # (a figure and its unit kept together)
+    assert rows and all(c in cells for c in rows), (rows, ans["cells"])
 
 
 def test_the_checks_open_only_when_asked_even_when_one_matters(tmp_path):
@@ -325,7 +327,14 @@ def _main_said(name, variant):
 
 def _same(mine, main):
     """Every claim of main's tile on this page's copy: the title, each row whole, every foot, the grade and its why; the
-    baseline's figures only (its standing and foot are each channel's now)."""
+    baseline's figures only (its standing and foot are each channel's now). (Changed on purpose: a Detail says the
+    standing as its card does, "limited by the analyzer's own THD+N", a departure as "in part" beside the method, and a
+    level re L1 as what L1 is.)"""
+    said = lambda t: re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",       # noqa: E731
+                            str(t).replace("\u00a0", " ")).replace(" in part", "").replace(
+        "at the maximum usable level", "at 0 dB re L1").replace("the maximum usable level", "0 dB re L1")
+    mine = json.loads(said(json.dumps(mine, ensure_ascii=False)))
+    main = json.loads(said(json.dumps(main, ensure_ascii=False)))
     if not mine["head"].startswith(main["head"]) or mine["grade"] != main["grade"] or mine["gradeWhy"] != main["gradeWhy"]:
         return False
     if main["key"] in CHANGED_TILES:
@@ -363,9 +372,12 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
             for r in t["rows"][1:]:
                 # (its result now carries its mark: "✓ confirmed")
                 # (what was found is a few words now, the whole of it on demand: changed on purpose)
-                whole = lambda x: x["more"] if isinstance(x, dict) else x      # noqa: E731
-                assert any(r["ch"] == row[1] and row[2].split(None, 1)[-1] == r["val"] and whole(row[3]).endswith(r["sub"]) and f"the pilots around {row[0]}: " in whole(row[3])
-                           for row in k["rows"] if len(row) == 4), (name, r, k["rows"])
+                # (and a figure and its unit kept together by a no-break space where the page prints them)
+                # (the window's table now: what was found in a few words, the producer's whole finding on demand in
+                # its last cell; changed on purpose)
+                whole = lambda x: str(x).replace("\u00a0", " ")      # noqa: E731
+                assert any(r["ch"] == row[1] and row[2].split(None, 1)[-1] == r["val"] and whole(r["sub"]) in whole(row[-1])
+                           for row in k["rows"] if len(row) == 5), (name, r, k["rows"])
             continue
         if t["key"] in cards:                                   # a card: main's tile, every claim
             assert _same(cards[t["key"]], t), (name, variant, "card", t, cards[t["key"]])

@@ -1051,7 +1051,7 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None)
     return out
 
 
-CONTINUITY_SHOWN = ["Record", "Channel", "Result", "Smallest slip it could show", "What was found"]
+CONTINUITY_SHOWN = ["Record", "Channel", "Result", "Sees slips down to", "What was found"]
 
 
 def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

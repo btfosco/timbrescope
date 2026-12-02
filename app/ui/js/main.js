@@ -146,10 +146,42 @@
         const right = cols[j].filter((x) => x === 'right').length, left = cols[j].filter((x) => x === 'left').length;
         const col = right > left ? 'right' : left > right ? 'left' : null;
         const hs = side(h);
-        if (col && hs !== 'center' && hs !== col) out.push('a header not aligned with its column: “' + h.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) + '” (' + hs + ', its column ' + col + ')');
+        if (col && hs !== col) out.push('a header not aligned with its column: “' + h.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) + '” (' + hs + ', its column ' + col + ')');
       });
     });
     return out;
+  };
+  // A unit as it is written, and with its figure: one drawn re-cased (a header in capitals turns "dBV" into "DBV"), and
+  // one drawn on a line of its own, apart from the figure it belongs to. Every run of text of the page's work area (its
+  // readings, notices, checks, graph and steps; the settings column is not measured here).
+  const UNIT = /(?:^|[\s(·])((?:dB(?:V|u|c|FS|r|A)?|[kM]?Hz|[mµn]?V|[mµn]?s|ppm|%))(?=$|[\s),·;])/g;
+  QA.unitsAsWritten = () => {
+    const out = [], main = document.getElementById('workMain') || document.getElementById('main');
+    if (!main || typeof NodeFilter === 'undefined' || !document.createTreeWalker || !document.createRange) return out;
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .plot, .sr, [hidden]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+    const range = document.createRange();
+    let n;
+    while ((n = walk.nextNode())) {
+      const t = n.textContent, tt = getComputedStyle(n.parentElement).textTransform;
+      UNIT.lastIndex = 0;
+      let m;
+      while ((m = UNIT.exec(t))) {
+        const u = m[1], at = m.index + m[0].indexOf(u);
+        if ((tt === 'uppercase' || tt === 'capitalize' || tt === 'lowercase') && /[a-z]/.test(u) && /[A-Z]/.test(u)) {
+          out.push('a unit re-cased: “' + u + '” drawn as ' + tt + ' (' + t.trim().slice(0, 30) + ')');
+        }
+        // the figure before it, on the same text: the unit must sit on the figure's line
+        const before = t.slice(0, at).replace(/\s+$/, '');
+        if (!/\d$/.test(before)) continue;
+        range.setStart(n, before.length - 1); range.setEnd(n, before.length);
+        const a = range.getBoundingClientRect();
+        range.setStart(n, at); range.setEnd(n, at + u.length);
+        const b = range.getBoundingClientRect();
+        if (a.height && b.height && Math.abs(a.top - b.top) > a.height / 2) out.push('a unit on a line of its own: “' + t.trim().slice(0, 40) + '”');
+      }
+    }
+    return out.filter((x, i, arr) => arr.indexOf(x) === i);
   };
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
@@ -173,6 +205,7 @@
     });
     out.push(...QA.offEdges());
     out.push(...QA.misaligned());
+    out.push(...QA.unitsAsWritten());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
     document.querySelectorAll('#tiles .tile, #tiles .pc, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;

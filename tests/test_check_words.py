@@ -306,7 +306,7 @@ def test_the_window_s_tables_are_signed_figures_under_plain_headers_one_number_o
                 decs = {len(m.group(1)) if m else 0 for v in col for m in [re.search(r"\d(?:\.(\d+))", v)]}
                 assert len(decs) <= 1, (k["name"], h, col[:6])
     assert not heads & {"One method", "The other", "Lines and noise", "Raw capture", "Over the noise"}, heads
-    assert {"Difference vs noise", "Smallest slip it could show"} <= heads
+    assert {"Difference vs noise", "Sees slips down to"} <= heads
 
 
 def test_the_range_comparison_names_both_input_ranges_and_the_threshold_that_decided():
@@ -322,7 +322,7 @@ def test_a_continuity_finding_is_short_with_its_figure_apart_and_the_whole_on_de
     p = present("a")
     k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("shown"))
     sh = k["evidence"]["shown"]
-    assert sh["head"][3] == "Smallest slip it could show"
+    assert sh["head"][3] == "Sees slips down to"
     for r, more in zip(sh["rows"], sh["more"]):
         assert len(r[4]) <= 140 and not re.search(r"\bpilots?\b|\bthe block check\b|sees slips", r[4]), r
         assert r[0].count("one range up") == 0 and r[0].count("read again") == 0, r[0]

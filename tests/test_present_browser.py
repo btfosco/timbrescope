@@ -42,7 +42,11 @@ MEASURE = r"""
   var textLines = function (el) { var r = document.createRange(); r.selectNodeContents(el); var rs = Array.prototype.slice.call(r.getClientRects());
     var tops = rs.map(function (q) { return Math.round(q.top); }).filter(function (t, i, a) { return a.indexOf(t) === i; }); return tops.length; };
   // (a check's name, measured without the (i) beside it: changed on purpose, each row now carries its own)
-  var heads = Array.prototype.map.call(document.querySelectorAll('#tiles .checks th[scope=row]'), function (x) { var n = x.querySelector('.ck-name') || x; return { text: n.textContent, lines: textLines(n) }; });
+  var heads = Array.prototype.map.call(document.querySelectorAll('#tiles .checks th[scope=row]'), function (x) {
+    var w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), n, tops = [];
+    while ((n = w.nextNode())) { if (n.parentElement.closest('.info')) continue; var r = document.createRange(); r.selectNodeContents(n);
+      Array.prototype.forEach.call(r.getClientRects(), function (q) { var t = Math.round(q.top); if (tops.every(function (u) { return Math.abs(u - t) > 3; })) tops.push(t); }); }
+    return { text: x.textContent, lines: tops.length, infoApart: (function () { var i = x.querySelector('.info'), nw = x.querySelector('.nw'); return !!(i && nw && !nw.contains(i)); })() }; });
   return { texts: texts, notices: notices, heads: heads, bad: QA.unreadable(), flagsBottom: top('#titlebar .run-flags') || top('#titlebar .sub'),
            noticesBottom: top('#tiles .notices'), cardsRowBottom: row.length ? Math.round(Math.max.apply(null, row.map(function (c) { return c.getBoundingClientRect().bottom; }))) : null,
            graphTop: (function () { var g = document.getElementById('graph'); return g ? Math.round(g.getBoundingClientRect().top) : null; })(),
@@ -90,7 +94,7 @@ def test_the_page_as_opened_and_with_its_checks_open_is_read_without_scrolling_s
         for order in got["failedOrder"]:
             assert order == sorted(order, key=lambda x: 0 if x == "bad" else 1), (name, how, got["failedOrder"])
     for h in checks["heads"]:
-        assert h["lines"] <= 2, (name, size, h)
+        assert h["lines"] <= 2 and not h["infoApart"], (name, size, h)        # (its (i) kept with its last word)
     for n in opened["notices"]:
         assert n["lines"] <= 2, (name, size, n)
     # the first screen: the run's line, its notices and the first row of cards
@@ -229,15 +233,17 @@ def test_no_header_of_the_page_is_misaligned_with_its_column(browser, tmp_path, 
     out = _measured(browser, tmp_path, name, (1440, 900), ALIGN_STEPS)
     for got in (out[1], out[3], out[5], out[7], out[9]):          # (an eval's answer each; a wait answers nothing)
         assert got == [], (name, got[:5])
+    # every opener was there to open (a test that passes with them gone tests nothing)
+    assert out[2] is (name == "a") and out[4] is True and out[6] is True and out[8] is True, out
 
 
 # a check's hover line, reached by the keyboard as by the pointer: its name takes the focus and the line shows; its own
 # (i) is beside it, and the column of evidence buttons has a header a person can see
 HOVER = r"""
 (function () {
-  var n = document.querySelector('#tiles .ck-name'); n.focus();
+  var n = document.activeElement;
   // (a page without the window's focus, as a headless one is, gets no focus event: the one the keyboard gives is sent)
-  n.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  if (n && n.getAttribute('data-tip')) n.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   var box = document.getElementById('ckTipBox'), r = box ? box.getBoundingClientRect() : null;
   var said = document.getElementById(n.getAttribute('aria-describedby'));
   var head = Array.prototype.map.call(document.querySelectorAll('#tiles .ck-run thead th'), function (h) { return { t: h.textContent, w: h.getBoundingClientRect().width, sr: !!h.querySelector('.sr') }; });
@@ -251,12 +257,42 @@ HOVER = r"""
 
 
 def test_a_check_s_hover_line_is_reached_by_the_keyboard_and_each_row_has_its_own_i(browser, tmp_path):
-    out = _measured(browser, tmp_path, "a", (1440, 900), [{"eval": OPEN_CHECKS}, {"wait": 300}, {"eval": HOVER}])
-    h = out[1]
+    # the keyboard's own way to a check's name: from the Checks line's toggle, Tab
+    out = _measured(browser, tmp_path, "a", (1440, 900), [{"eval": OPEN_CHECKS}, {"wait": 300},
+                                                          {"eval": "document.querySelector('[data-act=present-checks]').focus(); true"},
+                                                          {"key": "Tab", "vk": 9}, {"wait": 200}, {"eval": HOVER}])
+    h = out[2]
     assert h["focused"] and h["shown"] and h["tip"] and h["tip"] == h["said"], h
     assert len(h["tip"].split()) <= 12
     assert h["infos"] == h["rows"], h                                       # every row its own (i)
     assert h["checksInfo"] == "run_checks", h
     ev = h["head"][-1]
     assert ev["t"] == "Evidence" and not ev["sr"] and ev["w"] > 0, h["head"]
-    assert "1 failed: No dropouts" in h["line"], h["line"]
+    assert "1 failed: No dropouts at 0 dBFS on the +18 dBV range" in h["line"].replace("\u00a0", " "), h["line"]
+    assert h["name"].startswith("No dropouts")
+
+
+# a unit drawn re-cased (a header in capitals) and a unit on a line of its own: each said, with its passing control
+UNITS = r"""
+(function (bad) {
+  var box = document.getElementById('tiles');
+  box.insertAdjacentHTML('beforeend', '<section class="checks" id="planted"><div style="text-transform: ' + (bad ? 'uppercase' : 'none') + '">L dBV</div>'
+    + '<div style="width: 44px; font-size: 13px">' + (bad ? '−74.6 dBc' : '−74.6 dBc') + '</div></section>');
+  return QA.unitsAsWritten();
+})
+"""
+
+
+def test_the_readability_check_finds_a_re_cased_unit_and_a_unit_alone_on_its_line(browser, tmp_path):
+    ctl, srv = serve_run(tmp_path, ux("c"))
+    try:
+        url = srv.url + "/"
+        QA_stop = "(function () { QA.render = function () {}; QA.renderNow = function () {}; return true; })()"
+        bad = browser.run(url, 1280, 800, READY, [{"eval": QA_stop}, {"eval": UNITS + "(true)"}])[1]
+        assert any("re-cased" in x and "dBV" in x for x in bad), bad
+        assert any("line of its own" in x for x in bad), bad
+        good = browser.run(url, 1280, 800, READY, [{"eval": QA_stop}, {"eval": UNITS + "(false)"}])[1]
+        assert [x for x in good if "L dBV" in x or "74.6" in x] == [], good
+    finally:
+        ctl.shutdown()
+        srv.stop()
