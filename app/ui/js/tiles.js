@@ -537,7 +537,7 @@
         tiles.push(tile('Channel match', 'match', [row('R−L', res && res.match ? sg(res.match.db, 3) : DASH, 'dB', res && res.match && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? (res.match ? 'At ' + QA.hzShort(res.fundamentalHz) : 'Needs both channels playing') : ''));
         const x = res && res.crosstalk;
         tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (res.live ? 'not measured live' : tone.channels === 'LR' && S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
-          x ? 'Each output alone; the other input listens' : res ? (res.live ? 'Not measured live: a run (Once) plays each output alone for it' : tone.channels !== 'LR' ? 'Needs both channels playing' : S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : '') : ''));
+          x ? 'Each output alone; the other input listens' : res ? (res.live ? 'Not measured live: a single run plays each output alone for it' : tone.channels !== 'LR' ? 'Needs both channels playing' : S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : '') : ''));
       }
       return tiles;
     },

@@ -1864,7 +1864,7 @@
       // unbalanced: the unused half of each input pair wears a 50 Ω terminator, drawn on it, with a box of its own to tick
       const mode0 = QA.settings().path.mode;
       await QA.api('PATCH', '/api/v1/settings', { path: { mode: 'Unbalanced' } });
-      await until('unbalanced: the hookup to be checked again', () => QA.settings().path.mode === 'Unbalanced' && !QA.S.server.hookup.confirmed && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
+      await until('unbalanced: the hookup to be checked again', () => QA.settings().path.mode === 'Unbalanced' && !QA.S.server.hookup.confirmed && /^Check hookup$/.test($('.bar [data-act="check"]').textContent.trim()));
       await click('.bar [data-act="check"]');
       await until('the terminators drawn on IN L− and IN R−, and asked about', () => { const s = shown(); return s && (s.textContent.match(/50 Ω/g) || []).length === 2
         && $$('#sheet [data-act="hookup-check"]').some((c) => /50 ohm terminator is on IN L- and another on IN R-/.test(c.closest('label, .check-row, div').textContent)); });

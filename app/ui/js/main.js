@@ -753,7 +753,7 @@
     QA.S.server.hookup = r;
     QA.S.ui.sheet = null;
     QA.render();
-    if (sh.action === 'check') { QA.toast('Hookup confirmed. Run and Once go straight ahead until the bench changes.'); return; }
+    if (sh.action === 'check') { QA.toast('Hookup confirmed. Run and Single run go straight ahead until the bench changes.'); return; }
     go(sh.action, sh.meas);
   });
   QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
