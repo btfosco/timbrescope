@@ -3817,7 +3817,7 @@ def test_the_normalised_views_cursor_names_a_harmonic_left_out_for_hum(app):
                         " var M = QA.graph.model(); return " + json.dumps([s["f"] for s in st[:2]]) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts"
                         ".map(function (p) { return p.t; }).join(' | ').replace(/\\u2212/g, '-'); });")
     t = out["THD, normalised"]
-    assert "L THD -52.8, normalised -53.0 · H3 left out: hum on the mains" in t[0], t
+    assert "L THD -52.8, corrected -53.0 · H3 left out: hum on the mains" in t[0], t      # the view is named "corrected for the response"
     assert "left out" not in t[1], t
     h = out["Harmonics, normalised"]
     assert "L H2 -53.0, H3 —, H4 —, H5 — · H3 left out: hum on the mains" in h[0], h

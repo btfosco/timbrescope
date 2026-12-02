@@ -434,7 +434,7 @@
         notes.push(`<span class="note plain" title="${esc('As the recipe’s step set them' + (labels.length ? ': ' + some : '') + '. Change one and it is yours again.')}">${esc(set.text)}</span>`);
       }
       const hk = st.hookup;
-      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Undo the confirmation: the next tone asks again">Undo</button></span>`);
+      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Clear the confirmation: the next tone asks again">Clear</button></span>`);
       notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -1084,7 +1084,13 @@
     if (page === 'dac') return dacPage();
     if (page === 'session') {
       const log = (QA.S.log || []).slice(-40).reverse();
-      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${QA.oneLine('log:' + e.at + ':' + String(e.text || '').slice(0, 24), e.text, 90)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+      // the log's words as kept (the interface reads them), with the hookup's state in the pill's own word; an entry
+      // in a line, the rest behind More, except one that says something failed or was refused, given whole
+      const logLine = (e) => {
+        const t = String(e.text || '').replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared');
+        return e.kind === 'error' || /\b(fail|FAIL|refus|could ?n[o’']t|stopp|clipp)/.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
+      };
+      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
     }
     return '';
   }

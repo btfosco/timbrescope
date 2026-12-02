@@ -162,7 +162,7 @@ def test_advice_points_to_what_the_page_shows_and_says_what_is_true_where_it_sta
     assert "SMPTE low tone" in _all(pages, "e", "imd")
     # Run is live on Level & distortion and Noise & hum; there is no Live button, and a DAC run is never live
     for name in ("a", "e"):
-        assert not [t for t in _all(pages, name) if "or Live for" in t]
+        assert not [t for t in _all(pages, name) if "or Live for" in t or "Single run" in t]
     # the noise tile names the field it asks for
     assert not [t for t in _all(pages, "e") if "gain under Display for" in t]
     # a DAC run's pages give its format, never one level for signals each page sets itself; the sweep's tones come
@@ -254,3 +254,25 @@ def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
                 assert r["title"] and r["title"].startswith(want) and (r["mode"] == "false") == r["title"].startswith("Runs once"), (name, page, r)
     assert pages["x"]["thd"]["run"]["mode"] == "true" and pages["x"]["tvf"]["run"]["mode"] == "false"
     assert pages["a"]["thd"]["run"]["mode"] is None                      # a DAC fed codes runs once only
+
+
+# names the window no longer uses: a sentence that holds one says it was so called in earlier versions
+RETIRED = ("Single run", "Run repeatedly", "film strip", "Film strip", "No colour", "DAC group", "Check, in the top bar",
+           "Live mode watches", "Record, above a live graph", "the question is with them", "Greyed out for now",
+           "Not held by this program", "Hookup withdrawn", "Withdraw<", "the jig’s series resistor", "on the jig'")
+
+
+def _sentences(text):
+    return re.split(r"(?<=[.;:])\s+", text)
+
+
+def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
+    from pathlib import Path as _P
+    import json as _j
+    h = _j.loads((_P(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    words = [p for t in h["topics"].values() for p in t.get("paras", []) + t.get("items", [])]
+    words += [x for g in h["guides"].values() for f in ("what", "steps", "reading") for x in ([g.get(f)] if isinstance(g.get(f), str) else g.get(f) or [])]
+    words += [e[0] for e in h["explain"]]
+    words += [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
+    bad = sorted({s for w in words for s in _sentences(w) if any(r in s for r in RETIRED) and "earlier versions" not in s})
+    assert not bad, "\n".join(bad)

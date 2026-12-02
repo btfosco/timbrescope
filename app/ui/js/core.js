@@ -102,6 +102,8 @@ window.QA = (() => {
     const w = QA.runWays(page), own = (QA.S.ui.untilStopped || {})[page];
     return !!w && (own === undefined ? w === 'live' : !!own);
   };
+  // A sweep's graph views as the window names them (the setting keeps its value)
+  QA.VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'THD, normalised': 'THD, corrected for the response', 'Harmonics, normalised': 'Harmonics, corrected for the response' };
   QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.
@@ -284,7 +286,8 @@ window.QA = (() => {
   // Text folded away behind a control a person opens (a recipe's details, a long hint's explanation, a log entry's
   // whole words): a <details> whose state is kept by its key (QA.S.ui.opened), so a redraw never closes it. `summary`
   // and `body` are HTML.
-  QA.fold = (key, summary, body, cls) => `<details class="fold${cls ? ' ' + cls : ''}" data-fold="${QA.esc(key)}"${(QA.S.ui.opened || {})[key] ? ' open' : ''}><summary>${summary}</summary>${body}</details>`;
+  QA.foldKey = (key) => (((QA.S.server || {}).project || {}).path || '') + '|' + key;      // never the same fold in another project
+  QA.fold = (key, summary, body, cls) => `<details class="fold${cls ? ' ' + cls : ''}" data-fold="${QA.esc(QA.foldKey(key))}"${(QA.S.ui.opened || {})[QA.foldKey(key)] ? ' open' : ''}><summary>${summary}</summary>${body}</details>`;
   // A long run of explanation as one line to act on and the rest folded: its first sentence, then "More" (a hint, a
   // log entry). Short text, or text with no sentence to stop at, is given whole.
   QA.firstSentence = (t, least) => { const s = String(t || ''); const m = new RegExp('^(.{' + (least || 12) + ',}?[.!?])\\s+(?=[A-Z“"(‘0-9−+])').exec(s); return m ? [m[1], s.slice(m[0].length)] : [s, '']; };
@@ -516,8 +519,11 @@ window.QA = (() => {
       if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
       return;
     }
+    // a fold's own control that had the keyboard keeps it across the redraw
+    const fk = active && active.tagName === 'SUMMARY' && el.contains(active) && active.parentElement && active.parentElement.dataset ? active.parentElement.dataset.fold : null;
     last[el.id] = html;
     el.innerHTML = html;
+    if (fk) { const sm = Array.prototype.find.call(el.querySelectorAll('details[data-fold] > summary'), (x) => x.parentElement.dataset.fold === fk); if (sm) sm.focus(); }
   };
 
   QA.toastLog = [];

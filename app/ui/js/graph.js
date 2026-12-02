@@ -70,7 +70,6 @@
   };
   const DIST_VIEWS = ['THD+N', 'Harmonics', 'Even and odd', 'Harmonics, normalised', 'THD, normalised'];
   // a sweep's views as the list names them (the setting keeps its value): what each draws, in a person's words
-  const VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'THD, normalised': 'THD, corrected for the response', 'Harmonics, normalised': 'Harmonics, corrected for the response' };
   const sgFmt = (v, dp) => (Math.abs(v) < 1e-9 ? m(0, dp) : sg(v, dp));
   const degFmt = (v, dp) => sgFmt(v, dp) + '°';
 
@@ -971,7 +970,7 @@
       // (with no floor block, hum seen on the multiples beside it); one the floor read hum under, counted, can be moved by it
       const humOut = (o.hMains && o.hMains.length ? ' · ' + o.hMains.map((h) => 'H' + h).join(', ') + ' left out: hum on the mains' + (o.hMainsBeside && o.hMainsBeside.length ? ' beside' : '') : '')
         + (o.hMainsMoved && o.hMainsMoved.length && ok(o.hMainsMovedDb) ? ' · ' + o.hMainsMoved.map((h) => 'H' + h).join(', ') + ' counted, hum under it can move it by up to ' + o.hMainsMovedDb + ' dB' : '');
-      if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
+      if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', corrected ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
         + (o.thdNormSweep !== undefined && (ok(o.thdNormSweep) ? !ok(o.thdNorm) || Math.abs(o.thdNorm - o.thdNormSweep) > 0.05 : ok(o.thdNorm)) ? ', over the whole sweep ' + (ok(o.thdNormSweep) ? dv(o.thdNormSweep, 1) : '—') : '') + humOut;
       if (S.show === 'Harmonics, normalised') return c + ' ' + (o.hNorm && o.hNorm.length ? o.hNorm.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') : 'no harmonic in the band') + humOut;
       return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6 to H10 ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
@@ -2487,7 +2486,7 @@
     else {
       const sch = QA.S.schema && QA.S.schema.groups[page] && QA.S.schema.groups[page].show;
       const opts = sch ? sch.choices : ['THD+N', 'Gain'];             // every view the setting offers
-      views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(VIEW_WORDS[o] || o)}</option>`).join('')}</select>`;
+      views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(QA.VIEW_WORDS[o] || o)}</option>`).join('')}</select>`;
     }
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
@@ -2680,7 +2679,7 @@
       if (busy) { QA.setHTML(empty, busyHtml(busy, growing)); return; }
       if (arriving) { QA.setHTML(empty, 'The result is on its way…'); return; }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
-        : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + ((page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings()) ? ' for live readings, or Single run for one run' : '') + '.');
+        : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Until stopped is pressed)' : ': it runs once (Until stopped is released)') : '') + '.');
     },
     invalidate() { lastKey = null; },
     // a DAC's generic result on a page: the view of it drawn (its own name, or null for none), the page's setting that

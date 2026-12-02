@@ -16,8 +16,8 @@
   "mode": {
    "title": "What Run runs",
    "paras": [
-    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a valve, a cable) shows up within seconds; Single run, beside Run, takes a single run and keeps it. Stop ends live mode but leaves its readings and graph on the page as the last update drew them, said as stopped and not kept: Keep saves them as a run, and Run, Single run, a recipe or a run chosen in the run history takes their place.",
-    "Run repeatedly, on the sweeps and the other pages that have it, runs the measurement again and again until Stop, and keeps the last pass: for watching a response or a distortion curve while you adjust something.",
+    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a valve, a cable) shows up within seconds; Until stopped, beside Run, says how Run runs: pressed, it reads live; released, it takes one run and keeps it (earlier versions called this Once). Stop ends live mode but leaves its readings and graph on the page as the last update drew them, said as stopped and not kept: Keep saves them as a run, and Run, a recipe or a run chosen in the run history takes their place.",
+    "Run with Until stopped pressed, on the sweeps and the other pages that have it, runs the measurement again and again until Stop, and keeps the last pass: for watching a response or a distortion curve while you adjust something.",
     "To run several measurements in a row, use a recipe (the Recipes page): a list of steps run as one job, each step with its own settings, load, question and limit, and the whole kept under a name. The built-in recipes take the usual kinds of device through what is measured of them; one of your own takes a minute to make.",
     "Output & input impedance, Common-mode rejection and Readings over time taken by hand stop part-way for you to change something at the bench (a load or a resistor, the input wiring, whatever you are stepping) and carry on when you say."
    ]
@@ -26,7 +26,7 @@
    "title": "Run and the output light",
    "paras": [
     "Run starts the measurement on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
-    "Beside it: Check hookup (Check in earlier versions) shows the hookup without running anything; Single run (Once) takes a single run where Run would go live; Run repeatedly (Repeat) runs a sweep again and again until Stop; Keep, while live or after live has stopped, saves what is on show (after a stop, as it was when it stopped).",
+    "Beside it: Check hookup (Check in earlier versions) shows the hookup without running anything; Until stopped says how Run runs, pressed or not (earlier versions called this Once and Repeat): pressed, Run goes live where the page reads live and runs a sweep again and again elsewhere, until Stop; Keep, while live or after live has stopped, saves what is on show (after a stop, as it was when it stopped).",
     "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. When the bar has no room for all of it, a long project name is shortened first (pointing at it shows all of it); then the analyzer’s chip gives way to its name alone, and then the pill reads Output on · Stop, pointing at it showing what and how loud; after that, the layout menu leaves the bar (View in the menu bar has the same choices). Stop, closing the window or any error turns them off: a stream fades out there and then, and nothing more is played. A single recording already under way (one block of a sweep, or the one recording of a one-shot measurement) can’t be cut short and plays out to its end, the pill staying red until it has, as long as its settings make it: 65536 frames are 1.4 s at 48 kHz, but Level & distortion at FFT 1048576 with 4 averages is one recording of 87 s, and a Frequency response by noise can take about three minutes. Give a long recording a level the device can take for that long. The run then ends cancelled, and nothing of it is kept but what a sweep, or a measurement that runs for a set time (the Signal generator, Wow & flutter), had already taken.",
     "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, live, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
@@ -853,7 +853,7 @@
    "title": "Live",
    "paras": [
     "Run on Level & distortion and on Noise & hum starts live mode: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
-    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the run history and the project, analysed as a single run is: the gain before the inputs (Signal path) recorded with it, and the block’s spectrogram worked out, which live’s own updates skip. Stop, the output light, or a change that stops live (the wiring, the load, the hookup, the analyzer) leaves the last readings and graph on the page, as they were: the line under the title says when live stopped, why if the app stopped it, and that they aren’t kept. They aren’t worked out again when a setting changes. Keep still saves them, with the settings they were taken with; Run, Single run, a recipe, live again, a run chosen in the run history or another project takes their place.",
+    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the run history and the project, analysed as a single run is: the gain before the inputs (Signal path) recorded with it, and the block’s spectrogram worked out, which live’s own updates skip. Stop, the output light, or a change that stops live (the wiring, the load, the hookup, the analyzer) leaves the last readings and graph on the page, as they were: the line under the title says when live stopped, why if the app stopped it, and that they aren’t kept. They aren’t worked out again when a setting changes. Keep still saves them, with the settings they were taken with; Run, a recipe, live again, a run chosen in the run history or another project takes their place.",
     "With Round to the FFT Off, live mode plays the exact frequency typed rather than moving it to a bin: tuning a notch wants that. The tone then falls between bins, and live reads it as a single run does, by what Read the tone by (under Analysis) says: Resample puts each block of the average onto a bin at that frequency before reading it, Window reads it through the window. Resampling takes time, so at the largest FFT sizes live updates less often than with Round to the FFT On. Exponential averaging in live mode holds up to four time constants of blocks within the frame cap; the result gives the time constant in seconds and how many blocks the average holds, since at the largest FFT sizes the cap holds fewer and the newest block then weighs more than one part in N."
    ]
   },
@@ -861,7 +861,7 @@
    "title": "Running",
    "paras": [
     "A single run, a recipe, or a list of measurements a script starts, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once. A stepped sweep cancelled after two steps or more keeps what it measured: it is saved as a run, marked as stopped, and drawn as far as it got.",
-    "While a page’s measurement runs, the page says so in the graph’s place: Measurement in progress, what it is doing, and a bar for that measurement alone (its counted steps for a sweep or a search, the time it is expected to take otherwise), apart from the bar at the top, which follows the whole recipe or list. The graph of the run before is put away for that time and its readings are dimmed and marked as the run before’s, so nothing old can be taken for the new result. If the run is cancelled the earlier run comes back as it was. A stepped sweep draws itself as it goes, with the same note as a strip over it. Repeat keeps its last pass on show between passes, since that is the same measurement going on."
+    "While a page’s measurement runs, the page says so in the graph’s place: Measurement in progress, what it is doing, and a bar for that measurement alone (its counted steps for a sweep or a search, the time it is expected to take otherwise), apart from the bar at the top, which follows the whole recipe or list. The graph of the run before is put away for that time and its readings are dimmed and marked as the run before’s, so nothing old can be taken for the new result. If the run is cancelled the earlier run comes back as it was. A stepped sweep draws itself as it goes, with the same note as a strip over it. Run again and again keeps its last pass on show between passes, since that is the same measurement going on."
    ]
   },
   "api": {
@@ -1908,10 +1908,10 @@
    ]
   },
   "repeat": {
-   "title": "Run repeatedly: a measurement run again and again",
+   "title": "Until stopped: a measurement run again and again",
    "paras": [
-    "Run repeatedly runs the measurement on show over and over (Repeat, in earlier versions), redrawing the graph and tiles each time, until you press Stop: a frequency response that follows a tone control as you turn it, a square wave you can trim a compensation capacitor against, intermodulation while a bias pot moves. Change a setting between passes and the next pass uses it.",
-    "Nothing is saved while it repeats: the line under the title says which pass is on show and that it is not kept yet. When you stop, the last pass is kept as a run in the run history; if a pass fails or the hookup changes, the last full pass before it is kept the same way. Level & distortion and Noise & hum have Live for the same purpose, which streams without a break; Repeat is for the measurements that play a signal of their own each time.",
+    "Run, with Until stopped pressed, runs the measurement on show over and over (Repeat and Run repeatedly, in earlier versions), redrawing the graph and tiles each time, until you press Stop: a frequency response that follows a tone control as you turn it, a square wave you can trim a compensation capacitor against, intermodulation while a bias pot moves. Change a setting between passes and the next pass uses it.",
+    "Nothing is saved while it repeats: the line under the title says which pass is on show and that it is not kept yet. When you stop, the last pass is kept as a run in the run history; if a pass fails or the hookup changes, the last full pass before it is kept the same way. Level & distortion and Noise & hum read live for the same purpose, without a break; running again and again is for the measurements that play a signal of their own each time.",
     "The measurements that wait for you between passes (Output impedance, Common-mode rejection) and the ones that run for a set time don’t repeat."
    ]
   },
@@ -1947,7 +1947,7 @@
   "cursor_pins": {
    "title": "The cursor, pins and the zoom",
    "paras": [
-    "Point at the graph and a dashed line reads the values there. On a spectrum the line snaps to the nearest peak within a few columns, so you read the top of a harmonic rather than its skirt; the Snap button in the graph’s header turns that off.",
+    "Point at the graph and a dashed line reads the values there. On a spectrum the line snaps to the nearest peak within a few columns, so you read the top of a harmonic rather than its skirt; Snap to peaks in the graph’s header turns that off (Snap, in earlier versions).",
     "Click to pin a reading where the cursor is: a numbered line that stays while you look elsewhere. Up to four; click a pin’s number to remove it. With two or more, the header gives the difference between the first two: how far apart they are (as a ratio and in octaves on a frequency axis) and, on a spectrum or a response, the difference in level.",
     "Drag a box to zoom (a flat drag zooms across only); Back steps out, double-click shows everything. A zoomed spectrum is fetched again at full resolution for just that stretch, so close-in sidebands and the shape of a peak show bin by bin instead of as the coarse columns of the whole view. A saved picture keeps the zoom.",
     "To set the graph’s ranges by number, use Axes above the graph (see Zooming the graph)."
@@ -2271,7 +2271,7 @@
   "check": {
    "title": "Check, before Run",
    "paras": [
-    "Check hookup, in the top bar of a measurement’s page (⌘K), opens the hookup sheet without running anything: what the page will play and how loud (before a recipe, what the recipe does instead: how its steps set their level, which raise it up to the ceiling, the loads it will stop to ask for, and a first step that plays nothing), the drawing of what should be connected to what, and the list to tick. Confirm there and Run, Single run and the recipes go straight ahead until something about the bench changes.",
+    "Check hookup, in the top bar of a measurement’s page (⌘K), opens the hookup sheet without running anything: what the page will play and how loud (before a recipe, what the recipe does instead: how its steps set their level, which raise it up to the ceiling, the loads it will stop to ask for, and a first step that plays nothing), the drawing of what should be connected to what, and the list to tick. Confirm there and Run and the recipes go straight ahead until something about the bench changes.",
     "The drawing follows the Signal path and Project pages: which outputs play and whether each uses one conductor or both, what they feed (cables only, the device named, or the impedance jig), the load on the device’s output with its rating, anything between the device and the inputs, and which inputs listen. A terminal drawn faint is not used. If the drawing isn’t your bench, change those pages, not the bench, until it is: Change the wiring…, under the drawing, closes the sheet and opens Signal path. With unbalanced inputs the 50 Ω terminator on each IN− is drawn on it and has a line of its own to tick; an attenuator after the outputs is drawn on the leads with what it takes away.",
     "The app can’t see the bench. The drawing and the ticks are how it asks."
    ]
@@ -2280,7 +2280,7 @@
    "title": "Keys",
    "paras": [
     "⌘R runs what Run would: the page on show. ⌘⇧R runs the page once where Run would go live. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
-    "⌘K opens Check, the hookup drawn and its list, on a measurement’s page. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
+    "⌘K opens Check hookup, the hookup drawn and its list, on a measurement’s page. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
     "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page on show, older and newer.",
     "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
     "Every one of these is also in the menu bar, under Measure, Go, View and Help. There a command that would do nothing just now is greyed out (Stop with nothing playing, Undo with nothing to take back, a page with no project open), and the layout and the appearance in force are ticked."
@@ -2329,7 +2329,7 @@
     "Open Recipes. Check the analyzer is marked: press its Run. The hookup sheet comes up first: compare the drawing with the bench, tick each line that is true, and press Confirm and run. Nothing plays until this is done.",
     "It reads the noise on every input range, then level and distortion at 0 dBV (1 V), the response, and the crosstalk: a minute or two. Four passes mean the analyzer and cables are sound. A fail names its step: a noisy or humming reading is nearly always a cable or a ground; a level far from 0 dBV is the wrong wiring setting.",
     "Open Level & distortion. The sentence above the tiles says what was measured in plain words; the tiles give the numbers; the graph is the spectrum. Point at the graph to read any frequency; drag to zoom; double-click to come back.",
-    "Press Single run: a single run, kept in the run history under the graph. (Run on this page reads continuously, live, until Stop; Keep saves what live shows.) Click an older run’s Overlay to lay it over this one and get a table of both.",
+    "Release Until stopped and press Run: a single run, kept in the run history under the graph. (Run on this page reads continuously, live, until Stop; Keep saves what live shows.) Click an older run’s Overlay to lay it over this one and get a table of both.",
     "Press the (i) beside anything for what it is. Guide in the top bar keeps this panel open; its search finds any topic, and Words used here explains the terms."
    ]
   },
@@ -2640,7 +2640,7 @@
   "mono": {
    "title": "Traces without colour",
    "paras": [
-    "The left and right traces are told apart by colour: blue and orange. With Traces without colour on (Monochrome beside the graph’s legend, No colour in earlier versions, or the View menu), they are told apart by line instead: the left solid, the right dashed, both in the text’s own colour. For anyone who doesn’t see the two colours as different, for a projector that washes them out, and for a screenshot that will be printed in black and white.",
+    "The left and right traces are told apart by colour: blue and orange. With Traces without colour on (Monochrome beside the graph’s legend (No colour, in earlier versions), or the View menu), they are told apart by line instead: the left solid, the right dashed, both in the text’s own colour. For anyone who doesn’t see the two colours as different, for a projector that washes them out, and for a screenshot that will be printed in black and white.",
     "The window remembers the choice. Overlaid runs keep their own colours and dashes."
    ]
   },
@@ -3420,7 +3420,7 @@
    "title": "Digital zero",
    "paras": [
     "What a DAC is given for silence. In AES17-2020 (3.14) digital zero is dither alone, at the level right for the word length: the standard’s idle-channel noise (6.4.2) and out-of-band noise (6.4.3) are read on it, and the undriven channels of a crosstalk reading carry it (6.5.2).",
-    "All-zero codes, every sample exactly zero, are something else: many DACs detect them and mute (one common DAC chip does so after about 21 ms of zeros, by default). The program reads idle noise on both, as the DAC group’s Digital zero says, and gives the standard’s name only to the figure read on dither alone. A DAC that reads much better on all-zero codes than under a −60 dB tone is marked “mute suspected”.",
+    "All-zero codes, every sample exactly zero, are something else: many DACs detect them and mute (one common DAC chip does so after about 21 ms of zeros, by default). The program reads idle noise on both, as the DAC page’s Digital zero says, and gives the standard’s name only to the figure read on dither alone. A DAC that reads much better on all-zero codes than under a −60 dB tone is marked “mute suspected”.",
     "Dithered 16-bit silence is itself about −93.3 dBFS over the whole band to half the rate, and −94.1 dBFS from 20 Hz to 20 kHz at 48 kHz: a 16-bit DAC’s idle noise read this way can’t be told from that, and such a figure says it is limited by the test signal."
    ]
   },
@@ -3469,7 +3469,7 @@
    "title": "DAC: AES17",
    "paras": [
     "The measurements AES17-2020 sets out for a digital-to-analogue converter, in the order its method gives them: the warm-up (as the maker says, or 5 minutes); the DAC page’s check (the path, L1 and L2); gain stability, an hour at −6 dB re L1 read at most a minute apart (6.2.5), the first measurement after the check, since its tone is set from the L1 the check finds, and left out unless you choose it on the recipe’s card; THD+N, dynamic range and polarity; the response and THD+N against frequency; THD+N and gain non-linearity against level; idle-channel noise and power-line products; crosstalk; the two intermodulation pairs; noise modulation; and what lies out of band. Steps that need your hands ask first: swapping the cables left for right, which measures the analyzer’s own channel balance and phase, and putting them back. The DAC’s idle noise is read with it fed digital zero, so the set has no shorting-caps step; the analyzer’s characterisation, which the figures are judged against, asks for shorting caps itself.",
-    "Each figure carries the standard’s name only where every clause it rests on was met, and says which clause it departed from where one wasn’t (the high-pass filter’s reach, the analyzer’s margin, an unknown supply and the others listed under Standards). No limits are built in: the figures are to read and compare. With Formats filled in on the DAC group, the recipe runs once for each format."
+    "Each figure carries the standard’s name only where every clause it rests on was met, and says which clause it departed from where one wasn’t (the high-pass filter’s reach, the analyzer’s margin, an unknown supply and the others listed under Standards). No limits are built in: the figures are to read and compare. With Formats filled in on the DAC page, the recipe runs once for each format."
    ]
   },
   "recipe_dac_quick": {
@@ -3487,7 +3487,7 @@
   "recipe_dac_dsd": {
    "title": "DAC: DSD",
    "paras": [
-    "The DSD measurements, at each DSD rate in the DAC group’s Formats: the output at 0 dB SA-CD and the offset against PCM full scale; THD+N and harmonics at 0, −20 and −60 dB SA-CD and against frequency; the dynamic range and idle noise, with the modulator fed zero and the silence pattern reported apart (a DAC may mute on the pattern); the noise above the audio band; the DAC’s filter, from the modulator’s own noise; the response; the level sweep, with the highest usable level and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream’s artefacts from the DAC’s, with the low-level tones again; the two tone pairs; polarity (a one should give a rising voltage). Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (this program cannot yet make a DSD tone on an offset).",
+    "The DSD measurements, at each DSD rate in the DAC page’s Formats: the output at 0 dB SA-CD and the offset against PCM full scale; THD+N and harmonics at 0, −20 and −60 dB SA-CD and against frequency; the dynamic range and idle noise, with the modulator fed zero and the silence pattern reported apart (a DAC may mute on the pattern); the noise above the audio band; the DAC’s filter, from the modulator’s own noise; the response; the level sweep, with the highest usable level and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream’s artefacts from the DAC’s, with the low-level tones again; the two tone pairs; polarity (a one should give a rising voltage). Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (this program cannot yet make a DSD tone on an offset).",
     "Every figure stands beside the stream’s own as sent: one within 9.54 dB of it is limited by the test signal. AES17-2020 defines nothing for DSD, so a figure made by its method is named “by the method of AES17-2020”, with the clause and 0 dB SA-CD as reference. Without a low-pass filter ahead of the analyzer to compare against, each result says that the analyzer’s own reaction to the DAC’s ultrasonic noise is not ruled out. DSD reaches the DAC as DoP."
    ]
   },
@@ -3919,8 +3919,8 @@
   "thd": {
    "what": "Plays a pure tone through your device, both channels at once, and measures what the device adds: harmonics (THD), harmonics plus noise (THD+N), the balance between the channels, and the crosstalk between them.",
    "steps": [
-    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
-    "Press Run for live readings, or Single run for a single run that is kept; confirm the hookup when asked",
+    "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
+    "Press Run: live readings with Until stopped pressed, one run kept with it released; confirm the hookup when asked",
     "Read THD and THD+N per channel; point at the spectrum for any frequency"
    ],
    "reading": [
@@ -3932,7 +3932,7 @@
   "fr": {
    "what": "Measures gain and phase across the band, both channels: with one log sweep, or tone by tone with the stepped method.",
    "steps": [
-    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
+    "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
     "Choose the method: log sweep for speed, stepped for slow devices, noise for a music-like signal and a coherence check",
     "Press Run and confirm the hookup"
    ],
@@ -3946,7 +3946,7 @@
   "tvf": {
    "what": "Steps a steady tone through the band at one level and measures every step like a single reading: level, gain, THD and THD+N, both channels. Fed from a DAC, it steps from 20 Hz to the band-edge at 20 dB and 1 dB under L1 (AES17-2020 6.2.3, 6.3.2), 997 Hz among the steps; the ISO points are AES17’s own sweep by octaves or third octaves, whatever From and To say, and points of your own have 20 Hz, 997 Hz and the band-edge added where missing.",
    "steps": [
-    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
+    "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
     "Set the points, the level and the range",
     "Press Run and confirm the hookup"
    ],
@@ -3960,7 +3960,7 @@
   "tvl": {
    "what": "Steps the level up at one frequency and measures every step: THD+N, THD, output level and gain, both channels. It can stop by itself before the device clips. Fed from a DAC, it plays digital zero first, the idle channel noise of AES17-2020 6.3.7, then L1 down 80 dB in 10 dB steps, and 5 dB steps on down for the gain non-linearity.",
    "steps": [
-    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
+    "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
     "Set the levels and a stop limit; the input range follows the level",
     "Press Run and confirm the hookup"
    ],
@@ -3974,7 +3974,7 @@
    "steps": [
     "Leave the device’s inputs as this reading’s input setting says (The device’s input, above); its outputs to IN L and IN R",
     "Choose the most sensitive range that doesn’t overload",
-    "Press Run for live readings, or Single run for a single run that is kept: nothing plays"
+    "Press Run: live readings with Until stopped pressed, one run kept with it released; on the analyzer, nothing plays (a DAC plays its own signals)"
    ],
    "reading": [
     "Noise against the device’s normal output level is its signal-to-noise ratio.",
@@ -4046,7 +4046,7 @@
    ]
   },
   "imd": {
-   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or Test files), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level L1 (6.3.5, 6.3.6), three other pairs at the DAC group’s level, and the multitone 20 dB under L1 (6.8.3).",
+   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or Test files), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level L1 (6.3.5, 6.3.6), three other pairs at the DAC page’s level, and the multitone 20 dB under L1 (6.8.3).",
    "steps": [
     "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Multitone or NPR for a load like music",
     "At one level for the spectrum, against level or against frequency for a curve",
@@ -4174,9 +4174,9 @@
   "dac": {
    "what": "Checks a digital-to-analogue converter (DAC) and the path to it, before anything else is measured: the analyzer only listens while the DAC plays a quiet tone on each channel in turn, a rate-check tone, a ladder of levels up to full scale and digital zero, and with Path checks at All the word-length signals. It finds the maximum input level (L1, in dBFS) and the output there (L2, in volts), the gain in dB(V/FS), the DAC’s clock against the analyzer’s and, for DSD, the offset against PCM; each check of the path ends in one of four words.",
    "steps": [
-    "In the DAC group, choose where the signal comes from (Test files now; Audio device once its trial on the bench is done), the format, rate and word length; describe the DAC’s output, its control and what it shows",
+    "Under Signal from, choose where the signal comes from (Test files or Audio device); on this page, the format, rate and word length; describe the DAC’s output, its control and what it shows",
     "Wire the DAC’s outputs to IN L and IN R, nothing on the analyzer’s outputs and nothing else on the DAC’s; confirm the DAC hookup’s lines when asked",
-    "Press Single run. With Test files, the program writes the files and plays each one itself through this computer’s sound output, nobody asked (with Who plays the files at I play them, it asks you to play them from your player in order, and you start nothing until asked); it recognises each by the short header it starts with",
+    "Press Run. With Test files, the program writes the files and plays each one itself through this computer’s sound output, nobody asked (with Who plays the files at I play them, it asks you to play them from your player in order, and you start nothing until asked); it recognises each by the short header it starts with",
     "Read the path checks first, then L1, L2 and the offsets; answer what the DAC’s display shows (its rate, PCM or DSD, its volume)"
    ],
    "reading": [
@@ -4190,8 +4190,8 @@
    "what": "Does the DAC’s noise change with the signal? Two measurements of AES17-2020 for converters: signal modulation noise (6.4.4), a tone at 0.4999 of the upper band-edge (9998 Hz at the default 20 kHz), 5 dB under full scale, whose envelope is read in third-octave bands from 50 to 500 Hz, and low-level noise modulation (6.4.5), a 41 Hz tone from 40 dB under L1 down in 10 dB steps until it is under the idle channel noise, which is read first on digital zero, with the noise read at every third-octave frequency from 200 Hz. The analyzer only listens.",
    "steps": [
     "Run the DAC page’s check first, so L1 is known and the path is checked",
-    "Choose what to measure; a longer Each reading lasts (DAC group) narrows the noise modulation figure",
-    "Press Single run and read the bands"
+    "Choose what to measure; a longer Each reading lasts (on the DAC page) narrows the noise modulation figure",
+    "Press Run and read the bands"
    ],
    "reading": [
     "Signal modulation: the envelope is taken as the magnitude of the analytic signal round the tone, not by rectifying samples, which would fold harmonics of twice the tone back into the bands.",
@@ -4203,7 +4203,7 @@
    "what": "What the DAC puts out above the audio band, and what its reconstruction filter does: the out-of-band noise of digital zero (AES17-2020 6.4.3), images of a tone swept from 20 Hz to the band-edge in third-octave steps (6.6.7), the filter’s pass band, edge, ripple and stop band, one high tone seen wide, peaks between samples and the headroom signals, the impulse and step, and compression at full scale against frequency. The analyzer only listens.",
    "steps": [
     "Run the DAC page’s check first",
-    "Choose what to measure (All runs each in turn) and press Single run",
+    "Choose what to measure (All runs each in turn) and press Run",
     "Read each figure with its reach: the band the capture covered is printed beside it"
    ],
    "reading": [
@@ -4217,7 +4217,7 @@
    "steps": [
     "Run the DAC page’s check first",
     "Choose what to measure; these readings are long, as they average many periods to get under the DAC’s noise",
-    "Press Single run and read the waveform first, then the other views"
+    "Press Run and read the waveform first, then the other views"
    ],
    "reading": [
     "A clean low-level waveform shows its three steps evenly; a DAC whose smallest steps are unequal shows them unequal, and the staircase gives each step’s size.",
@@ -4230,7 +4230,7 @@
    "what": "The J-test, devised by Julian Dunn: a tone at a quarter of the DAC’s rate, 3 dB under full scale, with a slow square wave in the lowest bit, and with it a high tone (and the same tone 20 dB lower, to see whether its sidebands scale with it) and a mid-band one, whose sidebands are read as jitter, and digital zero, so that a line that stays there is not called jitter. The analyzer only listens.",
    "steps": [
     "Run the DAC page’s check first",
-    "Choose the word length (24 bits is the test as defined; 16 bits is labelled an adaptation) and press Single run",
+    "Choose the word length (24 bits is the test as defined; 16 bits is labelled an adaptation) and press Run",
     "Read the spectrum, then the sidebands and the skirt"
    ],
    "reading": [
@@ -4246,7 +4246,7 @@
    "navigator"
   ],
   [
-   "The measurements. Run runs the one on show (live, for Level & distortion and Noise & hum; Single run takes a single run). Several in a row, with loads and limits: a recipe.",
+   "The measurements. Run runs the one on show (live, for Level & distortion and Noise & hum while Until stopped is pressed). Several in a row, with loads and limits: a recipe.",
    "mode"
   ],
   [
