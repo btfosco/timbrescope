@@ -86,6 +86,16 @@ RUN_WARNINGS = (
 )
 
 
+def procedure_copies(res: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """The run's list repeats each procedure's check in these words ("<Name> <word>: <detail>"): each, by its words."""
+    out = {}
+    for p in ((res or {}).get("dac") or {}).get("results") or []:
+        for k in p.get("checks") or []:
+            n = str(k.get("name") or "")
+            out[_text.minus(f"{n[:1].upper() + n[1:]} {k.get('word')}: {k.get('detail')}")] = k
+    return out
+
+
 def run_check_id(c: Dict[str, Any]) -> Optional[str]:
     """The id of one of the run's own checks: its own, else the one its words name (an older run's); None for a
     procedure's check copied into the run's list."""
@@ -464,7 +474,7 @@ REASONS = {
     # inconclusive
     "under-noise": _r("inconclusive", "in noise", "No harmonic stood far enough over the noise to compare."),
     "bound": _r("inconclusive", "a bound", "The figure is known only as a bound."),
-    "weak-phase": _r("inconclusive", "a phase in noise", "A phase step was under the noise."),
+    "weak-phase": _r("inconclusive", "a phase not clear", "A phase step did not stand clear of the noise."),
     "moved": _r("inconclusive", "DAC moved", "The range read again differs: the DAC moved between captures."),
     "in-doubt-band": _r("inconclusive", "within doubt", "The difference is within what the repeat can resolve."),
     "one-method-only": _r("inconclusive", "one method only", "A harmonic was read by one method only."),
@@ -489,8 +499,8 @@ REASONS = {
     "device-in-loop": _r("inconclusive", "not a loopback"),
     "device-missing": _r("inconclusive", "device missing?", "A device is named, but this reads like a bare loopback."),
     # limited by the analyzer or the signal
-    "analyzer-limited": _r("limited", "analyzer's own", "Within three times the analyzer's own figure."),
-    "signal-limited": _r("signal", "test signal", "Within three times the test signal's own figure."),
+    "analyzer-limited": _r("limited", "analyzer's share"),
+    "signal-limited": _r("signal", "test signal"),
     "near-analyzer": _r("limited", "near analyzer", "Near the analyzer's own: the figure lies in a range."),
     # what a failed check records beside its word
     "slip": _r("failed", "stream broke", "", "Check the player and the connection, then measure again."),   # (an earlier run's)
@@ -501,7 +511,7 @@ REASONS = {
     "power-only": _r("failed", "power only", "The power average shows more than the vector average: part of the line is "
                                              "not locked to the signal."),
     "vector-only": _r("failed", "vector only", "The vector average shows more than the power average holds."),
-    "level-moved": _r("failed", "level moved", "The full-scale output differs from its reference."),
+    "level-moved": _r("failed", "level moved", "The level differs from its reference."),
     "channel-gone": _r("failed", "channel gone", "A channel's output is gone."),
     "procedure-failed": _r("failed", "did not run", "A procedure failed while it ran."),
     "clipped": _r("failed", "clipped", "The analyzer's input clipped.", "Choose a higher input range and measure again."),

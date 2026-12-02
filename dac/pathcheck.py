@@ -2109,14 +2109,16 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     dep, aside = list(f.get("pilotDeparts") or []), list(f.get("setAside") or [])
     doubt = [lb for lb, x in parts.items() if isinstance(x, Mapping) and lb not in dep and lb not in aside and (
         (x.get("pilots") or {}).get("word") == "cannot tell" or x.get("blocks") == "cannot tell")]
-    each: Dict[str, str] = {}
+    each: Dict[str, Any] = {}
     for lb, x in parts.items():
         if isinstance(x, Mapping) and x.get("flags"):
-            each[lb] = "flagged"
-    for codes, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
-                          ("pilots-unclear", doubt)):
+            each[lb] = ["flagged"]
+    for code, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
+                         ("pilots-unclear", doubt)):
         for lb in labels:
-            each.setdefault(lb, codes)
+            if lb not in each or "flagged" not in each[lb]:
+                each.setdefault(lb, []).append(code)       # every reason a record has, kept
+    each = {lb: v[0] if len(v) == 1 else v for lb, v in each.items()}
     if pc.word == "failed":
         # what failed: a record's own flags, else the stream's report of underruns or overloads alone
         return pc.why("flagged" if "flagged" in each.values() else "stream-reported", each)
@@ -2138,8 +2140,10 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     if f.get("leftOut"):
         bits.append(f"{len(f['leftOut'])} left out of the run")
     detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
-    code = ("untimed" if pc.word == "not shown" else "pilots-depart" if dep else "partial-records" if nc or nt
-            else "pilots-unclear")
+    # the check's reason: the one its records share, else "several" (each record keeps its own)
+    held = {c for v in each.values() for c in (v if isinstance(v, list) else [v])}
+    code = ("untimed" if pc.word == "not shown" else next(iter(held)) if len(held) == 1 else "several" if held
+            else "partial-records")
     return dataclasses.replace(pc, detail=detail).why(code, each)
 
 
