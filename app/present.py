@@ -59,6 +59,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         return None
     dac = bool(res.get("generic") or res.get("dac"))
     out = _dac(res, got) if dac else _analogue(res, got)
+    out["appVersion"] = (got or {}).get("appVersion")         # (the version the run was made by, as the store keeps it)
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
         f["tile"] = ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
@@ -666,7 +667,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                         "notes": [_by_name(str(x), named0) for x in DV._notes_of(rk)]}
                        for p in results for rk in [[r for r in p.get("readings") or [] if r.get("key") == k]] if rk]
         figures.append(f)
-    checks = _dac_checks(res)
+    checks = _dac_checks(res, (got or {}).get("appVersion"))
     shown = {f["id"]: f.get("stimulus") for f in figures if f["card"]}
     names = {x["id"]: x["name"] for x in stimuli}
     for k in checks:
@@ -706,7 +707,8 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     record = []
     for sec in DV.report_section(res):
         title = _section_title(sec.get("title") or "")
-        record.append({"title": title,
+        record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
+                                           if NM.family(sec.get("title") or "")[0] else {}),
                        "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
                        "notes": [_by_name(str(x), named) for x in sec.get("notes") or []]})
     record, shared = hoist_shared(record)
@@ -737,7 +739,7 @@ def hoist_shared(record: List[Dict[str, Any]]) -> tuple:
         for n in sec.get("notes") or []:
             head, body = _note_parts(str(n))
             for c in body:
-                clauses.setdefault(c, set()).add(head or n)
+                clauses.setdefault(c, set()).add(re.sub(r" \((?:left|right)\)$", "", head) or n)
     shared = ([{"text": "Departs from " + t, "raw": t, "kind": "departure", "count": len(k)}
                for t, k in deps.items() if len(k) >= HOIST_MIN]
               + [{"text": _plain_list(t if re.match(r"^dB", t) else t[:1].upper() + t[1:]), "raw": t, "kind": "clause",
@@ -991,7 +993,7 @@ def _figure_key(key: str) -> str:
 
 
 
-def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict[str, Any]]:
     """Every check the producer made, once: each procedure's own (a path check is not listed again from the run's
     list of paths), with its word, reason and scope as the producer gave them, what the window says of it
     (dac.names.describe), its evidence as rows where the run kept them; then every check of the run's own list that
@@ -1009,7 +1011,7 @@ def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
 
     out = []
     seen = set()
-    recorded = run_records_reasons(res)
+    recorded = not NM.predates_reasons(version)
     copies = set()                                 # the run's list repeats each procedure's check in these words
     for p in d.get("results") or []:
         for k in p.get("checks") or []:
@@ -1112,7 +1114,8 @@ def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         stim = stim_of(part)
         reason = c.get("reason") or NM.RUN_REASONS.get(cid)
         # the capture a stream check names ("t0, one range up"), as continuity names its records: one capture, one name
-        cap = re.search(r"record of (.+?): ", text) if cid in ("stream.slip", "stream.glitch") else None
+        cap = re.search(r"record of (.+?): ", text.replace("the first range read again", "read again")) \
+            if cid in ("stream.slip", "stream.glitch") else None
         rows = None
         if cid == "reading.limited":
             m = NM.RUN_WARNINGS[0][0].search(text)
@@ -1199,9 +1202,7 @@ def _family_said(fam: Optional[str], item: Dict[str, Any], f: Dict[str, Any]) ->
     figure needs to count (a signed figure), and for the two-ranges check the two input ranges compared, as the run
     recorded them."""
     from dac import thresholds as _T
-    from dac.meas import aes17 as _A17
     out: Dict[str, Any] = {}
-    seen_over = float(_A17.LINE_SEEN_OVER_NOISE_DB)
     if fam == "ranges":
         rng, up = f.get("range"), f.get("upRange")
         dbv = lambda v: ("0" if float(v) == 0 else f"{float(v):+g}".replace("-", MINUS)) + " dBV"   # noqa: E731
@@ -1210,13 +1211,13 @@ def _family_said(fam: Optional[str], item: Dict[str, Any], f: Dict[str, Any]) ->
         elif _ok(rng):
             out["compared"] = f"Read on the analyzer's {dbv(rng)} input range only."
         if item.get("reason") == "under-noise":
-            out["whyWords"] = f"No harmonic stood {_db_plain(seen_over)} above the noise, so the ranges were not compared."
+            out["whyWords"] = "No harmonic stood clear of the noise, so the check can neither confirm nor fail it."
         elif item.get("reason") == "analyzer-limited":
-            out["whyWords"] = (f"A harmonic stands less than {_db_plain(_T.THREE_TIMES_DB)} over the larger of the "
+            out["whyWords"] = ("A harmonic stands less than about 9.5 dB over the larger of the "
                                "difference between the ranges and the analyzer's loopback figure.")
     elif fam == "clock" and item.get("reason") == "under-noise":
         out["whyWords"] = (f"No harmonic stood {_db_plain(_T.METHODS_MIN_OVER_NOISE_DB)} or more above the noise, so "
-                           "nothing was compared.")
+                           "the check can neither confirm nor fail it.")
     return out
 
 
@@ -1356,7 +1357,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
             r = rows[k["name"]] = {"id": k["id"], "name": k["name"], "family": k.get("family"), "guards": k.get("guards") or "",
                                    "hover": NM.hover(k.get("family")) or k.get("guards") or "",
                                    "topic": k.get("topic") or NM.topic(k.get("family")) or ("run_checks" if dac else None),
-                                   "cells": {}, "members": [], "affects": [], "material": False, "at": [], "count": None}
+                                   "cells": {}, "members": [], "affects": [], "material": False, "at": [], "atNames": [],
+                                   "count": None}
         r["members"].append(k["id"])
         r["material"] = r["material"] or bool(k.get("material"))
         r["affects"] += [a for a in k.get("affects") or [] if a not in r["affects"]]
@@ -1367,7 +1369,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
             if old is None or _worst_of([old, k]) is k:
                 r["cells"][k["part"]] = k
         if k["label"] not in ("confirmed", "noted", "none"):
-            r["at"] += [p for p in (k.get("atNames") or k.get("at") or ([k["part"]] if k.get("part") else [])) if p not in r["at"]]
+            r["at"] += [p for p in (k.get("at") or ([k["part"]] if k.get("part") else [])) if p not in r["at"]]
+            r["atNames"] += [p for p in (k.get("atNames") or []) if p not in r["atNames"]]
     columns = [p for p in order if any(p in r["cells"] for r in rows.values())]
     columns += sorted({p for r in rows.values() for p in r["cells"] if p not in columns})
     flat = len(columns) <= 1
@@ -1389,8 +1392,6 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         if r["scope"] == "run":
             # its evidence: the members' rows as one table where they share a head, else each member's in turn
             ev = {"head": list(heads[0]) if heads and heads[0] else [], "rows": [], "words": [], "stored": [], "members": []}
-            ms = [m for m in ms if not m.get("quiet")] or ms
-            heads = [tuple((m.get("evidence") or {}).get("head") or []) for m in ms]
             if len(set(heads)) == 1 and heads[0]:
                 for m in ms:
                     ev["rows"] += (m.get("evidence") or {}).get("rows") or []
@@ -1428,10 +1429,11 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     # the checks that failed or were noted, by name and where, for the one line that counts them ("1 failed: No
     # dropouts at 2 tones")
     failed = [r["name"] + (r["where"] or "") for r in rows_run + rows_tone if r["label"] == "failed"]
+    failed_n = sum(1 for k in checks if k["label"] == "failed")
     noted = [r["name"] for r in rows_run + rows_tone if r["label"] == "noted"]
     return {"run": rows_run, "tone": rows_tone,
-            "columns": [{"id": p, "name": re.sub(r" (dB(?:FS| SA-CD))", "\u00a0\\1", names.get(p, p))} for p in columns],
-            "flat": flat, "counts": counts, "marks": marks, "names": names, "failedNames": failed, "notedNames": noted,
+            "columns": [{"id": p, "name": names.get(p, p)} for p in columns],
+            "flat": flat, "counts": counts, "marks": marks, "names": names, "failedNames": failed, "failedCount": failed_n, "notedNames": noted,
             "topic": "run_checks" if dac else "session_check"}
 
 
@@ -1483,15 +1485,6 @@ def _plain_label(text: str) -> str:
     return text
 
 
-def run_records_reasons(res: Optional[Dict[str, Any]]) -> bool:
-    """Whether the run was made by a version that records why a check is not confirmed (0.9.0 on): any of its checks
-    carries a reason. A check of such a run without one was written without (a test file's read-back), and analysing
-    again would add nothing."""
-    d = (res or {}).get("dac") or {}
-    return any(k.get("reason") for p in d.get("results") or [] for k in p.get("checks") or []) or any(
-        c.get("reason") for c in (res or {}).get("checks") or [])
-
-
 def _found_words(checks: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> str:
     """What a failed stream check found, as its records' findings say it and no more: a slip between the timing tones,
     a splice, a period or a block unlike its neighbours, or a count kept by the stream."""
@@ -1531,7 +1524,7 @@ def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, 
         for r in p.get("readings") or []:
             if str(r.get("reason") or "").startswith("withheld") and uses(r.get("reason")):
                 held += 1
-            elif any(GLITCH_NOTE in str(n) and uses(n) for n in r.get("notes") or []):
+            elif r.get("value") is not None and any(GLITCH_NOTE in str(n) and uses(n) for n in r.get("notes") or []):
                 flagged += 1
     return {"withheld": held, "flagged": flagged}
 
@@ -1577,16 +1570,17 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             codes = list(dict.fromkeys(a for k in ms for a in k.get("at") or []))
             touched = _touched(res, codes)
             where = (" at " + places[0]) if len(places) == 1 else f" in {len(places)} records" if places else ""
-            touch = ", ".join(x for x in (
-                f"{touched['withheld']} reading{'s' if touched['withheld'] != 1 else ''} using it withheld" if touched["withheld"] else "",
-                f"{touched['flagged']} kept and marked" if touched["flagged"] and touched["withheld"] else
-                f"{touched['flagged']} reading{'s' if touched['flagged'] != 1 else ''} using it kept and marked" if touched["flagged"] else "")
-                if x)
+            w, k = touched["withheld"], touched["flagged"]
+            touch = ("" if len(codes) != 1 or not (w or k) else
+                     f" {w + k} readings use this record: {w} withheld, {k} kept and marked." if w and k else
+                     f" {w + k} reading{'s use' if w + k != 1 else ' uses'} this record; "
+                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept and marked'}.")
             look = f"if it fails there again, check {src['look']}"
             r["do"] = f"Measure again; {look}: this run does not show which of them it was."
             for k in ms:                           # (each failed member of it: the same first step and the same look)
                 k["do"] = r["do"]
-            first = f"{_found_words(checks, r)}{where}" + (f"; {touch}" if touch else "") + "."
+            # (the kind of finding only where it is one record's: several records, the rows say each)
+            first = (f"{_found_words(checks, r)}{where}." if len(places) <= 1 else f"The stream check failed{where}.") + touch
             text = f"{first} Measure again; {look}."
             if len(text) > NOTICE_MAX:
                 text = f"{first} Measure again."
@@ -1653,7 +1647,7 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
     out["checkTable"] = table
     out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [],
                               out.get("source") == "dac" and (out.get("mode") or {}).get("analysis") != "analysed again"
-                              and not run_records_reasons(res), res)
+                              and NM.predates_reasons(out.get("appVersion")), res)
     out["flags"] = _flags(out["notices"])
     rows = table["run"] + table["tone"]
     said = " · ".join(f"{n} {w}" for w, n in table["counts"].items())

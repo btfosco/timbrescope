@@ -2434,7 +2434,12 @@ below say, measurement by measurement, what is in it and which settings shape it
   `topic`; a cell's `limitOf` (the analyzer's own figure a reading limited by it was held against: noise or THD+N, by
   what the reading is); a figure's `said.words` / `said.perWords` (the standing as the card says it); and
   `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "Every reading" says once above
-  its tables (the `record` itself unchanged). A check's verdict:
+  its tables (the `record` itself unchanged). Since 0.9.1 a check's name where shown (`checks[].name`, checkTable
+  rows, `present.record` section titles, the rows of `/api/v1/results/…/readings`) is its plain display name, which may
+  change from version to version ("Continuity" is now "No dropouts"); its ids and the run's stored records are
+  unchanged, so a program matches on `checks[].family` and `id`, a checkTable row's `family` and `members`, a
+  `present.record` section's `family`, and the run's own `checks` (stored names and ids), never on the words. A
+  check's verdict:
   confirmed, not shown, cannot tell, failed, noted (an after-run note explaining a figure: an analogue check's "ok"
   is never read as confirmed) or not applicable, each with its sign. Against the analyzer's own, each channel stands on
   its own margin, and a figure under a weighting or detector the baseline has none of has no such standing.

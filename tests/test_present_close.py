@@ -46,7 +46,7 @@ def test_withheld_readings_are_counted_per_channel_over_every_reading_of_the_rec
     p = PR.present("thd", dict(got, results=res))
     bad = next(x for x in p["notices"] if x["level"] == "bad")
     # (the readings that use that record, both kinds said: changed on purpose)
-    assert f"{n} readings using it withheld" in bad["text"], (n, bad["text"])
+    assert f": {n} withheld," in bad["text"], (n, bad["text"])                  # (the record's readings, both kinds said)
 
 
 # -- G3: one failed capture named once ------------------------------------------------------------------------------------

@@ -3501,14 +3501,14 @@
   "check_own": {
    "title": "Analyzer's share of each reading",
    "paras": [
-    "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own figure for the same input range and sample rate, from its saved characterisation. A reading 9.5 dB or more clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as a bound or a range, and one whose analyzer figure is not fully known is not judged. Where readings are not judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
+    "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own figure for the same input range and sample rate, from its saved characterisation. A reading about 9.5 dB or more clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as a bound or a range, and one whose analyzer figure is only partly known is not judged or limited. Where readings are not judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
     "Earlier versions called this check “Analyzer's own margin”."
    ]
   },
   "check_ranges": {
    "title": "Same harmonics on two input ranges",
    "paras": [
-    "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared between the two. Confirmed when every harmonic seen stands 9.5 dB or more over both the difference between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
+    "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
     "Earlier versions called this check “Range consistency”."
    ]
   },
@@ -3599,7 +3599,7 @@
   "check_continuity": {
    "title": "No dropouts",
    "paras": [
-    "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and periods unlike their neighbours, a splice in the samples, and the timing tones round a record. Failed: something was found in a record, said in its row, and the readings that use that record are withheld or marked; measure again. Inconclusive: a record could not show a slip as small as one sample.",
+    "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and periods unlike their neighbours, a splice in the samples, and the timing tones round a record. Failed: something was found in a record, said in its row; readings that use the record may be withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a slip as small as one sample.",
     "Earlier versions called this check “Continuity”."
    ]
   },
@@ -3655,7 +3655,7 @@
   "check_limited": {
    "title": "Readings limited by analyzer or signal",
    "paras": [
-    "Each reading less than 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
+    "Each reading less than about 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
     "Earlier versions called this check “Readings at a limit”."
    ]
   },
@@ -3792,7 +3792,7 @@
    ]
   },
   "check_mains": {
-   "title": "Tone near mains hum",
+   "title": "Mains hum",
    "paras": [
     "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone clear of the mains, or set Mains to the frequency found."
    ]

@@ -113,7 +113,7 @@ RUN_CHECKS = {"stream.slip": "continuity", "stream.glitch": "continuity", "proce
 # the producer compares (the function named beside it), never from its code; INFO says it in two or three sentences
 FAMILIES = {
     # dac.meas.checks.k1_analyzer
-    "own": ("Analyzer's share of each reading", "Is each reading 9.5 dB or more clear of the analyzer's own?", "run"),
+    "own": ("Analyzer's share of each reading", "Is each reading about 9.5 dB clear of the analyzer's own?", "run"),
     # dac.meas.checks.k2_ranges (_k2_part)
     "ranges": ("Same harmonics on two input ranges", "Harmonics read again on the analyzer's next input range should match.",
                "tone"),
@@ -167,7 +167,7 @@ FAMILIES = {
     # app.dacanalyse (procedure.failed)
     "procedure": ("Every measurement ran", "Whether a step of the analysis stopped with an error.", "run"),
     # app.dacanalyse._checks (reading.limited)
-    "limited": ("Readings limited by analyzer or signal", "Readings under 9.5 dB clear of the analyzer's or signal's own.",
+    "limited": ("Readings limited by analyzer or signal", "Readings under about 9.5 dB clear of the analyzer's or signal's own.",
                 "run"),
     # app.dacanalyse._checks (dac.mute)
     "mute": ("DAC mutes on silence?", "Whether digital silence reads quieter than the DAC's noise.", "run"),
@@ -182,12 +182,12 @@ FAMILIES = {
 # what each check compares, what each result means and what to do, two or three sentences (behind its (i))
 INFO = {
     "own": "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own "
-           "figure for the same input range and sample rate, from its saved characterisation. A reading 9.5 dB or more "
-           "clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as a "
-           "bound or a range, and one whose analyzer figure is not fully known is not judged. Where readings are not "
+           "figure for the same input range and sample rate, from its saved characterisation. A reading about 9.5 dB or "
+           "more clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as "
+           "a bound or a range, and one whose analyzer figure is only partly known is not judged or limited. Where readings are not "
            "judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
     "ranges": "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared "
-              "between the two. Confirmed when every harmonic seen stands 9.5 dB or more over both the difference "
+              "between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference "
               "between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the "
               "noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
     "lowpass": "With a low-pass described, the same PCM measurement is compared with and without it, the filter's own "
@@ -233,9 +233,9 @@ INFO = {
               "confirmed: no rounding shown; otherwise it cannot say.",
     "continuity": "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and "
                   "periods unlike their neighbours, a splice in the samples, and the timing tones round a record. "
-                  "Failed: something was found in a record, said in its row, and the readings that use that record "
-                  "are withheld or marked; measure again. Inconclusive: a record could not show a slip as small as "
-                  "one sample.",
+                  "Failed: something was found in a record, said in its row; readings that use the record may be "
+                  "withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a "
+                  "slip as small as one sample.",
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
                 "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
                 "both.",
@@ -255,7 +255,7 @@ INFO = {
     "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its readings as "
                  "dashes with the error beside them, and the rest of the run stands. Failed names the step: measure "
                  "again, and keep the run if it repeats.",
-    "limited": "Each reading less than 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed "
+    "limited": "Each reading less than about 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed "
                "here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
     "mute": "Digital silence is held against the noise under the −60 dBFS tone. If silence reads quieter, or exactly "
             "silent, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
@@ -298,7 +298,7 @@ _GAIN = ("gain", "Device gain", "The device's gain at the tone, as read.")
 _HEARD = ("heard", "Input heard no signal", "An input played to read no signal.")
 _RATINGS = ("ratings", "Within the parts' ratings", "The output against the ratings of the parts named.")
 _STEP = ("step", "Recipe step", "How this run was taken within its recipe.")
-_MAINS = ("mains", "Tone near mains hum", "The tone or a harmonic falls on or near the mains.")
+_MAINS = ("mains", "Mains hum", "The tone near the mains, or hum at another mains frequency.")
 _BAND = ("band", "Band cut short", "The band asked for reaches past what this rate reads.")
 _OOB = ("oob", "Energy above the band", "A tone or noise far above the audio band at the input.")
 _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
@@ -651,7 +651,7 @@ def evidence_table(fam: Optional[str], f: Dict[str, Any], unit: Optional[str] = 
                           _fixed(f.get("largestDiffDb"), dp=2, signed=True)]] if f else []}
     if fam == "averages":
         n = len(f.get("flagged") or [])
-        return {"head": ["Harmonics flagged as not locked to the tone"], "numeric": [0], "rows": [[str(n)]]}
+        return {"head": ["Harmonics flagged"], "numeric": [0], "rows": [[str(n)]]}
     return {"head": [], "rows": [], "numeric": []}
 
 
@@ -874,10 +874,10 @@ REASONS = {
     "device-missing": _r("inconclusive", "device missing?", "A device is named, but this reads like a bare loopback.",
                          "A device is named, but this reads like a bare loopback."),
     # limited by the analyzer or the signal
-    "analyzer-limited": _r("limited", "near the analyzer's own", "Within 9.5 dB of what the analyzer itself may add.",
-                           "Within 9.5 dB of what the analyzer itself may add."),
-    "signal-limited": _r("signal", "near the test signal's", "Less than 9.5 dB clear of the test signal's own figure.",
-                         "Less than 9.5 dB clear of the test signal's own figure."),
+    "analyzer-limited": _r("limited", "near the analyzer's own", "Within about 9.5 dB of what the analyzer may add.",
+                           "Within about 9.5 dB of what the analyzer may add."),
+    "signal-limited": _r("signal", "near the test signal's", "Less than about 9.5 dB clear of the test signal's own figure.",
+                         "Less than about 9.5 dB clear of the test signal's own figure."),
     "near-analyzer": _r("limited", "within a range", "Near the analyzer's own: the figure lies within a range.",
                         "Near the analyzer's own: the figure lies in a range."),
     # what a failed check records beside its word (its first step: what to look at after is the page's, from the run's
@@ -953,6 +953,24 @@ def describe(family: Optional[str], word: str, reason: Optional[str], reasons: O
     mark, said = LABELS[label]
     return {"label": label, "mark": mark, "word": said, "cell": r["cell"], "why": r["why"], "do": r["do"],
             "tip": r["tip"], "reason": reason if reason in REASONS or reason == SEVERAL else None}
+
+
+REASONS_SINCE = (0, 9, 0)        # the version that began recording why a check is not confirmed
+
+
+def predates_reasons(version: Any) -> bool:
+    """Whether a run was made before reasons were recorded, by the version it records (none recorded: an older run)."""
+    try:
+        return tuple(int(x) for x in str(version).split(".")[:3]) < REASONS_SINCE
+    except (TypeError, ValueError):
+        return True
+
+
+def describe_for(family: Optional[str], word: str, reason: Optional[str], reasons: Optional[Dict[str, Any]] = None,
+                 version: Any = None) -> Dict[str, Any]:
+    """describe(), with a check of a run made since reasons were recorded that has none said in its own word."""
+    d = describe(family, word, reason, reasons)
+    return describe_unreasoned(word) if d["label"] == "unrecorded" and not predates_reasons(version) else d
 
 
 def describe_unreasoned(word: str) -> Dict[str, Any]:
@@ -1051,7 +1069,7 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None)
     return out
 
 
-CONTINUITY_SHOWN = ["Record", "Channel", "Result", "Sees slips down to", "What was found"]
+CONTINUITY_SHOWN = ["Record", "Channel", "Result", "Could show a slip of", "What was found"]
 
 
 def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -1064,7 +1082,7 @@ def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None
         few = short_finding(r["words"])
         key = (r["ch"], r["said"], few, _slip_fixed(r["slip"]))
         found.setdefault(key, []).append(r["label"])
-        whole.setdefault(key, r["words"])
+        whole[key] = "; ".join(dict.fromkeys(([whole[key]] if key in whole else []) + [r["words"]]))
     rows, more = [], []
     for key, labels in found.items():
         ch, said, few, slip = key
@@ -1123,9 +1141,10 @@ def short_finding(text: str) -> str:
             if rx.match(body):
                 c = rx.sub(put, body) + (f" ({m.group(1)})" if m else "")
                 break
-        if c and c not in out:
+        if c:
             out.append(c)
-    return "; ".join(out)
+    # (one kind found at several places: said once, with how many; the whole finding says where)
+    return "; ".join(c + (f" ({out.count(c)} places)" if out.count(c) > 1 else "") for c in dict.fromkeys(out))
 
 
 def _slip_words(s: float) -> str:

@@ -213,7 +213,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     # what was seen in that record, named by its tone and the analyzer input range it was read on
     assert t.startswith("A splice in the samples at 0 dBFS on the +18 dBV range"), t
     assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
-    assert re.search(r"\b36 readings using it kept and marked\b", t), t     # the readings that hold that record
+    assert "36 readings use this record; they are kept and marked." in t, t   # the readings that hold that record
     assert "Measure again" in t
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
     assert "does not show which of them" in r["do"] and "cable" in r["do"]
@@ -259,18 +259,6 @@ def test_the_characterisation_notice_gives_its_cause_as_the_run_recorded_it_with
     assert pol["said"]["reason"] == "analyzer input's polarity unverified"            # never "not checked"
 
 
-def test_a_check_without_a_reason_in_a_run_that_records_them_says_its_word_and_no_notice_of_an_older_run():
-    rec = copy.deepcopy(ux("c"))
-    q = rec["results"]["dac"]["results"][0]
-    q.setdefault("checks", []).append({"name": "readback", "word": "not shown", "detail": "No read-back on this route.", "figures": {}})
-    p = PR.present("thd", got_of(rec))
-    r = next(r for r in p["checkTable"]["run"] if r["family"] == "readback")
-    assert r["labelWord"] != NM.NOT_RECORDED and not any(n["cause"] == "unrecorded" for n in p["notices"])
-    d = present("d")                                                       # a run 0.8.0 saved: said so
-    n = next(n for n in d["notices"] if n["cause"] == "unrecorded")
-    assert "earlier version" in n["text"]
-
-
 # -- D. a standing names what limits it -------------------------------------------------------------------------------------
 
 def test_a_pill_names_the_analyzer_s_figure_only_by_the_reading_it_limits():
@@ -306,7 +294,7 @@ def test_the_window_s_tables_are_signed_figures_under_plain_headers_one_number_o
                 decs = {len(m.group(1)) if m else 0 for v in col for m in [re.search(r"\d(?:\.(\d+))", v)]}
                 assert len(decs) <= 1, (k["name"], h, col[:6])
     assert not heads & {"One method", "The other", "Lines and noise", "Raw capture", "Over the noise"}, heads
-    assert {"Difference vs noise", "Sees slips down to"} <= heads
+    assert {"Difference vs noise", "Could show a slip of"} <= heads
 
 
 def test_the_range_comparison_names_both_input_ranges_and_the_threshold_that_decided():
@@ -314,7 +302,7 @@ def test_the_range_comparison_names_both_input_ranges_and_the_threshold_that_dec
     r = next(r for r in p["checkTable"]["tone"] if r["family"] == "ranges")
     assert "the analyzer's" in r["hover"] and "input range" in r["hover"]
     cell = next(c for c in r["cells"].values() if c["label"] == "inconclusive")
-    assert cell["whyWords"] == "No harmonic stood 10 dB above the noise, so the ranges were not compared."
+    assert cell["whyWords"] == "No harmonic stood clear of the noise, so the check can neither confirm nor fail it."
     assert re.fullmatch(r"Read on the analyzer's [+−]?\d+ dBV input range and again on its [+−]?\d+ dBV range\.", cell["compared"]), cell
 
 
@@ -322,7 +310,7 @@ def test_a_continuity_finding_is_short_with_its_figure_apart_and_the_whole_on_de
     p = present("a")
     k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("shown"))
     sh = k["evidence"]["shown"]
-    assert sh["head"][3] == "Sees slips down to"
+    assert sh["head"][3] == "Could show a slip of"
     for r, more in zip(sh["rows"], sh["more"]):
         assert len(r[4]) <= 140 and not re.search(r"\bpilots?\b|\bthe block check\b|sees slips", r[4]), r
         assert r[0].count("one range up") == 0 and r[0].count("read again") == 0, r[0]
@@ -368,3 +356,83 @@ def test_the_presentation_changes_no_stored_field_of_the_run():
         before = json.dumps(rec, sort_keys=True)
         PR.present("thd", got_of(rec))
         assert json.dumps(rec, sort_keys=True) == before, name
+
+
+# -- the closing patch: what programs read, and what is true for every run --------------------------------------------------
+
+def test_a_row_s_at_stays_the_record_s_code_and_its_words_are_beside_it():
+    p = present("a")
+    r = next(r for r in p["checkTable"]["run"] if r["family"] == "continuity")
+    assert r["at"] == ["t0 one range up"] and r["atNames"] == ["0 dBFS on the +18 dBV range"]
+    # a member said by its failed sibling stays a member of the row
+    quiet = [k["id"] for k in p["checks"] if k.get("quiet")]
+    assert quiet and set(quiet) <= set(r["members"])
+
+
+def test_the_checks_line_counts_every_failed_check_and_names_the_first_two():
+    rec = copy.deepcopy(ux("c"))
+    q = rec["results"]["dac"]["results"][0]
+    q.setdefault("checks", []).extend([
+        {"name": "staircase monotonic", "word": "failed", "detail": "L: not monotonic.", "figures": {"channel": "L"}},
+        {"name": "staircase monotonic", "word": "failed", "detail": "R: not monotonic.", "figures": {"channel": "R"}}])
+    p = PR.present("thd", got_of(rec))
+    t = p["checkTable"]
+    assert t["failedCount"] == 2 and t["failedNames"] == ["Smallest steps rise in order"]
+    js = JS["present.js"]
+    assert "' and ' + (which.length - 2) + ' more'" in js and "t.failedCount" in js
+
+
+def test_one_capture_named_two_ways_is_one_record_and_records_that_differ_leave_the_kind_to_the_rows():
+    got = got_of(ux("a"))
+    res = copy.deepcopy(got["results"])
+    res["checks"] = [c for c in res["checks"] if c.get("id") != "stream.glitch"] + [
+        {"level": "bad", "id": "stream.slip", "outcome": "failed", "reason": "slip", "affects": ["*"], "part": "t0",
+         "text": "A slip in the stream (7.3) was found in the record of t0, one range up: block 5. The readings that depend "
+                 "on it are withheld."}]
+    for k in [k for q in res["dac"]["results"] for k in q.get("checks") or [] if k["name"] == "continuity"]:
+        k["reasons"] = {"t0 one range up": "flagged"}
+    n = next(x for x in PR.present("thd", dict(got, results=res))["notices"] if x["level"] == "bad")
+    assert "2 records" not in n["text"] and "at 0 dBFS on the +18 dBV range" in n["text"], n["text"]
+    # a slip read again on the first range, named so by both producers: one record
+    res2 = copy.deepcopy(res)
+    res2["checks"][-1]["text"] = res2["checks"][-1]["text"].replace("t0, one range up", "t0, the first range read again")
+    for k in [k for q in res2["dac"]["results"] for k in q.get("checks") or [] if k["name"] == "continuity"]:
+        k["reasons"] = {"t0 read again": "flagged"}
+    n2 = next(x for x in PR.present("thd", dict(got, results=res2))["notices"] if x["level"] == "bad")
+    assert "2 records" not in n2["text"] and "0 dBFS, repeat" in n2["text"], n2["text"]
+    # two records with different findings: the notice says the check failed, and leaves what was found to the rows
+    res3 = copy.deepcopy(res)
+    res3["checks"][-1]["text"] = res3["checks"][-1]["text"].replace("t0, one range up", "t1")
+    res3["checks"][-1]["part"] = "t1"
+    n3 = next(x for x in PR.present("thd", dict(got, results=res3))["notices"] if x["level"] == "bad")
+    assert n3["text"].startswith("The stream check failed in 2 records."), n3["text"]
+    assert PR.present("thd", got)["notices"][0]["text"].startswith(
+        "A splice in the samples at 0 dBFS on the +18 dBV range. 36 readings use this record; they are kept and marked.")
+
+
+def test_the_two_ranges_cell_says_what_is_true_beside_its_table_and_thresholds_are_about():
+    p = present("a")
+    r = next(r for r in p["checkTable"]["tone"] if r["family"] == "ranges")
+    cell = next(c for c in r["cells"].values() if c["label"] == "inconclusive")
+    assert cell["whyWords"] == "No harmonic stood clear of the noise, so the check can neither confirm nor fail it."
+    assert "not compared" not in json.dumps(p["checkTable"], ensure_ascii=False)
+    for t in [v[1] for v in NM.FAMILIES.values()] + list(NM.INFO.values()) + [r["tip"] + r["why"] for r in NM.REASONS.values()]:
+        assert not re.search(r"(?<!about )9\.5 dB", t), t
+    assert "not judged or limited" in NM.INFO["own"]
+
+
+def test_an_old_run_is_told_by_its_version_and_a_current_one_says_its_own_word():
+    rec = copy.deepcopy(ux("c"))
+    q = rec["results"]["dac"]["results"][0]
+    q.setdefault("checks", []).append({"name": "readback", "word": "not shown", "detail": "No read-back on this route.", "figures": {}})
+    now = PR.present("thd", dict(got_of(rec), appVersion="0.9.1"))
+    r = next(r for r in now["checkTable"]["run"] if r["family"] == "readback")
+    assert r["labelWord"] != NM.NOT_RECORDED and not any(n["cause"] == "unrecorded" for n in now["notices"])
+    old = PR.present("thd", dict(got_of(rec), appVersion="0.8.0"))
+    r = next(r for r in old["checkTable"]["run"] if r["family"] == "readback")
+    assert r["labelWord"] == NM.NOT_RECORDED and any(n["cause"] == "unrecorded" for n in old["notices"])
+    from app import report as RP
+    res = copy.deepcopy(rec["results"])
+    lines_now = RP._check_lines(res, False, "0.9.1")
+    assert not any(NM.NOT_RECORDED in x for x in lines_now), lines_now
+    assert NM.predates_reasons(None) and NM.predates_reasons("0.8.0") and not NM.predates_reasons("0.9.0")

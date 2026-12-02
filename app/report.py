@@ -1819,7 +1819,7 @@ def _dac_rows(r: dict) -> list:
     return rows
 
 
-def _check_lines(r: dict, above: bool = True) -> List[str]:
+def _check_lines(r: dict, above: bool = True, version: Any = None) -> List[str]:
     """The checks under a run's readings. A digital run's procedures' checks are rows of its readings table (each a short
     sentence, what fell short a row of its own: app.dacviews), and a reading's standing is said in its row: with the
     readings printed above (above), those are left out here; every other check of the run in the page's words (a
@@ -1838,14 +1838,14 @@ def _check_lines(r: dict, above: bool = True) -> List[str]:
         if above and (k is not None or cid == "reading.limited"):
             continue                               # said above: a procedure's own check, or a reading's standing
         if k is not None:
-            d = NM.describe(NM.family(k.get("name"))[0], k.get("word"), k.get("reason"), k.get("reasons"))
+            d = NM.describe_for(NM.family(k.get("name"))[0], k.get("word"), k.get("reason"), k.get("reasons"), version)
         elif cid == "reading.limited":
             m = NM.RUN_WARNINGS[0][0].search(text)
             st = m.group("st") if m else ""
             d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or (
                 "analyzer-limited" if st == "limited by the analyzer" else "signal-limited" if st else None))
         elif cid is None:
-            d = NM.describe(None, word, NM.NOT_RECORDED)
+            d = NM.describe_for(None, word, NM.NOT_RECORDED if NM.predates_reasons(version) else None, None, version)
         else:
             d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or NM.RUN_REASONS.get(cid))
         out.append(f"{d['mark']} {d['word']}: {NM.said_words(text)}")
@@ -1965,7 +1965,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
             lines = [ln for o in ["The other tones, not drawn:"] + tones["others"] for ln in _wrap(o, width, 8, indent="   ")]
             y = _put(fig, LEFT, y + 0.02, lines, 8) + _line_h(8) - 0.02
     # what goes under the readings, at the foot of the page: the checks and the settings, wrapped
-    chk = _check_lines(r, sec["readings"]) if sec["checks"] else []
+    chk = _check_lines(r, sec["readings"], rec.get("appVersion")) if sec["checks"] else []
     chk_lines = [ln for t in chk for ln in _wrap(t, width, 8, indent="   ")]
     foot = _wrap(_settings_text(rec, m), width, 7) if sec["settings"] else []
     below = (0.03 + _line_h(8) * len(chk_lines) if chk_lines else 0.0) + (0.01 + _line_h(7) * len(foot) if foot else 0.0)
