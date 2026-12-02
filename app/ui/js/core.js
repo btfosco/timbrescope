@@ -130,6 +130,33 @@ window.QA = (() => {
   // name in capitals (THD+N, Ω, IN L): for a phrase put after a colon or into a sentence
   QA.lowerFirst = (t) => { const s = String(t || ''); return /^([A-Z][a-z]|A\s)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // What the window shows never sends a person to a design document's section, a book's page or a standard's clause:
+  // the standard is named ("by the method of AES17"), its clause numbers are the Guide's and the documents'. Words a
+  // run kept (a reading's method, a departure, a note) carry them for the report and the interface; they come off
+  // here, as each region is drawn (QA.setHTML), so old runs and new read alike. The Guide keeps them.
+  const CLAUSES = '(?:[A-Z]\\.)?\\d+(?:\\.\\d+)+(?:(?:, | and | to | or )(?:[A-Z]\\.)?\\d+(?:\\.\\d+)+)*';
+  QA.UNREF = [
+    [/\s*\((?:see )?\d+(?:\.\d+)*[a-z]? of the design\)/g, ''],                       // "(10.1 of the design)"
+    [/\s*\[(?:design|Dunn|AMH)\b[^\]]*\]/g, ''],                                     // "[Dunn p.109]", "[design 8.4]"
+    [/,?\s*\b(?:Dunn|AMH)(?: AN-\d+)? pp?\.\s?\d+(?:[-–]\d+)?/g, ''],                 // ", AMH p.88"
+    [/\s*\(\d+\.\d+ reads [^)]*\)/g, ''],                                             // "(7.6 reads 2 to 20)"
+    [/ of \d+\.\d+['’]s third way/g, ' for this check'],                              // "The low-level signals of 6.2's third way"
+    [new RegExp('\\s*[(\\[]AES\\d+ ' + CLAUSES + '[)\\]]', 'g'), ''],                 // "(AES17 6.5.2)": nothing left to say
+    [new RegExp('\\b(AES\\d+) ' + CLAUSES, 'g'), '$1'],                              // "by the method of AES17 6.3.1"
+    [/\s\(\d+\.\d+\.\d+\)/g, ''],                                                    // "Signal modulation (6.4.4)"
+    [/(?<=[A-Za-z’'])\s\((?:[1-9]|1[0-2])\.\d\)(?=[\s.,:;)]|$)/g, ''],               // "a slip in the stream (7.3)"
+    [/(?<=[A-Za-z’'])\s?,\s(?:[1-9]|1[0-2])\.\d\)/g, ')'],                            // "(the DAC's capture rate, 7.1)"
+  ];
+  QA.unref = (s) => { let t = String(s === null || s === undefined ? '' : s); if (!/\d\.\d|design|Dunn|AMH/.test(t)) return t; for (const [re, by] of QA.UNREF) t = t.replace(re, by); return t; };
+  // every run of text, hover line and label in `el` without references
+  QA.unrefIn = (el) => {
+    if (!el || !el.ownerDocument) return;
+    const w = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue, u = QA.unref(t); if (u !== t) n.nodeValue = u; }
+    el.querySelectorAll('[title], [aria-label]').forEach((x) => ['title', 'aria-label'].forEach((a) => {
+      const t = x.getAttribute(a); if (t) { const u = QA.unref(t); if (u !== t) x.setAttribute(a, u); }
+    }));
+  };
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
@@ -465,7 +492,7 @@ window.QA = (() => {
     if (next.length !== now.length) return;
     for (let i = 0; i < now.length; i++) {
       if (now[i].contains(active)) continue;
-      if (now[i].innerHTML !== next[i].innerHTML) now[i].innerHTML = next[i].innerHTML;
+      if (now[i].innerHTML !== next[i].innerHTML) { now[i].innerHTML = next[i].innerHTML; QA.unrefIn(now[i]); }
       if (now[i].className !== next[i].className) now[i].className = next[i].className;
     }
   };
@@ -479,12 +506,14 @@ window.QA = (() => {
       const id = active.id, a = active.selectionStart, b = active.selectionEnd;
       last[el.id] = html;
       el.innerHTML = html;
+      if (el.id !== 'guide') QA.unrefIn(el);
       const again = document.getElementById(id);
       if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
       return;
     }
     last[el.id] = html;
     el.innerHTML = html;
+    if (el.id !== 'guide') QA.unrefIn(el);           // the Guide keeps its clause numbers; nothing else shows them
   };
 
   QA.toastLog = [];
