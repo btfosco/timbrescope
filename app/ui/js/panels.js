@@ -448,12 +448,12 @@
     const h = d.source === 'Audio device' ? ['This computer plays the codes to the DAC; the analyzer’s outputs stay silent.', '']
       : d.source === 'Test files' ? [byMe ? 'The program writes the signals as files, and you play them on the DAC when asked; the analyzer’s outputs stay silent.'
         : 'The program writes the signals as files and plays them itself, through this computer’s sound output; the analyzer’s outputs stay silent.', '']
-        : only ? ['This page measures a DAC fed codes: choose an audio device or test files.', 'warn'] : ['The analyzer’s outputs play, as they always have.', ''];
+        : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn'] : ['The analyzer’s own outputs play the signal.', ''];
     const rows = [R.seg('dac', 'source', 'Signal from', [{ v: 'Analyzer outputs', label: 'The analyzer', tip: 'The analyzer’s outputs play the signal' },
       { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: 'Test files', tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
     if (d.source === 'Test files') {
       rows.push(R.seg('dac', 'player', 'Who plays the files', choicesOf('dac', 'player'), 'dac_player',
-        byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose I play them.' : 'This computer plays each one to its sound output as its part comes up; nobody is asked.'),
+        byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose I play them.' : 'This computer plays each file through its sound output when its turn comes; you do nothing.'),
         !byMe && d.format === 'DSD' ? 'warn' : ''));
     }
     if (d.source === 'Audio device') {
@@ -581,7 +581,7 @@
   };
   const signalPanel = (pg) => {
     const dig = QA.isDigital(S);
-    return panel('Signal from', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), dig ? ['A DAC fed codes', 'var(--accent-weak)', 'var(--accent)'] : null);
+    return panel('Signal from', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), dig ? ['DAC test', 'var(--accent-weak)', 'var(--accent)'] : null);
   };
   // the DAC page: everything of the dac group
   const dacPanels = () => {

@@ -1781,7 +1781,7 @@
       const pseudo = { graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages };
       const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
-      M.hint = st.name + ' · dBFS per bin, drawn from the raw capture for display: no reading is read from it · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + disp.window + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
+      M.hint = st.name + ' · dBFS per bin, the raw capture drawn for display (the readings come from the analysis) · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + disp.window + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
       const th = fig('thdn');
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
@@ -1818,7 +1818,7 @@
     const M = genericModel(page, only(name), name);
     if (!M) return null;
     M.title = 'Spectrum';                             // one spectrum, its log axis a way of drawing it, never a view of its own
-    M.hint = st.name + ' · remainder floor and fitted lines' + (v === 'spectrum' ? ': the raw capture was not kept, so the floor left after the fitted tones is drawn, each tone a stem' : ', as the run kept them') + ' · ' + M.hint;
+    M.hint = st.name + ' · fitted tones and leftover noise' + (v === 'spectrum' ? ': the raw capture was not kept, so the noise left after the fitted tones is drawn, each tone a stem' : ', as the run kept them') + ' · ' + M.hint;
     if (zk) {
       let n = 0;
       M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zk.x0 && pt[0] <= zk.x1) n++; }));

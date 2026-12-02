@@ -151,7 +151,7 @@ def test_a_dac_run_without_its_raw_capture_draws_the_kept_points_of_0_4_0_s_page
           " return { old: old.series.map(function (s) { return s.pts; }), now: now.series.map(function (s) { return s.pts; }),"
           " hint: now.hint, keys: QA.S.results.thd.results.graph.views.spectrum.series.map(function (s) { return s.key; }) };")
     ans = _drawn(tmp_path, got, js)
-    assert "remainder floor and fitted lines" in ans["hint"] and "−1 dBFS" in ans["hint"]
+    assert "fitted tones and leftover noise" in ans["hint"] and "−1 dBFS" in ans["hint"]
     # every floor plotted is one 0.4.0 plotted, point for point (a stem's foot is the axis', which the tone sets)
     floors = [pts for pts in ans["now"] if len(pts) > 10]
     assert floors and all(pts in ans["old"] for pts in floors)
@@ -386,7 +386,7 @@ def test_an_older_run_s_series_kept_under_its_procedures_are_drawn_and_said_so(t
     got = _got(load("dac_thd_old_series"))
     ans = _drawn(tmp_path, got, " QA.graph.render('thd'); var M = QA.graph.model();"
                  " return M ? { n: M.series.length, hint: M.hint, kind: M.kind } : null;")
-    assert ans and ans["n"] > 0 and "remainder floor and fitted lines" in ans["hint"]
+    assert ans and ans["n"] > 0 and "fitted tones and leftover noise" in ans["hint"]
 
 
 def test_what_the_run_kept_is_a_view_of_its_own_and_zoomed_under_the_near_view_s_top_draws_its_finer_points(tmp_path):
