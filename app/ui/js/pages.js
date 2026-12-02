@@ -686,15 +686,15 @@
     const sim = page === 'thd' ? QA.simHarmonics()[0] : null;
     const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
     const grid = 'grid-template-columns: 70px minmax(84px, 1fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
-    // (a figure and its unit never apart: a no-break space between them)
-    const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + '\u00a0dBc · ' + String(QA.pct(h.dbc)).replace(/ %$/, '\u00a0%'));
+    const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
     // a harmonic under the noise: its floor as a level, in the column's dBV (the floor is kept against the tone, dBc). The tone's
     // level is the one the harmonics' dBV were worked from (a harmonic seen: its dBV less its dBc), else the channel's fundamental
     const fin = (v) => v !== null && v !== undefined && isFinite(v);
     const toneOf = (c) => { const ch = res.channels[c] || {}, h = (ch.harmonics || []).find((x) => fin(x.dbv) && fin(x.dbc)); return h ? h.dbv - h.dbc : ch.fundamental; };
-    const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + '\u00a0dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 1) + '\u00a0dBV' : 'floor ' + m(h.floorDbc, 1) + '\u00a0dBc');
+    // (a floor to one decimal, as the levels read in the same column; each cell kept on one line, its unit with its figure)
+    const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 1) + ' dBV' : 'floor ' + m(h.floorDbc, 1) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span class="nw" style="${cl}">${esc(lvl(x.L))}</span><span class="nw" style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span class="nw" style="${cr}">${esc(lvl(x.R))}</span><span class="nw" style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
@@ -833,7 +833,7 @@
     rows.sort((a, b) => big(b) - big(a));
     const thd = QA.isThd(page) && res.fundamentalHz;
     const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
-    const cell = (p) => (p ? m(p.dbv, 1) + '\u00a0dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + '\u00a0dBc' : '') + ' · +' + m(p.above, 0) + '\u00a0dB' : '—');
+    const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) + ' dB' : '—');
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r-text)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
     return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`

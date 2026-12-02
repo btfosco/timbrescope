@@ -8,9 +8,9 @@
 // procedure, reading and channel, with the producer's notes. Nothing here judges a reading again. A page without a
 // presentation (any page but Level & distortion, a live view, a run of another version) is drawn by the tiles alone.
 (() => {
-  // (a figure and its unit never apart on this page: a no-break space between them wherever the page prints one)
-  const nb = (t) => String(t === null || t === undefined ? '' : t).replace(/(\d) (dB(?:V|u|c|FS|r)?\b|dB SA-CD|[kM]?Hz\b|[mµn]?V\b|[mµn]?s\b|%|bits\b|ppm\b)/g, '$1\u00a0$2');
-  const QA = window.QA, esc = QA.esc, escNb = (t) => esc(nb(t));
+  // (a figure and its unit never apart on this page: the two kept on one line by markup, the text as it is)
+  const QA = window.QA, esc = QA.esc;
+  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB(?:V|u|c|FS|r)?\b|dB SA-CD|[kM]?Hz\b|[mµn]?V\b|[mµn]?s\b|%|bits\b|ppm\b)/g, '<span class="nw">$1 $2</span>');
   const V = 2;
   const CARDS = 8;
   const P = (QA.present = {});
@@ -204,7 +204,7 @@
   const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Applies to several readings</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></div>` : '');
   const recordHtml = (page, p, tiles) => (p.source !== 'dac'
     ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
-    : sharedHtml(page, p) + sectionsHtml(page, p.record, p.recordShared));
+    : sectionsHtml(page, p.record, p.recordShared));
   // one figure's detail: everything the tile always said of it (its methods, references, departures, signs), the rows
   // of the record for a DAC figure; never a check's evidence again (that is in the checks)
   const figureHtml = (page, p, f, tiles) => {
@@ -223,7 +223,7 @@
     const open = ui('presentDetail', page);
     if (everyOpen(page)) {
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r) => !/^\s/.test(r[0])).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'tiles'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${scrollBox(recordHtml(page, p, tiles), 'Every reading')}</section>`;
+      return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'tiles'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'Every reading')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
@@ -311,8 +311,9 @@
       const m = (t.marks || {})[w] || ['', ''];
       // what failed by name ("1 failed: No dropouts"), two at most
       const which = w === 'failed' ? failed : w === 'noted' ? (t.notedNames || []) : [];
-      const named = which.length && which.length <= 2 ? ': ' + which.join(', ') : '';
-      return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${t.counts[w]} ${esc(w)}${escNb(named)}</span>`;
+      const named = which.length ? ': ' + which.slice(0, 2).join(', ') + (which.length > 2 ? ' and ' + (which.length - 2) + ' more' : '') : '';
+      const n = w === 'failed' && t.failedCount ? t.failedCount : t.counts[w];
+      return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${n} ${esc(w)}${escNb(named)}</span>`;
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
       .concat(counts.length ? counts : ['<span>No checks made</span>'])
@@ -338,7 +339,7 @@
     const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${esc(QA.present.named(page, P.public(w)))}</div>`).join('');
     const stored = [].concat(ev.stored || []).filter(Boolean);
     const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
-    const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter(Boolean)
+    const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter((k) => k && !k.quiet)
       .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { compared: '' }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords, do: k.do === x.do ? '' : k.do }))}</div>`).join('');
     const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
     return (lines ? `<div class="ck-say">${lines}</div>` : '') + table + words + kept + members + none;
@@ -361,7 +362,7 @@
   };
   const toneTableHtml = (page, p, t) => {
     const sel = ui('presentCell', page), on = sel && sel.run === runOf(page) ? sel : null;
-    const head = `<tr><th scope="col" class="what">By tone</th>${t.columns.map((c) => `<th scope="col" class="tc">${esc(c.name)}</th>`).join('')}</tr>`;
+    const head = `<tr><th scope="col" class="what">By tone</th>${t.columns.map((c) => `<th scope="col" class="tc">${escNb(c.name)}</th>`).join('')}</tr>`;
     const body = t.tone.map((r) => `<tr${r.label === 'failed' ? ' class="ck-failed"' : ''}>${rowHead(r)}${t.columns.map((c) => {
       const x = r.cells[c.id];
       if (!x) return '<td class="tc na"><span aria-label="not made at this tone">–</span></td>';
@@ -416,7 +417,7 @@
   // -- the run's flag: its worst fault, then its reservation, a few words each (the page head's run line) ----------------
   P.flags = (page) => {
     const p = P.of(page);
-    return p ? (p.flags || []).map((x) => ({ level: x.level, mark: x.mark, text: nb(QA.present.named(page, x.text)) })) : [];
+    return p ? (p.flags || []).map((x) => ({ level: x.level, mark: x.mark, text: QA.present.named(page, x.text) })) : [];
   };
 
   // -- the page ------------------------------------------------------------------------------------------------------------

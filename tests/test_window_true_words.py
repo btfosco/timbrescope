@@ -102,7 +102,8 @@ def test_a_harmonic_under_the_noise_has_its_floor_as_a_level_in_the_dbv_column(a
     t = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(r) + "; return QA.pages.harmonics('thd');")
     row = re.findall(r'<div class="table-row num"[^>]*>(.*?)</div>', t)[1]
     cells = [html.unescape(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", row)]
-    assert cells[0] == "H3" and cells[3] == "floor " + f"{h3['floorDbc'] + tone:.0f}".replace("-", "−") + " dBV", cells
+    # (one decimal, as the levels read in the same column: changed on purpose in 0.9.1)
+    assert cells[0] == "H3" and cells[3] == "floor " + f"{h3['floorDbc'] + tone:.1f}".replace("-", "−") + " dBV", cells
     assert abs(h3["floorDbc"] + tone - (h3["floorDbc"] - 20.0)) < 0.2
 
 
