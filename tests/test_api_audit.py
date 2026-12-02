@@ -267,6 +267,9 @@ ACTIONS = {
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
     "present-mode": "POST /results/thd/analysis", "present-detail": LOOKS, "present-checks": LOOKS, "present-check": LOOKS,
     "present-card": LOOKS, "present-stim": LOOKS, "present-view": LOOKS, "present-fitted": LOOKS,
+    # a cell of the checks by tone (its reason under the table) and a notice's Evidence (the checks opened at its row):
+    # the run's presentation already holds both, nothing is asked of the program
+    "present-cell": LOOKS, "present-notice": LOOKS,
     "toast-act": LOOKS, "toggle-ch": LOOKS, "topic-close": LOOKS,
     "trash-empty": "DELETE /trash", "trash-restore": "POST /trash/r0001/restore", "trash-toggle": LOOKS,
     "weight-clear": "PUT /weighting", "weight-import": "POST /dialog; PUT /weighting",
@@ -288,7 +291,7 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None,
             "char-cancel": None, "char-view-close": None, "char-end-close": None,
             "present-stim": "stimulus", "present-view": "graph-view", "present-fitted": "fitted", "present-detail": None,
-            "present-checks": None, "present-check": None, "present-card": None}
+            "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None}
 
 
 def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():
