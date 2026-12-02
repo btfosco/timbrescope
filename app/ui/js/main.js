@@ -153,7 +153,9 @@
   };
   // A unit as it is written, and with its figure: one drawn re-cased (a header in capitals turns "dBV" into "DBV"), and
   // one drawn on a line of its own, apart from the figure it belongs to. Every run of text of the page's work area (its
-  // readings, notices, checks, graph and steps; the settings column is not measured here).
+  // readings, notices, checks, graph and steps; the settings column is not measured here); a unit on a line of its own
+  // on a page drawn from its presentation (Level & distortion's run), the other pages being named here as each is made
+  // to keep its units with their figures.
   const UNIT = /(?:^|[\s(·])((?:dB(?:V|u|c|FS|r|A)?|[kM]?Hz|[mµn]?V|[mµn]?s|ppm|%))(?=$|[\s),·;])/g;
   QA.unitsAsWritten = () => {
     const out = [], main = document.getElementById('workMain') || document.getElementById('main');
@@ -161,6 +163,7 @@
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .plot, .sr, [hidden]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
     const range = document.createRange();
+    const pg = QA.page && QA.page(), lines = !!(QA.present && pg && QA.present.of(pg));
     let n;
     while ((n = walk.nextNode())) {
       const t = n.textContent, tt = getComputedStyle(n.parentElement).textTransform;
@@ -172,6 +175,7 @@
           out.push('a unit re-cased: “' + u + '” drawn as ' + tt + ' (' + t.trim().slice(0, 30) + ')');
         }
         // the figure before it, on the same text: the unit must sit on the figure's line
+        if (!lines) continue;
         const before = t.slice(0, at).replace(/\s+$/, '');
         if (!/\d$/.test(before)) continue;
         range.setStart(n, before.length - 1); range.setEnd(n, before.length);
