@@ -3,6 +3,38 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.9.1, 2 December 2026: Level & distortion in a user's words; every check named and explained
+
+**What changed.** Every check has a name that says what it does ("No dropouts", "Same harmonics on two input
+ranges", "THD+N: FFT vs filters", "Tones plus noise equal the total"), a line of at most twelve words on hover or
+keyboard focus, and its own (i), which opens its topic in the Guide; the earlier name still finds the topic. Each
+name, line and paragraph was written from the code that makes the check. The (i) beside "Checks" opens a topic about
+this run's checks.
+
+Check names are display names and change with this release ("Continuity" is now "No dropouts"). The ids and what a
+run stores are unchanged: a program matches on the id (`family`, `id`), never on the words.
+
+The Checks line counts every failed check and names the first two and where they failed. Cells of the by-tone table
+read cold ("below noise", "not timed"), each with a hover line, on at most two lines at 1280 wide.
+
+A failed stream check's notice says what was seen in which record, the record named by its tone and the analyzer
+input range it was read on ("0 dBFS on the +18 dBV range"), how many readings use that record and whether they are
+withheld or kept and marked, then the first step. What to look at next names what played the signal, from the run's
+own record: this computer's sound output, the device the files were played on, or the analyzer's own output. The
+characterisation notice names the analyzer and the cause the run recorded. Only a run made before 0.9.0 is told that
+analysing it again adds its checks' reasons.
+
+A card limited by the analyzer says which of its figures limits it (its noise, its THD+N) where the kind of reading
+settles that. The evidence tables are signed figures under plain headers, one number of decimals to a column, units
+with their figures and in their own case; a table header takes the alignment of its column, and the window's
+readability check now reports a header that does not, a unit that is re-cased, and on this page a unit alone on a
+line. "Every reading" says a caveat shared by several readings once, above them.
+
+**How far readings move.** Not at all. No reading, bound, interval, standing, verdict or grade changes, and a run
+stores what 0.9.0 stored. The presentation that programs read keeps its existing keys and adds some beside them
+(`hover`, `topic`, `tip`, `atNames`, `evidence.shown`, `recordShared`, `failedCount` and others: `docs/api.md`);
+the display names and sentences in it are the new ones.
+
 ## Version 0.9.0, 2 December 2026: why a check is not confirmed, recorded beside it; Level & distortion made readable
 
 **What changed.** Every check now records, beside its word and without changing it, why it is not "confirmed": a
