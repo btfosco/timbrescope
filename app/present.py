@@ -85,7 +85,9 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
     one = words[0] if words and len(set(words)) == 1 and len(words) == len(st) else None
     weak = f.get("standing")
     why = str(f.get("why") or "").strip()
-    if weak == "withheld":
+    if f.get("short"):
+        reason = f["short"]                        # the reading's own qualification, made short where it is made
+    elif weak == "withheld":
         # the record that broke, as the reading's own reason names it (never the card's own tone)
         m = re.search(r"record of ([^,(]+?)(?:,| \(|$)", why)
         reason = "the stream broke" + (f" at {_by_name(m.group(1).strip(), names)}" if m else "")
@@ -340,6 +342,14 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if _ok(share) and d["most"] in names:
                 per[c]["why"] = f"{_made_pct(share)} % {names[d['most']]}"
     figures.append(_figure("thdn", "THD+N", per, True, 3, stim_id, graded=True))
+    # its own qualification, short, on the card: a notch that departs from the standard's, by its Q and shape (the
+    # engine's words whole in the cell and its Detail)
+    read = [c for c in "LR" if per.get(c) and per[c].get("value") is not None]
+    dep = [c for c in read if "departs" in str((C.get(c) or {}).get("notchWords") or "")]
+    if dep:
+        w = str(C[dep[0]]["notchWords"])
+        figures[-1]["short"] = ("" if dep == read else f"{dep[0]}: ") + ", ".join(w.split(":")[0].split(", ")[:2]) + \
+            ": departs from AES17-2020's notch"
 
     # SNR
     per = {}

@@ -17,17 +17,26 @@ def _low_q_run(c, ctl):
 
 
 def test_the_thdn_tile_prints_the_notch_shape_q_and_its_departure(app):
+    """Changed on purpose: Level & distortion draws a card where it drew the tile. The card says the reading's own
+    qualification shortly (its notch's Q and shape, and that it departs from the standard's notch); its Detail, the
+    tile as it was, says the whole: the combined Q and the departure in the engine's words."""
     c, ctl, tmp = app
     thd = _low_q_run(c, ctl)
     words = thd["results"]["channels"]["L"]["notchWords"]
     assert "combined Q, 1.17" in words and "departs" in words, words
     ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; var h = QA.tiles('thd');"
-              " document.getElementById('tiles').innerHTML = h; return { html: h, bad: QA.unreadable() };")
-    m = re.search(r'data-tile="thdn".*?(?=<div class="tile[ "])', ans["html"], re.S)
+              " document.getElementById('tiles').innerHTML = h; var bad = QA.unreadable();"
+              " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: 'thdn' } }; var d = QA.tiles('thd');"
+              " document.getElementById('tiles').innerHTML = d;"
+              " return { html: h, detail: d, bad: bad.concat(QA.unreadable()) };")
+    m = re.search(r'<div class="pc[^"]*" data-fig="thdn".*?(?=<div class="pc[ "])', ans["html"], re.S)
     assert m, ans["html"]
-    tile = m.group(0)
-    assert "notch Q 3, second-order" in tile, tile
-    assert "combined Q, 1.17" in tile and "departs from its notch" in tile, tile
+    card = m.group(0)
+    assert "notch Q 3, second-order" in card and "departs from AES17-2020" in card, card
+    d = re.search(r'<section class="detail" aria-label="Detail of THD\+N".*?</section>', ans["detail"], re.S)
+    assert d, ans["detail"]
+    assert "notch Q 3, second-order" in d.group(0), d.group(0)
+    assert "combined Q, 1.17" in d.group(0) and "departs from its notch" in d.group(0), d.group(0)
     assert not ans["bad"], ans["bad"]
 
 
