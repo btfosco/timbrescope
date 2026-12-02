@@ -100,8 +100,7 @@ def test_a_harmonic_under_the_noise_has_its_floor_as_a_level_in_the_dbv_column(a
     assert h2["dbc"] is not None and h3["dbc"] is None and h3["floorDbc"] is not None
     tone = h2["dbv"] - h2["dbc"]
     t = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(r) + "; return QA.pages.harmonics('thd');")
-    # a figure kept with its unit sits in a span of its own (no wrap between them): read as its words
-    row = re.sub(r'<span class="nw">([^<]*)</span>', r'\1', re.findall(r'<div class="table-row num"[^>]*>(.*?)</div>', t)[1])
+    row = re.findall(r'<div class="table-row num"[^>]*>(.*?)</div>', t)[1]
     cells = [html.unescape(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", row)]
     # (one decimal, as the levels read in the same column: changed on purpose in 0.9.1)
     assert cells[0] == "H3" and cells[3] == "floor " + f"{h3['floorDbc'] + tone:.1f}".replace("-", "−") + " dBV", cells

@@ -935,13 +935,11 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .fold.hint-fold[open] > summary { margin-bottom: 4px; }
 .fold.rc-more > summary { font-size: 12px; margin: 2px 0 6px; }
 .headline .hl-good { display: inline-flex; align-items: center; gap: 4px; }
-/* -- tidiness as a class (QA.tidyIn): a unit in a heading set in capitals keeps its case; a short card is as tall as
+/* -- tidiness as a class: a short card is as tall as
    what it holds, never stretched to its row's tallest; Tiles… stands clear of the cards where no headline is above them */
-.u-case { text-transform: none; }
 .panels, .recipe-grid { align-items: start; }
 .tiles:not(:has(> .headline)):has(> .tiles-choose) { padding-top: 20px; }
 .tiles:not(:has(> .headline)) > .tiles-choose { top: -2px; }
 details.menu.open-right > .menu-items { right: auto; left: 0; }
 .film-head > b { white-space: nowrap; }
-.nw { white-space: nowrap; }
 details.menu:not([open]) > .menu-items { display: none; }

@@ -86,8 +86,6 @@ window.QA = (() => {
   // first digit, so a long run of digits is read once.
   const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
   QA.keepUnits = (html) => String(html).replace(FIG_UNIT, (x) => `<span class="nw">${x}</span>`);
-  // A unit in a heading set in capitals keeps its case ("dBV", never "DBV"); `html` already escaped
-  QA.headUnits = (html) => String(html).replace(/(^|[^A-Za-z])(dB(?:V|u|r|c|FS|A|rG)?|[kMmµ]?Hz|mW|ppm)(?![A-Za-z])/g, '$1<span class="u-case">$2</span>');
   // A stored setting value whose own words carry a standard's clause, as the window names it (the value is kept)
   QA.CHOICE_WORDS = { 'Signal modulation (6.4.4)': 'Signal modulation', 'Low-level noise modulation (6.4.5)': 'Low-level noise modulation' };
   QA.choiceWord = (v) => QA.CHOICE_WORDS[v] || String(v);
