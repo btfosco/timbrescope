@@ -176,7 +176,7 @@
         const busy = (job && job.kind === 'recipe') || H.recipe, why = 'A recipe is running: its steps set the settings, so Undo and Redo wait until it ends';
         return `<span class="undo-pair"><button type="button" class="tool" data-act="settings-undo" ${H.undo && !busy ? '' : 'disabled'} title="${esc(busy ? why : say(H.undo, 'Undo'))} · ⌥⌘Z" aria-label="Undo the last change to the settings">${svg(ICON.undo, 16)}</button><button type="button" class="tool" data-act="settings-redo" ${H.redo && !busy ? '' : 'disabled'} title="${esc(busy ? why : say(H.redo, 'Redo'))} · ⌥⇧⌘Z" aria-label="Redo">${svg(ICON.redo, 16)}</button>${QA.infoBtn('undo', 'About Undo, Redo and Defaults')}</span>`; })()
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
-      + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
+      + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide: this page’s steps, its hookup, every topic">Guide</button>`
       + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${[['A', 'Settings on the right'], ['B', 'Settings on the left'], ['C', 'Settings above']].map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`
       + themeBtn
       + `<div class="bar-run" style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing (${esc(out)}): press to stop whatever plays and turn them off">` + '<span class="dot"></span><span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span></button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Output off</span>'}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
@@ -616,8 +616,9 @@
     const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
     const grid = 'grid-template-columns: 34px minmax(84px, 1.1fr) minmax(60px, 0.8fr) repeat(6, minmax(64px, 1fr)) 52px';   // the minimums keep the headings whole; the table scrolls sideways when narrower
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
-    const heads = tvf ? [['i', '#'], ['x', 'Frequency'], ['in', 'Input'], ['Lgain', 'L gain', cl], ['Lphase', 'L phase', cl], ['Lthdn', 'L THD+N', cl], ['Rgain', 'R gain', cr], ['Rphase', 'R phase', cr], ['Rthdn', 'R THD+N', cr], ['', 'Reads']]
-      : [['i', '#'], ['x', d ? 'Generator, dBV' : 'Set, dBV'], ['in', 'Input'], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level', cl], ['Lgain', 'L gain', cl], ['Lthdn', 'L THD+N', cl], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level', cr], ['Rgain', 'R gain', cr], ['Rthdn', 'R THD+N', cr], ['', 'Reads']];
+    const IN = 'The analyzer’s input range; blue where it changed', GAIN = ': output over input', TN = ': distortion and noise against the tone';
+    const heads = tvf ? [['i', '#', '', 'The step, in the order played'], ['x', 'Frequency', '', 'The tone played at this step'], ['in', 'Input', '', IN], ['Lgain', 'L gain, dB', cl, 'Left' + GAIN], ['Lphase', 'L phase', cl, 'Left: output against input'], ['Lthdn', 'L THD+N, dB', cl, 'Left' + TN], ['Rgain', 'R gain, dB', cr, 'Right' + GAIN], ['Rphase', 'R phase', cr, 'Right: output against input'], ['Rthdn', 'R THD+N, dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']]
+      : [['i', '#', '', 'The step, in the order played'], ['x', d ? 'Generator, dBV' : 'Set, dBV', '', 'The generator level played at this step'], ['in', 'Input', '', IN], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level, dBV', cl, 'Left: the level it put out'], ['Lgain', 'L gain, dB', cl, 'Left' + GAIN], ['Lthdn', 'L THD+N, dB', cl, 'Left' + TN], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level, dBV', cr, 'Right: the level it put out'], ['Rgain', 'R gain, dB', cr, 'Right' + GAIN], ['Rthdn', 'R THD+N, dB', cr, 'Right' + TN], ['', 'Reads', '', 'Readings taken; ✕: it never settled']];
     // sorted by a click on a heading; each row keeps its step number, and whether the input range changed going into it
     const table = 'steps-' + page;
     const numbered = rows.map((st, k) => ({ s: st, i: k, changed: k > 0 && rows[k - 1].inputRange !== st.inputRange }));
@@ -627,7 +628,7 @@
     const v = (o, k, dp, signed, suf) => (o ? (signed ? sg(o[k], dp) : m(o[k], dp)) + (suf || '') : '—');
     const body = QA.sortRows(numbered, table, sortVal, 'i', 1).map((o) => {
       const s = o.s, i = o.i;
-      const inp = `<span style="color: ${o.changed ? 'var(--accent)' : 'var(--text-2)'}">${s.inputRange ? '+' + s.inputRange : '0'} dBV${s.overloaded ? ' ⚠' : ''}</span>`;
+      const inp = `<span style="color: ${o.changed ? 'var(--accent)' : 'var(--text-2)'}"${o.changed ? ' title="Blue: the input range changed going into this step"' : ''}>${s.inputRange ? '+' + s.inputRange : '0'} dBV${s.overloaded ? ' ⚠' : ''}</span>`;
       const reads = `<span style="color: ${s.settled === false ? 'var(--warn)' : 'var(--text-3)'}" title="${s.settled === false ? 'Never settled' : 'Readings taken'}">${s.tries}${s.settled === false ? ' ✕' : ''}</span>`;
       const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
       const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
@@ -655,7 +656,8 @@
   };
   QA.sortHead = (table, heads, defKey, defDir) => {
     const st = QA.sortOf(table, defKey, defDir);
-    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" title="Sort by this column">${esc(h[1])}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}">${esc(h[1])}</span>`)).join('');
+    // each heading's hover line (h[3]) says what the column holds; a sortable one adds that a click sorts by it
+    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" title="${esc(h[3] ? h[3] + '; click sorts' : 'Sort by this column')}">${esc(h[1])}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}"${h[3] ? ` title="${esc(h[3])}"` : ''}>${esc(h[1])}</span>`)).join('');
   };
 
   // -- the harmonics table: every harmonic to H20, both channels, with phase ---------------------------------------------------------
@@ -719,7 +721,7 @@
     const pastTable = thdTop > lastN ? ' · THD counts to H' + thdTop + ', H' + (lastN + 1) + ' and up' + (['L', 'R'].some((c) => res.channels[c] && okv(res.channels[c].thdAboveListed)) ? ': L ' + aboveOf('L') + ', R ' + aboveOf('R') : ' below the noise') : '';
     return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${lastN} · ${seen} above the noise${esc(pastTable)} · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
       + bars
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)']] : []), 'n', 1)}</div>${body}</div>`;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order', '', 'The harmonic’s number: 2 is twice the tone’s frequency'], ['', 'Frequency', '', 'Where the harmonic falls'], ['dbcL', 'L level', cl, 'Left: the harmonic against the tone'], ['', 'L dBV', cl, 'Left: the harmonic’s own level'], ['phL', 'L phase', cl, 'Left: its phase against the tone’s'], ['dbcR', 'R level', cr, 'Right: the harmonic against the tone'], ['', 'R dBV', cr, 'Right: the harmonic’s own level'], ['phR', 'R phase', cr, 'Right: its phase against the tone’s']].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)', 'What the simulation gave for it']] : []), 'n', 1)}</div>${body}</div>`;
   }
 
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
@@ -837,7 +839,7 @@
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r-text)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
     return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
-      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · vs floor', 'color: var(--trace-l)'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · vs floor', 'color: var(--trace-r-text)'], ['', 'What']], 'big', -1)}</div>${body}</div>` : '');
+      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-l)', 'Left: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-r-text)', 'Right: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['', 'What', '', 'What the peak is likely to be']], 'big', -1)}</div>${body}</div>` : '');
   }
 
   // -- the film strip ----------------------------------------------------------------------------------------------------------

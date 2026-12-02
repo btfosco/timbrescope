@@ -758,7 +758,7 @@
     noise(c) {
       const N = S.noise;
       return [
-        panel('Generator', 'noise_gen', [R.txt('Outputs', 'Off for this measurement', 'var(--text)', 'noise_gen'), R.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)'),
+        panel('Generator', 'noise_gen', [R.txt('Outputs', 'Off for this measurement', 'var(--text)', 'noise_gen'), R.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)', 'noise_gen'),
           // what the device's input sees, kept with the run and printed with the result: a noise figure means little without it
           R.sel('noise', 'input', 'The device’s input', ['Not stated', 'Shorted', 'Terminated', 'Generator, silent'], 'noise_input',
             { 'Not stated': 'Say how the device’s input is closed, and the result says so: a noise figure means little without it.', Shorted: 'A short across the input (a shorting plug): the usual for a spec sheet.',
@@ -824,7 +824,7 @@
             +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' : 'A floating or balanced output across IN+ and IN−.'),
           R.sel('zout', 'spk', 'Response into a loudspeaker', [{ v: 'Off', label: 'Not worked out' }, { v: 'Simulated 8 Ω', label: 'A simulated 8 Ω two-way' }, { v: 'Simulated 4 Ω', label: 'A simulated 4 Ω two-way' }, { v: 'Imported', label: S.speaker ? 'Yours: ' + S.speaker.name : 'Yours (import one)' }], 'zout_spk',
             Z.spk === 'Off' ? 'From the impedance measured, what this output would do into a loudspeaker’s swinging impedance.' : Z.spk === 'Imported' && !S.speaker ? 'None imported yet: a ZMA text file, or an Impedance run of this project.' : 'Worked out from the run on show: see Into a loudspeaker on the graph.', Z.spk === 'Imported' && !S.speaker ? 'bad' : ''),
-          `<div class="row"><div class="row-label"><span>Your loudspeaker</span></div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file…</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance run on show (' + QA.S.server.current.imp + ') as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the jig'}">Use the Impedance run</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
+          `<div class="row"><div class="row-label"><span>Your loudspeaker</span>${QA.infoBtn('zout_spk', 'About your loudspeaker')}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file…</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance run on show (' + QA.S.server.current.imp + ') as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the jig'}">Use the Impedance run</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
           R.sel('zout', 'show', 'Graph shows', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker'], 'zout_show',
             { 'Into a loudspeaker': 'The response this output gives into the loudspeaker chosen above, against 1 kHz.', Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
       ];
@@ -1084,7 +1084,7 @@
         RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
-          R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)'),
+          R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)', 'project'),
           R.txt('Kept in', info.path, 'var(--text-3)', 'session_saved'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
         panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What are you testing?', kindOpts, 'session_kind', kindGone ? 'Its recipe isn’t in the recipe folder on this Mac: it comes back when the file does.' : s.kind ? 'Its recipe is put forward on the Recipes page and in the list.' : 'No recipe is put forward.', kindGone ? 'warn' : ''), ...(runJob ? [`<div class="row">${hint(heldWhy, 'warn')}</div>`] : []), held(R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
@@ -1106,7 +1106,7 @@
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),
         panel('Save a copy', 'project_copy', [
           `<div class="row"><label class="rl" for="sName">Name</label><div class="field"><input type="text" id="sName" data-ui="sName" value="${esc(copyName)}" autocomplete="off" spellcheck="false"></div></div>`,
-          R.txt('Goes in', copyFolder + '/' + (copyName.trim() || 'Name') + '.qa403', 'var(--text-3)'),
+          R.txt('Goes in', copyFolder + '/' + (copyName.trim() || 'Name') + '.qa403', 'var(--text-3)', 'project_copy'),
           `<div class="row"><label class="rl"><input type="checkbox" data-ui-check="sRuns" ${ui.sRuns === false ? '' : 'checked'}> With its runs</label><span class="hint">${ui.sRuns === false ? 'Settings and details only: a template for the next unit of the same design.' : 'Everything, runs and reports included.'}</span></div>`,
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Another folder…', 'project-browse', 'data-key="sFolder"')}${R.button('Save as a copy', 'project-saveas', 'title="Copy it and carry on in the copy; this one stays as it is"')}</div></div>`]),
         panel('Runs between projects', 'runs_xfer', [
@@ -1118,7 +1118,7 @@
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save as a template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export setup…', 'setup-export', 'title="A .qa403setup.json file to share or keep"')}${R.button('Import setup…', 'setup-import', 'title="Apply a .qa403setup.json file to this project"')}</div></div>`]
           .concat((QA.S.server.templates || []).map((x) => `<div class="row"><div class="trow2"><span class="grow"><b>${esc(x.name)}</b> <small class="muted">from ${esc(x.from || '—')} · ${esc((x.made || '').slice(0, 10))}</small></span><button type="button" class="tool" data-act="template-apply" data-name="${esc(x.name)}" title="Apply it to this project">Apply</button><button type="button" class="tool" data-act="template-delete" data-name="${esc(x.name)}" title="Delete the template" aria-label="Delete ${esc(x.name)}">✕</button></div></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export the project (.zip)…', 'project-export', 'title="Everything, runs and reports, in one file: to share or back up"')}</div></div>`])),
-        panel('Other projects', 'project', [R.txt('At start', '', 'var(--text-2)'),
+        panel('Other projects', 'project', [R.txt('At start', '', 'var(--text-2)', 'project'),
           `<div class="row"><div class="seg" role="group" aria-label="At start">${[[false, 'Welcome screen'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" aria-pressed="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`]
           .concat(recent.map((x) => `<div class="row"><button type="button" class="nav-item" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small>opened ${esc((x.opened || '').replace('T', ' ').slice(0, 16))}</small></span></button></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Open another…', 'project-open-other')}${R.button('New project…', 'project-close', 'title="Back to the welcome screen, where a new project is made"')}</div></div>`])),
@@ -1211,7 +1211,7 @@
         panel('Generator reference', 'gen_ref', [R.seg('path', 'genUnit', 'Generator levels in', [{ v: 'dBV', label: 'dBV', tip: 'dB against 1 V RMS at the device' }, { v: 'dBrG', label: 'dBrG', tip: 'dB against the generator reference set below' }], 'gen_ref', S.path.genUnit === 'dBrG' ? 'Typed and shown against the reference below; 0 dBrG is ' + m(S.path.genRef, 2) + ' dBV.' : 'Typed and shown in dBV at the device.'),
           R.inp('path', 'genRef', '0 dBrG is', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion run on show played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
-        panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1]))),
+        panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1], '', 'pins'))),
         panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Over ±50 V only through a divider rated for it', 'var(--warn)', 'dut')]),
       ];
     },

@@ -26,6 +26,23 @@ COLLECT = r"""
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var pages = [];
   document.querySelectorAll('#nav [data-act=nav][data-page]').forEach(function (b) { var p = b.getAttribute('data-page'); if (pages.indexOf(p) < 0) pages.push(p); });
+  // every setting, tile and table column a person meets: its name, whether an (i) is beside it, its hover line
+  var names = function () {
+    var got = [], hov = function (el) { var t = el.getAttribute('title') || ''; return /^Sort by/.test(t) ? '' : t; };
+    document.querySelectorAll('#panels .row > .row-label').forEach(function (l) {
+      var sp = l.querySelector('span'); if (!sp || !sp.textContent.trim()) return;
+      got.push({ kind: 'setting', text: sp.textContent.trim(), info: !!l.querySelector('.info'), title: hov(l) || hov(sp) });
+    });
+    document.querySelectorAll('#tiles .tile-head').forEach(function (h) {
+      if (h.closest('.pc')) return;                    // Level & distortion's cards: their own test (test_present_*)
+      var sp = h.querySelector('span'); got.push({ kind: 'tile', text: sp ? sp.textContent.trim() : '', info: !!h.querySelector('.info'), title: hov(h) || (sp ? hov(sp) : '') });
+    });
+    document.querySelectorAll('.table-head > *').forEach(function (c) {
+      if (!c.textContent.trim()) return;
+      got.push({ kind: 'column', text: c.textContent.trim(), info: !!c.querySelector('.info'), title: hov(c) });
+    });
+    return got;
+  };
   var out = {}, seen = {};             // a text or a label is given once, under the first page that shows it (the
   var once = function (t) { if (seen[t]) return false; seen[t] = 1; return true; };      // whole answer stays small)
   for (var k = 0; k < pages.length; k++) {
@@ -49,7 +66,7 @@ COLLECT = r"""
     // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
-                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText };
+                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names() };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
   localStorage.setItem('test-words', JSON.stringify(out));
@@ -179,3 +196,15 @@ def test_what_is_shown_unopened_is_short_the_rest_folded_or_in_the_guide(pages):
             # the project's log: an event in a line
             assert all(len(x) <= 200 for x in got["log"]), (name, page, [x for x in got["log"] if len(x) > 200][:3])
     assert pages["e"]["recipes"]["cards"] and pages["e"]["session"]["log"]
+
+
+def test_every_setting_tile_and_column_has_a_hover_line_or_an_i(pages):
+    missing, long_ = set(), set()
+    for name in ("a", "e"):
+        for page, got in pages[name].items():
+            for n in got["names"]:
+                if not n["info"] and not n["title"]:
+                    missing.add(f"{n['kind']}: {n['text']}")
+                if n["title"] and len(n["title"].split()) > 12:
+                    long_.add(f"{n['kind']}: {n['text']}: {n['title']}")
+    assert not missing and not long_, "\n".join(sorted(missing) + sorted(long_))
