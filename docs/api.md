@@ -2425,7 +2425,16 @@ below say, measurement by measurement, what is in it and which settings shape it
   (never judged again), a bound and an interval's ends rounded outward, the reason a claim needs kept in `why` whatever
   its length ("at most …, perhaps nothing", "relative to an unverified input"); L and R are one cell (`LR`) only where
   every field agrees. Standings: verified, measured, between, a bound, below the noise, limited by the analyzer,
-  limited by the test signal, limited by the window, not judged, withheld, clipped, not measured. A check's verdict:
+  limited by the test signal, limited by the window, not judged, withheld, clipped, not measured. Keys added beside
+  these, none of them replacing one: a check's `topic` (its Guide topic), `tip` (its result's hover line), `compared`
+  (the two-ranges check: the input ranges it compared), `quiet` (a member said by its failed sibling), `atNames` (where
+  a stream check failed, by tone and input range) and `evidence.shown` `{head, rows, numeric, more?}` (the table the
+  window draws, all strings; `more` the producer's whole finding beside a row, or null; `evidence.head` and `rows` stay
+  as the run's words give them); a checkTable row's `hover` and `topic`, checkTable `failedNames`, `notedNames` and
+  `topic`; a cell's `limitOf` (the analyzer's own figure a reading limited by it was held against: noise or THD+N, by
+  what the reading is); a figure's `said.words` / `said.perWords` (the standing as the card says it); and
+  `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "Every reading" says once above
+  its tables (the `record` itself unchanged). A check's verdict:
   confirmed, not shown, cannot tell, failed, noted (an after-run note explaining a figure: an analogue check's "ok"
   is never read as confirmed) or not applicable, each with its sign. Against the analyzer's own, each channel stands on
   its own margin, and a figure under a weighting or detector the baseline has none of has no such standing.

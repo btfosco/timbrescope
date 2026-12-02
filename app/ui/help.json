@@ -3496,241 +3496,131 @@
    "paras": [
     "After a DAC run the program checks its own measurement: that the stream reached the DAC unbroken, that each reading stands clear of the analyzer's own, and that the figures come out the same by a second, independent method. The Checks line counts them by result; Show checks lists those of the whole run, then those made at each tone.",
     "Each result is a mark and a word: ✓ confirmed, ✗ failed, ○ not checked (something it needs was missing, or the recording could not be used), ? inconclusive, ◐ limited by the analyzer. Rest the pointer on a check's name, or move to it with the keyboard, for what it does; its (i) says what it compares and what to do; select a cell for its reason and its evidence."
-   ],
-   "table": [
-    [
-     "Check",
-     "What it does"
-    ],
-    [
-     "Analyzer's share of each reading",
-     "Is each reading 9.5 dB or more clear of the analyzer's own?"
-    ],
-    [
-     "Same harmonics on two input ranges",
-     "Harmonics read again on the analyzer's next input range should match."
-    ],
-    [
-     "Same readings through a low-pass",
-     "Readings with and without a low-pass filter should agree."
-    ],
-    [
-     "Known distortion read back",
-     "A harmonic added on purpose should read back at its sent level."
-    ],
-    [
-     "Figures by a second method",
-     "THD+N and noise worked out again by time-domain filters."
-    ],
-    [
-     "Tones plus noise equal the total",
-     "Fitted tones plus leftover noise should match the raw capture's power."
-    ],
-    [
-     "Harmonics locked to the tone",
-     "Power and synchronous averages should agree on each harmonic."
-    ],
-    [
-     "Harmonics without resampling",
-     "Harmonics read on the analyzer's own clock should match the reported ones."
-    ],
-    [
-     "Device reports the format sent",
-     "The device says it runs at the rate, depth and volume sent."
-    ],
-    [
-     "DAC runs at the rate sent",
-     "A tone's image near half the rate shows the rate played."
-    ],
-    [
-     "Full-scale output as expected",
-     "Full-scale output against the maker's figure and earlier runs."
-    ],
-    [
-     "Bits in use, by toggling",
-     "Each low bit toggled in turn should still move the output."
-    ],
-    [
-     "Tone smaller than one bit",
-     "A tone below the last 16-bit step should come through clean."
-    ],
-    [
-     "How the path shortens words",
-     "Low-level tones show whether the path dithers, rounds or truncates."
-    ],
-    [
-     "No dropouts",
-     "No samples lost, repeated or spliced anywhere in the stream."
-    ],
-    [
-     "Left and right not swapped",
-     "A tone on one channel should arrive on its own input only."
-    ],
-    [
-     "DSD arrives whole (DoP)",
-     "The decoded DSD tone at its level, with the stream's own noise."
-    ],
-    [
-     "No de-emphasis applied",
-     "The response stays flat where CD de-emphasis would cut treble."
-    ],
-    [
-     "Smallest steps rise in order",
-     "Each one-step rise of a slow staircase should raise the output."
-    ],
-    [
-     "DSD modulator behaves",
-     "Checks on the DSD modulator that made the test signals."
-    ],
-    [
-     "Every measurement ran",
-     "Each step of the analysis ran to its end without error."
-    ],
-    [
-     "Readings close to a limit",
-     "Readings less than 9.5 dB clear of what limits them."
-    ],
-    [
-     "DAC mutes on silence?",
-     "Digital silence reads quieter than the DAC's own noise."
-    ],
-    [
-     "Readings held for clock timing",
-     "Readings shown as dashes because the DAC's clock was not timed."
-    ],
-    [
-     "Readings not made yet",
-     "Readings this version of the program does not make yet."
-    ],
-    [
-     "Every test signal analysed",
-     "Each signal played was heard, matched and analysed."
-    ]
    ]
   },
   "check_own": {
    "title": "Analyzer's share of each reading",
    "paras": [
-    "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own figure for the same input range and sample rate, from its saved characterisation: its noise with the inputs shorted and its harmonics in loopback. A reading 9.5 dB or more clear of it is verified (AES17's three-times rule); closer, it is limited by the analyzer, an upper bound or a range; with no figure to set it beside, it is not judged. Where readings are not judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
+    "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own figure for the same input range and sample rate, from its saved characterisation. A reading 9.5 dB or more clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as a bound or a range, and one whose analyzer figure is not fully known is not judged. Where readings are not judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
     "Earlier versions called this check “Analyzer's own margin”."
    ]
   },
   "check_ranges": {
    "title": "Same harmonics on two input ranges",
    "paras": [
-    "Each tone is read on its analyzer input range and again one range up, where the analyzer's own distortion differs, and each harmonic is compared between the two as a vector; a difference counts only when it stands 9.5 dB or more over its own noise. Confirmed: every harmonic seen stands 9.5 dB clear of both the difference and the analyzer's loopback figure, so the analyzer is not making it. Under the noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
+    "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared between the two. Confirmed when every harmonic seen stands 9.5 dB or more over both the difference between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
     "Earlier versions called this check “Range consistency”."
    ]
   },
   "check_lowpass": {
    "title": "Same readings through a low-pass",
    "paras": [
-    "The same measurement is made with and without a passive low-pass filter between the DAC and the analyzer, and the filter's own response is taken off the readings made through it. Confirmed when every pair agrees within 0.5 dB: nothing above the audio band upsets the analyzer's input. Failed: energy above the band reaches the reading, or the filter is not as described.",
+    "With a low-pass described, the same PCM measurement is compared with and without it, the filter's own response taken off: confirmed when every pair agrees within 0.5 dB, failed when one does not. A figure read one way only leaves it not checked, and on a DSD run no such comparison is made.",
     "Earlier versions called this check “With and without the low-pass”."
    ]
   },
   "check_known": {
    "title": "Known distortion read back",
    "paras": [
-    "A tone is played with a harmonic of known level added, its phase stepped through a full turn; a circle fitted to the readings gives the added harmonic (its radius) and the DAC's and analyzer's own (its centre). Confirmed when the radius, and the extra tone that is no harmonic, read within 0.5 dB of what was sent. Failed: distortion readings are off by about the difference shown.",
+    "A tone is played with a harmonic of known level added, its phase stepped through a full turn, and a circle is fitted to the readings. Confirmed when the added harmonic (and the extra tone that is no harmonic, where one was sent) reads within 0.5 dB of what was sent; failed when it does not; inconclusive when a phase step does not clear the noise.",
     "Earlier versions called this check “Known distortion”."
    ]
   },
   "check_methods": {
-   "title": "Figures by a second method",
+   "title": "Figures: FFT vs filters",
    "paras": [
-    "THD+N, the noise under the −60 dB tone, dynamic range and idle noise are worked out a second time by a chain of time-domain filters (band limit, notch, weighting, RMS) that shares no code with the FFT band sums that give the reported figure. Confirmed when the two agree within 0.1 dB. Failed: the reported figure is in doubt; measure again, and keep the run if it repeats.",
+    "THD+N, the noise under the −60 dB tone, dynamic range and idle noise are worked out a second time by a chain of time-domain filters that shares no code with the FFT band sums that give the reported figure. Confirmed when the two agree within 0.1 dB; failed when they do not, and the reported figure is then in doubt: measure again.",
     "Earlier versions called this check “Two methods agree”."
    ]
   },
   "check_split": {
    "title": "Tones plus noise equal the total",
    "paras": [
-    "Each tone is read by fitting its lines (the tone and its harmonics) and taking what is left as noise. Here the power of those lines plus what is left is held against the raw capture's own power, a Hann average made before any resampling, over the whole band and away from the tone. Confirmed within 0.1 dB; a difference means power was lost or added, and THD+N, SINAD, SNR and ENOB are in doubt.",
+    "Each tone is read by fitting its lines and taking what is left as noise. Here the power of those lines plus what is left is held against the raw capture's own power, over the whole band and, where there is a tone, away from it. Confirmed within 0.1 dB; a difference means power was lost or added, and the figures built on the split are in doubt.",
     "Earlier versions called this check “Lines and noise add up”."
    ]
   },
   "check_averages": {
-   "title": "Harmonics locked to the tone",
+   "title": "Harmonics by two kinds of average",
    "paras": [
-    "Each harmonic is read from a power average, which keeps everything, and from an average over the signal's periods, which keeps only what is locked to the tone. Where both show a line they must agree within 1 dB; a line only the power average shows is hum, an idle tone or the analyzer's, not the DAC's harmonic, and fails. Under the noise: no harmonic rose above the noise in either average.",
+    "Each harmonic is read from a power average, which keeps everything, and from an average over the signal's periods, which keeps only what is locked to the tone. Confirmed when every line both show agrees within 1 dB; failed when one shows more than the other can hold. Not shown: no harmonic could be compared.",
     "Earlier versions called this check “Two averages agree”."
    ]
   },
   "check_clock": {
-   "title": "Harmonics without resampling",
+   "title": "Harmonics: resampled vs not",
    "paras": [
-    "The reported harmonics come from resampling the capture onto the DAC's clock. Here they are read a second way, on the analyzer's own clock, each block turned back by its own fundamental's phase; every harmonic 20 dB or more over the noise must agree within 0.5 dB. Under the noise: no harmonic stood high enough to compare; no lines to compare: the signal was read by averaging its periods.",
+    "The reported harmonics come from resampling the capture onto the DAC's clock. Here they are read a second way, without resampling, and every harmonic compared (20 dB or more over the noise, alone in its lobe) must agree within 0.5 dB. Not compared: no harmonic qualified, or the signal was read by averaging its periods.",
     "Earlier versions called this check “Two clock methods agree”."
    ]
   },
   "check_readback": {
    "title": "Device reports the format sent",
    "paras": [
-    "Where the route allows, the device is asked what it is doing while the stream runs: its sample rate, an integer format wide enough, volume at unity and unmuted, sole use, the transport. Confirmed when every condition holds; failed names the one that does not. Test files have no read-back, so it is not checked there.",
+    "Where the route allows, the device is asked what it is doing while the stream runs: its rate, its format, its volume and mute where it reports them, sole use and the transport. Failed names a condition that does not hold; test files have no read-back, so it is not checked there.",
     "Earlier versions called this check “What the device plays”."
    ]
   },
   "check_rate": {
    "title": "DAC runs at the rate sent",
    "paras": [
-    "A tone 50 Hz under half the sample rate is played: a DAC running at the rate sent puts its image 100 Hz above it, and a path that resamples puts it elsewhere. Confirmed when the image is where the rate sent puts it; failed when something in the path changed the rate.",
+    "A tone 50 Hz under half the sample rate is played: a DAC running at the rate sent puts its image 100 Hz above it. Confirmed when the image is there; failed when it is elsewhere, or when neither the tone nor the 997 Hz reference came through.",
     "Earlier versions called this check “Sample rate”."
    ]
   },
   "check_level": {
-   "title": "Full-scale output as expected",
+   "title": "Output level vs maker and past runs",
    "paras": [
-    "Each channel's full-scale output is held against the maker's figure (within 1 dB) and against the same DAC's earlier runs (within 0.05 dB). Failed: a volume, balance or gain setting changed, or the DAC did, and every level given re full scale moves with it; check the DAC's settings, then measure again.",
+    "The output at the maximum usable level is held against the maker's figure (within 1 dB) and against the same DAC's earlier runs (within 0.05 dB). Failed: it differs from one of them; check the DAC's volume and settings, then measure again.",
     "Earlier versions called this check “Level”."
    ]
   },
   "check_wordlength": {
    "title": "Bits in use, by toggling",
    "paras": [
-    "Tones made by toggling one bit at a time, from bit 12 down, are played; each bit in use moves the tone by 3 to 9 dB from the bit before. The bits shown in use are the path's word length: fewer than were sent means the path shortens the words.",
+    "Tones made by toggling one bit at a time, from bit 12 down, are played; a bit in use moves the tone by 3 to 9 dB from the bit before. Confirmed when every bit sent is shown in use; otherwise the result says how many bits were seen.",
     "Earlier versions called this check “Word length”."
    ]
   },
   "check_sublsb": {
    "title": "Tone smaller than one bit",
    "paras": [
-    "A tone at −110 dBFS, smaller than the last step of a 16-bit word, is played. A path that keeps the full word passes it at its level with no harmonics; one that rounds or truncates to a shorter word loses it, squares it or distorts it, and fails. A clean tone is never confirmed on its own: a path that dithers to a shorter word passes it too.",
+    "A tone at −110 dBFS, smaller than the last step of a 16-bit word, is played and read. Failed when it comes out gone, squared or distorted. A clean tone is never confirmed on its own: a path that dithers to a shorter word passes it too.",
     "Earlier versions called this check “Below the last bit”."
    ]
   },
   "check_dither": {
    "title": "How the path shortens words",
    "paras": [
-    "Low-level tones, with and without an offset, and the −110 dBFS tone are read against a table of what each way of shortening a word (dither, rounding, flooring, truncating) does to them. Confirmed names the rule the path follows; failed is a rule that damages low-level signal; under the noise it cannot say.",
+    "Low-level tones, with and without an offset, and the −110 dBFS tone are read against a table of what each way of shortening a word does to them. Failed: they match one such rule, named in the result; confirmed: no rounding shown; otherwise it cannot say.",
     "Earlier versions called this check “Word length, by dither”."
    ]
   },
   "check_continuity": {
    "title": "No dropouts",
    "paras": [
-    "Every record of the run is searched for a break in the stream: the stream's own underrun and overload flags, a block unlike the blocks round it, a period unlike its neighbours, a splice found in the samples, and the pilot tones round each record. Failed: samples were lost, repeated or spliced, and readings from that record are withheld or flagged; measure again, and if it fails at the same tone again, look at the source that played it and its cable. Inconclusive: a record could not show a slip as small as one sample.",
+    "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and periods unlike their neighbours, a splice in the samples, and the timing tones round a record. Failed: something was found in a record, said in its row, and the readings that use that record are withheld or marked; measure again. Inconclusive: a record could not show a slip as small as one sample.",
     "Earlier versions called this check “Continuity”."
    ]
   },
   "check_channels": {
    "title": "Left and right not swapped",
    "paras": [
-    "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its own input and stands 20 dB over the other; failed when it arrives on the other input (swapped) or on both (mixed).",
+    "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on both.",
     "Earlier versions called this check “Left and right”."
    ]
   },
   "check_dop": {
    "title": "DSD arrives whole (DoP)",
    "paras": [
-    "A DSD tone is sent as DoP and the decoded tone is read: it must come out at its expected level, with the noise and THD+N of the stream as sent. Confirmed when both hold; a hiss means the DAC did not lock to the DoP markers. Without the full-scale output it cannot check the level.",
+    "A DSD tone is sent as DoP and the decoded tone is read for its level, noise and THD+N against the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means the DAC did not lock to DoP.",
     "Earlier versions called this check “DSD over PCM”."
    ]
   },
   "check_deemphasis": {
    "title": "No de-emphasis applied",
    "paras": [
-    "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when it stays flat there; failed when it follows the de-emphasis curve: something in the path applies it.",
+    "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when it stays flat there; failed when it follows that curve.",
     "Earlier versions called this check “De-emphasis”."
    ]
   },
@@ -3744,14 +3634,14 @@
   "check_staircase": {
    "title": "Smallest steps rise in order",
    "paras": [
-    "A slow staircase of the smallest steps (one LSB at a time) is played and each step's level read. Confirmed when every step rises; failed when one falls (the DAC is not monotonic there); inconclusive when a rise is within the scatter of the reading.",
+    "A slow staircase of the smallest steps (one LSB at a time) is played and each step's level read. Confirmed when every step rises clear of its scatter; failed when one falls by more than its scatter; inconclusive when a step moves within it.",
     "Earlier versions called this check “Staircase rises”."
    ]
   },
   "check_dsdprofile": {
    "title": "DSD modulator behaves",
    "paras": [
-    "The DSD modulator that made the test signals is checked on its own: no repeating patterns, idle tones where theory puts them, harmonics falling with level, noise against level, no overloads. Failed: that profile is not fit to test a DAC with; choose another.",
+    "The DSD modulator that made the test signals is checked on its own, for repeating patterns, idle tones, harmonics and noise against level, overloads and its stability. Failed: that profile is not fit to test a DAC with; choose another.",
     "Earlier versions called this check “DSD profile”."
    ]
   },
@@ -3763,23 +3653,23 @@
    ]
   },
   "check_limited": {
-   "title": "Readings close to a limit",
+   "title": "Readings limited by analyzer or signal",
    "paras": [
-    "Each reading whose standing is limited by the analyzer or by the test signal is listed here: it is less than 9.5 dB clear of what limits it, so part of the reading is the analyzer's or the signal's. It is not a fault of the DAC; a quieter analyzer range, a characterisation nearer this level or a cleaner signal reads further.",
+    "Each reading less than 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
     "Earlier versions called this check “Readings at a limit”."
    ]
   },
   "check_mute": {
    "title": "DAC mutes on silence?",
    "paras": [
-    "Digital silence is held against the noise under the −60 dBFS tone, with the test signal's own dither taken out. If silence reads quieter, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
+    "Digital silence is held against the noise under the −60 dBFS tone. If silence reads quieter, or exactly silent, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
     "Earlier versions called this check “Silence played”."
    ]
   },
   "check_gate": {
    "title": "Readings held for clock timing",
    "paras": [
-    "A reading that needs the DAC's clock timed is shown as a dash when the clock could not be timed well enough on that record. A longer reading, or a stronger tone, lets the clock be timed.",
+    "A reading that needs the DAC's clock timed is shown as a dash when the clock could not be timed well enough on that record. The readings it holds back are counted here.",
     "Earlier versions called this check “The clock's gate”."
    ]
   },
@@ -3793,56 +3683,56 @@
   "check_parts": {
    "title": "Every test signal analysed",
    "paras": [
-    "Every signal played must be heard, match what was sent and be analysed. A signal never heard is left out of the run; one whose recording does not match, or that could not be analysed, is named. Measure again to read the missing signals.",
+    "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out of the run; one that could not be matched or analysed is named. Measure again to read them.",
     "Earlier versions called this check “Every part read”."
    ]
   },
   "check_clipped": {
-   "title": "Input not clipped",
+   "title": "Input clipped",
    "paras": [
-    "The analyzer's input is watched for clipping on every block read. Failed: the input clipped, so the level, THD, THD+N and SNR are not the device's; choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the reading was taken again on a higher range.",
+    "Shown when the analyzer's input clipped. Failed: the level, THD, THD+N and SNR are not the device's; choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the reading was taken again on a higher range.",
     "Earlier versions called this check “Input headroom”."
    ]
   },
   "check_thdthdn": {
-   "title": "THD read beyond THD+N's band",
+   "title": "THD read above THD+N",
    "paras": [
-    "THD counts each harmonic up to the order set wherever it falls, while THD+N stops at the top of its band, so THD can read above THD+N. Harmonics counted: All in band keeps both to the same band.",
+    "Shown when THD reads above THD+N: THD counts each harmonic up to the order set wherever it falls, while THD+N stops at the top of its band. Harmonics counted: All in band keeps both to the same band.",
     "Earlier versions called this check “THD against THD+N”."
    ]
   },
   "check_window": {
-   "title": "Window used for distortion",
+   "title": "Window changed for distortion",
    "paras": [
-    "When the window chosen leaks too much for a distortion reading, THD, the harmonics, THD+N and SNR are taken through Hann from the same blocks instead; the spectrum keeps the window chosen. This only notes it.",
+    "Shown when the window chosen leaks too much for a distortion reading. THD, the harmonics, THD+N and SNR are then taken through Hann from the same blocks; the spectrum keeps the window chosen.",
     "Earlier versions called this check “Window”."
    ]
   },
   "check_settled": {
-   "title": "Tone steady",
+   "title": "Tone wanders",
    "paras": [
-    "The tone's frequency is watched within each block: one that wanders (wow, drift, modulation) spreads its harmonics past their lobes, or its skirt past THD+N's notch. Inconclusive: part of THD or THD+N may be the tone's own spread; a steadier source or a smaller FFT reads it better.",
+    "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics past their lobes or its skirt past THD+N's notch. Part of THD or THD+N may then be the tone's own spread, or not read; a steadier source or a smaller FFT reads it better.",
     "Earlier versions called this check “Tone settled”."
    ]
   },
   "check_notch": {
-   "title": "THD+N's notch as stated",
+   "title": "THD+N's notch differs",
    "paras": [
-    "THD+N's notch is said as applied: widened where the tone needs it, or departing from the Q AES17 allows. Noted: THD+N and SNR leave out what lies within the notch, and a departure is named on the THD+N card.",
+    "Shown when THD+N's notch was widened for the tone, or departs from the Q AES17 allows. THD+N and SNR leave out what lies within the notch, and a departure is named on the THD+N card.",
     "Earlier versions called this check “Notch”."
    ]
   },
   "check_leakage": {
-   "title": "Window leakage under the noise",
+   "title": "Window leakage near the noise",
    "paras": [
-    "The tone's leakage through the window is modelled and taken off before THD+N and SNR are read. Inconclusive: that leakage comes within 10 dB of what is read, so those figures are only as good as the model; a window with lower side lobes or a tone on a bin reads them better.",
+    "Shown when the tone's leakage through the window comes near what THD+N and SNR read. Those figures are then in doubt, or not read at all; a window with lower side lobes or a tone on a bin reads them better.",
     "Earlier versions called this check “Leakage”."
    ]
   },
   "check_apart": {
-   "title": "Harmonics resolved",
+   "title": "Harmonics not resolved",
    "paras": [
-    "Each harmonic must be read apart from the tone's skirt and from its neighbours. Inconclusive: the tone is too few FFT bins up, or spread too wide, for its harmonics to be told apart; a larger or smaller FFT, as the row says, reads them.",
+    "Shown when the tone is too few FFT bins up, or spread too wide, for its harmonics to be told apart from it or from each other. THD and the harmonics are then not read; a larger or smaller FFT, as the row says, reads them.",
     "Earlier versions called this check “Harmonics apart”."
    ]
   },
@@ -3854,16 +3744,16 @@
    ]
   },
   "check_tone": {
-   "title": "Tone found",
+   "title": "No tone found",
    "paras": [
-    "A tone must stand clear of the noise in the band for THD, THD+N and SNR to be read against it. Inconclusive: no tone was found (or none near the frequency typed); check the signal, its level and the frequency.",
+    "Shown when no tone stands clear of the noise in the band (or none near the frequency typed), so THD, THD+N and SNR have nothing to be read against. Check the signal, its level and the frequency.",
     "Earlier versions called this check “A tone to read”."
    ]
   },
   "check_bin": {
-   "title": "Tone on an FFT bin",
+   "title": "Tone and FFT bins",
    "paras": [
-    "Synchronous averaging and some windows need the tone exactly on an FFT bin. Noted: the tone was moved onto a bin; inconclusive: synchronous averaging was asked with the tone off a bin, so the blocks were power-averaged instead.",
+    "Shown when the tone was moved onto an FFT bin, or when synchronous averaging was asked with the tone off a bin. In the second case the blocks were power-averaged instead.",
     "Earlier versions called this check “Tone on a bin”."
    ]
   },
@@ -3882,9 +3772,9 @@
    ]
   },
   "check_heard": {
-   "title": "Signal on each input",
+   "title": "Input heard no signal",
    "paras": [
-    "Each input played to must hear its tone. Failed: an input read no signal, so its readings are left out; check its cable, then measure again.",
+    "Shown when an input played to read no signal: its level and gain are not read. Check its cable, then measure again.",
     "Earlier versions called this check “Each input hears”."
    ]
   },
@@ -3902,29 +3792,29 @@
    ]
   },
   "check_mains": {
-   "title": "Clear of mains hum",
+   "title": "Tone near mains hum",
    "paras": [
-    "THD+N's notch weights anything at the tone's frequency down, so a tone on or near the mains reads its hum low, and a harmonic on the mains reads hum as distortion. Inconclusive: move the tone clear of the mains, or set Mains to the frequency found."
+    "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone clear of the mains, or set Mains to the frequency found."
    ]
   },
   "check_band": {
-   "title": "Band reached",
+   "title": "Band cut short",
    "paras": [
-    "At a given sample rate the analyzer sees only so high. Inconclusive: the band asked for reaches past it, so it was read to the highest frequency it reaches; a higher rate reaches it.",
+    "Shown when the band asked for reaches past what this sample rate reads: it was read to the highest frequency the rate reaches. A higher rate reaches it.",
     "Earlier versions called this check “The band read”."
    ]
   },
   "check_oob": {
-   "title": "Nothing strong above the band",
+   "title": "Energy above the band",
    "paras": [
-    "The input is searched above the audio band for a tone or broad energy that is not a harmonic of the signal. Inconclusive: something strong is there; the device may be oscillating, or a switching supply or a transmitter is getting in.",
+    "Shown when the input carries a tone or broad energy far above the audio band that is not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.",
     "Earlier versions called this check “Above the band”."
    ]
   },
   "check_inpeak": {
-   "title": "Input within its peak",
+   "title": "Input peak too high",
    "paras": [
-    "Each input's peak is held under the limit this program sets below the analyzer's rating. Failed: an input read more; lower the level, or put a divider before the input.",
+    "Shown when an input read more than the peak this program allows, below the analyzer's rating. Lower the level, or put a divider before the input.",
     "Earlier versions called this check “Input peak”."
    ]
   },

@@ -354,9 +354,7 @@ def test_every_recorded_reading_has_its_row_under_its_procedure(name):
         for r in proc["readings"]:
             if r.get("value") is None and proc["procedure"].split(".")[-1].split("_", 1)[-1].replace("_", " ") in unplayed:
                 continue                                   # a procedure this run did not play: said once, with its name
-            # (a label in the program's own terms is shown in a bench user's: changed on purpose, "removed bins" is a
-            # brick-wall notch)
-            lab = PR._plain_label(PR._by_name(PR.public(DV.label(r)), named))
+            lab = PR._by_name(PR.public(DV.label(r)), named)
             want.setdefault((proc["procedure"], r["key"]), set()).add(lab)
     for (proc, key), labs in want.items():
         # each reading's row (L and R its columns, labelled by one of them), under each procedure that read it

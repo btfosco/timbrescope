@@ -36,10 +36,10 @@ def code_in(text: str, codes: Iterable[str]) -> Optional[str]:
 
 # a reading's plain name, by its key's code (the key's first part: "thdn", "h2", "dynamicRange", "floor:-1" ...)
 READINGS = {
-    "thdn": "THD+N", "thdnRemovedBins": "THD+N, brick-wall notch", "thdnNarrow": "THD+N, narrow notch",
-    "thdnClose": "Close to the tone", "thdnWide": "THD+N, wide band", "thdnUp": "THD+N one range up",
+    "thdn": "THD+N", "thdnRemovedBins": "THD+N, the removed bins", "thdnNarrow": "THD+N, narrow notch",
+    "thdnClose": "Close to the tone", "thdnWide": "THD+N, beyond the band", "thdnUp": "THD+N one range up",
     "thdnAgain": "THD+N read again", "thdn22k4": "THD+N to 22.4 kHz", "thdnReach": "THD+N to the analyzer's reach",
-    "thdnFull": "THD+N, the whole band", "dynamicRange": "Dynamic range", "dynamicRangeRemovedBins": "Dynamic range, brick-wall notch",
+    "thdnFull": "THD+N, the whole band", "dynamicRange": "Dynamic range", "dynamicRangeRemovedBins": "Dynamic range, the removed bins",
     "dynamicRangeNoNotch": "Dynamic range, no notch", "dynamicRangeUnweighted": "Dynamic range, unweighted",
     "drA": "Dynamic range, A-weighted", "drUnweighted": "Dynamic range, unweighted", "dr468Qp": "Dynamic range, ITU-R 468 quasi-peak",
     "gainMatching": "Channel match", "polarityBurst": "Polarity, burst", "polarityTwoTone": "Polarity, two tones",
@@ -123,33 +123,36 @@ FAMILIES = {
     "known": ("Known distortion read back", "A harmonic added on purpose should read back at its sent level.",
               "channel"),
     # dac.meas.checks.k5_chain
-    "methods": ("Figures by a second method", "THD+N and noise worked out again by time-domain filters.", "tone"),
+    "methods": ("Figures: FFT vs filters", "THD+N and noise worked out again by time-domain filters.",
+                "tone"),
     # dac.meas.checks.k5_split
     "split": ("Tones plus noise equal the total", "Fitted tones plus leftover noise should match the raw capture's power.",
               "tone"),
     # dac.meas.checks.k8_averages
-    "averages": ("Harmonics locked to the tone", "Power and synchronous averages should agree on each harmonic.", "tone"),
+    "averages": ("Harmonics by two kinds of average", "Power and synchronous averages should agree on each harmonic.",
+                 "tone"),
     # dac.clock.turnback.k5_methods (_part_result)
-    "clock": ("Harmonics without resampling", "Harmonics read on the analyzer's own clock should match the reported ones.",
+    "clock": ("Harmonics: resampled vs not", "Harmonics read without resampling should match the reported ones.",
               "tone"),
     # dac.pathcheck.readback
-    "readback": ("Device reports the format sent", "The device says it runs at the rate, depth and volume sent.",
+    "readback": ("Device reports the format sent", "What the device reports of its rate, format and volume.",
                  "run"),
     # dac.pathcheck._ratecheck_read
     "rate": ("DAC runs at the rate sent", "A tone's image near half the rate shows the rate played.", "run"),
     # dac.pathcheck._level
-    "level": ("Full-scale output as expected", "Full-scale output against the maker's figure and earlier runs.", "run"),
+    "level": ("Output level vs maker and past runs", "The output at the maximum level, against the maker's and past runs.",
+              "run"),
     # dac.pathcheck.wordlength_toggle
-    "wordlength": ("Bits in use, by toggling", "Each low bit toggled in turn should still move the output.", "run"),
+    "wordlength": ("Bits in use, by toggling", "Low bits toggled one at a time: how many move the output.", "run"),
     # dac.pathcheck._sublsb_ch
-    "sublsb": ("Tone smaller than one bit", "A tone below the last 16-bit step should come through clean.", "run"),
+    "sublsb": ("Tone smaller than one bit", "A tone below the last 16-bit step, and what comes out.", "run"),
     # dac.pathcheck._dither_way_ch
     "dither": ("How the path shortens words", "Low-level tones show whether the path dithers, rounds or truncates.",
                "run"),
     # dac.pathcheck._continuity_long, and the run's stream.slip and stream.glitch (app.dacanalyse)
-    "continuity": ("No dropouts", "No samples lost, repeated or spliced anywhere in the stream.", "run"),
+    "continuity": ("No dropouts", "Each record searched for a break in the stream.", "run"),
     # dac.pathcheck._channels
-    "channels": ("Left and right not swapped", "A tone on one channel should arrive on its own input only.", "run"),
+    "channels": ("Left and right not swapped", "A tone on one channel should arrive on its own input.", "run"),
     # dac.pathcheck._dop
     "dop": ("DSD arrives whole (DoP)", "The decoded DSD tone at its level, with the stream's own noise.", "run"),
     # dac.pathcheck._deemphasis
@@ -157,119 +160,111 @@ FAMILIES = {
     # (dac.model.PATH_CHECKS names it; no producer makes it in this version)
     "bitforbit": ("Codes pass unchanged", "The codes sent should reach the DAC unchanged.", "run"),
     # dac.meas.lowlevel (the staircase check)
-    "staircase": ("Smallest steps rise in order", "Each one-step rise of a slow staircase should raise the output.",
+    "staircase": ("Smallest steps rise in order", "Each one-step rise of a slow staircase, read for its rise.",
                   "run"),
     # dac.dsd.checks (the profile's checks)
     "dsdprofile": ("DSD modulator behaves", "Checks on the DSD modulator that made the test signals.", "run"),
     # app.dacanalyse (procedure.failed)
-    "procedure": ("Every measurement ran", "Each step of the analysis ran to its end without error.", "run"),
+    "procedure": ("Every measurement ran", "Whether a step of the analysis stopped with an error.", "run"),
     # app.dacanalyse._checks (reading.limited)
-    "limited": ("Readings close to a limit", "Readings less than 9.5 dB clear of what limits them.", "run"),
+    "limited": ("Readings limited by analyzer or signal", "Readings under 9.5 dB clear of the analyzer's or signal's own.",
+                "run"),
     # app.dacanalyse._checks (dac.mute)
-    "mute": ("DAC mutes on silence?", "Digital silence reads quieter than the DAC's own noise.", "run"),
+    "mute": ("DAC mutes on silence?", "Whether digital silence reads quieter than the DAC's noise.", "run"),
     # app.dacanalyse._checks (clock.gate)
     "gate": ("Readings held for clock timing", "Readings shown as dashes because the DAC's clock was not timed.",
              "run"),
     # app.dacanalyse._checks (not.built)
     "notbuilt": ("Readings not made yet", "Readings this version of the program does not make yet.", "run"),
     # app.dacanalyse (part.unreadable, part.left)
-    "parts": ("Every test signal analysed", "Each signal played was heard, matched and analysed.", "run"),
+    "parts": ("Every test signal analysed", "Whether each signal played was heard and analysed.", "run"),
 }
 # what each check compares, what each result means and what to do, two or three sentences (behind its (i))
 INFO = {
     "own": "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own "
-           "figure for the same input range and sample rate, from its saved characterisation: its noise with the inputs "
-           "shorted and its harmonics in loopback. A reading 9.5 dB or more clear of it is verified (AES17's three-times "
-           "rule); closer, it is limited by the analyzer, an upper bound or a range; with no figure to set it beside, it "
-           "is not judged. Where readings are not judged, characterise the analyzer for these inputs and levels on the "
-           "Analyzer page, then measure again.",
-    "ranges": "Each tone is read on its analyzer input range and again one range up, where the analyzer's own distortion "
-              "differs, and each harmonic is compared between the two as a vector; a difference counts only when it "
-              "stands 9.5 dB or more over its own noise. Confirmed: every harmonic seen stands 9.5 dB clear of both the "
-              "difference and the analyzer's loopback figure, so the analyzer is not making it. Under the noise: no "
-              "harmonic rose far enough to compare, which is normal for a clean DAC.",
-    "lowpass": "The same measurement is made with and without a passive low-pass filter between the DAC and the "
-               "analyzer, and the filter's own response is taken off the readings made through it. Confirmed when "
-               "every pair agrees within 0.5 dB: nothing above the audio band upsets the analyzer's input. Failed: "
-               "energy above the band reaches the reading, or the filter is not as described.",
-    "known": "A tone is played with a harmonic of known level added, its phase stepped through a full turn; a circle "
-             "fitted to the readings gives the added harmonic (its radius) and the DAC's and analyzer's own (its "
-             "centre). Confirmed when the radius, and the extra tone that is no harmonic, read within 0.5 dB of what "
-             "was sent. Failed: distortion readings are off by about the difference shown.",
+           "figure for the same input range and sample rate, from its saved characterisation. A reading 9.5 dB or more "
+           "clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as a "
+           "bound or a range, and one whose analyzer figure is not fully known is not judged. Where readings are not "
+           "judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
+    "ranges": "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared "
+              "between the two. Confirmed when every harmonic seen stands 9.5 dB or more over both the difference "
+              "between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the "
+              "noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
+    "lowpass": "With a low-pass described, the same PCM measurement is compared with and without it, the filter's own "
+               "response taken off: confirmed when every pair agrees within 0.5 dB, failed when one does not. A figure "
+               "read one way only leaves it not checked, and on a DSD run no such comparison is made.",
+    "known": "A tone is played with a harmonic of known level added, its phase stepped through a full turn, and a circle "
+             "is fitted to the readings. Confirmed when the added harmonic (and the extra tone that is no harmonic, "
+             "where one was sent) reads within 0.5 dB of what was sent; failed when it does not; inconclusive when a "
+             "phase step does not clear the noise.",
     "methods": "THD+N, the noise under the −60 dB tone, dynamic range and idle noise are worked out a second time by a "
-               "chain of time-domain filters (band limit, notch, weighting, RMS) that shares no code with the FFT band "
-               "sums that give the reported figure. Confirmed when the two agree within 0.1 dB. Failed: the reported "
-               "figure is in doubt; measure again, and keep the run if it repeats.",
-    "split": "Each tone is read by fitting its lines (the tone and its harmonics) and taking what is left as noise. Here "
-             "the power of those lines plus what is left is held against the raw capture's own power, a Hann average "
-             "made before any resampling, over the whole band and away from the tone. Confirmed within 0.1 dB; a "
-             "difference means power was lost or added, and THD+N, SINAD, SNR and ENOB are in doubt.",
+               "chain of time-domain filters that shares no code with the FFT band sums that give the reported figure. "
+               "Confirmed when the two agree within 0.1 dB; failed when they do not, and the reported figure is then in "
+               "doubt: measure again.",
+    "split": "Each tone is read by fitting its lines and taking what is left as noise. Here the power of those lines plus "
+             "what is left is held against the raw capture's own power, over the whole band and, where there is a "
+             "tone, away from it. Confirmed within 0.1 dB; a difference means power was lost or added, and the "
+             "figures built on the split are in doubt.",
     "averages": "Each harmonic is read from a power average, which keeps everything, and from an average over the "
-                "signal's periods, which keeps only what is locked to the tone. Where both show a line they must agree "
-                "within 1 dB; a line only the power average shows is hum, an idle tone or the analyzer's, not the "
-                "DAC's harmonic, and fails. Under the noise: no harmonic rose above the noise in either average.",
+                "signal's periods, which keeps only what is locked to the tone. Confirmed when every line both show "
+                "agrees within 1 dB; failed when one shows more than the other can hold. Not shown: no harmonic could "
+                "be compared.",
     "clock": "The reported harmonics come from resampling the capture onto the DAC's clock. Here they are read a second "
-             "way, on the analyzer's own clock, each block turned back by its own fundamental's phase; every harmonic "
-             "20 dB or more over the noise must agree within 0.5 dB. Under the noise: no harmonic stood high enough to "
-             "compare; no lines to compare: the signal was read by averaging its periods.",
-    "readback": "Where the route allows, the device is asked what it is doing while the stream runs: its sample rate, "
-                "an integer format wide enough, volume at unity and unmuted, sole use, the transport. Confirmed when "
-                "every condition holds; failed names the one that does not. Test files have no read-back, so it is not "
-                "checked there.",
+             "way, without resampling, and every harmonic compared (20 dB or more over the noise, alone in its lobe) "
+             "must agree within 0.5 dB. Not compared: no harmonic qualified, or the signal was read by averaging its "
+             "periods.",
+    "readback": "Where the route allows, the device is asked what it is doing while the stream runs: its rate, its "
+                "format, its volume and mute where it reports them, sole use and the transport. Failed names a "
+                "condition that does not hold; test files have no read-back, so it is not checked there.",
     "rate": "A tone 50 Hz under half the sample rate is played: a DAC running at the rate sent puts its image 100 Hz "
-            "above it, and a path that resamples puts it elsewhere. Confirmed when the image is where the rate sent "
-            "puts it; failed when something in the path changed the rate.",
-    "level": "Each channel's full-scale output is held against the maker's figure (within 1 dB) and against the same "
-             "DAC's earlier runs (within 0.05 dB). Failed: a volume, balance or gain setting changed, or the DAC did, "
-             "and every level given re full scale moves with it; check the DAC's settings, then measure again.",
-    "wordlength": "Tones made by toggling one bit at a time, from bit 12 down, are played; each bit in use moves the "
-                  "tone by 3 to 9 dB from the bit before. The bits shown in use are the path's word length: fewer than "
-                  "were sent means the path shortens the words.",
-    "sublsb": "A tone at −110 dBFS, smaller than the last step of a 16-bit word, is played. A path that keeps the full "
-              "word passes it at its level with no harmonics; one that rounds or truncates to a shorter word loses it, "
-              "squares it or distorts it, and fails. A clean tone is never confirmed on its own: a path that dithers "
+            "above it. Confirmed when the image is there; failed when it is elsewhere, or when neither the tone nor "
+            "the 997 Hz reference came through.",
+    "level": "The output at the maximum usable level is held against the maker's figure (within 1 dB) and against the "
+             "same DAC's earlier runs (within 0.05 dB). Failed: it differs from one of them; check the DAC's volume "
+             "and settings, then measure again.",
+    "wordlength": "Tones made by toggling one bit at a time, from bit 12 down, are played; a bit in use moves the tone "
+                  "by 3 to 9 dB from the bit before. Confirmed when every bit sent is shown in use; otherwise the "
+                  "result says how many bits were seen.",
+    "sublsb": "A tone at −110 dBFS, smaller than the last step of a 16-bit word, is played and read. Failed when it "
+              "comes out gone, squared or distorted. A clean tone is never confirmed on its own: a path that dithers "
               "to a shorter word passes it too.",
-    "dither": "Low-level tones, with and without an offset, and the −110 dBFS tone are read against a table of what each "
-              "way of shortening a word (dither, rounding, flooring, truncating) does to them. Confirmed names the rule "
-              "the path follows; failed is a rule that damages low-level signal; under the noise it cannot say.",
-    "continuity": "Every record of the run is searched for a break in the stream: the stream's own underrun and "
-                  "overload flags, a block unlike the blocks round it, a period unlike its neighbours, a splice found "
-                  "in the samples, and the pilot tones round each record. Failed: samples were lost, repeated or "
-                  "spliced, and readings from that record are withheld or flagged; measure again, and if it fails at "
-                  "the same tone again, look at the source that played it and its cable. Inconclusive: a record could not "
-                  "show a slip as small as one sample.",
+    "dither": "Low-level tones, with and without an offset, and the −110 dBFS tone are read against a table of what "
+              "each way of shortening a word does to them. Failed: they match one such rule, named in the result; "
+              "confirmed: no rounding shown; otherwise it cannot say.",
+    "continuity": "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and "
+                  "periods unlike their neighbours, a splice in the samples, and the timing tones round a record. "
+                  "Failed: something was found in a record, said in its row, and the readings that use that record "
+                  "are withheld or marked; measure again. Inconclusive: a record could not show a slip as small as "
+                  "one sample.",
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
-                "own input and stands 20 dB over the other; failed when it arrives on the other input (swapped) or on "
-                "both (mixed).",
-    "dop": "A DSD tone is sent as DoP and the decoded tone is read: it must come out at its expected level, with the "
-           "noise and THD+N of the stream as sent. Confirmed when both hold; a hiss means the DAC did not lock to the "
-           "DoP markers. Without the full-scale output it cannot check the level.",
-    "deemphasis": "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when it "
-                  "stays flat there; failed when it follows the de-emphasis curve: something in the path applies it.",
+                "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
+                "both.",
+    "dop": "A DSD tone is sent as DoP and the decoded tone is read for its level, noise and THD+N against the stream "
+           "as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means "
+           "the DAC did not lock to DoP.",
+    "deemphasis": "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when "
+                  "it stays flat there; failed when it follows that curve.",
     "bitforbit": "It would compare the codes sent with those the DAC receives. This version does not make this check, so "
                  "no run shows it.",
     "staircase": "A slow staircase of the smallest steps (one LSB at a time) is played and each step's level read. "
-                 "Confirmed when every step rises; failed when one falls (the DAC is not monotonic there); "
-                 "inconclusive when a rise is within the scatter of the reading.",
-    "dsdprofile": "The DSD modulator that made the test signals is checked on its own: no repeating patterns, idle "
-                  "tones where theory puts them, harmonics falling with level, noise against level, no overloads. "
-                  "Failed: that profile is not fit to test a DAC with; choose another.",
+                 "Confirmed when every step rises clear of its scatter; failed when one falls by more than its "
+                 "scatter; inconclusive when a step moves within it.",
+    "dsdprofile": "The DSD modulator that made the test signals is checked on its own, for repeating patterns, idle "
+                  "tones, harmonics and noise against level, overloads and its stability. Failed: that profile is not "
+                  "fit to test a DAC with; choose another.",
     "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its readings as "
                  "dashes with the error beside them, and the rest of the run stands. Failed names the step: measure "
                  "again, and keep the run if it repeats.",
-    "limited": "Each reading whose standing is limited by the analyzer or by the test signal is listed here: it is less "
-               "than 9.5 dB clear of what limits it, so part of the reading is the analyzer's or the signal's. It is "
-               "not a fault of the DAC; a quieter analyzer range, a characterisation nearer this level or a cleaner "
-               "signal reads further.",
-    "mute": "Digital silence is held against the noise under the −60 dBFS tone, with the test signal's own dither taken "
-            "out. If silence reads quieter, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
+    "limited": "Each reading less than 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed "
+               "here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
+    "mute": "Digital silence is held against the noise under the −60 dBFS tone. If silence reads quieter, or exactly "
+            "silent, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
     "gate": "A reading that needs the DAC's clock timed is shown as a dash when the clock could not be timed well "
-            "enough on that record. A longer reading, or a stronger tone, lets the clock be timed.",
+            "enough on that record. The readings it holds back are counted here.",
     "notbuilt": "Some readings of this measurement are not made by this version of the program. They are shown as "
                 "dashes and named here; nothing else of the run depends on them.",
-    "parts": "Every signal played must be heard, match what was sent and be analysed. A signal never heard is left out "
-             "of the run; one whose recording does not match, or that could not be analysed, is named. Measure again "
-             "to read the missing signals.",
+    "parts": "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out "
+             "of the run; one that could not be matched or analysed is named. Measure again to read them.",
 }
 # the name each check had before this version, so the help's search finds it by either
 FORMERLY = {
@@ -288,25 +283,25 @@ FORMERLY = {
 }
 # the analogue after-run checks, by their id: the family each is a member of, its plain name and its hover line
 # (app.engine, the function that writes each id)
-_CLIPPED = ("clipped", "Input not clipped", "The analyzer's input range held the signal without clipping.")
-_THDTHDN = ("thdthdn", "THD read beyond THD+N's band", "THD counts harmonics past the band THD+N stops at.")
-_WINDOW = ("window", "Window used for distortion", "Which window the distortion readings were taken through.")
-_SETTLED = ("settled", "Tone steady", "The tone stays put within each block, through THD+N's notch.")
-_NOTCH = ("notch", "THD+N's notch as stated", "THD+N's notch width and shape, against AES17's.")
-_LEAK = ("leakage", "Window leakage under the noise", "The tone's leakage through the window stays under the noise.")
-_APART = ("apart", "Harmonics resolved", "Each harmonic read apart from the tone and the others.")
-_RANGE = ("range", "Input range settled", "The tone settled after the analyzer's attenuator changed range.")
-_TONE = ("tone", "Tone found", "A tone stands clear of the noise to read against.")
-_BIN = ("bin", "Tone on an FFT bin", "Whether the tone sits on an FFT bin, as asked.")
-_CONNECTED = ("connected", "Matches what is connected", "The gain and delay match what the Project page says.")
+_CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the reading.")
+_THDTHDN = ("thdthdn", "THD read above THD+N", "THD counts harmonics past the band THD+N stops at.")
+_WINDOW = ("window", "Window changed for distortion", "The distortion readings were taken through another window.")
+_SETTLED = ("settled", "Tone wanders", "The tone's frequency moves within the analysis block.")
+_NOTCH = ("notch", "THD+N's notch differs", "THD+N's notch was widened, or departs from AES17's.")
+_LEAK = ("leakage", "Window leakage near the noise", "The tone's leakage through the window nears what is read.")
+_APART = ("apart", "Harmonics not resolved", "Harmonics too close to the tone or each other to read.")
+_RANGE = ("range", "Input range settled", "Whether the tone settled after the attenuator changed range.")
+_TONE = ("tone", "No tone found", "No tone stands clear of the noise to read against.")
+_BIN = ("bin", "Tone and FFT bins", "The tone was moved onto an FFT bin, or is off one.")
+_CONNECTED = ("connected", "Matches what is connected", "The gain and delay against what the Project page says.")
 _GAIN = ("gain", "Device gain", "The device's gain at the tone, as read.")
-_HEARD = ("heard", "Signal on each input", "Each input hears the tone played to it.")
-_RATINGS = ("ratings", "Within the parts' ratings", "The output stays within the ratings of the parts named.")
+_HEARD = ("heard", "Input heard no signal", "An input played to read no signal.")
+_RATINGS = ("ratings", "Within the parts' ratings", "The output against the ratings of the parts named.")
 _STEP = ("step", "Recipe step", "How this run was taken within its recipe.")
-_MAINS = ("mains", "Clear of mains hum", "The tone and its harmonics stay off the mains frequency.")
-_BAND = ("band", "Band reached", "The band asked for is the band read at this rate.")
-_OOB = ("oob", "Nothing strong above the band", "No tone or noise far above the audio band at the input.")
-_INPEAK = ("inpeak", "Input within its peak", "Each input stays under the peak this program allows.")
+_MAINS = ("mains", "Tone near mains hum", "The tone or a harmonic falls on or near the mains.")
+_BAND = ("band", "Band cut short", "The band asked for reaches past what this rate reads.")
+_OOB = ("oob", "Energy above the band", "A tone or noise far above the audio band at the input.")
+_INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
 ANALOGUE = {
     "thd.clipped": _CLIPPED, "thd.clipped_retaken": _CLIPPED,                     # engine.thd (analyse)
     "thd.thd_over_thdn": _THDTHDN, "thd.window_chosen": _WINDOW,
@@ -326,55 +321,52 @@ ANALOGUE = {
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
 ANALOGUE_UNNAMED = ("note", "After-run note", "Something the run noticed after it ended, in its own words.")
 INFO.update({
-    "clipped": "The analyzer's input is watched for clipping on every block read. Failed: the input clipped, so the "
-               "level, THD, THD+N and SNR are not the device's; choose a higher input range and measure again. Noted: "
-               "a peak the first look missed clipped it, and the reading was taken again on a higher range.",
-    "thdthdn": "THD counts each harmonic up to the order set wherever it falls, while THD+N stops at the top of its band, "
-               "so THD can read above THD+N. Harmonics counted: All in band keeps both to the same band.",
-    "window": "When the window chosen leaks too much for a distortion reading, THD, the harmonics, THD+N and SNR are taken "
-              "through Hann from the same blocks instead; the spectrum keeps the window chosen. This only notes it.",
-    "settled": "The tone's frequency is watched within each block: one that wanders (wow, drift, modulation) spreads its "
-               "harmonics past their lobes, or its skirt past THD+N's notch. Inconclusive: part of THD or THD+N may be "
-               "the tone's own spread; a steadier source or a smaller FFT reads it better.",
-    "notch": "THD+N's notch is said as applied: widened where the tone needs it, or departing from the Q AES17 allows. "
-             "Noted: THD+N and SNR leave out what lies within the notch, and a departure is named on the THD+N card.",
-    "leakage": "The tone's leakage through the window is modelled and taken off before THD+N and SNR are read. "
-               "Inconclusive: that leakage comes within 10 dB of what is read, so those figures are only as good as "
-               "the model; a window with lower side lobes or a tone on a bin reads them better.",
-    "apart": "Each harmonic must be read apart from the tone's skirt and from its neighbours. Inconclusive: the tone is "
-             "too few FFT bins up, or spread too wide, for its harmonics to be told apart; a larger or smaller FFT, as "
-             "the row says, reads them.",
+    "clipped": "Shown when the analyzer's input clipped. Failed: the level, THD, THD+N and SNR are not the device's; "
+               "choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the "
+               "reading was taken again on a higher range.",
+    "thdthdn": "Shown when THD reads above THD+N: THD counts each harmonic up to the order set wherever it falls, while "
+               "THD+N stops at the top of its band. Harmonics counted: All in band keeps both to the same band.",
+    "window": "Shown when the window chosen leaks too much for a distortion reading. THD, the harmonics, THD+N and SNR "
+              "are then taken through Hann from the same blocks; the spectrum keeps the window chosen.",
+    "settled": "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics "
+               "past their lobes or its skirt past THD+N's notch. Part of THD or THD+N may then be the tone's own "
+               "spread, or not read; a steadier source or a smaller FFT reads it better.",
+    "notch": "Shown when THD+N's notch was widened for the tone, or departs from the Q AES17 allows. THD+N and SNR "
+             "leave out what lies within the notch, and a departure is named on the THD+N card.",
+    "leakage": "Shown when the tone's leakage through the window comes near what THD+N and SNR read. Those figures are "
+               "then in doubt, or not read at all; a window with lower side lobes or a tone on a bin reads them "
+               "better.",
+    "apart": "Shown when the tone is too few FFT bins up, or spread too wide, for its harmonics to be told apart from "
+             "it or from each other. THD and the harmonics are then not read; a larger or smaller FFT, as the row "
+             "says, reads them.",
     "range": "After the analyzer leaves its +42 dBV range, its attenuator takes time to release. Confirmed when the tone "
              "settled within the time allowed; inconclusive when it had not, and a longer wait after a range change is "
              "safer.",
-    "tone": "A tone must stand clear of the noise in the band for THD, THD+N and SNR to be read against it. "
-            "Inconclusive: no tone was found (or none near the frequency typed); check the signal, its level and the "
-            "frequency.",
-    "bin": "Synchronous averaging and some windows need the tone exactly on an FFT bin. Noted: the tone was moved onto "
-           "a bin; inconclusive: synchronous averaging was asked with the tone off a bin, so the blocks were "
-           "power-averaged instead.",
+    "tone": "Shown when no tone stands clear of the noise in the band (or none near the frequency typed), so THD, "
+            "THD+N and SNR have nothing to be read against. Check the signal, its level and the frequency.",
+    "bin": "Shown when the tone was moved onto an FFT bin, or when synchronous averaging was asked with the tone off a "
+           "bin. In the second case the blocks were power-averaged instead.",
     "connected": "After each run the gain (and, where read, the delay) is held against what the Project page says is "
                  "connected: a loopback reads the wiring's own gain and the analyzer's own delay. Inconclusive: they "
                  "disagree; look at What's connected on the Project page, then at the cables.",
     "gain": "The device's gain at the tone, as this run read it, said beside the readings. It notes the figure and "
             "claims nothing either way.",
-    "heard": "Each input played to must hear its tone. Failed: an input read no signal, so its readings are left out; "
-             "check its cable, then measure again.",
+    "heard": "Shown when an input played to read no signal: its level and gain are not read. Check its cable, then "
+             "measure again.",
     "ratings": "The output reached is held against the ratings of the parts named on the Project page (a load, a "
                "transformer). Failed: it went past one; let the part cool, lower the level or fit a part rated for it. "
                "Inconclusive: the input clipped, so the level reached is not known.",
     "step": "A recipe's step can hold the level to a ceiling, refer a reading to another round or add its own note. "
             "Noted: the readings are as the step took them, said here.",
-    "mains": "THD+N's notch weights anything at the tone's frequency down, so a tone on or near the mains reads its hum "
-             "low, and a harmonic on the mains reads hum as distortion. Inconclusive: move the tone clear of the "
-             "mains, or set Mains to the frequency found.",
-    "band": "At a given sample rate the analyzer sees only so high. Inconclusive: the band asked for reaches past it, "
-            "so it was read to the highest frequency it reaches; a higher rate reaches it.",
-    "oob": "The input is searched above the audio band for a tone or broad energy that is not a harmonic of the signal. "
-           "Inconclusive: something strong is there; the device may be oscillating, or a switching supply or a "
-           "transmitter is getting in.",
-    "inpeak": "Each input's peak is held under the limit this program sets below the analyzer's rating. Failed: an "
-              "input read more; lower the level, or put a divider before the input.",
+    "mains": "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and "
+             "THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone "
+             "clear of the mains, or set Mains to the frequency found.",
+    "band": "Shown when the band asked for reaches past what this sample rate reads: it was read to the highest "
+            "frequency the rate reaches. A higher rate reaches it.",
+    "oob": "Shown when the input carries a tone or broad energy far above the audio band that is not a harmonic of the "
+           "signal. The device may be oscillating, or a switching supply or a transmitter is getting in.",
+    "inpeak": "Shown when an input read more than the peak this program allows, below the analyzer's rating. Lower the "
+              "level, or put a divider before the input.",
     "note": "An older run kept its after-run notes without saying which check made them. Its words are shown as they "
             "were kept.",
 })
@@ -517,7 +509,7 @@ def stamp(res: Any, inp: Any) -> Any:
         # the procedure read
         part = code_in(c.name, parts) or only
         ch = f.get("channels") if isinstance(f.get("channels"), dict) else f
-        c.evidence = {"family": fam, "name": plain, "part": part,
+        c.evidence = {"family": fam, "name": FORMERLY.get(fam, plain), "part": part,       # (as stored since 0.9.0)
                       "stimulus": stimulus(part, parts[part], l1) if part in parts else None,
                       "channels": sorted(k for k in ("L", "R") if k in ch), "rows": rows(fam, f)}
     return res
@@ -617,12 +609,13 @@ def _fixed(v: Any, unit: str = "dB", dp: int = 1, signed: bool = False, toward: 
 TABLED = ("level", "methods", "split", "ranges", "clock", "averages")
 
 
-def evidence_table(fam: Optional[str], f: Dict[str, Any]) -> Dict[str, Any]:
-    """A check's evidence as the window tables it: {head, rows, numeric (the columns that hold figures)}."""
+def evidence_table(fam: Optional[str], f: Dict[str, Any], unit: Optional[str] = None) -> Dict[str, Any]:
+    """A check's evidence as the window tables it: {head, rows, numeric (the columns that hold figures)}; unit: the
+    unit the second method's figures are in (its reading's)."""
     f = f if isinstance(f, dict) else {}
     ch = f.get("channels") if isinstance(f.get("channels"), dict) else {}
     if fam == "level":
-        return {"head": ["Channel", "Full-scale output, this run", "Earlier run", "Difference", "Within tolerance"],
+        return {"head": ["Channel", "Output at the maximum level, this run", "Earlier run", "Difference", "Within tolerance"],
                 "numeric": [1, 2, 3],
                 "rows": [[c, _fixed(x.get("nowL2V") or x.get("l2V"), "V", 3),
                           _fixed(x.get("earlierV"), "V", 3) if x.get("earlierV") else _text.DASH,
@@ -631,7 +624,8 @@ def evidence_table(fam: Optional[str], f: Dict[str, Any]) -> Dict[str, Any]:
                          for c, x in sorted(ch.items())]}
     if fam == "methods":
         return {"head": ["Channel", "Time-domain filters", "FFT band sums (reported)", "Difference"], "numeric": [1, 2, 3],
-                "rows": [[c, _fixed(x.get("chain")), _fixed(x.get("bands")), _fixed(x.get("diff"), dp=3, signed=True)]
+                "rows": [[c, _fixed(x.get("chain"), unit or "dB"), _fixed(x.get("bands"), unit or "dB"),
+                          _fixed(x.get("diff"), dp=3, signed=True)]
                          for c, x in sorted(f.items()) if c in ("L", "R") and isinstance(x, dict)]}
     if fam == "split":
         out = []
@@ -779,9 +773,9 @@ REASONS = {
     "no-l2-now": _r("missing", "no level this run", "This run has no full-scale output to hold against earlier runs.",
                     "This run gives no L2 at L1 to hold against the earlier run's."),
     "no-tone-sent": _r("missing", "no tone sent", "No tone was sent on this channel.", "No tone was sent on this channel."),
-    "averaged": _r("missing", "no lines to compare", "Read by averaging its periods, so it has no lines to compare.",
+    "averaged": _r("missing", "averaged, not split", "Read by averaging its periods, not harmonic by harmonic.",
                    "The signal was read by averaging its periods, not as lines."),
-    "untimed": _r("missing", "nothing could time it", "No tone, pilot or repeating period in this record to time.",
+    "untimed": _r("missing", "nothing could time it", "No tone, timing tone or repeating period in this record to time.",
                   "Nothing in the records could show a slip."),
     "left-out": _r("missing", "never heard", "A signal played was never heard, so it was left out.",
                    "A part was left out of the run: it was never heard."),
@@ -798,7 +792,7 @@ REASONS = {
     # not checked: the recording was unusable
     "overloaded": _r("unusable", "input overloaded", "The analyzer's input was overloaded during this capture.",
                      "The analyzer's input was overloaded on this capture."),
-    "not-on-grid": _r("unusable", "clock not found", "The DAC's clock could not be timed; this record went unread.",
+    "not-on-grid": _r("unusable", "not timed", "The DAC's clock was not timed, so this record was not read.",
                       "The capture was not brought onto the DAC's grid."),
     "no-split": _r("unusable", "tones not separated", "The capture could not be split into tones and noise.",
                    "The capture could not be split into lines and noise."),
@@ -828,7 +822,7 @@ REASONS = {
     "digest-differs": _r("unusable", "signal not as played", "The signal made again does not match what was played.",
                          "A part's signal made again does not match what was played."),
     # inconclusive
-    "under-noise": _r("inconclusive", "under the noise", "No harmonic rose far enough above the noise to compare.",
+    "under-noise": _r("inconclusive", "below noise", "No harmonic rose far enough above the noise to compare.",
                       "No harmonic stood far enough over the noise to compare."),
     "bound": _r("inconclusive", "upper bound only", "The figure is known only as an upper bound.",
                 "The figure is known only as a bound."),
@@ -840,17 +834,17 @@ REASONS = {
                         "The difference is within what the repeat can resolve."),
     "one-method-only": _r("inconclusive", "one method only", "A harmonic was found by one method only.",
                           "A harmonic was read by one method only."),
-    "pilots-unclear": _r("inconclusive", "pilots could not time", "The pilot tones or the block check could not decide.",
+    "pilots-unclear": _r("inconclusive", "timing tones unclear", "The timing tones round a record could not decide.",
                          "The pilots or the block check could not tell."),
     "partial-records": _r("inconclusive", "not every record", "Not every record could show a slip of one sample.",
                           "Not every record could show a slip of one frame."),
     "coarse-slip": _r("inconclusive", "one-sample slip unseen", "The smallest slip it could see is over one sample.",
                       "The smallest slip it could show is over one frame."),
-    "pilots-depart": _r("inconclusive", "pilots out of place", "The pilot tones round a record are not where expected.",
+    "pilots-depart": _r("inconclusive", "timing tones moved", "The timing tones round a record are not where expected.",
                         "The pilots round a record depart from where they were expected."),
-    "set-aside": _r("inconclusive", "not timed by design", "A record this program does not time, played without pilots.",
+    "set-aside": _r("inconclusive", "not timed by design", "A record this program does not time, without timing tones.",
                     "A record the program does not time, played without pilots."),
-    "glitch": _r("inconclusive", "glitch, no slip", "A block was lost or zeroed, with no slip in the stream.",
+    "glitch": _r("inconclusive", "a block unlike the rest", "A block unlike those round it, with no slip in the stream.",
                  "The block check flagged a glitch with no slip in the stream."),
     "mute-suspected": _r("inconclusive", "may mute on silence", "Digital silence reads quieter than the DAC's own noise.",
                          "The DAC may mute on silence."),
@@ -890,12 +884,12 @@ REASONS = {
     # own record of what played the signal)
     "slip": _r("failed", "samples lost", "Samples were lost or repeated in the stream.",     # (an earlier run's)
                "A slip in the stream: samples were lost or repeated.", "Measure again."),
-    "flagged": _r("failed", "dropout found", "Samples were lost, repeated or spliced in a record.",
-                  "Samples were lost, repeated or spliced in a record.", "Measure again."),
-    "stream-reported": _r("failed", "underruns reported", "The stream itself reported underruns or overloads.",
-                          "The stream reported underruns or overloads.", "Measure again."),
+    "flagged": _r("failed", "break found", "Something in a record shows a break in the stream.",
+                  "Something in a record shows a break in the stream.", "Measure again."),
+    "stream-reported": _r("failed", "counted by the stream", "The stream itself counted an underrun or overload.",
+                          "The stream counted an underrun or overload.", "Measure again."),
     "disagree": _r("failed", "do not agree", "The two readings differ by more than allowed.",
-                   "The two readings differ by more than they may."),
+                   "The two readings differ by more than they may.", "Measure again."),
     "power-only": _r("failed", "line not locked", "Part of a harmonic is not locked to the tone.",
                      "The power average shows more than the vector average: part of the line is not locked to the signal."),
     "vector-only": _r("failed", "averages differ", "The synchronous average holds more than the power average.",
@@ -940,7 +934,8 @@ def describe(family: Optional[str], word: str, reason: Optional[str], reasons: O
     if word == "confirmed":
         label, r = "confirmed", {"cell": "confirmed", "why": "", "do": "", "tip": LABEL_TIPS["confirmed"]}
     elif word == "noted":
-        label, r = "noted", {"cell": "noted", "why": "", "do": "", "tip": LABEL_TIPS["noted"]}
+        label, r = "noted", (dict(REASONS[reason]) if reason in REASONS else
+                             {"cell": "noted", "why": "", "do": "", "tip": LABEL_TIPS["noted"]})
     elif word == "not applicable":
         label, r = "none", {"cell": "–", "why": "", "do": "", "tip": LABEL_TIPS["none"]}
     elif reason == SEVERAL:
@@ -958,6 +953,20 @@ def describe(family: Optional[str], word: str, reason: Optional[str], reasons: O
     mark, said = LABELS[label]
     return {"label": label, "mark": mark, "word": said, "cell": r["cell"], "why": r["why"], "do": r["do"],
             "tip": r["tip"], "reason": reason if reason in REASONS or reason == SEVERAL else None}
+
+
+def describe_unreasoned(word: str) -> Dict[str, Any]:
+    """A check a version that records reasons wrote without one (a test file's read-back): its own word as the window
+    says it, its words in its evidence saying why; never "reason not recorded"."""
+    label = {"failed": "failed", "not shown": "missing", "cannot tell": "inconclusive"}.get(word, "missing")
+    mark, said = LABELS[label]
+    return {"label": label, "mark": mark, "word": said, "cell": said, "why": "", "do": "",
+            "tip": "Its own words, in its evidence, say why.", "reason": None}
+
+
+# the analogue rows that appear only when their fault happened: named by the fault, never "… failed"
+FAULT_NOTES = ("clipped", "thdthdn", "window", "settled", "notch", "leakage", "apart", "tone", "bin", "heard", "mains",
+               "band", "oob", "inpeak")
 
 
 def guards(family: Optional[str]) -> str:
@@ -986,18 +995,15 @@ def _parts_of(f: Dict[str, Any]) -> Dict[str, Any]:
     return parts if isinstance(parts, dict) else {}
 
 
-def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None, short: bool = False) -> List[List[Any]]:
-    """Continuity's evidence, a row a finding: the records it was found in (a part's own, one range up, read again),
-    the channels, the result with its mark, and what was found in the producer's own words. A record is confirmed only
-    where the run recorded it among those checked; a run kept before reasons were recorded gives a record its status
-    from the lists it kept (not timed, could not show one frame, set aside), else "reason not recorded". What failed
-    comes first; records with the same finding are one row."""
+def _continuity_records(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Each record of a continuity check: its label, channels, result (mark and word), what was found in the producer's
+    own words, and the smallest slip it could show (seconds, or None)."""
     parts = _parts_of(f)
     reasons = reasons or {}
     lists = {code: set(f.get(key) or []) for key, code in (("notTimed", "untimed"), ("notChecked", "coarse-slip"),
                                                          ("setAside", "set-aside"), ("pilotDeparts", "pilots-depart"))}
     checked = set(f.get("checked") or [])
-    found: Dict[tuple, List[str]] = {}
+    out = []
     for label, x in parts.items():
         if not isinstance(x, dict):
             continue
@@ -1009,6 +1015,8 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None,
         for w in PILOT_WORDS:
             if text.lower().startswith(w + ": "):
                 text = text[len(w) + 2:]
+        slip = x.get("smallestSlipS") if not pl else pl.get("smallestSlipS", x.get("smallestSlipS"))
+        slip = float(slip) if isinstance(slip, (int, float)) and math.isfinite(slip) else None
         if flags:
             row = ("failed", "; ".join(flags))
         elif x.get("doubts"):
@@ -1018,62 +1026,103 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None,
         elif codes:
             row = ("cannot tell", RECORD_WORDS.get(codes[0]) or REASONS.get(codes[0], {}).get("why", "").rstrip("."))
         elif label in checked or pl.get("word") == "confirmed":
-            slip = x.get("smallestSlipS") if not pl else pl.get("smallestSlipS", x.get("smallestSlipS"))
             row = ("confirmed", (f"the pilots around {label}: {text}" if pl.get("word") == "confirmed" else "nothing flagged")
-                   + (f"; the smallest slip it could show {_slip_words(slip)}"
-                      if not pl and isinstance(slip, (int, float)) and math.isfinite(slip) else ""))
+                   + (f"; the smallest slip it could show {_slip_words(slip)}" if not pl and slip is not None else ""))
         else:
             row = ("unrecorded", "")
         d = (describe("continuity", row[0], codes[0] if codes else None) if row[0] != "unrecorded"
              else {"mark": LABELS["unrecorded"][0], "word": NOT_RECORDED})
-        found.setdefault((ch, f"{d['mark']}\u00a0{d['word']}", row[1]), []).append(str(label))   # (mark and word kept together)
-    out = [["; ".join(labels), ch, said, words] for (ch, said, words), labels in found.items()]   # (a name may hold a comma)
-    out.sort(key=lambda r: 0 if r[2].startswith(LABELS["failed"][0]) else 1)
-    if short:
-        # what was found, a few words, its whole finding on demand
-        for r in out:
-            few = short_finding(r[3])
-            r[3] = {"text": few, "more": r[3]} if few != r[3] and len(r[3]) > SHORT_FINDING else few
+        out.append({"label": str(label), "ch": ch, "said": f"{d['mark']}\u00a0{d['word']}", "words": row[1],   # (mark
+                    "slip": slip if row[0] == "confirmed" else None})                                # and word together)
     return out
 
 
-# a continuity finding in a few words, by what the producer wrote (dac.pathcheck._continuity_long): the rest on demand
+def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> List[List[str]]:
+    """Continuity's evidence as the run keeps it, a row a finding: the records it was found in (a part's own, one range
+    up, read again), the channels, the result with its mark, and what was found in the producer's own words. A record
+    is confirmed only where the run recorded it among those checked; a run kept before reasons were recorded gives a
+    record its status from the lists it kept, else "reason not recorded". What failed comes first; records with the
+    same finding are one row."""
+    found: Dict[tuple, List[str]] = {}
+    for r in _continuity_records(f, reasons):
+        found.setdefault((r["ch"], r["said"], r["words"]), []).append(r["label"])
+    out = [["; ".join(labels), ch, said, words] for (ch, said, words), labels in found.items()]   # (a name may hold a comma)
+    out.sort(key=lambda r: 0 if r[2].startswith(LABELS["failed"][0]) else 1)
+    return out
+
+
+CONTINUITY_SHOWN = ["Record", "Channel", "Result", "Smallest slip it could show", "What was found"]
+
+
+def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Continuity's evidence as the window tables it: the smallest slip a record could show as a figure of its own,
+    what was found in a few words, and the producer's whole finding beside it where it says more ({head, rows,
+    numeric, more: [whole finding or None, a row each]})."""
+    found: Dict[tuple, List[str]] = {}
+    whole: Dict[tuple, str] = {}
+    for r in _continuity_records(f, reasons):
+        few = short_finding(r["words"])
+        key = (r["ch"], r["said"], few, _slip_fixed(r["slip"]))
+        found.setdefault(key, []).append(r["label"])
+        whole.setdefault(key, r["words"])
+    rows, more = [], []
+    for key, labels in found.items():
+        ch, said, few, slip = key
+        rows.append(["; ".join(labels), ch, said, slip, few])
+        w = whole[key]
+        more.append(w if len(w) > SHORT_FINDING and _says_more(w) else None)
+    order = sorted(range(len(rows)), key=lambda i: 0 if rows[i][2].startswith(LABELS["failed"][0]) else 1)
+    return {"head": CONTINUITY_SHOWN, "numeric": [3], "rows": [rows[i] for i in order], "more": [more[i] for i in order]}
+
+
+def _says_more(words: str) -> bool:
+    """Whether a producer's finding holds more than its few words and its slip figure: a figure of its own beyond the
+    smallest slip, or a clause no rule shortens."""
+    w = re.sub(r";? ?the smallest slip it could show [^;]*", "", words)
+    return bool(re.search(r"\d", w)) or any(not any(rx.match(c.strip()) for rx, _ in _FINDINGS) for c in w.split("; ") if c.strip())
+
+
+def _slip_fixed(s: Optional[float]) -> str:
+    """The smallest slip a record could show, one decimal, in the unit that suits it; a dash where it has none."""
+    if s is None:
+        return _text.DASH
+    return _fixed(s * 1e9, "ns") if s < 1e-6 else _fixed(s * 1e6, "µs") if s < 1e-3 else _fixed(s * 1e3, "ms")
+
+
+# a continuity finding in a few words by what the producer wrote (dac.pathcheck._continuity_long), each saying what was
+# seen, never more: a block or period unlike its neighbours, a splice, a slip between the timing tones, a count
 _FINDINGS = (
-    (re.compile(r"^the block check flagged a block\b.*"), "a block lost or zeroed"),
-    (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a broken period at \1"),
+    (re.compile(r"^the block check flagged a block\b.*"), "a block unlike those round it"),
+    (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
-    (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the pilots"),
-    (re.compile(r"^the stream reported (.*)"), r"the stream reported \1"),
-    (re.compile(r"^the pilots can't tell\b.*"), "pilots could not be timed"),
-    (re.compile(r"^the block check can't tell\b.*"), "block check undecided"),
-    (re.compile(r"^the pilots around [^:]+: (.*)"), r"pilots: \1"),
-    (re.compile(r"^nothing flagged; the smallest slip it could show (.*)"), r"nothing found; sees slips down to \1"),
-    (re.compile(r"^nothing flagged$"), "nothing found"),
-    (re.compile(r"^nothing in it could show a slip\b.*"), "nothing could time it"),
+    (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
+    (re.compile(r"^the stream reported (.*)"), r"the stream counted \1"),
+    (re.compile(r"^the pilots can't tell\b.*"), "timing tones could not be read"),
+    (re.compile(r"^the block check can't tell\b.*"), "blocks could not be compared"),
+    (re.compile(r"^the pilots around [^:]+: (.*)"), r"timing tones: \1"),
+    (re.compile(r"^nothing flagged\b.*"), "nothing found"),
+    (re.compile(r"^nothing in it could show a slip\b.*"), "nothing in it could be timed"),
     (re.compile(r"^it could not show a slip of one frame\b.*"), "could not see a one-sample slip"),
     (re.compile(r"^not judged for continuity\b.*"), "not timed by design"),
-    (re.compile(r"^the pilots round it depart\b.*"), "pilots out of place"),
+    (re.compile(r"^the pilots round it depart\b.*"), "timing tones moved"),
 )
-
-
 SHORT_FINDING = 60         # a finding this long or shorter says all it has in its few words: nothing more on demand
 
 
 def short_finding(text: str) -> str:
-    """What a continuity record's row found, in a few words each: its clauses mapped one by one, a clause no rule
-    knows cut at its first colon."""
-    m = re.match(r"^nothing flagged; the smallest slip it could show (.*)$", str(text or ""))
-    if m:
-        return f"nothing found; sees slips down to {m.group(1)}"
+    """What a continuity record's row found, in a few words: each clause a rule knows mapped; one no rule knows kept
+    whole (its diagnosis and channel as stored)."""
     out = []
     for clause in str(text or "").split("; "):
-        c = re.sub(r"\s*\((?:L|R|L, R)\)$", "", clause.strip())
+        c = clause.strip()
+        if c.startswith("the smallest slip it could show"):
+            continue                                        # (its figure has a column of its own)
+        m = re.search(r"\s*\((L|R|L, R)\)$", c)          # (the channels it was found on, kept)
+        body = c[:m.start()] if m else c
         for rx, put in _FINDINGS:
-            if rx.match(c):
-                c = rx.sub(put, c)
+            if rx.match(body):
+                c = rx.sub(put, body) + (f" ({m.group(1)})" if m else "")
                 break
-        else:
-            c = c.split(": ")[0]
         if c and c not in out:
             out.append(c)
     return "; ".join(out)
@@ -1102,7 +1151,9 @@ SHORT_WORDS = 200          # a check's words printed whole up to this long; long
 
 def said_words(text: str) -> str:
     """A check's stored words as a person reads them: the window's word for the producer's "cannot tell"."""
-    return re.sub(r"\b([Cc])annot tell\b", lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", str(text or ""))
+    t = re.sub(r"\b([Cc])annot tell\b", lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", str(text or ""))
+    t = t.replace("the player applies it", "something in the path applies it")
+    return re.sub(r"\b(?:[Aa]|[Tt]he) player('s)?\b", lambda m: "the source" + (m.group(1) or ""), t)
 
 
 def check_said(c: Dict[str, Any]) -> tuple:

@@ -64,7 +64,7 @@ def test_a_series_and_a_check_are_stamped_from_their_codes():
     res = NM.stamp(_res("checks.k2_ranges", [], ["t0", "t1"], [s], [k]), _inp())
     assert res.series[0].stimulus["part"] == "t1"
     ev = res.checks[0].evidence
-    assert ev["family"] == "ranges" and ev["name"] == NM.FAMILIES["ranges"][0] and ev["part"] == "t1"
+    assert ev["family"] == "ranges" and ev["name"] == "Range consistency" and ev["part"] == "t1"
     assert ev["stimulus"]["name"] == "−1 dBFS" and ev["channels"] == ["L"]
     assert ev["rows"]["rows"] == [["L", "H2", "−150 dBc", "−1 dB"]]
 

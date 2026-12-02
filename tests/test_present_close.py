@@ -45,7 +45,8 @@ def test_withheld_readings_are_counted_per_channel_over_every_reading_of_the_rec
                 n += 1
     p = PR.present("thd", dict(got, results=res))
     bad = next(x for x in p["notices"] if x["level"] == "bad")
-    assert f"{n} readings withheld" in bad["text"], (n, bad["text"])            # (fewer words: changed on purpose)
+    # (the readings that use that record, both kinds said: changed on purpose)
+    assert f"{n} readings using it withheld" in bad["text"], (n, bad["text"])
 
 
 # -- G3: one failed capture named once ------------------------------------------------------------------------------------
@@ -58,7 +59,7 @@ def test_a_capture_that_slipped_is_named_once():
                  "depend on it are withheld."}]
     p = PR.present("thd", dict(got, results=res))
     bad = next(x for x in p["notices"] if x["level"] == "bad")
-    assert "at 0 dBFS (one range up)" in bad["text"] and " and 0 dBFS" not in bad["text"], bad["text"]
+    assert "at 0 dBFS on the +18 dBV range" in bad["text"] and " and 0 dBFS" not in bad["text"], bad["text"]
 
 
 def test_an_older_failed_continuity_with_clean_rows_keeps_the_words_of_its_failure():

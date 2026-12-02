@@ -58,7 +58,7 @@ def test_the_guide_holds_every_check_s_topic_as_the_registry_says_it_and_finds_e
         t = HELP[NM.topic(fam)]
         text = " ".join([t["title"]] + t["paras"])
         assert old in text, (fam, old)
-    assert "run_checks" in HELP and all(row[0] in [v[0] for v in NM.FAMILIES.values()] for row in HELP["run_checks"]["table"][1:])
+    assert "run_checks" in HELP and "table" not in HELP["run_checks"]          # (its two paragraphs: the names are each topic's)
 
 
 def test_no_two_checks_share_a_name_and_the_drafts_the_owner_saw_are_kept_or_bettered():
@@ -82,25 +82,114 @@ def test_each_row_and_cell_carries_its_hover_line_and_its_topic_and_the_checks_i
 
 # -- B. cell and row words --------------------------------------------------------------------------------------------------
 
-OLD_CELLS = ("in noise", "clock not timed", "read by periods", "analyzer's share", "a bound", "said above", "see the notice above")
+OLD_CELLS = ("in noise", "clock not timed", "read by periods", "analyzer's share", "a bound", "said above", "see the notice above",
+             "clock not found", "no lines to compare", "under the noise")
 
 
 def test_every_reason_s_cell_reads_cold_and_has_a_hover_line():
     for code, r in NM.REASONS.items():
         assert 0 < len(r["cell"]) <= NM.CELL_MAX and r["cell"] not in OLD_CELLS, (code, r["cell"])
         assert r["tip"] and len(r["tip"].split()) <= NM.HOVER_MAX, (code, r["tip"])
+        assert not re.search(r"\bpilots?\b|\bthe block check\b", r["cell"] + r["tip"]), (code, r)
     for k, tip in NM.LABEL_TIPS.items():
         assert len(tip.split()) <= NM.HOVER_MAX, k
 
 
-def test_the_checks_line_names_what_failed_and_the_why_cell_gives_the_short_reason():
+def test_the_checks_line_names_what_failed_where_and_the_why_cell_gives_the_short_reason():
     p = present("a")
-    assert p["checkTable"]["failedNames"] == ["No dropouts"]
+    assert p["checkTable"]["failedNames"] == ["No dropouts at 0 dBFS on the +18 dBV range"]
     js = JS["present.js"]
     assert "(above)" not in js and "said above" not in js and "see the notice above" not in js
-    assert "' failed: '" in js or "': ' + failed.join" in js
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
     assert r["whyWords"] and r["whyWords"] not in p["notices"][0]["text"]
+    e = present("e")
+    assert e["checkTable"]["notedNames"]                                  # "1 noted: <its name>"
+
+
+def test_two_failed_tones_of_one_check_are_said_as_two_places_and_two_of_one_name_are_both_kept():
+    rec = copy.deepcopy(ux("c"))
+    for q in rec["results"]["dac"]["results"]:
+        for k in q.get("checks") or []:
+            if k["name"].startswith("K5 two methods (THD+N, t0)") or k["name"].startswith("K5 two methods (THD+N, t1)"):
+                k["word"], k["reason"] = "failed", "disagree"
+    p = PR.present("thd", got_of(rec))
+    assert any(re.search(r"at 0 dBFS and −1 dBFS|at −1 dBFS and 0 dBFS", n) for n in p["checkTable"]["failedNames"]), p["checkTable"]["failedNames"]
+    # the staircase's left and right: one procedure, one name, two checks; the failed one is never dropped
+    rec = copy.deepcopy(ux("c"))
+    q = rec["results"]["dac"]["results"][0]
+    q.setdefault("checks", []).extend([
+        {"name": "staircase monotonic", "word": "confirmed", "detail": "L: monotonic.", "figures": {"channel": "L"}},
+        {"name": "staircase monotonic", "word": "failed", "detail": "R: not monotonic.", "figures": {"channel": "R"}}])
+    p = PR.present("thd", got_of(rec))
+    st = [k for k in p["checks"] if k["family"] == "staircase"]
+    assert len(st) == 2 and any(k["verdict"] == "failed" for k in st)
+    assert any(r["family"] == "staircase" and r["label"] == "failed" for r in p["checkTable"]["run"])
+
+
+# -- S. nothing stored and nothing a program reads changes -------------------------------------------------------------------
+
+def _names_090():
+    """dac/names.py as 0.9.0 had it, from the repository's history (None where the history is not at hand)."""
+    import subprocess
+    import types
+    try:
+        src = subprocess.run(["git", "show", "v0.9.0:dac/names.py"], cwd=Path(__file__).resolve().parents[1],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if src.returncode != 0:
+        return None
+    mod = types.ModuleType("dac._names_090")
+    mod.__package__ = "dac"
+    exec(compile(src.stdout, "names_090.py", "exec"), mod.__dict__)
+    return mod
+
+
+def test_a_freshly_stamped_check_stores_what_0_9_0_stored():
+    old = _names_090()
+    if old is None:
+        pytest.skip("the history of 0.9.0 is not at hand")
+    from types import SimpleNamespace
+    from dac import model as DM
+    checks = [("K2 two ranges (t1)", {"channels": {"L": {"harmonics": {"2": {"difference": {"dbc": -150.0, "overNoiseDb": -1.0}}}}}}),
+              ("K1 the analyzer's own figure", {"standings": {"thdnRemovedBins:t1|L": "not judged", "k1Thdn:t1|R": "bound"}}),
+              ("continuity", {"parts": {"t1": {"flags": []}}, "checked": ["t1"]}), ("level", {}), ("K8 power and vector averages (t1)", {})]
+    for name, figs in checks:
+        made = []
+        for mod in (NM, old):
+            k = DM.PathCheck(name, "cannot tell", "words", copy.deepcopy(figs))
+            res = SimpleNamespace(readings=[], series=[], checks=[k], record={"parts": {"t1": {}}}, procedure="checks.x")
+            inp = SimpleNamespace(parts={"t1": SimpleNamespace(spec=SimpleNamespace(level=-1.0, freq=997.0, fmt="pcm", kind="sine"))},
+                                  l1_dbfs=0.0)
+            mod.stamp(res, inp)
+            made.append(json.dumps(k.evidence, sort_keys=True, ensure_ascii=False))
+        assert made[0] == made[1], (name, made)
+
+
+@pytest.mark.parametrize("name", UX)
+def test_the_presentation_s_existing_keys_keep_their_types_and_the_record_keeps_its_caveats(name):
+    p = present(name)
+    for k in p["checks"]:
+        for r in (k.get("evidence") or {}).get("rows") or []:
+            assert all(isinstance(x, str) for x in r), (k["name"], r)
+    if p["source"] == "dac":
+        rec = PR.hoist_shared(copy.deepcopy(p["record"]))[0]
+        assert rec == p["record"]                                          # hoisted only for the eye
+        deps = [r[1] for s in p["record"] for r in s["rows"] if str(r[0]).strip() == "departs from"]
+        for x in p["recordShared"]:
+            if x["kind"] == "departure":
+                assert x["raw"] in deps                                    # still where it was in the data
+
+
+def test_a_hoisted_line_counts_readings_not_notes():
+    rec = [{"title": "T", "rows": [["A", "1", "2"]],
+            "notes": ["A (left): the same long caveat said of every note here; x", "A (left): the same long caveat said of "
+                      "every note here; y", "A (left): the same long caveat said of every note here; z",
+                      "A (left): the same long caveat said of every note here; w"]}]
+    assert not [x for x in PR.hoist_shared(rec)[1] if x["kind"] == "clause"]                   # one reading, four notes
+    rec[0]["notes"] = [f"R{i} (left): the same long caveat said of every note here" for i in range(4)]
+    got = [x for x in PR.hoist_shared(rec)[1] if x["kind"] == "clause"]
+    assert got and got[0]["count"] == 4
 
 
 # -- C. notices ---------------------------------------------------------------------------------------------------------------
@@ -116,25 +205,34 @@ def _with_route(rec, route, player=None, device=None):
     return PR.present("thd", got_of(rec))
 
 
-def test_a_failed_stream_says_what_was_found_where_what_it_touches_the_first_step_and_names_what_played_it():
+def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first_step():
     p = present("a")
     n = p["notices"][0]
     assert n["cause"] == "failed" and len(n["text"]) <= PR.NOTICE_MAX
     t = n["text"]
-    assert re.match(r"Samples (lost|spliced|lost or spliced|lost, repeated or spliced) at 0 dBFS \(one range up\)", t), t
-    assert re.search(r"\b36 readings use it\b", t), t                    # the readings that hold the record, counted
-    assert "Measure again" in t and t.index("Measure again") < t.index("this computer's sound output"), t
-    assert "player" not in t.lower()
+    # what was seen in that record, named by its tone and the analyzer input range it was read on
+    assert t.startswith("A splice in the samples at 0 dBFS on the +18 dBV range"), t
+    assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
+    assert re.search(r"\b36 readings using it kept and marked\b", t), t     # the readings that hold that record
+    assert "Measure again" in t
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
     assert "does not show which of them" in r["do"] and "cable" in r["do"]
+    # the notice never names a different list from its row's: shorter, or the same
+    look = re.search(r"check (.*)\.$", t)
+    assert not look or look.group(1) in r["do"], (t, r["do"])
+    assert p["flags"][0]["text"] == "Stream check failed at 0 dBFS on the +18 dBV range"
     # what played the signal, from the run's own record of its route
-    other = _with_route(ux("a"), "Test files", player="I play them")["notices"][0]["text"]
-    assert "the device the files were played on" in other, other
-    dev = _with_route(ux("a"), "Audio device", device="Desk DAC")
-    assert "Desk DAC" in dev["notices"][0]["text"] or "Desk DAC" in next(
-        r for r in dev["checkTable"]["run"] if r["label"] == "failed")["do"]
-    ana = _with_route(ux("a"), "Analyzer outputs")
-    assert "the analyzer's own output" in ana["notices"][0]["text"]
+    for route, player, device, want in (("Test files", "I play them", None, "the device the files were played on"),
+                                        ("Audio device", None, "Desk DAC", "Desk DAC"),
+                                        ("Analyzer outputs", None, None, "the analyzer's output")):
+        q = _with_route(ux("a"), route, player=player, device=device)
+        assert want in next(r for r in q["checkTable"]["run"] if r["label"] == "failed")["do"], route
+
+
+def test_the_readings_a_failed_record_touches_are_counted_for_that_record_and_both_kinds_said():
+    p = PR._touched(ux("a")["results"], ["t0 one range up"])
+    assert p == {"withheld": 0, "flagged": 36}
+    assert PR._touched(ux("a")["results"], ["t1"]) == {"withheld": 0, "flagged": 0}
 
 
 @pytest.mark.parametrize("name", UX)
@@ -143,42 +241,48 @@ def test_no_role_word_where_a_thing_can_be_named(name):
     words = [n["text"] for n in p["notices"]] + [r["do"] for r in p["checkTable"]["run"] + p["checkTable"]["tone"]]
     assert not any(re.search(r"\bthe player\b", w, re.I) for w in words), words
     assert not any(re.search(r"\bthe player\b", r["do"] + r["why"] + r["tip"], re.I) for r in NM.REASONS.values())
+    assert "the player" not in NM.said_words("The response follows 50/15 µs de-emphasis (1 kHz): the player applies it.")
 
 
-def test_the_characterisation_notice_gives_its_cause_as_the_run_recorded_it():
-    a, b = present("a"), present("b")
+def test_the_characterisation_notice_gives_its_cause_as_the_run_recorded_it_with_the_analyzer_named():
+    a, b, f = present("a"), present("b"), present("f")
     na = next(n for n in a["notices"] if n["cause"] == "characterisation")
     nb = next(n for n in b["notices"] if n["cause"] == "characterisation")
-    assert re.match(r"\d+ readings not judged: no usable characterisation for these inputs", nb["text"]), nb
-    assert "characterised only to 8 dB under the range's top" in na["text"], na                        # an incomplete one: up to where
-    # (its polarity not checked: said on the polarity card, where it applies)
-    pol = next(f for f in present("a")["figures"] if f["id"] == "polarityTwoTone")
-    assert "polarity not checked" in pol["said"]["reason"]
-    assert na["action"] == nb["action"] == "characterise" and na["text"] != nb["text"]
+    nf = next(n for n in f["notices"] if n["cause"] == "characterisation")
+    assert nb["text"] == "90 readings not judged: no usable characterisation of the analyzer for these inputs.", nb
+    assert na["text"] == "36 readings not judged: the analyzer is characterised only to 8 dB under its input range's top.", na
+    # where not every reading not judged was held from a quieter tone, the cause is said plainly
+    assert nf["text"].endswith("the analyzer's saved characterisation has no figure for them."), nf
+    own = next(r for r in a["checkTable"]["run"] if r["family"] == "own")
+    assert own["whyWords"] == "The analyzer is characterised only to 8 dB under its input range's top."
+    pol = next(f for f in a["figures"] if f["id"] == "polarityTwoTone")
+    assert pol["said"]["reason"] == "analyzer input's polarity unverified"            # never "not checked"
+
+
+def test_a_check_without_a_reason_in_a_run_that_records_them_says_its_word_and_no_notice_of_an_older_run():
+    rec = copy.deepcopy(ux("c"))
+    q = rec["results"]["dac"]["results"][0]
+    q.setdefault("checks", []).append({"name": "readback", "word": "not shown", "detail": "No read-back on this route.", "figures": {}})
+    p = PR.present("thd", got_of(rec))
+    r = next(r for r in p["checkTable"]["run"] if r["family"] == "readback")
+    assert r["labelWord"] != NM.NOT_RECORDED and not any(n["cause"] == "unrecorded" for n in p["notices"])
+    d = present("d")                                                       # a run 0.8.0 saved: said so
+    n = next(n for n in d["notices"] if n["cause"] == "unrecorded")
+    assert "earlier version" in n["text"]
 
 
 # -- D. a standing names what limits it -------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", ("a", "c", "f"))
-def test_a_card_limited_by_the_analyzer_names_which_of_its_figures_where_the_run_recorded_it(name):
-    rec = ux(name)
-    p = present(name)
-    texts = {(r["key"], r.get("channel") or ""): (r.get("standing") or {}).get("text") or ""
-             for q in rec["results"]["dac"]["results"] for r in q.get("readings") or []}
-    seen = 0
-    for f in p["figures"]:
-        for c, x in (f.get("per") or {}).items():
-            if (x or {}).get("standing") != "limited by the analyzer":
-                continue
-            of = x.get("limitOf")
-            t = texts.get((f["id"], "" if c == "LR" else c), "")
-            if of == "noise":
-                assert "the analyzer's noise is part of this figure" in t, (f["id"], t)    # never a guess
-            seen += bool(of)
-        if f["card"] and f["said"].get("standing") == "limited by the analyzer":
-            assert f["said"]["words"].startswith("limited by the analyzer's own "), f["said"]
-            assert f["said"]["standing"] == "limited by the analyzer"                      # the standing itself as it was
-    assert seen
+def test_a_pill_names_the_analyzer_s_figure_only_by_the_reading_it_limits():
+    assert PR.limit_of({"key": "dynamicRange", "standing": {"word": "limited by the analyzer", "text": "anything"}}) == "noise"
+    assert PR.limit_of({"key": "thdn", "standing": {"word": "limited by the analyzer", "text": "x"}}) == "THD+N"
+    # a harmonic held against the larger of the range difference and the loopback: no figure named
+    assert PR.limit_of({"key": "k2Harmonic:h2:t1", "standing": {"word": "limited by the analyzer",
+                                                               "text": "the analyzer in loopback"}}) is None
+    p = present("a")
+    thdn = next(f for f in p["figures"] if f["id"] == "thdn")
+    assert thdn["said"]["words"] == "limited by the analyzer's own THD+N"
+    assert thdn["said"]["standing"] == "limited by the analyzer"                              # the standing itself as it was
 
 
 # -- E. evidence tables -------------------------------------------------------------------------------------------------------
@@ -187,58 +291,58 @@ SIGNED = re.compile(r"^(?:[+−]\d+\.\d+|0\.0+)(?: dB\S*)?$")
 
 
 @pytest.mark.parametrize("name", ("a", "c"))
-def test_evidence_is_signed_figures_under_plain_headers_one_number_of_decimals_a_column(name):
+def test_the_window_s_tables_are_signed_figures_under_plain_headers_one_number_of_decimals_a_column(name):
     p = present(name)
     heads = set()
     for k in p["checks"]:
-        ev = k.get("evidence") or {}
-        head, rows = ev.get("head") or [], ev.get("rows") or []
+        sh = (k.get("evidence") or {}).get("shown") or {}
+        head, rows = sh.get("head") or [], sh.get("rows") or []
         heads |= set(head)
         for i, h in enumerate(head):
-            col = [str(r[i]) for r in rows if isinstance(r[i], str) and r[i] not in ("—", "")]
+            col = [str(r[i]) for r in rows if r[i] not in ("—", "")]
             if " vs " in h or h == "Difference":
                 assert all(SIGNED.match(v) for v in col), (k["name"], h, col[:4])
-            decs = {len(m.group(1)) for v in col for m in [re.search(r"\d\.(\d+)", v)] if m}
-            if len(col) > 1 and re.search(r"\d", "".join(col)) and all(re.search(r"\d", v) for v in col):
+            if i in (sh.get("numeric") or []) and col:
+                decs = {len(m.group(1)) if m else 0 for v in col for m in [re.search(r"\d(?:\.(\d+))", v)]}
                 assert len(decs) <= 1, (k["name"], h, col[:6])
-            assert "over" not in h.lower() or not any(SIGNED.match(v) for v in col), (k["name"], h)
     assert not heads & {"One method", "The other", "Lines and noise", "Raw capture", "Over the noise"}, heads
-    assert "Difference vs noise" in heads
+    assert {"Difference vs noise", "Smallest slip it could show"} <= heads
 
 
-def test_the_range_comparison_names_both_input_ranges_and_the_amount_a_difference_needs():
+def test_the_range_comparison_names_both_input_ranges_and_the_threshold_that_decided():
     p = present("a")
     r = next(r for r in p["checkTable"]["tone"] if r["family"] == "ranges")
-    assert r["hover"].find("the analyzer's") >= 0 and "input range" in r["hover"]
+    assert "the analyzer's" in r["hover"] and "input range" in r["hover"]
     cell = next(c for c in r["cells"].values() if c["label"] == "inconclusive")
-    assert re.search(r"[+]\d+\.\d dB over its own noise", cell["whyWords"]), cell["whyWords"]
+    assert cell["whyWords"] == "No harmonic stood 10 dB above the noise, so the ranges were not compared."
     assert re.fullmatch(r"Read on the analyzer's [+−]?\d+ dBV input range and again on its [+−]?\d+ dBV range\.", cell["compared"]), cell
 
 
-def test_a_continuity_finding_is_short_with_the_whole_of_it_on_demand():
+def test_a_continuity_finding_is_short_with_its_figure_apart_and_the_whole_on_demand():
     p = present("a")
-    k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("rows"))
-    found = [r[3] for r in k["evidence"]["rows"]]
-    for x in found:
-        text = x["text"] if isinstance(x, dict) else x
-        assert len(text) <= 80, text
-    assert any(isinstance(x, dict) and len(x["more"]) > len(x["text"]) for x in found)
+    k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("shown"))
+    sh = k["evidence"]["shown"]
+    assert sh["head"][3] == "Smallest slip it could show"
+    for r, more in zip(sh["rows"], sh["more"]):
+        assert len(r[4]) <= 140 and not re.search(r"\bpilots?\b|\bthe block check\b|sees slips", r[4]), r
+        assert r[0].count("one range up") == 0 and r[0].count("read again") == 0, r[0]
+        if r[2].endswith("confirmed"):
+            assert re.fullmatch(r"\d+\.\d (?:ns|µs|ms)", r[3]) and more is None, (r, more)
+    assert NM.short_finding("timing: repeated twice (R)") == "timing: repeated twice (R)"     # unknown: kept whole
 
 
 # -- G. Every reading ---------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name", ("a", "d"))
-def test_every_reading_says_a_shared_caveat_once_above_and_no_clause_or_page_numbers(name):
+def test_every_reading_says_a_shared_caveat_once_and_no_clause_or_page_numbers_and_lists_as_their_ends(name):
     p = present(name)
     shared = p["recordShared"]
     assert shared and all(x["count"] >= PR.HOIST_MIN for x in shared)
-    deps = [r[1] for s in p["record"] for r in s["rows"] if str(r[0]).strip() == "departs from"]
-    for x in shared:
-        if x["text"].startswith("Departs from "):
-            assert x["text"][len("Departs from "):] not in deps
     words = json.dumps([p["record"], shared], ensure_ascii=False)
-    assert not re.search(r"\[[A-Z][^\]]*p\.\s?\d|\(\d+\.\d+ (?:reads|item)|AES17 \d+\.\d", words), re.findall(r".{30}(?:p\.\d|reads 2).{10}", words)[:3]
-    assert "removed bins" not in words and "out of band beside" not in words
+    assert not re.search(r"\[[A-Z][^\]]*p\.\s?\d|\(\d+\.\d+ (?:reads|item)|AES17 \d+\.\d", words)
+    assert not re.search(r"\b2, 3, 4, 5\b", " ".join(x["text"] for x in shared))
+    js = JS["present.js"]
+    assert "Applies to several readings" in js and "Said once for many readings" not in js
 
 
 # -- H. the other words of the page ---------------------------------------------------------------------------------------------
@@ -246,10 +350,12 @@ def test_every_reading_says_a_shared_caveat_once_above_and_no_clause_or_page_num
 @pytest.mark.parametrize("name", UX)
 def test_none_of_the_words_a_person_cannot_read_cold_is_shown(name):
     p = present(name)
-    words = json.dumps({k: p.get(k) for k in ("checkTable", "notices", "flags", "line", "views", "figures")}, ensure_ascii=False)
+    words = json.dumps({k: p.get(k) for k in ("checkTable", "notices", "flags", "line", "views")}, ensure_ascii=False)
     for bad in ("Remainder floor", "relative to an unverified input", "% distortion", "reservation", "Lines and noise",
-                "Range consistency", "said above"):
+                "Range consistency", "said above", "Dropout found", "Samples lost"):
         assert bad not in words, (name, bad)
+    for f in p["figures"]:
+        assert "relative to an unverified input" not in json.dumps(f["said"], ensure_ascii=False)
     for f, src in JS.items():
         for bad in ("A DAC fed codes", "as they always have", "nobody is asked", "no reading is read from it",
                     "! reservation", "'remainder floor and fitted lines"):
