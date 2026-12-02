@@ -64,7 +64,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
     out["stopped"] = res.get("stopped") or None
-    out["line"] = _line(out)
+    out["line"] = _line(out, res)
     own = next((k for k in out.get("checks") or [] if k.get("family") == "own"), None)
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
     for f in out.get("figures") or []:
@@ -73,39 +73,25 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
 
 
 CARD_WORDS = 8
-# a standing's reason on a card, in a few words; everything else the figure says is in its Detail
-_CARD_REASON = {
-    "verified": "clear of the analyzer's own figure", "limited by the analyzer": "within 3× the analyzer's own figure",
-    "limited by the test signal": "within 3× the test signal's own figure", "a bound": "known only as a bound",
-    "between": "known only as a range", "below the noise": "no harmonic above the noise",
-    "clipped": "analyzer input clipped", "limited by the window": "the window's leakage limits it",
-}
 
 
 def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str]) -> Dict[str, Any]:
     """What a card says beside its figures: its standing once ({standing} where both channels share it, else {per:
-    {channel: standing}}), and its reason in at most CARD_WORDS words: the weaker channel's own where it is that short,
-    else its standing's few words."""
+    {channel: standing}}), and its reason: the reading's own qualification where it has one of at most CARD_WORDS
+    words that does not only repeat its standing (a withheld figure: the record that broke, as its own reason names
+    it), else nothing, its Detail saying the rest. Never a statement in its place. (own_reason: kept for callers.)"""
     st = {c: (x or {}).get("standing") for c, x in (f.get("per") or {}).items()}
     words = [w for w in st.values() if w]
     one = words[0] if words and len(set(words)) == 1 and len(words) == len(st) else None
     weak = f.get("standing")
-    why = str(f.get("why") or "")
-    if weak == "clipped":
-        reason = _CARD_REASON["clipped"]
-    elif weak == "withheld":
+    why = str(f.get("why") or "").strip()
+    if weak == "withheld":
         # the record that broke, as the reading's own reason names it (never the card's own tone)
         m = re.search(r"record of ([^,(]+?)(?:,| \(|$)", why)
         reason = "the stream broke" + (f" at {_by_name(m.group(1).strip(), names)}" if m else "")
-    elif weak == "not judged":
-        reason = ("no usable characterisation" if own_reason == "no-characterisation" else
-                  "no analyzer figure at this level" if own_reason else "not judged against the analyzer")
-    elif why and len(why.split()) <= CARD_WORDS and "; " not in why and why not in st.values():
+    elif why and len(why.split()) <= CARD_WORDS and "; " not in why and not any(
+            re.search(r"\b" + re.escape(w) + r"\b", why) for w in st.values() if w):     # (not the standing said again)
         reason = why
-    elif weak in _CARD_REASON:
-        reason = _CARD_REASON[weak]
-    elif weak == "not measured":
-        reason = "not read"
     else:
         reason = ""
     if not one and len(set(words)) > 1 and reason and weak:
@@ -964,14 +950,16 @@ def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
             else:
                 rows = ev.get("rows") if ev else None
             words = str(k.get("detail") or "")
-            if fam == "continuity" and rows and rows.get("rows") and word == "failed":
+            if fam == "continuity" and rows and word == "failed" and any(
+                    str(r[2]).startswith(NM.LABELS["failed"][0]) for r in rows.get("rows") or []):
                 words = ""                         # each record's finding is its row: never said again above them
             item = {"id": f"{p.get('procedure')}#{len(out)}", "family": fam, "name": plain, "guards": NM.guards(fam),
                     "scope": "channel" if channel else NM.scope(fam) if not (NM.scope(fam) == "tone" and part is None) else "run",
                     "verdict": word, "symbol": VERDICTS[word], "stimulus": stim, "part": part, "channel": channel,
                     "coverage": stim or (f"channel {channel}" if channel else "the whole run"),
                     "affects": affects, "standings": bool(aff.get("standings")), "material": False, "severity": word,
-                    "why": "", "evidence": _evidence(rows, words), "kept": bool(ev) or bool(words),
+                    "why": "", "evidence": _evidence(rows, words, bool(words) and word == "failed"),
+                    "kept": bool(ev) or bool(words),
                     "reasons": reasons, "count": _count(fam, f)}
             if fam == "own":
                 item["standingsSaid"] = {key: STANDING_SAID.get(w, w) for key, w in (f.get("standings") or {}).items()}
@@ -987,14 +975,14 @@ def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         cid = NM.run_check_id(c)
         if cid is None and W.minus(text) in copies:
             continue                               # a procedure's check, already listed as its producer gave it
-        if cid is None and NM.family(text)[0] is not None:
-            continue                               # a procedure's check in an older run's words
         word = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
         fam = NM.RUN_CHECKS.get(cid)
         plain = NM.FAMILIES[fam][0] if fam in NM.FAMILIES else NM.UNKNOWN_CHECK
         part = c.get("part") or NM.code_in(text, tests)
         stim = stim_of(part)
         reason = c.get("reason") or NM.RUN_REASONS.get(cid)
+        # the capture a stream check names ("t0, one range up"), as continuity names its records: one capture, one name
+        cap = re.search(r"record of (.+?): ", text) if cid in ("stream.slip", "stream.glitch") else None
         rows = None
         if cid == "reading.limited":
             m = NM.RUN_WARNINGS[0][0].search(text)
@@ -1011,20 +999,23 @@ def _dac_checks(res: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "severity": c.get("level") or word, "why": "", "kept": True, "reasons": {}, "count": None,
                 "evidence": _evidence(rows, text)}
         item.update(_said(NM.describe(fam, word, reason)))
+        if cap:
+            item["at"] = [cap.group(1).replace(", ", " ")]
         out.append(item)
     return out
 
 
-def _evidence(rows: Optional[Dict[str, Any]], words: str) -> Dict[str, Any]:
+def _evidence(rows: Optional[Dict[str, Any]], words: str, keep: bool = False) -> Dict[str, Any]:
     """A check's evidence: its rows where the run kept them; its words where short (a sentence with counts, as a run
-    made now keeps them); a long stored text (a run kept before) only where no rows say it, behind a control."""
+    made now keeps them); a long stored text (a run kept before) only where no rows say it, or where they do not say
+    what failed (keep), behind a control."""
     have = bool(rows and rows.get("rows"))
     out = {"head": list(rows.get("head") or []) if have else [], "rows": list(rows.get("rows") or []) if have else []}
     w = NM.said_words(words)
     listed = len(re.findall(r"; |, ", w)) >= 3
-    if len(w) <= NM.SHORT_WORDS or (not listed and len(w) <= 3 * NM.SHORT_WORDS and not have):
+    if len(w) <= NM.SHORT_WORDS or (not listed and len(w) <= 3 * NM.SHORT_WORDS and (not have or keep)):
         out["words"] = w                           # a sentence or two, not a list: said as it is
-    elif not have:
+    elif not have or keep:
         out["stored"] = w                          # never printed as a paragraph: behind a control, in a bounded box
     if not have and not w:
         out["notKept"] = "not kept in this run's record"
@@ -1204,60 +1195,60 @@ def _shorten(text: str) -> str:
     return text[:NOTICE_MAX - 1].rsplit(" ", 1)[0] + "…"
 
 
-def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[str, str], figures: Sequence[Dict[str, Any]]
-             ) -> List[Dict[str, Any]]:
-    """One notice per cause, most severe first: each failed check, saying what failed and where, then only what the
-    figures show and what to do where that is true; the analyzer's characterisation, its count of one population (the
-    figures not judged); the checks kept without a reason. Never a check's own words, never a list."""
+def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[str, str], figures: Sequence[Dict[str, Any]],
+             withheld: int = 0, again: bool = False) -> List[Dict[str, Any]]:
+    """A notice only where there is something to say or do, most severe first: each failed check (what failed and
+    where, what is withheld or clipped where any is, what to do); the analyzer's characterisation, with its way to
+    characterise; a reason whose what-to-do is true at every writer; and on a DAC run kept before reasons were
+    recorded, that its checks were kept without them, with the way to record them (analysing it again does). Every
+    other check is the Checks line's and its tables'. Never a check's own words, never a list."""
     rows = table["run"] + table["tone"]
     out: List[Dict[str, Any]] = []
-    withheld = sum(1 for f in figures for x in (f.get("per") or {}).values() if (x or {}).get("standing") == "withheld")
-    clipped = sum(1 for f in figures for x in (f.get("per") or {}).values() if (x or {}).get("standing") == "clipped")
+    # (a figure each channel reads on its own counts once a channel)
+    clipped = sum(2 if c == "LR" else 1 for f in figures for c, x in (f.get("per") or {}).items()
+                  if (x or {}).get("standing") == "clipped")
     for r in rows:
         if r["label"] != "failed":
             continue
-        place = r["where"] or ""
-        if r["family"] == "continuity" or r["family"] == "clipped":
-            n, what = (withheld, "withheld") if r["family"] == "continuity" else (clipped, "clipped")
-            shown = (f"{n} reading{'s are' if n != 1 else ' is'} {what}." if n else f"No reading is {what}.")
-        else:
-            shown = ""
-        text = " ".join(x for x in (f"{r['name']} failed{place}:" if shown else f"{r['name']} failed{place}.", shown, r["do"]) if x)
+        head = f"{r['name']} failed{r['where'] or ''}"
+        n, what = ((withheld, "withheld") if r["family"] == "continuity" else
+                   (clipped, "clipped") if r["family"] == "clipped" else (0, ""))
+        shown = f"{n} reading{'s are' if n != 1 else ' is'} {what}." if n else ""
+        text = " ".join(x for x in (head + ".", shown, r["do"]) if x)
         out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text),
-                    "head": f"{r['name']} failed{place}", "rows": [r["id"]], "action": None})
+                    "head": head, "rows": [r["id"]], "action": None})
     own = next((k for k in checks if k.get("family") == "own"), None)
     if own is not None and own["label"] != "confirmed":
-        by = (own.get("count") or {}).get("by") or {}
-        n = by.get("not judged", 0)
+        n = ((own.get("count") or {}).get("by") or {}).get("not judged", 0)
         if own.get("reason") == "no-characterisation":
             text, head = ("No reading is judged: the run had no usable characterisation of the analyzer.",
                           "readings not judged against the analyzer")
         elif n:
-            text, head = (f"{n} reading{'s are' if n != 1 else ' is'} not judged against the analyzer's own.",
+            text, head = (f"{n} reading{'s are' if n != 1 else ' is'} not judged against the analyzer's own figures.",
                           f"{n} readings not judged")
         else:
             text = head = None
         if text:
             out.append({"id": "characterisation", "level": "warn", "cause": "characterisation", "text": text, "head": head,
                         "count": n, "rows": [r["id"] for r in rows if own["id"] in r["members"]], "action": "characterise"})
-    # a check that bears on a figure shown and fell short of confirmed: its result and where, its reason's words where
-    # true wherever it is written, what to do; the rows of one reason one notice
+    # a reason with something to do (its what-to-do true wherever the reason is written): the rows of one reason, one
+    # notice, the what-to-do its action
     held: Dict[str, List[Dict[str, Any]]] = {}
     for r in rows:
-        if r["material"] and r["family"] != "own" and r["label"] not in ("failed", "confirmed", "noted", "none", "unrecorded"):
-            held.setdefault(r["reason"] if r["reason"] not in (None, NM.SEVERAL) else r["id"], []).append(r)
+        if r["family"] != "own" and r["label"] not in ("failed", "confirmed", "noted", "none", "unrecorded") and r["do"]:
+            held.setdefault(str(r["reason"]), []).append(r)
     for code, rs in held.items():
         r = rs[0]
-        head = (f"{r['name']}: {r['labelWord']}{r['where'] or ''}" if len(rs) == 1 else f"{len(rs)} checks {r['labelWord']}")
-        text = " ".join(x for x in (head + ".", r["whyWords"], r["do"]) if x)
-        out.append({"id": "held:" + str(code), "level": "warn", "cause": str(code), "text": _shorten(text), "head": head,
-                    "rows": [x["id"] for x in rs], "action": None})
+        head = f"{r['name']}: {r['labelWord']}{r['where'] or ''}" if len(rs) == 1 else f"{len(rs)} checks {r['labelWord']}"
+        out.append({"id": "do:" + code, "level": "warn", "cause": code, "text": _shorten(f"{head}. {r['do']}"),
+                    "head": head, "rows": [x["id"] for x in rs], "action": "do"})
     unrec = [r for r in rows if r["label"] == "unrecorded"]
-    if unrec:
+    if unrec and again:
         n = len(unrec)
         out.append({"id": "unrecorded", "level": "warn", "cause": "unrecorded", "count": n, "rows": [r["id"] for r in unrec],
-                    "text": f"{n} check{'s were' if n != 1 else ' was'} kept without a reason: the evidence keeps what the run said.",
-                    "head": f"{n} check{'s' if n != 1 else ''} kept without a reason", "action": None})
+                    "text": f"{n} check{'s were' if n != 1 else ' was'} kept without a reason: analysing the run again "
+                            "records them.", "head": f"{n} check{'s' if n != 1 else ''} kept without a reason",
+                    "action": "again"})
     covered = {i for x in out for i in x["rows"]}
     for r in rows:
         r["notice"] = r["id"] in covered
@@ -1274,12 +1265,16 @@ def _flags(notices: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def _line(out: Dict[str, Any]) -> Dict[str, Any]:
+def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The page's checks as it tables and counts them, its notices and its flag; and the one line under them: the
     counts by label, and apart from them the limits' grade (PASS and FAIL are the limits' alone)."""
     table = check_rows(out.get("checks") or [], out.get("stimuli") or [])
     out["checkTable"] = table
-    out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [])
+    # what is withheld, each channel's reading of every procedure of the run's record (shown on the page or not)
+    held = sum(1 for p in ((res or {}).get("dac") or {}).get("results") or [] for r in p.get("readings") or []
+               if str(r.get("reason") or "").startswith("withheld"))
+    out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [], held,
+                              out.get("source") == "dac" and (out.get("mode") or {}).get("analysis") != "analysed again")
     out["flags"] = _flags(out["notices"])
     rows = table["run"] + table["tone"]
     said = " · ".join(f"{n} {w}" for w, n in table["counts"].items())
@@ -1295,6 +1290,9 @@ def _line(out: Dict[str, Any]) -> Dict[str, Any]:
             limit = f"limit FAIL: {', '.join(str(x) for x in failed_limits)}"
         elif g.get("own") == "partial":
             limit = f"limit PASS on some channels only: {g.get('metric')}"
+        elif not rows and g.get("state") in ("pass", "marginal"):
+            # (with no checks the line is the only place a passing limit is said beside the cards)
+            limit = f"limit PASS: {g.get('metric')}" if g.get("metric") else "limit PASS"
     text = lambda *xs: " · ".join(x for x in xs if x)          # noqa: E731
     stopped = out.get("stopped")
     failed = [r for r in rows if r["label"] == "failed"]
@@ -1303,7 +1301,8 @@ def _line(out: Dict[str, Any]) -> Dict[str, Any]:
     elif failed:
         line = {"level": "bad", "head": f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed", "text": text(said, limit)}
     elif not rows:
-        line = {"level": "bad" if limit else "warn", "head": "No checks made", "text": text("nothing was checked after this run", limit)}
+        line = {"level": "bad" if limit.startswith("limit FAIL") else "warn", "head": "No checks made",
+                "text": text("nothing was checked after this run", limit)}
     elif out["notices"] or any(r["material"] and r["label"] not in ("confirmed", "noted", "none") for r in rows):
         line = {"level": "warn", "head": "Read with a reservation", "text": text(said, limit)}
     else:

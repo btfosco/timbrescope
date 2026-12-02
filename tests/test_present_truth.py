@@ -36,8 +36,9 @@ def test_a_failed_check_names_the_record_and_says_only_what_the_figures_show():
     p = PR.present("thd", got_of(rec))
     n = next(x for x in p["notices"] if x["level"] == "bad")
     assert "0 dBFS one range up" in n["text"], n["text"]
-    assert _withheld(rec["results"]) == 0 and "no reading is withheld" in n["text"].lower(), n["text"]
-    assert p["flags"][0]["text"] == n["text"].split(":")[0]                 # the flag names the same place
+    # nothing withheld: nothing said of it (changed on purpose: "No reading is withheld" was counted from the cards)
+    assert _withheld(rec["results"]) == 0 and "withheld" not in n["text"].lower(), n["text"]
+    assert n["text"].startswith(p["flags"][0]["text"] + ".")                    # the flag names the same place
 
 
 def test_a_withheld_card_names_the_tone_of_the_record_that_broke():

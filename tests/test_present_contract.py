@@ -427,8 +427,9 @@ def test_a_warning_that_a_shown_figure_could_not_be_read_is_a_problem_and_no_lin
     res["checks"] = [{"level": "warn", "id": "thd.leak_read_nothing", "outcome": "cannot tell", "reason": "leakage", "affects": ["thdn", "snr"],
                       "text": "The window leaks over the noise: THD+N and SNR could not be read."}]
     p = PR.present("thd", dict(got, results=res))
-    # a notice says the consequence and what to do; the check's own words are its evidence, never the notice's
-    assert p["line"]["head"] == "Read with a reservation" and p["notices"] and p["notices"][0]["cause"] == "leakage"
+    # a reason with nothing true to do is the Checks line's alone, never a notice (changed on purpose); the check's own
+    # words are its evidence
+    assert p["line"]["head"] == "Read with a reservation" and not p["notices"]
     assert "THD+N and SNR could not be read" in p["checks"][0]["evidence"]["words"]
     res["checks"] = []
     q = PR.present("thd", dict(got, results=res))
