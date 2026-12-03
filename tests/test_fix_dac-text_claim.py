@@ -2,6 +2,7 @@
 AES17 5.2.11]: a left channel read 12 dB clear of the analyzer's own is named "AES17 6.3.1", a right one only 6 dB clear
 is "by the method of AES17 6.3.1"; the tile says the right's, whichever channel comes first, as the report's row does."""
 import json
+import re
 
 import pytest
 
@@ -30,6 +31,9 @@ def test_the_tile_s_foot_carries_the_weaker_channel_s_claim(app, order, limited)
     res = _made(rs)
     ans = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; return __tilesRead('thd');", ctl.state(), c.schema())
     t = next(x for x in ans["tiles"] if x["key"] == "dac_thdn")
-    assert "By the method of AES17 6.3.1" in t["foot"], t["foot"]
+    # (changed on purpose: the window names the standard without its clause numbers, and says in words what the weaker
+    # channel departed from; the report keeps the clause)
+    assert t["foot"].startswith("By the method of AES17 · ") and not re.search(r"AES17 \d", t["foot"]), t["foot"]
+    assert "Departs from AES17: the analyzer is not shown three times better than this figure (" + {"L": "left", "R": "right"}[limited] + " channel only)" in t["foot"], t["foot"]
     # the report's row says the same claim
     assert any("by the method of AES17 6.3.1" in r[0] for r in DV.readings_rows(res))

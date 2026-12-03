@@ -341,7 +341,17 @@ def _same(mine, main):
         fig = lambda rows: [(r["ch"], r["val"], r["unit"]) for r in rows]          # noqa: E731
         return fig(mine["rows"]) == fig(main["rows"])
     return len(mine["rows"]) == len(main["rows"]) and all(_row_same(a, b) for a, b in zip(mine["rows"], main["rows"])) \
-        and mine["feet"] == main["feet"]
+        and _feet(mine["feet"]) == _feet(main["feet"])
+
+
+def _feet(feet):
+    """A tile's feet with the standard named without its clause numbers and a departure without what it says: the window
+    names AES17 without clauses and says in words what a figure departed from. (Changed on purpose.)"""
+    def one(t):
+        t = re.sub(r"Departs (?:in part )?from AES17: [^·]*?(?= \((?:left|right) channel only\)| ·|$)", "Departs from AES17", str(t))
+        segs = re.sub(r"\b(AES17)(?:-\d{4})? \d+(?:\.\d+)*[a-z]?", r"\1", t).split(" · ")
+        return " · ".join(s for i, s in enumerate(segs) if i == 0 or s != segs[i - 1])
+    return [one(f) for f in feet]
 
 
 def _row_same(mine, main):

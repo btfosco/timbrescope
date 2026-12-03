@@ -97,7 +97,7 @@
   P.plain = (t) => PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
   // a tile's words as this page prints them, its codes put as the stimuli they were
   const once = (t) => t.split(' · ').filter((x, i, a) => a.indexOf(x) === i).join(' · ');
-  const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + once(P.named(page, P.plain(P.public(txt)))).replace(/\bDeparts from (AES17\S*)/g, 'Departs from $1 in part') + '<');
+  const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + once(P.named(page, P.plain(P.public(txt)))).replace(/\bDeparts from (AES17[^\s:]*)(:?)/g, (all, s, c) => (c ? 'Departs in part from ' + s + c : 'Departs from ' + s + ' in part')) + '<');
 
   // -- a figure's standing, each channel's own ------------------------------------------------------------------------------
   // a standing's mark and word, never a colour alone (one word per standing everywhere on the page)

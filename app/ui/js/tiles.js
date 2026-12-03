@@ -1528,10 +1528,16 @@
   };
   // Which clause the figures shown departed from, by clause, with the channel where only one did, as the report's
   // "departs from" rows say it (app.dacviews._rows_of) [design 0, rule 3]
+  // each departure said by what it is about ("the analyzer is not shown three times better than this figure"), the
+  // standard named without its clause, and the channel when only one departed; the standing it leaves is the row's
+  const departedWhat = (d) => {
+    const m = /^AES17(?:-\d{4})?\s+\d+(?:\.\d+)*[a-z]?:\s*([\s\S]*)$/.exec(String(d));
+    return m ? 'AES17: ' + QA.keptWords(m[1]).replace(/\s*\(limited by [^()]*\)\s*$/, '').trim() : QA.keptWords(String(d));
+  };
   const dacDeparted = (behind) => {
     const by = {}, order = [];
     behind.forEach((r) => (r.departures || []).forEach((d) => {
-      const m = /^AES17(?:-\d{4})?\s+\d+(?:\.\d+)*[a-z]?/.exec(String(d)), k = m ? m[0] : String(d);
+      const k = departedWhat(d);
       if (!(k in by)) { by[k] = []; order.push(k); }
       by[k].push(r.channel || '');
     }));
@@ -1556,7 +1562,7 @@
       // the analyzer never takes the other's full name, nor does a figure taken from res.channels
       const behind = dacBehind(res, key, rs);
       const least = (behind.length ? behind : rs).reduce((a, r) => (a === null || dacClaimRank(r) < dacClaimRank(a) ? r : a), null);
-      const foot = QA.keptWords([least ? dacClaim(least) : ''].concat(dacDeparted(behind), [dacRepeat(res, key)]).filter(Boolean).join(' · '));
+      const foot = QA.unitsWhole(QA.keptWords([least ? dacClaim(least) : ''].concat(dacDeparted(behind), [dacRepeat(res, key)]).filter(Boolean).join(' · ')));   // (each figure with its unit)
       out.push(tile(label, 'dac_' + key.replace(/[^A-Za-z0-9]/g, '_'), dacRows(res, key, rs, volts), foot, { info: 'dac_standing' }));
     });
     // the path checks: what was seen in words, never "passed" [design 6; design 0, rule 2]

@@ -2,6 +2,7 @@
 res["channels"] included, and says which clause a shown figure departed from, by channel as the report's rows do
 [design 0, rule 3; AES17 5.2.11]."""
 import json
+import re
 
 import pytest
 
@@ -10,6 +11,7 @@ from test_dac_window_pages import app, window, _made, _rd, _native_dir  # noqa: 
 
 FULL, METHOD = "AES17 6.3.1", "by the method of AES17 6.3.1"
 DEP = "AES17 5.2.11: the analyzer is not shown three times better than this figure (limited by the analyzer)"
+WHAT = "the analyzer is not shown three times better than this figure"     # the departure as the tile's foot says it
 
 
 def _thdn(channel, full):
@@ -31,8 +33,9 @@ def test_a_channel_shown_from_a_later_procedure_s_reading_lends_its_weaker_claim
     res["channels"] = {"L": {"thdn": -98.0}, "R": {"thdn": -104.0}}
     t = _tile(c, ctl, tmp, res)
     assert [r["val"].replace("−", "-") for r in t["rows"]] == ["-98", "-104"], t["rows"]
-    assert "By the method of AES17 6.3.1" in t["foot"], t["foot"]
-    assert "Departs from AES17 5.2.11 (right channel only)" in t["foot"], t["foot"]
+    # (changed on purpose: no clause numbers in the window; what was departed from said in words)
+    assert t["foot"].startswith("By the method of AES17 · "), t["foot"]
+    assert "Departs from AES17: " + WHAT + " (right channel only)" in t["foot"], t["foot"]
 
 
 def test_a_channel_shown_with_no_reading_behind_it_leaves_the_foot_no_claim(app):
@@ -49,11 +52,12 @@ def test_the_foot_says_which_clause_the_weaker_channel_departed_from(app, order)
     c, ctl, tmp = app
     res = _made([_thdn(ch, ch == "L") for ch in order])
     t = _tile(c, ctl, tmp, res)
-    assert t["foot"].startswith("By the method of AES17 6.3.1"), t["foot"]
-    assert "Departs from AES17 5.2.11 (right channel only)" in t["foot"], t["foot"]
+    assert t["foot"].startswith("By the method of AES17 · "), t["foot"]
+    assert "Departs from AES17: " + WHAT + " (right channel only)" in t["foot"], t["foot"]
+    assert not re.search(r"AES17 \d", t["foot"]), t["foot"]
 
 
 def test_a_tile_whose_channels_both_met_the_clause_keeps_its_full_name_and_no_departure(app):
     c, ctl, tmp = app
     t = _tile(c, ctl, tmp, _made([_thdn("L", True), _thdn("R", True)]))
-    assert t["foot"] == "AES17 6.3.1", t["foot"]
+    assert t["foot"] == "AES17", t["foot"]                    # (the full name, without its clause number: on purpose)
