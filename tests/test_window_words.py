@@ -102,7 +102,7 @@ COLLECT = r"""
     // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
-                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(), alone: QA.unitsAsWritten(true),
+                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(), alone: QA.unitsAsWritten(true), overflow: QA.cellsOverflow ? QA.cellsOverflow() : ['no check'],
                   run: (function () { var r = document.querySelector('.bar [data-act=run]'), t = document.querySelector('.bar [data-act=run-mode]'); return { title: r ? r.getAttribute('title') : null, mode: t ? t.getAttribute('aria-pressed') : null, buttons: Array.prototype.map.call(document.querySelectorAll('.bar button'), function (x) { return x.textContent.trim(); }) }; })() };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
@@ -503,3 +503,33 @@ def test_every_way_of_closing_a_topic_gives_the_keyboard_back_to_what_opened_it(
     assert got[3] is None and got[4] == {"open": None, "at": key, "inHits": False}, got[3:5]
     hit = got[5]
     assert got[6] == hit and got[7]["open"] is None and got[7]["at"] == hit and got[7]["inHits"], got[5:]
+
+
+def test_no_table_cell_runs_past_its_column_on_any_page(pages):
+    """A cell's words stay inside its column at 1440 wide: a cell may break between its two figures, never between a
+    figure and its unit (QA.cellsOverflow, part of the readability check)."""
+    over = sorted({f"{name}/{page}: {x}" for name, by in pages.items() for page, got in by.items() for x in got["overflow"]})
+    assert not over, "\n".join(over)
+
+
+def test_the_cell_check_finds_a_cell_past_its_column_and_passes_one_that_breaks_between_figures(tmp_path):
+    js = """(function () {
+      var box = document.createElement('div'); box.id = 'cellCheck'; box.style.width = '220px';
+      var row = function (cell) { return '<div class="table-row num" style="display: grid; grid-template-columns: 70px minmax(72px, 1fr) 70px"><span>H2</span>' + cell + '<span>1</span></div>'; };
+      box.innerHTML = row('<span class="nw">−98.3 dBc · 0.0012 %</span>');
+      document.getElementById('main').appendChild(box);
+      var bad = QA.cellsOverflow().slice(), whole = QA.unreadable().filter(function (x) { return x.indexOf('0.0012') >= 0; });
+      box.innerHTML = row('<span><span class="nw">−98.3 dBc</span> · <span class="nw">0.0012 %</span></span>');
+      var good = QA.cellsOverflow().filter(function (x) { return x.indexOf('0.0012') >= 0; });
+      box.remove();
+      return { bad: bad, whole: whole, good: good };
+    })()"""
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": js}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert any("0.0012" in x for x in got["bad"]) and got["whole"], got
+    assert not got["good"], got

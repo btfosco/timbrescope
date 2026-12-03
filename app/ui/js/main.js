@@ -73,6 +73,18 @@
   // (.table-scroll): that box itself must fit, be reachable from the keyboard (tabindex) and show where more is hidden
   // (its cue). Any page is measured; the self-test asks it of the pages it names.
   QA.HOLDERS = 'main, .checks, .pc, .notice, .detail, .tile';
+  // a table's cell whose words run past its column into the next (a figure and its unit kept on one line, wider than
+  // the column): the cell may break between two figures, never past its edge
+  QA.cellsOverflow = () => {
+    const out = [];
+    document.querySelectorAll('.table-row').forEach((row) => Array.prototype.forEach.call(row.childNodes, (c) => {
+      if (c.nodeType !== 1) return;
+      const r = c.getBoundingClientRect(); if (!r.width || !r.height || (c.closest && c.closest('.sr'))) return;
+      const cs = getComputedStyle(c); if (cs.overflowX !== 'visible') return;
+      if (c.scrollWidth > c.clientWidth + 1) out.push('runs past its column: “' + c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) + '”');
+    }));
+    return out;
+  };
   QA.offEdges = () => {
     const out = [], main = document.getElementById('main');
     const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
@@ -209,6 +221,7 @@
       if (title.indexOf(txt(el).slice(0, 20)) < 0) out.push('cut off: “' + txt(el).slice(0, 60) + '”');
     });
     out.push(...QA.offEdges());
+    out.push(...QA.cellsOverflow());
     out.push(...QA.misaligned());
     out.push(...QA.unitsAsWritten());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])

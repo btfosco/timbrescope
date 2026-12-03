@@ -685,16 +685,19 @@
     // a transient from LTspice, ticked: its harmonics in a column of their own
     const sim = page === 'thd' ? QA.simHarmonics()[0] : null;
     const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
-    const grid = 'grid-template-columns: 70px minmax(84px, 1fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
+    const grid = 'grid-template-columns: 44px minmax(76px, 1fr) minmax(72px, 1.5fr) minmax(76px, 0.9fr) minmax(52px, 0.6fr) minmax(72px, 1.5fr) minmax(76px, 0.9fr) minmax(52px, 0.6fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
     const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
     // a harmonic under the noise: its floor as a level, in the column's dBV (the floor is kept against the tone, dBc). The tone's
     // level is the one the harmonics' dBV were worked from (a harmonic seen: its dBV less its dBc), else the channel's fundamental
     const fin = (v) => v !== null && v !== undefined && isFinite(v);
     const toneOf = (c) => { const ch = res.channels[c] || {}, h = (ch.harmonics || []).find((x) => fin(x.dbv) && fin(x.dbc)); return h ? h.dbv - h.dbc : ch.fundamental; };
-    // (a floor to one decimal, as the levels read in the same column; each cell kept on one line, its unit with its figure)
+    // (a floor to one decimal, as the levels read in the same column; each figure kept with its unit)
     const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 1) + ' dBV' : 'floor ' + m(h.floorDbc, 1) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(QA.hz(x.hz))}</span><span class="nw" style="${cl}">${esc(lvl(x.L))}</span><span class="nw" style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span class="nw" style="${cr}">${esc(lvl(x.R))}</span><span class="nw" style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    // a cell may break between its two parts ("−111.0 dBc · 0.00028 %", "floor −138.2 dBV"), never between a figure and its
+    // unit, and never runs past its column
+    const two = (t) => t.split(/ · |(?<=^floor) /).map((x) => `<span class="nw">${esc(x)}</span>`).join(/ · /.test(t) ? ' · ' : ' ');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(QA.hz(x.hz))}</span><span style="${cl}">${two(lvl(x.L))}</span><span style="${cl}">${two(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${two(lvl(x.R))}</span><span style="${cr}">${two(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
