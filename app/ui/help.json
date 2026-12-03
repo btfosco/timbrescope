@@ -3336,6 +3336,13 @@
     "The length of one reading in seconds, 1.4 s by default. Longer readings average more, at the cost of time; a test file is as long as the longest reading taken from it, so its dither never repeats."
    ]
   },
+  "dac_settle": {
+   "title": "Wait for the input to settle",
+   "paras": [
+    "After a tone starts or the input range changes, the analyzer’s input takes a moment to settle: a small offset that dies away over a fraction of a second. At low frequencies that moving offset reads as a shift in the tone’s timing and as one period differing from the next, so the continuity check can take it for frames lost.",
+    "Each reading therefore starts only once the offset has stopped moving enough to matter, or after this long at most, 2 s by default; 0 switches the wait off. A settled input costs nothing; a 20 Hz tone after a change may wait a second or two. A reading taken at the limit says so."
+   ]
+  },
   "dac_checks": {
    "hover": "Which checks prove the path before the DAC's figures count.",
    "title": "Path checks",

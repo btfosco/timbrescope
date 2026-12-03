@@ -1743,7 +1743,8 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                              should_stop=ctx.should_stop, mains_hz=mains,
                              dsd_cache_dir=getattr(ctx, "dac_cache_dir", None),
                              gate=getattr(ctx, "play_gate", None), live=lambda: _live_or_refuse(stream),
-                             full_scale_v=fit_full_scale(d, getattr(ctx, "dac_levels", None)))
+                             full_scale_v=fit_full_scale(d, getattr(ctx, "dac_levels", None)),
+                             offset_wait_s=float(d.get("settleS", ST.DAC_SETTLE_S)))
         every = (_stab(ctx.settings, float(d.get("readS", _T.READ_S_DEFAULT))).step_s
                  if any(p.name.startswith("stab:") for p in ps) else 0.0)
         if dc_words:
