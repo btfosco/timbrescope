@@ -4471,3 +4471,24 @@ def test_the_steps_table_says_tries_and_gain_as_the_run_had_them(app):
     res["outside"] = {"ref": {"hz": 1000.0, "dbv": {"L": -10.0}}, "heardS": 4.0}
     t = run(tmp, c, ctl, "QA.S.results.tvf = { runId: 'r1', results: " + json.dumps(res) + " }; return QA.pages.steps('tvf');")
     assert "two agreed" in t and "L level" in t and "L gain" not in t and "against the tone at 1 kHz" in t, t[:800]
+
+
+def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_every_level(app):
+    """DAC: AES17's Gain stability (Skip, An hour first) turns steps on or off: no "at its output" badge beside it, no
+    "Run at all 2 levels" tick, and no line about the ceiling, which only levels meet."""
+    c, ctl, tmp = app
+    page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeFocus": "dac-aes17"})
+    i = page.index("Gain stability")
+    card = page[page.rfind("recipe-card", 0, i):]
+    card = card[:card.find("recipe-card", 20) if "recipe-card" in card[20:] else len(card)]
+    assert "rc-side" not in card and "Run at all" not in card and "over the ceiling" not in card, card[:1500]
+    # a level at the device's input over the ceiling is refused by the check before the run: the card says the recipe
+    # doesn't start (it said the step is skipped and the rest run); one at its output, worked out as it runs, is skipped
+    bench(c, ctl)
+    loud = {"name": "Loud input", "session": {"dut": "device"},
+            "levels": {"level": {"label": "Input level", "side": "input", "default": "low", "choices": [
+                {"id": "low", "label": "-10 dBV", "short": "-10 dBV", "dbv": -10.0}, {"id": "high", "label": "+10 dBV", "short": "+10 dBV", "dbv": 10.0}]}},
+            "steps": [{"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192}}}]}
+    rid = c.save_recipe(loud)["id"]
+    page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeFocus": rid})
+    assert "A step up to 0.1 dB over the ceiling plays at the ceiling; one further over stops the recipe before it starts, naming the step." in page

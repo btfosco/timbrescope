@@ -1750,7 +1750,8 @@
       const chosen = !own && !everyNow ? (lv.choices || []).find((c) => c.id === v) : null;
       const round = chosen && follows(n, chosen) ? 'In each round, the same ' + (chosen.keep === 'W' ? 'power' : 'voltage') + ' as that round’s level into ' + QA.ohms(chosen.at) : '';
       const both = chosen && !round ? QA.entryBoth(r.id, n, chosen) : '';
-      return `<div class="rc-level"><span class="muted">${esc(lv.label)}<span class="rc-side">${lv.side === 'input' ? 'at its input' : 'at its output'}</span></span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}" ${everyNow ? 'disabled title="Every level in turn: the pulldown doesn’t choose one while the tick below is on"' : ''}>${everyNow ? `<option selected>every level in turn</option>` : opts}</select>`
+      // (a choice that turns steps on or off, a switch, is no level: no side of the device beside it)
+      return `<div class="rc-level"><span class="muted">${esc(lv.label)}${lv.switch ? '' : `<span class="rc-side">${lv.side === 'input' ? 'at its input' : 'at its output'}</span>`}</span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}" ${everyNow ? 'disabled title="Every level in turn: the pulldown doesn’t choose one while the tick below is on"' : ''}>${everyNow ? `<option selected>every level in turn</option>` : opts}</select>`
         + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '')
         + (both ? `<small class="rc-worked">${esc(both)} on this project</small>` : round ? `<small class="rc-worked">${esc(round)}</small>` : '') + '</div>';
     }).join('');
@@ -1758,7 +1759,7 @@
     // a level with more than one entry: the recipe can run once at each, in turn, each round a recipe run of its own.
     // The tick says how many levels that plays on this project, and its hint how many rounds and which entries come to
     // the same level as another here (R4, R6): "3 rounds (2.83 V is 1 W here)"
-    const multi = names.filter((n) => ((L[n].choices || []).length > 1));
+    const multi = names.filter((n) => !L[n].switch && ((L[n].choices || []).length > 1));     // (a switch is no level to run at in turn)
     const everyOn = QA.everyOf(r) === multi[0] && multi.length ? multi[0] : '';
     const pv = multi.length ? QA.seriesPreview(r, multi[0]) : null;
     const roundWords = pv ? pv.rounds + ' round' + (pv.rounds === 1 ? '' : 's') + (pv.skipped.length ? ' (' + pv.skipped.map((x) => x.entry + ' is ' + x.same + ' here').join('; ') + ')' : '') : '';
@@ -1766,8 +1767,16 @@
     const roundsHint = !pv ? '' : pv.rounds > 1 ? roundWords + ', each kept as a run of its own; steps that don’t follow the level run once'
       : roundWords + ': on this project they all come to the same level, so the recipe runs once, kept as a run of its own';
     const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>${esc(QA.everyWords(L[multi[0]].label, pv.rounds))}<small class="muted rc-every-hint">${esc(roundsHint)}${multi.length > 1 ? '; any other level stays at what its pulldown shows' : ''}.</small></span></label>` : '';
-    const ceil = 'A step up to 0.1 dB over the ceiling plays at the ceiling; further over, it is kept as couldn’t run and the rest still run' + (everyOn ? ', in each round.' : '.');
-    return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
+    // a level over the ceiling: within 0.1 dB, played at it; further over, one at the device's input is refused by the
+    // check before the run (the recipe doesn't start, the step and the round named), one at its output, worked out from
+    // the gain as the run goes, is kept as couldn't run and the rest still run. Only where the recipe has a level: a
+    // switch meets no ceiling
+    const lvs = names.filter((n) => !L[n].switch), levelled = lvs.length > 0;
+    const atIn = lvs.some((n) => L[n].side === 'input'), atOut = lvs.some((n) => L[n].side !== 'input');
+    const refused = 'stops the recipe before it starts, naming the step' + (everyOn ? ' and the round' : ''), skipped = 'is kept as couldn’t run and the rest still run' + (everyOn ? ', in each round' : '');
+    const ceil = 'A step up to 0.1 dB over the ceiling plays at the ceiling; ' + (atIn && atOut ? 'further over, a level at the device’s input ' + refused + ', and one at its output ' + skipped + '.'
+      : atIn ? 'one further over ' + refused + '.' : 'further over, it ' + skipped.replace(/^is/, 'is') + '.');
+    return `<div class="rc-levels">${rows}${every}${err}${levelled ? `<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p>` : ''}</div>`;
   }
   // -- a recipe's run, as the Recipes page and the left list show it ----------------------------------------------------------
   // What is on show: the recipe job while it runs; once it ended, the recipe run it kept (found by the id the job names),
