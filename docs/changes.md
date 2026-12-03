@@ -3,6 +3,42 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.9.2, 2 December 2026: the whole window in a user's words
+
+**What changed.** Words, explanations and tidiness on every page; no layout moved.
+
+- No clause numbers, book pages or design references outside the Guide. They are taken out where the words are
+  made; nothing rewrites the window after it is drawn, and a name or a note a user typed is shown as typed.
+- Whether Run runs once or until stopped is a state: one toggle, "Until stopped", on the pages that can run both
+  ways, and Run's hover line says what it will do. "Run once" from the menu, its key and the interface runs once
+  whatever the toggle says.
+- Renamed, the old names still found by the Guide's search: Check hookup, Run history, Monochrome, Snap to peaks,
+  Clear, Clock wander limit, Clock error margin, Playback device, Residual as WAV, Recording as WAV, Tries, Typical
+  figures, Compare windows.
+- One name, hover line and (i) for each check on every page that shows it (the converter page names its checks as
+  Level & distortion does), and a hover line for each setting, shown in the window's own hover box and reachable by
+  keyboard. An (i) opens one paragraph, with the rest behind "More in the Guide".
+- Sentences made true for the run and the route that show them: the highest intermodulation order found and its
+  bound (a bound rounds outward); the converter page's account of the playback device and of what its path check
+  covered; the stepped sweeps' notices; a recipe's line about a level over the ceiling; what Signal path says a page
+  plays; a square wave's edge; a frequency response's flatness as its two figures.
+- Less on show: rules of thumb behind "Typical figures"; long hints, log entries and recipe cards in a line with the
+  rest folded; a failure, a refusal or a warning is never folded.
+- The evidence of the "No dropouts" check shows one record a row (tone, the input range it was read on, channel,
+  result, the slip it could show, what was found), failed first, in a box that scrolls.
+- Tidiness: a figure stays with its unit and a unit keeps its case on every page; a table cell stays inside its
+  column; a title keeps its (i); one number of decimals to a column. The window's readability check reports each of
+  these on every page.
+
+**How far readings move.** Not at all. No reading, bound, interval, standing, verdict, grade, setting value, recipe
+id or interface key changes. Words stored with new runs and recipes change: the stepped sweeps' notices ("too low
+for this FFT size", the steps with no THD or SNR, which rate reaches the band), the hum-on-mains notices, the square
+wave's edge check, the frequency response's summary, noise modulation's "is not judged", the crosstalk and
+intermodulation mains notes, the dither check's not-measured words, the capture-rate log line; the step names of
+the recipe "DAC: AES17" (no clause numbers) and the display names of two recipes ("Headphone amplifier, 330 Ω and
+33 Ω (SBAF)", "DAC: graphs for a review (SBAF)"). The interface gains the commands for running once, repeating and
+setting the toggle, and lists the sweeps' graph views under their new titles (`docs/api.md`).
+
 ## Version 0.9.1, 2 December 2026: Level & distortion in a user's words; every check named and explained
 
 **What changed.** Every check has a name that says what it does ("No dropouts", "Same harmonics on two input
