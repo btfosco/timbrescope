@@ -4512,3 +4512,15 @@ def test_the_path_sentence_follows_what_the_checks_read_and_the_device_held_says
     assert got["none"] == "No check of the path reached a result: rate, word length, level and continuity not shown.", got
     assert "not exclusively" not in got["held"] and "no readback" in got["held"], got
     assert got["shared"].endswith(", not exclusively") and got["alone"].endswith(", for this program alone"), got
+
+
+def test_the_signal_path_says_what_level_and_distortion_plays_as_that_page_is_set(app):
+    """Level & distortion set to 1 W into 8 Ω: the Signal path page says so, never the 0 dBV of its generator setting."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.edit_project(load=8.0)
+    c.set(thd={"drive": "Output watts", "outW": 1.0, "level": 0.0})
+    sig = run(tmp, c, ctl, "return QA.panels('signal');").replace(" ", " ")
+    i = sig.index("Level &amp; distortion plays")
+    line = re.sub(r"<[^>]+>", " ", sig[i:i + 1500])
+    assert "1 kHz for 1.000 W into 8 Ω out" in line and "0.0 dBV at the device" not in line and "(−6.0 dBV)" not in line, line
