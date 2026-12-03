@@ -457,7 +457,7 @@
       if (w) fl = [{ level: w[0] === '✗' ? 'bad' : 'warn', mark: w[0], text: w.slice(2).replace(/(: |\. |\.$).*$/, '') }];
     }
     const flags = fl.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
-    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${esc(chain)}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
+    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${QA.keepUnits(esc(chain))}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------
