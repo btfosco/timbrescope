@@ -4724,7 +4724,8 @@ when none answered), and the command `looks` asks for that alone.
 | `layout-A`, `layout-B`, `layout-C`, `layout-next` | | where the settings sit |
 | `guide`, `explain`, `topic-KEY`, `topic-close` | | the Guide, the numbered tour, one topic (keys as in `GET /api/v1/help`) |
 | `page-PAGE`, `find` | | a page; the cursor in the list's search box |
-| `run`, `once`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed) |
+| `run`, `once`, `repeat`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed); `run` runs as the page is set (once, or until stopped when Until stopped is pressed beside it), `once` runs once and `repeat` runs until stopped whatever Until stopped says (`repeat` only where the page can repeat) |
+| `run-mode` | `on` (true or false; left out, it flips) | Until stopped beside Run, on the pages that can run both ways |
 | `mono-toggle` | | traces told apart by line, not colour |
 | `zoom` | `{x0, x1, y0?, y1?}` | the graph on show, in its own units (Hz and dB on a spectrum); `zoom-back`, `zoom-reset` undo it |
 | `cursor` | `{x}` | the cursor at `x`: the reply's `window.cursor` has what it reads; `cursor-clear` |

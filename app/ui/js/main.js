@@ -1238,11 +1238,14 @@
     if (/^[0-9]$/.test(k)) return 'page-' + k;
     return { r: 'run', '.': 'stop', k: 'check', '/': 'guide', f: 'find', '[': 'run-older', ']': 'run-newer' }[k] || null;
   };
+  QA.can = (sel) => { const b = document.querySelector(sel); return !!(b && !b.disabled); };
   QA.command = (name, args) => {
     if (!name || !QA.S.server) return false;
     const st = QA.S.server, press = (sel) => { const b = document.querySelector(sel); if (b && !b.disabled) { b.click(); return true; } return false; };
     if (name === 'run') return press('.bar [data-act="run"]');
-    if (name === 'once') return press('.bar [data-act="single"]') || press('.bar [data-act="run"]');
+    // once and repeat: that way, whatever Until stopped says beside Run (its button the test that Run may start now)
+    if (name === 'once') { if (!QA.can('.bar [data-act="run"]')) return false; QA.actions.single(); return true; }
+    if (name === 'repeat') { if (!QA.can('.bar [data-act="run"]') || QA.runWays(QA.page()) !== 'repeat') return false; QA.actions.repeat(); return true; }
     if (name === 'stop') return press('.bar [data-act="stop"]') || press('.bar [data-act="outputs-off"]');
     if (name === 'check') return press('.bar [data-act="check"]');
     if (name === 'guide') return press('.bar [data-act="guide"]');
@@ -1250,6 +1253,14 @@
     if (name === 'redo') return press('.bar [data-act="settings-redo"]');
     if (name === 'explain') return press('.bar [data-act="explain"]');
     if (name === 'find') { const f = document.getElementById('navFind'); if (f) { f.focus(); f.select(); return true; } return false; }
+    // Until stopped beside Run: pressed (on: true), released (on: false), or flipped; only where the page runs both ways
+    if (name === 'run-mode') {
+      const pg = QA.page(), o = args || {};
+      if (!QA.runWays(pg)) return false;
+      QA.S.ui.untilStopped = QA.S.ui.untilStopped || {};
+      QA.S.ui.untilStopped[pg] = o.on === undefined ? !QA.runsUntilStopped(pg) : !!o.on; QA.render(); return true;
+    }
+    if (name === 'topic-close') { if (!QA.S.ui.topic) return false; QA.S.ui.topic = null; QA.topicClosed(); return true; }
     if (/^topic-/.test(name)) { const k = name.slice(6); if (!QA.S.help.topics[k]) return false; QA.S.ui.guide = true; QA.S.ui.topic = k; QA.saveUi(); QA.render(); return true; }
     if (name === 'zoom' || name === 'zoom-back' || name === 'zoom-reset') {       // the graph on show, in its own units (a script's way to it; the mouse drags a box)
       const pg = QA.page(), M = QA.isMeas(pg) && !(QA.S.live && QA.S.live.measurement === pg) ? QA.graph.model() : null;
@@ -1365,7 +1376,8 @@
     const can = (sel) => { const b = document.querySelector(sel); return !!(b && !b.disabled); };
     const need = (name, ok) => { if (!ok) off.push(name); };
     need('run', can('.bar [data-act="run"]'));
-    need('once', can('.bar [data-act="single"]') || can('.bar [data-act="run"]'));
+    need('once', can('.bar [data-act="run"]'));
+    need('repeat', can('.bar [data-act="run"]') && QA.runWays(QA.page()) === 'repeat');
     need('stop', can('.bar [data-act="stop"]') || can('.bar [data-act="outputs-off"]'));
     ['check', 'guide', 'explain'].forEach((k) => need(k, can('.bar [data-act="' + k + '"]')));
     need('undo', can('.bar [data-act="settings-undo"]'));

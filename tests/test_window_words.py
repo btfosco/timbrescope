@@ -364,3 +364,52 @@ def test_closing_a_topic_gives_the_keyboard_back_to_the_i_that_opened_it(tmp_pat
             ctl.shutdown()
             srv.stop()
     assert got[1] == got[0], got
+
+
+# Run once, by the menu (a command), its key (⌘⇧R) and the interface: what each starts, the toggle pressed or not, with
+# the posts kept and nothing run; "repeat" from the menu or the interface repeats, the toggle released
+RUN_WAYS = """(async function () {
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var sent = [], post = QA.post;
+  QA.post = function (p, b) { if (!/\/window/.test(p)) sent.push(p.replace('/api/v1/', '') + (b && b.measurement ? ':' + b.measurement : '')); return Promise.resolve({}); };
+  var out = {};
+  var go = async function (page) { document.querySelector('[data-act=nav][data-page=' + page + ']').click(); for (var i = 0; i < 50 && QA.page() !== page; i++) await sleep(100); await sleep(500); };
+  var take = async function (fn) { sent = []; QA.S.job = null; await fn(); await sleep(300); return sent.slice(); };
+  var key = function () { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', code: 'KeyR', metaKey: true, shiftKey: true, bubbles: true })); };
+  var ask = async function (c) { QA.post = post; var r = QA.api('POST', '/api/v1/window', { command: c }); QA.post = function (p, b) { if (!/\/window/.test(p)) sent.push(p.replace('/api/v1/', '') + (b && b.measurement ? ':' + b.measurement : '')); return Promise.resolve({}); }; await sleep(1500); await r; };
+  for (var page of ['noise', 'tvf']) {
+    await go(page);
+    var o = out[page] = { ways: QA.runWays(page) };
+    for (var on of [true, false]) {
+      QA.S.ui.untilStopped = QA.S.ui.untilStopped || {}; QA.S.ui.untilStopped[page] = on; QA.render(); await sleep(200);
+      o[on ? 'pressed' : 'released'] = { menu: await take(function () { QA.command('once'); }), key: await take(key),
+                                         iface: await take(function () { return ask('once'); }), run: await take(function () { QA.command('run'); }),
+                                         repeat: await take(function () { QA.command('repeat'); }), ifaceRepeat: await take(function () { return ask('repeat'); }),
+                                         still: QA.runsUntilStopped(page) };
+    }
+  }
+  QA.post = post;
+  return out;
+})()"""
+
+
+def test_run_once_runs_once_and_repeat_repeats_whatever_until_stopped_says(tmp_path):
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": RUN_WAYS}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert got["noise"]["ways"] == "live" and got["tvf"]["ways"] == "repeat", got
+    for page in ("noise", "tvf"):
+        for state in ("pressed", "released"):
+            o = got[page][state]
+            for entry in ("menu", "key", "iface"):
+                assert o[entry] == ["run:" + page], (page, state, entry, o)                  # once, whatever the toggle says
+            assert o["still"] == (state == "pressed"), (page, state, o)                    # and the toggle is left as it was
+        assert got[page]["pressed"]["run"] == [("live/start:" if page == "noise" else "repeat:") + page], got[page]
+        assert got[page]["released"]["run"] == ["run:" + page], got[page]
+    assert got["tvf"]["released"]["repeat"] == ["repeat:tvf"] and got["tvf"]["released"]["ifaceRepeat"] == ["repeat:tvf"], got["tvf"]
+    assert got["noise"]["released"]["repeat"] == [], got["noise"]                          # a live page has no repeating run

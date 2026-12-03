@@ -11729,7 +11729,7 @@ class Controller:
             return {"measurement": m, "overlays": self.overlays[m]}
 
     # What a script may ask of the window itself: the commands of its menus (app/ui/js/main.js, QA.command), by name.
-    WINDOW_COMMANDS = ("looks", "run", "once", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
+    WINDOW_COMMANDS = ("looks", "run", "once", "repeat", "run-mode", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
                        "layout-A", "layout-B", "layout-C", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
                        "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
                        "channel", "snap", "dates", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",

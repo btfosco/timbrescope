@@ -260,7 +260,7 @@ ACTIONS = {
     "rs-sec": "draft: POST /report", "rs-set": "draft: POST /report", "reveal": "POST /reveal", "revert": "POST /settings/revert",
     "rule-add": "PUT /limits/rules", "rule-del": "PUT /limits/rules", "run": "POST /run; POST /live/start", "run-wav": "POST /runs/r0001/audio",
     "settings-redo": "POST /settings/redo", "settings-undo": "POST /settings/undo", "setup-export": "POST /dialog; POST /setup/export", "tvf-testfile": "POST /dialog; POST /tvf/testfile",
-    "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "snap-toggle": LOOKS, "sort": LOOKS,
+    "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "run-mode": LOOKS, "snap-toggle": LOOKS, "sort": LOOKS,
     "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
     "step-close": LOOKS, "step-open": "POST /runs/r0001/open", "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "listen": "GET /runs/r0001/residual.wav", "listen-stop": LOOKS, "listen-save": "POST /runs/r0001/residual", "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
@@ -282,7 +282,7 @@ ACTIONS = {
 # closes or cancels something being filled in, opens the tiles' chooser, or shows more of a list; a script has no use for
 # it (it sends the finished thing, and reads whole lists from their routes).
 LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explain": "explain", "guide": "guide", "marker": "marker", "marker-close": "marker-close", "mono": "mono-toggle",
-            "panel-fold": "fold", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
+            "panel-fold": "fold", "run-mode": "run-mode", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
             "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
             "zoom-reset": "zoom-reset",
             "creator-close": None, "creator-rename": None, "creator-step-open": None, "creator-summary": None, "creator-level-menu": None,
