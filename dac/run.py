@@ -744,10 +744,13 @@ class Runner:
         waited here), "sinceS" (from the last disturbance to the record's start), "acquiredS" (the clock at the
         record's first frame, None without a clock)})."""
         fs = int(self.qa.sample_rate)
-        t = self._now()
+        t, recorded = self._now(), self._recorded_s
         if wait and self.settle_s > 0 and self._disturbed_at is not None:
+            before = t - self._disturbed_at
             while True:
-                left = self.settle_s - (self._now() - self._disturbed_at)
+                # the larger of the clock's time and the seconds recorded while waiting: a clock that stands still
+                # costs at most the setting in recorded time
+                left = self.settle_s - before - max(self._now() - t, self._recorded_s - recorded)
                 if left <= 0:
                     break
                 self._check_stop()
