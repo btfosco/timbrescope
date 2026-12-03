@@ -1556,7 +1556,7 @@
       // the analyzer never takes the other's full name, nor does a figure taken from res.channels
       const behind = dacBehind(res, key, rs);
       const least = (behind.length ? behind : rs).reduce((a, r) => (a === null || dacClaimRank(r) < dacClaimRank(a) ? r : a), null);
-      const foot = [least ? dacClaim(least) : ''].concat(dacDeparted(behind), [dacRepeat(res, key)]).filter(Boolean).join(' · ');
+      const foot = QA.keptWords([least ? dacClaim(least) : ''].concat(dacDeparted(behind), [dacRepeat(res, key)]).filter(Boolean).join(' · '));
       out.push(tile(label, 'dac_' + key.replace(/[^A-Za-z0-9]/g, '_'), dacRows(res, key, rs, volts), foot, { info: 'dac_standing' }));
     });
     // the path checks: what was seen in words, never "passed" [design 6; design 0, rule 2]
@@ -1739,7 +1739,7 @@
     tileShown = list.length;
     // the rules of thumb in the Guide, an input impedance's own where the run read an input
     const scaleTopic = 'scale_' + page + (page === 'zout' && res && res.side === 'input' ? '_input' : '');
-    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
+    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(QA.keptWords(r.headline.text))}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')

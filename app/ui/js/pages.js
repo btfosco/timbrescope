@@ -885,7 +885,7 @@
       const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
       // a page drawn from its presentation says a run's summary in its words: no clause number or code
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
-      const words = (x) => QA.minus(QA.present && QA.present.of(page) && r.meas === page ? QA.present.named(page, QA.present.public(x)) : QA.present ? QA.present.public(x) : x);
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.minus(QA.present.named(page, QA.present.public(x))) : QA.keptWords(x));
       const summary = words(pr ? ((pr.results && pr.results.summary) || '') : (r.summary || ''));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
@@ -1084,7 +1084,7 @@
       // the log's words as kept (the interface reads them), with the hookup's state in the pill's own word; an entry
       // in a line, the rest behind More, except one that says something failed or was refused, given whole
       const logLine = (e) => {
-        const t = QA.minus(QA.present.public(String(e.text || '').replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared')));
+        const t = QA.keptWords(String(e.text || '').replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared'));
         return e.kind === 'error' || /\b(fail|FAIL|refus|could ?n[o’']t|stopp|clipp)/.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
       };
       return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;

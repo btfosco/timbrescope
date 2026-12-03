@@ -130,6 +130,9 @@ window.QA = (() => {
     const fam = QA.PATH_FAMILY[name], T = fam && ((QA.S.help || {}).topics || {})['check_' + fam], n = String(name || 'check');
     return { fam: fam || null, topic: T ? 'check_' + fam : null, name: T ? T.title : n.charAt(0).toUpperCase() + n.slice(1) };
   };
+  // a run's kept words where the window shows them: the one rule for run words (present.public: no clause numbers, the
+  // words the page uses) and a true minus sign before a figure
+  QA.keptWords = (s) => QA.minus(QA.present && QA.present.public ? QA.present.public(String(s === null || s === undefined ? '' : s)) : s);
   QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.

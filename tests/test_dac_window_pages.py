@@ -311,7 +311,7 @@ def test_the_dac_check_s_tiles_say_the_path_in_four_words_and_l1_with_its_volts(
     # scale
     assert [r["val"] for r in l1["rows"]] == ["0", "0"] and all(r["unit"] == "dBFS" for r in l1["rows"])
     assert all(re.match(r"(1\.99|2) V\b", r["sub"]) for r in l1["rows"]), l1
-    assert "By the method of AES17 6.2.1" in l1["foot"]
+    assert "By the method of AES17" in l1["foot"] and "6.2.1" not in l1["foot"]       # the standard named, its clause in the Guide and the report (changed on purpose)
     l2 = tiles["dac_l2V"]
     assert all(r["unit"] == "V" and r["val"] in ("2", "2.00") for r in l2["rows"]), l2
 

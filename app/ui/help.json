@@ -89,7 +89,7 @@
    "hover": "Every step's readings, in a table under the graph.",
    "title": "The steps table",
    "paras": [
-    "Every step of the sweep: what was played, the input range it used, and for each channel its gain, phase and THD+N (a level sweep shows the level in place of the phase). Reads is how many readings the step took to settle; ✕ marks one that never did. Data (CSV), above the table, saves every reading of every step for a spreadsheet.",
+    "Every step of the sweep: what was played, the input range it used, and for each channel its gain, phase and THD+N (a level sweep shows the level in place of the phase). Tries is how many readings the step took to settle (Reads, in earlier versions); ✕ marks one that never did. Data (CSV), above the table, saves every reading of every step for a spreadsheet.",
     "Click a step for its own spectrum and waveform under the table, as it was recorded: the harmonics at that frequency or level, and the waveform triggered on the tone with its residual, so you can watch clipping arrive step by step. Previous and Next walk through them; a step that clipped says so in red.",
     "Click a heading to sort the steps by that column (the worst THD+N first, say), again to turn the order round; # puts them back in the order they were played."
    ]
