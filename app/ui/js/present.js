@@ -175,15 +175,17 @@
   P.figureColumns = (head, rows, numeric) => (head || []).map((h, i) => (numeric ? numeric.indexOf(i) >= 0
     : i > 0 && rows.length > 0 && rows.every((r) => { const t = cellText(r[i]).trim(); return !t || P.isFigure(t); }) && rows.some((r) => cellText(r[i]).trim())));
   // (more: the producer's whole finding for a row, offered under its last cell where it says more than the few words)
-  const tableHtml = (head, rows, cls, numeric, more) => {
+  // (tips: a row each, {column: words} for a cell that says why it is as it is when pointed at, as a dash not worked out)
+  const tableHtml = (head, rows, cls, numeric, more, tips) => {
     const rowHeads = /^(Record|Reading|Channel)$/.test((head || [])[0] || ''), figs = P.figureColumns(head, rows, numeric);
     return `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr>${r.map((x, i) => {
       const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>All it found</summary><div>${escNb(more[ri])}</div></details>` : '';
-      return i === 0 && rowHeads ? `<th scope="row" class="what">${escNb(cellText(x))}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${escNb(cellText(x))}${add}</td>`;
+      const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(cellText(x) + ': ' + tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
+      return i === 0 && rowHeads ? `<th scope="row" class="what">${said}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${said}${add}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // a table that may be wider or longer than its box scrolls inside a box marked for it, reachable by keyboard
-  const scrollBox = (html, label) => `<div class="table-scroll ck-scroll" data-name="${esc(label)}">${html}</div>`;
+  const scrollBox = (html, label, cls) => `<div class="table-scroll ck-scroll${cls ? ' ' + cls : ''}" data-name="${esc(label)}">${html}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
   const noteParts = (n) => { const m = /^(.*?\((?:left|right)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
@@ -335,7 +337,8 @@
     const tb = ev.shown && (ev.shown.rows || []).length ? ev.shown : ev;
     const rows = (tb.rows || []).map((row) => row.map((c) => (typeof c === 'string' ? QA.present.named(page, P.plain(P.public(c))) : c)));
     const more = (tb.more || []).map((m) => (m ? QA.present.named(page, P.plain(P.public(m))) : m));
-    const table = rows.length ? (rows.length > 8 ? scrollBox(tableHtml(tb.head, rows, 'ev', tb.numeric, more), r.name + ': evidence') : tableHtml(tb.head, rows, 'ev', tb.numeric, more)) : '';
+    // an opened check's evidence in a box of its own: sideways when the column is narrower than it, and down above eight rows
+    const table = rows.length ? scrollBox(tableHtml(tb.head, rows, 'ev', tb.numeric, more, tb.tips), r.name + ': evidence', 'ev-box' + (rows.length > 8 ? ' ev-tall' : '')) : '';
     const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${esc(QA.present.named(page, P.public(w)))}</div>`).join('');
     const stored = [].concat(ev.stored || []).filter(Boolean);
     const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';

@@ -241,3 +241,10 @@ def test_the_no_dropouts_evidence_is_one_record_a_row_failed_first_then_inconclu
     assert all(re.fullmatch(r"[+−]?\d+ dBV(, repeat)?|the next range up|repeat|not recorded", r[1]) for r in rows), [r[1] for r in rows]
     assert all(r[4] == "—" or re.fullmatch(r"\d+\.\d (ns|µs|ms)", r[4]) for r in rows), [r[4] for r in rows]
     assert not any("; " in r[0] for r in rows)                        # never two records in one row
+    # a dash where a record has no smallest slip says why when pointed at: a record that failed was not worked out
+    tips = sh["tips"]
+    assert len(tips) == 17
+    for r, t in zip(rows, tips):
+        assert (t or {}).get("4") == (None if r[4] != "—" else "Not worked out for a record that failed" if r[3].startswith("✗")
+                                       else "Not worked out for this record"), (r, t)
+    assert any(r[4] == "—" and r[3].startswith("✗") for r in rows)

@@ -947,3 +947,11 @@ details.menu:not([open]) > .menu-items { display: none; }
 .graph-acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* a long evidence table scrolls in its box, its header row in view */
 .ck-scroll .dt thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+
+/* the run's checks keep to their box: an opened check's evidence scrolls sideways in a box of its own, never the run's
+   table, and above eight rows down as well, its headings held at the top */
+.ck-run { table-layout: fixed; }
+.ck-grid .table-scroll.ck-scroll.ev-box { overflow: auto; max-width: 100%; }
+.ck-grid .table-scroll.ck-scroll.ev-tall { max-height: 320px; }
+.ev-box > .dt.ev { min-width: 600px; }
+.ck-ev .ev-box > .dt.ev td { overflow-wrap: normal; }

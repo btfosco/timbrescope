@@ -1076,8 +1076,8 @@ def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None
     """Continuity's evidence as the window tables it: a row a record (its label in the first cell, for the page to name
     as its tone and the input range it was read on), the smallest slip it could show as a figure of its own, what was
     found in a few words, and the producer's whole finding beside it where it says more ({head, rows, numeric, more:
-    [whole finding or None, a row each]}). What failed comes first, then what could not tell, then the rest in the
-    order played."""
+    [whole finding or None, a row each], tips: [{column: words} or None, a row each]}: a dash where no slip was worked
+    out says why when pointed at). What failed comes first, then what could not tell, then the rest in the order played."""
     rows, more = [], []
     for r in _continuity_records(f, reasons):
         few = short_finding(r["words"])
@@ -1085,7 +1085,12 @@ def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None
         more.append(r["words"] if len(r["words"]) > SHORT_FINDING and _says_more(r["words"]) else None)
     rank = lambda i: 0 if rows[i][3].startswith(LABELS["failed"][0]) else 1 if rows[i][3].startswith(LABELS["inconclusive"][0]) else 2  # noqa: E731
     order = sorted(range(len(rows)), key=lambda i: (rank(i), i))
-    return {"head": CONTINUITY_SHOWN, "numeric": [4], "rows": [rows[i] for i in order], "more": [more[i] for i in order]}
+    tips = [({"4": SLIP_NOT_WORKED_OUT[rank(i) == 0]} if rows[i][4] == _text.DASH else None) for i in order]
+    return {"head": CONTINUITY_SHOWN, "numeric": [4], "rows": [rows[i] for i in order], "more": [more[i] for i in order], "tips": tips}
+
+
+# a record's smallest slip not worked out: why, on its dash (one that failed, one that didn't)
+SLIP_NOT_WORKED_OUT = {True: "Not worked out for a record that failed", False: "Not worked out for this record"}
 
 
 def _says_more(words: str) -> bool:

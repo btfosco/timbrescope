@@ -533,3 +533,36 @@ def test_the_cell_check_finds_a_cell_past_its_column_and_passes_one_that_breaks_
             srv.stop()
     assert any("0.0012" in x for x in got["bad"]) and got["whole"], got
     assert not got["good"], got
+
+
+def test_an_opened_check_s_evidence_fits_its_box_at_1280_or_scrolls_in_its_own_box(tmp_path):
+    """No dropouts opened from the notice at 1280 wide: the run's table never scrolls sideways (what to do and the
+    evidence's last column inside it), the evidence scrolls in a box of its own, held to a height above eight rows, and a
+    dash for a slip not worked out says why when pointed at."""
+    js = """(async function () {
+      var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      document.querySelector('[data-act=nav][data-page=thd]').click(); for (var i = 0; i < 50 && QA.page() !== 'thd'; i++) await sleep(100);
+      await sleep(1500);
+      var b = document.querySelector('[data-act=present-notice]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+      await sleep(1500);
+      var run = document.querySelector('.ck-scroll[data-name="Checks of the whole run"]'), ev = document.querySelector('.ck-scroll[data-name$=": evidence"]');
+      if (!run || !ev) return { missing: [!!run, !!ev] };
+      var R = run.getBoundingClientRect(), E = ev.getBoundingClientRect();
+      var todo = Array.prototype.find.call(run.querySelectorAll('b'), function (x) { return x.textContent === 'What to do:'; });
+      var T = todo && todo.parentElement.getBoundingClientRect();
+      var tip = Array.prototype.map.call(ev.querySelectorAll('tbody tr'), function (tr) { var c = tr.children[4]; var t = c && c.querySelector('[data-tip]'); return [tr.children[3].textContent.trim().charAt(0), c ? c.textContent.trim() : '', t ? t.getAttribute('data-tip') : null]; });
+      return { runSide: run.scrollWidth - run.clientWidth, evInside: E.right <= R.right + 1 && E.left >= R.left - 1, todoInside: !!T && T.right <= R.right + 1,
+               evHeight: ev.clientHeight, evRows: ev.querySelectorAll('tbody tr').length, evSide: getComputedStyle(ev).overflowX, tips: tip };
+    })()"""
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("a"))
+        try:
+            got = b.run(srv.url + "/", 1280, 800, READY, [{"eval": js}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert "missing" not in got, got
+    assert got["runSide"] <= 1 and got["evInside"] and got["todoInside"], got
+    assert got["evRows"] > 8 and got["evHeight"] <= 340 and got["evSide"] == "auto", got
+    failed = [t for t in got["tips"] if t[0] == "✗" and t[1] == "—"]
+    assert failed and all(t[2] == "Not worked out for a record that failed" for t in failed), got["tips"]
