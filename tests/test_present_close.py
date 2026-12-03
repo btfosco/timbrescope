@@ -34,15 +34,18 @@ def test_a_failed_continuity_never_says_that_nothing_is_withheld():
             assert not re.search(r"No reading is (?:withheld|clipped)", x["text"]), x["text"]
 
 
-def test_withheld_readings_are_counted_per_channel_over_every_reading_of_the_record():
+def test_withheld_readings_are_counted_a_reading_a_row_over_every_reading_of_the_record():
+    """(Changed on purpose: counted as Every reading counts them, a reading a row with both channels in it, so the
+    notice and Every reading give one figure; it counted each channel.)"""
     got, res = _continuity_failed(ux("a"))
-    n = 0
+    rows = set()
     for p in res["dac"]["results"]:
         for r in p.get("readings") or []:
             if r.get("key") == "thdn":                 # every THD+N of the run, either channel, shown or not
                 r["reason"] = "withheld: a slip in the stream was found in the record of t0, one range up (7.3)"
                 r["value"] = None
-                n += 1
+                rows.add((p.get("procedure"), r.get("key")))
+    n = len(rows)
     p = PR.present("thd", dict(got, results=res))
     bad = next(x for x in p["notices"] if x["level"] == "bad")
     # (the readings that use that record, both kinds said: changed on purpose)
