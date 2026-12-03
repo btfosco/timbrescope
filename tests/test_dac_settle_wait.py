@@ -202,6 +202,72 @@ def test_with_the_setting_at_0_nothing_waits(tmp_path):
     bench.stream.close()
 
 
+def test_a_stop_during_the_last_discard_takes_no_reading(tmp_path):
+    bench = Bench(tmp_path)
+    stop = []
+    r = bench.runner(0.3, should_stop=lambda: bool(stop))
+    plan = _plan(20.0)
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    first = r.capture(plan)
+    real = bench.qa.record
+
+    def record(m, *a, **k):
+        got = real(m, *a, **k)
+        stop.append(m)                         # the stop comes while this piece of the wait is being recorded
+        return got
+    bench.qa.record = record
+    with pytest.raises(RUN.Stopped):
+        r.capture(plan, CP.second_range(int(first.input_range), None)["up"])
+    assert stop and n not in stop, stop        # one piece of the wait, crossing its end, and no reading after it
+    bench.stream.close()
+
+
+def test_a_clock_that_stalls_ends_the_wait_on_the_seconds_recorded(tmp_path):
+    bench = Bench(tmp_path)
+    stalled = []                                 # the clock runs for the first capture, then stands still
+    r = RUN.Runner(bench.qa, bench.stream, settle_s=2.0, mains_hz=50.0,
+                   clock=lambda: stalled[0] if stalled else float(bench.fake.source_time_s))
+    plan = _plan(20.0)
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    first = r.capture(plan)
+    stalled.append(float(bench.fake.source_time_s))
+    real, pieces = bench.qa.record, []
+
+    def record(m, *a, **k):
+        if m != n:
+            pieces.append(m)
+            assert len(pieces) < 50, "the wait never ends"
+        return real(m, *a, **k)
+    bench.qa.record = record
+    r.capture(plan, CP.second_range(int(first.input_range), None)["up"])
+    assert 2.0 <= sum(pieces) / FS <= 2.0 + 2048 / FS, sum(pieces) / FS
+    bench.stream.close()
+
+
+def test_a_converter_that_unmutes_late_is_waited_for_from_when_the_level_was_last_seen_moving(tmp_path):
+    # the converter's output stays silent for a second after the play command returns: the level wait's probes see
+    # no line, then the tone arriving, and the record starts at least the setting after that
+    bench = Bench(tmp_path)
+    late = {}
+
+    def unmute(dac, v, span):
+        t = span.t0_s + (np.arange(v.shape[0]) - span.pad) / float(span.fs)
+        return v * (t >= late.get("at", math.inf))[:, None]
+    bench.dac.extra_stages.append(unmute)
+    play = bench.stream.play
+
+    def played(feed, **k):
+        late["at"] = float(bench.fake.source_time_s) + 1.0
+        return play(feed, **k)
+    bench.stream.play = played
+    r = bench.runner(2.0)
+    plan = _plan(1000.0, ranges="one")
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    r.capture(plan, 12)
+    assert _start(bench, n) - late["at"] >= 2.0, (_start(bench, n), late["at"])
+    bench.stream.close()
+
+
 def _played_from(tmp_path):
     bench = Bench(tmp_path)
     r = bench.runner(2.0)
