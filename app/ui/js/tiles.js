@@ -162,7 +162,7 @@
     // the leakage message [design F4/F5 4] under the foot, with its (i): a flag on the readings above it, which stand
     // as read
     const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${esc(opts.leak)} ${QA.infoBtn('leak_limited', 'About ' + LEAK_HEAD.toLowerCase())}</div>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(opts.info || topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${leak}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${leak}${opts.menus || ''}</div>`;
   };
   // -- how a spectrum was read [design F4/F5 2, 4, 5]: the leakage message on the tile of each reading it flags,
   // the four costs of the window the readings were read through, the blocks' overlap and the averages in effect. The
@@ -1283,8 +1283,8 @@
     return null;
   };
   // The path checks by the names the design gives them [design 6] (DoP is the format's own name [DoP 1.1; design 4.4])
-  const DAC_PATH_LABELS = { readback: 'Read-back', dop: 'DoP markers', 'de-emphasis': 'De-emphasis', 'bit for bit': 'Bit for bit' };
-  QA.dacPathLabel = (name) => { name = String(name || 'check'); return DAC_PATH_LABELS[name] || name.charAt(0).toUpperCase() + name.slice(1); };
+  // a path check's name on a run's tiles: the registry's, as everywhere (QA.pathCheck)
+  QA.dacPathLabel = (name) => QA.pathCheck(String(name || 'check')).name;
   // A figure to three significant figures, never in exponent form, the minus sign U+2212, no trailing zeros (dac.text.sig's
   // rule: 2 V, −0.5 dB, −0.00000234 dB, 123000 Hz)
   // The magnitude a, rounded to dp decimal places (dp < 0: to tens, hundreds, ...) as Python's round() does: on the
@@ -1564,7 +1564,8 @@
       const name = String(p.name || 'check'), word = QA.DAC_PATH_WORDS.indexOf(p.word) >= 0 ? p.word : DASH;
       const rw = word === DASH ? dacDash('L R', 'the check came back without one of its four words')
         : row('L R', word, '', '', word === 'failed', word === 'not shown' || word === 'cannot tell');
-      out.push(tile(QA.dacPathLabel(name), 'dac_path_words', [rw].concat(dacPilotRows(p)), String(p.detail || '')));
+      const pc = QA.pathCheck(name);
+      out.push(tile(pc.name, 'dac_path_words', [rw].concat(dacPilotRows(p)), String(p.detail || ''), pc.topic ? { info: pc.topic } : {}));
     });
     // the readings the headline leaves out that a reader can't do without: the products of the peaks test under their
     // meaning, the change from the lower copy [design 10.2 X12; design errata E14]; each line at an odd multiple, named

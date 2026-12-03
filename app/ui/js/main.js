@@ -157,13 +157,14 @@
   // on a page drawn from its presentation (Level & distortion's run), the other pages being named here as each is made
   // to keep its units with their figures.
   const UNIT = /(?:^|[\s(·])((?:dB(?:V|u|c|FS|r|A)?|[kM]?Hz|[mµn]?V|[mµn]?s|ppm|%))(?=$|[\s),·;])/g;
-  QA.unitsAsWritten = () => {
+  QA.unitsAsWritten = (every) => {
     const out = [], main = document.getElementById('workMain') || document.getElementById('main');
     if (!main || typeof NodeFilter === 'undefined' || !document.createTreeWalker || !document.createRange) return out;
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .plot, .sr, [hidden]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
     const range = document.createRange();
-    const pg = QA.page && QA.page(), lines = !!(QA.present && pg && QA.present.of(pg));
+    // a unit alone on a line: on the pages that keep each figure with its unit (QA.UNITS_KEPT), or everywhere when asked
+    const pg = QA.page && QA.page(), lines = !!every || !!(QA.present && pg && QA.present.of(pg)) || (QA.UNITS_KEPT || []).indexOf(pg) >= 0;
     let n;
     while ((n = walk.nextNode())) {
       const t = n.textContent, tt = getComputedStyle(n.parentElement).textTransform;
@@ -1315,7 +1316,7 @@
       QA.graph.invalidate(); QA.render(); return true;
     }
     if (name === 'plot-height') { const h = +a.px; if (!isFinite(h)) return false; ui.plotFill = false; ui.plotH = Math.max(200, Math.min(1600, Math.round(h))); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
-    if (name === 'topic-close') { if (!ui.topic) return false; ui.topic = null; QA.render(); return true; }
+    if (name === 'topic-close') { if (!ui.topic) return false; ui.topic = null; QA.topicClosed(); return true; }
     if (name === 'cursor' || name === 'cursor-clear' || name === 'pin' || name === 'pin-remove' || name === 'pins-clear' || name === 'marker' || name === 'marker-close') {
       const pg = QA.page(), M = QA.isMeas(pg) ? QA.graph.model() : null;        // the graph on show, in its own units
       if (!M) return false;
@@ -1383,7 +1384,15 @@
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
   QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
-  QA.on('topic-close', () => { QA.S.ui.topic = null; QA.render(); });
+  // a topic closed: drawn without it, the keyboard back on the (i) that opened it
+  QA.topicClosed = () => {
+    const from = QA.S.ui.topicFrom; QA.S.ui.topicFrom = null;
+    QA.render(); QA.renderNow();
+    if (!from) return;
+    const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === from.topic && !x.closest('#guide'));
+    const el = same[from.i] || same[0]; if (el && el.focus) el.focus();
+  };
+  QA.on('topic-close', () => { QA.S.ui.topic = null; QA.topicClosed(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
   // -- projects
   QA.on('project-new', async () => {
@@ -1470,7 +1479,11 @@
       if (fn) { Promise.resolve().then(() => fn(t, e)).catch((err) => QA.fail(err)); }
       return;
     }
-    if (t.dataset.topic) { QA.openTopic(t.dataset.topic); return; }
+    if (t.dataset.topic) {
+      // the (i) that opened the topic, found again when the topic is closed: the keyboard goes back to it
+      if (!t.closest('#guide')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('#guide')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
+      QA.openTopic(t.dataset.topic); return;
+    }
     if (t.dataset.set && t.dataset.v !== undefined) {
       const [g, k] = t.dataset.set.split('.');
       const cs = t.closest('[data-creator-step]');

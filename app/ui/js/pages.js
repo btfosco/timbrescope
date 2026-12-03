@@ -655,7 +655,7 @@
   QA.sortHead = (table, heads, defKey, defDir) => {
     const st = QA.sortOf(table, defKey, defDir);
     // each heading's hover line (h[3]) says what the column holds; a sortable one adds that a click sorts by it
-    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" title="${esc(h[3] ? h[3] + '; click sorts' : 'Sort by this column')}">${esc(h[1])}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}"${h[3] ? ` title="${esc(h[3])}"` : ''}>${esc(h[1])}</span>`)).join('');
+    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" ${h[3] ? `data-tip="${esc(h[3] + '; click sorts')}" aria-description="${esc(h[3])}"` : 'title="Sort by this column"'}>${esc(h[1])}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}"${h[3] ? ` tabindex="0" data-tip="${esc(h[3])}" aria-description="${esc(h[3])}"` : ''}>${esc(h[1])}</span>`)).join('');
   };
 
   // -- the harmonics table: every harmonic to H20, both channels, with phase ---------------------------------------------------------
@@ -694,7 +694,7 @@
     // (a floor to one decimal, as the levels read in the same column; each cell kept on one line, its unit with its figure)
     const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 1) + ' dBV' : 'floor ' + m(h.floorDbc, 1) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw">${esc(QA.hz(x.hz))}</span><span class="nw" style="${cl}">${esc(lvl(x.L))}</span><span class="nw" style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span class="nw" style="${cr}">${esc(lvl(x.R))}</span><span class="nw" style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(QA.hz(x.hz))}</span><span class="nw" style="${cl}">${esc(lvl(x.L))}</span><span class="nw" style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span class="nw" style="${cr}">${esc(lvl(x.R))}</span><span class="nw" style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
@@ -922,11 +922,9 @@
   // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
   // -- the DAC page [design 12.7]: the DAC as set up, from GET /state's dac block and the dac run on show ------------------
   // The path checks by name, as a person reads them (dac.model.PATH_CHECKS)
-  const PATH_NAMES = { readback: 'Format the device reported', rate: 'Rate', level: 'Level', 'word length (toggle)': 'Word length, by toggling bits', 'word length (sub-LSB tone)': 'Word length, by a tone under 1 LSB',
-    'word length (dither)': 'Word length, by its dither', continuity: 'Continuity', channels: 'Channels', dop: 'DoP', 'de-emphasis': 'De-emphasis', 'bit for bit': 'Bit for bit' };
   const topicOr = (want, have) => (QA.S.help.topics[want] ? want : have);      // a guide topic once it is written, else its neighbour
   // A tile drawn as the readings' tiles are (app.css .tile): a head, rows of a figure, its unit and the note beside it
-  const dTile = (key, label, topic, rows, foot, cls) => `<div class="tile${cls ? ' ' + cls : ''}" data-tile="${esc(key)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span></div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}</div>`;
+  const dTile = (key, label, topic, rows, foot, cls) => `<div class="tile${cls ? ' ' + cls : ''}" data-tile="${esc(key)}"><div class="tile-head"><span>${QA.titleInfo(label, QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span></div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}</div>`;
   // a figure, a '<' or '>' bound, or a dash, never a dash without its reason, and no unit after one (QA.unreadable's rules)
   const dRow = (c, value, unit, sub) => {
     const fig = /\d/.test(String(value));
@@ -938,9 +936,10 @@
   // A path check as a word tile: one of the four words of [design 6], exactly (dac.model.WORDS), what was seen under it
   QA.dacWordTile = (p) => {
     const word = QA.DAC_WORDS.indexOf(p.word) >= 0 ? p.word : null;
-    const name = PATH_NAMES[p.name] || (p.name ? String(p.name).charAt(0).toUpperCase() + String(p.name).slice(1) : 'A check');
+    const pc = QA.pathCheck(p.name), T = pc.topic && (QA.S.help.topics || {})[pc.topic];
+    const name = pc.name;
     const row = word ? `<div class="trow"><span class="tval tword">${esc(word)}</span></div>` : dRow('', '—', '', 'no word given');
-    return dTile('dac_path', name, topicOr('dac_path_words', 'dac_checks'), [row], p.detail || '', 'dac-word w-' + (word || 'none').replace(/ /g, '-'));
+    return dTile('dac_path', name, T ? pc.topic : topicOr('dac_path_words', 'dac_checks'), [row], p.detail || '', 'dac-word w-' + (word || 'none').replace(/ /g, '-'));
   };
   function dacPage() {
     const st = QA.S.server, S = st.settings, sd = st.dac || {}, d = S.dac || {};

@@ -403,7 +403,7 @@ def check_topics() -> Dict[str, Dict[str, Any]]:
         paras = [INFO[fam]]
         if FORMERLY.get(fam) and FORMERLY[fam] != name:
             paras.append(f"Earlier versions called this check “{FORMERLY[fam]}”.")
-        out[topic(fam)] = {"title": name, "paras": paras}
+        out[topic(fam)] = {"hover": hover(fam), "title": name, "paras": paras}       # the hover line on the check's (i), wherever it is named
     return out
 
 # what a check bears on: the readings (by key code) a family's outcome can move, and whether it bears on every
@@ -1069,28 +1069,23 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None)
     return out
 
 
-CONTINUITY_SHOWN = ["Record", "Channel", "Result", "Could show a slip of", "What was found"]
+CONTINUITY_SHOWN = ["Tone", "Read on", "Channel", "Result", "Could show a slip of", "What was found"]
 
 
 def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Continuity's evidence as the window tables it: the smallest slip a record could show as a figure of its own,
-    what was found in a few words, and the producer's whole finding beside it where it says more ({head, rows,
-    numeric, more: [whole finding or None, a row each]})."""
-    found: Dict[tuple, List[str]] = {}
-    whole: Dict[tuple, str] = {}
+    """Continuity's evidence as the window tables it: a row a record (its label in the first cell, for the page to name
+    as its tone and the input range it was read on), the smallest slip it could show as a figure of its own, what was
+    found in a few words, and the producer's whole finding beside it where it says more ({head, rows, numeric, more:
+    [whole finding or None, a row each]}). What failed comes first, then what could not tell, then the rest in the
+    order played."""
+    rows, more = [], []
     for r in _continuity_records(f, reasons):
         few = short_finding(r["words"])
-        key = (r["ch"], r["said"], few, _slip_fixed(r["slip"]))
-        found.setdefault(key, []).append(r["label"])
-        whole[key] = "; ".join(dict.fromkeys(([whole[key]] if key in whole else []) + [r["words"]]))
-    rows, more = [], []
-    for key, labels in found.items():
-        ch, said, few, slip = key
-        rows.append(["; ".join(labels), ch, said, slip, few])
-        w = whole[key]
-        more.append(w if len(w) > SHORT_FINDING and _says_more(w) else None)
-    order = sorted(range(len(rows)), key=lambda i: 0 if rows[i][2].startswith(LABELS["failed"][0]) else 1)
-    return {"head": CONTINUITY_SHOWN, "numeric": [3], "rows": [rows[i] for i in order], "more": [more[i] for i in order]}
+        rows.append([r["label"], "", r["ch"], r["said"], _slip_fixed(r["slip"]), few])
+        more.append(r["words"] if len(r["words"]) > SHORT_FINDING and _says_more(r["words"]) else None)
+    rank = lambda i: 0 if rows[i][3].startswith(LABELS["failed"][0]) else 1 if rows[i][3].startswith(LABELS["inconclusive"][0]) else 2  # noqa: E731
+    order = sorted(range(len(rows)), key=lambda i: (rank(i), i))
+    return {"head": CONTINUITY_SHOWN, "numeric": [4], "rows": [rows[i] for i in order], "more": [more[i] for i in order]}
 
 
 def _says_more(words: str) -> bool:

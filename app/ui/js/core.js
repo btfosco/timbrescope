@@ -112,6 +112,24 @@ window.QA = (() => {
   };
   // a run's words as it kept them, with a true minus sign before a figure (as the tiles print it): "−21.2 dB"
   QA.minus = (s) => String(s === null || s === undefined ? '' : s).replace(/(^|[^\w.\-])-(?=\d)/g, '$1−');
+  // A title and the (i) after it: the title's last word (a figure with its unit, where it ends in one) and the (i) kept
+  // together on one line, so the (i) is never alone on a line of its own; figures with their units kept whole
+  QA.titleInfo = (label, info) => {
+    const t = String(label || ''), m = /(?:[−+\-]?\d[\d.,]* )?\S+$/.exec(t), cut = m ? m.index : t.length;
+    return QA.keepUnits(QA.esc(t.slice(0, cut))) + `<span class="nw">${QA.esc(t.slice(cut))}${info || ''}</span>`;
+  };
+  // the pages besides Level & distortion whose figures and units the window keeps together throughout (QA.unitsAsWritten
+  // reads a unit alone on a line there too); the others still have notes under a tile that may part them
+  QA.UNITS_KEPT = ['tvf', 'tvl', 'xtalk'];
+  // A path check of a DAC run, by the family the checks' registry gives it (dac.names; its Guide topic check_<family>
+  // holds its name, hover line and paragraph): the same name and (i) on the DAC page, on a run's tiles and in its checks.
+  // From the name the check carries (dac.model.PATH_CHECKS); a name the registry doesn't know keeps its own words.
+  QA.PATH_FAMILY = { readback: 'readback', rate: 'rate', level: 'level', 'word length (toggle)': 'wordlength', 'word length (sub-LSB tone)': 'sublsb',
+    'word length (dither)': 'dither', continuity: 'continuity', channels: 'channels', dop: 'dop', 'de-emphasis': 'deemphasis', 'bit for bit': 'bitforbit' };
+  QA.pathCheck = (name) => {
+    const fam = QA.PATH_FAMILY[name], T = fam && ((QA.S.help || {}).topics || {})['check_' + fam], n = String(name || 'check');
+    return { fam: fam || null, topic: T ? 'check_' + fam : null, name: T ? T.title : n.charAt(0).toUpperCase() + n.slice(1) };
+  };
   QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.
@@ -280,7 +298,9 @@ window.QA = (() => {
   };
   QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
-  QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" title="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
+  // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
+  // the browser's title "About …"
+  QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
 
   // -- the store ------------------------------------------------------------------------------------------------------------
   let saved = {};

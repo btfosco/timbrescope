@@ -68,7 +68,24 @@ def window_js(tmp_path: Path, body: str, state: dict, schema: dict, ui: dict | N
     f.write_text(src, encoding="utf-8")
     p = subprocess.run(["osascript", "-l", "JavaScript", str(f)], capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr
-    return json.loads(p.stdout)
+    return as_words(json.loads(p.stdout))
+
+
+# A tile's title keeps its last word with its (i), and a figure with its unit, each in a span that only stops a line
+# breaking inside it (class "nw", no other attribute): the tests read the window's markup with those spans taken off,
+# as the words a person reads (changed on purpose when the titles took them)
+_NW_INFO = re.compile(r'<span class="nw">([^<]*)(<button[^>]*class="info"[^>]*>(?:(?!</button>).)*</button>)</span>', re.S)
+_NW = re.compile(r'<span class="nw">([^<]*)</span>')
+
+
+def as_words(x):
+    if isinstance(x, str):
+        return _NW.sub(r"\1", _NW_INFO.sub(r"\1\2", x))
+    if isinstance(x, list):
+        return [as_words(v) for v in x]
+    if isinstance(x, dict):
+        return {k: as_words(v) for k, v in x.items()}
+    return x
 
 
 @pytest.fixture
@@ -2910,10 +2927,10 @@ def _foots(html):
     """Each tile's label and foot, as text: {label: foot}."""
     out = {}
     for t in re.split(r'<div class="tile(?=[ "])', html)[1:]:
-        lab = re.search(r'<div class="tile-head"><span>(.*?)</span>', t)
+        lab = re.search(r'<div class="tile-head"><span>(.*?)<button', t)
         ft = re.search(r'<div class="tfoot">(.*?)</div>', t)
         if lab:
-            out[lab.group(1)] = ft.group(1) if ft else ""
+            out[re.sub(r'<[^>]+>', '', lab.group(1))] = ft.group(1) if ft else ""      # the title up to its (i), as words
     return out
 
 
@@ -3387,7 +3404,7 @@ def test_a_level_sweep_s_output_level_view_says_against_level_once_reports2_28(a
 
 def _tile(html, label):
     """One tile's html, by its label."""
-    return next(t for t in re.split(r'<div class="tile(?=[ "])', html)[1:] if re.search(r'<div class="tile-head"><span>' + re.escape(label) + '</span>', t))
+    return next(t for t in re.split(r'<div class="tile(?=[ "])', html)[1:] if re.sub(r'<[^>]+>', '', (re.search(r'<div class="tile-head"><span>(.*?)<button', t) or re.search('()', '')).group(1)) == label)
 
 
 def test_the_noise_density_tiles_print_no_finer_than_the_reading_resolves(app):
@@ -3611,7 +3628,7 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
         assert "FAIL" not in ans and "PASS" not in ans
         tiles = {}
         for t in re.split(r'<div class="tile[^"]*" data-tile=', ans)[1:]:
-            title = re.search(r'<div class="tile-head"><span>(.*?)</span>', t).group(1)
+            title = re.sub(r'<[^>]+>', '', re.search(r'<div class=\"tile-head\"><span>(.*?)<button', t).group(1))
             tiles.setdefault(title, [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r)).replace("&gt;", ">").strip()
                                      for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)])
         for name in ("THD", "THD+N", "THD+N is made of", "SNR", "SINAD and ENOB", "Residual levels"):

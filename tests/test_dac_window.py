@@ -101,7 +101,7 @@ def _tiles(block: str):
     out = []
     for p in parts[1:]:
         key = re.search(r'data-tile="([^"]*)"', p).group(1)
-        label = html.unescape(re.search(r'<div class="tile-head"><span>(.*?)</span>', p).group(1))
+        label = html.unescape(re.sub(r'<[^>]+>', '', re.search(r'<div class=\"tile-head\"><span>(.*?)<button', p).group(1)))
         out.append((key, label, p))
     return out
 
@@ -143,7 +143,8 @@ def test_the_dac_page_draws_the_state_s_dac_block_with_the_four_words_and_readab
     tiles = _tiles(ex)
     words = [(label, _rows(t)[0][0]) for key, label, t in tiles if key == "dac_path"]
     # the path checks as word tiles: exactly the four words, in the checks' order, each with what was seen
-    assert words == [("Rate", "confirmed"), ("Level", "not shown"), ("Word length, by toggling bits", "cannot tell"), ("Continuity", "failed")]
+    # each path check under the name the checks' registry gives it, as on every page (changed on purpose)
+    assert words == [("DAC runs at the rate sent", "confirmed"), ("Output level vs maker and past runs", "not shown"), ("Bits in use, by toggling", "cannot tell"), ("No dropouts", "failed")]
     assert sorted({w for _, w in words}) == sorted(WORDS) and "passed" not in ex.lower()
     for p in PATHS:
         assert html.escape(p["detail"], quote=False).replace("'", "&#39;") in ex or p["detail"] in html.unescape(ex)

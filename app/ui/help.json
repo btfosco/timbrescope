@@ -86,6 +86,7 @@
    ]
   },
   "steps_table": {
+   "hover": "Every step's readings, in a table under the graph.",
    "title": "The steps table",
    "paras": [
     "Every step of the sweep: what was played, the input range it used, and for each channel its gain, phase and THD+N (a level sweep shows the level in place of the phase). Reads is how many readings the step took to settle; ✕ marks one that never did. Data (CSV), above the table, saves every reading of every step for a spreadsheet.",
@@ -117,24 +118,28 @@
    ]
   },
   "session_device": {
+   "hover": "What the device is, in your words.",
    "title": "Device",
    "paras": [
     "What the device is, in your words: “Line stage”, “Phono preamp, MM”, “Push-pull EL84 amp”."
    ]
   },
   "session_model": {
+   "hover": "The model, or build and revision, recorded with runs.",
    "title": "Model or build",
    "paras": [
     "A model number, or the build and revision for your own designs: “Rev B, recapped 2026-11”."
    ]
   },
   "session_serial": {
+   "hover": "Serial number or label, to tell two units apart.",
    "title": "Serial",
    "paras": [
     "The serial number or your own label, to tell two of the same device apart in the run history and reports."
    ]
   },
   "session_tubes": {
+   "hover": "Which valves or op-amps are fitted, recorded with runs.",
    "title": "Valves or op-amps fitted",
    "paras": [
     "Which active parts are in, with makes or positions if they matter: “V1 12AX7 Telefunken, V2 12AU7 RCA”, or “U3 OPA1612”. Swap one, run again, and both runs sit in the run history, labelled. Leave it empty where it says nothing."
@@ -147,18 +152,21 @@
    ]
   },
   "session_notes": {
+   "hover": "Anything else worth keeping with the runs.",
    "title": "Notes",
    "paras": [
     "Anything else worth keeping with the runs: warm-up time, mains voltage, what you changed and why."
    ]
   },
   "session_saved": {
+   "hover": "The folder that holds this project.",
    "title": "Where it’s kept",
    "paras": [
     "The project’s folder: project.json (its settings, details, run list and log), runs/ (each run’s record and raw recordings) and reports/. Everything is written as it happens, so nothing is lost if the app quits. Show in Finder opens it."
    ]
   },
   "session_check": {
+   "hover": "Check each run looks like what is connected.",
    "title": "The loopback check",
    "paras": [
     "After each run the app compares what it measured with what the Project says is connected. A straight loopback reads the wiring’s own gain (0 dB; −6 dB for balanced outputs into unbalanced inputs) within ±0.1 dB and, for a frequency response, the analyzer’s own delay, within one frame: 46.3 frames, 0.965 ms, at 48 kHz.",
@@ -172,6 +180,7 @@
    ]
   },
   "gen_signal": {
+   "hover": "Which signal the analyzer plays.",
    "title": "Signal",
    "paras": [
     "Sine: one pure tone, the classic way to read level, THD, THD+N and SNR.",
@@ -187,6 +196,7 @@
    ]
   },
   "gen_round": {
+   "hover": "Move the tone onto an FFT bin, so nothing leaks.",
    "title": "Round to the FFT",
    "paras": [
     "The analysis cuts the recording into blocks and sorts each into narrow slots of frequency, called bins. A tone that does not fit a whole number of cycles in the block smears into the bins beside it: leakage.",
@@ -195,6 +205,7 @@
    ]
   },
   "gen_level": {
+   "hover": "How loud the signal is where the device sees it.",
    "title": "Level at its input",
    "paras": [
     "The signal’s RMS voltage where the device sees it, in dBV: 0 dBV is 1 V RMS, −20 dBV 100 mV, −40 dBV 10 mV. With balanced wiring each leg plays half and the device sees the difference.",
@@ -203,6 +214,7 @@
    ]
   },
   "wiring": {
+   "hover": "Balanced or unbalanced wiring at each end.",
    "title": "Wiring, both ends",
    "paras": [
     "Unbalanced: OUT+ to the device, and its output back to IN+ with a terminator on IN−. Balanced: OUT+ and OUT− to the device’s + and −, and its + and − back to IN+ and IN−. Mixed: the two ends differ, set each on the Signal path page, for a device with, say, an unbalanced input and a balanced output.",
@@ -222,6 +234,7 @@
    ]
   },
   "ceiling": {
+   "hover": "The most the outputs may ever play at the device.",
    "title": "Ceiling",
    "paras": [
     "The most the outputs may play at the device, counted at the peak: the peak of a sine at 0 dBV (1 V RMS, 1.41 V peak) unless this project raises it, on its Project page, for a device that needs more than 1 V in to reach full output (a line stage of little gain, a power amplifier of low sensitivity). It can go to +17.5 dBV (a sine of 7.5 V RMS, 10.6 V peak), half a dB under the analyzer’s largest output. Every signal is checked against it before it plays, whatever its shape: its peak may not pass that sine’s. A signal with less crest factor than a sine carries more RMS at the same peak: a square at the 0 dBV ceiling is up to +3 dBV (1.41 V RMS).",
@@ -237,6 +250,7 @@
    ]
   },
   "range": {
+   "hover": "The analyzer's input range: larger takes more, reads less finely.",
    "title": "Input range",
    "paras": [
     "Each range’s full scale: the largest sine the converter reads before it clips, from 0 dBV (1 V RMS) up to +42 dBV. From +24 dBV up an attenuator switches in (the Atten light). The top two ranges read further than the inputs may be driven: 40 V RMS (+32 dBV) is the most the QA403’s inputs take, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together. So +36 and +42 dBV buy headroom for peaks, not room for a bigger signal. Levels set at the device’s output, level sweeps and the Maximum output search stay under 40 V peak on the inputs, from the gain they have read. A level typed at the generator into a gain not yet measured can’t be checked before it plays: the first block that reads more than 40.5 V peak on an input (40 V, and 0.1 dB for the reading, so a level held at 40 V isn’t stopped) silences the outputs as soon as it is read, ends the run or live mode there saying so (a run of that one block is kept as read), and withdraws the hookup until you confirm it again. Only +30 dBV and up read that far: on +24 dBV and lower the input clips first (at about 22 V peak on +24 dBV), and then nothing is stopped for it, the run or live mode saying only that the input clipped. A run that finishes, and live mode, also check the largest peak their inputs read: past 40.5 V they say so in red, naming the input and the peak.",
@@ -253,6 +267,7 @@
    ]
   },
   "load": {
+   "hover": "What the analyzer's inputs present to the device.",
    "title": "Load on the device",
    "paras": [
     "What the inputs present to the device: 100 kΩ to ground unbalanced, 200 kΩ across IN+ and IN− balanced. High enough not to load a valve stage’s output; a device that expects 600 Ω or 10 kΩ needs a resistor across the input."
@@ -268,6 +283,7 @@
    ]
   },
   "weight": {
+   "hover": "The curve noise and distortion pass through before being added.",
    "title": "Weighting",
    "paras": [
     "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same. It shapes the residual only (THD+N, SNR, noise): the tone’s level, THD and the single harmonics stay unweighted, as on an analyzer whose filter follows its notch.",
@@ -308,6 +324,7 @@
    ]
   },
   "avg": {
+   "hover": "How many readings are combined into one, and how.",
    "title": "Averages",
    "paras": [
     "Several acquisitions combined into one reading, in one of three ways: power, synchronous or exponential. Noise & hum has no synchronous averaging: with no generator there is nothing to lock to. On Square & triangle the periods are averaged in time, as synchronous averaging does.",
@@ -318,6 +335,7 @@
    ]
   },
   "fund": {
+   "hover": "Where the analysis looks for the tone it measures against.",
    "title": "Fundamental",
    "paras": [
     "Where the analysis looks for the tone that THD and THD+N are measured against. Generator: the frequency the outputs play. Strongest peak: whatever is largest in the band, for an outside signal, as long as it stands clear of the noise (else no signal was found, and THD, THD+N and SNR are dashes). Typed: a frequency you give, for an outside tone you know, below 0.95 × half the sample rate (22.8 kHz at 48 kHz). QuantAsylum marks the one in use with a green F."
@@ -331,6 +349,7 @@
    ]
   },
   "thdunit": {
+   "hover": "THD and THD+N in dB or percent.",
    "title": "dB or percent",
    "paras": [
     "THD and THD+N as dB below the tone, or as a percentage: −40 dB is 1 %, −60 dB 0.1 %, −80 dB 0.01 %, −100 dB 0.001 %. Valve gear and loudspeakers are usually quoted in percent, solid-state electronics and converters in dB.",
@@ -358,24 +377,28 @@
    ]
   },
   "extgain": {
+   "hover": "Device gain taken off the readings, for its input-referred figures.",
    "title": "External gain",
    "paras": [
     "A gain taken off the page’s level reading (Level, or Noise) and its spectrum and Bands view (in dBV, dBu, dBr, or W with a load: in V, or W with none, the graph stays in dBV at the analyzer’s inputs), so they refer to the device’s input rather than the analyzer’s; the tile says input-referred. Every other level on the page stays at the analyzer’s inputs (residual levels, peaks, wideband, hum and hiss, the weighted and band figures, the largest hum line and the hum marker’s card, above the audio band, the harmonics and other peaks tables, and the Waveform, Residual, Hum, Envelope and Spectrogram views) and, with a gain typed, says so; output power stays at the device’s output. A report gives that figure on a row of its own, marked so, beside the readings at the analyzer’s inputs. In dBr against the left channel’s level the gain falls out of the ratio, since both levels have it: nothing is taken off the dBr figures, the graph or the report’s row, which is not marked input-referred; only the tile’s small dBV figure is less the gain. Type a preamp’s gain, say 34 dB, and its noise reads as equivalent input noise. 0 dB shows what the analyzer sees. QuantAsylum calls it External gain."
    ]
   },
   "markers": {
+   "hover": "Labels on the tone and harmonics in the spectrum.",
    "title": "Harmonic markers",
    "paras": [
     "Labels on the tone and on each harmonic read in the spectrum: H2 to H5 are kept where there isn’t room for all, and those not counted in THD are drawn faint. Click one for its details: its frequency; per channel its level in dBc, % and the units in use, and its share of THD; and what that harmonic usually points to. The hum lines on Noise & hum work the same way. The cursor still reads any frequency."
    ]
   },
   "mains": {
+   "hover": "The mains frequency hum lines are looked for at.",
    "title": "Mains frequency",
    "paras": [
     "Which frequency the hum lines are looked for at: 60 Hz in North America, 50 Hz in most other places, with its second and third harmonics. The mains frequency and its third harmonic (50 and 150 Hz, or 60 and 180 Hz) usually point to magnetic pickup or a ground loop; twice the mains frequency (100 or 120 Hz) to ripple from a full-wave rectifier. It is the bench’s, for every page: changed, the runs on show are worked out again with it."
    ]
   },
   "snrref": {
+   "hover": "The level signal to noise is measured against.",
    "title": "SNR against",
    "paras": [
     "A signal-to-noise ratio needs a signal: the level you’d call full or nominal for the device, in dBV. The SNR tile is that level minus the noise, and the tile, the readings, the report and the CSV name it (“SNR against 0 dBV”), so runs against different references are never compared as one reading. 0 dBV (1 V) is a fair line-level reference; use the rated output for a power amp.",
@@ -383,6 +406,7 @@
    ]
   },
   "fr_method": {
+   "hover": "How the response is measured: a sweep or stepped tones.",
    "title": "Method",
    "paras": [
     "Log sweep (chirp): one tone gliding from the lowest frequency to the highest, equal time per octave. Gain and phase at every frequency in 2.7 s, and robust against noise. The response is the recording’s spectrum divided by the sweep’s own, read in fractional-octave bands; the delay comes from the impulse response’s peak. Distortion lands ahead of the main response and is cut out of it (the Harmonics view reads it). A device that needs time to settle (an output transformer, a limiter, coupling capacitors after a level change) follows a sweep badly.",
@@ -397,6 +421,7 @@
    ]
   },
   "fr_fade": {
+   "hover": "How long the sweep fades in and out at its ends.",
    "title": "Fade at the ends",
    "paras": [
     "How long the sweep takes to fade in and out (QuantAsylum: chirp window, up to 10 ms). A sweep that starts abruptly splashes energy across the band; a few milliseconds of fade prevents it. 5 ms is plenty."
@@ -409,6 +434,7 @@
    ]
   },
   "points": {
+   "hover": "How many tones the sweep plays, and where.",
    "title": "Points",
    "paras": [
     "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (25, 40, 63, 100 Hz and on, 15 tones to 16 kHz). More points, more detail and more time. The 2/3-octave series is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the points; it starts at 25 Hz and ends at 16 kHz, and the readings at its ends are named for those tones. A tone sits on the nearest FFT bin, so an end tone can land beside its nominal frequency (the third-octave series’ 20 Hz tone plays at about 20.5 Hz): a reading named for 20 Hz or 20 kHz is then taken at that tone, and says where.",
@@ -430,6 +456,7 @@
    ]
   },
   "fr_ref": {
+   "hover": "What each input's response is measured against.",
    "title": "Reference",
    "paras": [
     "Generator: each input against what the generator played, with the analyzer’s own delay (0.965 ms at 48 kHz) taken out. A loopback reads flat.",
@@ -438,6 +465,7 @@
    ]
   },
   "smooth": {
+   "hover": "Average the response over a fraction of an octave.",
    "title": "Smoothing",
    "paras": [
     "Averages the response over a fraction of an octave, to hide fine ripples and show the trend. 1/24 octave keeps detail like a crossover notch; 1/3 octave is usual for speakers and rooms. None is the finest: 96 points to the octave. Any choice is worked out again from the recording at once; nothing is measured again. Flatness, channel match and the phase readings are taken from the smoothed response, so they follow this setting."
@@ -454,6 +482,7 @@
    ]
   },
   "fr_norm": {
+   "hover": "Gain as measured, or relative to its value at one frequency.",
    "title": "Relative or absolute",
    "paras": [
     "Relative: each channel’s gain minus its gain at one frequency, for reading flatness. That frequency is 1 kHz unless you change it under Relative to: 100 Hz for a subwoofer filter, 10 kHz for a tweeter network, the centre of whatever passband the device has. Flatness, the limit lines and the readings at your frequencies all follow it.",
@@ -475,6 +504,7 @@
    ]
   },
   "settling": {
+   "hover": "Read each step again until two readings agree.",
    "title": "Settling",
    "paras": [
     "Measures each step again until two readings in a row agree within the tolerance you pick, up to five tries, and keeps the last. The two are compared on the level of the fundamental, on every input measured; THD and noise are not part of the test. It’s for devices that drift: a valve stage after a big level change, coupling capacitors charging after a frequency change, a transformer at low frequencies, anything still warming up. The Audio Precision calls this settling.",
@@ -504,6 +534,7 @@
    ]
   },
   "st_show": {
+   "hover": "Which reading the graph draws across the steps.",
    "title": "Graph shows",
    "paras": [
     "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; the harmonics; the even and odd sums; or, on a frequency sweep, THD or the harmonics normalised to the device’s response. A level sweep has no phase or SNR view, and offers the output level against the level played. The table under the graph has every step.",
@@ -515,6 +546,7 @@
    ]
   },
   "st_stop": {
+   "hover": "End a level sweep when THD+N passes this.",
    "title": "Stop when THD+N exceeds",
    "paras": [
     "Ends a level sweep at the first step whose THD+N passes the limit and isn’t falling, so the device isn’t driven on into hard clipping. THD+N is read as the table reads it, in the sweep’s band, weighting and window; THD, which counts H2 to H10 up to 0.45 of the sample rate whatever the band, unweighted, stops it too where it reads higher, so a band or weighting that leaves those harmonics out or reads them lower can’t hide clipping (the stop then says THD reached the limit, what THD+N read and, as far as the readings show it, why it read lower: harmonics past the band’s edges, named, or the weighting). Distortion from H11 up counts in THD+N only, and only where the band holds it. A harmonic past 0.45 of the sample rate can be seen by neither: a tone whose third harmonic lies there (above 7.2 kHz at 48 kHz) can clip unseen, and the run says so. The first step may be over the limit, and so may a step that reads under the one before (see Step): a sweep that starts in a device’s hum and hiss reads high at first. A step whose THD+N reads nothing (a dash: a tone too few FFT bins up, which a larger FFT reads) ends it too, since the limit can’t be watched there. Rated power is often quoted at 1 % THD, maximum power at 10 %. Off: the sweep runs to the end.",
@@ -536,12 +568,14 @@
    ]
   },
   "noise_gen": {
+   "hover": "The outputs stay off: noise is what the device makes alone.",
    "title": "No signal",
    "paras": [
     "Noise is what the device puts out on its own, so the outputs stay off. Terminate the device’s inputs with their usual source impedance, or short them, so the measurement matches how it is used."
    ]
   },
   "analyzer": {
+   "hover": "Which analyzer this window uses, and how it is set.",
    "title": "Analyzer",
    "paras": [
     "The QA403 on USB, driven by this app directly: its sample rate, generator safety, input timing and the calibration it carries. Only one program can hold the analyzer at a time, so QuantAsylum’s own application (or a virtual machine the USB device is passed to) must let go of it first."
@@ -556,6 +590,7 @@
    ]
   },
   "idle": {
+   "hover": "Whether the outputs go silent or keep playing between runs.",
    "title": "Generator between runs",
    "paras": [
     "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: after a Level & distortion run, its tone carries on at that run’s frequency and level, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). It doesn’t follow other measurements, doesn’t play on the impedance jig, and doesn’t play when the run showed that level to be more than the load’s rating, a divider’s limit or the analyzer’s inputs take; the log says why when it doesn’t start. It plays only while that page’s signal is a sine and the hookup stands, and not after a run that stopped to ask something: a change to that page’s signal, frequency or level, or to anything the hookup check covers, stops it until the next run. The output pill stays red while it plays.",
@@ -563,6 +598,7 @@
    ]
   },
   "settle": {
+   "hover": "How long to wait after an input range change.",
    "title": "Wait after a range change",
    "paras": [
     "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second; and leaving the attenuated ranges (+24 dBV and up) takes the attenuator time to release, which differs from unit to unit (one QA403 read 24 dB low for about a second).",
@@ -570,12 +606,14 @@
    ]
   },
   "burst": {
+   "hover": "How the input steps down to 0 dBV, avoiding a burst.",
    "title": "Range change to 0 dBV (the burst guard)",
    "paras": [
     "A QA403 has been seen to make a burst of about −21 dBV on both inputs a second after its input is switched into 0 dBV from +24 dBV or above, or within a millisecond of the attenuator coming out. The app always goes through +6 dBV and waits 100 ms there. It can’t be turned off."
    ]
   },
   "demo": {
+   "hover": "Run everything against a simulated analyzer instead.",
    "title": "Demo mode",
    "paras": [
     "Runs everything against a simulated QA403, with its calibration, latency, noise floors and the burst rule: for trying the app, or showing it to someone, without the hardware.",
@@ -608,6 +646,7 @@
    ]
   },
   "pins": {
+   "hover": "What each analyzer connector goes to, for this wiring.",
    "title": "Pin by pin",
    "paras": [
     "Every connector on the analyzer and what it goes to for the wiring chosen. Anything listed as open stays unconnected; a terminator is a 50 Ω BNC terminator."
@@ -799,6 +838,7 @@
    ]
   },
   "floors": {
+   "hover": "Also read the noise floor on two other input ranges.",
    "title": "Floors on other ranges",
    "paras": [
     "With this On, a noise run also measures the floor on the +6 and +42 dBV input ranges (outputs off), then returns to the measurement’s range. Higher ranges take bigger signals but bring more noise, so pick the lowest that clears your signal by 3 dB or more.",
@@ -865,12 +905,14 @@
    ]
   },
   "api": {
+   "hover": "Where scripts reach this window, and where projects are kept.",
    "title": "Driving the app from a script",
    "paras": [
     "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
    ]
   },
   "relock": {
+   "hover": "How long to wait after a sample-rate change.",
    "title": "Wait after a rate change",
    "paras": [
     "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
@@ -878,6 +920,7 @@
    ]
   },
   "telemetry": {
+   "hover": "The analyzer's own status, as it reports it.",
    "title": "Firmware, USB supply and temperature",
    "paras": [
     "Read from the analyzer’s status registers, which QuantAsylum’s application polls about once a second. They aren’t published by QuantAsylum: their meaning comes from qa40x-rs’s recordings of that traffic, and the app only reads them, never writes.",
@@ -885,6 +928,7 @@
    ]
   },
   "project": {
+   "hover": "This project's dates, and what opens at start.",
    "title": "Projects",
    "paras": [
     "A project keeps everything about one device or one investigation: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/Timbrescope, which you can copy, back up or keep beside the schematic.",
@@ -893,6 +937,7 @@
    ]
   },
   "project_copy": {
+   "hover": "Where a copy of this project is saved.",
    "title": "Save a copy",
    "paras": [
     "Copies this project to a new one and carries on in the copy; this one is left exactly as it is. With its runs, everything goes. Without them, only the settings, limits and device details: a template for the next unit, or a variant of the setup to try."
@@ -908,6 +953,7 @@
    ]
   },
   "load_ohms": {
+   "hover": "The resistor across each output, used to work out power.",
    "title": "Load on the device’s output",
    "paras": [
     "The resistor across each output the analyzer measures: an 8 Ω power resistor for a loudspeaker amplifier, a few kΩ to 100 kΩ for a line stage. 0 means none: the analyzer’s own input, 100 kΩ unbalanced or 200 kΩ balanced, is the only load.",
@@ -942,6 +988,7 @@
    ]
   },
   "zout": {
+   "hover": "Both passes of the output impedance measurement.",
    "title": "Output impedance",
    "paras": [
     "How stiff the device’s output is: its Thevenin impedance, the resistance (and, from an output transformer, the inductance) in series with an ideal source. It sets how much the level sags into a load, and, for a loudspeaker amplifier, how well it controls the cone: the damping factor.",
@@ -950,6 +997,7 @@
    ]
   },
   "zout_loads": {
+   "hover": "The two loads output impedance is read between.",
    "title": "The two loads",
    "paras": [
     "The first load is the one named on the Project page: the hookup check confirms it before anything plays. The second is typed here. For a loudspeaker amplifier, 8 Ω then 4 Ω, or 8 Ω then 16 Ω; for a line stage, no load then 10 kΩ, say.",
@@ -960,6 +1008,7 @@
    ]
   },
   "zout_open": {
+   "hover": "Whether one pass may run with no load.",
    "title": "A pass with no load",
    "paras": [
     "Measuring into the analyzer’s input alone gives the biggest change in level, so the most precise reading for a line stage or a preamp.",
@@ -967,6 +1016,7 @@
    ]
   },
   "zout_df": {
+   "hover": "The loudspeaker impedance the damping factor is worked against.",
    "title": "Damping factor",
    "paras": [
     "The loudspeaker’s nominal impedance over the amplifier’s output impedance: 8 Ω ÷ 1 Ω is a damping factor of 8. Valve amplifiers without feedback sit around 2 to 5, with feedback 10 to 20; solid-state ones often over 100.",
@@ -1040,12 +1090,14 @@
    ]
   },
   "wave_freq": {
+   "hover": "The square or triangle's frequency.",
    "title": "Frequency",
    "paras": [
     "Low (20 to 100 Hz) for tilt, which shows the bass corner; 1 kHz for a general look; as high as the rate allows for ringing. The highest is a twentieth of the sample rate (2.4 kHz at 48 kHz, 9.6 kHz at 192 kHz): a square needs at least its 9th harmonic to look like one."
    ]
   },
   "wave_level": {
+   "hover": "How large the square or triangle is, peak to peak.",
    "title": "Level, peak to peak",
    "paras": [
     "Square and triangle levels are peak to peak, as on a scope: the level read is the output period’s own peak to peak, overshoot and sag included. A square’s gain beside it is that of the step between its flat tops at their middles, so neither overshoot nor tilt counts in it. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements, and the generator is set to give the peak to peak typed at that gain; it may then go as high as the project’s ceiling. A square’s step between its flat tops comes near the figure typed, and its overshoot and sag come on top: through a low corner near the square’s frequency, the peak to peak read stands well above it.",
@@ -1106,6 +1158,7 @@
    ]
   },
   "zout_rin": {
+   "hover": "The analyzer's own input, part of each load.",
    "title": "The analyzer’s input across the load",
    "paras": [
     "The analyzer’s own input is part of each load: 100 kΩ from IN+ to ground, so 100 kΩ across a single-ended output whose other side is grounded (even when IN− takes the ground), and 200 kΩ across a floating or balanced output.",
@@ -1114,6 +1167,7 @@
    ]
   },
   "fr_corners": {
+   "hover": "What the band's −3 dB corners are read against.",
    "title": "Bandwidth corners",
    "paras": [
     "Where the response falls 3 dB below the passband, at each end, and the band it stays within ±1 dB. Read outward from the reference frequency (1 kHz unless Relative to, under Display, says otherwise), between the two points either side: the first time the gain crosses, not the last.",
@@ -1282,6 +1336,7 @@
    ]
   },
   "imd_level": {
+   "hover": "How loud the two tones are together, peak as a sine.",
    "title": "Level, peak as a sine",
    "paras": [
     "The two tones together peak where a sine of this level would: SMPTE at 0 dBV puts 0.8 × 1.41 V on the 60 Hz tone and 0.2 × 1.41 V on the 7 kHz one. Set at the output, watts and volts mean the same peak: the sine power with that peak. What the tones put into the load is less: a 1:1 pair half that power, SMPTE’s 4:1 pair 0.68 of it, a multitone far less (DIM’s square a little more); a load’s rating is held to that, and the analyzer’s inputs to the peak. The tile reads the output’s own peak: for two tones the sum of their measured amplitudes; for a multitone, NPR’s noise and DIM’s square and sine, the signal rebuilt from the recorded block, since a device’s phase and response change a composite’s crest factor (0.8 dB through a one-pole all-pass at 1 kHz). The crest factor beside it is the one played."
@@ -1297,6 +1352,7 @@
    ]
   },
   "imd_orders": {
+   "hover": "How many orders of products are looked for.",
    "title": "d2 and d3",
    "paras": [
     "The second-order products alone (d2: the first sidebands, or CCIF’s 1 kHz difference tone) and the third-order ones (d3: the second sidebands, or 18 and 21 kHz). An asymmetric transfer curve, a single-ended stage, makes d2; a symmetric one, push-pull or a stage running into clipping, makes d3.",
@@ -1340,6 +1396,7 @@
    ]
   },
   "imp": {
+   "hover": "The part measured through the jig, and how it is wired.",
    "title": "Impedance through a series resistor",
    "paras": [
     "The impedance of a part, against frequency: a loudspeaker (its resonance and its rise from the voice coil’s inductance), an output transformer’s primary with its secondary loaded, a choke, a capacitor. OUT L drives the part through a series resistor; IN L reads before the resistor and IN R after it, so the current is the difference and Z = R × V(after) ÷ V(before − after). The analyzer’s own response and delay cancel in that ratio, and its 100 kΩ input across the part is taken off.",
@@ -1348,6 +1405,7 @@
    ]
   },
   "imp_rs": {
+   "hover": "The jig's series resistor: near the impedances to be read.",
    "title": "The jig’s series resistor",
    "paras": [
     "Choose it near the impedances you want to read, within a decade or two: 100 Ω or 1 kΩ for a loudspeaker (1 kΩ drives it from a near-constant current, the classic way), 10 kΩ for a transformer primary or a choke, 1 kΩ for a capacitor around 1 µF in the audio band. A metal-film resistor: its value is the reading’s reference, so 1 % or better.",
@@ -1361,6 +1419,7 @@
    ]
   },
   "ts": {
+   "hover": "What is needed to work out a driver's parameters.",
    "title": "A loudspeaker driver’s parameters",
    "paras": [
     "When the impedance curve shows a resonance (a |Z| peak with the phase crossing zero beside it, inside the sweep), the Driver tiles give the driver’s Thiele–Small parameters, the figures a loudspeaker and its box are designed from. Measure the driver alone, in free air: out of any box, held or hung clear of the bench and the walls, its cone free to move. A loudspeaker in a box, or a whole loudspeaker with its crossover, shows two resonances or more and no Driver tiles: the parameters are a driver’s alone. A part with no resonance (a resistor, a capacitor) shows no Driver tiles, nor does one with a resonance no driver could have: a transformer’s or a choke’s winding with its own capacitance, whose Qes would be far under 0.05 and whose |Z| never comes down to a resistance as a driver’s does at Re. Where something about a driver is typed on the Impedance page, the Driver tile shows a dash and says why none were read: no resonance in the sweep, a typed DC resistance the curve contradicts, or the resonances of a box or a system. A driver’s resonance that runs off the end of the sweep is said either way: sweep from lower or higher to read it.",
@@ -1392,6 +1451,7 @@
    ]
   },
   "noise_density": {
+   "hover": "Show the spectrum as noise per root hertz.",
    "title": "Noise density",
    "paras": [
     "How much noise there is in each hertz of bandwidth, in nanovolts per root hertz: the figure op-amp and valve datasheets give. A whole band’s noise grows with its width; its density doesn’t. At 1 kHz one QA403’s input read about 10 nV/√Hz on its 0 dBV range.",
@@ -1410,6 +1470,7 @@
    ]
   },
   "fr_loop": {
+   "hover": "Read the response as a feedback loop's gain, with margins.",
    "title": "Loop gain",
    "paras": [
     "Turn it on when the response measured is a feedback loop’s gain T: what comes back round the loop for each volt that goes in. The app then reads the loop’s stability from it: the phase and gain margins on both sides of the band, how near it comes to −1, and the Nyquist and Nichols plots. Gain and Phase show the loop gain itself (in dB, not against 1 kHz).",
@@ -1538,6 +1599,7 @@
    ]
   },
   "peak_hold": {
+   "hover": "Show the loudest each frequency reached, over the spectrum.",
    "title": "Peak hold",
    "paras": [
     "A thin line over the spectrum: at each frequency, the loudest any single block reached, where the spectrum itself is their average. A crackle, a burst of interference or a valve that rings now and then lifts the peak line and hardly moves the average.",
@@ -1564,6 +1626,7 @@
    ]
   },
   "project_setup": {
+   "hover": "Every setting, kept to reuse on another project.",
    "title": "Setups, templates and sharing",
    "paras": [
     "A setup is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes), nor what belongs to this computer: the DAC’s audio device, and the Generator’s file where it is a path here (a template, kept on this computer, keeps the file). Save it as a template, and Start a new project on the welcome screen can start from it: the next unit of the same amplifier begins with the same levels, ranges, sweeps and limits.",
@@ -1572,6 +1635,7 @@
    ]
   },
   "demo_device": {
+   "hover": "Which device the simulated analyzer pretends is connected.",
    "title": "What demo mode simulates",
    "paras": [
     "In demo mode the simulated analyzer’s outputs feed a simulated device, and its inputs read what comes out, with the analyzer’s own noise and calibration. Choose one to try the measurements on something that behaves like what you’ll test; it fills the Project page’s empty fields (its device, model, valves, load and the jig’s resistor) and never overwrites what you typed there, and the wiring follows where the device needs it.",
@@ -1588,6 +1652,7 @@
    ]
   },
   "glitches": {
+   "hover": "Warn of sharp one-off steps while readings are live.",
    "title": "The glitch catcher",
    "paras": [
     "In live mode, each block’s tone (or, with no tone, its DC) is fitted out, and what is left is watched for sharp steps: one to three places in a block where it jumps twelve times further than it usually does from one sample to the next, by more than 10 µV. That is a crackle, a dropout, a valve or a solder joint making intermittent contact, a switch arcing.",
@@ -1595,12 +1660,14 @@
    ]
   },
   "recorder": {
+   "hover": "Record what the inputs hear to a WAV file while live.",
    "title": "The recorder",
    "paras": [
     "While live mode runs, Record writes what the inputs hear to a WAV file in the project’s recordings folder, for 10 s to 5 min, both channels, 32-bit float, at the sample rate in use. 1.0 in the file is 1 V at the device (the analyzer’s calibration applied, and any Gain before IN L and IN R taken out: behind a −20 dB divider, 1.0 is 0.1 V at the analyzer’s inputs), so a level read in another program is the level the device put out. The tone keeps playing as it was; nothing changes at the outputs."
    ]
   },
   "diagnostics": {
+   "hover": "Gather what someone helping would need into one file.",
    "title": "Diagnostics",
    "paras": [
     "A diagnostics bundle is one zip, in the project’s reports folder, of what someone helping would ask for: the app’s log, the project’s log and settings, the last five runs’ readings (not their recordings), the analyzer’s status, telemetry and calibration, the app’s last 40 requests, and the versions of everything. It holds your project’s names and notes: look inside before sending it."
@@ -1655,6 +1722,7 @@
    ]
   },
   "ext_in": {
+   "hover": "Gain of anything between the device and this input.",
    "title": "Something before an input",
    "paras": [
     "If something sits between the device and an analyzer input, say what its gain is and every reading is given at the device: a 10:1 divider or probe is −20 dB, a 20 dB attenuator −20, a measurement preamp +20 or +40. Each input has its own figure, since a probe is often on one channel only.",
@@ -1662,6 +1730,7 @@
    ]
   },
   "out_range": {
+   "hover": "The analyzer's output range, or the smallest that fits.",
    "title": "Output range",
    "paras": [
     "The analyzer’s outputs have four ranges: −12, −2, +8 and +18 dBV full scale. Auto picks the smallest that fits each signal, which gives the lowest output noise, and goes back to −12 when nothing plays. Each change of range clicks a relay, and the outputs’ own noise changes with it (about −112 dBV on −12, −98 dBV on +18).",
@@ -1670,6 +1739,7 @@
    ]
   },
   "snr_measured": {
+   "hover": "Read signal to noise with the generator silent, then playing.",
    "title": "Signal to noise, measured",
    "paras": [
     "With SNR set to Measured, a run takes two more acquisitions after the tone. First the generator goes silent (its outputs stay connected, so the device’s input still sees its source) and the noise is read in the same band and weighting, on the most sensitive input range that takes it when the range is Auto. SNR is the tone’s level over that noise: the figure on a specification sheet, where the reading from the tone’s own spectrum also counts whatever the signal stirs up.",
@@ -1678,6 +1748,7 @@
    ]
   },
   "sweep_floor": {
+   "hover": "Read the noise floor after a sweep, drawn as dots.",
    "title": "The noise-floor trace",
    "paras": [
     "After a sweep, the generator goes silent and the noise is read once on each input range the sweep used, in the same band and weighting. Drawn against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
@@ -1685,6 +1756,7 @@
    ]
   },
   "st_xaxis": {
+   "hover": "What the level sweep's graph is drawn against.",
    "title": "What the level sweep is drawn against",
    "paras": [
     "A choice for the graph, made before or after the run: nothing is measured again. Generator level: dBV at the device’s input, each step as it was set. Output level: dBV at the device’s output, each channel’s own. Output volts and Output watts: the same on a log axis, watts into the load named on the Project page.",
@@ -1692,6 +1764,7 @@
    ]
   },
   "st_dist": {
+   "hover": "Distortion in dB or percent.",
    "title": "Distortion in dB or in percent",
    "paras": [
     "The same curves on the same scale, labelled either way: −40 dB is 1 %, −60 dB is 0.1 %, −80 dB is 0.01 %. In percent the axis is logarithmic, a decade every 20 dB, as amplifier data sheets draw THD against power.",
@@ -1700,6 +1773,7 @@
    ]
   },
   "st_avg": {
+   "hover": "Blocks averaged at each step: steadier, slower.",
    "title": "Averages per step",
    "paras": [
     "Each step records this many blocks in one go and averages their spectra’s power. The noise keeps its level but reads steadier, about √n less scatter from step to step, so THD+N and the harmonics near the floor draw a smooth curve instead of a ragged one. Phase comes from the first block; gain from all of them.",
@@ -1714,6 +1788,7 @@
    ]
   },
   "st_levels": {
+   "hover": "The levels a level sweep steps through.",
    "title": "Even steps, or your own list of levels",
    "paras": [
     "Even steps: from one level to another, a fixed number of dB apart.",
@@ -1721,6 +1796,7 @@
    ]
   },
   "st_nest": {
+   "hover": "Run the sweep again at each level or frequency listed.",
    "title": "Also at: a family of sweeps",
    "paras": [
     "One press of Run, several sweeps: the frequency sweep at each level you list, or the level sweep at each frequency. Distortion against frequency at 1, 10 and 50 W; distortion against power at 100 Hz, 1 kHz and 10 kHz: the families of curves an amplifier’s data sheet shows.",
@@ -1735,6 +1811,7 @@
    ]
   },
   "fr_marks": {
+   "hover": "Frequencies whose gain and phase are listed under the graph.",
    "title": "Read at your frequencies",
    "paras": [
     "The gain and phase at the frequencies you list, in the table under the graph: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash. So does one that falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz (a stepped sweep’s top tones, where the analyzer’s converters roll off), unless one of them lies within 5 % of it: then that point is read and named.",
@@ -1742,6 +1819,7 @@
    ]
   },
   "fr_gate": {
+   "hover": "Keep only the first part of the impulse response.",
    "title": "Gating the impulse response",
    "paras": [
     "The log sweep gives the device’s impulse response: what comes out for a single click. With the gate on, only the first so many milliseconds of it are kept, and the response is worked out from that alone. Whatever arrives later is left out: a reflection down a long cable, an echo in a delay line or reverb tank, a loudspeaker’s room, mains hum and slow drift.",
@@ -1758,6 +1836,7 @@
    ]
   },
   "fr_sweeps": {
+   "hover": "How many sweeps are averaged into one response.",
    "title": "Sweeps to average",
    "paras": [
     "The log sweep played this many times, one after another, and the recordings averaged in time before anything is worked out. The device’s response is the same every time and adds up; noise and hum are different every time and partly cancel, falling 3 dB each time the number doubles. Eight sweeps read 9 dB further down: the bottom of a response, a deep notch, or a quiet output through an attenuator.",
@@ -1766,6 +1845,7 @@
    ]
   },
   "fr_cal": {
+   "hover": "Take the cables' or fixture's own response out of runs.",
    "title": "A stored loopback calibration",
    "paras": [
     "Measure the path with the device out of it (the analyzer’s outputs straight into its inputs, or through the same cables, attenuator or adapter you will use), press Store this run as the calibration, then put the device in. With Calibration on, every response is shown less that stored one, gain and phase: what is left is the device alone.",
@@ -1774,6 +1854,7 @@
    ]
   },
   "fr_curve": {
+   "hover": "A known response in the path, taken out of every run.",
    "title": "A correction curve from a file",
    "paras": [
     "The known response of something in the path, taken out of every response: a probe, an attenuator, a measurement microphone’s calibration file, an anti-RIAA network. A text file with two columns, frequency in Hz and gain in dB, or three with phase in degrees; commas, tabs or spaces between them; lines that start with #, ; or * are skipped. Microphone .frd and .cal files read as they are. A file written with decimal commas (31,5;−39,4) is read as such, and cells in double quotes are read too, except a quoted number with a comma inside it (\"−1,25\"), which is refused because a decimal comma and a thousands separator can’t be told apart there; a line with another count of numbers than the curve takes is refused, naming the line, and so is a line with a decimal comma among decimal points where it shows: beside a semicolon, a tab or a space, or giving the line another count of fields. In a file whose fields are separated by commas, a decimal comma that leaves the line with as many fields as the others can’t be told from a separator and is read as one (31,5,−1.0 as 31 Hz, +5 dB): write every number with a decimal point.",
@@ -1782,6 +1863,7 @@
    ]
   },
   "xtalk_method": {
+   "hover": "How crosstalk is measured: stepped tones or a sweep.",
    "title": "Stepped tones, or one log sweep each way",
    "paras": [
     "Stepped: a steady tone at each frequency, the listening channel read at that tone alone. The most sensitive way, down to the analyzer’s own leakage (−112 to −123 dB across the band on one QA403; Check the analyzer keeps your unit’s curve), and it takes a second or so a point each way.",
@@ -1799,6 +1881,7 @@
    ]
   },
   "maxout_mode": {
+   "hover": "Search for the most output at one frequency or across.",
    "title": "One frequency, across frequency, or a burst",
    "paras": [
     "One frequency: the search at a single tone, 1 kHz unless you change it.",
@@ -1834,6 +1917,7 @@
    ]
   },
   "trend_time": {
+   "hover": "How long the run lasts and how often it reads.",
    "title": "How long, and how often",
    "paras": [
     "Run for is the whole length in seconds: 60 for a quick look, 1800 for a warm-up, 86 400 for a day. A reading every sets the time between readings; Every block takes each block as it comes, as fast as the block length allows (0.7 s at 32k points and 48 kHz).",
@@ -1847,6 +1931,7 @@
    ]
   },
   "cmrr": {
+   "hover": "The order of the passes that read common-mode rejection.",
    "title": "Common-mode rejection",
    "paras": [
     "A balanced input is meant to respond to the difference between its two legs and ignore what they have in common: hum picked up along a cable arrives on both alike, and a good input cancels it. Common-mode rejection (CMRR) says how well: 60 dB means a voltage on both legs together comes out a thousand times smaller than the same voltage across them.",
@@ -1859,6 +1944,7 @@
    ]
   },
   "pop": {
+   "hover": "How long to listen for a switching transient.",
    "title": "Switching transients: pops and thumps",
    "paras": [
     "What a device puts out when it is switched on or off, when a relay closes or a mute lifts. Nothing plays: press Run, throw the switch while the app listens, and it finds the largest excursion in the recording.",
@@ -1872,6 +1958,7 @@
    ]
   },
   "pop_view": {
+   "hover": "Which part of the recording the graph draws.",
    "title": "The pop, or the whole recording",
    "paras": [
     "The pop: from 50 ms before the largest peak to 250 ms after it, sample by sample, both channels. Whole recording: everything the app listened to, as the largest and smallest sample in each slice of time, to see when things happened: a relay a second after the switch, a second thump as a supply collapses.",
@@ -1895,6 +1982,7 @@
    ]
   },
   "sig_gen": {
+   "hover": "What the generator plays, how loud, and for how long.",
    "title": "Signal generator",
    "paras": [
     "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and keeps the last blocks. Play for is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Play for has been read and at least Averages blocks, after a short lead-in, and on for a fifth of a second after the last block while the output queued ahead of the inputs drains (Play for 3 s with a 128k block at 48 kHz plays about 5.9 s). The hint under Play for gives the time it will play, and the summary the time it played. When the time is up the graph and tiles show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
@@ -1931,6 +2019,7 @@
    ]
   },
   "panes": {
+   "hover": "A second view of the same run under the main graph.",
    "title": "A second pane",
    "paras": [
     "Another view of the same run under the main graph: the waveform under the spectrum, the spectrum under the scope, the bands or the spectrogram beside either. It follows live readings too. The cursor, the zoom and the notes belong to the main graph; the second pane is for looking."
@@ -1961,6 +2050,7 @@
    ]
   },
   "appearance": {
+   "hover": "Light or dark, how dates read, where the panels sit.",
    "title": "Appearance",
    "paras": [
     "Light or dark, or Auto: the window then follows the Mac’s own appearance and changes with it. The button in the header steps through the three.",
@@ -1992,6 +2082,7 @@
    ]
   },
   "runs_xfer": {
+   "hover": "Move runs between projects as one file.",
    "title": "Runs to and from other projects",
    "paras": [
     "Export runs… writes the runs you tick, recordings and all, to one file (a .qa403runs.zip) that another project, or another Mac, can take in. Import from a file… reads such a file, or a whole project’s export (.zip); Import from a project… reads a project folder on this Mac (Name.qa403). Either shows the runs in it and brings in the ones you tick.",
@@ -2016,6 +2107,7 @@
    ]
   },
   "lt_tran": {
+   "hover": "Compare a simulated run from LTspice with the measured one.",
    "title": "A simulated waveform’s distortion",
    "paras": [
     "Import a transient analysis from LTspice (its .raw file, or the waveform exported as text) and the app reads its distortion the way it reads a measured tone’s: the fundamental, each harmonic to H20 against it, and THD. The last whole cycles of the run are used, the start-up left out, resampled evenly so each harmonic sits in its own FFT bin (what LTspice’s .four does).",
@@ -2054,6 +2146,7 @@
    ]
   },
   "imd_sum": {
+   "hover": "How an order's two products are added into one figure.",
    "title": "How an order’s products add",
    "paras": [
     "Most orders have two products: the sidebands either side of the high tone (7 kHz ± 60 Hz), or the third-order pair either side of two close tones (18 and 21 kHz for 19 + 20 kHz). As voltages: the two are added as voltages, since they come from the same curvature and move together, and the orders are then added as powers. For a low tone modulating a high one this is the modulation depth that SMPTE RP 120 describes, and it is how QuantAsylum’s application has summed since its release 1.198 and how a demodulating analyzer such as Audio Precision’s reads. It is this app’s default.",
@@ -2171,6 +2264,7 @@
    ]
   },
   "trend_hand": {
+   "hover": "Take a reading each time you change something by hand.",
    "title": "Readings by hand",
    "paras": [
     "A sweep of something the analyzer can’t set: you set it, type what it now is, and Take the reading takes one reading. Then the next. Finish, offered from the third reading on, ends the run (Take the reading stays greyed until something is typed); Stop ends it too and keeps what there is.",
@@ -2181,6 +2275,7 @@
    ]
   },
   "load_rating": {
+   "hover": "The power the output load can take, for the safety check.",
    "title": "What the load is rated for",
    "paras": [
     "The power the load on the device’s output can take continuously, in watts, as printed on it (derate a resistor that has no heatsink or airflow: half its printed rating is a common rule). 0 means not given.",
@@ -2190,6 +2285,7 @@
    ]
   },
   "ext_max": {
+   "hover": "The most voltage the divider before the inputs may take.",
    "title": "The most a divider takes",
    "paras": [
     "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. 0 means not given, and it only counts while a gain before the inputs is negative (something divides).",
@@ -2197,6 +2293,7 @@
    ]
   },
   "parts": {
+   "hover": "Your bench's loads and dividers, kept for every project.",
    "title": "Your parts",
    "paras": [
     "The loads and dividers on your bench, kept with the app for every project: each load with its ohms and the watts it is rated for, each divider with its dB and the volts it takes. Choose one and the page takes its values; Keep adds the values on the page to the list; Remove takes the chosen one off it.",
@@ -2240,6 +2337,7 @@
    ]
   },
   "zout_spk": {
+   "hover": "Draw the response the amplifier gives into your loudspeaker.",
    "title": "The response into a loudspeaker",
    "paras": [
     "An amplifier’s output impedance and the loudspeaker’s own impedance form a divider: the loudspeaker gets Zs ÷ (Zs + Zout) of the amplifier’s open-circuit output. Into a resistor that fraction is the same at every frequency, which is why the bench response is flat. A loudspeaker’s impedance swings severalfold: a peak at the bass resonance, another around the crossover, a rise with the voice coil’s inductance. So the fraction changes with frequency, and the amplifier’s response into that loudspeaker follows the loudspeaker’s impedance curve: up where the impedance is high, down where it is low.",
@@ -2304,6 +2402,7 @@
    ]
   },
   "session_kind": {
+   "hover": "The kind of device, which puts its recipe forward.",
    "title": "What are you testing?",
    "paras": [
     "The kind of thing on the bench, as a recipe: the pulldown lists every recipe, the built-in ones and yours. The one chosen is put forward when the project is made: its card is marked on the Recipes page, ready to run, and what it is about and what it needs show under the pulldown.",
@@ -2671,6 +2770,7 @@
    ]
   },
   "fscale": {
+   "hover": "Spectrum's frequency axis: log or linear.",
    "title": "The spectrum’s frequency axis",
    "paras": [
     "Log, the default, gives each octave the same width, as hearing does: 20 to 40 Hz takes as much room as 10 to 20 kHz. It is the axis for anything about how a device sounds, and the one every other graph here uses.",
@@ -2679,6 +2779,7 @@
    ]
   },
   "zin": {
+   "hover": "Read the impedance of a source driving the input.",
    "title": "A device’s input impedance",
    "paras": [
     "What a source driving the device’s input sees: a resistance, with a capacitance across it that takes over at high frequencies. It decides how much a source with output impedance of its own loses into this input, and where the two together roll the treble off.",
@@ -2689,6 +2790,7 @@
    ]
   },
   "api_follow": {
+   "hover": "Whether the window follows a run a script or recipe starts.",
    "title": "Scripts, the API and this window",
    "paras": [
     "Everything this window does it does through the app’s API, on the address shown here, and a script can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
@@ -2707,6 +2809,7 @@
    ]
   },
   "reconnect": {
+   "hover": "What happens when the analyzer is unplugged.",
    "title": "If the analyzer is unplugged",
    "paras": [
     "When the analyzer stops answering (a cable pulled, a hub switched off, the Mac asleep) whatever was running ends, the banner at the top says why, and the hookup’s confirmation is withdrawn: the app can’t know the cables are as they were.",
@@ -2716,6 +2819,7 @@
    ]
   },
   "fr_emph": {
+   "hover": "Shape the tones as a record carries them, for phono stages.",
    "title": "The generator shaped by the inverse RIAA curve",
    "paras": [
     "A record is cut with its bass turned down and its treble turned up (the RIAA recording curve), and a phono stage undoes that on the way back. So a cartridge hands a phono stage very little bass and a lot of treble: 19 dB less at 20 Hz than at 1 kHz, 20 dB more at 20 kHz.",
@@ -2725,6 +2829,7 @@
    ]
   },
   "fr_target": {
+   "hover": "The curve the response is compared with, such as RIAA.",
    "title": "The response read against the RIAA curve",
    "paras": [
     "A phono stage is not meant to be flat: it is meant to follow the RIAA playback curve, +19.3 dB at 20 Hz and −19.6 dB at 20 kHz against 1 kHz (time constants 3180, 318 and 75 µs). Read against The RIAA curve, that curve is taken out of the response, in gain and in phase, and what is left is how far the stage is from it: the figure a phono stage’s specification gives as RIAA accuracy.",
@@ -2751,6 +2856,7 @@
    ]
   },
   "pad": {
+   "hover": "An attenuator after the outputs, so levels stay the device's.",
    "title": "An attenuator after the outputs",
    "paras": [
     "A resistive attenuator (a pad) between each output and the device: two resistors a channel, one in series with the lead and a small one across the device’s input, fitted at the device’s end of the lead. Type what it takes away, in dB, and every level you set, the ceiling and every reading stay what they were: the device’s. The analyzer plays that much more, and the pad takes it off again.",
@@ -2763,6 +2869,7 @@
    ]
   },
   "noise_input": {
+   "hover": "What the device's input is closed with for this reading.",
    "title": "The device’s input, while its noise is read",
    "paras": [
     "A device’s noise depends on what its input sees: shorted, it shows the device alone; across a resistor, the resistor’s own noise and the device’s noise current add; left on the analyzer’s outputs, their 100 Ω a leg and anything they carry come in too. So a noise figure “must specify both the measurement bandwidth (or weighting) and the input termination” (Metzler, Audio Measurement Handbook, p.87).",
@@ -2778,6 +2885,7 @@
    ]
   },
   "rated": {
+   "hover": "The output the device's maker states, for its graphs and limits.",
    "title": "Rated output",
    "paras": [
     "The output the device’s maker states: 50 W into 8 Ω for a power amplifier, 2 V or 10 V for a line stage, 100 mW into 32 Ω for a headphone amplifier, given in watts or milliwatts (into the load on this page) or volts. The app takes it as the output at 1 % THD+N, the usual point; a valve amplifier’s maker may quote a higher one, 3 % or 10 %, which Maximum output finds too. Until a rating is typed, its unit follows What it is: W for a power amplifier, mW for a headphone amplifier, V for a line or phono stage. A spec sheet states its results against it, and so does the app once it is given (Metzler, Audio Measurement Handbook, pp.86, 98):",
@@ -2857,6 +2965,7 @@
    ]
   },
   "wf_source": {
+   "hover": "Whether the analyzer or a record or tape plays the tone.",
    "title": "Where the tone comes from",
    "paras": [
     "Outside source: a test record or a test tape plays it, and the analyzer only listens. Put the record on, lower the arm into the band, and press Run once the tone has started.",
@@ -2871,6 +2980,7 @@
    ]
   },
   "wf_standard": {
+   "hover": "Which standard the wow and flutter figure is quoted to.",
    "title": "Weighted, unweighted, peak and RMS",
    "paras": [
     "Weighted: the wandering passed through the curve the standards share, which counts it fully at 4 Hz, where a wavering pitch is heard most, and less above and below. Unweighted: everything from 0.3 to 200 Hz, as it comes.",
@@ -2882,6 +2992,7 @@
    ]
   },
   "wf_view": {
+   "hover": "What the wow and flutter graph draws.",
    "title": "Deviation and spectrum",
    "paras": [
     "Deviation: the speed’s departure from its mean against time, in %, weighted (solid) and unweighted (faint). A slow swell once every 1.8 s is the platter at 33⅓; spikes are a rough bearing or a pinch roller.",
@@ -3105,6 +3216,7 @@
    ]
   },
   "dac_player": {
+   "hover": "Whether this computer or you play the test files.",
    "title": "Who plays the files",
    "paras": [
     "This computer: the program plays each test file itself, to the sound output the Mac has selected (System Settings, Sound), as its part of the measurement comes up. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. Choose the DAC as the Mac’s output, set its format in Audio MIDI Setup to the rate and word length on this page, and put the Mac’s volume and the DAC’s at full. PCM only: DSD needs a player that sends DoP untouched.",
@@ -3141,6 +3253,7 @@
    ]
   },
   "dac_input_bits": {
+   "hover": "The longest word the DAC takes, as its maker states.",
    "title": "The DAC’s input word length",
    "paras": [
     "The longest word the DAC takes at its digital input without ignoring any of its bits, as its maker states it (AES17-2020 3.7): 8 to 32 bits, or 0 when it isn’t stated. It isn’t always the word length played: a DAC may keep 16 or 20 bits of the 24 it is sent.",
@@ -3169,6 +3282,7 @@
    ]
   },
   "dac_dither": {
+   "hover": "The dither added to the test signals, or none.",
    "title": "Dither",
    "paras": [
     "Triangular: ±1 LSB peak at the word length, white to the top of the band, as AES17-2020 asks (5.1.3), added fresh on each pass so it never repeats within a reading, and seeded so a run can be made again. Off: the codes as they are.",
@@ -3196,12 +3310,14 @@
    ]
   },
   "dac_level": {
+   "hover": "Level of the tones outside the AES17 set, in dBFS.",
    "title": "Level, outside the AES17 set",
    "paras": [
     "The level of the tones shown first in the readings that are not AES17’s, in dBFS: the RMS level against a full-scale sine (AES17-2020 3.12.3). −1 dBFS by default: just under the top, the level published DAC measurements commonly use. The AES17 readings set their own levels, against the maximum input level L1."
    ]
   },
   "dac_band_edge": {
+   "hover": "Top of the band the DAC's readings are taken in.",
    "title": "Upper band-edge",
    "paras": [
     "The top of the band the AES17 readings are taken in: 20 kHz by default (AES17-2020 4.3). Its low-pass is a sum of the spectrum’s bins from 20 Hz to here, so a reading does not move with the FFT length. It can go no higher than the analyzer reads: 0.45 of the capture rate, 86.4 kHz at 192 kHz."
@@ -3221,6 +3337,7 @@
    ]
   },
   "dac_checks": {
+   "hover": "Which checks prove the path before the DAC's figures count.",
    "title": "Path checks",
    "paras": [
     "Every run proves the path by measurement before its figures count, and each check ends in one of four words: confirmed, not shown, cannot tell, failed. Only failed stops a measurement.",
@@ -3228,6 +3345,7 @@
    ]
   },
   "dac_full_scale": {
+   "hover": "The output the maker gives for full scale, in volts.",
    "title": "The maker’s full-scale output",
    "paras": [
     "The output the maker states for a full-scale signal, in volts RMS (2 V is common unbalanced, 4 V balanced); 0 when not given. It is the first witness for the level check: a measured full-scale output within a dB of it is confirmed, and every later run of the same DAC is held to the first."
@@ -3247,12 +3365,14 @@
    ]
   },
   "dac_shows": {
+   "hover": "Filter, mode or firmware as the DAC shows them, recorded.",
    "title": "What it shows and how it is set",
    "paras": [
     "Free text, recorded with every result: the filter or mode selected, the firmware, anything the DAC’s display or menus say. Many DACs change filter with the rate, so a result is only comparable with one made at the same settings."
    ]
   },
   "dac_emphasis": {
+   "hover": "Whether the DAC's de-emphasis was on, recorded with the run.",
    "title": "Its de-emphasis",
    "paras": [
     "Whether the DAC’s de-emphasis (the 50/15 µs treble cut some recordings were made for) was on or off, recorded with every result, as AES17-2020 4.4 asks. The standard sets emphasis to the maker’s recommended position, and off where the maker recommends none.",
@@ -3261,12 +3381,14 @@
    ]
   },
   "dac_answers": {
+   "hover": "What you read on the DAC itself, recorded with every run.",
    "title": "What the DAC says",
    "paras": [
     "Before the first measurement the program asks, and records the answers: the rate the DAC’s display shows, whether it shows PCM or DSD, and its volume setting. They cost nothing and are a second witness beside the measured checks: a display showing 48 kHz while the program plays 44.1 kHz means something on the way converts the rate."
    ]
   },
   "dac_power": {
+   "hover": "How the DAC and computer are powered, recorded with the run.",
    "title": "Power",
    "paras": [
     "How the DAC is powered, recorded with the results as AES17-2020 4.2 asks: its supply (a plug-in adapter, USB from the computer, its own mains supply), the mains voltage if known, and whether the computer is earthed or on battery, which changes hum and ground loops.",
@@ -3274,12 +3396,14 @@
    ]
   },
   "dac_warmup": {
+   "hover": "How long the DAC was on before measuring, recorded.",
    "title": "Warm-up",
    "paras": [
     "The time a DAC needs after it is switched on or loses power before it is measured: the maker’s figure, or 5 minutes when none is given (AES17-2020 4.5). Give the warm-up the DAC had, in minutes, or 0 when it isn’t stated: it is recorded with every result as stated (the program does not time it yet), and a warm-up not stated or shorter than that period is a departure from the clause."
    ]
   },
   "dac_temperature": {
+   "hover": "The room's temperature as you read it, recorded.",
    "title": "Room temperature",
    "paras": [
     "The temperature of the room the DAC is measured in, in °C, as you read it (nothing on the bench measures it): 0 when not stated. Recorded with every result.",
@@ -3287,6 +3411,7 @@
    ]
   },
   "dac_notch": {
+   "hover": "How narrow the notch that takes the tone out is.",
    "title": "Notch Q",
    "paras": [
     "The Q of the notch that takes the tone out of the AES17 THD+N and dynamic-range readings. AES17-2020 allows 1.2 to 3 (5.2.8) but doesn’t fix the notch’s shape, and the shape changes the reading: a second-order notch of Q 1.41 takes 0.87 dB off a second harmonic, removed bins take nothing.",
@@ -3302,6 +3427,7 @@
    ]
   },
   "dac_formats": {
+   "hover": "Formats a recipe runs once for each, in turn.",
    "title": "Formats a recipe repeats over",
    "paras": [
     "A list of formats, commas between them, for a recipe to run once in each: a rate and word length (44.1k/16, 48k/24, 96000/24) or a DSD rate (DSD64, DSD128, DSD256; DSD64-48k and so on for the 48 kHz family). Empty: the one format set above.",
@@ -3315,6 +3441,7 @@
    ]
   },
   "nmod_what": {
+   "hover": "Which noise modulation test runs.",
    "title": "Noise modulation: what to measure",
    "paras": [
     "Signal modulation (AES17-2020 6.4.4): a tone at 0.4999 of the upper band-edge (9998 Hz at the default 20 kHz), 5 dB under full scale, the output’s envelope read in third-octave bands from 50 to 500 Hz. The envelope is taken as the magnitude of the analytic signal round the tone, not by rectifying samples, which folds harmonics of twice the tone back into the bands.",
@@ -3328,6 +3455,7 @@
    ]
   },
   "oob_what": {
+   "hover": "Which out-of-band test runs.",
    "title": "Out of band: what to measure",
    "paras": [
     "Out-of-band noise (AES17-2020 6.4.3): digital zero through the high-pass, to what the capture reaches. Images (6.6.7): a tone swept from 20 Hz to the band-edge in third-octave steps and its images above the band, with the narrow band on each image beside the standard’s sum. Filter response: the reconstruction filter’s pass band, edge, ripple and stop band. One high tone: 19.1 kHz at −1 dBFS seen wide.",
@@ -3351,6 +3479,7 @@
    ]
   },
   "lowlevel_what": {
+   "hover": "Which low-level test runs.",
    "title": "Low-level signals: what to measure",
    "paras": [
     "Low-level tone: a 1 kHz tone at −90.31 dBFS, three code levels at 16 bits, undithered, shown as its averaged waveform. 1 kHz is also a USB frame rate, so noise from the USB frames there averages in with the tone; a frequency near 1 kHz clear of the mains and USB lines can be played instead, and the result says which was played. Staircase: a monotonicity staircase, a step at a time. Tone on an offset: a small tone (−60 dBFS) on a DC offset, its level, distortion and noise at each offset; an offset is given as a fraction of full scale, from −1.0 to +1.0, the same on both channels, and by default the tone is played at 1/2, 1/4 and 1/8 of full scale in turn, where many bits change at once. An offset whose sum with the tone would pass full scale is lowered to the largest that fits, and says so. Each result names its offset as a fraction of full scale with its LSBs, and its DC level at the output in volts where the DAC’s full scale is known (from L2 at L1, else the full scale stated): a DC-coupled output carries that DC to whatever is connected. Idle tones: a slow offset sweep alone and under a −60 dBFS tone, read as a spectrum, a waveform and an autocorrelation, for the tones a delta-sigma DAC can make near silence. Truncation: 997 Hz at −60 dBFS, dithered, averaged many times, for lines that show a word shortened inside the DAC. All: every one in turn.",
@@ -3367,6 +3496,7 @@
    ]
   },
   "lowlevel_tone_at": {
+   "hover": "Where the low-level tone sits: 1 kHz or clear of lines.",
    "title": "The low-level tone’s frequency",
    "paras": [
     "1 kHz (the default), as the low-level tone is usually played; or Near 1 kHz, clear of mains and USB lines: a frequency a few hertz away, chosen so that the mains’ harmonics (at the frequency set on Noise & hum) and the lines the USB frames make fall clear of the tone’s bins, so a line beside a tone only a few codes high isn’t taken for the DAC’s own.",
@@ -3380,6 +3510,7 @@
    ]
   },
   "jtest_bits": {
+   "hover": "Word length of the J-test signal: 24 bits as defined.",
    "title": "J-test word length",
    "paras": [
     "The J-test signal, devised by Julian Dunn, is defined at 24 bits: a tone at a quarter of the rate, 3 dB under full scale, with a slow square wave in the lowest bit. 16 bits is made too and labelled as an adaptation. The word is never longer than the stream’s: on a 16-bit stream, 24 bits asked plays the 16-bit form, labelled so. The signal was made to provoke jitter from the data pattern on a long AES3 or S/PDIF cable; over USB that cause is absent, so what it can show here is bit activity reaching the analogue side, and it is named so, not as jitter susceptibility."
@@ -3500,6 +3631,7 @@
    ]
   },
   "check_own": {
+   "hover": "Is each reading about 9.5 dB clear of the analyzer's own?",
    "title": "Analyzer's share of each reading",
    "paras": [
     "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own figure for the same input range and sample rate, from its saved characterisation. A reading about 9.5 dB or more clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as a bound or a range, and one whose analyzer figure is only partly known is not judged or limited. Where readings are not judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
@@ -3507,6 +3639,7 @@
    ]
   },
   "check_ranges": {
+   "hover": "Harmonics read again on the analyzer's next input range should match.",
    "title": "Same harmonics on two input ranges",
    "paras": [
     "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
@@ -3514,6 +3647,7 @@
    ]
   },
   "check_lowpass": {
+   "hover": "Readings with and without a low-pass filter should agree.",
    "title": "Same readings through a low-pass",
    "paras": [
     "With a low-pass described, the same PCM measurement is compared with and without it, the filter's own response taken off: confirmed when every pair agrees within 0.5 dB, failed when one does not. A figure read one way only leaves it not checked, and on a DSD run no such comparison is made.",
@@ -3521,6 +3655,7 @@
    ]
   },
   "check_known": {
+   "hover": "A harmonic added on purpose should read back at its sent level.",
    "title": "Known distortion read back",
    "paras": [
     "A tone is played with a harmonic of known level added, its phase stepped through a full turn, and a circle is fitted to the readings. Confirmed when the added harmonic (and the extra tone that is no harmonic, where one was sent) reads within 0.5 dB of what was sent; failed when it does not; inconclusive when a phase step does not clear the noise.",
@@ -3528,6 +3663,7 @@
    ]
   },
   "check_methods": {
+   "hover": "THD+N and noise worked out again by time-domain filters.",
    "title": "Figures: FFT vs filters",
    "paras": [
     "THD+N, the noise under the −60 dB tone, dynamic range and idle noise are worked out a second time by a chain of time-domain filters that shares no code with the FFT band sums that give the reported figure. Confirmed when the two agree within 0.1 dB; failed when they do not, and the reported figure is then in doubt: measure again.",
@@ -3535,6 +3671,7 @@
    ]
   },
   "check_split": {
+   "hover": "Fitted tones plus leftover noise should match the raw capture's power.",
    "title": "Tones plus noise equal the total",
    "paras": [
     "Each tone is read by fitting its lines and taking what is left as noise. Here the power of those lines plus what is left is held against the raw capture's own power, over the whole band and, where there is a tone, away from it. Confirmed within 0.1 dB; a difference means power was lost or added, and the figures built on the split are in doubt.",
@@ -3542,6 +3679,7 @@
    ]
   },
   "check_averages": {
+   "hover": "Power and synchronous averages should agree on each harmonic.",
    "title": "Harmonics by two kinds of average",
    "paras": [
     "Each harmonic is read from a power average, which keeps everything, and from an average over the signal's periods, which keeps only what is locked to the tone. Confirmed when every line both show agrees within 1 dB; failed when one shows more than the other can hold. Not shown: no harmonic could be compared.",
@@ -3549,6 +3687,7 @@
    ]
   },
   "check_clock": {
+   "hover": "Harmonics read without resampling should match the reported ones.",
    "title": "Harmonics: resampled vs not",
    "paras": [
     "The reported harmonics come from resampling the capture onto the DAC's clock. Here they are read a second way, without resampling, and every harmonic compared (20 dB or more over the noise, alone in its lobe) must agree within 0.5 dB. Not compared: no harmonic qualified, or the signal was read by averaging its periods.",
@@ -3556,6 +3695,7 @@
    ]
   },
   "check_readback": {
+   "hover": "What the device reports of its rate, format and volume.",
    "title": "Device reports the format sent",
    "paras": [
     "Where the route allows, the device is asked what it is doing while the stream runs: its rate, its format, its volume and mute where it reports them, sole use and the transport. Failed names a condition that does not hold; test files have no read-back, so it is not checked there.",
@@ -3563,6 +3703,7 @@
    ]
   },
   "check_rate": {
+   "hover": "A tone's image near half the rate shows the rate played.",
    "title": "DAC runs at the rate sent",
    "paras": [
     "A tone 50 Hz under half the sample rate is played: a DAC running at the rate sent puts its image 100 Hz above it. Confirmed when the image is there; failed when it is elsewhere, or when neither the tone nor the 997 Hz reference came through.",
@@ -3570,6 +3711,7 @@
    ]
   },
   "check_level": {
+   "hover": "The output at the maximum level, against the maker's and past runs.",
    "title": "Output level vs maker and past runs",
    "paras": [
     "The output at the maximum usable level is held against the maker's figure (within 1 dB) and against the same DAC's earlier runs (within 0.05 dB). Failed: it differs from one of them; check the DAC's volume and settings, then measure again.",
@@ -3577,6 +3719,7 @@
    ]
   },
   "check_wordlength": {
+   "hover": "Low bits toggled one at a time: how many move the output.",
    "title": "Bits in use, by toggling",
    "paras": [
     "Tones made by toggling one bit at a time, from bit 12 down, are played; a bit in use moves the tone by 3 to 9 dB from the bit before. Confirmed when every bit sent is shown in use; otherwise the result says how many bits were seen.",
@@ -3584,6 +3727,7 @@
    ]
   },
   "check_sublsb": {
+   "hover": "A tone below the last 16-bit step, and what comes out.",
    "title": "Tone smaller than one bit",
    "paras": [
     "A tone at −110 dBFS, smaller than the last step of a 16-bit word, is played and read. Failed when it comes out gone, squared or distorted. A clean tone is never confirmed on its own: a path that dithers to a shorter word passes it too.",
@@ -3591,6 +3735,7 @@
    ]
   },
   "check_dither": {
+   "hover": "Low-level tones show whether the path dithers, rounds or truncates.",
    "title": "How the path shortens words",
    "paras": [
     "Low-level tones, with and without an offset, and the −110 dBFS tone are read against a table of what each way of shortening a word does to them. Failed: they match one such rule, named in the result; confirmed: no rounding shown; otherwise it cannot say.",
@@ -3598,6 +3743,7 @@
    ]
   },
   "check_continuity": {
+   "hover": "Each record searched for a break in the stream.",
    "title": "No dropouts",
    "paras": [
     "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and periods unlike their neighbours, a splice in the samples, and the timing tones round a record. Failed: something was found in a record, said in its row; readings that use the record may be withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a slip as small as one sample.",
@@ -3605,6 +3751,7 @@
    ]
   },
   "check_channels": {
+   "hover": "A tone on one channel should arrive on its own input.",
    "title": "Left and right not swapped",
    "paras": [
     "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on both.",
@@ -3612,6 +3759,7 @@
    ]
   },
   "check_dop": {
+   "hover": "The decoded DSD tone at its level, with the stream's own noise.",
    "title": "DSD arrives whole (DoP)",
    "paras": [
     "A DSD tone is sent as DoP and the decoded tone is read for its level, noise and THD+N against the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means the DAC did not lock to DoP.",
@@ -3619,6 +3767,7 @@
    ]
   },
   "check_deemphasis": {
+   "hover": "The response stays flat where CD de-emphasis would cut treble.",
    "title": "No de-emphasis applied",
    "paras": [
     "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when it stays flat there; failed when it follows that curve.",
@@ -3626,6 +3775,7 @@
    ]
   },
   "check_bitforbit": {
+   "hover": "The codes sent should reach the DAC unchanged.",
    "title": "Codes pass unchanged",
    "paras": [
     "It would compare the codes sent with those the DAC receives. This version does not make this check, so no run shows it.",
@@ -3633,6 +3783,7 @@
    ]
   },
   "check_staircase": {
+   "hover": "Each one-step rise of a slow staircase, read for its rise.",
    "title": "Smallest steps rise in order",
    "paras": [
     "A slow staircase of the smallest steps (one LSB at a time) is played and each step's level read. Confirmed when every step rises clear of its scatter; failed when one falls by more than its scatter; inconclusive when a step moves within it.",
@@ -3640,6 +3791,7 @@
    ]
   },
   "check_dsdprofile": {
+   "hover": "Checks on the DSD modulator that made the test signals.",
    "title": "DSD modulator behaves",
    "paras": [
     "The DSD modulator that made the test signals is checked on its own, for repeating patterns, idle tones, harmonics and noise against level, overloads and its stability. Failed: that profile is not fit to test a DAC with; choose another.",
@@ -3647,6 +3799,7 @@
    ]
   },
   "check_procedure": {
+   "hover": "Whether a step of the analysis stopped with an error.",
    "title": "Every measurement ran",
    "paras": [
     "Each step of the analysis runs on its own; one that stops with an error leaves its readings as dashes with the error beside them, and the rest of the run stands. Failed names the step: measure again, and keep the run if it repeats.",
@@ -3654,6 +3807,7 @@
    ]
   },
   "check_limited": {
+   "hover": "Readings under about 9.5 dB clear of the analyzer's or signal's own.",
    "title": "Readings limited by analyzer or signal",
    "paras": [
     "Each reading less than about 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
@@ -3661,6 +3815,7 @@
    ]
   },
   "check_mute": {
+   "hover": "Whether digital silence reads quieter than the DAC's noise.",
    "title": "DAC mutes on silence?",
    "paras": [
     "Digital silence is held against the noise under the −60 dBFS tone. If silence reads quieter, or exactly silent, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
@@ -3668,6 +3823,7 @@
    ]
   },
   "check_gate": {
+   "hover": "Readings shown as dashes because the DAC's clock was not timed.",
    "title": "Readings held for clock timing",
    "paras": [
     "A reading that needs the DAC's clock timed is shown as a dash when the clock could not be timed well enough on that record. The readings it holds back are counted here.",
@@ -3675,6 +3831,7 @@
    ]
   },
   "check_notbuilt": {
+   "hover": "Readings this version of the program does not make yet.",
    "title": "Readings not made yet",
    "paras": [
     "Some readings of this measurement are not made by this version of the program. They are shown as dashes and named here; nothing else of the run depends on them.",
@@ -3682,6 +3839,7 @@
    ]
   },
   "check_parts": {
+   "hover": "Whether each signal played was heard and analysed.",
    "title": "Every test signal analysed",
    "paras": [
     "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out of the run; one that could not be matched or analysed is named. Measure again to read them.",
@@ -3689,6 +3847,7 @@
    ]
   },
   "check_clipped": {
+   "hover": "The analyzer's input clipped during the reading.",
    "title": "Input clipped",
    "paras": [
     "Shown when the analyzer's input clipped. Failed: the level, THD, THD+N and SNR are not the device's; choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the reading was taken again on a higher range.",
@@ -3696,6 +3855,7 @@
    ]
   },
   "check_thdthdn": {
+   "hover": "THD counts harmonics past the band THD+N stops at.",
    "title": "THD read above THD+N",
    "paras": [
     "Shown when THD reads above THD+N: THD counts each harmonic up to the order set wherever it falls, while THD+N stops at the top of its band. Harmonics counted: All in band keeps both to the same band.",
@@ -3703,6 +3863,7 @@
    ]
   },
   "check_window": {
+   "hover": "The distortion readings were taken through another window.",
    "title": "Window changed for distortion",
    "paras": [
     "Shown when the window chosen leaks too much for a distortion reading. THD, the harmonics, THD+N and SNR are then taken through Hann from the same blocks; the spectrum keeps the window chosen.",
@@ -3710,6 +3871,7 @@
    ]
   },
   "check_settled": {
+   "hover": "The tone's frequency moves within the analysis block.",
    "title": "Tone wanders",
    "paras": [
     "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics past their lobes or its skirt past THD+N's notch. Part of THD or THD+N may then be the tone's own spread, or not read; a steadier source or a smaller FFT reads it better.",
@@ -3717,6 +3879,7 @@
    ]
   },
   "check_notch": {
+   "hover": "THD+N's notch was widened, or departs from AES17's.",
    "title": "THD+N's notch differs",
    "paras": [
     "Shown when THD+N's notch was widened for the tone, or departs from the Q AES17 allows. THD+N and SNR leave out what lies within the notch, and a departure is named on the THD+N card.",
@@ -3724,6 +3887,7 @@
    ]
   },
   "check_leakage": {
+   "hover": "The tone's leakage through the window nears what is read.",
    "title": "Window leakage near the noise",
    "paras": [
     "Shown when the tone's leakage through the window comes near what THD+N and SNR read. Those figures are then in doubt, or not read at all; a window with lower side lobes or a tone on a bin reads them better.",
@@ -3731,6 +3895,7 @@
    ]
   },
   "check_apart": {
+   "hover": "Harmonics too close to the tone or each other to read.",
    "title": "Harmonics not resolved",
    "paras": [
     "Shown when the tone is too few FFT bins up, or spread too wide, for its harmonics to be told apart from it or from each other. THD and the harmonics are then not read; a larger or smaller FFT, as the row says, reads them.",
@@ -3738,6 +3903,7 @@
    ]
   },
   "check_range": {
+   "hover": "Whether the tone settled after the attenuator changed range.",
    "title": "Input range settled",
    "paras": [
     "After the analyzer leaves its +42 dBV range, its attenuator takes time to release. Confirmed when the tone settled within the time allowed; inconclusive when it had not, and a longer wait after a range change is safer.",
@@ -3745,6 +3911,7 @@
    ]
   },
   "check_tone": {
+   "hover": "No tone stands clear of the noise to read against.",
    "title": "No tone found",
    "paras": [
     "Shown when no tone stands clear of the noise in the band (or none near the frequency typed), so THD, THD+N and SNR have nothing to be read against. Check the signal, its level and the frequency.",
@@ -3752,6 +3919,7 @@
    ]
   },
   "check_bin": {
+   "hover": "The tone was moved onto an FFT bin, or is off one.",
    "title": "Tone and FFT bins",
    "paras": [
     "Shown when the tone was moved onto an FFT bin, or when synchronous averaging was asked with the tone off a bin. In the second case the blocks were power-averaged instead.",
@@ -3759,6 +3927,7 @@
    ]
   },
   "check_connected": {
+   "hover": "The gain and delay against what the Project page says.",
    "title": "Matches what is connected",
    "paras": [
     "After each run the gain (and, where read, the delay) is held against what the Project page says is connected: a loopback reads the wiring's own gain and the analyzer's own delay. Inconclusive: they disagree; look at What's connected on the Project page, then at the cables.",
@@ -3766,6 +3935,7 @@
    ]
   },
   "check_gain": {
+   "hover": "The device's gain at the tone, as read.",
    "title": "Device gain",
    "paras": [
     "The device's gain at the tone, as this run read it, said beside the readings. It notes the figure and claims nothing either way.",
@@ -3773,6 +3943,7 @@
    ]
   },
   "check_heard": {
+   "hover": "An input played to read no signal.",
    "title": "Input heard no signal",
    "paras": [
     "Shown when an input played to read no signal: its level and gain are not read. Check its cable, then measure again.",
@@ -3780,6 +3951,7 @@
    ]
   },
   "check_ratings": {
+   "hover": "The output against the ratings of the parts named.",
    "title": "Within the parts' ratings",
    "paras": [
     "The output reached is held against the ratings of the parts named on the Project page (a load, a transformer). Failed: it went past one; let the part cool, lower the level or fit a part rated for it. Inconclusive: the input clipped, so the level reached is not known.",
@@ -3787,18 +3959,21 @@
    ]
   },
   "check_step": {
+   "hover": "How this run was taken within its recipe.",
    "title": "Recipe step",
    "paras": [
     "A recipe's step can hold the level to a ceiling, refer a reading to another round or add its own note. Noted: the readings are as the step took them, said here."
    ]
   },
   "check_mains": {
+   "hover": "The tone near the mains, or hum at another mains frequency.",
    "title": "Mains hum",
    "paras": [
     "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone clear of the mains, or set Mains to the frequency found."
    ]
   },
   "check_band": {
+   "hover": "The band asked for reaches past what this rate reads.",
    "title": "Band cut short",
    "paras": [
     "Shown when the band asked for reaches past what this sample rate reads: it was read to the highest frequency the rate reaches. A higher rate reaches it.",
@@ -3806,6 +3981,7 @@
    ]
   },
   "check_oob": {
+   "hover": "A tone or noise far above the audio band at the input.",
    "title": "Energy above the band",
    "paras": [
     "Shown when the input carries a tone or broad energy far above the audio band that is not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.",
@@ -3813,6 +3989,7 @@
    ]
   },
   "check_inpeak": {
+   "hover": "An input read more than the peak this program allows.",
    "title": "Input peak too high",
    "paras": [
     "Shown when an input read more than the peak this program allows, below the analyzer's rating. Lower the level, or put a divider before the input.",
@@ -3820,6 +3997,7 @@
    ]
   },
   "check_note": {
+   "hover": "Something the run noticed after it ended, in its own words.",
    "title": "After-run note",
    "paras": [
     "An older run kept its after-run notes without saying which check made them. Its words are shown as they were kept."

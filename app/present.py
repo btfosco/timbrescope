@@ -695,8 +695,9 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             k["compared"] = _by_name(k["compared"], named)
         sh = (k.get("evidence") or {}).get("shown")
         if sh and k["family"] == "continuity":
-            k["evidence"]["shown"] = dict(sh, rows=[["; ".join(record_name(x, named, ranges) for x in r[0].split("; "))]
-                                                    + r[1:] for r in sh["rows"]])
+            # a row a record (made here from the run's figures, NM.continuity_shown): its tone and the input range it
+            # was read on, as the run recorded them
+            k["evidence"]["shown"] = dict(sh, rows=[list(record_parts(r[0], named, ranges)) + r[2:] for r in sh["rows"]])
         elif sh:
             k["evidence"]["shown"] = dict(sh, rows=[[_by_name(x, named) if isinstance(x, str) else x for x in r]
                                                     for r in sh["rows"]])
@@ -1314,6 +1315,22 @@ def _dbv(v: float) -> str:
     return ("0" if float(v) == 0 else f"{float(v):+g}".replace("-", MINUS)) + " dBV"
 
 
+def record_parts(label: str, named: Dict[str, str], ranges: Dict[str, Any]) -> tuple:
+    """A record as a row names it: (its tone, the input range it was read on as the run recorded it: "+12 dBV"; the
+    next range up, or "repeat" for a second reading, said where the run did not record the range; "not recorded" for
+    a first reading with none)."""
+    m = re.fullmatch(r"(.+?)(?:,? (one range up|read again))?", str(label))
+    part, how = m.group(1), m.group(2)
+    rg = ranges.get(part) or {}
+    if how == "one range up":
+        on = _dbv(rg.get("up")) if _ok(rg.get("up")) else "the next range up"
+    elif how == "read again":
+        on = (_dbv(rg.get("again")) + ", repeat") if _ok(rg.get("again")) else "repeat"
+    else:
+        on = _dbv(rg.get("range")) if _ok(rg.get("range")) else "not recorded"
+    return _by_name(part, named), on
+
+
 def record_name(label: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:
     """A record as a person names it: its tone, and for a reading on the next input range that range as the run
     recorded it ("0 dBFS on the +18 dBV range"; "on the next input range" where it did not); a second reading on the
@@ -1494,7 +1511,7 @@ def _found_words(checks: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> str:
     if any(k.get("reason") == "slip" for k in ms):
         return "A slip in the stream"
     seen = " ".join(str(x) for k in ms for sh in [(k.get("evidence") or {}).get("shown") or {}] for x in
-                    [row[4] for row in sh.get("rows") or [] if str(row[2]).startswith(NM.LABELS["failed"][0])])
+                    [row[-1] for row in sh.get("rows") or [] if str(row[(sh.get("head") or []).index("Result") if "Result" in (sh.get("head") or []) else 2]).startswith(NM.LABELS["failed"][0])])
     for words, said in (("a slip between the timing tones", "A slip between the timing tones"),
                         ("a splice in the samples", "A splice in the samples"),
                         ("a period unlike its neighbours", "A period unlike its neighbours"),

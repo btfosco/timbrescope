@@ -508,7 +508,7 @@ def test_a_dac_only_page_whose_view_the_run_lacks_says_so_and_the_dac_checks_are
     assert out["Levels"]["m"] == "levels" and out["Levels"]["empty"] == ""
     for lab in ("Spectrum", "Clock"):
         assert out[lab]["m"] is None and out[lab]["empty"].startswith("Nothing to draw in this view for this run: it draws Levels"), out[lab]
-    assert out["Checks"]["m"] is None and out["Checks"]["empty"] == "The path checks: Rate, confirmed; DoP markers, cannot tell.", out["Checks"]
+    assert out["Checks"]["m"] is None and out["Checks"]["empty"] == "The path checks: DAC runs at the rate sent, confirmed; DSD arrives whole (DoP), cannot tell."      # the registry's names (changed on purpose), out["Checks"]
 
 
 # ---- every standing, interval, bound and volts beside a level, as the readings table prints them ---------------------
@@ -586,7 +586,7 @@ def test_dsd_levels_take_their_volts_from_the_dop_check_s_offsets_alone(app):
     assert rows[("dsd", "L")]["sub"] == "317 mV · verified" and rows[("dsd", "R")]["sub"] == "448 mV · verified"
     # the path check tile is named by the format's own name
     tiles = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; return __tilesRead('thd');", ctl.state(), c.schema())["tiles"]
-    assert [t["head"] for t in tiles if t["key"] == "dac_path_words"] == ["DoP markers"]
+    assert [t["head"] for t in tiles if t["key"] == "dac_path_words"] == ["DSD arrives whole (DoP)"]
 
 
 def test_a_headline_figure_with_no_reading_takes_its_unit_from_one_or_is_a_dash_with_its_title(app):
@@ -681,7 +681,7 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     cont = next(p for p in res["dac"]["paths"] if p["name"] == "continuity")
     pil = {k: v["pilots"] for k, v in cont["figures"]["parts"].items() if v.get("pilots")}
     assert pil, "the peaks test plays parts between pilots"
-    tile = next(x for x in tiles if x["key"] == "dac_path_words" and x["head"] == "Continuity")
+    tile = next(x for x in tiles if x["key"] == "dac_path_words" and x["head"] == "No dropouts")
     assert tile["rows"][0]["val"] == cont["word"]
     for part, p in pil.items():
         row = next(x for x in tile["rows"][1:] if x["sub"].startswith("the pilots around " + part + ":"))
@@ -719,6 +719,6 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     assert img["rows"][0]["val"] == "—" and img["rows"][0]["sub"] == why == img["rows"][0]["title"] and "can't be told apart" in why
     assert [x["head"] for x in ans2["tiles"]["tiles"] if x["key"] == "pair_on_image"] == [img["head"]]
     assert "nothing read round the line" not in json.dumps(ans2["tiles"]["tiles"])
-    tile = next(x for x in ans2["tiles"]["tiles"] if x["key"] == "dac_path_words" and x["head"] == "Continuity")
+    tile = next(x for x in ans2["tiles"]["tiles"] if x["key"] == "dac_path_words" and x["head"] == "No dropouts")
     row = next(x for x in tile["rows"][1:] if part in x["sub"])
     assert row["val"] == "—" and "four words" in row["sub"] and "passed" not in json.dumps(tile)

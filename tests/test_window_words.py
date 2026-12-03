@@ -62,10 +62,11 @@ COLLECT = r"""
   document.querySelectorAll('#nav [data-act=nav][data-page]').forEach(function (b) { var p = b.getAttribute('data-page'); if (pages.indexOf(p) < 0) pages.push(p); });
   // every setting, tile and table column a person meets: its name, whether an (i) is beside it, its hover line
   var names = function () {
-    var got = [], hov = function (el) { var t = el.getAttribute('title') || ''; return /^Sort by/.test(t) ? '' : t; };
+    var got = [], hov = function (el) { var t = el.getAttribute('data-tip') || el.getAttribute('title') || ''; return /^Sort by/.test(t) ? '' : t; };
     document.querySelectorAll('#panels .row > .row-label').forEach(function (l) {
       var sp = l.querySelector('span'); if (!sp || !sp.textContent.trim()) return;
-      got.push({ kind: 'setting', text: sp.textContent.trim(), info: !!l.querySelector('.info'), title: hov(l) || hov(sp) });
+      var ib = l.querySelector('.info');
+      got.push({ kind: 'setting', text: sp.textContent.trim(), info: !!ib, title: hov(l) || hov(sp), tip: ib ? ib.getAttribute('data-tip') || '' : '', topic: ib ? ib.getAttribute('data-topic') : '' });
     });
     document.querySelectorAll('#tiles .tile-head').forEach(function (h) {
       if (h.closest('.pc')) return;                    // Level & distortion's cards: their own test (test_present_*)
@@ -94,14 +95,14 @@ COLLECT = r"""
       var t = n.nodeValue.replace(/\s+/g, ' ').trim();
       if (t && once(t)) texts.push(t);
     }
-    document.querySelectorAll('[title], [aria-label]').forEach(function (x) {
+    document.querySelectorAll('[title], [aria-label], [data-tip]').forEach(function (x) {
       if (x.closest('#guide')) return;
-      ['title', 'aria-label'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
+      ['title', 'aria-label', 'data-tip'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
     });
     // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
-                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(),
+                  log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(), alone: QA.unitsAsWritten(true),
                   run: (function () { var r = document.querySelector('.bar [data-act=run]'), t = document.querySelector('.bar [data-act=run-mode]'); return { title: r ? r.getAttribute('title') : null, mode: t ? t.getAttribute('aria-pressed') : null, buttons: Array.prototype.map.call(document.querySelectorAll('.bar button'), function (x) { return x.textContent.trim(); }) }; })() };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
@@ -340,3 +341,26 @@ def test_a_fold_opens_from_the_keyboard_keeps_it_across_a_redraw_and_belongs_to_
     assert opened, 'Enter on the fold\'s control opens it'
     assert after["tag"] == "SUMMARY" and after["fold"] == key and after["open"], after
     assert key.startswith(after["path"] + "|"), (key, after["path"])          # another project's fold is another key
+
+
+def test_each_settings_i_has_a_real_hover_line_and_kept_pages_have_no_unit_alone(pages):
+    """A setting whose (i) is its explanation carries a hover line (at most twelve words, in the window's own box), never
+    "About <name>"; on the pages that keep figures with their units (QA.UNITS_KEPT) no unit stands alone on a line."""
+    bare = sorted({f"{n['topic']}: {n['text']}" for by in pages.values() for got in by.values() for n in got["names"]
+                   if n["kind"] == "setting" and n["info"] and not n.get("tip")})
+    assert not bare, "\n".join(bare)
+    alone = [(name, page, got["alone"]) for name, by in pages.items() for page, got in by.items() if page in ("thd", "tvf", "tvl", "xtalk") and got["alone"]]
+    assert not alone, alone
+
+
+def test_closing_a_topic_gives_the_keyboard_back_to_the_i_that_opened_it(tmp_path):
+    go = "(function () { var b = document.querySelector('#panels .row-label .info'); b.focus(); return b.dataset.topic; })()"
+    close = "(async function () { var c = document.querySelector('#guide [data-act=topic-close]'); if (!c) return 'no topic open'; c.click(); await new Promise(function (r) { setTimeout(r, 400); }); var a = document.activeElement; return a && a.dataset ? a.dataset.topic || a.tagName : null; })()"
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": go}, {"key": "Enter", "vk": 13, "text": "\r"}, {"wait": 400}, {"eval": close}])
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert got[1] == got[0], got

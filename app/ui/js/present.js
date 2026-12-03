@@ -178,7 +178,7 @@
   const tableHtml = (head, rows, cls, numeric, more) => {
     const rowHeads = /^(Record|Reading|Channel)$/.test((head || [])[0] || ''), figs = P.figureColumns(head, rows, numeric);
     return `<table class="dt${cls ? ' ' + cls : ''}"><thead><tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr>${r.map((x, i) => {
-      const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>All it found</summary><div>${esc(more[ri])}</div></details>` : '';
+      const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>All it found</summary><div>${escNb(more[ri])}</div></details>` : '';
       return i === 0 && rowHeads ? `<th scope="row" class="what">${escNb(cellText(x))}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${escNb(cellText(x))}${add}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };

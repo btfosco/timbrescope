@@ -310,12 +310,13 @@ def test_a_continuity_finding_is_short_with_its_figure_apart_and_the_whole_on_de
     p = present("a")
     k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("shown"))
     sh = k["evidence"]["shown"]
-    assert sh["head"][3] == "Could show a slip of"
+    # (a record a row: its tone and the range it was read on in two columns of their own; changed on purpose)
+    assert sh["head"][4] == "Could show a slip of"
     for r, more in zip(sh["rows"], sh["more"]):
-        assert len(r[4]) <= 140 and not re.search(r"\bpilots?\b|\bthe block check\b|sees slips", r[4]), r
+        assert len(r[5]) <= 140 and not re.search(r"\bpilots?\b|\bthe block check\b|sees slips", r[5]), r
         assert r[0].count("one range up") == 0 and r[0].count("read again") == 0, r[0]
-        if r[2].endswith("confirmed"):
-            assert re.fullmatch(r"\d+\.\d (?:ns|µs|ms)", r[3]) and more is None, (r, more)
+        if r[3].endswith("confirmed"):
+            assert re.fullmatch(r"\d+\.\d (?:ns|µs|ms)", r[4]) and more is None, (r, more)
     assert NM.short_finding("timing: repeated twice (R)") == "timing: repeated twice (R)"     # unknown: kept whole
 
 

@@ -224,3 +224,20 @@ def test_every_figure_of_the_analyzer_s_own_margin_is_named():
     p = present("a")
     own = next(k for k in p["checks"] if k["family"] == "own")
     assert own["evidence"]["rows"] and not any(r[0].startswith("a reading of this run") for r in own["evidence"]["rows"])
+
+
+def test_the_no_dropouts_evidence_is_one_record_a_row_failed_first_then_inconclusive_then_as_played():
+    """The window's table of the continuity check (evidence.shown) gives each record a row of its own: its tone, the
+    input range it was read on as the run recorded it, the channels, the result, its own smallest slip (one decimal)
+    and what was found; what programs read (evidence.head and rows) keeps its merged rows."""
+    p = present("a")
+    k = next(k for k in p["checks"] if k.get("family") == "continuity" and (k.get("evidence") or {}).get("shown"))
+    sh = k["evidence"]["shown"]
+    assert sh["head"] == ["Tone", "Read on", "Channel", "Result", "Could show a slip of", "What was found"] and sh["numeric"] == [4]
+    rows = sh["rows"]
+    assert len(rows) == 17 and len(sh["more"]) == 17
+    marks = [r[3][0] for r in rows]
+    assert marks[0] == "✗" and marks == sorted(marks, key=lambda m: {"✗": 0, "?": 1}.get(m, 2))
+    assert all(re.fullmatch(r"[+−]?\d+ dBV(, repeat)?|the next range up|repeat|not recorded", r[1]) for r in rows), [r[1] for r in rows]
+    assert all(r[4] == "—" or re.fullmatch(r"\d+\.\d (ns|µs|ms)", r[4]) for r in rows), [r[4] for r in rows]
+    assert not any("; " in r[0] for r in rows)                        # never two records in one row

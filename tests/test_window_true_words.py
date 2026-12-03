@@ -33,7 +33,7 @@ def tiles(tmp, c, ctl, page, res, ui=None, pre=""):
             + "; return QA.tiles(" + json.dumps(page) + ");", ui)
     out = {}
     for t in re.split(r'<div class="tile[^"]*" data-tile=', h)[1:]:
-        title = html.unescape(re.search(r'<div class="tile-head"><span>(.*?)</span>', t).group(1))
+        title = html.unescape(re.sub(r'<[^>]+>', '', re.search(r'<div class=\"tile-head\"><span>(.*?)<button', t).group(1)))
         rows = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", r)).replace(" ", " ")).strip()
                 for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)]
         foot = re.search(r'<div class="tfoot">(.*?)</div>', t)

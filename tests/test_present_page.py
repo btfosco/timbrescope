@@ -376,8 +376,9 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
                 # (the window's table now: what was found in a few words, the producer's whole finding on demand in
                 # its last cell; changed on purpose)
                 whole = lambda x: str(x).replace("\u00a0", " ")      # noqa: E731
-                assert any(r["ch"] == row[1] and row[2].split(None, 1)[-1] == r["val"] and whole(r["sub"]) in whole(row[-1])
-                           for row in k["rows"] if len(row) == 5), (name, r, k["rows"])
+                # (a record a row, its tone and the range it was read on in columns of their own: changed on purpose)
+                assert any(r["ch"] == row[2] and row[3].split(None, 1)[-1] == r["val"] and whole(r["sub"]) in whole(row[-1])
+                           for row in k["rows"] if len(row) == 6), (name, r, k["rows"])
             continue
         if t["key"] in cards:                                   # a card: main's tile, every claim
             assert _same(cards[t["key"]], t), (name, variant, "card", t, cards[t["key"]])
