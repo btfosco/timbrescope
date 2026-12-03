@@ -441,7 +441,7 @@ class FakeAnalyzer(Transport):
             if self._range_changes and at is not None:
                 tau = 1.0 / (2.0 * math.pi * self.input_coupling.f_hz)
                 t = at[0] + np.arange(n) / at[1]
-                self._range_changes = [c for c in self._range_changes if t[-1] - c < 20.0 * tau]
+                self._range_changes = [c for c in self._range_changes if t[0] - c < 20.0 * tau]
                 for c in self._range_changes:
                     v = v + np.where(t >= c, self.range_settle_v * np.exp(-np.maximum(t - c, 0.0) / tau), 0.0) \
                         * (1.0 if name == "IN L" else -1.0)
