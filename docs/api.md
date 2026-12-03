@@ -522,7 +522,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `isoPoints {ISO3, ISO}` lists the frequencies the points choices `ISO3` (every third of an octave, 20 Hz to 20 kHz) and
   `ISO` (every other one, anchored on 1 kHz: 25 Hz to 16 kHz) play, before From and To are applied (a tone within 0.1 %
   of either is kept), so a count shown before a run is the run's.
-- `GET /api/v1/settings`: the current values.
+- `GET /api/v1/settings`: the current values. A value is kept as it was named even where the window now calls it
+  otherwise: since 0.9.2 a graph view `THD+N` (the stepped sweeps' `show`) is listed as "THD+N and THD", and the
+  frequency sweep's `THD, normalised` and `Harmonics, normalised` as, and titled, "THD, corrected for the response"
+  and "Harmonics, corrected for the response" (titled "… normalised to the response" before).
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
