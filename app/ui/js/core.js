@@ -120,7 +120,7 @@ window.QA = (() => {
   };
   // the pages besides Level & distortion whose figures and units the window keeps together throughout (QA.unitsAsWritten
   // reads a unit alone on a line there too); the others still have notes under a tile that may part them
-  QA.UNITS_KEPT = ['tvf', 'tvl', 'xtalk'];
+  QA.UNITS_KEPT = ['tvf', 'xtalk'];
   // A path check of a DAC run, by the family the checks' registry gives it (dac.names; its Guide topic check_<family>
   // holds its name, hover line and paragraph): the same name and (i) on the DAC page, on a run's tiles and in its checks.
   // From the name the check carries (dac.model.PATH_CHECKS); a name the registry doesn't know keeps its own words.
