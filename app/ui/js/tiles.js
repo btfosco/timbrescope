@@ -162,7 +162,7 @@
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
     // the leakage message [design F4/F5 4] under the foot, with its (i): a flag on the readings above it, which stand
     // as read
-    const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${esc(opts.leak)} ${QA.infoBtn('leak_limited', 'About ' + LEAK_HEAD.toLowerCase())}</div>` : '';
+    const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${QA.keepUnits(esc(opts.leak))} ${QA.infoBtn('leak_limited', 'About ' + LEAK_HEAD.toLowerCase())}</div>` : '';
     return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
   };
   // -- how a spectrum was read [design F4/F5 2, 4, 5]: the leakage message on the tile of each reading it flags,
@@ -1649,8 +1649,8 @@
     const clock = ok(ck.ppm) ? 'clock ' + QA.dacNum(ck.ppm, 'ppm', true) + (ok(ck.sigmaNs) ? ', σ ' + QA.dacTime(ck.sigmaNs) : '') + (ck.label ? ' (' + ck.label + ')' : '') : 'clock not fitted';
     const said = [d.format, dev.name ? dev.name + (d.route ? ' (' + d.route + ')' : '') : d.route, clock, [QA.pathSentence(d.sentence, d.paths), d.pathsWords].filter(Boolean).join(' ')].filter(Boolean);
     const avg = dacAveraging(res);
-    return `<div class="tiles-bar dac-foot"><span class="muted">${esc(said.join(' · '))}</span></div>`
-      + (avg ? `<div class="tiles-bar dac-foot dac-averaging"><span class="muted">${esc(avg)}</span>${QA.infoBtn('overlap_figures', 'About the overlap and the averages in effect')}</div>` : '');
+    return `<div class="tiles-bar dac-foot"><span class="muted">${QA.keepUnits(esc(said.join(' · ')))}</span></div>`
+      + (avg ? `<div class="tiles-bar dac-foot dac-averaging"><span class="muted">${QA.keepUnits(esc(avg))}</span>${QA.infoBtn('overlap_figures', 'About the overlap and the averages in effect')}</div>` : '');
   };
   // dacviews._averaging_words: "10 blocks of 32768 points, overlap 50 %, 9.52 effective averages" (one block: "1 block of
   // N points, 1 effective average", no overlap)
@@ -1746,7 +1746,7 @@
     tileShown = list.length;
     // the rules of thumb in the Guide, an input impedance's own where the run read an input
     const scaleTopic = 'scale_' + page + (page === 'zout' && res && res.side === 'input' ? '_input' : '');
-    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(QA.keptWords(r.headline.text))}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
+    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${QA.keepUnits(esc(QA.keptWords(r.headline.text)))}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')

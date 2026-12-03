@@ -692,6 +692,8 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
         assert re.sub(r"\bpilot(s?)\b", r"timing tone\1", p["text"].split(": ", 1)[1]) in row["sub"]
     # each part's blocks' overlap and averages in effect, under the tiles, as the record words them
     html = ans["tiles"]["html"]
+    # (each figure kept with its unit by a span the window adds: read as the words they hold, on purpose)
+    html = re.sub(r'<span class="nw">([^<]*)</span>', r"\1", html)
     foot = re.search(r'dac-averaging"><span class="muted">(.*?)</span>', html)
     assert foot, "no averaging under the tiles"
     foot = foot.group(1).replace("&amp;", "&")

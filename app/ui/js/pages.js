@@ -1592,7 +1592,7 @@
     const n = Math.max(L.length, Rr.length);
     if (!n) return '';
     const pl = res.channelsPlayed || 'LR', cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
-    const grid = 'grid-template-columns: minmax(0, 1fr) repeat(6, minmax(0, 1fr))';
+    const grid = 'grid-template-columns: minmax(9em, 2.2fr) repeat(6, minmax(0, 1fr))';   // (the frequency, and why one wasn't read, has room)
     const v = (x, k, dp, unit) => (!x || x[k] === null || x[k] === undefined ? '—' : sg(x[k], dp) + unit);
     const cell = (x, c, st) => (pl.indexOf(c) < 0 ? `<span style="${st}">—</span><span style="${st}">—</span><span style="${st}">—</span>`
       : `<span style="${st}">${QA.keepUnits(esc(v(x, 'gain', 3, ' dB')))}</span><span style="${st}">${QA.keepUnits(esc(v(x, 'abs', 3, ' dB')))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
