@@ -752,6 +752,7 @@ class Runner:
                     break
                 self._check_stop()
                 self._record(_chunks(min(left, SETTLE_CHUNK_S) * fs))
+        self._check_stop()                       # a stop heard while the last piece was recorded starts no reading
         start = self._now()
         since = None if self._disturbed_at is None else start - self._disturbed_at
         self._before = self._frames_now()
