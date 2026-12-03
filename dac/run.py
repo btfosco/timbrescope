@@ -944,11 +944,12 @@ class Runner:
         if known is not None:
             # the stream already plays this signal: the range from the peak it last showed, no wait for the level (a
             # range change waits for the driver's own settle [design 7.4]), but one for the input's offset, which a
-            # range change sets moving (_offset_probes)
+            # range change sets moving (_offset_probes); the same range again, nothing has changed
+            was = int(self.qa.input_range)
             self._set_range(rng if fixed else self._range_for(known["peakV"]), seq)
             out = {"steady": known["steady"], "steadyWords": known.get("words", ""), "probes": 0, "waitedS": 0.0,
                    "peakV": known["peakV"], "toneSeen": known.get("seen")}
-            if self._offset_wait_for(sent):
+            if self._offset_wait_for(sent) and int(self.qa.input_range) != was:
                 out.update(self._offset_probes(sent, 0.0))
                 out["probes"], out["waitedS"] = out.pop("offsetProbes"), out["offsetWaitedS"]
             return out
