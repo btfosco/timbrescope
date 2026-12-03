@@ -4525,6 +4525,12 @@ def test_the_signal_path_says_what_level_and_distortion_plays_as_that_page_is_se
     i = sig.index("Level &amp; distortion plays")
     line = re.sub(r"<[^>]+>", " ", sig[i:i + 1500])
     assert "1 kHz for 1.000 W into 8 Ω out" in line and "0.0 dBV at the device" not in line and "(−6.0 dBV)" not in line, line
+    # a converter's: the DAC plays, the analyzer's outputs are silent
+    c.set(dac={"source": "Test files"})
+    sig = run(tmp, c, ctl, "return QA.panels('signal');").replace("\u00a0", " ")
+    i = sig.index("Level &amp; distortion plays")
+    line = re.sub(r"<[^>]+>", " ", sig[i:i + 1500])
+    assert "the DAC plays its own signals" in line and "silent while a DAC run plays" in line, line
 
 
 def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
