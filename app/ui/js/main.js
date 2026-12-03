@@ -1260,7 +1260,7 @@
       QA.S.ui.untilStopped = QA.S.ui.untilStopped || {};
       QA.S.ui.untilStopped[pg] = o.on === undefined ? !QA.runsUntilStopped(pg) : !!o.on; QA.render(); return true;
     }
-    if (name === 'topic-close') { if (!QA.S.ui.topic) return false; QA.S.ui.topic = null; QA.topicClosed(); return true; }
+    if (name === 'topic-close') return QA.closeTopic();
     if (/^topic-/.test(name)) { const k = name.slice(6); if (!QA.S.help.topics[k]) return false; QA.S.ui.guide = true; QA.S.ui.topic = k; QA.saveUi(); QA.render(); return true; }
     if (name === 'zoom' || name === 'zoom-back' || name === 'zoom-reset') {       // the graph on show, in its own units (a script's way to it; the mouse drags a box)
       const pg = QA.page(), M = QA.isMeas(pg) && !(QA.S.live && QA.S.live.measurement === pg) ? QA.graph.model() : null;
@@ -1327,7 +1327,6 @@
       QA.graph.invalidate(); QA.render(); return true;
     }
     if (name === 'plot-height') { const h = +a.px; if (!isFinite(h)) return false; ui.plotFill = false; ui.plotH = Math.max(200, Math.min(1600, Math.round(h))); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
-    if (name === 'topic-close') { if (!ui.topic) return false; ui.topic = null; QA.topicClosed(); return true; }
     if (name === 'cursor' || name === 'cursor-clear' || name === 'pin' || name === 'pin-remove' || name === 'pins-clear' || name === 'marker' || name === 'marker-close') {
       const pg = QA.page(), M = QA.isMeas(pg) ? QA.graph.model() : null;        // the graph on show, in its own units
       if (!M) return false;
@@ -1397,14 +1396,16 @@
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
   QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
   // a topic closed: drawn without it, the keyboard back on the (i) that opened it
+  // the one way a topic closes (its ✕, Escape, the menu, the interface): the keyboard goes back to what opened it
+  QA.closeTopic = () => { if (!QA.S.ui.topic) return false; QA.S.ui.topic = null; QA.topicClosed(); return true; };
   QA.topicClosed = () => {
     const from = QA.S.ui.topicFrom; QA.S.ui.topicFrom = null;
     QA.render(); QA.renderNow();
     if (!from) return;
-    const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === from.topic && !x.closest('#guide'));
+    const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === from.topic && !x.closest('.topic'));
     const el = same[from.i] || same[0]; if (el && el.focus) el.focus();
   };
-  QA.on('topic-close', () => { QA.S.ui.topic = null; QA.topicClosed(); });
+  QA.on('topic-close', () => { QA.closeTopic(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
   // -- projects
   QA.on('project-new', async () => {
@@ -1493,7 +1494,7 @@
     }
     if (t.dataset.topic) {
       // the (i) that opened the topic, found again when the topic is closed: the keyboard goes back to it
-      if (!t.closest('#guide')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('#guide')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
+      if (!t.closest('.topic')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('.topic')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
       QA.openTopic(t.dataset.topic); return;
     }
     if (t.dataset.set && t.dataset.v !== undefined) {
@@ -1658,7 +1659,7 @@
     if (e.key === 'Escape') {
       if (QA.S.server && QA.S.server.quitAsk) { QA.actions['quit-answer']({ dataset: { v: 'keep' } }); return; }     // Escape keeps it running
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
-      else if (QA.S.ui.creator && QA.S.ui.topic) QA.S.ui.topic = null;
+      else if (QA.S.ui.creator && QA.S.ui.topic) { QA.closeTopic(); return; }
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
@@ -1666,7 +1667,7 @@
       else if (QA.S.ui.charSheet) QA.S.ui.charSheet = null;
       else if (QA.S.ui.navFind) { QA.S.ui.navFind = ''; const nf = document.getElementById('navFind'); if (nf) { nf.value = ''; nf.blur(); } }
       else if (QA.S.ui.mk) QA.S.ui.mk = null;
-      else if (QA.S.ui.topic) QA.S.ui.topic = null;
+      else if (QA.S.ui.topic) { QA.closeTopic(); return; }
       else if (QA.S.ui.explain) QA.S.ui.explain = false;
       QA.render();
     }

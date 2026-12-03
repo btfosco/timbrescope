@@ -472,3 +472,34 @@ def test_a_fold_kept_under_a_panel_s_earlier_name_keeps_working(tmp_path):
             srv.stop()
     assert "imp:Impedance jig" in got[0]["folded"] and "imp:The jig" not in got[0]["folded"], got[0]
     assert got[3] == ["imp:Impedance jig"], got[3]
+
+
+def test_every_way_of_closing_a_topic_gives_the_keyboard_back_to_what_opened_it(tmp_path):
+    """Escape, the topic's ✕ and the interface's topic-close close a topic the one way; a topic opened from a search
+    result in the Guide gives the keyboard back to that result."""
+    from_i = "(function () { var b = document.querySelector('#panels .row-label .info'); b.focus(); return b.dataset.topic; })()"
+    where = "(async function () { await new Promise(function (r) { setTimeout(r, 400); }); var a = document.activeElement; return { open: QA.S.ui.topic, at: a && a.dataset ? a.dataset.topic || a.tagName : null, inHits: !!(a && a.closest && a.closest('.guide-hits')) }; })()"
+    escape = {"key": "Escape", "vk": 27}
+    iface = "(async function () { await QA.api('POST', '/api/v1/window', { command: 'topic-close' }); return QA.S.ui.topic; })()"
+    search = """(async function () {
+      var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      if (!QA.S.ui.guide) QA.actions.guide(); await sleep(300);
+      var f = document.getElementById('guideFind'); f.value = 'weighting'; f.dispatchEvent(new Event('input', { bubbles: true })); await sleep(500);
+      var hit = document.querySelector('#guide .guide-hits [data-topic]'); hit.focus(); return hit.dataset.topic;
+    })()"""
+    enter = {"key": "Enter", "vk": 13, "text": "\r"}
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [
+                {"eval": from_i}, enter, {"wait": 400}, escape, {"eval": where},                   # Escape
+                {"eval": from_i}, enter, {"wait": 400}, {"eval": iface}, {"eval": where},           # the interface
+                {"eval": search}, enter, {"wait": 400}, {"eval": "QA.S.ui.topic"}, escape, {"eval": where}])
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    key = got[0]
+    assert got[1] == {"open": None, "at": key, "inHits": False}, got[1]
+    assert got[3] is None and got[4] == {"open": None, "at": key, "inHits": False}, got[3:5]
+    hit = got[5]
+    assert got[6] == hit and got[7]["open"] is None and got[7]["at"] == hit and got[7]["inHits"], got[5:]
