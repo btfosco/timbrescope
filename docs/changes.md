@@ -3,6 +3,35 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.10.0, 3 December 2026: a DAC reading waits for the analyzer's input to settle
+
+**What changed.** When a converter is measured through a sound device, each reading's record now starts at least a
+set time after the last thing that disturbed the analyzer's input: the played signal starting (a new level or rate
+is a new signal), the input range changing (including "one range up", "read again" and a step up after an
+overload), or the level wait last seeing the level still moving (a converter that unmutes after it is told to
+play). The time is a new setting, "Wait for the input to settle": 2 s by default, 0 switches it off. Time already
+spent counts, so a reading whose level took longer than that to steady waits no longer. Nothing is measured to
+decide the wait and no record is taken twice; a record can start later than the setting by one acquisition's own
+overhead.
+
+Why: an AC-coupled input carries an offset that dies away after such a change. Saved bench records show about
+1.7 mV with a time constant of 0.25 s at the start of 20 Hz records. Read as timing, that is a shift of the tone of
+50 to 160 ns in the record's first blocks and one period differing from the next, which the continuity check took
+for frames lost ("a slip") and failed; the record's own clock fit took it into its ratio and drift. The continuity
+check, its thresholds and every detector are unchanged: the cure is that the settling is no longer in the record.
+
+Records framed by pilots, and DSD streams, play once and do not wait. A capture's time is now fixed when it is
+acquired, so the wait before a part's later captures no longer moves the time of its first.
+
+**How far readings move.** The clock fit taken from a low tone's own record is no longer bent by a settling: by up to
+about 0.5 ppm and 0.5 ppm/s on the bench at 20 Hz, so whatever is timed from a 20 to 40 Hz record can move by that
+much. A continuity check that failed for this cause now does not, and the readings it withheld are given. Other
+readings move only within their own noise, being read a little later. A part read on two ranges is timed at its
+first record. Runs take longer: up to the setting for each tone start and each range change; in simulation about a
+minute more on a 44-record crosstalk run and 15 to 20 s more on a converter check. A stored capture gains `settle`
+(the setting, the time waited, the time since the last disturbance) and `acquiredS`. With the setting at 0, and on
+the routes where it does not apply (test files, the analyzer's own outputs), nothing changes.
+
 ## Version 0.9.2, 2 December 2026: the whole window in a user's words
 
 **What changed.** Words, explanations and tidiness on every page; no layout moved.
