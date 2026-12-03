@@ -730,8 +730,8 @@ SEED_MOST = 2147483647                                 # a seed fits a signed 32
 # must not load: the same values here, and tests/test_dac_settings.py fails if either side moves without the other
 DAC_LEVEL_DBFS = -1.0               # [design Decision 7]: the level shown first outside the AES17 set (dac.signals.tones.DEFAULT_LEVEL_DBFS)
 DAC_WARMUP_MIN = 5.0                # [AES17 4.5; design 7.4]: 5 minutes when the maker gives none (dac.capture.WARM_UP_DEFAULT_S / 60)
-DAC_SETTLE_S = 2.0                  # the most a record waits for the input's offset to settle (dac.run.OFFSET_WAIT_S)
-DAC_SETTLE_MOST_S = 30.0            # ... at most (dac.run.OFFSET_WAIT_MOST_S); 0 switches the wait off
+DAC_SETTLE_S = 2.0                  # the least time from a disturbance of the input to a record (dac.run.SETTLE_S)
+DAC_SETTLE_MOST_S = 30.0            # ... at most (dac.run.SETTLE_MOST_S); 0 switches the wait off
 DAC_READ_SHARE = 0.45               # [design 2.3, 12.8]: a capture is read to 0.45 of its rate (dac.filters.CAPTURE_USABLE_SHARE),
                                     # short of the 200 kHz the high-pass of [AES17 5.2.6] runs to [design 10.1]
 DAC_INPUT_BITS_LEAST = 8            # a DAC's stated input word length [AES17 3.7]; the 8 to 32 bit range is the
@@ -771,9 +771,10 @@ SCHEMA["dac"] = {
     "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
     "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Capture rate", DAC_CAPTURE, "dac_capture", "Hz"),
     "readS": N("run", _DT.READ_S_DEFAULT, "Each reading lasts", 0.25, 60.0, "s", "dac_read"),
-    # the most a record waits for the input's offset to stop moving after a tone starts or a range changes
-    # (dac.run.offset_motion); 0: no wait. The program's own setting
-    "settleS": N("run", DAC_SETTLE_S, "Wait for the input to settle", 0.0, DAC_SETTLE_MOST_S, "s", "dac_settle"),
+    # the least time from a signal starting or the input range changing to a record (dac.run.Runner._reading_record);
+    # 0: no wait. Only the audio-device route waits. The program's own setting
+    "settleS": N("run", DAC_SETTLE_S, "Wait for the input to settle", 0.0, DAC_SETTLE_MOST_S, "s", "dac_settle",
+                 relevant=cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
     "checks": E("run", "All", "Path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
     "fullScaleV": N("label", 0.0, "The maker's full-scale output (0: not given)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
     "output": E("label", "Unbalanced", "Output used", ("Unbalanced", "Balanced"), "dac_output"),
