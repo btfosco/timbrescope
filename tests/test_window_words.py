@@ -574,3 +574,15 @@ def test_an_opened_check_s_evidence_fits_its_box_at_1280_or_scrolls_in_its_own_b
     assert got["evRows"] > 8 and got["evHeight"] <= 340 and got["evSide"] == "auto", got
     failed = [t for t in got["tips"] if t[0] == "✗" and t[1] == "—"]
     assert failed and all(t[2] == "Not worked out for a record that failed" for t in failed), got["tips"]
+
+
+def test_the_guides_describe_run_and_the_sweep_s_source_as_the_converter_s_pages_have_them():
+    """A converter's Level & distortion and Noise & hum show no Until stopped (a DAC run is one run each time): their
+    Guides say so beside the analyzer's live readings. The frequency sweep's Guide sends a DAC to Signal from, not to
+    Outside source, which a DAC run doesn't use."""
+    G = json.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["guides"]
+    for page in ("thd", "noise"):
+        run = next(s for s in G[page]["steps"] if s.startswith("Press Run"))
+        assert "Until stopped" in run and "From a DAC" in run.replace("from a DAC", "From a DAC") and "one run each time" in run, run
+    tvf = " ".join(G["tvf"]["reading"])
+    assert "To sweep a DAC, choose it under Signal from" in tvf and "To sweep a DAC, a test record" not in tvf, tvf

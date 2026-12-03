@@ -4105,7 +4105,7 @@
    "what": "Plays a pure tone through your device, both channels at once, and measures what the device adds: harmonics (THD), harmonics plus noise (THD+N), the balance between the channels, and the crosstalk between them.",
    "steps": [
     "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
-    "Press Run: live readings with Until stopped pressed, one run kept with it released; confirm the hookup when asked",
+    "Press Run: from the analyzer, live readings with Until stopped pressed beside it, one run kept with it released; from a DAC, one run each time (there is no Until stopped); confirm the hookup when asked",
     "Read THD and THD+N per channel; point at the spectrum for any frequency"
    ],
    "reading": [
@@ -4139,7 +4139,7 @@
     "A rise at the low end often comes from coupling capacitors or an output transformer.",
     "Above 10 kHz the harmonics leave the 20 kHz band, so THD has nothing to measure.",
     "The table under the graph has every step.",
-    "To sweep a DAC, a test record or a tape, set The tones come from to Outside source: the analyzer listens and records each tone the source plays; Make the test file writes the tones to play."
+    "To sweep a DAC, choose it under Signal from (Audio device or Test files): the program plays the tones itself. For a test record, a tape or a player the program can’t reach, set The tones come from to Outside source: the analyzer listens and records each tone the source plays; Make the test file writes the tones to play."
    ]
   },
   "tvl": {
@@ -4159,7 +4159,7 @@
    "steps": [
     "Leave the device’s inputs as this reading’s input setting says (The device’s input, above); its outputs to IN L and IN R",
     "Choose the most sensitive range that doesn’t overload",
-    "Press Run: live readings with Until stopped pressed, one run kept with it released; on the analyzer, nothing plays (a DAC plays its own signals)"
+    "Press Run: live readings with Until stopped pressed beside it, one run kept with it released; on the analyzer, nothing plays. From a DAC, which plays its own signals, one run each time (there is no Until stopped)"
    ],
    "reading": [
     "Noise against the device’s normal output level is its signal-to-noise ratio.",

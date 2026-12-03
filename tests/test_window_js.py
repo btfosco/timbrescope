@@ -4524,3 +4524,15 @@ def test_the_signal_path_says_what_level_and_distortion_plays_as_that_page_is_se
     i = sig.index("Level &amp; distortion plays")
     line = re.sub(r"<[^>]+>", " ", sig[i:i + 1500])
     assert "1 kHz for 1.000 W into 8 Ω out" in line and "0.0 dBV at the device" not in line and "(−6.0 dBV)" not in line, line
+
+
+def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
+    """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Analyzer
+    page's Glitches and Recordings name the pages that read live, where Record is (it has no Record of its own)."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"mains": 60}, imd={"std": "SMPTE", "lowTone": "Off the mains"})
+    imd = run(tmp, c, ctl, "return QA.panels('imd');")
+    assert "50 Hz and 7 kHz, 4:1" in imd and "60 Hz and 7 kHz, 4:1" not in imd, imd[:800]
+    an = run(tmp, c, ctl, "return QA.panels('analyzer');")
+    assert "On Level &amp; distortion and Noise &amp; hum, while Run reads live" in an and "Record above their graph" in an, an[:400]
