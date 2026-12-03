@@ -75,6 +75,10 @@ window.QA = (() => {
   };
   QA.pct = (db) => { if (db === null || db === undefined || !isFinite(db)) return '—'; const p = 100 * Math.pow(10, db / 20); return (p < 0.001 ? QA.plain(p, 2) : p < 0.01 ? p.toFixed(5) : p < 1 ? p.toFixed(4) : p.toFixed(2)) + ' %'; };
   QA.hz = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 10000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 1000 ? (f / 1000).toFixed(3) + ' kHz' : f.toFixed(1) + ' Hz');
+  QA.hzColumn = (fs) => {
+    const ok = (f) => f !== null && f !== undefined && isFinite(f), kdp = (fs || []).some((f) => ok(f) && f >= 1000 && f < 10000) ? 3 : 2;
+    return (f) => (!ok(f) ? '—' : f >= 1000 ? (f / 1000).toFixed(kdp) + ' kHz' : f.toFixed(1) + ' Hz');
+  };
   QA.hzShort = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 1000 ? (Math.round(f / 10) / 100) + ' kHz' : (Math.round(f * 10) / 10) + ' Hz');
   QA.volts = (dbv) => { if (dbv === null || dbv === undefined || !isFinite(dbv)) return '—'; const v = Math.pow(10, dbv / 20); return v >= 1 ? v.toFixed(3) + ' V' : v >= 0.001 ? (v * 1000).toFixed(1) + ' mV' : (v * 1e6).toFixed(2) + ' µV'; };
   QA.ohms = (r) => (r >= 1e6 ? +(r / 1e6).toPrecision(4) + ' MΩ' : r >= 1000 ? +(r / 1000).toPrecision(4) + ' kΩ' : +(+r).toPrecision(4) + ' Ω');       // 22000 as 22 kΩ

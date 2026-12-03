@@ -626,14 +626,18 @@
     const table = 'steps-' + page;
     const numbered = rows.map((st, k) => ({ s: st, i: k, changed: k > 0 && rows[k - 1].inputRange !== st.inputRange }));
     const sortVal = (o, k) => { if (k === 'i') return o.i; if (k === 'x') return tvf ? o.s.f : o.s.dbv; if (k === 'in') return o.s.inputRange; const c = o.s[k[0]], f = k.slice(1); return !c ? null : f === 'out' ? c[ok] : c[f]; };
-    const outOf = (o) => (o && o[ok] !== null && o[ok] !== undefined ? +o[ok].toPrecision(4) + '' : '—');
+    // the output column in fixed decimals throughout, three significant figures at its smallest (0.0498 beside 0.1245)
+    const outs = d ? rows.reduce((a, s) => a.concat(['L', 'R'].map((c) => s[c] && s[c][ok]).filter((x) => x !== null && x !== undefined && isFinite(x) && x > 0)), []) : [];
+    const outDp = outs.length ? Math.min(4, Math.max(0, 2 - Math.floor(Math.log10(Math.min.apply(null, outs))))) : 3;
+    const outOf = (o) => (o && o[ok] !== null && o[ok] !== undefined ? (+o[ok]).toFixed(outDp) : '—');
+    const hzCol = QA.hzColumn(rows.map((s) => s.f));
     const cell = (x) => (Array.isArray(x) ? `<span style="${x[1]}">${QA.keepUnits(esc(x[0]))}</span>` : `<span>${QA.keepUnits(esc(x))}</span>`);
     const v = (o, k, dp, signed, suf) => (o ? (signed ? sg(o[k], dp) : m(o[k], dp)) + (suf || '') : '—');
     const body = QA.sortRows(numbered, table, sortVal, 'i', 1).map((o) => {
       const s = o.s, i = o.i;
       const inp = `<span style="color: ${o.changed ? 'var(--accent)' : 'var(--text-2)'}"${o.changed ? ' title="Blue: the input range changed going into this step"' : ''}><span class="nw">${s.inputRange ? '+' + s.inputRange : '0'} dBV</span>${s.overloaded ? ' ⚠' : ''}</span>`;
       const reads = `<span style="color: ${s.settled === false ? 'var(--warn)' : 'var(--text-3)'}" title="${s.settled === false ? 'Never settled' : 'Readings taken'}">${s.tries}${s.settled === false ? ' ✕' : ''}</span>`;
-      const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
+      const cells = tvf ? [String(i + 1), hzCol(s.f)] : [String(i + 1), sg(s.dbv, 1)];
       const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
         : [d ? outOf(s.L) : v(s.L, 'level', 3), v(s.L, 'gain', 4, true), v(s.L, 'thdn', 1), d ? outOf(s.R) : v(s.R, 'level', 3), v(s.R, 'gain', 4, true), v(s.R, 'thdn', 1)];
       const on = QA.S.ui.stepPick && QA.S.ui.stepPick.run === r.runId && QA.S.ui.stepPick.i === i;
@@ -702,7 +706,8 @@
     // a cell may break between its two parts ("−111.0 dBc · 0.00028 %", "floor −138.2 dBV"), never between a figure and its
     // unit, and never runs past its column
     const two = (t) => t.split(/ · |(?<=^floor) /).map((x) => `<span class="nw">${esc(x)}</span>`).join(/ · /.test(t) ? ' · ' : ' ');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(QA.hz(x.hz))}</span><span style="${cl}">${two(lvl(x.L))}</span><span style="${cl}">${two(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${two(lvl(x.R))}</span><span style="${cr}">${two(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const hzCol = QA.hzColumn(rows.map((x) => x.hz));
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(hzCol(x.hz))}</span><span style="${cl}">${two(lvl(x.L))}</span><span style="${cl}">${two(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${two(lvl(x.R))}</span><span style="${cr}">${two(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
@@ -843,7 +848,8 @@
     const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
     const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) + ' dB' : '—');
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
-    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(QA.hz(x.hz)))}</span><span style="color: var(--trace-l)">${QA.keepUnits(esc(cell(x.L)))}</span><span style="color: var(--trace-r-text)">${QA.keepUnits(esc(cell(x.R)))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
+    const hzCol = QA.hzColumn(shown.map((x) => x.hz));
+    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(hzCol(x.hz)))}</span><span style="color: var(--trace-l)">${QA.keepUnits(esc(cell(x.L)))}</span><span style="color: var(--trace-r-text)">${QA.keepUnits(esc(cell(x.R)))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
     return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
       + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · dB above floor', 'color: var(--trace-l)', 'Left: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · dB above floor', 'color: var(--trace-r-text)', 'Right: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['', 'What', '', 'What the peak is likely to be']], 'big', -1)}</div>${body}</div>` : '');
   }
@@ -1103,7 +1109,7 @@
       if (st.analyzer.connected && cal) {
         const rows = cal.inputs.map((r) => ['In ' + (r.rangeDbv ? '+' + r.rangeDbv : '0') + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)])
           .concat(cal.outputs.map((r) => ['Out ' + sg(r.rangeDbv, 0) + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)]));
-        parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div></section>`);
+        parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
       // Scripts and the API: one section, among the panels above (its address, the projects folder, the version)
       return parts.join('');

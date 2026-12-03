@@ -955,3 +955,8 @@ details.menu:not([open]) > .menu-items { display: none; }
 .ck-grid .table-scroll.ck-scroll.ev-tall { max-height: 320px; }
 .ev-box > .dt.ev { min-width: 600px; }
 .ck-ev .ev-box > .dt.ev td { overflow-wrap: normal; }
+
+/* a panel's head on one line: its title wraps inside its button, the (i) never left alone on a line of its own */
+.panel-head { flex-wrap: nowrap; }
+.panel-head .panel-fold { min-width: 0; text-align: left; }
+.panel-head .panel-fold b { white-space: normal; }

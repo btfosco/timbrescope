@@ -4537,3 +4537,18 @@ def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_
     assert "50 Hz and 7 kHz, 4:1" in imd and "60 Hz and 7 kHz, 4:1" not in imd, imd[:800]
     an = run(tmp, c, ctl, "return QA.panels('analyzer');")
     assert "On Level &amp; distortion and Noise &amp; hum, while Run reads live" in an and "Record above their graph" in an, an[:400]
+
+
+def test_a_column_keeps_its_decimals_and_a_note_its_units(app):
+    """A column of frequencies gives each unit its own fixed decimals (9.004 kHz beside 10.000 kHz, never 10.00); the
+    level sweep's output column one set of decimals (0.0498 beside 0.1245); noise density's note each figure with its
+    unit."""
+    c, ctl, tmp = app
+    got = run(tmp, c, ctl, "var f = QA.hzColumn([60, 2000, 9004, 10000, 17500]); return [60, 9004, 10000, 17500].map(f);")
+    assert got == ["60.0 Hz", "9.004 kHz", "10.000 kHz", "17.500 kHz"], got
+    assert run(tmp, c, ctl, "return [60, 10000, 17500].map(QA.hzColumn([60, 10000, 17500]));") == ["60.0 Hz", "10.00 kHz", "17.50 kHz"]
+    st = lambda dbv, w: {"dbv": dbv, "inputRange": 0, "L": {"watts": w, "gain": 20.0, "thdn": -80.0, "level": 0.0}, "R": {"watts": w, "gain": 20.0, "thdn": -80.0, "level": 0.0}}  # noqa: E731
+    res = {"meas": "tvl", "steps": [st(-30.0, 0.04982), st(-26.0, 0.1245), st(-10.0, 4.991)], "drive": {"unit": "W", "by": "Output watts"},
+           "channels": {"L": {}, "R": {}}, "checks": [], "summary": ""}
+    t = run(tmp, c, ctl, "QA.S.results.tvl = { runId: 'r1', results: " + json.dumps(res) + " }; return QA.pages.steps('tvl');")
+    assert "0.0498" in t and "0.1245" in t and "4.9910" in t and "0.04982" not in t, t[:600]

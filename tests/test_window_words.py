@@ -54,6 +54,11 @@ COLLECT = r"""
       var last = c.lastElementChild; if (!last) return;
       if (c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 48) bad.push('stretched: ' + (c.querySelector('b, .panel-title') || c).textContent.slice(0, 40));
     });
+    // a panel's (i) on a line of its own, under its title
+    document.querySelectorAll('.panel-head').forEach(function (h) {
+      var b = h.querySelector('b'), i = h.querySelector(':scope > .info');
+      if (b && i && i.offsetParent && i.getBoundingClientRect().top >= b.getBoundingClientRect().bottom - 1) bad.push('(i) alone: ' + b.textContent.slice(0, 40));
+    });
     return bad;
   };
   })();
