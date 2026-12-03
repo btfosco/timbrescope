@@ -46,6 +46,7 @@ DAC = {
     "bandEdge": ("number", "analysis", 20000.0, (10000, 96000), "dac_band_edge"),
     "capture": ("enum", "run", 192000, (192000, 384000), "dac_capture"),
     "readS": ("number", "run", 1.4, (0.25, 60), "dac_read"),
+    "settleS": ("number", "run", 2.0, (0, 30), "dac_settle"),
     "checks": ("enum", "run", "All", ("All", "Rate, level and continuity"), "dac_checks"),
     "fullScaleV": ("number", "label", 0.0, (0, 100), "dac_full_scale"),
     "output": ("enum", "label", "Unbalanced", ("Unbalanced", "Balanced"), "dac_output"),
@@ -123,6 +124,9 @@ def test_the_defaults_are_the_dac_package_s_own():
     assert d["level"].default == tones.DEFAULT_LEVEL_DBFS
     assert d["warmupMin"].default == capture.WARM_UP_DEFAULT_S / 60.0
     assert ST.DAC_READ_SHARE == filters.CAPTURE_USABLE_SHARE
+    from dac import run
+    assert d["settleS"].default == ST.DAC_SETTLE_S == run.OFFSET_WAIT_S
+    assert d["settleS"].hi == ST.DAC_SETTLE_MOST_S == run.OFFSET_WAIT_MOST_S and d["settleS"].lo == 0.0
     assert M.AES17_NOTCH_Q == T.AES17_NOTCH_Q
 
 
