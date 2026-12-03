@@ -662,12 +662,6 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
         notes.append(f"{name}: {m.get('pastSignalEndWords') or 'the record ran past the end of the signal.'}")
     if m.get("steady") is False:
         notes.append(f"{name}: {m.get('steadyWords') or 'the tone was never steady before the record.'}")
-    # the wait for the input's offset reached its limit (dac.run.offset_motion): on the part's range, one range up or
-    # read again
-    for which, sub in (("", part), (" one range up", part.up), (" read again", part.again)):
-        om = sub.capture.meta if sub is not None else {}
-        if om.get("offsetWords"):
-            notes.append(f"{name}{which}: {om['offsetWords']}")
     if m.get("retakenWithPilots"):
         notes.append(f"{name}: {m['retakenWithPilots']}")
     info = m.get("analysis") or {}

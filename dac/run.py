@@ -62,7 +62,6 @@ __all__ = [
     "STEADY_BLOCK_S", "STEADY_MIN_CYCLES", "STEADY_GIVE_UP_S", "PROBE_S", "MAX_FRAMES", "PILOT_GUARD_S",
     "PILOT_FADE_S", "PILOT_TRIM_S", "PILOT_ENV_BLOCK_S", "PILOT_ENV_WIDE_S", "PILOT_TAIL_S", "ALIGN_MOST_S", "ALIGN_MAX_S",
     "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "READ_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
-    "offset_motion", "OFFSET_LIMIT_S", "OFFSET_NOISE_TIMES", "OFFSET_WAIT_S", "OFFSET_WAIT_MOST_S",
 ]
 
 RANGES = ("one", "two")
@@ -128,28 +127,6 @@ DSD_WAIT_S = 3.0
 DSD_SPARE_S = 0.3
 # [design 7.2 item 1]: a record that overloads is taken again one range up, at most this many times.
 RECORD_TRIES = len(_T.RANGES_DBV)
-# The wait for the input's offset (offset_motion; the program's own rule). An offset still settling at the input (an
-# AC coupling after a tone starts or a range changes) has a slope r, which a block of a tone of peak A at w = 2 pi f
-# reads as a time error of 2 r / (A w^2): about 160 ns in the first block of a 3.4 V 20 Hz tone a millimetre-volt
-# settling with 0.25 s leaves, under 10 ns at 40 Hz, nothing at 1 kHz. A record starts only once that error, for the
-# lowest line played, is within OFFSET_LIMIT_S, or within OFFSET_NOISE_TIMES its own uncertainty where the noise hides
-# more (the block check's threshold then lies higher still), or once OFFSET_WAIT_S has passed (0: no wait).
-# OFFSET_LIMIT_S is a fifth of the block check's floor (dac.thresholds.BLOCK_FLOOR_S, 5 ns), so what is left can never
-# reach a flag, and over a 1.8 s record it moves the clock fit's ratio by under a thousandth of a ppm. The same slope
-# also moves the offset from one period of the signal to the next by r times the period, which the period comparison
-# of continuity (dac.pathcheck, blocks of 1 ms held at ten times the median power) reads in every block: that step is
-# held within the noise's own spread (sqrt 2 times the noise of one sample, what a difference of two periods carries),
-# or OFFSET_NOISE_TIMES its uncertainty, a ninth of the power the comparison flags at. The slope is fitted over the last
-# OFFSET_WINDOW_CYCLES whole cycles of the lowest line (at least OFFSET_WINDOW_S) of a probe, or the first of a
-# record, beside every line played (each with its own slow change of level and phase) and a constant.
-OFFSET_LIMIT_S = 1e-9
-OFFSET_NOISE_TIMES = 3.0
-OFFSET_WINDOW_CYCLES = 2
-OFFSET_WINDOW_S = 0.1
-OFFSET_WAIT_S = 2.0
-OFFSET_WAIT_MOST_S = 30.0
-# a line is judged only where it stands this many of its own uncertainties over the noise in the window
-OFFSET_LINE_TIMES = 10.0
 
 
 class Stopped(DacError):
@@ -199,90 +176,6 @@ class Analyzer(Protocol):
     def set_input_range(self, dbv: int) -> None: ...
 
     def record(self, n: int) -> Any: ...
-
-
-# ------------------------------------------------------------------------------------------------ the input's offset
-
-def _offset_window(f0: float, fs: int, have: int) -> int:
-    """Frames of the window the offset is judged over: whole cycles of the lowest line, OFFSET_WINDOW_CYCLES at least
-    and OFFSET_WINDOW_S at least, no more than `have` (0 when not one whole cycle fits)."""
-    cyc = max(OFFSET_WINDOW_CYCLES, int(math.ceil(OFFSET_WINDOW_S * f0 - 1e-9)))
-    while cyc >= 1 and int(round(cyc * fs / f0)) > have:
-        cyc -= 1
-    return int(round(cyc * fs / f0)) if cyc >= 1 else 0
-
-
-def _period_s(sent: Any) -> Optional[float]:
-    """The signal's period in seconds, or None for a signal with none."""
-    rate, period = _rate_period(sent)
-    return period / float(rate) if period > 0 and rate > 0 else None
-
-
-def _offset_json(o: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """offset_motion's answer as a capture's meta keeps it (None where the rule did not apply)."""
-    if o is None:
-        return None
-    return {k: (o[k] if k in ("channel", "settled") else float(o[k]))
-            for k in ("errorS", "sigmaS", "slopeVps", "peakV", "hz", "channel", "stepV", "stepSigmaV", "noiseV",
-                      "settled")}
-
-
-def offset_motion(left: np.ndarray, right: np.ndarray, fs: int, lines: Sequence[_M.Line], at: str = "end",
-                  period_s: Optional[float] = None) -> Optional[Dict[str, Any]]:
-    """How much the input's offset still moves, read as timing: over a window of whole cycles of the lowest line played
-    (_offset_window) at the end of a probe ("end") or the start of a record ("start"), each channel that plays that line
-    is fitted by least squares with a constant, a slope r, and every line played on it (cosine and sine, each also times
-    the time, which takes up a slow change of its level and phase); the lowest line's peak A gives the time error a
-    block would read, 2 |r| / (A w^2), and its uncertainty from the fit's; with the signal's period (period_s), the step
-    the slope leaves from one period to the next, |r| period_s, against the noise (the fit's remainder, one sample's
-    spread). The worst channel's {"errorS", "sigmaS", "slopeVps", "peakV", "hz", "channel", "stepV", "stepSigmaV",
-    "noiseV", "settled"} (settled: the error within OFFSET_LIMIT_S or OFFSET_NOISE_TIMES its uncertainty, and the step
-    within sqrt 2 times the noise or OFFSET_NOISE_TIMES its uncertainty), or None where the rule does not apply: no line
-    played, not one whole cycle in the record, or the line not standing OFFSET_LINE_TIMES its uncertainty over the
-    noise."""
-    tones = [ln for ln in lines if float(ln.freq) > 0 and float(ln.amp) != 0]
-    if not tones:
-        return None
-    f0 = min(float(ln.freq) for ln in tones)
-    chans = {"L": np.asarray(left, float), "R": np.asarray(right, float)}
-    w0 = 2.0 * math.pi * f0
-    worst = None
-    for ch in sorted({ln.channel for ln in tones if abs(float(ln.freq) - f0) <= 1e-9 * f0}):
-        x = chans.get(ch)
-        if x is None:
-            continue
-        n = _offset_window(f0, fs, len(x))
-        if n < 16:
-            continue
-        y = x[len(x) - n:] if at == "end" else x[:n]
-        t = (np.arange(n) - (n - 1) / 2.0) / fs
-        cols = [np.ones(n), t]
-        for f in sorted({float(ln.freq) for ln in tones if ln.channel == ch}):
-            c, s_ = np.cos(2.0 * math.pi * f * t), np.sin(2.0 * math.pi * f * t)
-            cols += [c, s_, t * c, t * s_]
-        X = np.stack(cols, axis=1)
-        sc = np.sqrt(np.sum(X * X, axis=0))
-        sc[sc == 0] = 1.0
-        coef, *_ = np.linalg.lstsq(X / sc, y, rcond=None)
-        coef = coef / sc
-        res = y - X @ coef
-        dof = max(1, n - X.shape[1])
-        var = float(res @ res) / dof
-        cov = np.linalg.pinv((X / sc).T @ (X / sc)) / np.outer(sc, sc) * var
-        a = math.hypot(coef[2], coef[3])
-        sa = math.sqrt(max(0.5 * (cov[2, 2] + cov[3, 3]), 0.0))
-        if not a > OFFSET_LINE_TIMES * sa or not a > 0:
-            continue
-        r, sr = float(coef[1]), math.sqrt(max(float(cov[1, 1]), 0.0))
-        err, sig = 2.0 * abs(r) / (a * w0 * w0), 2.0 * sr / (a * w0 * w0)
-        p = float(period_s) if period_s else 0.0
-        got = {"errorS": err, "sigmaS": sig, "slopeVps": r, "peakV": a, "hz": f0, "channel": ch,
-               "stepV": abs(r) * p, "stepSigmaV": sr * p, "noiseV": math.sqrt(var)}
-        got["settled"] = bool(got["errorS"] <= max(OFFSET_LIMIT_S, OFFSET_NOISE_TIMES * sig)
-                              and got["stepV"] <= max(math.sqrt(2.0) * got["noiseV"], OFFSET_NOISE_TIMES * sr * p))
-        if worst is None or (worst["settled"], -worst["errorS"]) > (got["settled"], -err):
-            worst = got
-    return worst
 
 
 # ------------------------------------------------------------------------------------------------ the signal's terms
@@ -719,15 +612,14 @@ class Runner:
     steps 8 and 9: a mismatch is a refusal), so nothing plays on (None: not asked). full_scale_v: the DAC's RMS volts of
     a full-scale sine, one figure or {"L": V, "R": V} (the device check's L2 raised by L1), for the clock fit
     (_full_scale_for); None: read from the run's own parts. A record that reads past what the
-    analyzer's inputs take (its input_over set) stops the stream and raises InputOver; nothing plays while it is set.
-    offset_wait_s: the most a record waits for the input's offset to stop moving (offset_motion; 0: no wait)."""
+    analyzer's inputs take (its input_over set) stops the stream and raises InputOver; nothing plays while it is set."""
 
     def __init__(self, qa: Analyzer, stream: Any, *, characterisation: Optional[_CP.Characterisation] = None,
                  progress: Optional[Callable[[int, int, str], None]] = None,
                  should_stop: Optional[Callable[[], bool]] = None, first_on_top: bool = True,
                  single_clock: bool = False, dsd_cache_dir: Any = None, mains_hz: Optional[float] = None,
                  gate: Any = None, live: Optional[Callable[[], None]] = None,
-                 full_scale_v: Union[None, float, Mapping[str, float]] = None, offset_wait_s: float = OFFSET_WAIT_S):
+                 full_scale_v: Union[None, float, Mapping[str, float]] = None):
         self.qa = qa
         self.stream = stream
         self.characterisation = characterisation
@@ -744,8 +636,6 @@ class Runner:
         # (the device check's L2 raised by L1): the clock fit holds a sent line found on a USB frame rate or mains
         # multiple against it [design 8.3]; where it is not given, the run's own parts give it (_learn_full_scale)
         self.full_scale_v = full_scale_v
-        # the most a record waits for the input's offset to stop moving (offset_motion), seconds; 0: no wait
-        self.offset_wait_s = max(0.0, float(offset_wait_s or 0.0))
         self._fs_read: Dict[str, Tuple[float, Dict[str, float]]] = {}   # per format: (the level sent, {channel: V})
         self._captures = 0
         self._sent: Dict[Tuple[str, Optional[float]], Any] = {}
@@ -942,17 +832,11 @@ class Runner:
         top = int(_T.RANGES_DBV[-1])
         rng = self._start_range(range_dbv)
         if known is not None:
-            # the stream already plays this signal: the range from the peak it last showed, no wait for the level (a
-            # range change waits for the driver's own settle [design 7.4]), but one for the input's offset, which a
-            # range change sets moving (_offset_probes); the same range again, nothing has changed
-            was = int(self.qa.input_range)
+            # the stream already plays this signal: the range from the peak it last showed, no wait (a range
+            # change waits only for the driver's own settle [design 7.4])
             self._set_range(rng if fixed else self._range_for(known["peakV"]), seq)
-            out = {"steady": known["steady"], "steadyWords": known.get("words", ""), "probes": 0, "waitedS": 0.0,
-                   "peakV": known["peakV"], "toneSeen": known.get("seen")}
-            if self._offset_wait_for(sent) and int(self.qa.input_range) != was:
-                out.update(self._offset_probes(sent, 0.0))
-                out["probes"], out["waitedS"] = out.pop("offsetProbes"), out["offsetWaitedS"]
-            return out
+            return {"steady": known["steady"], "steadyWords": known.get("words", ""), "probes": 0, "waitedS": 0.0,
+                    "peakV": known["peakV"], "toneSeen": known.get("seen")}
         self._set_range(rng, seq)
         n_probe = self._probe_frames(sent)
         fs = int(self.qa.sample_rate)
@@ -960,17 +844,11 @@ class Runner:
         lead_frames = self._lead_frames(sent)
         changes = 0
         seen = False          # whether any probe held a line over the noise
-        offset = self._offset_wait_for(sent)
-        level_done = False    # the tone steady: the probes go on for the input's offset alone (offset_motion)
-        off_first = off_last = None
-        off_waited = 0.0
         while True:
             self._check_stop()
             rec = self._record(n_probe)
             probes += 1
             waited += n_probe / fs
-            if level_done:
-                off_waited += n_probe / fs
             peak = self._peak_v(rec)
             if not fixed and changes <= 2 * len(_T.RANGES_DBV):
                 if rec.overloaded and int(self.qa.input_range) != top:
@@ -990,12 +868,6 @@ class Runner:
                 if now < lead_frames and waited < DSD_WAIT_S + lead_frames / max(self._feed_rate, 1.0):
                     continue
                 late = now >= lead_frames + DSD_WAIT_S / 2.0 * self._feed_rate
-            if level_done:
-                off_last = offset_motion(rec.left, rec.right, fs, _tone_lines(sent), period_s=_period_s(sent))
-                if off_last is None or off_last["settled"] or off_waited >= self.offset_wait_s:
-                    break
-                n_probe = self._offset_probe_frames(sent)
-                continue
             verdict, words, saw = self._steady_verdict(rec, sent)
             seen = seen or saw
             if verdict is None:
@@ -1003,13 +875,6 @@ class Runner:
                 break
             if verdict:
                 steady, words = True, ""
-                if offset:
-                    off_first = off_last = offset_motion(rec.left, rec.right, fs, _tone_lines(sent),
-                                                         period_s=_period_s(sent))
-                    if off_last is not None and not off_last["settled"]:
-                        level_done = True
-                        n_probe = self._offset_probe_frames(sent)
-                        continue
                 break
             if waited >= STEADY_GIVE_UP_S or late:
                 if seen:
@@ -1026,64 +891,7 @@ class Runner:
                 break
         self._steady[key] = {"steady": steady, "words": words, "peakV": peak, "seen": seen}
         return {"steady": steady, "steadyWords": words, "probes": probes, "waitedS": waited, "peakV": peak,
-                "toneSeen": seen, "offsetWaitedS": off_waited, "offsetFirst": off_first, "offsetLast": off_last}
-
-    # -- the wait for the input's offset (offset_motion)
-    def _offset_wait_for(self, sent: Any) -> bool:
-        """Whether a record of this signal waits for the input's offset: a PCM signal with a line played, the wait not
-        switched off. A DSD stream plays once, for a time set before it starts, and a signal between pilots plays once:
-        neither waits."""
-        return self.offset_wait_s > 0 and not isinstance(sent, _M.DsdStream) and bool(_tone_lines(sent))
-
-    def _offset_probe_frames(self, sent: Any) -> int:
-        """A probe for the offset alone: the window offset_motion reads, in whole record chunks."""
-        fs = int(self.qa.sample_rate)
-        f0 = min(float(ln.freq) for ln in _tone_lines(sent))
-        return _chunks(_offset_window(f0, fs, 1 << 30))
-
-    def _offset_probes(self, sent: Any, waited: float) -> Dict[str, Any]:
-        """Short probes (_offset_probe_frames) until the input's offset has stopped moving (offset_motion on each) or
-        OFFSET_WAIT_S of waiting, `waited` already counted, has passed: {"offsetProbes", "offsetWaitedS",
-        "offsetFirst", "offsetLast"}. The first probe is always taken."""
-        fs = int(self.qa.sample_rate)
-        n_probe = self._offset_probe_frames(sent)
-        probes, first, got = 0, None, None
-        while True:
-            self._check_stop()
-            rec = self._record(n_probe)
-            probes += 1
-            waited += n_probe / fs
-            got = offset_motion(rec.left, rec.right, fs, _tone_lines(sent), period_s=_period_s(sent))
-            first = got if first is None else first
-            if got is None or got["settled"] or waited >= self.offset_wait_s:
-                break
-        return {"offsetProbes": probes, "offsetWaitedS": waited, "offsetFirst": first, "offsetLast": got}
-
-    def _offset_settle(self, plan: Plan, sent: Any, rec: Any, n: int, range_dbv: Optional[int], seq: List[int],
-                       wait: Dict[str, Any]) -> Tuple[Any, Dict[str, Any]]:
-        """The record, or one taken again once the input's offset has stopped moving: the start of `rec` is judged
-        (offset_motion); where the offset still moves, short probes follow until it stops or OFFSET_WAIT_S of waiting
-        (the probes before the record and the record put aside count) has passed, and the record is taken again. What
-        the capture's meta keeps of it ("offset")."""
-        fs = int(self.qa.sample_rate)
-        lines = _tone_lines(sent)
-        out: Dict[str, Any] = {"limitS": self.offset_wait_s, "waitedS": float(wait.get("offsetWaitedS") or 0.0),
-                               "retaken": False}
-        first = wait.get("offsetFirst")
-        head = offset_motion(rec.left, rec.right, fs, lines, at="start", period_s=_period_s(sent))
-        if first is None:
-            first = head
-        if head is not None and not head["settled"] and out["waitedS"] < self.offset_wait_s:
-            out["waitedS"] += n / fs                       # the record put aside
-            if out["waitedS"] < self.offset_wait_s:
-                out["waitedS"] = self._offset_probes(sent, out["waitedS"])["offsetWaitedS"]
-            rec = self._take(plan, n, range_dbv, seq)
-            out["retaken"] = True
-            head = offset_motion(rec.left, rec.right, fs, lines, at="start", period_s=_period_s(sent))
-        out["settled"] = None if head is None else bool(head["settled"])
-        out["start"] = _offset_json(first)
-        out["atRecord"] = _offset_json(head)
-        return rec, out
+                "toneSeen": seen}
 
     def _lead_frames(self, sent: Any) -> int:
         """A DSD stream's lead in carrier frames (DoP: 16 DSD samples a frame), 0 for PCM."""
@@ -1126,36 +934,6 @@ class Runner:
         wait = self._settle(plan, sent, range_dbv, seq)
         periods, read_s = reading_periods(plan.seconds, sent)
         n = record_frames(plan.seconds, sent, fs)
-        rec = self._take(plan, n, range_dbv, seq)
-        offset = None
-        if self._offset_wait_for(sent):
-            rec, offset = self._offset_settle(plan, sent, rec, n, range_dbv, seq, wait)
-        self._captures += 1
-        played_from = None if isinstance(sent, _M.DsdStream) else self._played_from(int(rec.block_start))
-        meta = self._meta(plan, sent, rec, seq, wait, periods, read_s)
-        meta["playedFrom"] = played_from
-        if offset is not None:
-            meta["offset"] = offset
-            if offset["settled"] is False:
-                at = offset.get("atRecord") or {}
-                meta["offsetWords"] = (
-                    f"The input was still settling when the record started: its offset was still moving enough to "
-                    f"read as {_W.num((at.get('errorS') or 0.0) * 1e9, 'ns')} of timing in a block of the "
-                    f"{_W.num(at.get('hz') or 0.0, 'Hz')} tone, after {_W.num(offset['waitedS'], 's')} of waiting. "
-                    f"The reading was taken anyway; a longer wait for the input to settle lets it stop moving first.")
-        if isinstance(sent, _M.DsdStream):
-            # a stream played once may run out under a long wait: a record reaching its fade-out is said so
-            end = (len(sent.bits) - int(sent.tail)) / 16.0
-            if meta["status"].get("framesPlayed", 0) > end:
-                meta["pastSignalEnd"] = True
-                meta["pastSignalEndWords"] = ("The record ran past the end of the DSD stream's signal into its "
-                                              "fade-out: the reading is not to be trusted.")
-        return _M.Capture(fs=fs, left=np.asarray(rec.left, float), right=np.asarray(rec.right, float),
-                          input_range=int(rec.input_range), overloaded=bool(rec.overloaded), spec=plan.spec,
-                          digest=sent.digest, meta=meta)
-
-    def _take(self, plan: Plan, n: int, range_dbv: Optional[int], seq: List[int]) -> Any:
-        """The record of n frames, taken again one range up while it overloads (unless the range is given)."""
         rec = None
         for _ in range(RECORD_TRIES):
             self._check_stop()
@@ -1169,7 +947,20 @@ class Runner:
                 break
             self._set_range(up, seq)
             self._steady[plan.spec.key()]["peakV"] = self._full_scale_v(up) / 10 ** (_T.RANGE_SPARE_DB / 20.0)
-        return rec
+        self._captures += 1
+        played_from = None if isinstance(sent, _M.DsdStream) else self._played_from(int(rec.block_start))
+        meta = self._meta(plan, sent, rec, seq, wait, periods, read_s)
+        meta["playedFrom"] = played_from
+        if isinstance(sent, _M.DsdStream):
+            # a stream played once may run out under a long wait: a record reaching its fade-out is said so
+            end = (len(sent.bits) - int(sent.tail)) / 16.0
+            if meta["status"].get("framesPlayed", 0) > end:
+                meta["pastSignalEnd"] = True
+                meta["pastSignalEndWords"] = ("The record ran past the end of the DSD stream's signal into its "
+                                              "fade-out: the reading is not to be trusted.")
+        return _M.Capture(fs=fs, left=np.asarray(rec.left, float), right=np.asarray(rec.right, float),
+                          input_range=int(rec.input_range), overloaded=bool(rec.overloaded), spec=plan.spec,
+                          digest=sent.digest, meta=meta)
 
     def _meta(self, plan: Plan, sent: Any, rec: Any, seq: List[int], wait: Dict[str, Any], periods: int,
               read_s: float) -> Dict[str, Any]:

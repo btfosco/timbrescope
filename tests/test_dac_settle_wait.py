@@ -1,18 +1,17 @@
-"""A record does not start while the input is still settling (dac.run.offset_motion, Runner's wait for the input's
-offset; the setting dac.settleS).
+"""A record does not start while the input is still settling: a reading's record starts no sooner than the setting
+dac.settleS after the last disturbance of the analyzer's input, the played signal starting or the input range changing
+(dac.run.Runner._reading_record). Nothing is measured to decide it and nothing is taken again.
 
 What the bench showed: low-tone records begun while an offset of about a millivolt still settled at the analyzer's
-AC-coupled input (a time constant near 0.25 s), after a tone started or the input range changed. Read as timing it is
-2 r / (A w^2) for an offset slope r: tens to hundreds of nanoseconds in the first block of a 20 Hz tone, which the
-block check took for slips and the record's own clock fit took into its ratio and drift; the same slope moves the
-offset from one period to the next, which the period comparison reads. The detectors are not changed: the record
-waits instead.
+AC-coupled input (a time constant near 0.25 s), after a tone started or the input range changed, read by the block check
+as slips and by the period comparison as departures, and taken by the record's own clock fit into its ratio and drift.
+The detectors are not changed: the record waits instead.
 
-The simulated analyzer here has its input coupling on, at 0.64 Hz (0.25 s), its capacitor following the simulated DAC
-between records; a range change leaves a 1 mV offset settling with the same time constant (qa403.fake's
-range_settle_v), the bench's shape. Where 0.9.1's level wait would cover the settling by chance (its probes run a
-second or two at 20 Hz on the simulated analyzer), the level wait is made to end on its first probe, as it may on a
-real tone that stands steady at once. The figures and tolerances are this file's own."""
+The simulated analyzer here has its input coupling at 0.64 Hz (0.25 s), following the simulated DAC between records,
+and a 1 mV offset after each range change (qa403.fake's coupling_follows_source and range_settle_v), the bench's shape.
+Where 0.9.2's level wait would cover the settling by chance (its probes run a second or two at 20 Hz on the simulated
+analyzer), the level wait is made to end on its first probe, as it may on a real tone that stands steady at once.
+Times are the simulated analyzer's own (its source's time base). The figures and tolerances are this file's own."""
 from __future__ import annotations
 
 import dataclasses
@@ -29,11 +28,12 @@ from app import dacsource as DS
 from app import engine as E
 from app import settings as ST
 from dac import capture as CP
+from dac import pathcheck as PC
 from dac import run as RUN
-from dac.model import Line, spec
+from dac.model import spec
 from dac.sim.dac import SimulatedDac
 from dac.sim.faults import fault
-from dac.sink.base import Device, OpenRequest
+from dac.sink.base import Device, OpenRequest, StreamStatus
 from dac.sink.simulated import SimulatedSink
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
@@ -43,6 +43,7 @@ from test_dac_app_acquire import DAC_71
 FS = 192000
 TAU_HZ = 1.0 / (2.0 * math.pi * 0.25)        # the bench's settling, 0.25 s
 RANGE_V = 1e-3                               # ... and its size after a range change
+PAUSE_S = 0.3                                # the driver's own pause after a range change
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -55,53 +56,14 @@ def _native_dir(tmp_path_factory):
     N.reset()
 
 
-# ------------------------------------------------------------------------------------------------ the rule itself
-
-def _tone(f, a=3.44, v0=0.0, tau=0.25, seconds=0.5, noise=3e-6, seed=1):
-    t = np.arange(int(seconds * FS)) / FS
-    x = a * np.cos(2.0 * math.pi * f * (1.0 - 4.6e-6) * t + 0.3) + np.random.default_rng(seed).normal(0.0, noise, len(t))
-    return x + v0 * np.exp(-t / tau)
-
-
-def _line(f):
-    return [Line(f, 1, 0.5, 0.0, "L")]
-
-
-@pytest.mark.parametrize("f", (20.0, 39.91, 1000.0, 20000.0))
-def test_a_settled_input_is_settled(f):
-    o = RUN.offset_motion(_tone(f), np.zeros(int(0.5 * FS)), FS, _line(f), at="start", period_s=1.0)
-    assert o is not None and o["settled"], o
-
-
-def test_the_bench_settling_is_read_as_the_timing_it_would_cost():
-    # 1 mV at 0.25 s on a 3.44 V 20 Hz tone: the first window's mean slope about 3.3 mV/s, 2 r / (A w^2) about 120 ns
-    o = RUN.offset_motion(_tone(20.0, v0=1e-3), np.zeros(int(0.5 * FS)), FS, _line(20.0), at="start")
-    assert not o["settled"] and 80e-9 < o["errorS"] < 160e-9, o
-    # the same at 1 kHz is under a twentieth of a nanosecond of timing; what it moves from one period to the next is
-    # what is left to judge
-    o = RUN.offset_motion(_tone(1000.0, v0=1e-3), np.zeros(int(0.5 * FS)), FS, _line(1000.0), at="start")
-    assert o["errorS"] < 0.1e-9 and o["settled"], o
-    o = RUN.offset_motion(_tone(1000.0, v0=1e-3), np.zeros(int(0.5 * FS)), FS, _line(1000.0), at="start",
-                          period_s=1.0)
-    assert not o["settled"] and o["stepV"] > 10 * o["noiseV"], o
-
-
-def test_where_the_rule_does_not_apply_there_is_no_answer():
-    x = _tone(20.0)
-    assert RUN.offset_motion(x, x, FS, []) is None                                  # no line played
-    assert RUN.offset_motion(x[:1000], x[:1000], FS, _line(20.0)) is None            # not one cycle
-    quiet = np.random.default_rng(2).normal(0.0, 3e-6, len(x))
-    assert RUN.offset_motion(quiet, quiet, FS, _line(20.0)) is None                 # the line not over the noise
-
-
-# ------------------------------------------------------------------------------------------------ the runner
-
 class Bench:
-    """A FakeAnalyzer with its coupling and a SimulatedSink whose DAC is the analyzer's source (as test_dac_run's)."""
+    """A FakeAnalyzer with its coupling and a SimulatedSink whose DAC is the analyzer's source (as test_dac_run's), and
+    a log of the simulated times of every play, range change and record."""
 
     def __init__(self, root, *, coupling=TAU_HZ, range_v=RANGE_V, faults=()):
-        self.fake = FakeAnalyzer(seed=5, input_coupling_hz=coupling, range_settle_v=range_v)
-        self.qa = QA403(self.fake, sample_rate=FS, settle_s=0.3, relock_s=0.0)
+        self.fake = FakeAnalyzer(seed=5, input_coupling_hz=coupling, coupling_follows_source=coupling is not None,
+                                 range_settle_v=range_v)
+        self.qa = QA403(self.fake, sample_rate=FS, settle_s=PAUSE_S, relock_s=0.0)
         self.qa.connect()
         self.fake.source_time_s = 0.0
         self.dac = SimulatedDac(name="Test DAC", ppm=-4.6, drift_ppm_per_s=0.0, noise_v=2e-6, full_scale_v=2.0,
@@ -112,114 +74,208 @@ class Bench:
                                   now=lambda: float(self.fake.source_time_s))
         self.sink.on_open = lambda d, x: setattr(self.fake, "source", x)
         self.stream = self.sink.open(OpenRequest("d", 48000, 24))
+        self.log = []
+        rec, rng, play = self.qa.record, self.qa.set_input_range, self.stream.play
 
-    def runner(self, wait):
-        return RUN.Runner(self.qa, self.stream, offset_wait_s=wait, mains_hz=50.0)
+        def record(n, *a, **k):
+            self.log.append(("record", float(self.fake.source_time_s), n))
+            return rec(n, *a, **k)
+
+        def set_range(dbv):
+            if int(dbv) != int(self.qa.input_range):
+                self.log.append(("range", float(self.fake.source_time_s), int(dbv)))
+            return rng(dbv)
+
+        def played(feed, **k):
+            self.log.append(("play", float(self.fake.source_time_s), None))
+            return play(feed, **k)
+        self.qa.record, self.qa.set_input_range, self.stream.play = record, set_range, played
+
+    def runner(self, settle_s, **kw):
+        return RUN.Runner(self.qa, self.stream, settle_s=settle_s, clock=lambda: float(self.fake.source_time_s),
+                          mains_hz=50.0, **kw)
+
+    def last(self, kind, before=None, n=None):
+        """The simulated time of the latest event of a kind (before a time; of n frames)."""
+        got = [t for k, t, x in self.log if k == kind and (before is None or t < before) and (n is None or x == n)]
+        return got[-1]
 
 
 def _plan(f, level=-1.0, ranges="two", seconds=1.4):
     return RUN.Plan(f"t{f:g}", spec("sine", 48000, bits=24, freq=f, level=level), seconds=seconds, ranges=ranges)
 
 
-def _three(bench, wait, f, level=-1.0):
-    """The first capture, one range up and the first range again; the simulated seconds each took."""
-    r = bench.runner(wait)
-    plan = _plan(f, level)
-    out, t = [], bench.fake.source_time_s
-    first = r.capture(plan)
-    sr = CP.second_range(int(first.input_range), None)
-    for rng in (None, sr["up"], int(first.input_range)):
-        c = first if rng is None else r.capture(plan, int(rng))
-        out.append((c, bench.fake.source_time_s - t))
-        t = bench.fake.source_time_s
-    bench.stream.close()
-    return out
+def _start(bench, n):
+    """The simulated time the latest reading's record (n frames) began."""
+    return bench.last("record", n=n)
 
 
-@pytest.mark.parametrize("f", (1000.0, 20000.0))
-def test_a_settled_input_adds_no_time_to_a_first_reading(tmp_path, f):
-    off = _three(Bench(tmp_path, coupling=None, range_v=0.0), 0.0, f)
-    on = _three(Bench(tmp_path, coupling=None, range_v=0.0), 2.0, f)
-    assert on[0][1] == pytest.approx(off[0][1], abs=1e-9)
-    o = on[0][0].meta["offset"]
-    assert o["settled"] and o["waitedS"] == 0.0 and not o["retaken"], o
-    # a range change is followed by one short probe of the offset, no more
-    for k in (1, 2):
-        assert on[k][1] - off[k][1] <= 0.25, (k, on[k][1], off[k][1])
-        assert on[k][0].meta["offset"]["settled"]
+# ------------------------------------------------------------------------------------------------ the rule
 
-
-def test_a_20_hz_tone_on_an_input_with_no_offset_adds_only_the_probe(tmp_path):
-    off = _three(Bench(tmp_path, coupling=None, range_v=0.0), 0.0, 20.0)
-    on = _three(Bench(tmp_path, coupling=None, range_v=0.0), 2.0, 20.0)
-    assert on[0][1] == pytest.approx(off[0][1], abs=1e-9)          # the level wait's own probes judged it
-    for k in (1, 2):
-        assert 0.0 < on[k][1] - off[k][1] <= 0.3, (k, on[k][1], off[k][1])
-
-
-def test_after_a_range_change_a_20_hz_record_waits_and_says_how_long(tmp_path):
-    off = _three(Bench(tmp_path), 0.0, 20.0)
-    on = _three(Bench(tmp_path), 2.0, 20.0)
-    assert "offset" not in off[1][0].meta
-    for k in (1, 2):
-        o = on[k][0].meta["offset"]
-        assert o["settled"] and 0.5 < o["waitedS"] <= 2.0 + 0.2, o
-        assert not o["start"]["settled"] and o["atRecord"]["settled"], o
-        assert o["start"]["errorS"] > 5e-9 > 1e-9 >= o["atRecord"]["errorS"], o
-        assert on[k][0].meta["waitedS"] == pytest.approx(o["waitedS"])
-
-
-def test_an_offset_that_never_settles_is_recorded_anyway_and_said(tmp_path):
-    # a slow coupling (3 s) and a 20 mV step: half a second of waiting can't see it settle
-    bench = Bench(tmp_path, coupling=1.0 / (2.0 * math.pi * 3.0), range_v=0.02)
-    caps = _three(bench, 0.5, 20.0)
-    o = caps[1][0].meta["offset"]
-    assert o["settled"] is False and o["waitedS"] >= 0.5 and o["limitS"] == 0.5, o
-    words = caps[1][0].meta["offsetWords"]
-    assert "still settling" in words and "taken anyway" in words and "longer wait" in words, words
-
-
-def test_with_the_wait_off_nothing_waits_and_nothing_is_said(tmp_path):
-    for c, _ in _three(Bench(tmp_path), 0.0, 20.0):
-        assert "offset" not in c.meta and "offsetWords" not in c.meta
-
-
-def _played_from(tmp_path, wait):
+@pytest.mark.parametrize("settle", (2.0, 0.7))
+def test_after_a_range_change_a_record_starts_the_setting_after_it(tmp_path, settle):
     bench = Bench(tmp_path)
-    r = bench.runner(wait)
+    r = bench.runner(settle)
+    plan = _plan(20.0)
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    first = r.capture(plan)
+    up = CP.second_range(int(first.input_range), None)["up"]
+    for rng in (up, int(first.input_range)):                     # one range up, then read again
+        c = r.capture(plan, int(rng))
+        t = _start(bench, n)
+        changed = bench.last("range", before=t)
+        assert settle <= t - changed <= settle + PAUSE_S, (rng, t - changed)
+        st = c.meta["settle"]
+        assert st["limitS"] == settle and settle <= st["sinceS"] <= settle + PAUSE_S, st
+        assert c.meta["probes"] == 0 and c.meta["waitedS"] == 0.0         # the level wait's, as before
+    bench.stream.close()
+
+
+def test_a_first_reading_starts_the_setting_after_the_signal_and_adds_nothing_when_the_level_wait_was_longer(tmp_path):
+    bench = Bench(tmp_path)
+    r = bench.runner(4.0)
+    plan = _plan(20.0, ranges="one")
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    c = r.capture(plan)
+    t = _start(bench, n)
+    assert t - bench.last("play") >= 4.0 and t - bench.last("range", before=t) >= 4.0
+    assert c.meta["settle"]["waitedS"] > 0.0
+    bench.stream.close()
+    # the level wait at 20 Hz takes over a second on this analyzer: a setting under it adds nothing
+    bench = Bench(tmp_path)
+    r = bench.runner(0.5)
+    c = r.capture(_plan(20.0, ranges="one"))
+    assert c.meta["waitedS"] > 0.5 and c.meta["settle"]["waitedS"] == 0.0, (c.meta["waitedS"], c.meta["settle"])
+    bench.stream.close()
+
+
+def test_two_range_changes_in_a_row_count_from_the_last(tmp_path):
+    bench = Bench(tmp_path)
+    r = bench.runner(3.0)
+    plan = _plan(20.0, ranges="one")
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    r.capture(plan)
+    seq = []
+    r._set_range(42, seq)
+    r._set_range(12, seq)
+    c = r.capture(plan, 12)
+    t = _start(bench, n)
+    ranges = [x for k, x, _ in bench.log if k == "range"]
+    assert t - ranges[-1] >= 3.0 and t - ranges[-1] <= 3.0 + PAUSE_S, (t, ranges[-2:])
+    assert 3.0 <= c.meta["settle"]["sinceS"] <= 3.0 + PAUSE_S
+    bench.stream.close()
+
+
+def test_an_overload_inside_a_take_counts_as_a_disturbance(tmp_path):
+    bench = Bench(tmp_path)
+    r = bench.runner(2.0)
+    plan = _plan(20.0, ranges="one")
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    real, done = bench.qa.record, []
+
+    def overloads_once(m, *a, **k):
+        got = real(m, *a, **k)
+        if m == n and not done:
+            done.append(1)
+            return dataclasses.replace(got, overloaded=True)
+        return got
+    bench.qa.record = overloads_once
+    c = r.capture(plan)
+    assert done and len(c.meta["ranges"]) >= 2, c.meta["ranges"]
+    t = _start(bench, n)
+    assert t - bench.last("range", before=t) >= 2.0
+    assert c.meta["settle"]["sinceS"] >= 2.0 and c.meta["settle"]["waitedS"] > 1.0
+    bench.stream.close()
+
+
+def test_with_the_setting_at_0_nothing_waits(tmp_path):
+    bench = Bench(tmp_path)
+    r = bench.runner(0.0)
+    plan = _plan(20.0)
+    first = r.capture(plan)
+    up = r.capture(plan, CP.second_range(int(first.input_range), None)["up"])
+    for c in (first, up):
+        assert c.meta["settle"]["waitedS"] == 0.0 and c.meta["settle"]["limitS"] == 0.0, c.meta["settle"]
+    # every record was a probe of the level wait or a reading: nothing else was recorded
+    probes = first.meta["probes"] + up.meta["probes"]
+    assert len([1 for k, _, _ in bench.log if k == "record"]) == probes + 2
+    bench.stream.close()
+
+
+def _played_from(tmp_path):
+    bench = Bench(tmp_path)
+    r = bench.runner(2.0)
     r._steady_verdict = lambda rec, sent: (True, "", True)           # the level wait ends on its first probe
-    c = r.capture(_plan(20.0, ranges="one", seconds=1.4))
+    c = r.capture(_plan(20.0, ranges="one"))
     bench.stream.close()
     return c.meta["playedFrom"]
 
 
-@pytest.mark.parametrize("kind,count", (("repeat", 1), ("repeat", 300), ("dropout", 48)))
-def test_a_real_fault_in_a_record_taken_after_the_wait_still_fails(tmp_path, kind, count):
-    from dac import pathcheck as PC
-    from dac.sink.base import StreamStatus
-    at = int(_played_from(tmp_path, 2.0)) + int(0.8 * 48000)        # 0.8 s into the record, the same run again
-    bench = Bench(tmp_path, faults=[(fault(kind, at=at, count=count), {"silent": True})])
+@pytest.mark.parametrize("into_s", (0.01, 0.8))
+def test_nothing_is_discarded_a_fault_anywhere_in_the_record_fails(tmp_path, into_s):
+    # a silent 48-frame dropout 10 ms into the record, or 0.8 s into it: the record taken is the one read
+    at = int(_played_from(tmp_path)) + int(into_s * 48000)
+    bench = Bench(tmp_path, faults=[(fault("dropout", at=at, count=48), {"silent": True})])
     r = bench.runner(2.0)
     r._steady_verdict = lambda rec, sent: (True, "", True)
-    plan = _plan(20.0, ranges="one", seconds=1.4)
+    plan = _plan(20.0, ranges="one")
     cap = r.capture(plan)
     bench.stream.close()
+    assert int(cap.meta["playedFrom"]) < at < int(cap.meta["playedFrom"]) + 1.4 * 48000
     part = RUN.analyse_part(plan.name, r.sent(plan.spec), cap)
-    assert part.capture.meta["offset"]["settled"], part.capture.meta["offset"]
-    assert int(part.capture.meta["playedFrom"]) < at < int(part.capture.meta["playedFrom"]) + 1.4 * 48000
     DA._block_check(part, False)
     assert PC.continuity([part], StreamStatus()).word == "failed"
+
+
+def test_a_capture_is_stamped_when_it_is_acquired(tmp_path):
+    # a later wait (one range up, read again) does not move the first capture's time
+    bench = Bench(tmp_path)
+    r = bench.runner(2.0)
+    plan = _plan(20.0)
+    n = RUN.record_frames(plan.seconds, r.sent(plan.spec), FS)
+    first = r.capture(plan)
+    t_first = _start(bench, n)
+    r.capture(plan, CP.second_range(int(first.input_range), None)["up"])
+    r.capture(plan, int(first.input_range))
+    # (stamped as before: the clock at the record's end less its length, which on this analyzer counts its lead-in,
+    # tail and the gap after it, about 0.14 s)
+    assert 0.0 <= first.meta["acquiredS"] - t_first <= 0.2, (first.meta["acquiredS"], t_first)
+    bench.stream.close()
+
+
+def test_the_simulated_analyzer_is_as_it_was_with_its_additions_off():
+    # a record of a simulated DAC through a coupled input, the two additions off: the samples 0.9.2 gave
+    fake = FakeAnalyzer(seed=5, input_coupling_hz=0.4)
+    qa = QA403(fake, sample_rate=48000, settle_s=0.0, relock_s=0.0)
+    qa.connect()
+    dac = SimulatedDac(name="T", ppm=-4.6, noise_v=2e-6, full_scale_v=2.0, seed=3)
+    dac.play(rate=48000, bits=24, frames=lambda s0, k: np.repeat(np.round(
+        0.5 * 2 ** 23 * np.cos(2 * np.pi * 997.0 * np.arange(s0, s0 + k) / 48000))[:, None], 2, axis=1).astype(np.int64),
+             lines=[(997.0, 0.5, 0.0, "L")], start_s=0.0)
+    fake.source = dac
+    a = qa.record(4096)
+    b = qa.record(4096)
+    got = [float(np.sum(np.abs(a.left))), float(np.sum(a.left[:64])), float(np.sum(np.abs(b.left))),
+           float(np.sum(b.right[:64]))]
+    assert got == pytest.approx(GOLDEN_092, rel=1e-9, abs=1e-12), got
+
+
+# the same record by 0.9.2's simulated analyzer and DAC (sum of |left|, sum of the first 64 left, of the second record)
+GOLDEN_092 = [3689.112984962881, -6.558171583760647, 3689.0116300026084, -6.1818669396805594]
 
 
 # ------------------------------------------------------------------------------------------------ the setting
 
 def test_the_setting_switches_the_wait_off_at_0_and_refuses_what_is_out_of_range():
     s = ST.defaults()
-    assert s["dac"]["settleS"] == ST.DAC_SETTLE_S == RUN.OFFSET_WAIT_S
+    assert s["dac"]["settleS"] == ST.DAC_SETTLE_S == RUN.SETTLE_S
     assert ST.validate_patch(s, {"dac": {"settleS": 0}})["dac"]["settleS"] == 0
     for bad in (-1, ST.DAC_SETTLE_MOST_S + 1, "soon"):
         with pytest.raises(ValueError):
             ST.validate_patch(s, {"dac": {"settleS": bad}})
+    f = ST.SCHEMA["dac"]["settleS"]
+    assert f.relevant({"source": "Audio device"}) and not f.relevant({"source": "Test files"})
+    assert not f.relevant({"source": "Analyzer outputs"})
 
 
 # ------------------------------------------------------------------------------------------------ end to end
@@ -238,7 +294,8 @@ def _run(tmp_path, monkeypatch, meas, wait, **dac):
     """A crosstalk run or a converter check from the simulated DAC (+12.3 ppm, its sharp filter) on the simulated
     analyzer with its coupling, the level wait ending on its first probe: (the analysis, the parts block-checked)."""
     monkeypatch.setattr(RUN.Runner, "_steady_verdict", lambda self, rec, sent: (True, "", True))
-    fake = FakeAnalyzer(realtime=False, seed=5, input_coupling_hz=TAU_HZ, range_settle_v=RANGE_V)
+    fake = FakeAnalyzer(realtime=False, seed=5, input_coupling_hz=TAU_HZ, coupling_follows_source=True,
+                        range_settle_v=RANGE_V)
     qa = QA403(fake, sample_rate=FS, settle_s=0.3, relock_s=0.0)
     qa.connect()
     s = _settings(source="Audio device", device="sim-sharp-filter", capture=FS, settleS=wait, **dac)
@@ -330,3 +387,39 @@ def test_a_converter_check_fails_with_the_wait_off_and_not_with_it_on(converter_
     pc = _continuity(res)
     assert pc["word"] != "failed", pc.get("detail")
     assert not res["dac"]["record"].get("broken"), res["dac"]["record"].get("broken")
+
+
+@pytest.fixture(scope="module")
+def two_ranges(tmp_path_factory):
+    """A 20 Hz part and a 1 kHz part on two ranges (first, one range up, read again), wait off and on, each record
+    block-checked on its own."""
+    out = {}
+    for w in (0.0, 2.0):
+        bench = Bench(tmp_path_factory.mktemp(f"t{w}"))
+        r = bench.runner(w)
+        got = {}
+        for f in (20.0, 1000.0):
+            part = r.part(_plan(f))
+            for which, sub in (("first", part), ("up", part.up), ("again", part.again)):
+                DA._block_check(sub, False)
+                got[(f, which)] = sub
+        bench.stream.close()
+        out[w] = got
+    return out
+
+
+@pytest.mark.parametrize("which", ("first", "up", "again"))
+def test_each_record_of_a_20_hz_part_on_two_ranges_is_clean_with_the_wait_on(two_ranges, which):
+    sub, ref = two_ranges[2.0][(20.0, which)], two_ranges[2.0][(1000.0, which)]
+    assert sub.blocks["word"] != "failed", sub.blocks["text"]
+    assert sub.capture.meta["settle"]["sinceS"] >= 2.0, sub.capture.meta["settle"]
+    (p, d), (p0, d0) = _fit(sub), _fit(ref)
+    assert abs(p - p0) < 0.05 and abs(d - d0) < 0.01, (which, p, p0, d, d0)
+
+
+def test_with_the_wait_off_a_record_after_a_range_change_is_bent(two_ranges):
+    bent = []
+    for which in ("up", "again"):
+        sub, ref = two_ranges[0.0][(20.0, which)], two_ranges[0.0][(1000.0, which)]
+        bent.append((sub.blocks["word"], abs(_fit(sub)[1] - _fit(ref)[1])))
+    assert any(w == "failed" or d > 0.02 for w, d in bent), bent
