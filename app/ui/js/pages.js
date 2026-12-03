@@ -1109,7 +1109,7 @@
       if (st.analyzer.connected && cal) {
         const rows = cal.inputs.map((r) => ['In ' + (r.rangeDbv ? '+' + r.rangeDbv : '0') + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)])
           .concat(cal.outputs.map((r) => ['Out ' + sg(r.rangeDbv, 0) + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)]));
-        parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
+        parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num kv-cal">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
       // Scripts and the API: one section, among the panels above (its address, the projects folder, the version)
       return parts.join('');
