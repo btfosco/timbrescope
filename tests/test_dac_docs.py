@@ -287,7 +287,8 @@ def test_the_smaller_wording_points():
     labels = {f.get("label") if isinstance(f, dict) else getattr(f, "label", None) for f in ST.SCHEMA["dac"].values()}
     assert "Each reading lasts" in labels and "Read for" not in labels
     nmod = _guide_text(GUIDES["nmod"])
-    assert "Read for" not in nmod and "Each reading lasts (DAC group)" in nmod
+    # (changed on purpose: the DAC group is the DAC page now)
+    assert "Read for" not in nmod and "Each reading lasts (on the DAC page)" in nmod
     for text in (nmod, _text(TOPICS["nmod_what"])):
         assert "0.4999 of the upper band-edge (9998 Hz at the default 20 kHz)" in text
         assert "a 9998 Hz tone" not in text
