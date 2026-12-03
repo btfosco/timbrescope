@@ -272,9 +272,11 @@ def assert_drawn_readably(res, ans):
     # the path checks as word tiles: each exactly one of the four words, one tile a check
     assert [x["rows"][0]["val"] for x in paths] == [p["word"] for p in d["paths"]]
     assert all(x["rows"][0]["val"] in WORDS for x in paths)
-    # the record's essentials under the tiles: format, device, clock, the path sentence
+    # the record's essentials under the tiles: format, device, clock, the path sentence as this run's checks read it
+    # (changed on purpose: the route's sentence stands only where a check of each part it names reached a result)
     foot = t["foot"]
-    assert d["format"] in foot and d["device"]["name"] in foot and d["sentence"] in foot and ("clock " in foot)
+    told = d["sentence"] in foot or re.search(r"Path checked for [a-z ,]+; [a-z ,]+ not shown\.", foot)
+    assert d["format"] in foot and d["device"]["name"] in foot and told and ("clock " in foot), foot
     # every view of the result: drawn into the canvas, its series all there, or said to have nothing to draw
     assert set(ans["views"]) == set(res["graph"]["views"])
     for v, got in ans["views"].items():
@@ -684,9 +686,10 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     tile = next(x for x in tiles if x["key"] == "dac_path_words" and x["head"] == "No dropouts")
     assert tile["rows"][0]["val"] == cont["word"]
     for part, p in pil.items():
-        row = next(x for x in tile["rows"][1:] if x["sub"].startswith("the pilots around " + part + ":"))
+        # (changed on purpose: the window calls them timing tones, as the Guide does)
+        row = next(x for x in tile["rows"][1:] if x["sub"].startswith("the timing tones around " + part + ":"))
         assert row["val"] == p["word"] in WORDS and row["ch"] == p.get("channel", "L R")
-        assert p["text"].split(": ", 1)[1] in row["sub"]
+        assert re.sub(r"\bpilot(s?)\b", r"timing tone\1", p["text"].split(": ", 1)[1]) in row["sub"]
     # each part's blocks' overlap and averages in effect, under the tiles, as the record words them
     html = ans["tiles"]["html"]
     foot = re.search(r'dac-averaging"><span class="muted">(.*?)</span>', html)

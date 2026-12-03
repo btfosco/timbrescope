@@ -2940,7 +2940,7 @@ def dither(inp: MeasInput) -> Result:
     names = ("n1", "n", "lowbits:offset", "lowbits:plain", "sublsb")
     if not any(inp.has(nm) for nm in names):
         return _not_measured(proc, "word length (dither)", "ditherRule", "Rounding rule of the path", "",
-                             "The low-level signals of 6.2's third way")
+                             "The low-level signals of the dither check")
     got = [inp.parts.get(nm) for nm in names]
     bits = _dac_settings(inp).get("bits")
     pc = dither_way(*got, full_scale_v=_scale_for(inp), stream_bits=int(bits) if bits else None)

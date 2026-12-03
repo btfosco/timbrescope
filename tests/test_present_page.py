@@ -385,7 +385,8 @@ def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stand
                 # (and a figure and its unit kept together by a no-break space where the page prints them)
                 # (the window's table now: what was found in a few words, the producer's whole finding on demand in
                 # its last cell; changed on purpose)
-                whole = lambda x: str(x).replace("\u00a0", " ")      # noqa: E731
+                # (and the tones that time a record called timing tones, as the Guide names them: changed on purpose)
+                whole = lambda x: re.sub(r"\bpilot(s?)\b", r"timing tone\1", str(x).replace("\u00a0", " "))      # noqa: E731
                 # (a record a row, its tone and the range it was read on in columns of their own: changed on purpose)
                 assert any(r["ch"] == row[2] and row[3].split(None, 1)[-1] == r["val"] and whole(r["sub"]) in whole(row[-1])
                            for row in k["rows"] if len(row) == 6), (name, r, k["rows"])

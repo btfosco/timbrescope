@@ -598,7 +598,7 @@
       // a run made before the job now running: its checks are that run's, not the new one's, and wait in its record
       // a page drawn from its run's presentation says its checks in its own section, a problem above its cards
       const checks = r && r.results && !QA.staleChecks(r, live) && !(QA.present && QA.present.of(page)) ? r.results.checks || [] : [];
-      checks.filter((c) => !(al.clipped && /^The input clipped/.test(c.text))).forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(c.text)}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
+      checks.filter((c) => !(al.clipped && /^The input clipped/.test(c.text))).forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(QA.keptWords(c.text))}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
     }
     return out.join('');
   }
@@ -942,12 +942,34 @@
   // a DAC's figures to their unit's step (dac.text.STEPS; tiles.js QA.dacFig), as the report prints them
   const voltsWords = (v) => QA.si(v, 'V') + ' · ' + QA.dacNum(QA.dbuOf(v), 'dBu', true);
   // A path check as a word tile: one of the four words of [design 6], exactly (dac.model.WORDS), what was seen under it
+  // What the path was checked for, as this run's checks read: a part the route's sentence names stays only where a check
+  // of it reached a result (confirmed or failed); the rest are said as not shown
+  QA.pathSentence = (sentence, checks) => {
+    const s = String(sentence || ''); if (!checks || !checks.length) return s;
+    const parts = [['rate', (n) => n === 'rate'], ['word length', (n) => /^word length/.test(n)], ['level', (n) => n === 'level'], ['continuity', (n) => n === 'continuity']];
+    const named = parts.filter(([w]) => new RegExp('\\b' + w + '\\b').test(s));
+    if (!named.length) return s;
+    const got = (f) => checks.some((c) => f(String(c.name || '')) && (c.word === 'confirmed' || c.word === 'failed'));
+    const yes = named.filter(([, f]) => got(f)).map(([w]) => w), no = named.filter(([, f]) => !got(f)).map(([w]) => w);
+    if (!no.length) return s;
+    const list = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+    return (yes.length ? 'Path checked for ' + list(yes) + (/ only\.$/.test(s) ? ' only' : '') + '; ' : 'No check of the path reached a result: ') + list(no) + ' not shown.';
+  };
+  // The device held now: since when, and whether for this program alone as its read-back says; with no read-back, what is
+  // known is that it was opened for this program alone, as the program always asks
+  QA.dacHeldWords = (sd) => {
+    if (!sd || !sd.open) return 'Closed';
+    const rb = sd.readback, sole = rb && typeof rb.soleUse === 'boolean' ? rb.soleUse : null;
+    return 'Open' + (sd.heldSince ? ' since ' + QA.timeOfDay(sd.heldSince) : '') + (sole === true ? ', for this program alone' : sole === false ? ', not exclusively'
+      : ', opened for this program alone; no readback to confirm it');
+  };
   QA.dacWordTile = (p) => {
     const word = QA.DAC_WORDS.indexOf(p.word) >= 0 ? p.word : null;
     const pc = QA.pathCheck(p.name), T = pc.topic && (QA.S.help.topics || {})[pc.topic];
     const name = pc.name;
     const row = word ? `<div class="trow"><span class="tval tword">${esc(word)}</span></div>` : dRow('', '—', '', 'no word given');
-    return dTile('dac_path', name, T ? pc.topic : topicOr('dac_path_words', 'dac_checks'), [row], p.detail || '', 'dac-word w-' + (word || 'none').replace(/ /g, '-'));
+    const detail = QA.present && QA.present.plain ? QA.present.plain(String(p.detail || '')) : p.detail || '';
+    return dTile('dac_path', name, T ? pc.topic : topicOr('dac_path_words', 'dac_checks'), [row], detail, 'dac-word w-' + (word || 'none').replace(/ /g, '-'));
   };
   function dacPage() {
     const st = QA.S.server, S = st.settings, sd = st.dac || {}, d = S.dac || {};
@@ -971,7 +993,7 @@
     const rb = D ? (rec.readback && typeof rec.readback === 'object' ? rec.readback : null) : sd.readback;
     const filesRun = D && /^test files/i.test(String(route || ''));
     const held = D ? (rb ? 'Open while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', not exclusively' : '') : filesRun ? 'No readback on this route' : null)
-      : sd.open ? 'Open since ' + QA.timeOfDay(sd.heldSince) + (sd.soleUse ? ', for this program alone' : ', not exclusively') : 'Closed';
+      : QA.dacHeldWords(sd);
     const head = [['Signal from', route, D ? NR : 'not given'], ['Device', dev ? dev.name : null, D ? NR : digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays: choose an audio device or test files'],
       ['Format', D ? D.format : digital ? QA.dacFormat(d) : null, 'no digital source'],
       ['Playback device', held, D ? NR : ''],
@@ -981,7 +1003,7 @@
     if (sd.words) notes.push(sd.words);
     if (sd.checkedWords) notes.push(sd.checkedWords);
     (sd.restorePending || []).forEach((p) => notes.push('A restore waits: ' + (p.name || p.deviceName || p.deviceId || 'a device') + (p.why ? ', ' + p.why : '') + '.'));
-    const sentence = D ? D.sentence : sd.sentence;
+    const sentence = D ? QA.pathSentence(D.sentence, D.paths) : QA.pathSentence(sd.sentence, sd.checks);
     parts.push(`<section class="card dac-card"><div class="card-head"><b>The DAC</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">${esc(D ? 'As run ' + runId + ' played it' : checked ? 'As set now; the checks are run ' + (runId || '') + '’s' : 'As set now')}</span></div>`
       + kv(head) + (sentence ? `<p class="dac-sentence">${esc(sentence)}</p>` : '') + notes.map((t) => `<p class="muted dac-note">${esc(t)}</p>`).join('') + '</section>');
 

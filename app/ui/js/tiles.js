@@ -1572,7 +1572,7 @@
       const rw = word === DASH ? dacDash('L R', 'the check came back without one of its four words')
         : row('L R', word, '', '', word === 'failed', word === 'not shown' || word === 'cannot tell');
       const pc = QA.pathCheck(name);
-      out.push(tile(pc.name, 'dac_path_words', [rw].concat(dacPilotRows(p)), String(p.detail || ''), pc.topic ? { info: pc.topic } : {}));
+      out.push(tile(pc.name, 'dac_path_words', [rw].concat(dacPilotRows(p)), QA.present && QA.present.plain ? QA.present.plain(String(p.detail || '')) : String(p.detail || ''), pc.topic ? { info: pc.topic } : {}));
     });
     // the readings the headline leaves out that a reader can't do without: the products of the peaks test under their
     // meaning, the change from the lower copy [design 10.2 X12; design errata E14]; each line at an odd multiple, named
@@ -1586,10 +1586,10 @@
     const parts = (p && p.name === 'continuity' && p.figures && p.figures.parts) || {};
     return Object.keys(parts).filter((k) => parts[k] && parts[k].pilots && typeof parts[k].pilots === 'object').map((k) => {
       const pl = parts[k].pilots, w = QA.DAC_PATH_WORDS.indexOf(pl.word) >= 0 ? pl.word : null, badge = pl.channel === 'L' || pl.channel === 'R' ? pl.channel : 'L R';
-      let text = String(pl.text || '').trim();
+      let text = QA.present && QA.present.plain ? QA.present.plain(String(pl.text || '').trim()) : String(pl.text || '').trim();
       if (w && text.toLowerCase().indexOf(w + ': ') === 0) text = text.slice(w.length + 2);      // "Confirmed: ..." under its word
-      if (!w) return dacDash(badge, 'the pilots around ' + k + ' came back without one of the four words');
-      return row(badge, w, '', 'the pilots around ' + k + (text ? ': ' + text : ''), w === 'failed', w === 'not shown' || w === 'cannot tell');
+      if (!w) return dacDash(badge, 'the timing tones around ' + k + ' came back without one of the four words');
+      return row(badge, w, '', 'the timing tones around ' + k + (text ? ': ' + text : ''), w === 'failed', w === 'not shown' || w === 'cannot tell');
     });
   };
   // Readings shown beside the headline [design 10.2 X12, X16], each key a tile headed by its label as the result gives
@@ -1647,7 +1647,7 @@
     const d = res.dac || {}, ck = d.clock || {}, dev = d.device || {};
     // dacviews: the offset as T.num(ppm, 'ppm', signed=True), the scatter as _time_words(sigma)
     const clock = ok(ck.ppm) ? 'clock ' + QA.dacNum(ck.ppm, 'ppm', true) + (ok(ck.sigmaNs) ? ', σ ' + QA.dacTime(ck.sigmaNs) : '') + (ck.label ? ' (' + ck.label + ')' : '') : 'clock not fitted';
-    const said = [d.format, dev.name ? dev.name + (d.route ? ' (' + d.route + ')' : '') : d.route, clock, [d.sentence, d.pathsWords].filter(Boolean).join(' ')].filter(Boolean);
+    const said = [d.format, dev.name ? dev.name + (d.route ? ' (' + d.route + ')' : '') : d.route, clock, [QA.pathSentence(d.sentence, d.paths), d.pathsWords].filter(Boolean).join(' ')].filter(Boolean);
     const avg = dacAveraging(res);
     return `<div class="tiles-bar dac-foot"><span class="muted">${esc(said.join(' · '))}</span></div>`
       + (avg ? `<div class="tiles-bar dac-foot dac-averaging"><span class="muted">${esc(avg)}</span>${QA.infoBtn('overlap_figures', 'About the overlap and the averages in effect')}</div>` : '');

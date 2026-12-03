@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from browser import READY, Browser, need_browser, serve_run  # noqa: E402
 from test_present_ux import ux  # noqa: E402
-from window_project import serve_analogue  # noqa: E402
+from window_project import serve_analogue, serve_converter  # noqa: E402
 
 pytestmark = need_browser
 
@@ -111,11 +111,13 @@ COLLECT = r"""
 })()
 """
 SLICE = 40000
+# the converter's page ready: the DAC page drawn with its run (it has no Level & distortion run to wait for)
+READY_DAC = "!!(window.QA && QA.S && QA.S.server && QA.page && QA.page() === 'dac' && document.querySelector('.dac-card'))"
 
 # what the window may never show: a design document's section, a book's page, a standard's clause
 REFERENCES = [
     re.compile(r"of the design\b"), re.compile(r"\[design\b"), re.compile(r"\bDunn\b"), re.compile(r"\bAMH p"),
-    re.compile(r"\bpp?\.\s?\d"), re.compile(r"\bAES\d+ (?:[A-Z]\.)?\d+\.\d"), re.compile(r"\(\d+\.\d+\.\d+\)"),
+    re.compile(r"\bpp?\.\s?\d"), re.compile(r"\bAES\d+(?:-\d{4})? (?:[A-Z]\.)?\d+\.\d"), re.compile(r"\(\d+\.\d+\.\d+\)"),
     re.compile(r"\d\.\d+['’]s third way"), re.compile(r"\(\d+\.\d+ reads "), re.compile(r"[a-z] \((?:[1-9]|1[0-2])\.\d\)"),
     re.compile(r"[a-z], (?:[1-9]|1[0-2])\.\d\)"),
 ]
@@ -123,15 +125,15 @@ REFERENCES = [
 
 @pytest.fixture(scope="module")
 def pages(tmp_path_factory):
-    """{fixture: {page: {...}}} for a DAC run (a), an analogue Level & distortion run (e) and a project with one run of every
-    analogue measurement (x)."""
+    """{fixture: {page: {...}}} for a DAC run (a), an analogue Level & distortion run (e), a project with one run of every
+    analogue measurement (x) and a converter whose DAC page shows its check (d)."""
     got = {}
     with Browser(tmp_path_factory.mktemp("browser")) as b:
-        for name in ("a", "e", "x"):
+        for name in ("a", "e", "x", "d"):
             tmp = tmp_path_factory.mktemp(f"serve-{name}")
-            ctl, srv = serve_analogue(tmp) if name == "x" else serve_run(tmp, ux(name))
+            ctl, srv = serve_analogue(tmp) if name == "x" else serve_converter(tmp) if name == "d" else serve_run(tmp, ux(name))
             try:
-                n = b.run(srv.url + "/", 1440, 900, READY, [{"eval": COLLECT}])[0]
+                n = b.run(srv.url + "/", 1440, 900, READY_DAC if name == "d" else READY, [{"eval": COLLECT}])[0]
                 parts = [b.run(srv.url + "/", 1440, 900, "!!localStorage.getItem('test-words')", [{"eval": f"localStorage.getItem('test-words').slice({i}, {i + SLICE})"}])[0]
                          for i in range(0, n, SLICE)]
                 got[name] = json.loads("".join(parts))
@@ -156,6 +158,12 @@ def test_every_page_is_collected(pages):
     for name in ("a", "e"):
         assert {"thd", "session", "analyzer", "signal", "recipes"} <= set(pages[name]), sorted(pages[name])
         assert sum(len(got["texts"]) for got in pages[name].values()) > 500
+    # the converter's DAC page as it shows a run: its path checks and the sentence of what the path was checked for
+    dac = " ".join(pages["d"]["dac"]["texts"])
+    assert "As run" in dac and "Path checked for" in dac, dac[:600]
+    # the program's own word for the tones that time a record is not shown: they are its timing tones
+    pil = sorted({f"{n}/{p}: {t[:120]}" for n in ("a", "d") for p, got in pages[n].items() for t in got["texts"] if re.search(r"\bpilots?\b", t)})
+    assert not pil, pil
 
 
 def test_no_design_section_book_page_or_clause_number_anywhere_the_window_shows_text(pages):

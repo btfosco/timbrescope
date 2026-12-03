@@ -92,6 +92,7 @@
   const PLAIN = [[/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
+    [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
     [/\bat 0 dB re L1\b/g, 'at the maximum usable level'], [/\b0 dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?) dB re L1\b/g, '$1 dB from the maximum usable level'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));

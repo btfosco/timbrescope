@@ -44,3 +44,27 @@ def serve_analogue(tmp: Path):
             ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
     ctl.set_view({"page": "thd"})
     return ctl, srv
+
+
+def serve_converter(tmp: Path):
+    """(controller, server) for a converter: a DAC played from this computer (the simulated device), its path checked
+    by a DAC run kept in the project and on show on the DAC page; the caller shuts both down."""
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp / "d", config_dir=tmp / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    ctl.new_project("Converter", {"dut": "none"})
+    ctl.connect()
+    ctl.patch_settings({"analyzer": {"settle": 0.1},
+                        "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25}})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    job = ctl.run("dac")
+    for _ in range(6):
+        info = ctl.wait_job(job["id"], 300)
+        if info["state"] != "waiting":
+            break
+        ctl.continue_job(job["id"], by="the test")
+    assert ctl.job_info(job["id"])["state"] == "done", ctl.job_info(job["id"])
+    ctl.set_view({"page": "dac"})
+    return ctl, srv

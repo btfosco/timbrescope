@@ -500,7 +500,7 @@
     if (n > +d.bits) return 'AES17 dithers its signals at the DAC’s own word length, but ' + n + ' bits don’t fit in the ' + d.bits + '-bit stream: they are dithered at the stream’s ' + d.bits + ' bits, and the results state the departure.';
     return 'AES17 dithers its signals at the DAC’s own ' + n + ' bits' + (n !== +d.bits ? ', not at the ' + d.bits + ' bits played.' : '.');
   };
-  const EMPHASIS_HINTS = { 'Not stated': 'Not stated: the results say so (AES17-2020 4.4).', 'No emphasis control': 'Recorded with every result.',
+  const EMPHASIS_HINTS = { 'Not stated': 'Not stated: the results say so.', 'No emphasis control': 'Recorded with every result.',
     'Off, as the maker recommends': 'The standard’s setting: as the maker recommends.', 'On, as the maker recommends': 'The standard’s setting: as the maker recommends.',
     'Off (supplementary)': 'Not the recommended setting: the results are labelled supplementary.', 'On (supplementary)': 'Not the recommended setting: the results are labelled supplementary.' };
   const temperatureHint = () => {

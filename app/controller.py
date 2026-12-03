@@ -8218,7 +8218,7 @@ class Controller:
             patch["capture384"] = "On"
         self.patch_settings({"analyzer": patch}, record=False)
         self._log("analyzer", f"Capture rate switched from {have / 1000:g} kHz to {want / 1000:g} kHz for DAC work "
-                              "(the DAC's capture rate, 7.1).")
+                              "(the capture rate a DAC run needs).")
         return {"fromHz": have, "toHz": want}
 
     def _dac_run_read(self, sess: Session, rid: str) -> Optional[tuple]:

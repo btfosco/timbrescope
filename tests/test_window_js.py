@@ -4492,3 +4492,23 @@ def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_ev
     rid = c.save_recipe(loud)["id"]
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeFocus": rid})
     assert "A step up to 0.1 dB over the ceiling plays at the ceiling; one further over stops the recipe before it starts, naming the step." in page
+
+
+def test_the_path_sentence_follows_what_the_checks_read_and_the_device_held_says_what_is_known(app):
+    """"Path checked for rate and word length only." above word-length checks that all read "not shown": the line
+    says what the checks reached and what they didn't. A device held for this program whose read-back failed is not
+    said to be held "not exclusively"."""
+    c, ctl, tmp = app
+    js = """var ck = function (w) { return [{ name: 'rate', word: 'confirmed' }, { name: 'word length (toggle)', word: w }, { name: 'word length (sub-LSB tone)', word: 'not shown' }, { name: 'word length (dither)', word: 'not shown' }]; };
+      return { shown: QA.pathSentence('Path checked for rate and word length only.', ck('not shown')),
+               read: QA.pathSentence('Path checked for rate and word length only.', ck('confirmed')),
+               none: QA.pathSentence('Path checked for rate, word length, level and continuity.', [{ name: 'rate', word: 'cannot tell' }]),
+               held: QA.dacHeldWords({ open: true, heldSince: null, readback: null, soleUse: false }),
+               shared: QA.dacHeldWords({ open: true, heldSince: null, readback: { soleUse: false }, soleUse: false }),
+               alone: QA.dacHeldWords({ open: true, heldSince: null, readback: { soleUse: true }, soleUse: true }) };"""
+    got = run(tmp, c, ctl, js)
+    assert got["shown"] == "Path checked for rate only; word length not shown.", got
+    assert got["read"] == "Path checked for rate and word length only.", got
+    assert got["none"] == "No check of the path reached a result: rate, word length, level and continuity not shown.", got
+    assert "not exclusively" not in got["held"] and "no readback" in got["held"], got
+    assert got["shared"].endswith(", not exclusively") and got["alone"].endswith(", for this program alone"), got
