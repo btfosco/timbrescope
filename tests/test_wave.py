@@ -208,6 +208,15 @@ def test_the_edge_speed_at_192_khz_is_said_against_this_rate():
     assert "192 kHz gives" not in [c["text"] for c in r["checks"] if "stimulus's own edges" in c["text"]][0]
 
 
+def test_the_stimulus_edge_sentence_never_contradicts_a_rise_time_read_near_it():
+    """A device's rise time can read a little under the stimulus's own (46.17 µs under 47.1 µs at 48 kHz): the sentence
+    says a rise time near the stimulus's is the stimulus's, never that the device can't read faster."""
+    flat = lambda f: np.ones_like(f, dtype=complex)                                   # noqa: E731
+    r = W.analyse(raw_through("Square", 1000, 48000, 65536, flat), ST.defaults())
+    t = [c["text"] for c in r["checks"] if "stimulus's own edges" in c["text"]][0]
+    assert "a rise time near that is the stimulus's, not the device's" in t and "can't read faster" not in t, t
+
+
 def test_the_period_view_scales_the_stimulus_by_the_flat_tops_gain():
     """The One period view scaled the dashed stimulus by the output's peak to peak: 1.72 x for a 36 % overshoot, its flat
     top on the overshoot's peak. It is drawn by the flat tops' gain, as the edges are."""
