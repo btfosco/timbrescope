@@ -382,7 +382,7 @@ def test_closing_a_topic_gives_the_keyboard_back_to_the_i_that_opened_it(tmp_pat
 
 # Run once, by the menu (a command), its key (⌘⇧R) and the interface: what each starts, the toggle pressed or not, with
 # the posts kept and nothing run; "repeat" from the menu or the interface repeats, the toggle released
-RUN_WAYS = """(async function () {
+RUN_WAYS = r"""(async function () {
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var sent = [], post = QA.post;
   QA.post = function (p, b) { if (!/\/window/.test(p)) sent.push(p.replace('/api/v1/', '') + (b && b.measurement ? ':' + b.measurement : '')); return Promise.resolve({}); };
@@ -465,7 +465,9 @@ def test_the_project_log_keeps_names_and_typed_words_and_never_folds_a_refusal(t
         assert row(text[:30])["text"] == text, (text, row(text[:30]))
     assert row("Level & distortion: THD+N")["text"] == "Level & distortion: THD+N −80.1 dB by the method of AES17"
     refused = row("Refused a Continue")
-    assert refused["text"] == LOGGED[5][1] and not refused["folded"], refused
+    assert refused["text"] == LOGGED[6][1] and not refused["folded"], refused
+    # the capture rate's line as earlier versions wrote it, a known sentence, without its section number
+    assert row("Capture rate switched")["text"] == "Capture rate switched from 48 kHz to 192 kHz for DAC work (the capture rate a DAC run needs)."
 
 
 def test_a_fold_kept_under_a_panel_s_earlier_name_keeps_working(tmp_path):
