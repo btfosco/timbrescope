@@ -3429,7 +3429,8 @@ def test_the_noise_density_tiles_print_no_finer_than_the_reading_resolves(app):
     body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
     ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
     t = _tile(ans["noise"], "Noise density at 1 kHz")
-    assert ">140<" in t and "141.7" not in t and "at 100 Hz 300 · at 10 kHz 139" in t, t
+    # (changed on purpose: each figure of the note carries its unit)
+    assert ">140<" in t and "141.7" not in t and "300\u00a0nV/√Hz at 100 Hz · 139\u00a0nV/√Hz at 10 kHz" in t, t
     assert "· 140 nV/√Hz" in _tile(ans["thd"], "Residual levels")
     # an older run without the half-widths: three figures
     for ch in (nz["results"]["channels"]["L"], th["results"]["channels"]["L"]):

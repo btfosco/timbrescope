@@ -93,7 +93,7 @@
   const plainLabel = (lbl, topic, st) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + lbl.toLowerCase()) : ''}${st ? `<span class="tag ${st}" title="${st === 'run' ? 'Changed since the run on show: it applies to the next run' : 'Changed since the run on show: the readings already use it'}">${st === 'run' ? 'Next run' : 'Applied'}</span>` : ''}</div>`;
   // a setting's hint: what it does now, to act on, in a line or two; a longer explanation folds after its first
   // sentence (a warning or a refusal is given whole)
-  const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${cls ? esc(text) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : '');
+  const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : '');
   const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place

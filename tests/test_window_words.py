@@ -357,7 +357,8 @@ def test_each_settings_i_has_a_real_hover_line_and_kept_pages_have_no_unit_alone
     bare = sorted({f"{n['topic']}: {n['text']}" for by in pages.values() for got in by.values() for n in got["names"]
                    if n["kind"] == "setting" and n["info"] and not n.get("tip")})
     assert not bare, "\n".join(bare)
-    alone = [(name, page, got["alone"]) for name, by in pages.items() for page, got in by.items() if page in ("thd", "tvf", "xtalk") and got["alone"]]
+    # (changed on purpose: every page now, as QA.UNITS_KEPT says)
+    alone = [(name, page, got["alone"]) for name, by in pages.items() for page, got in by.items() if got["alone"]]
     assert not alone, alone
 
 

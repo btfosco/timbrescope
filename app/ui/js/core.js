@@ -118,9 +118,10 @@ window.QA = (() => {
     const t = String(label || ''), m = /(?:[−+\-]?\d[\d.,]* )?\S+$/.exec(t), cut = m ? m.index : t.length;
     return QA.keepUnits(QA.esc(t.slice(0, cut))) + `<span class="nw">${QA.esc(t.slice(cut))}${info || ''}</span>`;
   };
-  // the pages besides Level & distortion whose figures and units the window keeps together throughout (QA.unitsAsWritten
-  // reads a unit alone on a line there too); the others still have notes under a tile that may part them
-  QA.UNITS_KEPT = ['tvf', 'xtalk'];
+  // the pages whose figures and units the window keeps together throughout (QA.unitsAsWritten reads a unit alone on a
+  // line there): every page ('*'), but for a page QA.UNITS_NOT_KEPT names as still parting one (none now)
+  QA.UNITS_KEPT = ['*'];
+  QA.UNITS_NOT_KEPT = [];
   // A path check of a DAC run, by the family the checks' registry gives it (dac.names; its Guide topic check_<family>
   // holds its name, hover line and paragraph): the same name and (i) on the DAC page, on a run's tiles and in its checks.
   // From the name the check carries (dac.model.PATH_CHECKS); a name the registry doesn't know keeps its own words.
@@ -326,9 +327,10 @@ window.QA = (() => {
   // log entry). Short text, or text with no sentence to stop at, is given whole.
   QA.firstSentence = (t, least) => { const s = String(t || ''); const m = new RegExp('^(.{' + (least || 12) + ',}?[.!?])\\s+(?=[A-Z“"(‘0-9−+])').exec(s); return m ? [m[1], s.slice(m[0].length)] : [s, '']; };
   QA.oneLine = (key, text, longer) => {
-    const t = String(text || ''); if (t.length <= (longer || 140)) return QA.esc(t);
-    const [one, rest] = QA.firstSentence(t); if (!rest) return QA.esc(t);
-    return QA.esc(one) + ' ' + QA.fold(key, 'More', '<span class="fold-rest">' + QA.esc(rest) + '</span>', 'inline');
+    // (each figure kept with its unit on a line)
+    const t = String(text || ''), e = (x) => QA.keepUnits(QA.esc(x)); if (t.length <= (longer || 140)) return e(t);
+    const [one, rest] = QA.firstSentence(t); if (!rest) return e(t);
+    return e(one) + ' ' + QA.fold(key, 'More', '<span class="fold-rest">' + e(rest) + '</span>', 'inline');
   };
   QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, cardsOff: QA.S.ui.cardsOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
   // The appearance in force: dark or light; Auto follows the system's.

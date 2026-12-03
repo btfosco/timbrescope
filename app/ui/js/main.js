@@ -176,7 +176,8 @@
     const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .plot, .sr, [hidden]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
     const range = document.createRange();
     // a unit alone on a line: on the pages that keep each figure with its unit (QA.UNITS_KEPT), or everywhere when asked
-    const pg = QA.page && QA.page(), lines = !!every || !!(QA.present && pg && QA.present.of(pg)) || (QA.UNITS_KEPT || []).indexOf(pg) >= 0;
+    const pg = QA.page && QA.page(), kept = QA.UNITS_KEPT || [];
+    const lines = !!every || !!(QA.present && pg && QA.present.of(pg)) || ((kept.indexOf('*') >= 0 || kept.indexOf(pg) >= 0) && (QA.UNITS_NOT_KEPT || []).indexOf(pg) < 0);
     let n;
     while ((n = walk.nextNode())) {
       const t = n.textContent, tt = getComputedStyle(n.parentElement).textTransform;
