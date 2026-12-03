@@ -128,9 +128,11 @@ DSD_WAIT_S = 3.0
 DSD_SPARE_S = 0.3
 # [design 7.2 item 1]: a record that overloads is taken again one range up, at most this many times.
 RECORD_TRIES = len(_T.RANGES_DBV)
-# The wait for the input to settle (Runner._reading_record; the program's own rule). A record of a reading starts no
-# sooner than SETTLE_S after the last thing that disturbed the analyzer's input: the played signal starting (a new
-# level or rate is a new signal) or the input range changing. An AC-coupled input then carries an offset dying away,
+# The wait for the input to settle (Runner._reading_record; the program's own rule). A record of a reading starts at
+# least SETTLE_S after the last thing that disturbed the analyzer's input: the played signal starting (a new level or
+# rate is a new signal), the input range changing, or the level wait last seeing the level still moving (a converter
+# that unmutes after the play command). It can start later by one acquisition's own overhead (the driver's pause after
+# a range change, a record's lead-in, tail and the gap after it); nothing bounds it above but that. An AC-coupled input then carries an offset dying away,
 # which at low frequencies reads as a shift of the tone's timing and as one period differing from the next. The bench
 # showed about 1.7 mV with a time constant of 0.25 s: about 1.4 s for its timing error on a 20 Hz tone to fall under
 # 1 ns, about 1.7 s for its step across a one-second period to fall under the noise. Nothing is measured to decide it
@@ -1014,6 +1016,9 @@ class Runner:
         meta = self._meta(plan, sent, rec, seq, wait, periods, read_s)
         meta["playedFrom"] = played_from
         if settle.get("acquiredS") is not None:
+            # the record's first kept frame on the run's clock, as nearly as the driver's return allows: taken there
+            # less the record's length, it carries the transfer's tail and the gap after it as a constant, which
+            # cancels between parts. A capture framed by pilots has no such stamp and keeps the earlier convention
             meta["acquiredS"] = settle["acquiredS"]
         if not isinstance(sent, _M.DsdStream):
             meta["settle"] = {k: settle[k] for k in ("limitS", "waitedS", "sinceS")}

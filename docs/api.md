@@ -1845,7 +1845,8 @@ default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for
 DAC work, 192 kHz; 384 kHz is refused while it is greyed out), `readS` (seconds a reading lasts), `settleS` (the least time, in
-seconds, from a signal starting or the input range changing to a reading's record, time already spent counting; 2 by
+seconds, from a signal starting, the input range changing or the level last seen moving to a reading's record, time
+already spent counting; the record starts at least that long after, later by one acquisition's own overhead; 2 by
 default, 0 to 30, 0 for no wait; the audio-device route only), `checks` (`All`, or
 `Rate, level and continuity` for a quicker DAC check), the DAC as described (`fullScaleV`, the maker's full-scale
 output in V, 0 when not given; `output`, `control`, `shows`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,

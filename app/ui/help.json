@@ -3341,7 +3341,7 @@
    "hover": "Readings wait this long after a tone starts or the range changes.",
    "paras": [
     "After a tone starts or the input range changes, the analyzer’s input takes a moment to settle: a small offset that dies away. At low frequencies that moving offset reads as a shift in the tone’s timing and as one period differing from the next, so the continuity check can take it for frames lost.",
-    "So each reading starts at least this long after the last such change, 2 s by default; 0 switches the wait off. Time already spent counts, so a reading whose level took longer to steady waits no more. The settling seen at the bench, about 1.7 mV dying away with a time constant of 0.25 s, takes about 1.4 s to shift a 20 Hz tone’s timing by less than a nanosecond, and about 1.7 s to move less than the noise across a one-second period. Each range change after the first reading costs up to this much again."
+    "So each reading starts at least this long after the last such change, or after the last moment the level was seen still moving (a converter that unmutes late), 2 s by default; 0 switches the wait off. It can start a little later, by what one recording itself takes to begin. Time already spent counts, so a reading whose level took longer to steady waits no more. The settling seen at the bench, about 1.7 mV dying away with a time constant of 0.25 s, takes about 1.4 s to shift a 20 Hz tone’s timing by less than a nanosecond, and about 1.7 s to move less than the noise across a one-second period. Each range change after the first reading costs up to this much again."
    ]
   },
   "dac_checks": {
