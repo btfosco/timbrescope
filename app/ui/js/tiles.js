@@ -89,7 +89,8 @@
   // How a reading is written. The large figure is a number with its unit, or a dash where there is no reading: never a word standing
   // in for a number. A reading too small to measure is "<" and the level it lies below (the noise there); one out of reach the other
   // way is ">". The note beside the figure says which, in words, and why. A dash carries no unit.
-  const lt = (v, dp) => '<' + (v < 0 ? '\u00A0' : '') + m(v, dp === undefined ? 0 : dp);
+  // a "<" bound at the decimals shown, rounded outward (up), never to a stricter figure: < −80.06 reads < −80.0
+  const lt = (v, dp) => { const d = dp === undefined ? 0 : dp, p = Math.pow(10, d), u = Math.ceil(+(v * p).toFixed(6)) / p; return '<' + (u < 0 ? '\u00A0' : '') + m(u, d); };
   const BELOW = 'below the noise';
   // A bound rounded away from what it bounds (up for "<", down for ">"), so the figure never claims more than the bound does
   const outward = (v, dp, up) => { if (typeof v !== 'number') return v; const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
@@ -1002,7 +1003,7 @@
       }
       return [
         tile('IMD', 'imd_ratio', lr((c) => reading(C[c]), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) + (res.offMains ? ', off the ' + res.offMains + ' Hz mains' : '') + (res.reference ? ' · against ' + res.reference : '') + (res.summing ? ' · ' + sumWords() : '') : 'Run to measure', { verdict: v }),
-        ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return [seen.length + ' of ' + ps.length, '']; }, (c) => { const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => orderRow(c, 2, C[c].d2), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
+        ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return C[c].noSignal ? [DASH, '', NOSIG_IMD] : [seen.length + ' of ' + ps.length, '']; }, (c) => { if (C[c].noSignal) return NOSIG_IMD; const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => orderRow(c, 2, C[c].d2), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
           tile('Third order, d3', 'imd_orders', lr((c) => orderRow(c, 3, C[c].d3), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
           ? [tile('Higher orders', 'imd_orders', lr((c) => {

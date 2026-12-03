@@ -4430,3 +4430,29 @@ def test_imd_higher_orders_say_the_largest_found_round_a_bound_outward_and_say_n
     t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
     tile = t[t.index("Higher orders"):]
     assert "no signal" in tile[:tile.index("data-tile") if "data-tile" in tile else len(tile)]
+
+
+def test_an_imd_bound_rounds_outward_at_the_decimals_shown_and_dim_with_no_signal_says_so(app):
+    """A second-order bound of -80.06 dB shown to one decimal reads < -80.0, never the stricter < -80.1; a DIM run with
+    no signal says "no signal" on its products tile, never "all below the noise"."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch.update(d2=None, orders={"2": None, "3": -90.0, "4": None, "5": None}, orderBounds={"2": -80.06, "3": -120.0, "4": -120.0, "5": -120.0})
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\u00a0", " ")
+    assert "&lt; -80.0" in t and "-80.1" not in t, t[:600]
+    c.set(analyzer={"rate": 96000}, imd={"std": "DIM30", "fft": 32768})
+    job = c.run("imd", wait=True)
+    got = c.results("imd")
+    assert got["results"]["kind"] == "DIM", (job.get("state"), job.get("error"), c.settings()["imd"]["std"])
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch.update(noSignal=True, products=[dict(p, dbc=None) for p in ch.get("products") or []])
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    tile = t[t.index("The nine products"):]
+    tile = tile[:tile.index('data-tile', 10) if 'data-tile' in tile[10:] else len(tile)]
+    assert "no signal" in tile and "all below" not in tile, tile[:600]
