@@ -306,12 +306,15 @@ window.QA = (() => {
   QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
 
   // -- the store ------------------------------------------------------------------------------------------------------------
+  // panels renamed since a fold was kept: their earlier keys, read as the new ones (the interface's fold, saved folds)
+  const FOLD_ALIAS = { 'imp:The jig': 'imp:Impedance jig', 'creator:imp:The jig': 'creator:imp:Impedance jig' };
+  QA.foldAlias = (k) => FOLD_ALIAS[k] || k;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('qa403-ui') || '{}'); } catch (e) { saved = {}; }
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, compare: {}, readings: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
+    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
   // Text folded away behind a control a person opens (a recipe's details, a long hint's explanation, a log entry's

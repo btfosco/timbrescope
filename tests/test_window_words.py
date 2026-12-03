@@ -452,3 +452,23 @@ def test_the_project_log_keeps_names_and_typed_words_and_never_folds_a_refusal(t
     assert row("Level & distortion: THD+N")["text"] == "Level & distortion: THD+N −80.1 dB by the method of AES17"
     refused = row("Refused a Continue")
     assert refused["text"] == LOGGED[5][1] and not refused["folded"], refused
+
+
+def test_a_fold_kept_under_a_panel_s_earlier_name_keeps_working(tmp_path):
+    """The interface's fold and the folds saved in the window take a panel's earlier key ("imp:The jig") as its key now."""
+    ask = """(async function () {
+      var r = await QA.api('POST', '/api/v1/window', { command: 'fold', args: { panel: 'imp:The jig', folded: true } });
+      await new Promise(function (r) { setTimeout(r, 300); });
+      return { r: r, folded: Object.keys(QA.S.ui.folded) };
+    })()"""
+    saved = """(function () { var u = JSON.parse(localStorage.getItem('qa403-ui') || '{}'); u.folded = { 'imp:The jig': 1 }; localStorage.setItem('qa403-ui', JSON.stringify(u)); location.reload(); return true; })()"""
+    after = """(async function () { for (var i = 0; i < 100 && !(window.QA && QA.S && QA.S.server); i++) await new Promise(function (r) { setTimeout(r, 100); }); return Object.keys(QA.S.ui.folded); })()"""
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": ask}, {"eval": "QA.S.ui.folded = {}; QA.saveUi(); true"}, {"eval": saved}, {"wait": 2500}, {"eval": after}])
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert "imp:Impedance jig" in got[0]["folded"] and "imp:The jig" not in got[0]["folded"], got[0]
+    assert got[3] == ["imp:Impedance jig"], got[3]

@@ -1279,7 +1279,7 @@
     const a = args || {}, ui = QA.S.ui, flip = (now, want) => (want === undefined || want === null ? !now : !!want);
     if (name === 'dates') { if (['Auto', 'ISO', 'Day first', 'Month first'].indexOf(a.format) < 0) return false; ui.dates = a.format; QA.saveUi(); QA.render(); return true; }
     if (name === 'fold') {                                                      // a panel by its key, "page:Its title"; folded true, false, or left out to flip it
-      const k = String(a.panel || '');
+      const k = QA.foldAlias(String(a.panel || ''));
       if (!/^[a-z]+:./.test(k)) return false;
       if (flip(!!ui.folded[k], a.folded)) ui.folded[k] = 1; else delete ui.folded[k];
       QA.saveUi(); QA.render(); return true;
