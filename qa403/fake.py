@@ -87,7 +87,8 @@ class FakeAnalyzer(Transport):
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
                  dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None,
-                 source=None, source_time_s: float = 0.0, source_gap_s: float = SOURCE_GAP_S):
+                 source=None, source_time_s: float = 0.0, source_gap_s: float = SOURCE_GAP_S,
+                 range_settle_v: float = 0.0):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -123,6 +124,15 @@ class FakeAnalyzer(Transport):
             from .dut import HighPass
             self.input_coupling = HighPass(float(input_coupling_hz))
         self._coupling_state: Dict[str, tuple] = {}
+        # with an injected source, which plays on between recordings, the source's time up to which each input's
+        # high-pass has followed it (_coupling_follows)
+        self._coupled_to: Dict[str, float] = {}
+        # With an injected source and the coupling: the offset an input-range change leaves at both inputs, volts,
+        # settling with the coupling's time constant from the source's time at the change (L positive, R negative).
+        # A judgement of the build to stand for what the bench showed after a range change, not a measured figure;
+        # 0 (the default): none.
+        self.range_settle_v = float(range_settle_v)
+        self._range_changed_at: Optional[float] = None
         self.dut_noise = float(dut_noise)   # the device's own output noise, volts RMS in 20 Hz - 20 kHz (white)
         # Clipping with a knee: straight up to dut_knee x dut_clip_v, then rounding off to dut_clip_v, as a valve stage
         # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
@@ -251,6 +261,8 @@ class FakeAnalyzer(Transport):
                 self._risky_switch_at = now
             elif value != 0:
                 self._risky_switch_at = None
+            if self.range_settle_v and value != self.registers.get(reg, 7):
+                self._range_changed_at = self.source_time_s
         if reg == P.REG_CAL_PAGE:
             self._cal_word = 0
         if self.streaming and reg != P.REG_STREAM:
@@ -421,6 +433,12 @@ class FakeAnalyzer(Transport):
         n = len(v)
         if self.input_coupling is not None:
             v = self.input_coupling.apply(v, fs, self._coupling_state, "in " + name)
+            t0 = getattr(self, "_source_t0", None)
+            if self.range_settle_v and t0 is not None and self._range_changed_at is not None:
+                k = t0 + np.arange(n) / fs - self._range_changed_at
+                tau = 1.0 / (2.0 * math.pi * self.input_coupling.f_hz)
+                v = v + np.where(k >= 0, self.range_settle_v * np.exp(-np.maximum(k, 0.0) / tau), 0.0) \
+                    * (1.0 if name == "IN L" else -1.0)
         if self.hum and connected:
             t = (frames_before + np.arange(n)) / fs
             for hz, rms in self.hum:
@@ -464,8 +482,31 @@ class FakeAnalyzer(Transport):
                 raise ValueError(f"the source gave {v.shape} volts for {n} frames")
             if self.a2 or self.a3:              # the analyzer's own input distortion still applies
                 v = band_limited(v, self._law, 2) if self._whole_buffer else self._law(v)
+            self._coupling_follows(name, ch, fs, t0)
+            self._source_t0 = t0
             result.append(self._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, True))
+            self._source_t0 = None
+            if self.input_coupling is not None:
+                self._coupled_to["in " + name] = t0 + n / fs
         return P.interleave_in(result[0], result[1])
+
+    def _coupling_follows(self, name: str, ch: str, fs: int, t0: float) -> None:
+        """An injected source plays on between recordings, and an input's coupling capacitor follows it all the while:
+        the high-pass is run over the source from where it last stood (or, the first time, from ten of its time
+        constants back, an input long connected) up to t0, so a recording starts from the charge the source left, not
+        from where the last recording ended. A gap longer than ten time constants starts afresh there."""
+        if self.input_coupling is None:
+            return
+        key = "in " + name
+        span = 10.0 / (2.0 * math.pi * self.input_coupling.f_hz)
+        last = self._coupled_to.get(key)
+        if last is None or t0 - last > span:
+            self._coupling_state.pop(key, None)
+            last = t0 - span
+        m = int(round((t0 - last) * fs))
+        if m > 0:
+            gap = np.array(self.source.volts(ch, fs, last, m), dtype=float)
+            self.input_coupling.apply(gap, fs, self._coupling_state, key)
 
     def _clip(self, v: np.ndarray) -> np.ndarray:
         """The device's output clipping: a knee (straight to dut_knee x dut_clip_v, then rounding off), or a tanh."""
