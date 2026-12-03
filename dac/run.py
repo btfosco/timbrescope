@@ -926,6 +926,11 @@ class Runner:
                     continue
                 late = now >= lead_frames + DSD_WAIT_S / 2.0 * self._feed_rate
             verdict, words, saw = self._steady_verdict(rec, sent)
+            if verdict is False or (saw and not seen):
+                # the level still moving, or a line only now arrived (a converter that unmutes late): the input was
+                # disturbed this late at least. Only inside this loop, so the wait after it is bounded by
+                # STEADY_GIVE_UP_S and the setting together
+                self._disturbed()
             seen = seen or saw
             if verdict is None:
                 steady = None
