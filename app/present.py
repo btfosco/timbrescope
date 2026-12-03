@@ -664,7 +664,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         # its detail: its rows of the record, procedure by procedure, as every reading prints them, notes and all
         f["record"] = [{"title": _section_title(DV._procedure_title(str(p.get("procedure") or ""))),
                         "rows": [[_by_name(str(x), named0) for x in row] for row in DV._rows_of(rk, levels)],
-                        "notes": [_by_name(str(x), named0) for x in DV._notes_of(rk)]}
+                        "notes": [_by_name(_glitch_said(str(x), named0, (d.get("record") or {}).get("ranges") or {}), named0) for x in DV._notes_of(rk)]}
                        for p in results for rk in [[r for r in p.get("readings") or [] if r.get("key") == k]] if rk]
         figures.append(f)
     checks = _dac_checks(res, (got or {}).get("appVersion"))
@@ -711,7 +711,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
                                            if NM.family(sec.get("title") or "")[0] else {}),
                        "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
-                       "notes": [_by_name(str(x), named) for x in sec.get("notes") or []]})
+                       "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
     record, shared = hoist_shared(record)
     return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display")), "figures": figures, "missing": missing,
             "checks": checks, "record": record, "recordShared": shared, "tones": _tones(results, tests, l1, levels, unverified)}
@@ -1527,7 +1527,8 @@ GLITCH_NOTE = "where the block check flagged a glitch"
 
 def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, int]:
     """The readings that use the records named (codes, "t0 one range up"): those withheld for a slip there, and those
-    kept but carrying the note of a glitch there (app.dacanalyse). Counted per record, never across the run."""
+    kept but carrying the note of a glitch there (app.dacanalyse). Counted per record, never across the run, and a
+    reading a row as "Every reading" counts them (a procedure's figure, both channels in it)."""
     want = set()
     for lb in labels:
         m = re.fullmatch(r"(.+?)(?:,? (one range up|read again))?", str(lb))
@@ -1536,14 +1537,29 @@ def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, 
     def uses(text: str) -> bool:
         return any((m.group(1), m.group(2) or "") in want
                    for m in re.finditer(r"record of ([\w:.\-]+)(?:, (one range up|read again))?", str(text)))
-    held = flagged = 0
+    held, flagged = set(), set()
     for p in ((res or {}).get("dac") or {}).get("results") or []:
         for r in p.get("readings") or []:
+            row = (str(p.get("procedure")), str(r.get("key")))
             if str(r.get("reason") or "").startswith("withheld") and uses(r.get("reason")):
-                held += 1
+                held.add(row)
             elif r.get("value") is not None and any(GLITCH_NOTE in str(n) and uses(n) for n in r.get("notes") or []):
-                flagged += 1
-    return {"withheld": held, "flagged": flagged}
+                flagged.add(row)
+    return {"withheld": len(held), "flagged": len(flagged - held)}
+
+
+# the note the run keeps on a reading that holds a flagged record (app.dacanalyse), as the window says it: the record
+# named as the notice names it, and the check that flagged it as the notice calls it
+_GLITCH_SAID = re.compile(r"holds the record of (.+?), where the block check flagged a glitch with no slip in the stream"
+                          r"(?: \(7\.3\))?: kept, as it may be the device's")
+
+
+def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:
+    def one(m):
+        recs = [record_name(x.strip(), named, ranges) for x in m.group(1).split("; ")]
+        return (f"holds the record of {' and '.join(recs)}, which the stream check flagged: kept and marked, as what it "
+                f"found may be the device's")
+    return _GLITCH_SAID.sub(one, str(text))
 
 
 def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:

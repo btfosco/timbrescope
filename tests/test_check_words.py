@@ -213,7 +213,9 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     # what was seen in that record, named by its tone and the analyzer input range it was read on
     assert t.startswith("A splice in the samples at 0 dBFS on the +18 dBV range"), t
     assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
-    assert "36 readings use this record; they are kept and marked." in t, t   # the readings that hold that record
+    # the readings that hold that record, counted as "Every reading" counts them: a reading a row, both channels in it
+    # (changed on purpose: it counted each channel, 36 beside the record's 18)
+    assert "18 readings use this record; they are kept and marked." in t, t
     assert "Measure again" in t
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
     assert "does not show which of them" in r["do"] and "cable" in r["do"]
@@ -231,7 +233,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
 
 def test_the_readings_a_failed_record_touches_are_counted_for_that_record_and_both_kinds_said():
     p = PR._touched(ux("a")["results"], ["t0 one range up"])
-    assert p == {"withheld": 0, "flagged": 36}
+    assert p == {"withheld": 0, "flagged": 18}                     # a reading a row, as Every reading counts (on purpose)
     assert PR._touched(ux("a")["results"], ["t1"]) == {"withheld": 0, "flagged": 0}
 
 
@@ -408,7 +410,7 @@ def test_one_capture_named_two_ways_is_one_record_and_records_that_differ_leave_
     n3 = next(x for x in PR.present("thd", dict(got, results=res3))["notices"] if x["level"] == "bad")
     assert n3["text"].startswith("The stream check failed in 2 records."), n3["text"]
     assert PR.present("thd", got)["notices"][0]["text"].startswith(
-        "A splice in the samples at 0 dBFS on the +18 dBV range. 36 readings use this record; they are kept and marked.")
+        "A splice in the samples at 0 dBFS on the +18 dBV range. 18 readings use this record; they are kept and marked.")
 
 
 def test_the_two_ranges_cell_says_what_is_true_beside_its_table_and_thresholds_are_about():
@@ -437,3 +439,18 @@ def test_an_old_run_is_told_by_its_version_and_a_current_one_says_its_own_word()
     lines_now = RP._check_lines(res, False, "0.9.1")
     assert not any(NM.NOT_RECORDED in x for x in lines_now), lines_now
     assert NM.predates_reasons(None) and NM.predates_reasons("0.8.0") and not NM.predates_reasons("0.9.0")
+
+
+def test_every_reading_says_the_flagged_record_as_the_notice_does_and_counts_it_the_same_way():
+    """The note "Every reading" says once for the readings that hold the flagged record names it as the notice does (its
+    tone and the range it was read on), says the stream check flagged it (never "the block check", never "no slip"
+    beside the notice's slip or splice), and counts the readings as the notice does."""
+    p = present("a")
+    note = [x for x in p["recordShared"] if "holds the record" in x["text"].lower()]
+    assert len(note) == 1, [x["text"] for x in p["recordShared"]]
+    n = note[0]
+    assert n["text"] == ("Holds the record of 0 dBFS on the +18 dBV range, which the stream check flagged: kept and marked, "
+                         "as what it found may be the device's"), n["text"]
+    assert f"{n['count']} readings use this record" in p["notices"][0]["text"], (n["count"], p["notices"][0]["text"])
+    for x in p["recordShared"] + [s for f in p["figures"] for sec in f.get("record") or [] for s in [{"text": t} for t in sec["notes"]]]:
+        assert "block check" not in x["text"] and "no slip" not in x["text"], x["text"]
