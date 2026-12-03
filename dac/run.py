@@ -62,6 +62,7 @@ __all__ = [
     "STEADY_BLOCK_S", "STEADY_MIN_CYCLES", "STEADY_GIVE_UP_S", "PROBE_S", "MAX_FRAMES", "PILOT_GUARD_S",
     "PILOT_FADE_S", "PILOT_TRIM_S", "PILOT_ENV_BLOCK_S", "PILOT_ENV_WIDE_S", "PILOT_TAIL_S", "ALIGN_MOST_S", "ALIGN_MAX_S",
     "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "READ_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
+    "SETTLE_S", "SETTLE_MOST_S",
 ]
 
 RANGES = ("one", "two")
@@ -127,6 +128,17 @@ DSD_WAIT_S = 3.0
 DSD_SPARE_S = 0.3
 # [design 7.2 item 1]: a record that overloads is taken again one range up, at most this many times.
 RECORD_TRIES = len(_T.RANGES_DBV)
+# The wait for the input to settle (Runner._reading_record; the program's own rule). A record of a reading starts no
+# sooner than SETTLE_S after the last thing that disturbed the analyzer's input: the played signal starting (a new
+# level or rate is a new signal) or the input range changing. An AC-coupled input then carries an offset dying away,
+# which at low frequencies reads as a shift of the tone's timing and as one period differing from the next. The bench
+# showed about 1.7 mV with a time constant of 0.25 s: about 1.4 s for its timing error on a 20 Hz tone to fall under
+# 1 ns, about 1.7 s for its step across a one-second period to fall under the noise. Nothing is measured to decide it
+# and nothing is taken again; time already spent since the disturbance counts. The wait is spent recording and
+# discarding, at most SETTLE_CHUNK_S at a time, so the analyzer's clock runs on as it does and a stop is heard.
+SETTLE_S = 2.0
+SETTLE_MOST_S = 30.0
+SETTLE_CHUNK_S = 0.5
 
 
 class Stopped(DacError):
@@ -612,14 +624,19 @@ class Runner:
     steps 8 and 9: a mismatch is a refusal), so nothing plays on (None: not asked). full_scale_v: the DAC's RMS volts of
     a full-scale sine, one figure or {"L": V, "R": V} (the device check's L2 raised by L1), for the clock fit
     (_full_scale_for); None: read from the run's own parts. A record that reads past what the
-    analyzer's inputs take (its input_over set) stops the stream and raises InputOver; nothing plays while it is set."""
+    analyzer's inputs take (its input_over set) stops the stream and raises InputOver; nothing plays while it is set.
+    settle_s: the least time from the last disturbance of the input (a signal starting, the range changing) to a
+    reading's record (_reading_record; 0: none). clock: the run's clock in seconds, the one its parts are timed on
+    (app.dacsource.run_clock), which the wait counts on and each capture is stamped with ("acquiredS"); None: the
+    seconds the analyzer has recorded, which never count the time between records, so the wait is never shorter."""
 
     def __init__(self, qa: Analyzer, stream: Any, *, characterisation: Optional[_CP.Characterisation] = None,
                  progress: Optional[Callable[[int, int, str], None]] = None,
                  should_stop: Optional[Callable[[], bool]] = None, first_on_top: bool = True,
                  single_clock: bool = False, dsd_cache_dir: Any = None, mains_hz: Optional[float] = None,
                  gate: Any = None, live: Optional[Callable[[], None]] = None,
-                 full_scale_v: Union[None, float, Mapping[str, float]] = None):
+                 full_scale_v: Union[None, float, Mapping[str, float]] = None, settle_s: float = SETTLE_S,
+                 clock: Optional[Callable[[], float]] = None):
         self.qa = qa
         self.stream = stream
         self.characterisation = characterisation
@@ -636,6 +653,10 @@ class Runner:
         # (the device check's L2 raised by L1): the clock fit holds a sent line found on a USB frame rate or mains
         # multiple against it [design 8.3]; where it is not given, the run's own parts give it (_learn_full_scale)
         self.full_scale_v = full_scale_v
+        self.settle_s = max(0.0, float(settle_s or 0.0))
+        self.clock = clock
+        self._recorded_s = 0.0                   # seconds recorded so far: the clock where none is given
+        self._disturbed_at: Optional[float] = None   # the clock at the last signal start or range change
         self._fs_read: Dict[str, Tuple[float, Dict[str, float]]] = {}   # per format: (the level sent, {channel: V})
         self._captures = 0
         self._sent: Dict[Tuple[str, Optional[float]], Any] = {}
@@ -704,9 +725,40 @@ class Runner:
     def _record(self, n: int) -> Any:
         """The analyzer's record of n frames, then _check_inputs: a record past the inputs' limit ends the run."""
         got = self.qa.record(n)
+        self._recorded_s += n / float(self.qa.sample_rate)
         if getattr(got, "over_input", False):
             self._check_inputs()
         return got
+
+    def _now(self) -> float:
+        return float(self.clock()) if self.clock is not None else self._recorded_s
+
+    def _disturbed(self) -> None:
+        """The input was disturbed now: a signal started, or the range changed."""
+        self._disturbed_at = self._now()
+
+    def _reading_record(self, n: int, wait: bool = True) -> Tuple[Any, Dict[str, Any]]:
+        """A reading's record of n frames, every one goes through here: first, unless `wait` is False (a DSD stream,
+        played once for a time set before it starts), what is left of settle_s since the last disturbance is spent
+        recording and discarding (SETTLE_CHUNK_S at most at a time). (the record, {"limitS", "waitedS" (the time
+        waited here), "sinceS" (from the last disturbance to the record's start), "acquiredS" (the clock at the
+        record's first frame, None without a clock)})."""
+        fs = int(self.qa.sample_rate)
+        t = self._now()
+        if wait and self.settle_s > 0 and self._disturbed_at is not None:
+            while True:
+                left = self.settle_s - (self._now() - self._disturbed_at)
+                if left <= 0:
+                    break
+                self._check_stop()
+                self._record(_chunks(min(left, SETTLE_CHUNK_S) * fs))
+        start = self._now()
+        since = None if self._disturbed_at is None else start - self._disturbed_at
+        self._before = self._frames_now()
+        rec = self._record(n)
+        acquired = float(self.clock()) - n / float(fs) if self.clock is not None else None
+        return rec, {"limitS": self.settle_s if wait else 0.0, "waitedS": start - t, "sinceS": since,
+                     "acquiredS": acquired}
 
     def stop(self) -> None:
         """Stop the stream (the device's settings stay as they are until the stream is closed)."""
@@ -719,6 +771,7 @@ class Runner:
     def _set_range(self, rng: int, seq: List[int]) -> None:
         if int(self.qa.input_range) != int(rng):
             self.qa.set_input_range(int(rng))
+            self._disturbed()
         if not seq or seq[-1] != int(rng):
             seq.append(int(rng))
 
@@ -922,6 +975,7 @@ class Runner:
         self._check_stop()
         self._say(0, 1, f"Playing {plan.name}")
         self._start(signal_feed(sent))
+        self._disturbed()
         self._playing = key
         self._steady.pop(key, None)
 
@@ -934,12 +988,11 @@ class Runner:
         wait = self._settle(plan, sent, range_dbv, seq)
         periods, read_s = reading_periods(plan.seconds, sent)
         n = record_frames(plan.seconds, sent, fs)
-        rec = None
+        rec, settle = None, {}
         for _ in range(RECORD_TRIES):
             self._check_stop()
             self._say(0, 1, f"Capturing {plan.name} on the {_W.num(int(self.qa.input_range), 'dBV', signed=True)} range")
-            self._before = self._frames_now()
-            rec = self._record(n)
+            rec, settle = self._reading_record(n, wait=not isinstance(sent, _M.DsdStream))
             if not rec.overloaded or range_dbv is not None:
                 break
             up = _CP.range_up(int(self.qa.input_range))
@@ -951,6 +1004,10 @@ class Runner:
         played_from = None if isinstance(sent, _M.DsdStream) else self._played_from(int(rec.block_start))
         meta = self._meta(plan, sent, rec, seq, wait, periods, read_s)
         meta["playedFrom"] = played_from
+        if settle.get("acquiredS") is not None:
+            meta["acquiredS"] = settle["acquiredS"]
+        if not isinstance(sent, _M.DsdStream):
+            meta["settle"] = {k: settle[k] for k in ("limitS", "waitedS", "sinceS")}
         if isinstance(sent, _M.DsdStream):
             # a stream played once may run out under a long wait: a record reaching its fade-out is said so
             end = (len(sent.bits) - int(sent.tail)) / 16.0
@@ -1091,6 +1148,7 @@ class Runner:
         self._say(0, 1, f"Capturing {plan.name} between two pilots on the "
                         f"{_W.num(int(self.qa.input_range), 'dBV', signed=True)} range")
         self._start(array_feed(codes, int(sent.spec.bits), loop=False))
+        self._disturbed()
         self._playing = None          # a feed played once: the next capture plays it again
         self._before = self._frames_now()
         rec = self._record(n)

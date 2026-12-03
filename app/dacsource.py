@@ -1744,7 +1744,7 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                              dsd_cache_dir=getattr(ctx, "dac_cache_dir", None),
                              gate=getattr(ctx, "play_gate", None), live=lambda: _live_or_refuse(stream),
                              full_scale_v=fit_full_scale(d, getattr(ctx, "dac_levels", None)),
-                             offset_wait_s=float(d.get("settleS", ST.DAC_SETTLE_S)))
+                             settle_s=float(d.get("settleS", ST.DAC_SETTLE_S)), clock=clock)
         every = (_stab(ctx.settings, float(d.get("readS", _T.READ_S_DEFAULT))).step_s
                  if any(p.name.startswith("stab:") for p in ps) else 0.0)
         if dc_words:
@@ -1781,7 +1781,8 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                     stab0 = start
                     # the first reading placed on the run's clock, as every other part is, so X18 reads one time
                     # base when a plan holds both (with stab parts alone this is 0, as before)
-                    t = float(clock()) - _captured_s(part)
+                    got = part.capture.meta.get("acquiredS")
+                    t = float(got) if got is not None else float(clock()) - _captured_s(part)
                     run0 = t if run0 is None else run0
                     stab_at0 = t - run0
                     # the first's own time to its record, the most the next can take: from where the count stood when
@@ -1800,7 +1801,10 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                 # signal played, and stops at the end of one played once (a part between pilots) while the run goes on
                 # (a demo DAC check counted 19 s of the 59 s it played). So the sink's own clock, the analyzer's time
                 # base in demo (run_clock)
-                t = float(clock()) - _captured_s(part)
+                # stamped when its first record was acquired (a later wait, for its range up or read again, must not
+                # move it); a capture without the stamp, from its end less its records' lengths
+                got = part.capture.meta.get("acquiredS")
+                t = float(got) if got is not None else float(clock()) - _captured_s(part)
                 run0 = t if run0 is None else run0
                 part.capture.meta["atS"] = t - run0
             out.append((plan, part))
