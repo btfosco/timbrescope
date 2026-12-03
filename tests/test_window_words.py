@@ -413,3 +413,42 @@ def test_run_once_runs_once_and_repeat_repeats_whatever_until_stopped_says(tmp_p
         assert got[page]["released"]["run"] == ["run:" + page], got[page]
     assert got["tvf"]["released"]["repeat"] == ["repeat:tvf"] and got["tvf"]["released"]["ifaceRepeat"] == ["repeat:tvf"], got["tvf"]
     assert got["noise"]["released"]["repeat"] == [], got["noise"]                          # a live page has no repeating run
+
+
+# The project's log as it was written: names and anything typed kept whole, brackets and figures and all; a run's line
+# without a standard's clause number; a refusal, a failure or a stop shown whole, never folded
+LOGGED = [("project", "The recipe “Trial (2)” runs at −10 dBV in this project"),
+          ("project", "Level & distortion: the setup 'Bench (7.3) AES17 6.3.1' applied"),
+          ("project", "Saved as the template 'Valve (6.4.4)'"),
+          ("project", "Exported to /Users/someone/Projects/Amp (2), rev 3.5:1.qa403"),
+          ("run", "Level & distortion: THD+N −80.1 dB by the method of AES17 6.3.1"),
+          ("job", "Refused a Continue (answer_needed): a person's answer is needed to go on, typed into the box the "
+                  "question shows, and an empty answer is not one. Type it and press Continue again.")]
+
+
+def test_the_project_log_keeps_names_and_typed_words_and_never_folds_a_refusal(tmp_path):
+    js = """(async function () {
+      var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      document.querySelector('[data-act=nav][data-page=session]').click(); for (var i = 0; i < 50 && QA.page() !== 'session'; i++) await sleep(100);
+      await sleep(800);
+      var rows = Array.prototype.map.call(document.querySelectorAll('#main .table-scroll .table-row'), function (r) { var c = r.lastElementChild; return { text: c.textContent, folded: !!c.querySelector('details') }; });
+      return rows;
+    })()"""
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        for kind, text in LOGGED:
+            ctl._log(kind, text)
+        try:
+            rows = b.run(srv.url + "/", 1440, 900, READY, [{"eval": js}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    def row(start):
+        hit = [r for r in rows if r["text"].startswith(start)]
+        assert hit, (start, [r["text"][:60] for r in rows])
+        return hit[0]
+    for kind, text in LOGGED[:4]:
+        assert row(text[:30])["text"] == text, (text, row(text[:30]))
+    assert row("Level & distortion: THD+N")["text"] == "Level & distortion: THD+N −80.1 dB by the method of AES17"
+    refused = row("Refused a Continue")
+    assert refused["text"] == LOGGED[5][1] and not refused["folded"], refused
