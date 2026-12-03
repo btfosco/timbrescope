@@ -115,13 +115,30 @@ def test_the_csv_adds_the_tone_on_show_and_keeps_the_whole_run(ctl):
     assert one.startswith(whole.rstrip("\r\n")[:2000]) and "the spectrum on show,−60 dBFS,\"drawn from the raw capture" in one
 
 
-def test_the_report_draws_the_default_tone_the_tone_on_screen_or_every_tone(ctl):
+def test_the_report_draws_the_default_tone_the_tone_on_screen_or_every_tone(ctl, monkeypatch):
+    # what each report draws: the spectrum pages and the tone each is of (the pages around them hold text whose
+    # wrapping moves with the run's figures, so the reports' lengths are not compared, but for every tone's being longer)
+    import matplotlib.text as MT
+    from app import report as R
     from app.report import make_report
+    drawn, real = [], R._Book.save
+
+    def save(book, fig):
+        if not book.dry:
+            drawn.extend(t.get_text() for t in fig.findobj(MT.Text) if "spectrum ·" in t.get_text()
+                         and "drawn from" in t.get_text())
+        return real(book, fig)
+    monkeypatch.setattr(R._Book, "save", save)
+
+    def report(**kw):
+        drawn.clear()
+        got = make_report(ctl, "pdf", [rid], analysis="measured", sections={"harmonics": False}, **kw)
+        return got, [t.split("·")[-1].split(",")[0].strip() for t in drawn]
     rid = ctl.current["thd"]
-    one = make_report(ctl, "pdf", [rid], analysis="measured", sections={"harmonics": False})
-    every = make_report(ctl, "pdf", [rid], analysis="measured", tones="every", sections={"harmonics": False})
-    shown = make_report(ctl, "pdf", [rid], analysis="measured", tones="shown", stimulus="t60", sections={"harmonics": False})
-    assert one["tones"] == "default" and every["pages"] > one["pages"] and shown["pages"] == one["pages"]
+    (one, g1), (every, ge), (shown, gs) = report(), report(tones="every"), report(tones="shown", stimulus="t60")
+    assert one["tones"] == "default" and g1 == ["−1 dBFS"], g1
+    assert gs == ["−60 dBFS"], gs
+    assert set(g1 + gs) <= set(ge) and len(ge) > 1 and every["pages"] > one["pages"], ge
     with pytest.raises(ApiError):
         make_report(ctl, "pdf", [rid], tones="all")
     with pytest.raises(ApiError):
