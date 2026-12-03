@@ -87,7 +87,8 @@ class FakeAnalyzer(Transport):
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
                  dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None,
-                 source=None, source_time_s: float = 0.0, source_gap_s: float = SOURCE_GAP_S):
+                 source=None, source_time_s: float = 0.0, source_gap_s: float = SOURCE_GAP_S,
+                 coupling_follows_source: bool = False, range_settle_v: float = 0.0):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -123,6 +124,18 @@ class FakeAnalyzer(Transport):
             from .dut import HighPass
             self.input_coupling = HighPass(float(input_coupling_hz))
         self._coupling_state: Dict[str, tuple] = {}
+        # Two additions for the tests of the wait for the input to settle, both off by default (and in the demo), when
+        # nothing differs from before them. coupling_follows_source: with an injected source, which plays on between
+        # recordings, each input's coupling follows it through the gaps, from the source's time it last stood at
+        # (_coupled_to), as a real capacitor does, so a tone's start settles across records. range_settle_v: with an
+        # injected source and the coupling, the offset each input-range change leaves at both inputs, volts, settling
+        # with the coupling's time constant from the source's time at the change, each change's added to those before
+        # (L positive, R negative): a judgement of the build standing for what the bench showed, not a measured figure.
+        self.coupling_follows_source = bool(coupling_follows_source)
+        self._coupled_to: Dict[str, float] = {}
+        self._coupled_source = None
+        self.range_settle_v = float(range_settle_v)
+        self._range_changes: List[float] = []
         self.dut_noise = float(dut_noise)   # the device's own output noise, volts RMS in 20 Hz - 20 kHz (white)
         # Clipping with a knee: straight up to dut_knee x dut_clip_v, then rounding off to dut_clip_v, as a valve stage
         # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
@@ -251,6 +264,9 @@ class FakeAnalyzer(Transport):
                 self._risky_switch_at = now
             elif value != 0:
                 self._risky_switch_at = None
+            if (self.range_settle_v and self.source is not None and self.input_coupling is not None
+                    and value != self.registers.get(reg, 7)):
+                self._range_changes.append(float(self.source_time_s))
         if reg == P.REG_CAL_PAGE:
             self._cal_word = 0
         if self.streaming and reg != P.REG_STREAM:
@@ -421,6 +437,14 @@ class FakeAnalyzer(Transport):
         n = len(v)
         if self.input_coupling is not None:
             v = self.input_coupling.apply(v, fs, self._coupling_state, "in " + name)
+            at = getattr(self, "_settle_at", None)
+            if self._range_changes and at is not None:
+                tau = 1.0 / (2.0 * math.pi * self.input_coupling.f_hz)
+                t = at[0] + np.arange(n) / at[1]
+                self._range_changes = [c for c in self._range_changes if t[-1] - c < 20.0 * tau]
+                for c in self._range_changes:
+                    v = v + np.where(t >= c, self.range_settle_v * np.exp(-np.maximum(t - c, 0.0) / tau), 0.0) \
+                        * (1.0 if name == "IN L" else -1.0)
         if self.hum and connected:
             t = (frames_before + np.arange(n)) / fs
             for hz, rms in self.hum:
@@ -458,14 +482,42 @@ class FakeAnalyzer(Transport):
         in_range = P.INPUT_RANGES_DBV[self.registers.get(P.REG_INPUT_RANGE, 7)]
         adc_l, adc_r = self.cal.adc_db[in_range]
         result = []
+        if self.coupling_follows_source and self.input_coupling is not None:
+            self._coupling_follows(fs, t0)
         for name, ch, adc_db in (("IN L", "L", adc_l), ("IN R", "R", adc_r)):
             v = np.array(self.source.volts(ch, fs, t0, n), dtype=float)
             if v.shape != (n,):
                 raise ValueError(f"the source gave {v.shape} volts for {n} frames")
             if self.a2 or self.a3:              # the analyzer's own input distortion still applies
                 v = band_limited(v, self._law, 2) if self._whole_buffer else self._law(v)
-            result.append(self._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, True))
+            self._settle_at = (t0, fs)
+            try:
+                result.append(self._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, True))
+            finally:
+                self._settle_at = None
+        if self.coupling_follows_source and self.input_coupling is not None:
+            self._coupled_to = {"in IN L": t0 + n / fs, "in IN R": t0 + n / fs}
         return P.interleave_in(result[0], result[1])
+
+    def _coupling_follows(self, fs: int, t0: float) -> None:
+        """The source's volts through each input's coupling (and the analyzer's input law) from where the coupling last
+        stood up to t0, before the recording itself is rendered: the first time, after the source changed, after time
+        went back or after a gap longer than ten time constants, from ten time constants back with no charge."""
+        span = 10.0 / (2.0 * math.pi * self.input_coupling.f_hz)
+        if self._coupled_source is not self.source:
+            self._coupled_source, self._coupled_to = self.source, {}
+        for name, ch in (("IN L", "L"), ("IN R", "R")):
+            key = "in " + name
+            last = self._coupled_to.get(key)
+            if last is None or last > t0 or t0 - last > span:
+                self._coupling_state.pop(key, None)
+                last = t0 - span
+            m = int(round((t0 - last) * fs))
+            if m > 0:
+                gap = np.array(self.source.volts(ch, fs, last, m), dtype=float)
+                if self.a2 or self.a3:
+                    gap = self._law(gap)
+                self.input_coupling.apply(gap, fs, self._coupling_state, key)
 
     def _clip(self, v: np.ndarray) -> np.ndarray:
         """The device's output clipping: a knee (straight to dut_knee x dut_clip_v, then rounding off), or a tanh."""
