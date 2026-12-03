@@ -107,6 +107,10 @@ def test_hum_read_on_a_multiple_leaves_its_harmonic_out_and_each_step_is_named()
     assert first["hNorm"][1] is None and abs(first["thdNorm"] - first["hNorm"][0]) < 0.05, first
     hit = [c["text"] for c in r["checks"] if c["text"].startswith("Hum was read")]
     assert len(hit) == 1 and "H3 at 20.5 Hz" in hit[0] and "H2 at 32.2 Hz" in hit[0], hit
+    # what it leaves out named as the page shows it: the graph's view and THD in the THD+N and THD view (the steps table
+    # has no THD column and the page no "normalised THD")
+    assert "so THD corrected for the response (each step's and the worst), and THD at the first step, leave those harmonics out; " \
+           "THD (the THD+N and THD view) counts them at the other steps." in hit[0], hit
     rows = {row[0]: row[1:] for row in RD.readings_rows("tvf", r)}
     assert "H3 at 20.5 Hz" in rows["  left out: hum on the mains"][0] and "H2 at 32.2 Hz" in rows["  left out: hum on the mains"][0], rows
     import matplotlib

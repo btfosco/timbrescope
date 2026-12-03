@@ -1289,8 +1289,11 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             f2 = 2 * max(deaf)
             rate = next((r for r in (96000, 192000) if 0.45 * r >= f2 and 0.45 * r > top + 1.0), None)
             band = next((b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2), None)
+            # the band is offered only at a rate whose 0.45 reaches its top (20-80k: 192 kHz): that rate is named for THD+N
+            rate_n = next((r for r in (96000, 192000) if 0.45 * r >= BAND_EDGES[band][1]), None) if band else None
             out.append({"level": "warn", "text": f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
-                                                 + (f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate and band else
+                                                 + ((f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate_n == rate else
+                                                     f" {rate // 1000} kHz reaches it for THD; {rate_n // 1000} kHz with the {band} band, for THD+N too.") if rate and rate_n else
                                                     f" {rate // 1000} kHz reaches it for THD." if rate else "")})
         if deaf_n:
             b = bands(2 * max(deaf_n))                         # the bands that take in every listed step's H2
@@ -1344,7 +1347,7 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
     if no_thd and level_sweep:
         f = steps[0]["f"]
         out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too low for this FFT size to tell its harmonics from it, so "
-                                             + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have")
+                                             + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have no")
                                              + f" {what}: a larger FFT size per step reads them."})
     elif no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too low for this FFT size to tell harmonics from the "
@@ -7420,8 +7423,9 @@ def harmonic_hum_checks(steps: List[dict], played: str) -> List[dict]:
 
     def left(group):
         first = any(st is steps[0] for st in group)
-        return ("so the normalised THD (each step's and the worst)" + (" and THD at the first step leave" if first else " leaves")
-                + " those harmonics out; the table keeps THD as measured.")
+        # (named as the page shows them: the graph's view "THD, corrected for the response", and THD in "THD+N and THD")
+        return ("so THD corrected for the response (each step's and the worst)" + (", and THD at the first step, leave" if first else " leaves")
+                + " those harmonics out; THD (the THD+N and THD view) counts them" + (" at the other steps." if first else ", as measured."))
     if read:
         out.append({"level": "warn", "text": f"Hum was read where the tone's harmonics fall on the mains' multiples ({_on_mains_words(read, played, 'hMains')}): "
                                              "THD there reads it as distortion, " + left(read)})
@@ -7434,7 +7438,7 @@ def harmonic_hum_checks(steps: List[dict], played: str) -> List[dict]:
         most = max((st.get(c) or {}).get("hMainsMovedDb") or 0.0 for st in moved for c in played)
         out.append({"level": "warn", "text": f"The noise-floor trace read hum under the tone's harmonics where they fall on the mains' multiples ({_on_mains_words(moved, played, 'hMainsMoved')}): "
                                              f"they are counted, but hum in a harmonic's own bins adds to it by phase, and can have moved those readings, "
-                                             f"and THD and the normalised THD with them, by up to {W.sig(most)} dB."})
+                                             f"and THD and THD corrected for the response with them, by up to {W.sig(most)} dB."})
     unsure = [st for st in steps if any((st.get(c) or {}).get("hMainsCounted") for c in played)]
     if unsure:
         out.append({"level": "warn", "text": f"The tone's harmonics fall on the mains' multiples ({_on_mains_words(steps, played, 'hMainsCounted')}) and, "

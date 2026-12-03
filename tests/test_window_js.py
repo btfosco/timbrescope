@@ -4456,3 +4456,18 @@ def test_an_imd_bound_rounds_outward_at_the_decimals_shown_and_dim_with_no_signa
     tile = t[t.index("The nine products"):]
     tile = tile[:tile.index('data-tile', 10) if 'data-tile' in tile[10:] else len(tile)]
     assert "no signal" in tile and "all below" not in tile, tile[:600]
+
+
+def test_the_steps_table_says_tries_and_gain_as_the_run_had_them(app):
+    """Settling off, one reading a step: "Tries" says so, never that two readings agreed. Tones from an outside source:
+    the column is each step's level against the reference tone, never a gain."""
+    c, ctl, tmp = app
+    st = lambda f, settled: {"f": f, "settled": settled, "tries": 1, "inputRange": 0, "L": {"gain": 0.0, "thdn": -80.0}, "R": {"gain": 0.0, "thdn": -80.0}}  # noqa: E731
+    res = {"meas": "tvf", "steps": [st(100.0, None), st(1000.0, None)], "channels": {"L": {}, "R": {}}, "checks": [], "summary": ""}
+    t = run(tmp, c, ctl, "QA.S.results.tvf = { runId: 'r1', results: " + json.dumps(res) + " }; return QA.pages.steps('tvf');")
+    assert "one, as settling was off" in t and "two agreed" not in t, t[:800]
+    assert "L gain" in t
+    res["steps"] = [st(100.0, True), st(1000.0, False)]
+    res["outside"] = {"ref": {"hz": 1000.0, "dbv": {"L": -10.0}}, "heardS": 4.0}
+    t = run(tmp, c, ctl, "QA.S.results.tvf = { runId: 'r1', results: " + json.dumps(res) + " }; return QA.pages.steps('tvf');")
+    assert "two agreed" in t and "L level" in t and "L gain" not in t and "against the tone at 1 kHz" in t, t[:800]

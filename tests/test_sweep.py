@@ -287,7 +287,8 @@ def test_the_reach_check_tells_thd_from_thdn():
     # at 48 kHz: past 21.6 kHz neither figure sees H2; the 10 kHz step's H2 (20.05 kHz) is in THD alone
     out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0) if "harmonic" in c["text"]]
     assert out[0].startswith("3 steps from 12.6 kHz up have their second harmonic beyond 21.6 kHz, the reach of THD and THD+N")
-    assert "96 kHz reaches it for THD, and with the 20-80k band for THD+N." in out[0], out[0]
+    # (changed on purpose: the 20-80k band is offered at 192 kHz only, so THD+N is told that rate)
+    assert "96 kHz reaches it for THD; 192 kHz with the 20-80k band, for THD+N too." in out[0], out[0]
     assert out[1].startswith("1 step at 10 kHz has its second harmonic beyond the band's top, 20 kHz: THD counts it there")
     # third harmonic past the band alone (7 kHz at 96 kHz): THD+N shows only even-order distortion
     out = [c["text"] for c in E._sweep_checks(steps[:1] + [{"f": 7000.0, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}], "L", 60.0, 20000.0, 43200.0)]
@@ -578,3 +579,24 @@ def test_thd_under_a_bound_is_given_as_the_bound_the_gate_supports_not_the_floor
     assert L["thd"] is None and L["thdBound"] > L["thdFloor"] + 5
     row = next(rw for rw in RD.readings_rows("thd", res) if rw[0] == "THD")
     assert row[1] == "< %.1f dB, no harmonic above the noise" % L["thdBound"]
+
+
+def test_a_level_sweep_with_harmonics_unread_at_some_steps_says_those_have_none():
+    """Two of three level steps whose harmonics couldn't be told from the tone: the check says those two have no THD
+    (it said they "have" it)."""
+    from app import engine as E
+    def st(dbv, unread):
+        return {"f": 30.0, "dbv": dbv, "settled": None,
+                "L": {"thd": None if unread else -60.0, "thdn": -55.0, "harmonicsUnread": unread, "hAll": None if unread else [-60.0]}}
+    steps = [st(-30.0, True), st(-20.0, True), st(-10.0, False)]
+    out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0, level_sweep=True) if "too low for this FFT size" in c["text"]]
+    assert len(out) == 1 and "2 of the 3 steps have no THD or SNR" in out[0], out
+
+
+def test_the_rate_named_for_thd_n_is_one_the_band_is_offered_at():
+    """The band that takes H2 of a 20 kHz step into THD+N, 20 Hz to 80 kHz, is offered at 192 kHz only (0.45 of the rate
+    must reach 80 kHz): 96 kHz is named for THD, 192 kHz for THD+N (it said 96 kHz for both)."""
+    from app import engine as E
+    steps = [{"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}} for f in (2000.0, 10020.0, 12600.0, 15900.0, 20000.0)]
+    out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0) if "harmonic" in c["text"]]
+    assert "96 kHz reaches it for THD; 192 kHz with the 20-80k band, for THD+N too." in out[0], out[0]
