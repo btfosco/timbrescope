@@ -626,7 +626,7 @@ class Runner:
     (_full_scale_for); None: read from the run's own parts. A record that reads past what the
     analyzer's inputs take (its input_over set) stops the stream and raises InputOver; nothing plays while it is set.
     settle_s: the least time from the last disturbance of the input (a signal starting, the range changing) to a
-    reading's record (_reading_record; 0: none). clock: the run's clock in seconds, the one its parts are timed on
+    reading's record (_reading_record; 0, the default: none; the app gives its setting, SETTLE_S by default). clock: the run's clock in seconds, the one its parts are timed on
     (app.dacsource.run_clock), which the wait counts on and each capture is stamped with ("acquiredS"); None: the
     seconds the analyzer has recorded, which never count the time between records, so the wait is never shorter."""
 
@@ -635,7 +635,7 @@ class Runner:
                  should_stop: Optional[Callable[[], bool]] = None, first_on_top: bool = True,
                  single_clock: bool = False, dsd_cache_dir: Any = None, mains_hz: Optional[float] = None,
                  gate: Any = None, live: Optional[Callable[[], None]] = None,
-                 full_scale_v: Union[None, float, Mapping[str, float]] = None, settle_s: float = SETTLE_S,
+                 full_scale_v: Union[None, float, Mapping[str, float]] = None, settle_s: float = 0.0,
                  clock: Optional[Callable[[], float]] = None):
         self.qa = qa
         self.stream = stream

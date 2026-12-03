@@ -1787,7 +1787,10 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                     stab_at0 = t - run0
                     # the first's own time to its record, the most the next can take: from where the count stood when
                     # the signal was already playing, else from the signal's start (the count starts with it)
-                    early = (start - before if going and before <= start else start) + block
+                    # the signal's start; less the wait for the input to settle after it, which the readings after it,
+                    # the same signal played on, do not have
+                    settled = float((part.capture.meta.get("settle") or {}).get("waitedS") or 0.0) * rate
+                    early = max((start - before if going and before <= start else start) - settled, 0.0) + block
                 else:
                     lates.append(start - before)
                     early = max(lates) + block
