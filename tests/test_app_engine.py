@@ -1179,7 +1179,8 @@ def test_with_the_right_input_as_reference_the_readings_summary_and_verdict_are_
             assert R["flatMin"] == pytest.approx(-12.1, abs=0.5)
             assert L["corners"]["hi1"]["hz"] == pytest.approx(2800.0, rel=0.06)         # +1 dB over the passband's median (+0.17 dB): 5k * sqrt(10^0.117 - 1)
             assert L["phase20k"] == pytest.approx(math.degrees(math.atan(4.0)), abs=1.0)
-            assert r["summary"].startswith("Flat within ±1") and r["summary"].endswith("L over R")
+            # (changed on purpose: the two figures, lowest and highest, not a ± figure)
+            assert re.match(r"Flat within [+-]0\.\d{3} / \+1[12]\.\d{3} dB", r["summary"]) and r["summary"].endswith("L over R"), r["summary"]
     # a loopback on both inputs: L over R is the analyzer's own channel match, and reads flat
     fake2 = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
     qa2 = QA403(fake2, relock_s=0)

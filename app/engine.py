@@ -5499,6 +5499,14 @@ def _flat_span(f) -> Optional[list]:
     return [num(lo, 4), num(hi, 4)]
 
 
+def _flat_lo_hi(chans: dict, judged) -> str:
+    """The flatness as its two figures, lowest and highest against the reference over the channels judged ("-2.954 /
+    +0.000"): a roll-off on one side is not a ± figure."""
+    lo = min(chans[c]["flatMin"] for c in judged if chans[c]["flatMin"] is not None)
+    hi = max(chans[c]["flatMax"] for c in judged if chans[c]["flatMax"] is not None)
+    return f"{(lo or 0.0) + 0.0:+.3f} / {(hi or 0.0) + 0.0:+.3f}"
+
+
 def _span_words(span) -> str:
     """'20 Hz – 20 kHz', or the part of it read: '21.4 Hz – 18.9 kHz'."""
     def hz(x):
@@ -6676,7 +6684,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
             "nothingRead": nothing_read,                    # why the response holds no point (the summary says it): None when it holds some
             "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else nothing_read if nothing_read else
-                        ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span))
+                        ("Within " if riaa else "Flat within ") + (f"{_flat_lo_hi(chans, judged)}" if devs else "±—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span))
             + (", L over R" if rel_ref and not nothing_read else "")
             + (f" · stopped early after the {_span_words([max(read[judged[0]]['f']), 0]).split(' – ')[0]} tone" if stopped and not stop_cut and len(read[judged[0]]["f"]) else "")
             + proof_note(meta),

@@ -1,6 +1,7 @@
 """The frequency response's readings against devices whose response is known exactly: the verdict and the limit curve
 with the right input as the reference, the channel match, delays a stepped sweep can't follow, an inverting device's
 phase delay, the band's ends, the RIAA target's readings, the corners' passband, and the simulator's own latency."""
+import re
 import math
 
 import numpy as np
@@ -71,7 +72,8 @@ def test_with_the_right_input_as_reference_the_verdict_and_the_curve_judge_l_ove
     lp = lowpass(10000.0)
     qa = analyzer(Filter(lambda f: 2.0 * lp(f)), Filter(lp))
     raw, s, r = measure(qa, ref="Right input")
-    assert r["reference"] == "Right input" and r["summary"].startswith("Flat within ±0.00")
+    # (changed on purpose: the flatness says its two figures, lowest and highest, not a ± figure)
+    assert r["reference"] == "Right input" and re.match(r"Flat within [+-]0\.00\d / [+-]0\.00\d dB", r["summary"]), r["summary"]
     v = E.verdict("fr", r, {"fr": 0.1})
     assert v["pass"] and set(v["values"]) == {"L"} and set(v["perChannel"]) == {"L"} and v["values"]["L"] < 0.01
     assert set(v["within"]) == {"L"} and v["within"]["L"]["lo"]["beyond"] and v["within"]["L"]["hi"]["beyond"]
@@ -236,6 +238,8 @@ def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
     L = r["channels"]["L"]
     assert r["flatSpan"] == [20.0, 20000.0] and r["summary"].endswith("20 Hz – 20 kHz")
     assert L["flatMin"] == pytest.approx(-3.0, abs=0.05) and L["flatMin"] <= min(a["gain"] for a in L["at"]) + 1e-3
+    # a roll-off on one side is not a ± figure: the summary gives the lowest and the highest
+    assert re.match(r"Flat within -[23]\.\d{3} / [+-]0\.0\d\d dB, 20 Hz – 20 kHz$", r["summary"]) and "±" not in r["summary"], r["summary"]
 
 
 def test_a_stepped_sweeps_band_end_is_not_drawn_from_a_tone_beyond_the_band():
@@ -832,7 +836,7 @@ def test_a_full_stepped_loopback_reads_as_before_with_no_stop():
     qa = analyzer(noise=False)
     raw, s, r = measure(qa, method="Stepped", ppo="ISO")
     assert r["stopped"] is None and r["stopReason"] is None and r["overloaded"] is False
-    assert r["summary"].startswith("Flat within ±0.0") and "stopped" not in r["summary"]
+    assert re.match(r"Flat within [+-]0\.0\d\d / [+-]0\.0\d\d dB", r["summary"]) and "stopped" not in r["summary"], r["summary"]
     assert not any("stopped early" in k["text"] for k in r["checks"])
 
 
