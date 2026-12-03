@@ -4558,3 +4558,11 @@ def test_a_column_keeps_its_decimals_and_a_note_its_units(app):
            "channels": {"L": {}, "R": {}}, "checks": [], "summary": ""}
     t = run(tmp, c, ctl, "QA.S.results.tvl = { runId: 'r1', results: " + json.dumps(res) + " }; return QA.pages.steps('tvl');")
     assert "0.0498" in t and "0.1245" in t and "4.9910" in t and "0.04982" not in t, t[:600]
+
+
+def test_a_check_s_words_kept_by_an_earlier_run_lose_their_section_number_and_pilots(app):
+    """Words a DAC run kept before 0.9.2 ("The low-level signals of 6.2's third way", "the pilots around …") read in the
+    window's words: the dither check's signals, the timing tones."""
+    c, ctl, tmp = app
+    got = run(tmp, c, ctl, "return [QA.present.plain(\"The low-level signals of 6.2's third way: not measured in this run.\"), QA.present.plain('timed by the pilots around them; the second pilot lands')];")
+    assert got == ["The low-level signals of the dither check: not measured in this run.", "timed by the timing tones around them; the second timing tone lands"], got

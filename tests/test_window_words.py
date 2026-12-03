@@ -436,6 +436,7 @@ LOGGED = [("project", "The recipe “Trial (2)” runs at −10 dBV in this proj
           ("project", "Saved as the template 'Valve (6.4.4)'"),
           ("project", "Exported to /Users/someone/Projects/Amp (2), rev 3.5:1.qa403"),
           ("run", "Level & distortion: THD+N −80.1 dB by the method of AES17 6.3.1"),
+          ("analyzer", "Capture rate switched from 48 kHz to 192 kHz for DAC work (the DAC's capture rate, 7.1)."),
           ("job", "Refused a Continue (answer_needed): a person's answer is needed to go on, typed into the box the "
                   "question shows, and an empty answer is not one. Type it and press Continue again.")]
 
