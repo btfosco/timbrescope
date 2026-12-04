@@ -18,7 +18,8 @@ Last updated: 4 December 2026, at version 0.10.0.
 - [x] 0.9.0 Level & distortion made readable: flags, notices, cards, a checks line that opens into tables
 - [x] 0.9.1 Level & distortion in a user's words: every check named, with a hover line and an (i)
 - [x] 0.9.2 The whole window in a user's words: wording, explanations and tidiness on every page
-- [x] 0.10.0 A DAC reading waits for the analyzer's input to settle (the false "slips" on low tones)
+- [x] 0.10.0 A DAC reading waits for the analyzer's input to settle (the false "slips" on low tones): on the
+      audio-device route only, so not yet on a real analyzer (see "Known and not cured")
 
 ## 1. The plan of record (issue #5), in order
 
@@ -85,9 +86,11 @@ Last updated: 4 December 2026, at version 0.10.0.
 
 ## 3. Needs the bench
 
-- [ ] One crosstalk run on a real converter with 0.10.0: the 20 Hz and 40 Hz records no longer flagged, their
-      clock fit agreeing with the higher tones'; then the setting "Wait for the input to settle" brought down if
-      the input settles faster than 2 s
+- [ ] One crosstalk run on a real converter, once the wait acts on the test-file route: the 20 Hz and 40 Hz
+      records no longer flagged, their clock fit agreeing with the higher tones'; then the setting "Wait for the
+      input to settle" brought down if the input settles faster than 2 s
+- [ ] The audio-device route (the program streaming to a sound device itself) on a real analyzer: its bench trial
+      with a real converter; until then that route is refused there and test files are the only way to feed one
 - [ ] "File was not heard": the timing confirmed with timestamps
 - [ ] Image attenuation and overload, run again
 - [ ] DSD runs
@@ -99,6 +102,11 @@ Last updated: 4 December 2026, at version 0.10.0.
 
 ## 4. Known and not cured
 
+- [ ] **The wait of 0.10.0 does not act on a real analyzer yet.** It is built on the audio-device route, which
+      is refused on a real analyzer until its bench trial. The test-file route, the only one that measures a real
+      converter today, starts its records as before: the false "slips" on low tones are not cured at the bench.
+      To do: the same minimum time on the test-file route (the played signal running that long before the span
+      that is read, for files this computer plays and files the person plays)
 - [ ] A converter-check signal that carries a DC offset of its own, played once between pilots, cannot wait for
       the input to settle and can still fail continuity on an AC-coupled input
 - [ ] Mains hum with harmonics can fail the continuity check's comparison of periods (seen in simulation only)
