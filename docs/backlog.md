@@ -1,0 +1,114 @@
+# Backlog checklist
+
+Where the work stands: what is released, what is open, in the agreed order. One line an item; the detail is in
+issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
+updated with every release: an item is ticked in the commit that releases it.
+
+Last updated: 4 December 2026, at version 0.10.0.
+
+## Released
+
+- [x] 0.2.0 Versioning: the version and build shown in the window, the API and the reports
+- [x] 0.3.0 Test-file route: the program plays the DAC test signals itself; "file was not heard" cured
+- [x] 0.4.0 Must-fix flow: Continue is never an answer; the characterisation has a button, a sheet and an end
+- [x] 0.5.0 Presentation rework, part A: the hookup drawing fits; stops at the bench as numbered steps
+- [x] 0.6.0 One margin against the analyzer's own figures (9.5 dB) on the analogue side
+- [x] 0.7.0 Presentation rework, part B: one graph and card builder for analogue and DAC; one tone a graph
+- [x] 0.8.0 The same 9.5 dB margin on the DAC side; a range beside a verified harmonic
+- [x] 0.9.0 Level & distortion made readable: flags, notices, cards, a checks line that opens into tables
+- [x] 0.9.1 Level & distortion in a user's words: every check named, with a hover line and an (i)
+- [x] 0.9.2 The whole window in a user's words: wording, explanations and tidiness on every page
+- [x] 0.10.0 A DAC reading waits for the analyzer's input to settle (the false "slips" on low tones)
+
+## 1. The plan of record (issue #5), in order
+
+- [x] **1. Versioning** (0.2.0)
+- [x] **2. Test-file route** (0.3.0)
+- [x] **3. Must-fix flow** (0.4.0). Small leftovers:
+  - [ ] with "Keep playing" on, the sheet can open before the live tone has ended
+  - [ ] a characterisation of the shorted inputs alone is not cancelled when the source changes to a DAC
+  - [ ] the recipe creator has no tick box for "note required"
+  - [ ] a "not judged" card does not link to the Analyzer page by itself
+- [ ] **4. Presentation rework** (the design's ten build steps):
+  - [x] 1 the hookup drawing (0.5.0)
+  - [x] 2 prompts as numbered steps (0.5.0)
+  - [x] 3 structured evidence where it is produced (0.7.0)
+  - [x] 4 the presentation contract (0.7.0; version 2 since 0.9.0)
+  - [x] 5 Level & distortion on the shared pieces (0.7.0), readable (0.9.0), in a user's words (0.9.1)
+  - [ ] 6 the other six shared pages take the same form: Noise & hum, Frequency sweep, Level sweep, Crosstalk
+        sweep, Intermodulation, Readings over time
+  - [ ] 7 the four DAC-only measurement pages: Noise modulation, Out of band, Low-level signals, J-test and jitter
+  - [ ] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
+        measured (today it can show "analysing…" with "not run" tiles under a finished run); the same verdict words
+        as Level & distortion; no internal part names
+  - [ ] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR, Square & triangle, Maximum
+        output, Pop, Generator, Impedance, Wow & flutter
+  - [ ] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
+        not yet every prompt, legend and cursor readout)
+  - Carried with these steps:
+    - [ ] a saved run opens as measured on every page, at once, and never blocks the window
+    - [ ] on a converter project, panels a converter run does not use are folded on every page, and their hints
+          are not written for an analogue device
+    - [ ] notices on the sweep pages: one a cause, one line, the rest on demand (today up to five stack)
+    - [ ] one name for the card chooser ("Cards…" on one page, "Tiles…" on the others)
+    - [ ] crosstalk: the standing against the analyzer's own loopback curve shown on the page; a bound keeps
+          its bound in that comparison; one line of cabling advice in the Guide
+    - [ ] Noise & hum: no standing where the weighting or detector has no matching baseline figure
+    - [ ] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band
+    - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
+    - [ ] at 1280 wide: the graph within the first screen; the dropout evidence without sideways scrolling
+    - [ ] reason codes for the checks that only other pages show (DAC check page, DSD)
+    - [ ] a screen-reader pass
+- [ ] **5. Recipe UX**: Status column with colour states; Enable column, Abort step, dependents unticked with an
+      Undo notice; the recipe page opens on start; live status in the left column and the top bar; reset on any new
+      run; result headline only; rerun failed or aborted steps; an end summary table; a timed rest with Skip
+      (issue #6, Q5); "at skipped" and the step count. (Done so far: cards folded to a name, a line and Run, 0.9.2.)
+- [ ] **6. Defaults and pages**: the analyzer's own place, with characterisation as a task outside projects and
+      a top bar that always shows where you are (Q7); the characterisation sheet with no pre-selected level,
+      coverage in words and a quiet probe first (Q4); "Signal from" defaults to the DAC route in a DAC project;
+      wiring asked when a project is made; the serial out of the top bar; "Check the analyzer" renamed
+- [ ] **7. Tabled work**: the answers adopted for the 25 held questions (batches 38 and 39); the twelve changes an
+      analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
+- [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
+      "worth doing first" first
+- [ ] **9. Balanced characterisation**, when balanced inputs are to be judged
+
+## 2. Open questions (issue #6)
+
+- [ ] Q12: where the remaining presentation steps (4.6 to 4.10 above) go against items 5 to 9, and in what order.
+      Assumed until answered: next, in the order DAC check page and DAC-only pages, the analyzer's own place,
+      recipes, the analogue pages.
+- [ ] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise): should
+      that read as confirmed to within its bound?
+- [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.
+- [x] Q1 to Q11, Q13, Q14: answered (see the issue).
+
+## 3. Needs the bench
+
+- [ ] One crosstalk run on a real converter with 0.10.0: the 20 Hz and 40 Hz records no longer flagged, their
+      clock fit agreeing with the higher tones'; then the setting "Wait for the input to settle" brought down if
+      the input settles faster than 2 s
+- [ ] "File was not heard": the timing confirmed with timestamps
+- [ ] Image attenuation and overload, run again
+- [ ] DSD runs
+- [ ] Filter comparisons on a converter with several filters
+- [ ] The analyzer's own crosstalk in loopback
+- [ ] Balanced (XLR) runs, after item 9
+- [ ] CMRR by the IEC method (needs rewiring); output resistance; network values for the impedance jig
+- [x] Crosstalk cabling (30 November): the twin cable was the cause; separate leads read 100 dB at 20 kHz
+
+## 4. Known and not cured
+
+- [ ] A converter-check signal that carries a DC offset of its own, played once between pilots, cannot wait for
+      the input to settle and can still fail continuity on an AC-coupled input
+- [ ] Mains hum with harmonics can fail the continuity check's comparison of periods (seen in simulation only)
+- [ ] The continuity check's "smallest slip it could show", for a record timed by its own fit with few periods,
+      is smaller than what it can in fact show
+- [ ] Runs saved before 0.10.0 keep the verdicts they were captured with
+
+## 5. After the list
+
+- [ ] The audit-fix campaign, paused at batch 23 (110 findings queued; then the third pass's findings, the
+      candidates from another analyzer's manual, a fresh audit that includes `dac/`)
+- [ ] The DAC design specification brought up to date (its errata folded in, and every design change since)
+- [ ] 1.0.0, when the DAC feature is acceptable
