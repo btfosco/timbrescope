@@ -6,6 +6,14 @@ updated with every release: an item is ticked in the commit that releases it.
 
 Last updated: 4 December 2026, at version 0.10.0.
 
+## Next, in this order (decided 4 December)
+
+1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them.
+2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
+   that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started.
+
+Nothing here starts without a word from the owner.
+
 ## Released
 
 - [x] 0.2.0 Versioning: the version and build shown in the window, the API and the reports
@@ -76,9 +84,9 @@ Last updated: 4 December 2026, at version 0.10.0.
 
 ## 2. Open questions (issue #6)
 
-- [ ] Q12: where the remaining presentation steps (4.6 to 4.10 above) go against items 5 to 9, and in what order.
-      Assumed until answered: next, in the order DAC check page and DAC-only pages, the analyzer's own place,
-      recipes, the analogue pages.
+- [x] Q12, in part (4 December): the presentation steps (4.6 to 4.10) come first, before anything else.
+- [ ] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
+      Proposed: the DAC check page and the DAC-only pages, the six shared pages, the analogue-only pages.
 - [ ] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise): should
       that read as confirmed to within its bound?
 - [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.
@@ -105,8 +113,9 @@ Last updated: 4 December 2026, at version 0.10.0.
 - [ ] **The wait of 0.10.0 does not act on a real analyzer yet.** It is built on the audio-device route, which
       is refused on a real analyzer until its bench trial. The test-file route, the only one that measures a real
       converter today, starts its records as before: the false "slips" on low tones are not cured at the bench.
-      To do: the same minimum time on the test-file route (the played signal running that long before the span
-      that is read, for files this computer plays and files the person plays)
+      To do, after the presentation fixes: the same minimum time on the test-file route for files this
+      computer plays (the played signal running that long before the span that is read); files the person plays
+      only if it comes with the same code
 - [ ] A converter-check signal that carries a DC offset of its own, played once between pilots, cannot wait for
       the input to settle and can still fail continuity on an AC-coupled input
 - [ ] Mains hum with harmonics can fail the continuity check's comparison of periods (seen in simulation only)
