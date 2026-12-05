@@ -230,7 +230,7 @@ def test_a_run_stopped_half_way_says_so_in_its_line():
 def test_crosstalk_below_the_analyzer_s_own_is_limited_by_it_and_said_so_once():
     p = pres("aw_xtalk")
     w = next(f for f in p["figures"] if f["id"] == "worst")
-    assert w["standing"] == "limited by the analyzer" and "loopback" in w["said"]["words"]
+    assert w["standing"] == "limited by the analyzer" and w["said"]["words"] == "limited by the analyzer's own crosstalk"
     n = [x for x in p["notices"] if x["cause"] == "own"]
     assert len(n) == 1 and "9.5 dB" in n[0]["text"]
     assert "Clear of it" in p["steps"]["head"]
