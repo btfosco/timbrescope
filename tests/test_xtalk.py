@@ -331,7 +331,9 @@ def test_a_sweep_that_clips_on_a_pinned_range_says_so_rather_than_failing():
         raw = X.acquire(E.Ctx(qa, s))
         assert raw.meta["overloaded"] and set(raw.arrays) == {"stim", "LL", "LR", "RL", "RR"}
         r = X.analyse(raw, s)
-        assert {"level": "bad", "text": "The input clipped: choose a higher input range."} in r["checks"]
+        # (its words and level as before; the check also says which it is, beside them)
+        assert any(c["level"] == "bad" and c["text"] == "The input clipped: choose a higher input range."
+                   and c["id"] == "xtalk.clipped" for c in r["checks"])
 
 
 def test_a_worst_that_is_a_bound_keeps_its_less_than_in_the_reports_figure(monkeypatch):

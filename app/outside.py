@@ -327,28 +327,33 @@ LEAKY = ST.LEAKY_WINDOWS            # windows whose skirts read a tone between b
 
 def outside_checks(meta: dict, steps: List[dict], window: str = "Hann") -> List[dict]:
     o = meta.get("outside") or {}
-    out = [{"level": "ok", "text": f"Listened for {o.get('heardS', 0):g} s and recorded {len(steps)} tone{'' if len(steps) == 1 else 's'}; "
-                                   + {"quiet": "it ended when the source fell silent.", "time": "it ended at the time set under Listen for at most.",
-                                      "full": f"it ended at {MAX_TONES} tones.", "cancelled": "it was stopped."}.get(o.get("ended"), "the stream ended.")}]
+    out = [E.ck("ok", "outside.listened", f"Listened for {o.get('heardS', 0):g} s and recorded {len(steps)} tone{'' if len(steps) == 1 else 's'}; "
+                                          + {"quiet": "it ended when the source fell silent.", "time": "it ended at the time set under Listen for at most.",
+                                             "full": f"it ended at {MAX_TONES} tones.", "cancelled": "it was stopped."}.get(o.get("ended"), "the stream ended."),
+                "listened")]
     if o.get("raised"):
-        out.append({"level": "warn", "text": f"The input clipped, so the range went up to +{o['raised'][-1]} dBV while it listened: the tone "
-                                             "playing then was recorded only if it went on long enough after. Start on that range to be sure of every tone."})
+        out.append(E.ck("warn", "outside.range_raised", f"The input clipped, so the range went up to +{o['raised'][-1]} dBV while it listened: the tone "
+                                                         "playing then was recorded only if it went on long enough after. Start on that range to be sure of every tone.",
+                        "range-raised"))
     if any(st.get("overloaded") for st in steps):
-        out.append({"level": "bad", "text": "Some tones clipped the input: choose a higher input range."})
+        out.append(E.ck("bad", "outside.clipped", "Some tones clipped the input: choose a higher input range.", "clipped",
+                        ["thd", "thdn", "gain", "level"], at=[st["f"] for st in steps if st.get("overloaded")]))
     if o.get("dropped"):
-        out.append({"level": "warn", "text": f"{o['dropped']} block(s) were lost while it streamed: a tone being recorded then may be missing."})
+        out.append(E.ck("warn", "outside.blocks_lost", f"{o['dropped']} block(s) were lost while it streamed: a tone being recorded then may be missing.",
+                        "blocks-lost"))
     if window in LEAKY:                            # read through a window (tvf.fit "Window") that leaks
-        out.append({"level": "warn", "text": f"An outside source's tones fall between the FFT's bins, and the {window} window's skirts then read as "
-                                             "noise: THD+N at low frequencies reads high. Choose Kaiser 14 (or Blackman-Harris) under Window: "
-                                             "it is worked out again from the recording."})
+        out.append(E.ck("warn", "outside.window_leaks", f"An outside source's tones fall between the FFT's bins, and the {window} window's skirts then read as "
+                                                         "noise: THD+N at low frequencies reads high. Choose Kaiser 14 (or Blackman-Harris) under Window: "
+                                                         "it is worked out again from the recording.", "leakage", ["thdn"]))
     fs_ = [st["f"] for st in steps]
     if len(fs_) >= 3 and any(b < a for a, b in zip(fs_, fs_[1:])):
-        out.append({"level": "ok", "text": "The tones didn't all rise in frequency: they are drawn by frequency, and the table keeps the order they came in."})
+        out.append(E.ck("ok", "outside.out_of_order", "The tones didn't all rise in frequency: they are drawn by frequency, and the table keeps the order they came in.",
+                        "out-of-order"))
     lost = int((meta.get("outside") or {}).get("lost") or 0)
     if lost:
-        out.append({"level": "ok", "text": f"{lost} look{'s' if lost != 1 else ''} at the inputs weren't one steady tone (a glide, a change, music, "
-                                           "noise): tones heard but never steady long enough aren't recorded. A record or tape that wobbles wants "
-                                           "the Record or Tape preset under The source holds a tone."})
+        out.append(E.ck("ok", "outside.not_steady", f"{lost} look{'s' if lost != 1 else ''} at the inputs weren't one steady tone (a glide, a change, music, "
+                                                    "noise): tones heard but never steady long enough aren't recorded. A record or tape that wobbles wants "
+                                                    "the Record or Tape preset under The source holds a tone.", "not-steady"))
     return out
 
 

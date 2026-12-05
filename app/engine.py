@@ -1029,6 +1029,23 @@ def other_mains_hits(found: Optional[dict], tones: Sequence[float], fs: int) -> 
     return [i for i, f in enumerate(tones) if any(abs(f / hz - h) < MAINS_CLEAR_BINS for h in found["bins"])]
 
 
+_OUTCOME = {"ok": "noted", "warn": "cannot tell", "bad": "failed"}
+
+
+def ck(level: str, cid: str, text: str, reason: Optional[str] = None, affects: Sequence[str] = (),
+       at: Optional[Sequence[float]] = None, outcome: Optional[str] = None) -> dict:
+    """An after-run check of a sweep as it is kept: its level and words as before, and beside them its id, its result
+    (from the level unless given: ok noted, warn cannot tell, bad failed), the reason it is not confirmed, the figures it
+    bears on and the steps it was found at (`at`: their frequencies in Hz, or a level sweep's levels in dBV; None where
+    it is of the whole run)."""
+    out = {"level": level, "id": cid, "outcome": outcome or _OUTCOME[level], "affects": list(affects), "text": text}
+    if reason:
+        out["reason"] = reason
+    if at is not None:
+        out["at"] = [float(x) for x in at]
+    return out
+
+
 def other_mains_text(found: dict, mains: float, hit_lines: Sequence[float], what: str) -> str:
     """The warning: the listening input hums at the other family's multiples, the setting doesn't."""
     near = " and ".join(f"{f:g}" for f in hit_lines)
@@ -1042,14 +1059,16 @@ def mains_move_checks(meta: dict, what: str) -> List[dict]:
     out = []
     mv, dr = meta.get("moved") or [], meta.get("dropped") or []
     if mv:
-        out.append({"level": "ok", "text": (
+        out.append(ck("ok", "sweep.moved_off_mains", (
             f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin {MAINS_CLEAR_BINS} or more "
             f"from it, clear of the hum line itself (a strong line's skirt reaching further is checked tone by tone): "
-            + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+            + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else "")),
+            "moved-off-mains", at=[b for _, b in mv]))
     if dr:
-        out.append({"level": "warn", "text": (
+        out.append(ck("warn", "sweep.left_off_mains", (
             f"{len(dr)} tone{'s' if len(dr) > 1 else ''} left out: no bin between {'their' if len(dr) > 1 else 'its'} neighbours is clear of the mains' "
-            "multiples at this FFT size (a larger FFT reads them): " + ", ".join(f"{a:.4g} Hz" for a in dr[:6]) + (", …" if len(dr) > 6 else ""))})
+            "multiples at this FFT size (a larger FFT reads them): " + ", ".join(f"{a:.4g} Hz" for a in dr[:6]) + (", …" if len(dr) > 6 else "")),
+            "left-off-mains", ["xtalk"], at=list(dr)))
     return out
 
 
@@ -1134,7 +1153,8 @@ def sweep_hum_checks(steps: List[dict], played: str, mains: float, notch: float 
     if not on:
         return []
     fs_on = ", ".join(f"{st['f']:.3g}" for st in on)
-    out = [{"level": "ok", "text": f"The steps at {fs_on} Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone."}]
+    out = [ck("ok", "sweep.on_mains", f"The steps at {fs_on} Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone.",
+              "on-mains", ["thdn"], at=[st["f"] for st in on])]
     dips = []
     for st in on:
         i = steps.index(st)
@@ -1146,8 +1166,9 @@ def sweep_hum_checks(steps: List[dict], played: str, mains: float, notch: float 
                 dips.append((st["f"], c, float(np.median(around)) - here))
     if dips:
         f, c, d = max(dips, key=lambda x: x[2])
-        out.append({"level": "warn", "text": f"THD+N dips by {d:.1f} dB at {f:.3g} Hz ({c}), on the mains: hum is a part of THD+N at the other "
-                                             "steps. The device or the bench has a hum problem; the Noise & hum page says which line."})
+        out.append(ck("warn", "sweep.thdn_dip", f"THD+N dips by {d:.1f} dB at {f:.3g} Hz ({c}), on the mains: hum is a part of THD+N at the other "
+                                                "steps. The device or the bench has a hum problem; the Noise & hum page says which line.",
+                      "thdn-dip", ["thdn", "worstThdn", "bestThdn"], at=[f]))
     return out
 
 
@@ -1179,13 +1200,14 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
     r = regulated_summary(meta)
     if not r:
         return []
-    out = [{"level": "ok", "text": f"The output was held within {r['tolDb']:g} dB of its target at {r['held']} of {r['steps']} steps."}]
+    out = [ck("ok", "sweep.regulated", f"The output was held within {r['tolDb']:g} dB of its target at {r['held']} of {r['steps']} steps.",
+              "output-held")]
     steps = [m for m in meta.get("steps") or [] if m.get("regulated")]
     gone = [m for m in meta.get("missing") or [] if m.get("regulated")]
     top = [m["f"] for m in steps if m["regulated"]["capped"] and m["regulated"].get("why", "ceiling") in (None, "ceiling")]
     if top:
-        out.append({"level": "warn", "text": f"At {W.where(top)} the generator reached the ceiling before the output reached its target: "
-                                             "the device's gain is lowest there."})
+        out.append(ck("warn", "sweep.held_ceiling", f"At {W.where(top)} the generator reached the ceiling before the output reached its target: "
+                                                    "the device's gain is lowest there.", "held-at-ceiling", ["gainMin", "gainMax"], at=top))
     # played at the ceiling, not capped by it: a step that came back down, and one that ended there all the same (held
     # within the tolerance at the ceiling, its tries run out, its tone lost), each said as it went
     ceiling = drive_ceiling(meta["drive"]) if meta.get("drive") else None
@@ -1196,20 +1218,21 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
                      "and the step ended there")):
         if ms:
             n = sum(m["regulated"]["ceilingTries"] for m in ms)
-            out.append({"level": "warn", "text": f"At {W.where([m['f'] for m in ms])} the generator played at the ceiling for "
-                                                 f"{n} reading{'' if n == 1 else 's'}, {how}."})
+            out.append(ck("warn", "sweep.played_ceiling", f"At {W.where([m['f'] for m in ms])} the generator played at the ceiling for "
+                                                            f"{n} reading{'' if n == 1 else 's'}, {how}.", "played-at-ceiling", at=[m["f"] for m in ms]))
     lim = [m["f"] for m in steps if m["regulated"]["capped"] and m["regulated"].get("why") == "limit"]
     if lim:
-        out.append({"level": "warn", "text": f"At {W.where(lim)} the output was held short of its target, so that no input "
-                                             f"passed {limit_why or 'the most this sweep may reach'}: another input's gain is higher there."})
+        out.append(ck("warn", "sweep.held_short", f"At {W.where(lim)} the output was held short of its target, so that no input "
+                                                  f"passed {limit_why or 'the most this sweep may reach'}: another input's gain is higher there.",
+                      "held-short", ["gainMin", "gainMax"], at=lim))
     if r["missed"]:
         # as many readings as the steps took (those that came up on the limit in half moves took more than the tries)
         ns = sorted({int(m["regulated"].get("tries") or REGULATE_TRIES) for m in steps if not m["regulated"]["held"]
                      and not m["regulated"]["capped"] and not _lost_last(m["regulated"])} or {REGULATE_TRIES})
         n = f"{ns[0]}" if len(ns) == 1 else f"{ns[0]} to {ns[-1]}"
-        out.append({"level": "warn", "text": f"At {W.where(r['missed'])} the output wasn't within {r['tolDb']:g} dB "
-                                             f"after {n} reading{'' if ns[-1] == 1 else 's'}: a device whose gain changes "
-                                             "with level there."})
+        out.append(ck("warn", "sweep.not_held", f"At {W.where(r['missed'])} the output wasn't within {r['tolDb']:g} dB "
+                                                f"after {n} reading{'' if ns[-1] == 1 else 's'}: a device whose gain changes "
+                                                "with level there.", "not-held", at=r["missed"]))
     retaken = set(meta.get("retaken") or [])
     for fs, how in (([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] in retaken], "the step was taken again"),
                     ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and _lost_last(m["regulated"])],
@@ -1218,8 +1241,8 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
                      "the step was read again, lower, and kept from a reading that held its tone"),
                     ([m["f"] for m in gone if m["regulated"].get("lost")], "the step was left out")):
         if fs:
-            out.append({"level": "warn", "text": f"At {W.where(fs)} the held input (IN {meta.get('channels', 'L')[0]}) heard no tone: "
-                                                 f"the generator was not raised on that reading, and {how}."})
+            out.append(ck("warn", "sweep.held_lost", f"At {W.where(fs)} the held input (IN {meta.get('channels', 'L')[0]}) heard no tone: "
+                                                       f"the generator was not raised on that reading, and {how}.", "held-lost", at=fs))
     return out
 
 
@@ -1257,7 +1280,8 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             n = int(round(st["f"] / mains))
             text += (f" At {W.hz(st['f'])} the tone is {W.hz(abs(st['f'] - n * mains), 2)} from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
                      f" ({W.hz(n * mains)}): a beat with hum there would do it.")
-        out.append({"level": "warn", "text": text})
+        out.append(ck("warn", "sweep.never_settled", text, "never-settled", ["thd", "thdn", "gain", "phase", "level"],
+                      at=[st["dbv"] if level_sweep else st["f"] for st in loose]))
     # steps whose harmonics lie beyond the reach of the figures. THD counts harmonics to 0.45 fs whatever the band
     # (thd_reach); THD+N only to the band's top (reach). A harmonic past both can't be seen; one past the band alone is
     # in THD and left out of THD+N, which is all that is said of it (THD reached H2 at 96 kHz while this said it couldn't)
@@ -1291,10 +1315,11 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             band = next((b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2), None)
             # the band is offered only at a rate whose 0.45 reaches its top (20-80k: 192 kHz): that rate is named for THD+N
             rate_n = next((r for r in (96000, 192000) if 0.45 * r >= BAND_EDGES[band][1]), None) if band else None
-            out.append({"level": "warn", "text": f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
-                                                 + ((f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate_n == rate else
-                                                     f" {rate // 1000} kHz reaches it for THD; {rate_n // 1000} kHz with the {band} band, for THD+N too.") if rate and rate_n else
-                                                    f" {rate // 1000} kHz reaches it for THD." if rate else "")})
+            out.append(ck("warn", "sweep.h2_beyond_reach", f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
+                                                            + ((f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate_n == rate else
+                                                                f" {rate // 1000} kHz reaches it for THD; {rate_n // 1000} kHz with the {band} band, for THD+N too.") if rate and rate_n else
+                                                               f" {rate // 1000} kHz reaches it for THD." if rate else ""),
+                          "beyond-reach", ["thd", "thdn", "bestThdn"], at=deaf))
         if deaf_n:
             b = bands(2 * max(deaf_n))                         # the bands that take in every listed step's H2
             tail = f" {b[0].upper() + b[1:]} takes it into THD+N." if b else ""
@@ -1304,17 +1329,19 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                 if wide:
                     to = max(f for f in deaf_n if 2 * f <= min(BAND_EDGES[wide][1], top))
                     tail = f" The {wide} band takes it into THD+N for the steps to {W.hz(to)}."
-            out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf), edge)} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
-                                                 + ("THD+N reads only a part of it." if edge == "on" else "THD+N leaves it out, or reads only a part of it." if edge
-                                                    else "THD+N leaves it out.") + tail})
+            out.append(ck("warn", "sweep.h2_past_band", f"{which(deaf_n, 'second', bool(deaf), edge)} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
+                                                        + ("THD+N reads only a part of it." if edge == "on" else "THD+N leaves it out, or reads only a part of it." if edge
+                                                           else "THD+N leaves it out.") + tail,
+                          "past-band", ["thdn", "bestThdn"], at=deaf_n))
         if not deaf and not deaf_n:
             odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
             odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
             if odd:
-                out.append({"level": "warn", "text": f"{which(odd, 'third')} {W.hz(top)}: symmetrical clipping can't be seen there, only even-order distortion."})
+                out.append(ck("warn", "sweep.h3_beyond_reach", f"{which(odd, 'third')} {W.hz(top)}: symmetrical clipping can't be seen there, only even-order distortion.",
+                              "beyond-reach", ["thd", "thdn", "bestThdn"], at=odd))
             elif odd_n:
-                out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
-                                                     "so THD+N there shows even-order distortion only."})
+                out.append(ck("warn", "sweep.h3_past_band", f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
+                                                            "so THD+N there shows even-order distortion only.", "past-band", ["thdn", "bestThdn"], at=odd_n))
     # steps whose tone spread within the block (a gap, a change of tone part way, drift, wow) so far that THD, THD+N or SNR read
     # nothing: named, as a single run's check names it (the step said nothing, and a sweep's curve just had a gap)
     def spread_blank(st, c):
@@ -1333,8 +1360,9 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         else:
             fs_ = [st["f"] for st in blank]
             where = f"at {W.hz(fs_[0])}" if len(fs_) == 1 else f"at {', '.join(W.hz(f) for f in fs_[:4])}{' …' if len(fs_) > 4 else ''}"
-        out.append({"level": "warn", "text": f"{_steps(len(blank))} {where}: the tone spread within the block (a gap, a change of "
-                                             f"tone part way, drift or wow), so far that {what} read nothing there."})
+        out.append(ck("warn", "sweep.tone_spread", f"{_steps(len(blank))} {where}: the tone spread within the block (a gap, a change of "
+                                                   f"tone part way, drift or wow), so far that {what} read nothing there.",
+                      "tone-wanders", gone, at=[st["dbv"] if level_sweep else st["f"] for st in blank]))
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     def unread(st, c):
         return st.get(c) and not st[c].get("harmonicsBeside") and (st[c].get("harmonicsUnread") or (
@@ -1346,19 +1374,22 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
     what = "THD, THD+N or SNR" if any(st[c].get("thdn") is None for st in low for c in played if unread(st, c)) else "THD or SNR"
     if no_thd and level_sweep:
         f = steps[0]["f"]
-        out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too low for this FFT size to tell its harmonics from it, so "
-                                             + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have no")
-                                             + f" {what}: a larger FFT size per step reads them."})
+        out.append(ck("warn", "sweep.harmonics_unread", f"The {W.hz(f)} tone is too low for this FFT size to tell its harmonics from it, so "
+                                                        + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have no")
+                                                        + f" {what}: a larger FFT size per step reads them.",
+                      "too-few-bins", ["thd", "thdn", "snr"], at=[st["dbv"] for st in low]))
     elif no_thd:
-        out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too low for this FFT size to tell harmonics from the "
-                                             f"fundamental: {what} can't be read there on at least one channel. A larger FFT per step, or "
-                                             "an adaptive size, reads it."})
+        out.append(ck("warn", "sweep.harmonics_unread", f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too low for this FFT size to tell harmonics from the "
+                                                        f"fundamental: {what} can't be read there on at least one channel. A larger FFT per step, or "
+                                                        "an adaptive size, reads it.", "too-few-bins", ["thd", "thdn", "snr", "thdFirst"],
+                      at=[st["f"] for st in low]))
     beside = [st for st in steps if any(st.get(c) and st[c].get("harmonicsBeside") for c in played)]
     if beside:
-        out.append({"level": "warn", "text": f"{_steps(len(beside))} at {', '.join(W.hz(st['f']) for st in beside[:4])}{' …' if len(beside) > 4 else ''}: "
-                                             "the tone's skirt through the window stands over its harmonics' bins there, so a harmonic "
-                                             "can't be told from the skirt and THD or SNR read nothing. Hann or Blackman-Harris leaves no "
-                                             "skirt on a tone played on a bin."})
+        out.append(ck("warn", "sweep.harmonics_beside", f"{_steps(len(beside))} at {', '.join(W.hz(st['f']) for st in beside[:4])}{' …' if len(beside) > 4 else ''}: "
+                                                        "the tone's skirt through the window stands over its harmonics' bins there, so a harmonic "
+                                                        "can't be told from the skirt and THD or SNR read nothing. Hann or Blackman-Harris leaves no "
+                                                        "skirt on a tone played on a bin.", "skirt-over-harmonics", ["thd", "snr", "thdFirst"],
+                      at=[st["dbv"] if level_sweep else st["f"] for st in beside]))
     return out
 
 
@@ -6872,15 +6903,18 @@ def proof_checks(meta: dict, unit: str = "Hz", meas: str = "") -> List[dict]:
         miss = meta.get("missing") or []
         said = [(f"{label}: " if unit != "Hz" else f"{W.WAY[m['driven']]}: " if m.get("driven") in W.WAY else "") + m["why"]
                 for label, m in list(zip(out, miss))[:3]]
-        checks.append({"level": "warn", "text": W.minus(
+        checks.append(ck("warn", "sweep.points_left_out", W.minus(
             f"{W.retake(0, len(out))} of the curve: {'its block' if len(out) == 1 else 'their blocks'} didn't hold the tone "
             f"asked for, even taken again with a longer dwell ({'; '.join(said) + ('; …' if len(out) > 3 else '')}). "
-            f"{_proof_cause(meas, unit)} No limit is graded where no point is kept.")})
+            f"{_proof_cause(meas, unit)} No limit is graded where no point is kept."), "points-left-out", ["*"],
+            at=[(m.get("dbv") if unit == "dBV" else m.get("f")) for m in (meta.get("missing") or []) if isinstance(m, dict)
+                and (m.get("dbv") if unit == "dBV" else m.get("f")) is not None]))
     if again:
-        checks.append({"level": "ok", "text": W.minus(
+        checks.append(ck("ok", "sweep.points_retaken", W.minus(
             f"{W.retake(len(again), 0)}: {W.where(again, unit)}. The first block didn't hold the tone asked for, or not at the "
             "level the gain so far led to expect; the second, after a longer dwell, did, or read the tone as the first had (the "
-            "device's own response: a steep slope, a notch), and is the one kept.")})
+            "device's own response: a steep slope, a notch), and is the one kept."), "point-retaken",
+            at=[x for x in (meta.get("retaken") or []) if isinstance(x, (int, float))]))
     return checks
 
 
@@ -6903,10 +6937,10 @@ def louder_checks(meta: dict, mains: float, unit: str = "Hz") -> List[dict]:
     where_ = W.where(pts, unit, 3)
     tone = (f", where the tone read {float(top['toneDbv']):.1f} dBV" if isinstance(top.get("toneDbv"), (int, float))
             and math.isfinite(top["toneDbv"]) else "")
-    checks = [{"level": "ok", "text": W.minus(
+    checks = [ck("ok", "sweep.louder_line", W.minus(
         f"At {len(pts)} step{'' if len(pts) == 1 else 's'} ({where_}) another line was stronger than the tone, at its "
         f"strongest {W.hz(top['hz'])} ({top['lineDbv']:.1f} dBV on IN {top['input']}{tone}); the tone was still heard clear "
-        "of the noise beside it, read and kept.")}]
+        "of the noise beside it, read and kept."), "louder-line", at=sorted({key(x) for x in lou}))]
     other = OTHER_NOMINAL.get(float(mains))
 
     def on(hz_: float, m: float, b: float) -> bool:
@@ -6920,10 +6954,11 @@ def louder_checks(meta: dict, mains: float, unit: str = "Hz") -> List[dict]:
             m = max(off, key=lambda x: x["lineDbv"])
             n = int(round(float(m["hz"]) / other))
             at = f"{other:g} Hz" if n == 1 else f"the {_ordinal(n)} multiple of {other:g} Hz"
-            checks.append({"level": "warn", "text": W.minus(
+            checks.append(ck("warn", "sweep.louder_other_mains", W.minus(
                 f"The line stronger than the tone, at {W.hz(m['hz'])}, sits on {at}, the other mains frequency, not on a "
                 f"multiple of the {float(mains):g} Hz the Mains setting gives: if it is hum and the mains here is {other:g} Hz, "
-                f"set Mains to {other:g} Hz under Noise & hum (its hum is then set aside, and hum checks read the right lines).")})
+                f"set Mains to {other:g} Hz under Noise & hum (its hum is then set aside, and hum checks read the right lines)."),
+                "mains-other", at=sorted({key(x) for x in off})))
     return checks
 
 
@@ -7269,8 +7304,9 @@ def _overload_left_out(steps: List[dict]) -> List[dict]:
     if not over or len(over) == len(steps):
         return []
     which = f"The overloaded step at {W.hz(over[0])} is" if len(over) == 1 else f"The {len(over)} overloaded steps, from {W.hz(min(over))}, are"
-    return [{"level": "warn", "text": f"{which} left out of the worst and best THD+N, the gain's lowest and highest and the verdict: "
-                                      "what it reads is the analyzer's input clipping, not the device. The table keeps it."}]
+    return [ck("warn", "tvf.overloaded_left_out", f"{which} left out of the worst and best THD+N, the gain's lowest and highest and the verdict: "
+                                                  "what it reads is the analyzer's input clipping, not the device. The table keeps it.",
+               "overload-left-out", at=over, outcome="noted")]
 
 
 # Hum and a harmonic in the same bins add as amplitudes, not powers: hum m dB under the harmonic's reading can move it by
@@ -7435,23 +7471,27 @@ def harmonic_hum_checks(steps: List[dict], played: str) -> List[dict]:
         return ("so THD corrected for the response (each step's and the worst)" + (", and THD at the first step, leave" if first else " leaves")
                 + " those harmonics out; THD (the THD+N and THD view) counts them" + (" at the other steps." if first else ", as measured."))
     if read:
-        out.append({"level": "warn", "text": f"Hum was read where the tone's harmonics fall on the mains' multiples ({_on_mains_words(read, played, 'hMains')}): "
-                                             "THD there reads it as distortion, " + left(read)})
+        out.append(ck("warn", "sweep.harmonics_on_mains", f"Hum was read where the tone's harmonics fall on the mains' multiples ({_on_mains_words(read, played, 'hMains')}): "
+                                                          "THD there reads it as distortion, " + left(read), "hum-in-harmonics", ["thd", "thdFirst"],
+                      at=[st["f"] for st in read]))
     if beside:
-        out.append({"level": "warn", "text": f"Hum was seen on the mains' multiples beside those where the tone's harmonics fall ({_on_mains_words(beside, played, 'hMains')}), "
-                                             "with no noise-floor trace to read it on theirs: any hum there would read as distortion, " + left(beside)
-                                             + " With Noise-floor trace On the generator-off floor shows whether there is hum on them."})
+        out.append(ck("warn", "sweep.harmonics_by_mains", f"Hum was seen on the mains' multiples beside those where the tone's harmonics fall ({_on_mains_words(beside, played, 'hMains')}), "
+                                                          "with no noise-floor trace to read it on theirs: any hum there would read as distortion, " + left(beside)
+                                                          + " With Noise-floor trace On the generator-off floor shows whether there is hum on them.",
+                      "hum-in-harmonics", ["thd", "thdFirst"], at=[st["f"] for st in beside]))
     moved = [st for st in steps if any((st.get(c) or {}).get("hMainsMoved") for c in played)]
     if moved:
         most = max((st.get(c) or {}).get("hMainsMovedDb") or 0.0 for st in moved for c in played)
-        out.append({"level": "warn", "text": f"The noise-floor trace read hum under the tone's harmonics where they fall on the mains' multiples ({_on_mains_words(moved, played, 'hMainsMoved')}): "
-                                             f"they are counted, but hum in a harmonic's own bins adds to it by phase, and can have moved those readings, "
-                                             f"and THD and THD corrected for the response with them, by up to {W.sig(most)} dB."})
+        out.append(ck("warn", "sweep.harmonics_hum_moved", f"The noise-floor trace read hum under the tone's harmonics where they fall on the mains' multiples ({_on_mains_words(moved, played, 'hMainsMoved')}): "
+                                                           f"they are counted, but hum in a harmonic's own bins adds to it by phase, and can have moved those readings, "
+                                                           f"and THD and THD corrected for the response with them, by up to {W.sig(most)} dB.",
+                      "hum-in-harmonics", ["thd", "thdFirst"], at=[st["f"] for st in moved]))
     unsure = [st for st in steps if any((st.get(c) or {}).get("hMainsCounted") for c in played)]
     if unsure:
-        out.append({"level": "warn", "text": f"The tone's harmonics fall on the mains' multiples ({_on_mains_words(steps, played, 'hMainsCounted')}) and, "
-                                             "with no noise-floor trace, hum there can't be told from them: they are counted, and any hum there "
-                                             "reads as distortion. With Noise-floor trace On the generator-off floor shows whether there is hum."})
+        out.append(ck("warn", "sweep.harmonics_hum_unsure", f"The tone's harmonics fall on the mains' multiples ({_on_mains_words(steps, played, 'hMainsCounted')}) and, "
+                                                            "with no noise-floor trace, hum there can't be told from them: they are counted, and any hum there "
+                                                            "reads as distortion. With Noise-floor trace On the generator-off floor shows whether there is hum.",
+                      "hum-in-harmonics", ["thd", "thdFirst"], at=[st["f"] for st in unsure]))
     return out
 
 
@@ -7520,20 +7560,23 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or []),
             "levelTop": num(raw.meta.get("top_dbv"), 2), "regulated": regulated_summary(raw.meta),
             "checks": (_outside.outside_checks(raw.meta, steps, g["win"] if g.get("fit", "Resample") == "Window" else "Kaiser 14") if outside else [])
-            + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
-                                          "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
+            + ([ck("warn", "outside.rectangle", "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
+                                                "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them.",
+                   "leakage", ["thd", "thdn"])]
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
             + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs,
                             settle_on=g.get("settleOn", "Keep the last"), fs=raw.fs, win=g["win"], fft=int(g["fft"]))
             + harmonic_hum_checks(steps, played)
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta, _limit_words(s))
-            + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
-                                       "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
-            + ([{"level": "warn", "text": stopped_check(raw.meta["stopped"])}] if raw.meta.get("stopped") else [])
+            + ([ck("ok", "outside.no_normalised", "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
+                                                  "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by.",
+                   "outside-curve")] if outside else [])
+            + ([ck("warn", "sweep.stopped", stopped_check(raw.meta["stopped"]), "stopped-early")] if raw.meta.get("stopped") else [])
             + _overload_left_out(steps)
             + proof_checks(raw.meta, meas="tvf") + louder_checks(raw.meta, float(s["noise"]["mains"]))
-            + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
-                                       f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made."}] if cal_used else [])}
+            + ([ck("ok", "sweep.calibrated", "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
+                                             f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made.",
+                   "calibrated", ["gain", "phase"])] if cal_used else [])}
 
 
 THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached
@@ -7755,9 +7798,9 @@ def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] =
         rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
         seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
         unseen = "distortion there can't be seen" if k == 2 else "symmetrical clipping can't be seen there, only even-order distortion"
-        return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
-                                          f"reach of THD and THD+N at this rate: " + (f"the THD+N stop couldn't see {seen}." if stop else f"{unseen}.")
-                                          + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+        return [ck("warn", f"tvl.h{k}_beyond_reach", f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
+                                                     f"reach of THD and THD+N at this rate: " + (f"the THD+N stop couldn't see {seen}." if stop else f"{unseen}.")
+                                                     + (f" {rate // 1000} kHz reaches it." if rate else ""), "beyond-reach", ["thd", "thdn"])]
     if band_top is None or band_top >= top:
         return []
     n = int(fft or g.get("fft") or 0)
@@ -7772,8 +7815,8 @@ def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] =
     else:
         what = (f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, and those above it lie beyond the band's top, "
                 f"{W.hz(band_top)}: THD counts them (to {W.hz(top)}), THD+N leaves them out.")
-    return [{"level": "warn", "text": what + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
-                                      + (" The stop watches THD too." if stop else "")}]
+    return [ck("warn", f"tvl.h{k}_past_band", what + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
+                                                 + (" The stop watches THD too." if stop else ""), "past-band", ["thdn"])]
 
 
 def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]:
@@ -7788,8 +7831,8 @@ def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]
     which = f"The overloaded step{at} is" if len(over) == 1 else f"The {len(over)} overloaded steps{at} are"
     what = (f"the worst THD+N, THD+N at 1 {unit}, the 1, 3 and 10 % marks, the largest output, the gain's largest change"
             if unit else "the worst THD+N, THD+N at 0, −10, −20 and −40 dBV, the gain's largest change")
-    return [{"level": "warn", "text": f"{which} left out of {what} and the verdict: what it reads is the analyzer's input "
-                                      "clipping, not the device. The table keeps it."}]
+    return [ck("warn", "tvl.overloaded_left_out", f"{which} left out of {what} and the verdict: what it reads is the analyzer's input "
+                                                  "clipping, not the device. The table keeps it.", "overload-left-out", at=over, outcome="noted")]
 
 
 def _short_of_stop(rows: List[dict], c: str, stop_dbv: float, stop_at: Any, marked: bool = True) -> List[dict]:
@@ -7847,7 +7890,7 @@ def _tvl_departure_left_out(left: Dict[str, int], none: Dict[str, bool]) -> List
         else:
             text = ("The gain's largest change leaves out " + ("one step" if n == 1 else f"{n} steps") + f"{on}: "
                     + ("its" if n == 1 else "their") + " tone stood too near the noise to read its gain to 0.1 dB.")
-        out.append({"level": "warn", "text": text})
+        out.append(ck("warn", "tvl.gain_near_noise", text, "gain-near-noise", ["gainDeparture"], outcome="noted"))
     return out
 
 
@@ -7940,7 +7983,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         window = next((chans[c]["worstTopWindow"] for c in played if chans.get(c)), "-20 to 0 dBV")
         summary = W.minus(f"{len(steps)} levels · worst THD+N " + (f"{max(worst):.1f} dB" if worst else "—") + f" ({window})")
     summary += proof_note(raw.meta, "dBV")
-    checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
+    checks = [ck("warn", cid, t, why, outcome="noted" if cid == "tvl.top_held" else None)
+              for t, cid, why in ((raw.meta.get("note"), "tvl.top_held", "top-held"), (raw.meta.get("stopped"), "sweep.stopped", "stopped-early")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += louder_checks(raw.meta, float(s["noise"]["mains"]), "dBV")
     # the tone as played (every step, refining ones too, plays the one bin nearest the frequency set: 17.6 Hz for 20 Hz
@@ -7959,14 +8003,14 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                                       {c: chans[c]["gainDeparture"] is None for c in played if chans.get(c)})
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
-        checks.append({"level": "warn", "text": "No worst THD+N short of the stop on " + " and ".join(bare) + ": nothing was read below "
-                       "the step that stopped the sweep, the refining steps over the stop limit aside."})
+        checks.append(ck("warn", "tvl.no_worst_below_stop", "No worst THD+N short of the stop on " + " and ".join(bare) + ": nothing was read below "
+                         "the step that stopped the sweep, the refining steps over the stop limit aside.", "nothing-below-stop", ["worstTopThdn"]))
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
-        checks.append({"level": "warn", "text": "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
-                       + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
-                       "so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Input range to the one "
-                       "the loudest step needs, for every step."})
+        checks.append(ck("warn", "tvl.range_changed", "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
+                         + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
+                         "so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Input range to the one "
+                         "the loudest step needs, for every step.", "range-changed", ["noiseMod"]))
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop

@@ -621,7 +621,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks = []
     clipped = bool(meta.get("overloaded")) if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv])
     if clipped:
-        checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+        checks.append(E.ck("bad", "xtalk.clipped", "The input clipped: choose a higher input range.", "clipped", ["*"]))
     arrival = (swept or {}).get("arrival") or {}
     unread, late = {}, {}                              # a direction with nothing said of it, or (sweep) nothing above 100 Hz
     for d, drv, side in (("LR", "L", "left"), ("RL", "R", "right")):
@@ -641,23 +641,27 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             there = "" if whole else f" above {SWEEP_LOW_HZ:g} Hz" if unread.get(d) == "high" else " at " + E.W.hz(min(D["unheard"])) + " to " + E.W.hz(max(D["unheard"]))
             # the gate as it reads: in full to where its taper begins (_in_gate), the taper said apart
             ms = lambda x: f"{x * 1000:g} ms"
-            checks.append({"level": "bad" if d in unread else "warn", "text":
-                           f"The sweep on OUT {drv} reached IN {drv} {late[d]} the sweep's gate ({ms(SWEEP_GATE[0])} before to "
-                           f"{ms(SWEEP_GATE[1] - SWEEP_GATE[0] / 2)} after the sweep; the fade to {ms(SWEEP_GATE[1])} after it would "
-                           f"misread it): nothing is said of {way}{there}" + (", and no figure is graded" if d in unread else "")
-                           + ". A device this slow (a DSP stage, a converter loop) is read by the Stepped method."})
+            checks.append(E.ck("bad" if d in unread else "warn", "xtalk.late",
+                               f"The sweep on OUT {drv} reached IN {drv} {late[d]} the sweep's gate ({ms(SWEEP_GATE[0])} before to "
+                               f"{ms(SWEEP_GATE[1] - SWEEP_GATE[0] / 2)} after the sweep; the fade to {ms(SWEEP_GATE[1])} after it would "
+                               f"misread it): nothing is said of {way}{there}" + (", and no figure is graded" if d in unread else "")
+                               + ". A device this slow (a DSP stage, a converter loop) is read by the Stepped method.",
+                               "too-late", ["worst:" + way], at=list(D["unheard"])))
         elif whole:
-            checks.append({"level": "bad", "text": f"IN {drv} heard no tone when OUT {drv} played: nothing is said of {way}. "
-                                                   f"Is the device's {side} channel connected and working?"})
+            checks.append(E.ck("bad", "xtalk.unheard", f"IN {drv} heard no tone when OUT {drv} played: nothing is said of {way}. "
+                                                       f"Is the device's {side} channel connected and working?", "unheard", ["worst:" + way],
+                               at=list(D["unheard"])))
         elif d in unread:
-            checks.append({"level": "bad", "text": f"IN {drv} heard no tone above {SWEEP_LOW_HZ:g} Hz when OUT {drv} played: "
-                                                   f"nothing is said of {way} there, and no figure is graded."})
+            checks.append(E.ck("bad", "xtalk.unheard", f"IN {drv} heard no tone above {SWEEP_LOW_HZ:g} Hz when OUT {drv} played: "
+                                                       f"nothing is said of {way} there, and no figure is graded.", "unheard", ["worst:" + way],
+                               at=list(D["unheard"])))
         else:
             lo, top = min(D["unheard"]), max(D["unheard"])
             span = E.W.hz(lo) if lo == top else f"{E.W.hz(lo)} to {E.W.hz(top)}"
-            checks.append({"level": "warn", "text": f"IN {drv} heard no tone when OUT {drv} played at {span} "
-                                                    f"({len(D['unheard'])} of {len(D['f'])} {'bands' if swept else 'tones'}): "
-                                                    f"nothing is said of {way} there."})
+            checks.append(E.ck("warn", "xtalk.unheard_some", f"IN {drv} heard no tone when OUT {drv} played at {span} "
+                                                             f"({len(D['unheard'])} of {len(D['f'])} {'bands' if swept else 'tones'}): "
+                                                             f"nothing is said of {way} there.", "not-heard-there", ["worst:" + way],
+                               at=list(D["unheard"])))
     for d in ("LR", "RL"):
         # by sweep, when the driven input's response came outside the gate, seconds after the sweep: its unheard bands
         # missed the response, not the tone (null otherwise)
@@ -667,24 +671,26 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         out[d]["worst"], out[d]["boundMax"], out[d]["worstAtLeast"] = None, None, None
     lone = sum(len(out[d]["lone"]) for d in ("LR", "RL"))
     if lone:
-        checks.append({"level": "warn", "text": f"{lone} band{'s' if lone > 1 else ''} stood over the floor with no neighbour that did: given "
-                                                "as bounds at their own reading, not figures (a narrow span or a sharp resonance: the "
-                                                "Stepped method reads them tone by tone)."})
+        checks.append(E.ck("warn", "xtalk.lone_bands", f"{lone} band{'s' if lone > 1 else ''} stood over the floor with no neighbour that did: given "
+                                                       "as bounds at their own reading, not figures (a narrow span or a sharp resonance: the "
+                                                       "Stepped method reads them tone by tone).", "lone-bands",
+                           at=sorted({x for d in ("LR", "RL") for x in out[d]["lone"]})))
     if all(out[d]["counted"] == 0 and not out[d]["unheard"] and not out[d]["hum"] and not out[d]["mainsOther"] for d in ("LR", "RL")) and not lone:
-        checks.append({"level": "ok", "text": "No crosstalk clear of the floor either way: the channels are separated better "
-                                              "than the analyzer can read at this level."})
+        checks.append(E.ck("ok", "xtalk.below_floor", "No crosstalk clear of the floor either way: the channels are separated better "
+                                                      "than the analyzer can read at this level.", "below-floor"))
     checks += E.mains_move_checks(meta, "leak")
     found = other.get("LR") or other.get("RL")
     if found:
         lines = sorted({ln for d in ("LR", "RL") if d in other for ln, h in zip(other[d]["lines"], other[d]["bins"])
                         if any(abs(x / (fs / other[d]["n"]) - h) < E.MAINS_CLEAR_BINS for x in out[d]["mainsOther"])})
-        checks.append({"level": "warn", "text": E.other_mains_text(found, mains, lines, "leak")})
+        checks.append(E.ck("warn", "mains.other", E.other_mains_text(found, mains, lines, "leak"), "mains-other",
+                           at=sorted({x for d in ("LR", "RL") for x in out[d]["mainsOther"]})))
     hum = sorted({x for d in ("LR", "RL") for x in out[d]["hum"]})
     if hum:
-        checks.append({"level": "warn", "text": (
+        checks.append(E.ck("warn", "xtalk.hum_bounds", (
             f"{len(hum)} tone{'s' if len(hum) > 1 else ''} read no more than the hum beside "
             f"{'them' if len(hum) > 1 else 'it'} puts there: given as bounds at {'their' if len(hum) > 1 else 'its'} own reading, not as leak: "
-            + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
+            + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + "."), "hum-bound", at=hum))
 
     def fmt(d):
         w = out[d]["worst"]
@@ -711,9 +717,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     # each direction's level set at the output: L→R's is the run's drive, which the checks after the run read; R→L's
     # falling short is said here
     if dr.get("shortDb") is not None and abs(dr["shortDb"]) > E.TRIM_SHORT_DB:
-        checks.append({"level": "warn", "text": E.W.minus(
+        checks.append(E.ck("warn", "xtalk.drive_short", E.W.minus(
             f"R→L: the level set at the device's output, {dr.get('text', '')}, was not reached on the right output: it read "
-            f"{dr.get('achievedDbv'):+.2f} dBV, {abs(dr['shortDb']):.2f} dB {'short' if dr['shortDb'] > 0 else 'over'}.")})
+            f"{dr.get('achievedDbv'):+.2f} dBV, {abs(dr['shortDb']):.2f} dB {'short' if dr['shortDb'] > 0 else 'over'}."), "drive-short"))
     lims = s.get("limits") or {}
     if lims.get("on") and lims.get("xtalk") is not None:
         # a bound that straddles the limit settles nothing: the verdict leaves that channel ungraded
@@ -726,7 +732,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                    "under": under(d), "worstAtLeast": out[d]["worstAtLeast"]}}},
                                  c, float(lims["xtalk"]))[1]
             if why:
-                checks.append({"level": "warn", "text": why})
+                checks.append(E.ck("warn", "xtalk.limit_straddled", why, "bound-straddles-limit", ["worst:" + d[0] + "→" + d[1]]))
     checks += E.proof_checks(meta, meas="xtalk")
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped", "restS": meta.get("restS"),
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,

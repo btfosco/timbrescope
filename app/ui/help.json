@@ -4011,6 +4011,139 @@
     "An older run kept its after-run notes without saying which check made them. Its words are shown as they were kept."
    ]
   },
+  "check_retake": {
+   "hover": "Steps whose first reading missed the tone, read again or left out.",
+   "title": "Points retaken or left out",
+   "paras": [
+    "A step whose first reading did not hold the tone asked for, or not at the level the gain so far led to expect, is read again after a longer dwell. Noted: the second reading is kept. Not checked: even the second missed it, so the step is left out of the curve, the figures and the grade; give the device more Dwell at each tone."
+   ]
+  },
+  "check_settle": {
+   "hover": "Each step read until its readings agreed within Settling.",
+   "title": "Each step settled",
+   "paras": [
+    "With Settling set, each step is read again until two readings agree within it, up to a number of tries. A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a tone near a mains multiple can beat with hum and never settle."
+   ]
+  },
+  "check_reach": {
+   "hover": "Whether each step's harmonics fall where THD and THD+N read.",
+   "title": "Harmonics within the band read",
+   "paras": [
+    "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose second or third harmonic lies beyond one of them reads less distortion than the device makes there; a higher Sample rate or a wider Band takes the harmonic in."
+   ]
+  },
+  "check_louder": {
+   "hover": "Steps where another line was stronger than the tone.",
+   "title": "A line stronger than the tone",
+   "paras": [
+    "At some steps another line on the input, often hum, was stronger than the tone. The tone still stood clear of the noise beside it, so the step was read and kept."
+   ]
+  },
+  "check_regulate": {
+   "hover": "With the output held, whether each step reached its target.",
+   "title": "Output held at its target",
+   "paras": [
+    "With Hold the output at every step on, the generator is moved at each step until the device's output is back at its target. A step held short of it, played at the generator's ceiling or whose held input heard nothing says so here, with where."
+   ]
+  },
+  "check_topheld": {
+   "hover": "The sweep's top step, held under the level ceiling.",
+   "title": "Top step under the ceiling",
+   "paras": [
+    "A level sweep set at the device's output stops before a step that would take the generator over the level ceiling. Noted: its top step is the last one under it."
+   ]
+  },
+  "check_overload": {
+   "hover": "Steps that overloaded the input, left out of the figures.",
+   "title": "Overloaded steps set aside",
+   "paras": [
+    "A step that overloaded the analyzer's input reads the input clipping, not the device. It is left out of the worst THD+N, the marks, the gain's figures and the grade, and kept in the table of every step."
+   ]
+  },
+  "check_gainread": {
+   "hover": "Steps too near the noise to read their gain finely.",
+   "title": "Gain read to 0.1 dB",
+   "paras": [
+    "A level sweep's gain is read only where the tone stands far enough over the noise in its own lobe to give it to 0.1 dB. Steps under that are left out of the gain's largest change."
+   ]
+  },
+  "check_stopworst": {
+   "hover": "Whether any step below the one that stopped the sweep was read.",
+   "title": "Worst THD+N below the stop",
+   "paras": [
+    "A sweep stopped by its THD+N limit takes its worst THD+N from the steps below the one that stopped it. Where none was read there, no worst figure is given."
+   ]
+  },
+  "check_rangekept": {
+   "hover": "Whether the sweep kept one input range for every step.",
+   "title": "One input range throughout",
+   "paras": [
+    "The analyzer's own noise floor moves about 6 dB with each input range. A level sweep whose range changed reads that as noise modulation, so that figure is not judged; set Input range to the one the loudest step needs."
+   ]
+  },
+  "check_stopped": {
+   "hover": "Whether the sweep was stopped before its last step.",
+   "title": "Sweep ran to its end",
+   "paras": [
+    "Shown when the sweep was stopped before its last step: its readings are those of the steps it reached. Run it again for the whole sweep."
+   ]
+  },
+  "check_calibrated": {
+   "hover": "The stored loopback calibration, taken out of gain and phase.",
+   "title": "Analyzer's response taken out",
+   "paras": [
+    "The stored loopback calibration at this rate and wiring is taken out of each step's gain and phase. The readings as made are kept beside them."
+   ]
+  },
+  "check_outside": {
+   "hover": "What was heard of an outside source's tones.",
+   "title": "Tones from an outside source",
+   "paras": [
+    "An outside source (a test record, a CD, a file) plays the tones and the analyzer only listens. These notes say how long it listened, what it recorded and what it may have missed."
+   ]
+  },
+  "check_sweepclip": {
+   "hover": "The analyzer's input clipped at one step or more.",
+   "title": "Input clipped during the sweep",
+   "paras": [
+    "Shown when the analyzer's input clipped at one step or more: what it read there is the input clipping, not the device. Choose a higher input range and measure again."
+   ]
+  },
+  "check_late": {
+   "hover": "Whether each output's sweep reached its input in time.",
+   "title": "Response inside the sweep's gate",
+   "paras": [
+    "A swept crosstalk reading is taken in a time gate round the sweep. A device slower than the gate, such as a DSP stage, reaches its input outside it, so nothing is said of that direction; the Stepped method reads it."
+   ]
+  },
+  "check_lone": {
+   "hover": "Sweep bands over the floor with no neighbour that did.",
+   "title": "Lone bands given as bounds",
+   "paras": [
+    "A band of the sweep that stood over the floor with no neighbour that did is given as a bound at its own reading, not a figure. A narrow span or a sharp resonance does this; the Stepped method reads it tone by tone."
+   ]
+  },
+  "check_floor": {
+   "hover": "Whether any crosstalk stood clear of the analyzer's floor.",
+   "title": "Crosstalk above the floor",
+   "paras": [
+    "Shown when no crosstalk stood clear of the analyzer's floor in either direction. The channels are separated better than the analyzer can read at this level, and the figures are bounds."
+   ]
+  },
+  "check_drive": {
+   "hover": "Whether each output reached the level set at the device.",
+   "title": "Level reached at each output",
+   "paras": [
+    "With the level set at the device's output, each output is set for its own direction. Shown when the right output fell short of that level, or went over it, by more than the trim allows."
+   ]
+  },
+  "check_graded": {
+   "hover": "Whether a bound settles the crosstalk limit either way.",
+   "title": "Graded against the limit",
+   "paras": [
+    "A worst figure known only as a bound can straddle the crosstalk limit: under it, it settles a pass; over it, it settles nothing. Shown when a channel is left ungraded for that."
+   ]
+  },
   "scale_thd": {
    "title": "Typical figures: Level & distortion",
    "paras": [

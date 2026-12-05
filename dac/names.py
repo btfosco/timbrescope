@@ -302,7 +302,48 @@ _MAINS = ("mains", "Mains hum", "The tone near the mains, or hum at another main
 _BAND = ("band", "Band cut short", "The band asked for reaches past what this rate reads.")
 _OOB = ("oob", "Energy above the band", "A tone or noise far above the audio band at the input.")
 _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
+# the stepped sweeps' own (engine._sweep_checks and the checks beside it, app.xtalk, app.outside): each a step or a
+# list of steps where it was found (the check's `at`)
+_RETAKE = ("retake", "Points retaken or left out", "Steps whose first reading missed the tone, read again or left out.")
+_SETTLE = ("settle", "Each step settled", "Each step read until its readings agreed within Settling.")
+_REACH = ("reach", "Harmonics within the band read", "Whether each step's harmonics fall where THD and THD+N read.")
+_LOUDER = ("louder", "A line stronger than the tone", "Steps where another line was stronger than the tone.")
+_REGULATE = ("regulate", "Output held at its target", "With the output held, whether each step reached its target.")
+_TOPHELD = ("topheld", "Top step under the ceiling", "The sweep's top step, held under the level ceiling.")
+_OVERLOAD = ("overload", "Overloaded steps set aside", "Steps that overloaded the input, left out of the figures.")
+_GAINREAD = ("gainread", "Gain read to 0.1 dB", "Steps too near the noise to read their gain finely.")
+_STOPWORST = ("stopworst", "Worst THD+N below the stop", "Whether any step below the one that stopped the sweep was read.")
+_RANGEKEPT = ("rangekept", "One input range throughout", "Whether the sweep kept one input range for every step.")
+_STOPPED = ("stopped", "Sweep ran to its end", "Whether the sweep was stopped before its last step.")
+_CALIBRATED = ("calibrated", "Analyzer's response taken out", "The stored loopback calibration, taken out of gain and phase.")
+_OUTSIDE = ("outside", "Tones from an outside source", "What was heard of an outside source's tones.")
+_SWEEPCLIP = ("sweepclip", "Input clipped during the sweep", "The analyzer's input clipped at one step or more.")
+_LATE = ("late", "Response inside the sweep's gate", "Whether each output's sweep reached its input in time.")
+_LONE = ("lone", "Lone bands given as bounds", "Sweep bands over the floor with no neighbour that did.")
+_FLOOR = ("floor", "Crosstalk above the floor", "Whether any crosstalk stood clear of the analyzer's floor.")
+_DRIVE = ("drive", "Level reached at each output", "Whether each output reached the level set at the device.")
+_GRADED = ("graded", "Graded against the limit", "Whether a bound settles the crosstalk limit either way.")
 ANALOGUE = {
+    "sweep.points_left_out": _RETAKE, "sweep.points_retaken": _RETAKE,           # engine.proof_checks
+    "sweep.never_settled": _SETTLE,                                              # engine._sweep_checks
+    "sweep.h2_beyond_reach": _REACH, "sweep.h2_past_band": _REACH, "sweep.h3_beyond_reach": _REACH,
+    "sweep.h3_past_band": _REACH, "tvl.h2_beyond_reach": _REACH, "tvl.h3_beyond_reach": _REACH,
+    "tvl.h2_past_band": _REACH, "tvl.h3_past_band": _REACH,                       # engine._stop_reach_checks
+    "sweep.tone_spread": None, "sweep.harmonics_unread": None, "sweep.harmonics_beside": None,   # (set below)
+    "sweep.on_mains": None, "sweep.thdn_dip": None, "sweep.harmonics_on_mains": None, "sweep.harmonics_by_mains": None,
+    "sweep.harmonics_hum_moved": None, "sweep.harmonics_hum_unsure": None, "sweep.moved_off_mains": None,
+    "sweep.left_off_mains": None, "sweep.louder_other_mains": None, "xtalk.hum_bounds": None,
+    "sweep.louder_line": _LOUDER,                                                # engine.louder_checks
+    "sweep.regulated": _REGULATE, "sweep.held_ceiling": _REGULATE, "sweep.played_ceiling": _REGULATE,
+    "sweep.held_short": _REGULATE, "sweep.not_held": _REGULATE, "sweep.held_lost": _REGULATE,   # engine.regulated_checks
+    "tvl.top_held": _TOPHELD, "tvl.overloaded_left_out": _OVERLOAD, "tvf.overloaded_left_out": _OVERLOAD,
+    "tvl.gain_near_noise": _GAINREAD, "tvl.no_worst_below_stop": _STOPWORST, "tvl.range_changed": _RANGEKEPT,
+    "sweep.stopped": _STOPPED, "sweep.calibrated": _CALIBRATED,
+    "outside.listened": _OUTSIDE, "outside.range_raised": _OUTSIDE, "outside.blocks_lost": _OUTSIDE,
+    "outside.out_of_order": _OUTSIDE, "outside.not_steady": _OUTSIDE, "outside.no_normalised": _OUTSIDE,
+    "outside.clipped": _SWEEPCLIP, "xtalk.clipped": _SWEEPCLIP, "outside.rectangle": None, "outside.window_leaks": None,
+    "xtalk.late": _LATE, "xtalk.unheard": None, "xtalk.unheard_some": None, "xtalk.lone_bands": _LONE,
+    "xtalk.below_floor": _FLOOR, "xtalk.drive_short": _DRIVE, "xtalk.limit_straddled": _GRADED,
     "thd.clipped": _CLIPPED, "thd.clipped_retaken": _CLIPPED,                     # engine.thd (analyse)
     "thd.thd_over_thdn": _THDTHDN, "thd.window_chosen": _WINDOW,
     "thd.skirt_past_notch": _SETTLED, "thd.tone_wanders": _SETTLED,
@@ -316,6 +357,13 @@ ANALOGUE = {
     "parts.clipped_level": _RATINGS, "parts.over_rating": _RATINGS,              # engine.parts_check
     "step.held_to_ceiling": _STEP, "step.note": _STEP, "step.referred": _STEP,   # engine (a recipe's step)
     "tone.mains": _MAINS, "mains.other": _MAINS,                                 # engine.mains_checks, other_mains
+    # the sweeps' checks of a kind Level & distortion has: its name (the step's tone wandering, its harmonics not told
+    # apart, hum near the tone or its harmonics, leakage through the window, an input that heard nothing)
+    "sweep.tone_spread": _SETTLED, "sweep.harmonics_unread": _APART, "sweep.harmonics_beside": _APART,
+    "sweep.on_mains": _MAINS, "sweep.thdn_dip": _MAINS, "sweep.harmonics_on_mains": _MAINS, "sweep.harmonics_by_mains": _MAINS,
+    "sweep.harmonics_hum_moved": _MAINS, "sweep.harmonics_hum_unsure": _MAINS, "sweep.moved_off_mains": _MAINS,
+    "sweep.left_off_mains": _MAINS, "sweep.louder_other_mains": _MAINS, "xtalk.hum_bounds": _MAINS,
+    "outside.rectangle": _LEAK, "outside.window_leaks": _LEAK, "xtalk.unheard": _HEARD, "xtalk.unheard_some": _HEARD,
     "band.reach": _BAND, "input.out_of_band": _OOB, "input.peak": _INPEAK,       # engine.band_check, input checks
 }
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
@@ -369,6 +417,51 @@ INFO.update({
               "level, or put a divider before the input.",
     "note": "An older run kept its after-run notes without saying which check made them. Its words are shown as they "
             "were kept.",
+    # the stepped sweeps' own, each from the code that makes it (app.engine, app.xtalk, app.outside)
+    "retake": "A step whose first reading did not hold the tone asked for, or not at the level the gain so far led to "
+              "expect, is read again after a longer dwell. Noted: the second reading is kept. Not checked: even the second "
+              "missed it, so the step is left out of the curve, the figures and the grade; give the device more Dwell at "
+              "each tone.",
+    "settle": "With Settling set, each step is read again until two readings agree within it, up to a number of tries. "
+              "A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a "
+              "tone near a mains multiple can beat with hum and never settle.",
+    "reach": "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose "
+             "second or third harmonic lies beyond one of them reads less distortion than the device makes there; a "
+             "higher Sample rate or a wider Band takes the harmonic in.",
+    "louder": "At some steps another line on the input, often hum, was stronger than the tone. The tone still stood clear "
+              "of the noise beside it, so the step was read and kept.",
+    "regulate": "With Hold the output at every step on, the generator is moved at each step until the device's output is "
+                "back at its target. A step held short of it, played at the generator's ceiling or whose held input "
+                "heard nothing says so here, with where.",
+    "topheld": "A level sweep set at the device's output stops before a step that would take the generator over the "
+               "level ceiling. Noted: its top step is the last one under it.",
+    "overload": "A step that overloaded the analyzer's input reads the input clipping, not the device. It is left out of "
+                "the worst THD+N, the marks, the gain's figures and the grade, and kept in the table of every step.",
+    "gainread": "A level sweep's gain is read only where the tone stands far enough over the noise in its own lobe to "
+                "give it to 0.1 dB. Steps under that are left out of the gain's largest change.",
+    "stopworst": "A sweep stopped by its THD+N limit takes its worst THD+N from the steps below the one that stopped it. "
+                 "Where none was read there, no worst figure is given.",
+    "rangekept": "The analyzer's own noise floor moves about 6 dB with each input range. A level sweep whose range changed "
+                 "reads that as noise modulation, so that figure is not judged; set Input range to the one the loudest "
+                 "step needs.",
+    "stopped": "Shown when the sweep was stopped before its last step: its readings are those of the steps it reached. "
+               "Run it again for the whole sweep.",
+    "calibrated": "The stored loopback calibration at this rate and wiring is taken out of each step's gain and phase. "
+                  "The readings as made are kept beside them.",
+    "outside": "An outside source (a test record, a CD, a file) plays the tones and the analyzer only listens. These "
+               "notes say how long it listened, what it recorded and what it may have missed.",
+    "sweepclip": "Shown when the analyzer's input clipped at one step or more: what it read there is the input "
+                 "clipping, not the device. Choose a higher input range and measure again.",
+    "late": "A swept crosstalk reading is taken in a time gate round the sweep. A device slower than the gate, such as "
+            "a DSP stage, reaches its input outside it, so nothing is said of that direction; the Stepped method reads it.",
+    "lone": "A band of the sweep that stood over the floor with no neighbour that did is given as a bound at its own "
+            "reading, not a figure. A narrow span or a sharp resonance does this; the Stepped method reads it tone by tone.",
+    "floor": "Shown when no crosstalk stood clear of the analyzer's floor in either direction. The channels are "
+             "separated better than the analyzer can read at this level, and the figures are bounds.",
+    "drive": "With the level set at the device's output, each output is set for its own direction. Shown when the right "
+             "output fell short of that level, or went over it, by more than the trim allows.",
+    "graded": "A worst figure known only as a bound can straddle the crosstalk limit: under it, it settles a pass; over "
+              "it, it settles nothing. Shown when a channel is left ungraded for that.",
 })
 HOVER_MAX = 12                                  # words in a hover line (a test holds every one to it)
 
@@ -910,6 +1003,81 @@ REASONS = {
                      "Lower the level, or put a divider before the inputs."),
     "retaken": _r("noted", "taken again", "A missed peak clipped the input; the reading was retaken.",
                   "A peak the first look missed clipped the input: the reading was taken again."),
+    # the stepped sweeps' (app.engine, app.xtalk, app.outside): each said of the steps the check names
+    "point-retaken": _r("noted", "read again", "The first reading missed the tone; the second is kept.",
+                        "The first reading missed the tone; the second reading is kept."),
+    "points-left-out": _r("missing", "steps left out", "Steps that missed the tone even when read again.",
+                          "These steps missed the tone even when read again, and are left out.",
+                          "Give the device more Dwell at each tone, then measure again."),
+    "never-settled": _r("inconclusive", "never settled", "Its readings never agreed within the Settling tolerance.",
+                        "The step's readings never agreed within the Settling tolerance."),
+    "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
+                       "A harmonic lies above 0.45 of the sample rate, where THD and THD+N do not read.",
+                       "A higher Sample rate, on the Analyzer page, reads it."),
+    "past-band": _r("inconclusive", "harmonic above the band", "A harmonic lies above the band THD+N reads.",
+                    "A harmonic lies above the top of the band THD+N reads.",
+                    "A wider Band, where the sample rate allows one, takes it in."),
+    "too-few-bins": _r("inconclusive", "too few FFT bins", "The tone is too few FFT bins up to read its harmonics.",
+                       "The tone is too few FFT bins up to tell its harmonics from it.",
+                       "Raise FFT size per step, then measure again."),
+    "skirt-over-harmonics": _r("inconclusive", "skirt over harmonics", "The tone's skirt through the window covers its harmonics.",
+                               "The tone's skirt through the window stands over its harmonics' bins.",
+                               "Hann or Blackman-Harris, under Window, reads them."),
+    "hum-in-harmonics": _r("inconclusive", "hum on harmonics", "A harmonic falls on a mains multiple, where hum adds to it.",
+                           "A harmonic falls on a mains multiple, where hum reads as distortion."),
+    "on-mains": _r("noted", "tone on the mains", "THD+N at these steps leaves out any hum with the tone."),
+    "thdn-dip": _r("inconclusive", "dip on a mains step", "THD+N dips where the tone hides the hum: hum is elsewhere.",
+                   "THD+N dips at a step on the mains: hum is a part of THD+N at the other steps.",
+                   "The Noise & hum page shows which line it is."),
+    "louder-line": _r("noted", "stronger line heard", "Another line was stronger than the tone, which was still read."),
+    "moved-off-mains": _r("noted", "moved off the mains", "Tones were moved a few bins off a mains multiple."),
+    "left-off-mains": _r("missing", "left out: on the mains", "No bin clear of the mains' multiples was found for these tones.",
+                         "No bin between their neighbours is clear of the mains' multiples.",
+                         "Raise FFT size per step, then measure again."),
+    "output-held": _r("noted", "output held", "How many steps held the output at its target."),
+    "held-at-ceiling": _r("inconclusive", "generator at its ceiling", "The generator reached its ceiling before the output its target.",
+                          "The generator reached its ceiling before the output reached its target."),
+    "played-at-ceiling": _r("inconclusive", "played at the ceiling", "The generator played at its ceiling for some readings.",
+                            "The generator played at its ceiling for some readings."),
+    "held-short": _r("inconclusive", "held short of target", "The output was held short so that no input passed its limit.",
+                     "The output was held short of its target so that no input passed its limit."),
+    "not-held": _r("inconclusive", "not within tolerance", "The output did not come within tolerance at these steps.",
+                   "The output did not come within tolerance of its target."),
+    "held-lost": _r("inconclusive", "held input heard nothing", "The held input heard no tone on a reading.",
+                    "The held input heard no tone on a reading."),
+    "top-held": _r("noted", "top step held", "The top step was held under the level ceiling."),
+    "stopped-early": _r("missing", "stopped early", "The sweep was stopped before its last step.",
+                        "The sweep was stopped before its last step.", "Run it again for the whole sweep."),
+    "overload-left-out": _r("noted", "overloaded, set aside", "Steps that overloaded the input are left out of the figures."),
+    "gain-near-noise": _r("noted", "steps too near noise", "Steps too near the noise to read their gain to 0.1 dB."),
+    "nothing-below-stop": _r("missing", "nothing below the stop", "No step below the one that stopped the sweep was read.",
+                             "No step below the one that stopped the sweep was read."),
+    "range-changed": _r("inconclusive", "input range changed", "The input range changed, moving the analyzer's own floor.",
+                        "The input range changed over the sweep, and the analyzer's own floor with it.",
+                        "Set Input range to the one the loudest step needs."),
+    "calibrated": _r("noted", "calibration taken out", "The stored loopback calibration is taken out of gain and phase."),
+    "outside-curve": _r("noted", "not read: outside source", "THD normalised to frequency is not read for an outside source."),
+    "listened": _r("noted", "listened", "How long it listened and how many tones it recorded."),
+    "range-raised": _r("inconclusive", "range raised", "The input clipped and its range went up while it listened.",
+                       "The input clipped and its range went up while it listened.",
+                       "Start on that input range to be sure of every tone."),
+    "blocks-lost": _r("inconclusive", "blocks lost", "Blocks were lost while it streamed: a tone may be missing.",
+                      "Blocks were lost while it streamed."),
+    "out-of-order": _r("noted", "tones out of order", "The tones did not all rise in frequency."),
+    "not-steady": _r("noted", "unsteady looks", "Some looks at the inputs were not one steady tone."),
+    "too-late": _r("inconclusive", "response too late", "The device's response reached its input outside the sweep's gate.",
+                   "The device's response reached its input outside the sweep's gate.", "Use the Stepped method."),
+    "not-heard-there": _r("missing", "no tone heard there", "The driven input heard no tone at some frequencies.",
+                          "The driven input heard no tone at these frequencies."),
+    "lone-bands": _r("inconclusive", "lone bands as bounds", "Bands over the floor with no neighbour that did, kept as bounds.",
+                     "Bands stood over the floor with no neighbour that did: kept as bounds."),
+    "below-floor": _r("noted", "all below the floor", "No crosstalk stood clear of the floor either way."),
+    "hum-bound": _r("inconclusive", "hum read as a bound", "Tones read no more than the hum beside them: bounds.",
+                    "These tones read no more than the hum beside them, so they are bounds."),
+    "drive-short": _r("inconclusive", "level not reached", "The right output missed the level set at the device.",
+                      "The right output missed the level set at the device."),
+    "bound-straddles-limit": _r("inconclusive", "bound across the limit", "A bound over the limit settles no grade either way.",
+                                "A bound over the limit settles no grade either way."),
 }
 # the hover line of a label said without a reason of its own
 LABEL_TIPS = {"confirmed": "The check found what it should.", "failed": "The check found a fault.",
