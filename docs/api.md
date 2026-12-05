@@ -2456,6 +2456,25 @@ below say, measurement by measurement, what is in it and which settings shape it
   the remainder floor and fitted lines the run kept, drawn under that name (and what its spectrum draws without its raw
   capture). The state's `analysisMode` gives each such page's mode for its run on show; a mode belongs to the run it
   was set for, and a run put on show, made, deleted or restored is shown as measured.
+  Since 0.11.0 the three stepped sweeps (`tvf`, `tvl`, `xtalk`) carry `analysis`, `gradedNow`, `drawnAgain` and
+  `present` too, from either source (app/present_sweeps.py), and are shown as measured when put on show (`POST
+  /api/v1/results/{tvf|tvl|xtalk}/analysis` sets their mode as for `thd`). Their `present` has the same keys, and
+  beside them: `kind: "sweep"`; `steps {title, head, top [[group, columns]], numeric, rows, flags, axis, said, unit}`,
+  every step a row of one table (its frequency or level, then each channel's figures; `top` the names a header splits
+  into columns, "THD+N" over L and R; a step left out of the curve a row of its own saying so; `flags` each row's notes,
+  `axis` its frequency in Hz or its level, `said` the step as a sentence names it); a figure's `rows` (the steps it was
+  read at), `detail` ([what, words, ""] rows its Detail says above the steps), `hover` and `topic` (its name's hover
+  line and its (i)'s Guide topic), `quantity`, `count` (a count, never a standing) and a cell's `where` ("at 63 Hz"),
+  `own {value, bound, margin}` (crosstalk: the analyzer's own loopback crosstalk at that point, from the baseline) and
+  `whyWhole` (a DAC dash's whole reason where its card says a few words); `gradeFigure`, the figure the page's limit
+  grades; a DAC sweep's `parts [{id, name}]` (its steps' records, "997 Hz, L driven, −20 dBFS", the columns of
+  checks made step by step), `stimWord` ("Level") and `stimuli` (the levels a frequency sweep's THD+N was read at, the
+  highest the default; none for a level sweep, whose levels are its axis); an analogue check's `atRows` and `atNames`
+  (the steps it was found at). A sweep's stored after-run checks gain `id`, `outcome`, `reason`, `affects` and `at`
+  beside their `level` and `text` (a run made before keeps its checks as kept: each its own row, its words as they
+  were). A crosstalk point within three times (9.54 dB) of the analyzer's own loopback curve stands "limited by the
+  analyzer"; one given as a bound keeps its bound and takes no standing from the curve. A DAC run of any page whose
+  analysis settings are those it was made with opens with its stored results, never analysed again.
   The page's words name a standard without its clause numbers and a record by its stimulus, never its code. An overlay
   on such a page is read as the page reads its run: `GET /runs/{id}/results?analysis=measured` gives a run as it was
   made, and the comparison table follows the same way (`?analysis=measured`).
