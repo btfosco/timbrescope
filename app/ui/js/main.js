@@ -1981,6 +1981,7 @@
     QA.get('/api/v1/runs/' + run + '/steps/' + i).then((p) => { QA.S.stepPrev[key] = p; QA.render(); }).catch(QA.fail);
   };
   QA.on('step-pick', (t) => pickStep(t.dataset.run, +t.dataset.i));
+  QA.on('steps-sort', (t) => { QA.present.sortSteps(t.dataset.page, +t.dataset.col); QA.render(); });
   QA.on('step-move', (t) => { const p = QA.S.ui.stepPick; if (p) pickStep(p.run, p.i + +t.dataset.d); });
   QA.on('step-close', () => { QA.S.ui.stepPick = null; QA.render(); });
   plot.addEventListener('mouseleave', () => { QA.S.ui.cur = null; QA.render(); });

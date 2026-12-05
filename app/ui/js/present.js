@@ -190,11 +190,11 @@
   // (tips: a row each, {column: words} for a cell that says why it is as it is when pointed at, as a dash not worked out)
   // (top: [[a group's name, the columns it spans], ...] over the header, where a name is split into columns)
   // (on: the rows to mark, as the steps a figure was read at)
-  const tableHtml = (head, rows, cls, numeric, more, tips, top, on, rowAttr) => {
+  const tableHtml = (head, rows, cls, numeric, more, tips, top, on, rowAttr, headCell) => {
     const rowHeads = /^(Record|Reading|Channel|Frequency|Generator|Level)$/.test((head || [])[0] || ''), figs = P.figureColumns(head, rows, numeric);
     let col = 0;
     const groups = top && top.some((g) => g[0]) ? `<tr class="dt-top">${top.map((g) => { const at = col; col += g[1]; return `<th scope="colgroup" colspan="${g[1]}" class="${g[0] && figs[at] ? 'n grp' : 'what'}">${esc(g[0])}</th>`; }).join('')}</tr>` : '';
-    return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}${rowAttr ? rowAttr(ri) : ''}>${r.map((x, i) => {
+    return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}"${headCell ? headCell(i, h).attr : ''}>${headCell ? headCell(i, h).html : esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}${rowAttr ? rowAttr(ri) : ''}>${r.map((x, i) => {
       const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>All it found</summary><div>${escNb(more[ri])}</div></details>` : '';
       const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(cellText(x) + ': ' + tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
       return i === 0 && rowHeads ? `<th scope="row" class="what">${said}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${said}${add}</td>`;
@@ -245,7 +245,34 @@
     // (an analogue run's step: its row picks it, its spectrum and waveform drawn under the graph)
     const run = runOf(page), pick = QA.S.ui.stepPick && QA.S.ui.stepPick.run === run ? QA.S.ui.stepPick.i : null;
     const attr = t.index && p.source === 'analogue' ? (ri) => (t.index[ri] === null || t.index[ri] === undefined ? '' : ` class="pick${pick === t.index[ri] ? ' picked' : ''}${(on || []).indexOf(ri) >= 0 ? ' on' : ''}" data-act="step-pick" data-i="${t.index[ri]}" data-run="${esc(run)}" tabindex="0" title="Its spectrum and waveform, under the graph"`) : null;
-    return scrollBox(tableHtml(t.head, t.rows, 'steps', t.numeric, null, null, t.top, attr ? [] : on || [], attr), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
+    // sorted by a heading: a figure's column largest first, then smallest first, then as played again (the first
+    // column: its last step first, then as played); a row keeps its step whatever its place
+    const s = ui('stepSort', page), sort = s && s.run === run && s.col < (t.head || []).length ? s : null;
+    const order = t.rows.map((r, i) => i);
+    if (sort) {
+      const key = (ri) => P.sortValue(cellText(t.rows[ri][sort.col]));
+      order.sort((a, b) => { const x = key(a), y = key(b); if (x === null || y === null) return x === null ? (y === null ? a - b : 1) : -1; return (sort.dir < 0 ? y - x : x - y) || a - b; });
+    }
+    const rows = order.map((i) => t.rows[i]), onSorted = (on || []).map((i) => order.indexOf(i));
+    const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
+    const head = (i, h) => {
+      const name = [group[i], h].filter(Boolean).join(' '), now = sort && sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none';
+      return { attr: ` aria-sort="${now}"`, html: `<button type="button" class="th-sort" data-act="steps-sort" data-page="${esc(page)}" data-col="${i}" title="Sort by ${esc(name || 'this column')}" aria-label="Sort by ${esc(name || 'this column')}">${esc(h)}${now === 'none' ? '' : now === 'descending' ? ' ↓' : ' ↑'}</button>` };
+    };
+    return scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
+  };
+  // a cell's figure as a number to sort by ("−58.5 dB", "<−123", "0.099 W", "6.3 kHz"); null where it holds none
+  P.sortValue = (x) => {
+    const m = /^[<>≤≥~ ]*([+\-−]?\d[\d,]*\.?\d*)\s*(k|M|m|µ)?/.exec(String(x || '').trim());
+    if (!m) return null;
+    const v = parseFloat(m[1].replace('−', '-').replace(/,/g, ''));
+    return v * ({ k: 1e3, M: 1e6, m: 1e-3, 'µ': 1e-6 }[m[2]] || 1);
+  };
+  P.sortSteps = (page, col) => {
+    const run = runOf(page), u = ui('stepSort'), s = u[page] && u[page].run === run && u[page].col === col ? u[page] : null;
+    // a figure's column: largest first, smallest first, off; the first column: its last step first, then off
+    const next = !s ? -1 : s.dir < 0 && col !== 0 ? 1 : 0;
+    u[page] = next ? { run, col, dir: next } : null;
   };
   // a figure's text with its unit, as its card draws it
   const figText = (c) => { const v = unsigned0(String((c || {}).text || '—')); return v + ((c || {}).unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' && c.kind !== 'count' ? (c.unit === '°' ? '' : ' ') + c.unit : ''); };

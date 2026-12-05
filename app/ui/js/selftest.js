@@ -1984,18 +1984,20 @@
     });
     def('the steps table sorted by a heading, and back', async () => {
       await nav('tvf');
-      await until('the steps', () => $$('#steps .table-row').length > 3 && $('#steps [data-act="sort"][data-key="Lthdn"]'));
-      const order = () => $$('#steps .table-row').map((e) => +e.dataset.i);
+      await until('every step', () => $('#tiles [data-act="present-detail"][data-fig="#steps"]'));
+      if (!QA.present.stepsOpen('tvf')) await click('#tiles [data-act="present-detail"][data-fig="#steps"]');
+      await until('the steps', () => $$('#tiles .dt.steps tbody tr[data-act="step-pick"]').length > 3 && $('#tiles .dt.steps [data-act="steps-sort"][data-col="1"]'));
+      const order = () => $$('#tiles .dt.steps tbody tr[data-act="step-pick"]').map((e) => +e.dataset.i);
       const played = order();
       if (played.some((v, k) => v !== k)) throw new Error('not in the order played to begin with: ' + played.join());
-      await click('#steps [data-act="sort"][data-key="Lthdn"]');
+      await click('#tiles .dt.steps [data-act="steps-sort"][data-col="1"]');           // THD+N, the left channel
       const res = QA.S.results.tvf.results.steps;
-      await until('the worst THD+N first', () => { const o = order(); const v = o.map((k) => (res[k].L ? res[k].L.thdn : null)).filter((x) => x !== null); return o.join() !== played.join() && v.every((x, k) => !k || v[k - 1] >= x); });
-      await click('#steps [data-act="sort"][data-key="x"]');
-      await click('#steps [data-act="sort"][data-key="x"]');
+      await until('the worst THD+N first', () => { const o = order(); const v = o.map((k) => (res[k].L ? res[k].L.thdn : null)).filter((y) => y !== null); return o.join() !== played.join() && v.every((y, k) => !k || v[k - 1] >= y - 0.05); });
+      await click('#tiles .dt.steps [data-act="steps-sort"][data-col="0"]');
       await until('highest frequency first', () => order()[0] === played.length - 1);
-      await click('#steps [data-act="sort"][data-key="i"]');
+      await click('#tiles .dt.steps [data-act="steps-sort"][data-col="0"]');
       await until('as played', () => order().join() === played.join());
+      await click('#tiles [data-act="present-detail"][data-fig="#steps"]');
       return played.length + ' steps';
     });
     def('a name for a run: on its card, in the title, and off again', async () => {

@@ -113,6 +113,32 @@ def test_the_readability_check_finds_a_step_table_run_past_its_box(browser, tmp_
     assert got[0] == [] and got[1], got
 
 
+def test_the_step_table_sorts_by_a_heading_and_back_to_the_order_played(browser, tmp_path):
+    """A heading of the step table sorts it, as the table under the graph did: a figure's column largest first, then
+    smallest first; the first column its last step first; a third click (the first column's second) as played again.
+    Each row keeps its step, and its heading says how the table is sorted."""
+    order = ("(function () { return Array.prototype.map.call(document.querySelectorAll('#tiles .dt.steps tbody tr[data-act=step-pick]'),"
+             " function (r) { return +r.dataset.i; }); })()")
+    sort = CLICK % '#tiles .dt.steps [data-act=steps-sort][data-col="%d"]'
+    said = "(function () { var h = document.querySelector('#tiles .dt.steps th[aria-sort=descending], #tiles .dt.steps th[aria-sort=ascending]'); return h ? h.getAttribute('aria-sort') + ' ' + h.textContent : ''; })()"
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": order},
+             {"eval": sort % 1}, {"wait": 300}, {"eval": order}, {"eval": said},
+             {"eval": sort % 1}, {"wait": 300}, {"eval": order},
+             {"eval": sort % 0}, {"wait": 300}, {"eval": order},
+             {"eval": sort % 0}, {"wait": 300}, {"eval": order}, {"eval": said}]
+    r = rec("aw_tvf")
+    got = [x for x in _measured(browser, tmp_path, "aw_tvf", (1440, 900), steps) if isinstance(x, (list, str))]
+    played, worst, head, best, last, back, none = got
+    thdn = [((r["results"]["steps"][i].get("L") or {}).get("thdn")) for i in worst]
+    vals = [v for v in thdn if v is not None]
+    assert played == list(range(len(played))) and len(played) > 3
+    assert worst != played and all(a >= b - 0.05 for a, b in zip(vals, vals[1:])), (worst, vals)
+    assert head.startswith("descending") and "↓" in head, head
+    up = [v for v in (((r["results"]["steps"][i].get("L") or {}).get("thdn")) for i in best) if v is not None]
+    assert sorted(best) == played and all(a <= b + 0.05 for a, b in zip(up, up[1:])), (best, up)   # smallest first
+    assert last[0] == len(played) - 1 and back == played and none == "", (last, back, none)
+
+
 def test_every_step_is_one_table_whose_rows_pick_a_step_for_its_spectrum(browser, tmp_path):
     """The steps are one table, the presentation's: a row picks its step, and under the graph is only that step's
     spectrum and waveform (and the run's data), never a second table of the steps."""
