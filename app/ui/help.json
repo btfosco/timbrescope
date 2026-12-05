@@ -496,6 +496,7 @@
    ]
   },
   "stepped": {
+   "hover": "How the sweep steps: its tones, its levels and what each step reads.",
    "title": "Stepped sweeps",
    "paras": [
     "A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency. They are the Audio Precision’s stepped frequency and level sweeps, in their own group in the navigator; Frequency response can be measured stepped too (Method).",

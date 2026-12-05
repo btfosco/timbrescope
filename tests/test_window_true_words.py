@@ -6,6 +6,8 @@ import re
 
 import pytest
 
+import sweep_figures as SF  # noqa: E402
+
 pytest.importorskip("matplotlib")                    # the app's server pulls in the plots
 
 from app import engine as E  # noqa: E402
@@ -126,7 +128,7 @@ def test_with_an_attenuator_the_volts_on_the_outputs_are_what_they_play(app):
 def test_a_level_sweep_with_no_step_from_minus_20_to_0_dbv_says_its_whole_sweep_was_graded_and_steps_come_from_the_run(app):
     """window-7: a plan of -60, -45, -30 dBV was graded on 'Worst THD+N, −20 to 0 dBV' (the -60 dBV step's figure) and the
     At −20 dBV tile said the limit applies there. window-8: the Steps foot read today's settings ('2 dB apart', a frequency
-    the run wasn't made at, a stop it didn't have)."""
+    the run wasn't made at, a stop it didn't have). (Changed on purpose: said by the figures of the run's presentation.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP, distortion=(2e-3, 0.0))
     c.set(tvl={"plan": "Custom", "list": "-60, -45, -30", "freq": 1000.0, "fft": 8192}, limits={"on": True})
@@ -134,23 +136,24 @@ def test_a_level_sweep_with_no_step_from_minus_20_to_0_dbv_says_its_whole_sweep_
     r = c.results("tvl")
     assert r["results"]["channels"]["L"]["worstTopWindow"] == "the whole sweep"
     assert r["verdict"]["metric"] == "Worst THD+N, the whole sweep"
-    t = tiles(tmp, c, ctl, "tvl", r)
-    assert "whole sweep" in t["At −20 dBV (100 mV)"][1] and "applies from −20" not in t["At −20 dBV (100 mV)"][1]
-    assert t["Steps"][1] == "15 dB apart · 1 kHz", t["Steps"]
+    f = SF.figures("tvl", r)
+    assert f["Worst THD+N"][1]["Over"] == "the whole sweep", f["Worst THD+N"]
+    assert f["Steps"][1]["How it stepped"] == "15 dB apart · 1 kHz", f["Steps"]
     c.set(tvl={"freq": 100.0, "stopAt": "1"})                         # changed after the run: the run on show is unchanged
-    t = tiles(tmp, c, ctl, "tvl", c.results("tvl"))
-    assert t["Steps"][1] == "15 dB apart · 1 kHz", t["Steps"]
+    f = SF.figures("tvl", c.results("tvl"))
+    assert f["Steps"][1]["How it stepped"] == "15 dB apart · 1 kHz", f["Steps"]
     # a sweep with steps from -20 to 0 dBV keeps the window's name
     c.set(tvl={"plan": "Custom", "list": "-30, -20, -10, 0", "freq": 1000.0})
     c.run("tvl", wait=True)
     r = c.results("tvl")
     assert r["verdict"]["metric"] == "Worst THD+N, −20 to 0 dBV"
-    t = tiles(tmp, c, ctl, "tvl", r)
-    assert t["At −20 dBV (100 mV)"][1] == "The limit applies from −20 to 0 dBV" and t["Steps"][1] == "10 dB apart · 1 kHz · stops above 1 %"   # this run had the stop
+    f = SF.figures("tvl", r)
+    assert f["Worst THD+N"][1]["Over"] == "−20 to 0 dBV" and f["Steps"][1]["How it stepped"] == "10 dB apart · 1 kHz · stops above 1 %"   # this run had the stop
 
 
 def test_a_frequency_sweep_s_steps_foot_says_settled_only_when_its_steps_did(app):
-    """window-8, the tvf foot: 'Every step settled' came from the Settling setting now, not from the steps of the run."""
+    """window-8, the tvf foot: 'Every step settled' came from the Settling setting now, not from the steps of the run.
+    (Changed on purpose: said in the Steps figure's Detail, from the run's presentation.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP)
     c.set(tvf={"pts": "3", "fft": 8192, "settle": None})
@@ -158,19 +161,19 @@ def test_a_frequency_sweep_s_steps_foot_says_settled_only_when_its_steps_did(app
     r = c.results("tvf")
     assert all(st.get("settled") is None for st in r["results"]["steps"])
     c.set(tvf={"settle": 0.05})                                        # changed after the run
-    t = tiles(tmp, c, ctl, "tvf", c.results("tvf"))
-    assert t["Steps"][1].startswith("Every step read once"), t["Steps"]
+    assert SF.figures("tvf", c.results("tvf"))["Steps"][1]["Settling"] == "every step read once"
     c.run("tvf", wait=True)
     r = c.results("tvf")
     assert all(st.get("settled") is True for st in r["results"]["steps"])
     c.set(tvf={"settle": None})
-    assert tiles(tmp, c, ctl, "tvf", r)["Steps"][1].startswith("Every step settled")
+    assert SF.figures("tvf", r)["Steps"][1]["Settling"] == "every step settled"
 
 
 def test_a_tone_too_few_bins_up_reads_no_harmonic_looked_for_and_the_level_sweep_names_the_tone_played(app):
     """sweeps2-9: at 192 kHz on 32768 points a step set at 20 Hz plays 17.58 Hz, on bin 3, where no harmonic can be looked
     for: the frequency sweep's 'THD at the first step' said 'no harmonic above the noise', and the level sweep's tiles
-    'At 20 Hz'. sweeps2-14: the level sweep's Steps foot said nothing of steps that never settled."""
+    'At 20 Hz'. sweeps2-14: the level sweep's Steps foot said nothing of steps that never settled. (Changed on purpose:
+    said by the figures of the run's presentation.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP, distortion=(0.02, 0.0))
     c.connect(demo=True, rate=192000)
@@ -179,18 +182,18 @@ def test_a_tone_too_few_bins_up_reads_no_harmonic_looked_for_and_the_level_sweep
     c.run("tvf", wait=True)
     r = c.results("tvf")
     assert r["results"]["fs"] == 192000 and r["results"]["steps"][0]["L"]["harmonicsUnread"]
-    rows, foot = tiles(tmp, c, ctl, "tvf", r)["THD at the first step"]
+    rows, _ = SF.figures("tvf", r)["THD, first step"]
     assert not any("no harmonic above the noise" in x for x in rows), rows
-    assert rows[0].startswith("L —") and "too low for this FFT size" in rows[0], rows
+    assert rows[0].split(" —")[0] in ("L", "L R") and "too few FFT bins" in rows[0], rows
     c.set(tvl={"freq": 20.0, "from": -20.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 32768})
     c.run("tvl", wait=True)
     r = c.results("tvl")
-    t = tiles(tmp, c, ctl, "tvl", r)
-    assert t["THD+N at 0 dBV"][1].startswith("At 17.6 Hz (set 20 Hz)"), t["THD+N at 0 dBV"]
-    assert t["Steps"][1] == "10 dB apart · 17.6 Hz (set 20 Hz)", t["Steps"]
+    f = SF.figures("tvl", r)
+    assert f["THD+N at 0 dBV"][1]["Tone"] == "17.6 Hz (set 20 Hz)", f["THD+N at 0 dBV"]
+    assert f["Steps"][1]["How it stepped"] == "10 dB apart · 17.6 Hz (set 20 Hz)", f["Steps"]
     r["results"]["steps"][0]["settled"] = False                      # a step that never settled, as a drifting device gives
-    t = tiles(tmp, c, ctl, "tvl", r)
-    assert t["Steps"][1].startswith("1 never settled · "), t["Steps"]
+    f = SF.figures("tvl", r)
+    assert f["Steps"][1]["Settling"] == "1 never settled" and "1 never settled" in f["Steps"][0][0], f["Steps"]
 
 
 # a canvas that takes every call, so the graph can be drawn and its model read
@@ -274,7 +277,8 @@ def test_tiny_figures_are_plain_decimals_never_exponent_notation(app):
 
 
 def test_the_ratio_and_threshold_tile_gives_the_knee_s_output_beside_its_input(app):
-    """window-15: help 'dynamics' says the output at the knee is given beside the threshold; the tile gave only the input."""
+    """window-15: help 'dynamics' says the output at the knee is given beside the threshold; the tile gave only the input.
+    (Changed on purpose: the level sweep's page is drawn from its presentation; the same figure, in every reading.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP)
     c.set(tvl={"plan": "Custom", "list": "-30, -20, -10", "fft": 8192})
@@ -282,13 +286,14 @@ def test_the_ratio_and_threshold_tile_gives_the_knee_s_output_beside_its_input(a
     r = c.results("tvl")
     for ch in "LR":
         r["results"]["channels"][ch]["dynamics"] = {"kind": "compression", "ratio": 4.0, "thresholdIn": -20.0, "thresholdOut": -14.5}
-    t = tiles(tmp, c, ctl, "tvl", r)["Ratio and threshold"]
-    assert t[0][0] == "L 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)", t
+    rows, _ = SF.figures("tvl", r)["Ratio of the static curve"]
+    assert rows[0] in ("L 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)", "L R 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)"), rows
 
 
 def test_a_mark_over_from_the_first_step_says_so_not_that_it_was_not_reached(app):
     """sweeps2-23: set at the output, 0.5 to 2 V, a device at 1.77 % THD+N on the first step: 'Output at 1 % THD+N —
-    not reached in this sweep', and the summary offered the largest output as if the device stayed under 1 % up to it."""
+    not reached in this sweep', and the summary offered the largest output as if the device stayed under 1 % up to it.
+    (Changed on purpose: the page draws each mark as a figure of its own, from the run's presentation.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP, distortion=(0.05, 0.0))
     c.set(tvl={"drive": "Output volts", "fromV": 0.5, "toV": 2.0, "step": 2.0, "floor": "Off"})
@@ -299,42 +304,43 @@ def test_a_mark_over_from_the_first_step_says_so_not_that_it_was_not_reached(app
     assert res["steps"][0]["L"]["thdn"] > -40.0 and L["outAt"]["1"] is None
     assert L["outAtWhy"]["1"] == "over" and L["outAtWhy"]["10"] == "never"
     assert "over 1 % THD+N from the first step" in res["summary"] and "largest output" not in res["summary"]
-    t = tiles(tmp, c, ctl, "tvl", r)
-    rows, foot = t["Output at 1 % THD+N"]
+    f = SF.figures("tvl", r)
+    rows, _ = f["Output at 1 % THD+N"]
     assert all("over 1 % from the first step" in x and "not reached" not in x for x in rows), rows
-    rows, foot = t["At 3 % and 10 %"]
-    assert all("over" not in x for x in rows) and foot.endswith("—: not reached"), (rows, foot)  # 3 % is reached, 10 % never
+    assert all("over" not in x and "—" not in x for x in f["Output at 3 % THD+N"][0]), f["Output at 3 % THD+N"]   # 3 % is reached
+    assert all("not reached in this sweep" in x for x in f["Output at 10 % THD+N"][0]), f["Output at 10 % THD+N"]  # 10 % never
     got = {row[0]: row[1:] for row in RD.readings_rows("tvl", res)}
     assert got["Output at 1 % THD+N"][0] == "— (over from the first step)" and got["Output at 10 % THD+N"][0] == "—"
     for ch in "LR":                                                        # a device over 3 % from the first step too
         res["channels"][ch]["outAt"]["3"] = None
         res["channels"][ch]["outAtWhy"]["3"] = "over"
-    rows, foot = tiles(tmp, c, ctl, "tvl", r)["At 3 % and 10 %"]
-    assert all(x.endswith("— / — over 3 % from the first step") for x in rows) and foot.endswith("or over from the first step where said"), (rows, foot)
+    rows, _ = SF.figures("tvl", r)["Output at 3 % THD+N"]
+    assert all("over 3 % from the first step" in x for x in rows), rows
 
 
 def test_a_frequency_sweep_names_the_harmonics_on_the_mains_and_a_best_thdn_of_noise_alone(app):
     """sweeps2-6, sweeps2-17: 'THD at the first step -59.1 dB' was 60, 120 and 180 Hz of hum read in H3, H6 and H9 of a
-    20.5 Hz tone; 'Best THD+N -106.7 dB at 16 kHz' was the noise alone, H2 above the band."""
+    20.5 Hz tone; 'Best THD+N -106.7 dB at 16 kHz' was the noise alone, H2 above the band. (Changed on purpose: the
+    page is drawn from its presentation, whose Best THD+N is read only where H2 and H3 lie in the band.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP, hum=[(60.0, 1e-4), (120.0, 1e-4), (180.0, 1e-4)])
     c.set(noise={"mains": 60}, tvf={"level": -40.0, "settle": None, "stop": 200.0})
     c.run("tvf", wait=True)
-    t = tiles(tmp, c, ctl, "tvf", c.results("tvf"))
-    rows = t["THD at the first step"][0]
+    f = SF.figures("tvf", c.results("tvf"))
+    rows = f["THD, first step"][0]
     assert all("left out: on the mains" in r and "H3" in r for r in rows), rows
     assert not any(r.split(" ")[1].startswith("<") for r in rows), rows     # no bound that counts the hum
-    assert "noise only" not in " ".join(t["Best THD+N"][0])
     c.set(tvf={"level": -10.0, "start": 12500.0, "stop": 20000.0})
     c.run("tvf", wait=True)
-    t = tiles(tmp, c, ctl, "tvf", c.results("tvf"))
-    assert all("noise only: its harmonics are above the band" in r for r in t["Best THD+N"][0]), t["Best THD+N"]
+    f = SF.figures("tvf", c.results("tvf"))
+    assert all("no step has H2 and H3 in the band" in r for r in f["Best THD+N"][0]), f["Best THD+N"]
+    assert all("above the band" in r for r in f["Best THD+N, over every step"][0]), f["Best THD+N, over every step"]
 
 
 def test_the_largest_gain_change_names_each_channel_s_own_level_to_0_01_db(app):
     """sweeps2-22: 'Gain, largest change L +0.2100 dB R −1.0000 dB · … · the largest at −40.0 dBV': the left channel's
     level under both figures (the right's is at 0 dBV), and four decimals (sweeps2-11). Each row names its own level, to
-    0.01 dB; a channel that didn't play says so."""
+    0.01 dB; a channel that didn't play says so. (Changed on purpose: drawn from the run's presentation.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP)
     c.set(tvl={"from": -40.0, "to": 0.0, "step": 10.0, "floor": "Off"})
@@ -343,25 +349,25 @@ def test_the_largest_gain_change_names_each_channel_s_own_level_to_0_01_db(app):
     ch = r["results"]["channels"]
     ch["L"].update(gainDeparture=0.21, departureAt=-40.0)
     ch["R"].update(gainDeparture=-1.0, departureAt=0.0)
-    rows, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    rows, _ = SF.figures("tvl", r)["Gain, largest change"]
     assert rows == ["L +0.21 dB at −40.0 dBV", "R −1.00 dB at 0.0 dBV"], rows
-    assert "largest at" not in foot, foot
     by = {row[0]: row[1:] for row in RD.readings_rows("tvl", r["results"])}
     assert by["Gain, largest change"] == ["0.21 dB", "-1.00 dB"], by["Gain, largest change"]
     # only the left played: the right says so, and the left still names its level
     r["results"]["channelsPlayed"] = "L"
     ch["R"] = None
-    rows, _ = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    rows, _ = SF.figures("tvl", r)["Gain, largest change"]
     assert rows[0] == "L +0.21 dB at −40.0 dBV" and rows[1] == "R — not playing", rows
     # every step's tone in the noise: a dash that says so
     ch["L"].update(gainDeparture=None, departureAt=None, departureLeftOut=5)
-    rows, _ = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    rows, _ = SF.figures("tvl", r)["Gain, largest change"]
     assert rows[0] == "L — every step in the noise", rows
 
 
 def test_the_largest_gain_change_foot_counts_only_the_steps_it_was_taken_over(app):
     """sweeps-09-b16-1: the foot said 'across all 17 levels' while the figure left out the 10 steps in the noise, and
-    'across all 3 levels' beside its own 'every step in the noise'. It names the steps actually used, of the sweep's."""
+    'across all 3 levels' beside its own 'every step in the noise'. It names the steps actually used, of the sweep's.
+    (Changed on purpose: said in the figure's Detail, drawn from the run's presentation.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP)
     c.set(tvl={"from": -40.0, "to": 0.0, "step": 10.0, "floor": "Off"})
@@ -369,25 +375,21 @@ def test_the_largest_gain_change_foot_counts_only_the_steps_it_was_taken_over(ap
     r = c.results("tvl")
     ch, n = r["results"]["channels"], len(r["results"]["steps"])
     assert all(ch[x]["departureSteps"] == n for x in "LR"), (ch["L"]["departureSteps"], n)
-    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
-    assert foot == f"Against the gain where the sweep is cleanest, across all {n} levels", foot
+    against = lambda: SF.figures("tvl", r)["Gain, largest change"][1]["Against"]      # noqa: E731
+    assert against() == f"the gain where the sweep is cleanest, across all {n} levels", against()
     ch["L"].update(departureSteps=2, departureLeftOut=n - 2)
     ch["R"].update(departureSteps=2, departureLeftOut=n - 2)
-    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
-    assert foot == f"Against the gain where the sweep is cleanest, across 2 of {n} levels", foot
+    assert against() == f"the gain where the sweep is cleanest, across 2 of {n} levels", against()
     ch["R"].update(departureSteps=3, departureLeftOut=n - 3)
-    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
-    assert foot == f"Against the gain where the sweep is cleanest, across L 2, R 3 of {n} levels", foot
+    assert against() == f"the gain where the sweep is cleanest, across L 2, R 3 of {n} levels", against()
     for x in "LR":
         ch[x].update(gainDeparture=None, departureAt=None, departureSteps=0, departureLeftOut=n)
-    rows, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
-    assert foot == "Against the gain where the sweep is cleanest" and "across" not in foot, foot
+    assert against() == "the gain where the sweep is cleanest", against()
     # only the right played, 4 of its steps used: the count is the right's alone
     r["results"]["channelsPlayed"] = "R"
     ch["L"] = None
     ch["R"].update(gainDeparture=0.03, departureAt=-40.0, departureSteps=4, departureLeftOut=n - 4)
-    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
-    assert foot == f"Against the gain where the sweep is cleanest, across 4 of {n} levels", foot
+    assert against() == f"the gain where the sweep is cleanest, across 4 of {n} levels", against()
 
 
 def test_a_crosstalk_run_line_names_each_direction_s_level_when_they_differ(app):

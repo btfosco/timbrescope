@@ -975,7 +975,7 @@
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
           R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points'),
-          R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'xtalk'),
+          R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'stepped'),
           R.txt('Channels', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
         panel('The channel listening', 'xtalk', [R.txt('Its input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk')])];

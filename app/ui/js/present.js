@@ -125,7 +125,13 @@
   };
   // the limit's grade of the figure it graded: PASS or FAIL, a limit's words alone
   const gradeChip = (p, f, r) => {
-    const g = p.grade, v = ownVerdict(p, r);
+    const g = p.grade, v = ownVerdict(p, r), S = QA.settings() || {};
+    // a limit no channel could be graded against: said on the figure it grades, each channel's words in its title (as
+    // every tile said it)
+    if (!(r && r.verdict) && r && r.ungraded && S.limits && S.limits.on && f.id === (p.gradeFigure || (g && g.figure))) {
+      const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
+      return why ? `<span class="fv ungraded" title="${esc(why)}">Not graded</span>` : '';
+    }
     if (!g || !g.inForce || !v || g.figure !== f.id || !g.own) return '';
     const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on some channels'] : ['pass', 'PASS'];
     return `<span class="fv ${w[0]}">${esc(w[1])}</span>`;

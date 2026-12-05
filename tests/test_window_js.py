@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+import sweep_figures as SF  # noqa: E402
+
 pytest.importorskip("matplotlib")                    # the app's server pulls in the plots
 if sys.platform != "darwin" or not shutil.which("osascript"):
     pytest.skip("the window's scripts are run in JavaScriptCore through osascript (macOS)", allow_module_level=True)
@@ -937,8 +939,9 @@ def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
          "at1k": {"hz": 1000, "db": -95.0, "floor": None}, "at10k": None, "at20k": None, "worst": {"hz": 1000, "db": -95.0, "bound": False}, "counted": 2,
          "boundMax": -123.0, "floorBest": -130}
     res = {"directions": {"LR": d, "RL": d}, "level": -10}
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
-    assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
+    # (changed on purpose: the crosstalk page is drawn from its run's presentation)
+    f = SF.figures("xtalk", res)
+    assert "At 16 kHz" in f and "At 20 kHz" not in f and all("<−123 dB" in x for x in f["At 16 kHz"][0]), f["At 16 kHz"]
 
 
 def test_the_response_into_a_loudspeaker_names_the_reference_it_is_against_in_the_window(app):
@@ -990,13 +993,13 @@ def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app)
          "unheard": [1000, 20000], "lone": []}
     res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Sweep",
            "channels": {"L": {"worst": None, "worstIsBound": False, "under": -129}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-").replace("\u00A0", " ")))
-    worst = t[t.find("Worst"):t.find("At 1 kHz")]
+    # (changed on purpose: the crosstalk page is drawn from its run's presentation)
+    f = SF.figures("xtalk", res)
+    worst = f["Worst"][0]
     assert "R→L — not read: no tone on the driven input" in worst, worst
-    assert "&lt; -129 dB below the noise everywhere" in worst, worst
-    top = t[t.find("At 20 kHz"):]
-    assert "R→L — " in top and "R→L &lt;" not in top, top
+    assert "L→R <−129 dB below the noise at every step" in worst, worst
+    top = f["At 20 kHz"][0]
+    assert top[1].startswith("R→L — ") and "<" not in top[1], top
 
 
 def test_a_crosstalk_sweep_whose_response_came_late_says_so_not_that_the_input_was_silent(app):
@@ -1011,11 +1014,10 @@ def test_a_crosstalk_sweep_whose_response_came_late_says_so_not_that_the_input_w
     res = {"directions": {"LR": q, "RL": dead}, "level": -10, "method": "Sweep",
            "channels": {"L": {"worst": None, "worstIsBound": False, "under": None}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
     got = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
-              " QA.report = function (where, e) { throw e; }; var t = QA.tiles('xtalk');"
+              " QA.report = function (where, e) { throw e; }; var t = '';"
               " document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk'); var M = QA.graph.model();"
               " return { t: t, cur: M.cursor(0.5).parts.map(function (p) { return p.t; }) };")
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", got["t"].replace("\u00A0", " ")))
-    worst = t[t.find("Worst"):t.find("At 1 kHz")]
+    worst = SF.figures("xtalk", res)["Worst"][0]                     # (the page drawn from its run's presentation)
     assert "L→R — not read: the response came too late" in worst, worst
     assert "R→L — not read: no tone on the driven input" in worst, worst                  # a silent input keeps its words
     cur = " | ".join(got["cur"])
@@ -1037,12 +1039,10 @@ def test_a_crosstalk_worst_where_no_one_tone_stands_clear_says_so_with_its_scatt
     q = dict(d, worst={"hz": 1000, "db": -130.0, "bound": True, "noneClear": True, "nearFloor": True, "spread": 1.6,
                        "reading": -133.0, "counted": 2})
     res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Stepped"}
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-").replace("\u00A0", " ")))
-    worst = t[t.find("Worst"):t.find("At 1 kHz")]
-    assert "L→R &lt; -116 dB no one tone stands clear: the largest of 2 readings, ±0.4 dB each" in worst, worst
-    assert "R→L &lt; -130 dB near the floor: the largest of 2 readings, ±2 dB each" in worst, worst
-    assert "at 10 kHz" not in worst, worst
+    worst = SF.figures("xtalk", res)["Worst"][0]                     # (the page drawn from its run's presentation)
+    assert "L→R <−116 dB no one tone stands clear: the largest of 2 readings, ±0.4 dB each" in worst, worst
+    assert "R→L <−130 dB near the floor: the largest of 2 readings, ±2 dB each" in worst, worst
+    assert not any("at 10 kHz" in x for x in worst), worst
 
 
 def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_below_the_noise(app):
@@ -1058,17 +1058,13 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
          "at10k": {"hz": 10000, "db": -110.37, "floor": None, "dp": 0}, "at20k": None, "worst": {"hz": 10000, "db": -110.37, "bound": False, "dp": 0},
          "counted": 2, "boundMax": -131.0, "floorBest": -140}
     q = dict(d, at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": q}, "level": -10}) + " }; return QA.tiles('xtalk');")
-    t = t.replace("\u2212", "-").replace("\u00A0", " ").replace("\u00a0", " ")
-    one = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("At 1 kHz"):t.find("At 10 kHz")]))
-    assert "&lt; -126 dB the leak at one tone beside it is below the noise" in one, one
-    ten = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("At 10 kHz"):]))
-    assert "L→R -110 dB" in ten and "-110.4" not in ten, ten                        # near its floor: whole dB
-    worst = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("Worst"):t.find("At 1 kHz")]))
-    assert "L→R -110 dB" in worst, worst
-    assert "&lt; -130 dB below the noise" in one, one                                  # a noise bound, rounded up to whole dB
-    # the footnote names both kinds its rows show: L→R's mark beside a counted tone, R→L's under the noise (gate-b6-n4)
-    assert "a bound, read from the tones either side" in one and "too small to tell from the noise there" in one, one
+    # (changed on purpose: the crosstalk page is drawn from its run's presentation, each point's reason beside it)
+    f = SF.figures("xtalk", {"directions": {"LR": d, "RL": q}, "level": -10})
+    one, ten, worst = f["At 1 kHz"][0], f["At 10 kHz"][0], f["Worst"][0]
+    assert one[0] == "L→R <−126 dB a bound, from the steps either side", one
+    assert "L→R −110 dB" in ten[0] and "−110.4" not in ten[0], ten                     # near its floor: whole dB
+    assert worst[0].startswith("L→R −110 dB"), worst
+    assert one[1] == "R→L <−130 dB below the listening input's noise", one              # a noise bound, rounded up to whole dB
     cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
                                                     "at60": None, "at50": None, "at20k": None,
                                                     "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},
@@ -1100,9 +1096,8 @@ def test_a_mark_beside_a_tone_made_a_bound_by_hum_says_the_hum_not_below_the_noi
          "driven": [0, 0, 0], "at10k": None, "at20k": None, "hum": [1000.0], "mainsOther": [],
          "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
          "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": d}, "level": -10}) + " }; return QA.tiles('xtalk');")
-    one = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")[t.find("At 1 kHz"):t.find("At 10 kHz")]))
-    assert "&lt; -100 dB a bound: the hum at a tone beside it" in one and "below the noise" not in one, one
+    one = SF.figures("xtalk", {"directions": {"LR": d, "RL": d}, "level": -10})["At 1 kHz"][0]     # (its presentation)
+    assert all(x.endswith("<−100 dB the hum beside it was in its reading") and "noise" not in x for x in one), one
 
 
 def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
@@ -1939,22 +1934,27 @@ def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in
     assert job["state"] == "done" and len(res["retaken"]) == 1 and [round(m["f"]) for m in res["missing"]] == [5024]
     lines = [e["text"] for e in c.log() if e["kind"] == "job" and "retaken" in e["text"]]
     assert lines == ["Stepped frequency sweep: 1 point retaken: 2 kHz · 1 point left out: 5.02 kHz"]
-    t = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(got) + "; return QA.tiles('tvf');")
-    assert "1 point retaken, 1 left out (left out: 5.02 kHz)" in t and "read once" not in t      # one was read twice
+    # (changed on purpose: the page is drawn from its run's presentation: a notice, and each step a row saying so)
+    p = SF.present("tvf", got)
+    n = [x["text"] for x in p["notices"] if x["cause"] == "sweep.points_left_out"]
+    assert n and n[0].startswith("Left out of the curve: 1 step (5.02 kHz)"), p["notices"]
+    assert sum(1 for fl in p["steps"]["flags"] if "left out" in fl) == 1 and sum(1 for fl in p["steps"]["flags"] if "read again" in fl) == 1
+    steps = next(f for f in p["figures"] if f["id"] == "steps")
+    assert steps["per"]["LR"]["why"] == "1 left out, 1 read again" and "Settling" not in {d[0] for d in steps["detail"]}
     # a page with no Steps tile shows a tile of its own, only when there is something to say
     d = {"f": [1000, 10000], "db": [-95.0, -90.0], "floor": [-130, -130], "bound": [-125, -125], "driven": [0, 0],
          "at1k": {"hz": 1000, "db": -95.0, "floor": None}, "at10k": {"hz": 10000, "db": -90.0, "floor": None}, "at20k": None,
          "worst": {"hz": 10000, "db": -90.0, "bound": False}, "counted": 2, "boundMax": None, "floorBest": -130}
     xt = {"directions": {"LR": d, "RL": d}, "level": -10, "retaken": [], "missing": [{"f": 5000.0, "dbv": -10.0, "why": "no tone", "driven": "L"}]}
     xt["retaken"], xt["retakenDriven"] = [2000.0, 2000.0], ["L", "R"]
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(xt) + " }; return QA.tiles('xtalk');")
-    # each figure named in its own row, never a pair under an L R badge (which reads as left / right); each point with its way
-    assert "Retaken and left out" in t and "What is left out isn’t in the curve, nor graded" in t and " / 1<" not in t
-    assert '>2</span><span class="tunit">retaken</span><span class="tsub num">2 kHz L→R, 2 kHz R→L<' in t
-    assert '>1</span><span class="tunit">left out</span><span class="tsub num">5 kHz L→R<' in t
+    p = SF.present("xtalk", xt)
+    left = [r for r, fl in zip(p["steps"]["rows"], p["steps"]["flags"]) if "left out" in fl]
+    assert len(left) == 1 and left[0][0] == "5000.0 Hz" and left[0][-1].startswith("left out: no tone"), left
+    steps = next(f for f in p["figures"] if f["id"] == "steps")
+    assert steps["per"]["LR"]["why"] == "1 left out, 2 read again", steps["per"]
     xt["missing"], xt["retaken"], xt["retakenDriven"] = [], [], []
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(xt) + " }; return QA.tiles('xtalk');")
-    assert "Retaken and left out" not in t
+    p = SF.present("xtalk", xt)
+    assert not any("left out" in fl for fl in p["steps"]["flags"]) and not next(f for f in p["figures"] if f["id"] == "steps")["per"]["LR"]["why"]
     # a level sweep set at the output names a level left out by the output it aimed at, as the server's words do
     c.set(tvl={"settle": None, "floor": "Off", "drive": "Output volts", "fromV": 0.01, "toV": 1.0, "step": 6.0})
     ctl.qa.transport.spoil = [{"hz": 1000.0, "dbv": -28.0, "faults": ["silent", "silent"]}]
@@ -1964,8 +1964,8 @@ def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in
     out_v = 10 ** (miss[0]["target"] / 20)                                # the output it aimed at, not the generator's dBV
     said = f"{float(f'{out_v * 1000:.3g}'):g} mV"
     assert job["state"] == "done" and len(miss) == 1 and got["results"]["summary"].endswith(f"· 1 point left out ({said}), not graded")
-    t = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(got) + "; return QA.tiles('tvl');")
-    assert f"1 point left out (left out: {said})" in t
+    p = SF.present("tvl", got)
+    assert sum(1 for fl in p["steps"]["flags"] if "left out" in fl) == 1
 
 
 def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_undoes_the_step_before(app):
@@ -2186,25 +2186,22 @@ def test_the_steps_tiles_read_the_run_not_the_page_and_plan_as_the_engine_plays(
     tvf, tvl = c.results("tvf"), c.results("tvl")
     assert {st["settled"] for st in tvf["results"]["steps"]} == {None}
     c.set(tvf={"settle": 0.05}, tvl={"freq": 2000.0, "step": 2.0, "stopAt": 10})
-    ans = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(tvf) + "; QA.S.results.tvl = " + json.dumps(tvl) + "; return { tvf: QA.tiles('tvf'), tvl: QA.tiles('tvl') };")
-    t, lv = _steps_tile(ans["tvf"]), _steps_tile(ans["tvl"])
-    assert "Every step read once" in t and "settled" not in t, t
-    assert "5 dB apart · 1 kHz" in lv and "2 kHz" not in lv and "stops above" not in lv, lv
-    # the At −20 dBV tile says when the limit's window held no step and the whole sweep is graded
+    # (changed on purpose: the pages are drawn from their run's presentation; the run's own steps in its Steps figure)
+    t, lv = SF.figures("tvf", tvf)["Steps"][1], SF.figures("tvl", tvl)["Steps"][1]
+    assert t.get("Settling") == "every step read once", t
+    assert lv["How it stepped"] == "5 dB apart · 1 kHz", lv
+    # the worst THD+N says when the limit's window held no step and the whole sweep is graded
     for ch in tvl["results"]["channels"].values():
         if ch:
             ch["worstTopWindow"] = "the whole sweep"
-    t20 = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(tvl) + "; return QA.tiles('tvl');")
-    assert "No step from −20 to 0 dBV: the limit applies to the whole sweep" in t20
-    # before a run: 734 Hz to 23.5 kHz by octaves at 48 kHz plays five tones, not the sixth (above 21.6 kHz)
+    assert SF.figures("tvl", tvl)["Worst THD+N"][1]["Over"] == "the whole sweep"
+    # before a run: the time the sweep takes, its averages in it (the plan tile is gone with the page's tiles)
     c.set(tvf={"pts": "1", "start": 734.0, "stop": 23488.0, "avg": 1, "settle": None})
-    js = "QA.S.results.tvf = null; return QA.tiles('tvf');"
-    one = _steps_tile(run(tmp, c, ctl, js))
+    js = "return QA.sweepTime('tvf', QA.settings().tvf, QA.stepPoints(QA.settings().tvf, 'tvf'));"
+    one = run(tmp, c, ctl, js)
     c.set(tvf={"avg": 16})
-    many = _steps_tile(run(tmp, c, ctl, js))
-    assert one.startswith("Steps L R 5 ≈"), one
-    secs = lambda s: float(re.search(r"≈ ([\d.]+) s", s).group(1))                     # noqa: E731
-    assert secs(many) > 8 * secs(one), (one, many)                                       # 16 averages: about 16 times as long
+    many = run(tmp, c, ctl, js)
+    assert many > 8 * one, (one, many)                                                   # 16 averages: about 16 times as long
 
 
 def test_the_level_sweep_s_own_limit_in_the_limits_view_names_the_window_its_verdict_graded(app):
@@ -3691,13 +3688,13 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
     res = c.results("tvl")
     nm = res["results"]["noiseMod"]
     assert nm["rangesChanged"] is True and len(nm["ranges"]) > 1 and nm["L"]["worst"]["excessDb"] is None
-    ans = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(res) + "; QA.S.server.view.page = 'tvl'; return { line: QA.pages.runLine('tvl'), tiles: QA.tiles('tvl') };")
+    # (changed on purpose: drawn from the run's presentation: its flag and notice name the cause, its figure no value)
     rs = ", ".join(("+" if r >= 0 else "−") + str(abs(r)) for r in nm["ranges"])
-    assert "suspect: the input range changed over the sweep (" + rs.replace("−", "-") + " dBV)" in ans["line"], ans["line"]
-    assert "suspect: noise modulation" not in ans["line"]
-    i = ans["tiles"].index("Noise modulation")
-    tile = ans["tiles"][i:i + 1500]
-    assert "over chance" not in tile and tile.count("not judged: the input range changed (" + rs + " dBV)") == 2, tile
+    p = SF.present("tvl", res)
+    assert p["flags"] and p["flags"][0]["text"] == "The input range changed: noise modulation not judged", p["flags"]
+    assert not any("noise modulation" in x["text"].lower() and "judged" not in x["text"] for x in p["notices"])
+    rows = SF.figures("tvl", res)["Noise modulation, largest"][0]
+    assert all("over chance" not in x and x.endswith("not judged: the input range changed (" + rs + " dBV)") for x in rows), rows
 
 
 def test_the_noise_modulation_help_says_the_tile_gives_no_figure_when_the_range_changed():
@@ -4153,15 +4150,14 @@ def test_crosstalk_and_cmrr_footnotes_name_the_kind_of_bound_the_rows_show(app):
          "driven": [0] * 4, "at10k": None, "at20k": None, "hum": [1000.0, 20000], "mainsOther": [],
          "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
          "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": d}, "level": -10}) + " }; return QA.tiles('xtalk');")
-    one, top = foot(t, "At 1 kHz"), foot(t, "At 20 kHz")
-    assert "hum" in one and "too small to tell" not in one, one
-    assert "hum" in top and "too small to tell" not in top, top
-    assert "a bound: the hum at a tone beside it" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tile(t, "At 20 kHz")))
+    # (changed on purpose: the crosstalk page is drawn from its presentation, each point's bound named beside it)
+    f = SF.figures("xtalk", {"directions": {"LR": d, "RL": d}, "level": -10})
+    one, top = f["At 1 kHz"][0], f["At 20 kHz"][0]
+    assert all("hum" in x and "noise" not in x for x in one), one
+    assert all("hum" in x and "noise" not in x for x in top), top
     q = dict(d, hum=[], at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": q}, "level": -10}) + " }; return QA.tiles('xtalk');")
-    one = foot(t, "At 1 kHz")
-    assert "too small to tell from the noise there" in one and "hum" in one, one          # both kinds, each named
+    one = SF.figures("xtalk", {"directions": {"LR": d, "RL": q}, "level": -10})["At 1 kHz"][0]
+    assert "hum" in one[0] and one[1].endswith("below the listening input's noise"), one          # both kinds, each named
     ch = {"worst": {"db": 62.3, "hz": 1000.0, "bound": True}, "floorWorst": 121.0, "counted": 2,
           "at50": None, "at60": None, "at1k": None, "at10k": None, "at20k": None}
     cm = {"channelsPlayed": "L", "graph": {"L": {"hum": [1000.0], "mainsOther": []}, "R": None}, "channels": {"L": ch, "R": None}}
