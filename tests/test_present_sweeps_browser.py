@@ -111,3 +111,15 @@ def test_the_readability_check_finds_a_step_table_run_past_its_box(browser, tmp_
              {"eval": breaks}, {"eval": "QA.unreadable()"}]
     got = [x for x in _measured(browser, tmp_path, "aw_tvf", (1280, 800), steps) if isinstance(x, list)]
     assert got[0] == [] and got[1], got
+
+
+def test_every_step_is_one_table_whose_rows_pick_a_step_for_its_spectrum(browser, tmp_path):
+    """The steps are one table, the presentation's: a row picks its step, and under the graph is only that step's
+    spectrum and waveform (and the run's data), never a second table of the steps."""
+    pick = ("(function () { var t = document.querySelector('#tiles .dt.steps tr[data-act=step-pick][data-i=\"2\"]'); if (t) t.click(); return !!t; })()")
+    look = ("(function () { var s = document.getElementById('steps'); return { pick: QA.S.ui.stepPick && QA.S.ui.stepPick.i,"
+            " tables: s ? s.querySelectorAll('.table-row, table').length : 0, head: s ? s.textContent.slice(0, 60) : '' }; })()")
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": pick}, {"wait": 600}, {"eval": look}]
+    got = _measured(browser, tmp_path, "aw_tvf", (1440, 900), steps)
+    seen = [x for x in got if isinstance(x, dict)][-1]
+    assert got[1] is True and seen["pick"] == 2 and seen["tables"] == 0 and "spectrum and waveform" in seen["head"], seen

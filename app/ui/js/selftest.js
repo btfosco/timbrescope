@@ -680,9 +680,11 @@
       await choose('select[data-set="tvf.settle"]', 'null');
       await until('settings', () => QA.settings().tvf.fft === 8192 && QA.settings().tvf.settle === null && QA.settings().tvf.pts === '1');
       const r = await runOnce('tvf', 120000);
-      await until('the steps table', () => $$('#steps .table-row').length === r.results.steps.length);
+      // every step a row of the page's one table of steps (Every step), each row picking its step's preview
+      await click('#tiles [data-act="present-detail"][data-fig="#steps"]');
+      await until('the steps table', () => $$('#tiles .dt.steps tbody tr[data-act="step-pick"]').length === r.results.steps.length);
       // a step's preview: click the first, then Next, then close it
-      await click('#steps [data-act="step-pick"][data-i="0"]');
+      await click('#tiles .dt.steps [data-act="step-pick"][data-i="0"]');
       await until('step 1 previewed', () => QA.S.stepPrev[r.runId + ':0'] && $('#prevSpec') && $('#prevSpec').width > 0);
       await click('#steps [data-act="step-move"][data-d="1"]');
       await until('step 2 previewed', () => QA.S.stepPrev[r.runId + ':1'] && QA.S.ui.stepPick.i === 1);
@@ -772,7 +774,8 @@
       await until('settings', () => QA.settings().tvl.from === -20 && QA.settings().tvl.step === 5 && QA.settings().tvl.fft === 8192);
       const r = await runOnce('tvl', 120000);
       await choose('select[data-set="tvl.show"]', 'Noise modulation');
-      await until('the noise by band, a curve a step, and its tile', () => QA.graph.model() && QA.graph.model().kind === 'noisemod' && QA.graph.model().series.length >= 4 && $('[data-tile="noise_mod"]'));
+      // (its figure in the presentation: a reading of every reading, its card offered by Cards…)
+      await until('the noise by band, a curve a step, and its figure', () => QA.graph.model() && QA.graph.model().kind === 'noisemod' && QA.graph.model().series.length >= 4 && ((QA.S.results.tvl || {}).present || { figures: [] }).figures.some((f) => f.id === 'noiseMod'));
       for (const v of ['Output level', 'Gain', 'THD+N']) { await choose('select[data-set="tvl.show"]', v); await until(v, () => QA.settings().tvl.show === v); }
       return r.results.summary;
     });

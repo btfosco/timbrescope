@@ -184,11 +184,11 @@
   // (tips: a row each, {column: words} for a cell that says why it is as it is when pointed at, as a dash not worked out)
   // (top: [[a group's name, the columns it spans], ...] over the header, where a name is split into columns)
   // (on: the rows to mark, as the steps a figure was read at)
-  const tableHtml = (head, rows, cls, numeric, more, tips, top, on) => {
+  const tableHtml = (head, rows, cls, numeric, more, tips, top, on, rowAttr) => {
     const rowHeads = /^(Record|Reading|Channel|Frequency|Generator|Level)$/.test((head || [])[0] || ''), figs = P.figureColumns(head, rows, numeric);
     let col = 0;
     const groups = top && top.some((g) => g[0]) ? `<tr class="dt-top">${top.map((g) => { const at = col; col += g[1]; return `<th scope="colgroup" colspan="${g[1]}" class="${g[0] && figs[at] ? 'n grp' : 'what'}">${esc(g[0])}</th>`; }).join('')}</tr>` : '';
-    return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}>${r.map((x, i) => {
+    return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}${rowAttr ? rowAttr(ri) : ''}>${r.map((x, i) => {
       const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>All it found</summary><div>${escNb(more[ri])}</div></details>` : '';
       const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(cellText(x) + ': ' + tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
       return i === 0 && rowHeads ? `<th scope="row" class="what">${said}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${said}${add}</td>`;
@@ -236,7 +236,10 @@
   const stepsHtml = (page, p, on) => {
     const t = p.steps || {};
     if (!(t.rows || []).length) return '<div class="ck-words">No step was read.</div>';
-    return scrollBox(tableHtml(t.head, t.rows, 'steps', t.numeric, null, null, t.top, on || []), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
+    // (an analogue run's step: its row picks it, its spectrum and waveform drawn under the graph)
+    const run = runOf(page), pick = QA.S.ui.stepPick && QA.S.ui.stepPick.run === run ? QA.S.ui.stepPick.i : null;
+    const attr = t.index && p.source === 'analogue' ? (ri) => (t.index[ri] === null || t.index[ri] === undefined ? '' : ` class="pick${pick === t.index[ri] ? ' picked' : ''}${(on || []).indexOf(ri) >= 0 ? ' on' : ''}" data-act="step-pick" data-i="${t.index[ri]}" data-run="${esc(run)}" tabindex="0" title="Its spectrum and waveform, under the graph"`) : null;
+    return scrollBox(tableHtml(t.head, t.rows, 'steps', t.numeric, null, null, t.top, attr ? [] : on || [], attr), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
   };
   // a figure's text with its unit, as its card draws it
   const figText = (c) => { const v = unsigned0(String((c || {}).text || '—')); return v + ((c || {}).unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' && c.kind !== 'count' ? (c.unit === '°' ? '' : ' ') + c.unit : ''); };
