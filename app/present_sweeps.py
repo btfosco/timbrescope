@@ -381,9 +381,14 @@ def _tvf_table(res: Dict[str, Any], steps: List[dict], played: str) -> Dict[str,
 # -- the level sweep ------------------------------------------------------------------------------------------------------
 
 def _out_text(v: Any, unit: str) -> str:
+    """An output in watts or volts as the window has always printed it (core.js QA.wParts, QA.vParts)."""
     if not _ok(v):
         return DASH
-    return T.num(float(v), "W" if unit == "W" else "V")
+    x = float(v)
+    if unit == "W":
+        return (f"{x:.1f} W" if x >= 100 else f"{x:.3f} W" if x >= 1 else f"{PR._plain(x * 1e3, 4)} mW" if x >= 1e-3
+                else f"{PR._plain(x * 1e6, 3)} µW")
+    return f"{x:.3f} V" if x >= 1 else f"{PR._plain(x * 1e3, 4)} mV" if x >= 1e-3 else f"{PR._plain(x * 1e6, 3)} µV"
 
 
 def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
