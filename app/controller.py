@@ -10464,6 +10464,14 @@ class Controller:
         self.analysis_mode[m] = mode
         self._mode_run[m] = self.current.get(m)
 
+    def _work_out_again(self, m: str) -> None:
+        """(the lock held) The run on show worked out again because what its analysis takes beside the settings changed
+        (the user's weighting curve, the response correction): a page built on `present` then shows it analysed again,
+        and says so, as it does after an analysis setting is changed."""
+        if m in PR.PAGES:
+            self._set_mode(m, "analysed again")
+        self._reanalyse(m)
+
     def _reanalyse(self, m: str) -> None:
         rid = self.current[m]
         if not rid:
@@ -11225,7 +11233,7 @@ class Controller:
                 pts = self._weighting_points(points)
                 self.settings["userWeighting"] = {"name": (str(name or "User").strip() or "User")[:60], "points": pts}
             for m in self._on_the_user_curve():
-                self._reanalyse(m)
+                self._work_out_again(m)
             self._save_settings()
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
@@ -11446,7 +11454,7 @@ class Controller:
     def _fr_changed(self) -> dict:
         for m in ("fr", "tvf", "tvl"):                 # the stepped sweeps take the stored calibration out too (D10)
             if self.current[m]:
-                self._reanalyse(m)
+                self._work_out_again(m)
         self._save_settings()
         self._bump()
         return self.fr_correction()
@@ -12006,7 +12014,7 @@ class Controller:
                     again |= {"fr", "tvf", "tvl"}
                 for m in sorted(again):
                     if self.current[m] and self._stamps.get(m) == stamps0.get(m):
-                        self._reanalyse(m)
+                        self._work_out_again(m)
                 if "moreLimits" in moved:
                     self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
                 self._save_settings()
