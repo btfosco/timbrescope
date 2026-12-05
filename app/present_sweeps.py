@@ -669,10 +669,10 @@ def _against_own(c: Dict[str, Any], dev: Optional[float], counted: bool, own_v: 
     if own_bound and margin < THREE_TIMES_DB:
         c.update(standing="not judged", why=f"the analyzer's own here is only a bound ({own_t})")
     elif margin < 1.0:
-        c.update(standing="limited by the analyzer", why="can't be told from the analyzer's own", limitOf="loopback crosstalk")
+        c.update(standing="limited by the analyzer", why="can't be told from the analyzer's own", limitOf="crosstalk")
     elif margin < THREE_TIMES_DB:
         c.update(standing="limited by the analyzer", why=f"only {_m(margin, 1)} dB above the analyzer's own",
-                 limitOf="loopback crosstalk")
+                 limitOf="crosstalk")
     else:
         c["why"] = f"{_m(margin, 1)} dB above the analyzer's own"
 
