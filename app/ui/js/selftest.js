@@ -1991,8 +1991,9 @@
       const played = order();
       if (played.some((v, k) => v !== k)) throw new Error('not in the order played to begin with: ' + played.join());
       await click('#tiles .dt.steps [data-act="steps-sort"][data-col="1"]');           // THD+N, the left channel
-      const res = QA.S.results.tvf.results.steps;
-      await until('the worst THD+N first', () => { const o = order(); const v = o.map((k) => (res[k].L ? res[k].L.thdn : null)).filter((y) => y !== null); return o.join() !== played.join() && v.every((y, k) => !k || v[k - 1] >= y - 0.05); });
+      // (read as the table shows it: the column's figures, largest first, those with none after them)
+      const col = () => $$('#tiles .dt.steps tbody tr[data-act="step-pick"]').map((e) => QA.present.sortValue((e.children[1] || {}).textContent));
+      await until('the worst THD+N first', () => { const v = col(), f = v.filter((y) => y !== null); const gap = v.indexOf(null); return order().join() !== played.join() && f.every((y, k) => !k || f[k - 1] >= y) && (gap < 0 || v.slice(gap).every((y) => y === null)); });
       await click('#tiles .dt.steps [data-act="steps-sort"][data-col="0"]');
       await until('highest frequency first', () => order()[0] === played.length - 1);
       await click('#tiles .dt.steps [data-act="steps-sort"][data-col="0"]');
