@@ -10470,6 +10470,16 @@ class Controller:
             self._results[m] = None
             return
         try:
+            # a DAC run read with the analysis settings it was made with: its own results, as measured (analysing its
+            # recording again would give them again, and holds the window the while: seconds to a minute)
+            rec = self.session.run_record(rid)
+            if isinstance(rec.get("results"), dict) and E.is_generic(rec["results"]) and isinstance(rec.get("settings"), dict) \
+                    and not self._analysis_differs(m, rec["settings"]):
+                self._results[m] = rec["results"]
+                return
+        except (KeyError, AttributeError, TypeError):
+            pass
+        try:
             raw = self.session.raw(rid)
             self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, rid))
         except Exception as e:
@@ -10584,7 +10594,7 @@ class Controller:
                 if measured is not None:
                     out["gradedNow"] = measured["gradedNow"]
                     out["drawnAgain"] = measured["drawnAgain"]
-                if E.is_generic(res) and rid:
+                if E.is_generic(res) and rid and m not in PR.SWEEPS:       # (a sweep's page draws no tone's spectrum)
                     disp = self._display(m, rid, res, out["analysis"])
                     if disp:
                         out["display"] = disp
@@ -10678,8 +10688,9 @@ class Controller:
         choose from (an analogue run: a stimulus named for one is 400). kept: what the run kept of the tone (its
         remainder floor and fitted lines), never its raw capture; zoom {x0, x1}: the stretch the window shows, its columns
         made for it as the window's are, so the picture holds the points on screen."""
-        if not (rid and E.is_generic(res) and m in PR.PAGES):
-            if stimulus:
+        if not (rid and E.is_generic(res) and m in PR.PAGES and m not in PR.SWEEPS):
+            # (a stepped sweep's picture draws its view's own series: the level chosen on its page is no tone of a part)
+            if stimulus and m not in PR.SWEEPS:
                 raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
             return None
         if analysis is not None and analysis not in PR.MODES:

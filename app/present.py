@@ -26,7 +26,8 @@ from . import limits as LM
 from dac import text as T
 
 V = 2
-PAGES = ("thd",)                                       # the pages the window draws from `present`
+PAGES = ("thd", "tvf", "tvl", "xtalk")                  # the pages the window draws from `present`
+SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
 # a check's word and its sign beside it, never a colour alone: "noted" for an after-run note that explains a figure
@@ -58,10 +59,16 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if m not in PAGES or not isinstance(res, dict):
         return None
     dac = bool(res.get("generic") or res.get("dac"))
-    out = _dac(res, got) if dac else _analogue(res, got)
+    if m in SWEEPS:
+        from . import present_sweeps as SW
+        out = SW.dac(m, res, got) if dac else SW.analogue(m, res, got)
+        if dac:
+            out["checks"] = dac_checks_named(res, got, out.get("parts") or [], out["figures"])
+    else:
+        out = _dac(res, got) if dac else _analogue(res, got)
     out["appVersion"] = (got or {}).get("appVersion")         # (the version the run was made by, as the store keeps it)
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
-        f["tile"] = ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
+        f["tile"] = None if m in SWEEPS else ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
@@ -199,7 +206,7 @@ def _merge(per: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     if set(per) == {"L", "R"}:
         a, b = per["L"], per["R"]
         if all(a.get(k) == b.get(k) for k in ("value", "text", "unit", "bound", "interval", "standing", "why", "alt", "kind",
-                                              "vectorRange")):
+                                              "vectorRange", "where", "own")):
             return {"LR": a}
     return per
 
@@ -667,6 +674,32 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                         "notes": [_by_name(_glitch_said(str(x), named0, (d.get("record") or {}).get("ranges") or {}), named0) for x in DV._notes_of(rk)]}
                        for p in results for rk in [[r for r in p.get("readings") or [] if r.get("key") == k]] if rk]
         figures.append(f)
+    checks = dac_checks_named(res, got, stimuli, figures)
+    named = dict({str(p.get("procedure")): _section_title(DV._procedure_title(str(p.get("procedure") or "")))
+                  for p in results if p.get("procedure")}, **{x["id"]: x["name"] for x in stimuli})
+    ranges = (d.get("record") or {}).get("ranges") or {}
+    missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
+        (x or {}).get("value") is None and (x or {}).get("text") in ("—", "") for x in f["per"].values())]
+    record = []
+    for sec in DV.report_section(res):
+        title = _section_title(sec.get("title") or "")
+        record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
+                                           if NM.family(sec.get("title") or "")[0] else {}),
+                       "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
+                       "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
+    record, shared = hoist_shared(record)
+    return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display")), "figures": figures, "missing": missing,
+            "checks": checks, "record": record, "recordShared": shared, "tones": _tones(results, tests, l1, levels, unverified)}
+
+
+def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dict[str, Any]],
+                     figures: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A DAC run's checks as a page shows them (_dac_checks), each with the figures on its page it bears on, whether it
+    is material, and its records and evidence named by the stimuli the page names (stimuli: {id, name}, a part each)."""
+    from . import dacviews as DV
+    d = res.get("dac") or {}
+    record = d.get("record") or {}
+    results = d.get("results") or []
     checks = _dac_checks(res, (got or {}).get("appVersion"))
     shown = {f["id"]: f.get("stimulus") for f in figures if f["card"]}
     names = {x["id"]: x["name"] for x in stimuli}
@@ -703,18 +736,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                     for r in sh["rows"]])
         if k.get("at") and k["family"] == "continuity":
             k["atNames"] = [record_name(a, named, ranges) for a in k["at"]]
-    missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
-        (x or {}).get("value") is None and (x or {}).get("text") in ("—", "") for x in f["per"].values())]
-    record = []
-    for sec in DV.report_section(res):
-        title = _section_title(sec.get("title") or "")
-        record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
-                                           if NM.family(sec.get("title") or "")[0] else {}),
-                       "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
-                       "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
-    record, shared = hoist_shared(record)
-    return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display")), "figures": figures, "missing": missing,
-            "checks": checks, "record": record, "recordShared": shared, "tones": _tones(results, tests, l1, levels, unverified)}
+    return checks
 
 
 HOIST_MIN = 4             # a caveat said of this many readings or more is said once, above "Every reading"
@@ -1286,7 +1308,7 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
     else:
         state = "pass"
     overall = "fail" if v.get("pass") is False else "marginal" if v.get("marginal") else "pass"
-    fig = _METRIC_FIGURE.get(str(v.get("metric") or "")) if own is not None else None
+    fig = (out.get("gradeFigure") or _METRIC_FIGURE.get(str(v.get("metric") or ""))) if own is not None else None
     if fig and not any(f["id"] == fig for f in out.get("figures") or []):
         fig = None
     per = (v.get("ownPerChannel") if "ownPerChannel" in v else (v.get("perChannel") if not rules and not curve else None)) or {}
@@ -1369,9 +1391,11 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     rows: Dict[str, Dict[str, Any]] = {}
     for k in checks:
         tone = k.get("scope") == "tone" and k.get("part")
-        r = rows.get(k["name"])          # one row a check, whatever scope each of its members has
+        # one row a check, whatever scope each of its members has (a note kept without its check's name: a row each)
+        key = k["id"] if k.get("family") == NM.ANALOGUE_UNNAMED[0] else k["name"]
+        r = rows.get(key)
         if r is None:
-            r = rows[k["name"]] = {"id": k["id"], "name": k["name"], "family": k.get("family"), "guards": k.get("guards") or "",
+            r = rows[key] = {"id": k["id"], "name": k["name"], "family": k.get("family"), "guards": k.get("guards") or "",
                                    "hover": NM.hover(k.get("family")) or k.get("guards") or "",
                                    "topic": k.get("topic") or NM.topic(k.get("family")) or ("run_checks" if dac else None),
                                    "cells": {}, "members": [], "affects": [], "material": False, "at": [], "atNames": [],
@@ -1404,7 +1428,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         # where it fell short: only where its weakest members did
         weakest = [m for m in ms if m["label"] == w["label"]]
         r["where"] = _where([p for m in weakest for p in (m.get("atNames") or m.get("at") or ([m["part"]] if m.get("part") else []))],
-                            names, "records" if r["family"] == "continuity" else "tones")
+                            names, "records" if r["family"] == "continuity" else "steps" if any("atRows" in m for m in ms) else "tones")
         heads = [tuple((m.get("evidence") or {}).get("head") or []) for m in ms]
         if r["scope"] == "run":
             # its evidence: the members' rows as one table where they share a head, else each member's in turn
@@ -1676,11 +1700,15 @@ def _flags(notices: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The page's checks as it tables and counts them, its notices and its flag; and the one line under them: the
     counts by label, and apart from them the limits' grade (PASS and FAIL are the limits' alone)."""
-    table = check_rows(out.get("checks") or [], out.get("stimuli") or [], out.get("source") == "dac")
+    table = check_rows(out.get("checks") or [], out.get("parts") or out.get("stimuli") or [], out.get("source") == "dac")
     out["checkTable"] = table
-    out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [],
-                              out.get("source") == "dac" and (out.get("mode") or {}).get("analysis") != "analysed again"
-                              and NM.predates_reasons(out.get("appVersion")), res)
+    again = (out.get("source") == "dac" and (out.get("mode") or {}).get("analysis") != "analysed again"
+             and NM.predates_reasons(out.get("appVersion")))
+    if out.get("kind") == "sweep":
+        from . import present_sweeps as SW
+        out["notices"] = SW.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
+    else:
+        out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [], again, res)
     out["flags"] = _flags(out["notices"])
     rows = table["run"] + table["tone"]
     said = " · ".join(f"{n} {w}" for w, n in table["counts"].items())

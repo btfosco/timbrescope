@@ -1,0 +1,113 @@
+"""The three stepped sweeps measured where they are drawn, in a rendering browser (tests/browser.py), at 1280 by 800 and
+1440 by 900, for runs of both sources, one with something wrong, one saved by an earlier version: nothing runs past
+the box that holds it (QA.unreadable) as opened, with its checks open, with every step and with every reading open;
+a notice two lines at most; at 1280 by 800 the run's line, its notices, its cards and the checks line on the first
+screen; every card's name and every check's with its hover line (at most twelve words, reached by the keyboard) and
+its (i); and the readability check failing on a step table made to run past its box."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from browser import Browser, need_browser  # noqa: E402
+from test_present_sweeps import rec  # noqa: E402
+
+pytestmark = need_browser
+SIZES = ((1280, 800), (1440, 900))
+RUNS = ("aw_tvf", "aw_tvl", "aw_xtalk", "ac_tvf", "dc_tvf", "dc_tvl", "dx_xtalk", "old_tvf")
+
+
+def serve_sweep(tmp: Path, record: dict):
+    """A controller on the simulated analyzer and its server, `record` kept as a run of a project and put on show on
+    its own page: (controller, server). The caller shuts both down."""
+    from app import engine as E
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp / "d", config_dir=tmp / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    ctl.connect()
+    ctl.new_project("Page", {"dut": "none"})
+    m = record["meas"]
+    if record["results"].get("generic"):
+        ctl.patch_settings({"path": {"mode": "Unbalanced"}, "dac": {"source": "Test files"}})
+    info = ctl.session.add_run(m, record.get("settings") or ctl.settings, E.Raw(m, 48000, {}), record["results"], record.get("verdict"))
+    ctl.open_run(info["id"])
+    ctl.set_view({"page": m})
+    return ctl, srv
+
+
+def ready(m: str) -> str:
+    return f"!!(window.QA && QA.S && QA.S.results && QA.S.results['{m}'] && QA.page() === '{m}' && document.querySelector('#tiles .pc'))"
+
+
+MEASURE = r"""
+(function () {
+  var vh = window.innerHeight;
+  var lines = function (el) { var cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || 18; return Math.round(el.getBoundingClientRect().height / lh); };
+  var bottom = function (sel) { var e = document.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().bottom) : null; };
+  var names = [];
+  document.querySelectorAll('#tiles .pc .tile-head').forEach(function (h) {
+    var n = h.querySelector('.pc-name'), i = h.querySelector('.info');
+    names.push({ text: (n || h).textContent, tip: n ? n.getAttribute('data-tip') : '', keys: n ? n.tabIndex : -1, info: !!i });
+  });
+  document.querySelectorAll('#tiles .checks th.ck-name').forEach(function (h) {
+    names.push({ text: h.textContent, tip: h.getAttribute('data-tip'), keys: h.tabIndex, info: !!h.querySelector('.info') });
+  });
+  return { bad: QA.unreadable(), notices: Array.prototype.map.call(document.querySelectorAll('#tiles .notice .ntext'), function (x) { return lines(x); }),
+           checksBottom: bottom('#tiles .ck-line'), vh: vh, names: names, steps: document.querySelectorAll('#tiles .dt.steps tbody tr').length };
+})()
+"""
+CLICK = "(function () { var b = document.querySelector(%r); if (b) b.click(); return !!b; })()"
+
+
+@pytest.fixture(scope="module")
+def browser(tmp_path_factory):
+    with Browser(tmp_path_factory.mktemp("browser")) as b:
+        yield b
+
+
+def _measured(browser, tmp_path, name, size, steps):
+    r = rec(name)
+    ctl, srv = serve_sweep(tmp_path, r)
+    try:
+        return browser.run(srv.url + "/", size[0], size[1], ready(r["meas"]), steps)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
+@pytest.mark.parametrize("name", RUNS)
+def test_a_sweep_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, tmp_path, name, size):
+    steps = [{"eval": MEASURE},
+             {"eval": CLICK % "[data-act=present-checks]"}, {"wait": 400}, {"eval": MEASURE},
+             {"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": MEASURE},
+             {"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": MEASURE},
+             {"eval": CLICK % "#tiles .pc [data-act=present-detail]"}, {"wait": 400}, {"eval": MEASURE}]
+    got = [x for x in _measured(browser, tmp_path, name, size, steps) if isinstance(x, dict)]
+    assert len(got) == 5
+    for g in got:
+        assert g["bad"] == [], (name, size, g["bad"][:5])
+        assert all(n <= 2 for n in g["notices"]), (name, size, g["notices"])
+    opened = got[0]
+    if size == (1280, 800):
+        # the result within the first screen: its run line, notices, cards and the checks line
+        assert opened["checksBottom"] is not None and opened["checksBottom"] <= opened["vh"], (name, opened["checksBottom"], opened["vh"])
+    assert got[2]["steps"] > 0 and got[3]["steps"] > 0                          # every step, alone and in every reading
+    for n in got[1]["names"]:
+        assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
+
+
+def test_the_readability_check_finds_a_step_table_run_past_its_box(browser, tmp_path):
+    """The control: the same table with its box made not to scroll, and too narrow for it, is found."""
+    breaks = ("(function () { var b = document.querySelector('#tiles .detail .table-scroll'); b.className = ''; b.style.overflow = 'visible';"
+              " b.style.width = '200px'; return true; })()")
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": "QA.unreadable()"},
+             {"eval": breaks}, {"eval": "QA.unreadable()"}]
+    got = [x for x in _measured(browser, tmp_path, "aw_tvf", (1280, 800), steps) if isinstance(x, list)]
+    assert got[0] == [] and got[1], got

@@ -1,0 +1,1237 @@
+"""The three stepped sweeps (Frequency sweep, Level sweep, Crosstalk sweep) as app.present builds a page: their figures
+(the cards' and every other), every step as a row of one table, their checks and their notices, from either source (a
+run from the analyzer's generator, or a DAC fed test signals). It is app.present's own adapter for these pages, built
+on its pieces (cell, _figure, the check table, the verdict line): the window draws what it gives with the one page code
+(app/ui/js/present.js).
+
+The rule is app.present's: no claim moves. Every figure is a reading the run stored, copied with its bound and its
+standing; where a card quotes a step (the worst THD+N, the gain's lowest), it is that step's stored reading. Counts are
+counted from the run's figures. A word that cannot be made true for every run that can show it is left out."""
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from dac import names as NM
+from dac import text as T
+
+from . import present as PR
+
+DASH = "—"
+MINUS = "−"
+SWEEPS = ("tvf", "tvl", "xtalk")
+THREE_TIMES_DB = 20 * math.log10(3)                  # app.baseline's rule: a reading 3 times (9.54 dB) the analyzer's own
+
+
+def _ok(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+
+
+def _m(v: float, dp: int) -> str:
+    return PR._m(v, dp)
+
+
+def _sg(v: float, dp: int) -> str:
+    return PR._sg(v, dp)
+
+
+def _db(v: Any, dp: int = 1, signed: bool = False, unit: str = "dB") -> str:
+    """A figure with its unit, a fixed number of decimals (a column's), never "−0.0"."""
+    if not _ok(v):
+        return DASH
+    t = (_sg if signed else _m)(float(v), dp)
+    if float(t.replace(MINUS, "-").lstrip("+")) == 0:
+        t = f"{0:.{dp}f}"
+    return t + (" " + unit if unit else "")
+
+
+def _lt(v: float, dp: int = 0, unit: str = "dB") -> str:
+    """A bound, "<" and its figure rounded up (outward)."""
+    return "< " + _db(PR._outward(float(v), dp, True), dp, unit=unit)
+
+
+def _hz(f: Any) -> str:
+    return PR._hz(f) if _ok(f) else DASH
+
+
+def _hz_col(f: Any) -> str:
+    """A step's frequency in a table's column: hertz to one decimal (one number of decimals a column)."""
+    return (f"{float(f):.1f}" + " Hz") if _ok(f) else DASH
+
+
+def _dbv(v: Any) -> str:
+    return _db(v, 1, signed=True, unit="dBV")
+
+
+def dash(why: str, standing: str = "not measured") -> Dict[str, Any]:
+    return PR.cell(None, DASH, why=why, standing=standing)
+
+
+def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, order: float, rows: Sequence[int] = (),
+            graded: bool = False, detail: Optional[List[List[str]]] = None, short: str = "") -> Dict[str, Any]:
+    f = PR._figure(fid, name, per, card, order, None, graded)
+    f["rows"] = sorted(set(int(i) for i in rows))          # the steps this figure was read at (rows of the step table)
+    f["detail"] = detail or []                              # [what, L, R] rows the Detail shows above the step table
+    if short:
+        f["short"] = short
+    return f
+
+
+def _played(res: Dict[str, Any]) -> str:
+    return str(res.get("channelsPlayed") or "LR")
+
+
+# -- the steps a check was found at, as rows of the step table ------------------------------------------------------------
+
+def _match(values: Sequence[float], want: float, rel: float = 2e-3) -> Optional[int]:
+    """The index of the step whose value is `want` (a frequency to 0.2 %, a level to 0.01 dB)."""
+    best = None
+    for i, v in enumerate(values):
+        if not _ok(v):
+            continue
+        tol = max(abs(float(v)) * rel, 0.01)
+        if abs(float(v) - float(want)) <= tol and (best is None or abs(float(v) - want) < abs(float(values[best]) - want)):
+            best = i
+    return best
+
+
+# == the analogue source ====================================================================================================
+
+def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+    out = {"tvf": _tvf, "tvl": _tvl, "xtalk": _xtalk}[m](res, got)
+    with_help(out["figures"])
+    for f in out["figures"]:
+        f["quantity"] = QUANTITY.get(re.sub(r"[-\d]+$", "", f["id"]), f["id"])
+    checks = [PR._analogue_check(i, c) for i, c in enumerate(res.get("checks") or [])]
+    axis = out["steps"].get("axis") or []
+    for k, c in zip(checks, res.get("checks") or []):
+        rows_at = [_match(axis, float(a)) for a in (c.get("at") or []) if _ok(a)]
+        k["atRows"] = sorted({i for i in rows_at if i is not None})
+        k["at"] = k["atNames"] = [out["steps"]["said"][i] for i in k["atRows"]]
+        # what it bears on: a figure the producer named, read at one of the steps it names (a check of the whole run,
+        # every step: where it names none)
+        k["bears"] = [f["id"] for f in out["figures"] if _bears(c, k, f)]
+        # (a note kept before notes said what they bear on: it may bear on any figure)
+        k["material"] = c.get("level") == "bad" or k["verdict"] == "failed" or (
+            k["verdict"] == "cannot tell" and any(f["card"] for f in out["figures"] if f["id"] in k["bears"])) or (
+            c.get("level") == "warn" and not c.get("id"))
+        k["evidence"] = _check_evidence(k, out["steps"])
+    out.update(source="analogue", kind="sweep", checks=checks, stimuli=[])
+    out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in out["figures"] if f["card"] and all(
+        (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" and not (x or {}).get("word")
+        for x in f["per"].values())]
+    return out
+
+
+# the quantity a figure is a reading of, as a check's producer names what it bears on
+QUANTITY = {"worstThdn": "thdn", "bestThdn": "thdn", "bestThdnAll": "thdn", "lowestThdn": "thdn", "thdnAt": "thdn",
+            "worstTopThdn": "thdn", "thdnAtOne": "thdn", "thdFirst": "thd", "gainMin": "gain", "gainMax": "gain",
+            "phaseFirst": "phase", "phaseLast": "phase", "levelFirst": "level", "gainDeparture": "gain", "worst": "xtalk",
+            "at1k": "xtalk", "at10k": "xtalk", "top": "xtalk", "outAt": "level", "maxOut": "level", "ratio": "gain"}
+
+
+def _bears(c: Dict[str, Any], k: Dict[str, Any], f: Dict[str, Any]) -> bool:
+    """Whether a check bears on a figure: the producer named the figure, or the quantity it is a reading of, and where
+    the check names its steps, the figure was read at one of them."""
+    aff = list(c.get("affects") or [])
+    if not aff or f.get("count"):
+        return False
+    if "*" not in aff and f["id"] not in aff and f.get("quantity") not in aff:
+        return False
+    if c.get("at") is None or not f.get("rows"):
+        return True
+    return bool(set(f["rows"]) & set(k.get("atRows") or []))
+
+
+def _check_evidence(k: Dict[str, Any], steps: Dict[str, Any]) -> Dict[str, Any]:
+    """A check's evidence: the steps it was found at, each a row of the step table (its first columns and its note),
+    and its own words where it is of the whole run."""
+    ev = dict(k.get("evidence") or {})
+    if k.get("atRows"):
+        ev["shown"] = {"head": list(steps["head"]), "top": steps.get("top"), "numeric": list(steps.get("numeric") or []),
+                       "rows": [list(steps["rows"][r]) for r in k["atRows"]]}
+        ev["head"], ev["rows"] = ev["shown"]["head"], ev["shown"]["rows"]
+    return ev
+
+
+# -- the frequency sweep ------------------------------------------------------------------------------------------------------
+
+def _step_notes_tvf(res: Dict[str, Any], st: Dict[str, Any], played: str) -> List[str]:
+    """What a step's row says beside its figures, from the step's own record."""
+    notes = []
+    band = res.get("band") or [20.0, 20000.0]
+    hi = float(band[1])
+    reach = 0.45 * float(res.get("fs") or 48000)
+    f = float(st.get("f") or 0)
+    if st.get("overloaded"):
+        notes.append("input overloaded: set aside")
+    if st.get("settled") is False:
+        notes.append("never settled")
+    if f and any(_ok(x) and abs(float(x) - f) <= max(1e-3 * f, 0.01) for x in res.get("retaken") or []):
+        notes.append("read again")
+    if f and 2 * f > reach:
+        notes.append("H2 out of reach")
+    elif f and 2 * f > hi:
+        notes.append("H2 above the band")
+    elif f and 3 * f > hi:
+        notes.append("H3 above the band")
+    if any((st.get(c) or {}).get("harmonicsUnread") and not (st.get(c) or {}).get("harmonicsBeside") for c in played):
+        notes.append("too few FFT bins")
+    if any((st.get(c) or {}).get("harmonicsBeside") for c in played):
+        notes.append("skirt over harmonics")
+    return notes
+
+
+def _in_band(res: Dict[str, Any], f: Any) -> bool:
+    """Whether a step's second and third harmonics both lie in the band THD+N reads."""
+    hi = float((res.get("band") or [20.0, 20000.0])[1])
+    return _ok(f) and 3 * float(f) <= hi
+
+
+def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+    C = res.get("channels") or {}
+    steps = [st for st in res.get("steps") or [] if isinstance(st, dict)]
+    played = _played(res)
+    outside = res.get("outside")
+    figs: List[Dict[str, Any]] = []
+    fs_ = [st.get("f") for st in steps]
+
+    def at_row(f):
+        return _match(fs_, f) if _ok(f) else None
+
+    def per(fn) -> Dict[str, Dict[str, Any]]:
+        return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("not playing")) for c in "LR"}
+
+    # Worst THD+N: its step's own reading, where on the curve
+    rows: List[int] = []
+
+    def worst(c, x):
+        v, f = x.get("worstThdn"), x.get("worstAt")
+        if not _ok(v):
+            return dash("no step read THD+N")
+        i = at_row(f)
+        if i is not None:
+            rows.append(i)
+        return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _hz(f))
+    figs.append(_figure("worstThdn", "Worst THD+N", per(worst), True, 1, rows, graded=True))
+
+    # Best THD+N: among the steps whose H2 and H3 lie in the band THD+N reads (a step whose harmonics leave the band
+    # reads the noise alone there); the best over every step stays in "Every reading", said so
+    rows = []
+
+    def best(c, x):
+        cand = [(st[c]["thdn"], i) for i, st in enumerate(steps) if isinstance(st.get(c), dict) and _ok(st[c].get("thdn"))
+                and not st.get("overloaded") and _in_band(res, st.get("f"))]
+        if not cand:
+            return dash("no step has H2 and H3 in the band")
+        v, i = min(cand)
+        rows.append(i)
+        return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _hz(steps[i].get("f")))
+    hi = float((res.get("band") or [20, 20000])[1])
+    figs.append(_figure("bestThdn", "Best THD+N", per(best), True, 2, rows, short="where H2 and H3 are in the band",
+                        detail=[["Read among", f"the steps up to {_hz(hi / 3)}, whose H2 and H3 lie in the band to {_hz(hi)}", ""]]))
+    rows = []
+
+    def best_all(c, x):
+        v, f = x.get("bestThdn"), x.get("bestAt")
+        if not _ok(v):
+            return dash("no step read THD+N")
+        i = at_row(f)
+        if i is not None:
+            rows.append(i)
+        why = "its H3 or H2 lies above the band" if not _in_band(res, f) else ""
+        return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _hz(f), why=why)
+    figs.append(_figure("bestThdnAll", "Best THD+N, over every step", per(best_all), False, 30, rows))
+
+    # Gain (or the response, from an outside source), lowest and highest: the steps that read them
+    for fid, key, name, oname, order in (("gainMin", "gainMin", "Gain, lowest", "Response, lowest", 3),
+                                         ("gainMax", "gainMax", "Gain, highest", "Response, highest", 4)):
+        rows = []
+
+        def gain(c, x, key=key):
+            v = x.get(key)
+            if not _ok(v):
+                return dash("no reading")
+            i = next((j for j, st in enumerate(steps) if isinstance(st.get(c), dict) and _ok(st[c].get("gain"))
+                      and abs(float(st[c]["gain"]) - float(v)) < 5e-4 and not st.get("overloaded")), None)
+            if i is not None:
+                rows.append(i)
+            return PR.cell(v, _sg(v, 3), "dB", "db", standing="measured", where=("at " + _hz(steps[i].get("f"))) if i is not None else "")
+        ref = ((outside or {}).get("ref") or {}).get("hz") if outside else None
+        figs.append(_figure(fid, oname if outside else name, per(gain), True, order, rows,
+                            detail=[["Against", f"the tone at {_hz(ref)}" if outside else "the generator", ""]]))
+
+    first = steps[0] if steps else None
+    last = steps[-1] if steps else None
+    if outside:
+        figs.append(_figure("levelFirst", "Level, first tone", {c: (PR.cell(first[c]["fundamental"], _m(first[c]["fundamental"], 2), "dBV", "level",
+                                                                                 standing="measured", where="at " + _hz(first.get("f")))
+                                                                       if first and isinstance(first.get(c), dict) and _ok(first[c].get("fundamental"))
+                                                                       else dash("no reading")) for c in "LR"},
+                            True, 5, [0] if first else []))
+    else:
+        for fid, key, name, st, order, row in (("phaseFirst", "phaseFirst", "Phase, first step", first, 5, 0),
+                                               ("phaseLast", "phaseLast", "Phase, last step", last, 6, len(steps) - 1)):
+            def ph(c, x, key=key, st=st):
+                v = x.get(key)
+                if not _ok(v):
+                    return dash("no reading")
+                return PR.cell(v, _sg(v, 2) + "°", "°", "deg", standing="measured", where=("at " + _hz(st.get("f"))) if st else "")
+            figs.append(_figure(fid, name, per(ph), False, order, [row] if steps else [],
+                                detail=[["Against", "the generator, the analyzer's delay taken out", ""]]))
+
+    # THD at the first step: its reading, or its bound, or why there is none
+    def thd_first(c, x):
+        s0 = (first or {}).get(c) or {}
+        v = x.get("thdFirst")
+        lo = x.get("thdFirstLeftOut") or []
+        if _ok(v):
+            return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v),
+                           why=("H" + ", H".join(str(h) for h in lo) + " left out: on the mains") if lo else "")
+        if s0.get("harmonicsUnread"):
+            return dash("too few FFT bins at this step", "not measured")
+        if lo:
+            return dash("H" + ", H".join(str(h) for h in lo) + " left out: on the mains")
+        if _ok(s0.get("thdBound")):
+            b = float(s0["thdBound"])
+            return PR.cell(b, "<" + _m(PR._outward(b, 1, True), 1), "dB", "ratio", bound="<", standing="below the noise",
+                           why="no harmonic above the noise")
+        return dash("no harmonic above the noise", "below the noise")
+    figs.append(_figure("thdFirst", "THD, first step", per(thd_first), False, 7, [0] if steps else []))
+
+    figs.append(_steps_figure(res, steps, 8, "frequencies"))
+    table = _tvf_table(res, steps, played)
+    _with_missing(table, res, "f", _hz_col)
+    for f in figs:
+        f["_atRows"] = f["rows"]
+    return {"figures": figs, "steps": table, "gradeFigure": "worstThdn",
+            "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
+
+
+def _steps_figure(res: Dict[str, Any], steps: List[dict], order: float, what: str) -> Dict[str, Any]:
+    """How many steps the run read: a count, never a standing; its reason the steps that need a word (left out, read
+    again, never settled), counted from the run's own record."""
+    n = len(steps)
+    left = len(res.get("missing") or [])
+    again = len(res.get("retaken") or [])
+    loose = sum(1 for st in steps if st.get("settled") is False)
+    said = [x for x in ((f"{left} left out" if left else ""), (f"{again} read again" if again else ""),
+                        (f"{loose} never settled" if loose else "")) if x]
+    why = ", ".join(said) if said else ("stopped early" if res.get("stopped") else "")
+    c = PR.cell(n, str(n), "", "count", why=why, word=str(n))
+    f = _figure("steps", "Steps", {"LR": c}, False, order)          # (the run line says how many)
+    f["count"] = True
+    return f
+
+
+def _with_missing(table: Dict[str, Any], res: Dict[str, Any], key: str, fmt) -> None:
+    """The steps left out of the curve, each a row of its own in its place, saying so."""
+    for x in res.get("missing") or []:
+        if not isinstance(x, dict) or not _ok(x.get(key)):
+            continue
+        v = float(x[key])
+        row = [fmt(v)] + [""] * (len(table["head"]) - 2) + ["left out: " + str(x.get("why") or "it missed the tone, read again")]
+        i = next((j for j, a in enumerate(table["axis"]) if _ok(a) and a > v), len(table["axis"]))
+        table["rows"].insert(i, row)
+        table["axis"].insert(i, None)                     # (a row no figure is read at)
+        table["flags"].insert(i, ["left out"])
+        table["said"].insert(i, fmt(v))
+
+
+def _ch(x: Any) -> Dict[str, Any]:
+    return x if isinstance(x, dict) else {}
+
+
+def _tvf_table(res: Dict[str, Any], steps: List[dict], played: str) -> Dict[str, Any]:
+    groups = [("THD+N", "thdn", 1, False), ("THD", "thd", 1, False), ("Gain", "gain", 3, True), ("Phase", "phase", 2, True)]
+    head, top, numeric = ["Frequency"], [["", 1]], []
+    for g, _, _, _ in groups:
+        top.append([g, 2])
+        for c in "LR":
+            numeric.append(len(head))
+            head.append(c)
+    head.append("Note")
+    top.append(["", 1])
+    rows, flags = [], []
+    for st in steps:
+        row = [_hz_col(st.get("f"))]
+        for g, key, dp, signed in groups:
+            for c in "LR":
+                x = _ch(st.get(c))
+                v = x.get(key)
+                if key == "phase" and _ok(v):
+                    row.append(_sg(v, dp) + "°")
+                elif _ok(v):
+                    row.append(_db(v, dp, signed=signed))
+                elif key == "thd" and _ok(x.get("thdBound")) and c in played:
+                    row.append(_lt(x["thdBound"], 1))
+                else:
+                    row.append(DASH)
+        notes = _step_notes_tvf(res, st, played)
+        row.append("; ".join(notes))
+        rows.append(row)
+        flags.append(notes)
+    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
+            "axis": [st.get("f") for st in steps], "said": [_hz(st.get("f")) for st in steps], "unit": "Hz"}
+
+
+# -- the level sweep ------------------------------------------------------------------------------------------------------
+
+def _out_text(v: Any, unit: str) -> str:
+    if not _ok(v):
+        return DASH
+    return T.num(float(v), "W" if unit == "W" else "V")
+
+
+def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+    C = res.get("channels") or {}
+    steps = [st for st in res.get("steps") or [] if isinstance(st, dict)]
+    played = _played(res)
+    d = res.get("drive") or None
+    unit = (d or {}).get("unit")
+    figs: List[Dict[str, Any]] = []
+    lv = [st.get("dbv") for st in steps]
+
+    def per(fn) -> Dict[str, Dict[str, Any]]:
+        return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("not playing")) for c in "LR"}
+
+    def at_level(c, x, key="dbv"):
+        return None
+
+    order = 1
+    if d:
+        U = "W" if unit == "W" else "V"
+        for pct in ("1", "3", "10"):
+            def mark(c, x, pct=pct):
+                v = (x.get("outAt") or {}).get(pct)
+                if _ok(v):
+                    return PR.cell(float(v), _out_text(v, unit), "", "watts" if U == "W" else "volts", standing="measured")
+                why = (x.get("outAtWhy") or {}).get(pct)
+                return dash(f"over {pct} % from the first step" if why == "over" else "not reached in this sweep")
+            figs.append(_figure(f"outAt{pct}", f"Output at {pct} % THD+N", per(mark), pct == "1", order))
+            order += 1
+        one = "1 W" if unit == "W" else "1 V"
+
+        def at_one(c, x):
+            v = x.get("thdnAtOne")
+            return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v)) if _ok(v) else dash("outside the sweep")
+        figs.append(_figure("thdnAtOne", f"THD+N at {one}", per(at_one), False, order))
+        order += 1
+    else:
+        for k in ("0", "-10", "-20", "-40"):
+            def at(c, x, k=k):
+                y = (x.get("thdnAt") or {}).get(k)
+                if not isinstance(y, dict) or not _ok(y.get("thdn")):
+                    return dash("no step at this level")
+                where = "" if abs(float(y.get("dbv") or 0) - float(k)) <= 0.01 else "read at " + _dbv(y.get("dbv"))
+                return PR.cell(y["thdn"], _m(y["thdn"], 1), "dB", "ratio", standing="measured", alt=PR._pct(y["thdn"]), where=where)
+            rows = [i for i in [_match(lv, float(k))] if i is not None]
+            figs.append(_figure(f"thdnAt{k}", f"THD+N at {_m(float(k), 0)} dBV", per(at), k in ("0", "-20"), order, rows))
+            order += 1
+
+    # the worst THD+N the limit grades, over the window the run says
+    window = next((str(C[c].get("worstTopWindow")) for c in played if C.get(c) and C[c].get("worstTopWindow")), "")
+
+    def worst(c, x):
+        v = x.get("worstTopThdn")
+        return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v)) if _ok(v) else dash("nothing read in its window")
+    w_detail = [["Over", T.minus(window) if window else ("every step" if not res.get("stopReason") == "thdn" else "the steps below the one that stopped it"), ""]]
+    figs.append(_figure("worstTopThdn", "Worst THD+N", per(worst), True, order, graded=True, detail=w_detail,
+                        short=("over " + T.minus(window)) if window and not d else ""))
+    order += 1
+    if d:
+        def big(c, x):
+            v = x.get("maxOut")
+            return PR.cell(float(v), _out_text(v, unit), "", "watts" if unit == "W" else "volts", standing="measured") if _ok(v) else dash("no reading")
+        figs.append(_figure("maxOut", "Largest output", per(big), True, order))
+        order += 1
+
+    def dep(c, x):
+        v = x.get("gainDeparture")
+        if not _ok(v):
+            return dash("every step in the noise" if x.get("departureLeftOut") else "no reading")
+        return PR.cell(v, _sg(v, 2), "dB", "db", standing="measured",
+                       where=("at " + _dbv(x.get("departureAt"))) if _ok(x.get("departureAt")) and not d else "")
+    figs.append(_figure("gainDeparture", "Gain, largest change", per(dep), True, order,
+                        detail=[["Against", "the gain where the sweep is cleanest", ""]]))
+    order += 1
+    # the lowest THD+N of the steps: each step's own reading
+    rows: List[int] = []
+
+    def lowest(c, x):
+        cand = [(st[c]["thdn"], i) for i, st in enumerate(steps) if isinstance(st.get(c), dict) and _ok(st[c].get("thdn")) and not st.get("overloaded")]
+        if not cand:
+            return dash("no step read THD+N")
+        v, i = min(cand)
+        rows.append(i)
+        return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _dbv(steps[i].get("dbv")))
+    figs.append(_figure("lowestThdn", "Lowest THD+N", per(lowest), False, 20, rows))       # (its step in every step)
+    # the static curve and the noise's movement: figures of their own in "Every reading"
+    figs += _tvl_more(res, C, played)
+    figs.append(_steps_figure(res, steps, 9, "levels"))
+    table = _tvl_table(res, steps, played, d)
+    _with_missing(table, res, "dbv", _dbv)
+    for f in figs:
+        f["_atRows"] = f["rows"]
+    return {"figures": figs, "steps": table, "gradeFigure": "worstTopThdn",
+            "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
+
+
+def _tvl_more(res: Dict[str, Any], C: Dict[str, Any], played: str) -> List[Dict[str, Any]]:
+    out = []
+    per = {}
+    for c in "LR":
+        x = (C.get(c) or {}).get("dynamics") if c in played else None
+        if c not in played or not C.get(c):
+            per[c] = dash("not playing")
+        elif not isinstance(x, dict):
+            per[c] = dash("too few steps above the noise to fit")
+        elif x.get("clipping"):
+            per[c] = dash("clips: no ratio")
+        elif _ok(x.get("ratio")):
+            r = ("≥ " if x.get("ratioAtLeast") else "") + _m(x["ratio"], 2)
+            per[c] = PR.cell(float(x["ratio"]), (f"1 : {r}" if "expansion" in str(x.get("kind")) else f"{r} : 1"), "", "word",
+                             standing="measured", word=str(x.get("kind") or ""), why=str(x.get("kind") or ""))
+        else:
+            per[c] = dash("no reading")
+    out.append(_figure("ratio", "Ratio of the static curve", per, False, 21))
+    nm = res.get("noiseMod") or {}
+    per = {}
+    for c in "LR":
+        x = nm.get(c) if isinstance(nm, dict) else None
+        if not isinstance(x, dict):
+            per[c] = dash("not read")
+        elif not x.get("worst"):
+            per[c] = dash("too few FFT bins in every band")
+        elif nm.get("rangesChanged"):
+            per[c] = dash("not judged: the input range changed", "not judged")
+        else:
+            w = x["worst"]
+            per[c] = PR.cell(float(w["db"]), _m(w["db"], 2), "dB", "db", standing="measured", where="at " + _hz(w.get("hz")))
+    out.append(_figure("noiseMod", "Noise modulation, largest", per, False, 22))
+    return out
+
+
+def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[dict]) -> Dict[str, Any]:
+    unit = (d or {}).get("unit")
+    out_key, out_unit = ("watts", "W") if unit == "W" or res.get("loadOhms") else ("volts", "V")
+    head, top, numeric = ["Generator"], [["", 1]], []
+    groups = [("Output", out_key, None), ("THD+N", "thdn", 1), ("Gain", "gain", 3)]
+    for g, _, _ in groups:
+        top.append([g, 2])
+        for c in "LR":
+            numeric.append(len(head))
+            head.append(c)
+    head += ["Input range", "Note"]
+    top += [["", 1], ["", 1]]
+    rows, flags = [], []
+    for st in steps:
+        row = [_dbv(st.get("dbv"))]
+        for g, key, dp in groups:
+            for c in "LR":
+                x = _ch(st.get(c))
+                v = x.get(key)
+                if key == out_key:
+                    row.append(_db(v, 3, unit=out_unit))           # (watts or volts, three decimals down the column)
+                elif key == "gain":
+                    row.append(_db(v, dp, signed=True))
+                else:
+                    row.append(_db(v, dp))
+        row.append(_dbv(st.get("inputRange")).replace(".0 dBV", " dBV") if _ok(st.get("inputRange")) else DASH)
+        notes = []
+        if st.get("overloaded"):
+            notes.append("input overloaded: set aside")
+        if st.get("settled") is False:
+            notes.append("never settled")
+        if any(_ok(x) and abs(float(x) - float(st.get("dbv") or 0)) <= 0.01 for x in res.get("retaken") or []):
+            notes.append("read again")
+        if st.get("refine"):
+            notes.append("refining step")
+        row.append("; ".join(notes))
+        rows.append(row)
+        flags.append(notes)
+    return {"title": "Every step", "head": head, "top": top, "numeric": numeric + [len(head) - 2], "rows": rows, "flags": flags,
+            "axis": [st.get("dbv") for st in steps], "said": [_dbv(st.get("dbv")) for st in steps], "unit": "dBV"}
+
+
+# -- the crosstalk sweep -------------------------------------------------------------------------------------------------
+
+WAYS = (("L→R", "LR", "L"), ("R→L", "RL", "R"))
+
+
+def _own_at(own: Optional[dict], d: str, i: Optional[int], hz: Optional[float], fs_: Sequence[float]) -> Tuple[Optional[float], Optional[bool]]:
+    """The analyzer's own loopback crosstalk where a point was read (at step i, or interpolated in log frequency at
+    hz) and whether it is only a bound there."""
+    dd = ((own or {}).get("directions") or {}).get(d) or {}
+    owns, bound = dd.get("own") or [], dd.get("ownBound") or []
+    if i is not None and i < len(owns):
+        return owns[i], (bound[i] if i < len(bound) else None)
+    if hz is None or not owns:
+        return None, None
+    from . import baseline as BL
+    v = BL._interp_db(float(hz), list(fs_), list(owns))
+    return (None if v is None else round(v, 1)), any(b for b in bound if b) if bound else None
+
+
+def _against_own(c: Dict[str, Any], dev: Optional[float], counted: bool, own_v: Optional[float], own_bound: Optional[bool]) -> None:
+    """A counted point's standing against the analyzer's own loopback curve, by the three-times rule (app.baseline's):
+    under 9.54 dB above it, limited by the analyzer; where the analyzer's own there is only a bound, not judged; a point
+    that is itself a bound keeps its bound and no standing beside it. The comparison is said beside it either way."""
+    if own_v is None or dev is None:
+        return
+    margin = float(dev) - float(own_v)
+    c["own"] = {"value": own_v, "bound": bool(own_bound), "margin": round(margin, 1)}
+    own_t = ("< " if own_bound else "") + _db(own_v, 1)
+    if not counted:
+        c["why"] = f"a bound; the analyzer's own here: {own_t}"
+        return
+    if own_bound and margin < THREE_TIMES_DB:
+        c.update(standing="not judged", why=f"the analyzer's own here is only a bound ({own_t})")
+    elif margin < 1.0:
+        c.update(standing="limited by the analyzer", why="can't be told from the analyzer's own", limitOf="loopback crosstalk")
+    elif margin < THREE_TIMES_DB:
+        c.update(standing="limited by the analyzer", why=f"only {_m(margin, 1)} dB above the analyzer's own",
+                 limitOf="loopback crosstalk")
+    else:
+        c["why"] = f"{_m(margin, 1)} dB above the analyzer's own"
+
+
+def _xt_cell(x: Optional[dict], own: Optional[dict], d: str, fs_: Sequence[float], hum: Sequence[float]) -> Dict[str, Any]:
+    """One direction's point (worst, at 1 kHz, ...): its reading to the places it carries, a bound in whole dB rounded
+    up, its standing against the analyzer's own."""
+    if not isinstance(x, dict):
+        return dash("not read")
+    hz = x.get("hz")
+    i = _match(fs_, hz) if _ok(hz) else None
+    if _ok(x.get("db")) and not x.get("bound"):
+        dp = int(x["dp"]) if _ok(x.get("dp")) else 1
+        c = PR.cell(float(x["db"]), _m(x["db"], dp), "dB", "db", standing="measured", where=("at " + _hz(hz)) if _ok(hz) else "")
+        o, ob = _own_at(own, d, i, hz, fs_)
+        _against_own(c, float(x["db"]), True, o, ob)
+        return c
+    b = x.get("db") if _ok(x.get("db")) else x.get("bound") if _ok(x.get("bound")) else x.get("floor")
+    if not _ok(b):
+        return dash("below the noise", "below the noise")
+    why = ("the hum beside it was in its reading" if _ok(hz) and any(abs(float(h) - float(hz)) < 0.01 for h in hum)
+           else "an uncounted step could hold this much" if x.get("bound") is True else "below the listening input's noise")
+    c = PR.cell(float(b), "<" + _m(PR._outward(float(b), 0, True), 0), "dB", "db", bound="<", standing="below the noise", why=why,
+                where=("at " + _hz(hz)) if _ok(hz) else "")
+    o, ob = _own_at(own, d, i, hz, fs_)
+    _against_own(c, float(b), False, o, ob)
+    if c.get("own"):
+        c["why"] = why + "; " + c["why"]
+    return c
+
+
+def _xtalk(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+    D = res.get("directions") or {}
+    own = (got or {}).get("own") or None
+    if own and not (own.get("directions")):
+        own = None
+    figs: List[Dict[str, Any]] = []
+    rows: List[int] = []
+    per = {}
+    for lbl, d, c in WAYS:
+        X = D.get(d) or {}
+        fs_ = X.get("f") or []
+        hum = list(X.get("hum") or []) + list(X.get("mainsOther") or [])
+        ch = (res.get("channels") or {}).get(c) or {}
+        if X.get("unheard") and not _ok(ch.get("worst")) and not _ok(ch.get("under")):
+            per[lbl] = dash("not read: no tone on the driven input" if len(X["unheard"]) == len(fs_) else "not read above 100 Hz")
+            continue
+        w = X.get("worst")
+        if isinstance(w, dict) and (w.get("nearFloor") or w.get("noneClear")):
+            n = int(w.get("counted") or 1)
+            per[lbl] = PR.cell(float(w["db"]), "<" + _m(PR._outward(float(w["db"]), 0, True), 0), "dB", "db", bound="<",
+                               standing="a bound", why=f"the largest of {n} readings near the floor" if n > 1 else "one reading near the floor")
+        elif isinstance(w, dict):
+            per[lbl] = _xt_cell(dict(w, bound=bool(w.get("bound"))), own, d, fs_, hum)
+            i = _match(fs_, w.get("hz")) if _ok(w.get("hz")) else None
+            if i is not None:
+                rows.append(i)
+        else:
+            b = X.get("boundMax") if _ok(X.get("boundMax")) else X.get("floorBest")
+            per[lbl] = (PR.cell(float(b), "<" + _m(PR._outward(float(b), 0, True), 0), "dB", "db", bound="<", standing="below the noise",
+                                why="below the noise at every step") if _ok(b) else dash("below the noise", "below the noise"))
+    figs.append(_figure("worst", "Worst", per, True, 1, rows, graded=True,
+                        detail=[["What", "the most of one channel heard in the other", ""]]))
+    for fid, key, name, order in (("at1k", "at1k", "At 1 kHz", 2), ("at10k", "at10k", "At 10 kHz", 3)):
+        per, rows = {}, []
+        for lbl, d, c in WAYS:
+            X = D.get(d) or {}
+            per[lbl] = _xt_cell(X.get(key), own, d, X.get("f") or [], list(X.get("hum") or []) + list(X.get("mainsOther") or []))
+        figs.append(_figure(fid, name, per, True, order, rows))
+    # the top end as measured: the series' top tone where the run reads its ends, else 20 kHz
+    per = {}
+    top_hz = None
+    for lbl, d, c in WAYS:
+        X = D.get(d) or {}
+        x = X.get("atHi") if res.get("ends") and X.get("atHi") else X.get("at20k")
+        top_hz = top_hz or (x or {}).get("hz")
+        per[lbl] = _xt_cell(x, own, d, X.get("f") or [], list(X.get("hum") or []) + list(X.get("mainsOther") or []))
+    figs.append(_figure("top", "At " + (_hz(top_hz) if _ok(top_hz) else "the top"), per, True, 4, []))
+    f0 = (D.get("LR") or {}).get("f") or (D.get("RL") or {}).get("f") or []
+    figs.append(_steps_figure(res, [{"f": f} for f in f0], 5, "frequencies"))
+    table = _xtalk_table(res, own)
+    _with_missing(table, res, "f", _hz_col)
+    for f in figs:
+        f["_atRows"] = f["rows"]
+    return {"figures": figs, "steps": table, "gradeFigure": "worst", "ownSaid": bool(own),
+            "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
+
+
+def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
+    D = res.get("directions") or {}
+    fs_ = (D.get("LR") or {}).get("f") or (D.get("RL") or {}).get("f") or []
+    head, top, numeric = ["Frequency"], [["", 1]], []
+    for lbl, d, c in WAYS:
+        top.append([f"{lbl} (driven {c}, heard on {'R' if c == 'L' else 'L'})", 3 if own else 1])
+        numeric.append(len(head))
+        head.append("Crosstalk")
+        if own:
+            numeric += [len(head), len(head) + 1]
+            head += ["Analyzer's own", "Clear of it"]
+    head.append("Note")
+    top.append(["", 1])
+    # a direction's column to the places its least precise point carries: a bound, or a reading near its floor, is
+    # whole dB, and then so is the column (one number of decimals a column)
+    dps = {}
+    for lbl, d, c in WAYS:
+        X = D.get(d) or {}
+        pts = [(X.get("dp") or [None] * len(fs_))[i] if _ok((X.get("db") or [None] * len(fs_))[i]) else 0
+               for i in range(len(fs_)) if i < len(X.get("db") or []) and (_ok(X["db"][i]) or _ok((X.get("bound") or [None] * len(fs_))[i]))]
+        dps[d] = min([int(x) if _ok(x) else 1 for x in pts] or [1])
+    rows, flags = [], []
+    for i, f in enumerate(fs_):
+        row, notes = [_hz_col(f)], []
+        for lbl, d, c in WAYS:
+            X = D.get(d) or {}
+            db = (X.get("db") or [None] * len(fs_))[i] if i < len(X.get("db") or []) else None
+            bd = (X.get("bound") or [None] * len(fs_))[i] if i < len(X.get("bound") or []) else None
+            if f in (X.get("unheard") or []):
+                row.append(DASH)
+                notes.append(f"{lbl}: driven input heard no tone")
+            elif _ok(db):
+                row.append(_db(db, dps[d]))
+            elif _ok(bd):
+                row.append(_lt(bd, dps[d]))
+                hum = list(X.get("hum") or []) + list(X.get("mainsOther") or [])
+                if any(abs(float(h) - float(f)) < 0.01 for h in hum):
+                    notes.append(f"{lbl}: a bound, the hum beside it")
+            else:
+                row.append(DASH)
+            if own:
+                dd = (own.get("directions") or {}).get(d) or {}
+                o = (dd.get("own") or [None] * len(fs_))[i] if i < len(dd.get("own") or []) else None
+                ob = (dd.get("ownBound") or [None] * len(fs_))[i] if i < len(dd.get("ownBound") or []) else None
+                ab = (dd.get("above") or [None] * len(fs_))[i] if i < len(dd.get("above") or []) else None
+                row.append((("< " if ob else "") + _db(o, 1)) if _ok(o) else DASH)
+                # a margin only where the point was counted: a bound's comparison settles nothing
+                row.append(_db(ab, 1, signed=True) if _ok(ab) and _ok(db) and not ob else DASH)
+                if _ok(ab) and _ok(db) and not ob and float(ab) < THREE_TIMES_DB:
+                    notes.append(f"{lbl}: limited by the analyzer")
+        if any(_ok(x) and abs(float(x) - float(f)) <= 1e-3 * float(f) for x in res.get("retaken") or []):
+            notes.append("read again")
+        row.append("; ".join(notes))
+        rows.append(row)
+        flags.append(notes)
+    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
+            "axis": list(fs_), "said": [_hz(f) for f in fs_], "unit": "Hz"}
+
+
+# == the DAC source =========================================================================================================
+
+_FREQ_KEY = re.compile(r"^(?P<q>[A-Za-z]+):(?P<f>\d+(?:\.\d+)?)(?::(?P<lv>-?\d+(?:\.\d+)?))?$")
+_LEVEL_KEY = re.compile(r"^(?P<q>[A-Za-z]+):(?P<lv>-?\d+(?:\.\d+)?)$")
+# the readings of a DAC sweep that are its steps, by the code before the first colon: a frequency sweep's by frequency
+# (and level), a level sweep's by level, a crosstalk sweep's by frequency
+STEP_CODES = {"tvf": {"response": ("Response", "dB", 3, True), "thdn": ("THD+N", "dB", 1, False),
+                      "phaseBetween": ("Phase, L−R", "°", 3, True)},
+              "tvl": {"thdnLevel": ("THD+N", "dB", 1, False), "thdnLevelDbv": ("Residual", "dBV", 1, False),
+                      "gainNonlinearity": ("Gain non-linearity", "dB", 3, True)},
+              "xtalk": {"crosstalk": ("Crosstalk", "dB", 1, False), "crosstalkBand": ("In a third octave", "dB", 1, False),
+                        "crosstalkFull": ("At the tone", "dB", 1, False)}}
+XTALK_DB, XTALK_FULL_DB = -20.0, 0.0                     # app.dacsource: the two levels re L1 a DAC's crosstalk is read at
+CHECK_PROCS = ("checks.", "turnback.", "path.")             # their readings are the checks' evidence
+
+
+def _level_name(lv: Any, l1: Optional[float]) -> str:
+    """A level re L1 (a key's code) as the page names it: its real level in dBFS."""
+    v = float(lv) + (float(l1) if _ok(l1) else 0.0)
+    return NM.level_name(v)
+
+
+def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+    from . import dacviews as DV
+    d = res.get("dac") or {}
+    record = d.get("record") or {}
+    tests = record.get("testLevels") or {}
+    l1 = d.get("l1Dbfs")
+    levels = DV._Levels(res)
+    results = d.get("results") or []
+    unverified = any((p.get("record") or {}).get("polarityRelativeToUnverifiedInput") for p in results)
+    codes = STEP_CODES[m]
+    # every step reading: {code: {(x, level): {channel: reading}}}
+    by: Dict[str, Dict[Tuple[float, Optional[float]], Dict[str, dict]]] = {}
+    other: List[Tuple[str, List[dict]]] = []
+    for p in results:
+        proc = str(p.get("procedure") or "")
+        keyed: Dict[str, List[dict]] = {}
+        for r in p.get("readings") or []:
+            k = str(r.get("key") or "")
+            code = k.split(":")[0]
+            mt = (_LEVEL_KEY if m == "tvl" else _FREQ_KEY).match(k)
+            if code in codes and mt:
+                x = float(mt.group("lv") if m == "tvl" else mt.group("f"))
+                lv = None if m == "tvl" else (float(mt.group("lv")) if mt.groupdict().get("lv") else None)
+                if code == "crosstalkFull":
+                    lv = XTALK_FULL_DB
+                elif code in ("crosstalk", "crosstalkBand"):
+                    lv = XTALK_DB
+                cell_ = by.setdefault(code, {}).setdefault((x, lv), {})
+                cell_.setdefault(str(r.get("channel") or "LR"), r)
+            elif not proc.startswith(CHECK_PROCS):
+                keyed.setdefault(k, []).append(r)
+        if keyed:
+            other.append((proc, [r for rs in keyed.values() for r in rs]))
+    figs = {"tvf": _dac_tvf, "tvl": _dac_tvl, "xtalk": _dac_xtalk}[m](res, by, levels, unverified, l1, tests)
+    with_help(figs)
+    table = _dac_table(m, by, levels, unverified, l1)
+    for f in figs:
+        f["_atRows"] = f.get("rows") or []
+    # the record's other readings, procedure by procedure, as "Every reading" prints them (the checks' own are their
+    # evidence)
+    named = {x: _part_name(x, tests, l1) for x in tests}
+    rec = []
+    for proc, rs in other:
+        keys = list(dict.fromkeys(str(r.get("key")) for r in rs))
+        rows = [[PR._by_name(str(x), named) for x in row] for k in keys for row in DV._rows_of([r for r in rs if str(r.get("key")) == k], levels)]
+        if rows:
+            rec.append({"title": PR._section_title(DV._procedure_title(proc)), "rows": rows,
+                        "notes": [PR._by_name(str(x), named) for x in DV._notes_of(rs)]})
+    rec, shared = PR.hoist_shared(rec)
+    stimuli = _dac_levels(m, res, by, l1)
+    parts = [{"id": x, "name": named[x], "kind": ((record.get("signals") or {}).get(x) or {}).get("spec", {}).get("kind")}
+             for x in tests]
+    return {"source": "dac", "kind": "sweep", "figures": figs, "steps": table, "stimuli": stimuli, "parts": parts,
+            "views": _dac_sweep_views(res, stimuli), "record": rec, "recordShared": shared, "stimWord": "Level",
+            "gradeFigure": None}
+
+
+def _part_name(part: str, tests: Dict[str, Any], l1: Optional[float]) -> str:
+    """A part of a sweep as a step names it: its frequency and level ("997 Hz, −20 dBFS"), crosstalk's with the channel
+    driven ("997 Hz, L driven, −20 dBFS"), a level sweep's by its level; digital zero as such."""
+    t = tests.get(part) or {}
+    lvl = t.get("level")
+    level = NM.level_name(lvl) if lvl is not None else "digital zero"
+    bits = part.split(":")
+    if bits[0] in ("f", "xt") and len(bits) >= 2:
+        try:
+            hz = PR._hz(float(bits[1]))
+        except ValueError:
+            return level
+        ch = f", {bits[2]} driven" if bits[0] == "xt" and len(bits) > 2 and bits[2] in ("L", "R") else ""
+        return f"{hz}{ch}, {level}"
+    if bits[0] == "lin":
+        return f"{level}, linearity"
+    return level
+
+
+def _dac_levels(m: str, res: Dict[str, Any], by: Dict[str, Any], l1: Optional[float]) -> List[Dict[str, Any]]:
+    """The levels a DAC sweep read its curve at, for the graph's selector (a frequency sweep's THD+N at two levels);
+    the highest the default. A view drawn at one level has none to choose."""
+    if m != "tvf":
+        return []
+    lvs = sorted({lv for (x, lv) in (by.get("thdn") or {}) if lv is not None}, reverse=True)
+    return [{"id": _nm(lv), "name": _level_name(lv, l1), "level": {"value": float(lv) + float(l1 or 0), "unit": "dBFS"},
+             "kind": "sine", "default": i == 0} for i, lv in enumerate(lvs)]
+
+
+def _nm(v: float) -> str:
+    return f"{float(v):g}"
+
+
+def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The run's own views of its curve (the graph data stays where it is), each with the levels it draws one at a
+    time: a view whose series carry a level's code offers those levels; any other draws its one."""
+    views = ((res.get("graph") or {}).get("views")) or {}
+    names = {"response": "Response", "thdn-frequency": "THD+N against frequency", "phase": "Phase between channels",
+             "thdn-level": "THD+N against level", "linearity": "Linearity", "crosstalk": "Crosstalk against frequency",
+             "methods": "Methods", "clock": "Clock", "checks": "Checks"}
+    out = []
+    for vid, v in views.items():
+        keys = [str(s.get("key") or "") for s in v.get("series") or []]
+        per = {s["id"]: ("reduced" if any(f":{s['id']}:" in f":{k}:" for k in keys) else "none") for s in stimuli}
+        have = [k for k, x in per.items() if x != "none"]
+        out.append({"id": vid, "name": names.get(vid) or str(v.get("title") or vid), "trace": "reduced",
+                    "stimuli": have if len(have) > 1 else None, "per": per if len(have) > 1 else None})
+    return out
+
+
+def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any]:
+    """A DAC step reading as a card shows it (app.present's, copied); a dash's reason in a few words on the card, its
+    whole reason in the figure's Detail."""
+    c = PR._dac_cell(r, levels, unverified)
+    why = str(c.get("why") or "")
+    if c.get("value") is None and len(why.split()) > PR.CARD_WORDS:
+        c["whyWhole"] = why
+        head = why.split(":")[0].strip()
+        c["why"] = head if len(head.split()) <= PR.CARD_WORDS else "no reading: see its Detail"
+    return c
+
+
+def _cells(rs: Dict[str, dict], levels: Any, unverified: bool) -> Dict[str, Dict[str, Any]]:
+    return {("LR" if c == "" else c): _dac_cell(r, levels, unverified) for c, r in rs.items()}
+
+
+def _pick(by: Dict[Tuple[float, Optional[float]], Dict[str, dict]], lv: Optional[float], ch: str, fn) -> Optional[Tuple[float, dict]]:
+    """The step reading of one channel that fn picks (max or min of its value), at one level."""
+    cand = [(x, rs[ch]) for (x, l), rs in by.items() if l == lv and ch in rs and _ok(rs[ch].get("value"))]
+    if not cand:
+        return None
+    return fn(cand, key=lambda t: float(t[1]["value"]))
+
+
+def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
+    figs = []
+    resp = by.get("response") or {}
+    xs = sorted({x for (x, lv) in resp})
+    per = {}
+    rows = []
+    for c in ("L", "R"):
+        cand = [(x, rs[c]) for (x, lv), rs in resp.items() if c in rs and _ok(rs[c].get("value"))]
+        if not cand:
+            per[c] = dash("no reading")
+            continue
+        x, r = max(cand, key=lambda t: abs(float(t[1]["value"])))
+        cl = _dac_cell(r, levels, unverified)
+        cl["where"] = "at " + _hz(x)
+        per[c] = cl
+        rows.append(xs.index(x) if x in xs else None)
+    figs.append(_figure("responseDeparture", "Response, largest departure", per, True, 1, [i for i in rows if i is not None],
+                        detail=[["Against", "997 Hz, the tone every point is read against", ""]]))
+    th = by.get("thdn") or {}
+    lvs = sorted({lv for (x, lv) in th if lv is not None}, reverse=True)
+    for i, lv in enumerate(lvs):
+        per = {}
+        for c in ("L", "R"):
+            got = _pick(th, lv, c, max)
+            if not got:
+                per[c] = dash("no reading")
+                continue
+            cl = _dac_cell(got[1], levels, unverified)
+            cl["where"] = "at " + _hz(got[0])
+            per[c] = cl
+        f = _figure(f"worstThdn:{_nm(lv)}", f"Worst THD+N · {_level_name(lv, l1)}", per, True, 2 + i)
+        figs.append(f)
+    ph = by.get("phaseBetween") or {}
+    per = {}
+    cand = [(x, rs.get("LR") or next(iter(rs.values()))) for (x, lv), rs in ph.items() if rs]
+    cand = [(x, r) for x, r in cand if _ok(r.get("value"))]
+    if cand:
+        x, r = max(cand, key=lambda t: abs(float(t[1]["value"])))
+        cl = _dac_cell(r, levels, unverified)
+        cl["where"] = "at " + _hz(x)
+        per["L−R"] = cl
+    else:
+        per["L−R"] = dash("no reading")
+    figs.append(_figure("phaseBetween", "Phase between channels, largest", per, True, 5))
+    figs.append(_figure("frequencies", "Frequencies", {"LR": PR.cell(len(xs), str(len(xs)), "", "count", word=str(len(xs)))}, False, 6))
+    figs[-1]["count"] = True
+    return figs
+
+
+def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
+    figs = []
+    th = by.get("thdnLevel") or {}
+    xs = sorted({x for (x, lv) in th}, reverse=True)
+    per = {}
+    for c in ("L", "R"):
+        cand = [(x, rs[c]) for (x, lv), rs in th.items() if c in rs and _ok(rs[c].get("value"))]
+        if not cand:
+            per[c] = dash("no reading")
+            continue
+        x, r = min(cand, key=lambda t: float(t[1]["value"]))
+        cl = _dac_cell(r, levels, unverified)
+        cl["where"] = "at " + _level_name(x, l1)
+        per[c] = cl
+    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1))
+    if xs:
+        top = xs[0]
+        per = {c: (_dac_cell(th[(top, None)][c], levels, unverified) if c in th.get((top, None), {}) else dash("no reading"))
+               for c in ("L", "R")}
+        figs.append(_figure("topThdn", f"THD+N at {_level_name(top, l1)}", per, True, 2))
+    gn = by.get("gainNonlinearity") or {}
+    per = {}
+    for c in ("L", "R"):
+        cand = [(x, rs[c]) for (x, lv), rs in gn.items() if c in rs and _ok(rs[c].get("value"))]
+        if not cand:
+            per[c] = dash("no reading")
+            continue
+        x, r = max(cand, key=lambda t: abs(float(t[1]["value"])))
+        cl = _dac_cell(r, levels, unverified)
+        cl["where"] = "at " + _level_name(x, l1)
+        per[c] = cl
+    figs.append(_figure("gainNonlinearity", "Gain non-linearity, largest", per, True, 3))
+    n = len(sorted({x for code in by for (x, lv) in by[code]}))
+    figs.append(_figure("levels", "Levels", {"LR": PR.cell(n, str(n), "", "count", word=str(n))}, False, 4))
+    figs[-1]["count"] = True
+    return figs
+
+
+def _dac_xtalk(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
+    """A DAC's crosstalk: each reading is of the channel that heard it (undriven), so L→R (driven L) is the R
+    channel's reading."""
+    figs = []
+    d = res.get("dac") or {}
+    worst = {}
+    for p in d.get("results") or []:
+        for r in p.get("readings") or []:
+            if r.get("key") == "crosstalk" and r.get("channel") in ("L", "R"):
+                worst.setdefault(r["channel"], r)
+    per = {}
+    for lbl, heard in (("L→R", "R"), ("R→L", "L")):
+        per[lbl] = _dac_cell(worst[heard], levels, unverified) if heard in worst else dash("no reading")
+    band = by.get("crosstalk") or {}
+    xs = sorted({x for (x, lv) in band})
+    figs.append(_figure("worst", "Worst · " + _level_name(XTALK_DB, l1), per, True, 1))
+    for fid, want, order in (("at1k", 1000.0, 2), ("at10k", 10000.0, 3)):
+        if not xs:
+            continue
+        x = min(xs, key=lambda v: abs(math.log(v / want)))
+        if abs(math.log(x / want)) > math.log(1.2):
+            continue
+        per = {}
+        for lbl, heard in (("L→R", "R"), ("R→L", "L")):
+            r = (band.get((x, XTALK_DB)) or {}).get(heard)
+            per[lbl] = _dac_cell(r, levels, unverified) if r else dash("no reading")
+        figs.append(_figure(fid, f"At {_hz(x)} · {_level_name(XTALK_DB, l1)}", per, True, order, [xs.index(x)]))
+    full = by.get("crosstalkFull") or {}
+    if full:
+        per = {}
+        for lbl, heard in (("L→R", "R"), ("R→L", "L")):
+            got = _pick(full, XTALK_FULL_DB, heard, max)
+            if not got:
+                per[lbl] = dash("no reading")
+                continue
+            cl = _dac_cell(got[1], levels, unverified)
+            cl["where"] = "at " + _hz(got[0])
+            per[lbl] = cl
+        figs.append(_figure("worstFull", "Worst · " + _level_name(XTALK_FULL_DB, l1), per, True, 4))
+    figs.append(_figure("frequencies", "Frequencies", {"LR": PR.cell(len(xs), str(len(xs)), "", "count", word=str(len(xs)))}, False, 5))
+    figs[-1]["count"] = True
+    return figs
+
+
+def _fixed_cell(r: Dict[str, Any], spec: Tuple[str, str, int, bool]) -> str:
+    """A step reading in its column: the column's number of decimals and unit, a bound rounded outward."""
+    name, unit, dp, signed = spec
+    v = r.get("value")
+    if not _ok(v):
+        return DASH
+    b = r.get("bound") if r.get("bound") in ("<", ">") else None
+    if b:
+        return f"{b} " + _db(PR._outward(float(v), dp, b == "<"), dp, signed=signed, unit=unit)
+    if unit == "°":
+        return _db(v, dp, signed=signed, unit="") + "°"
+    return _db(v, dp, signed=signed, unit=unit)
+
+
+def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Optional[float]) -> Dict[str, Any]:
+    """Every step a row: its frequency (or level), then each quantity's figure per channel, at each level read; a cell
+    the run did not read is a dash; a step whose figures are bounds, limited or not judged says so in its note."""
+    codes = STEP_CODES[m]
+    cols = []                                       # (code, level, channel, header group, sub)
+    for code, (name, unit, dp, signed) in codes.items():
+        got = by.get(code) or {}
+        lvs = sorted({lv for (x, lv) in got}, key=lambda v: -(v if v is not None else 1e9))
+        # (crosstalk's channel is the one that heard it: L→R, heard on R, first)
+        chans = sorted({c for rs in got.values() for c in rs}, key=lambda c: ("RL" if m == "xtalk" else "LR").index(c) if c in "LR" else 9)
+        for lv in lvs:
+            group = name + (f" · {_level_name(lv, l1)}" if lv is not None else "")
+            for c in chans:
+                sub = {"L": "L", "R": "R"}.get(c, c)
+                if m == "xtalk":
+                    sub = "L→R" if c == "R" else "R→L"
+                cols.append((code, lv, c, group, sub))
+    xs = sorted({x for code in codes for (x, lv) in (by.get(code) or {})}, reverse=(m == "tvl"))
+    head = ["Level" if m == "tvl" else "Frequency"]
+    top = [["", 1]]
+    for col in cols:
+        if top[-1][0] == col[3]:
+            top[-1][1] += 1
+        else:
+            top.append([col[3], 1])
+        head.append("L−R" if col[4] == "LR" else col[4])
+    head.append("Note")
+    top.append(["", 1])
+    rows, flags = [], []
+    for x in xs:
+        row = [_level_name(x, l1) if m == "tvl" else _hz_col(x)]
+        said = set()
+        for code, lv, c, group, sub in cols:
+            r = ((by.get(code) or {}).get((x, lv)) or {}).get(c)
+            if not r:
+                row.append("–" if m == "tvl" else DASH)
+                continue
+            cl = _dac_cell(r, levels, unverified)
+            row.append(_fixed_cell(r, codes[code]))
+            st = cl.get("standing")
+            if st and st not in ("measured", "verified", "between"):
+                said.add(f"{codes[code][0]}: {PR.STANDING_WORDS(st, cl.get('limitOf'))}" if st != "not measured" else f"{codes[code][0]}: not read")
+        row.append("; ".join(sorted(said)))
+        rows.append(row)
+        flags.append(sorted(said))
+    numeric = list(range(1, len(head) - 1))
+    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
+            "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs], "unit": "dBFS" if m == "tvl" else "Hz"}
+
+
+# == what each figure's name says on hover (at most twelve words) and the Guide's topic its (i) opens =======================
+
+HELP = {"worstThdn": ("worst", "The highest THD+N of any step, and where it was read."),
+        "bestThdn": ("best", "Lowest THD+N of the steps whose H2 and H3 lie in band."),
+        "bestThdnAll": ("best", "Lowest THD+N of any step, its harmonics in the band or not."),
+        "gainMin": ("gainspread", "The device's lowest gain over the steps, and where."),
+        "gainMax": ("gainspread", "The device's highest gain over the steps, and where."),
+        "phaseFirst": ("phband", "Phase at the first step, the analyzer's own delay taken out."),
+        "phaseLast": ("phband", "Phase at the last step, the analyzer's own delay taken out."),
+        "levelFirst": ("st_outside", "The first tone's level as the outside source played it."),
+        "thdFirst": ("thd20", "THD at the sweep's first step."),
+        "steps": ("steps", "How many steps the sweep read."),
+        "outAt1": ("outat", "The output where THD+N first rises through 1 %."),
+        "outAt3": ("outat", "The output where THD+N first rises through 3 %."),
+        "outAt10": ("outat", "The output where THD+N first rises through 10 %."),
+        "thdnAtOne": ("thdnone", "THD+N where the output is 1 W, or 1 V."),
+        "worstTopThdn": ("worst", "The highest THD+N over the steps the limit grades."),
+        "maxOut": ("maxout", "The largest output any step reached."),
+        "gainDeparture": ("gainlvl", "How far the gain strays from where the sweep is cleanest."),
+        "thdnAt0": ("at0", "THD+N at the step at 0 dBV."), "thdnAt-10": ("at10", "THD+N at the step at −10 dBV."),
+        "thdnAt-20": ("at20", "THD+N at the step at −20 dBV."), "thdnAt-40": ("at40", "THD+N at the step at −40 dBV."),
+        "lowestThdn": ("steps_table", "The lowest THD+N of any step, and where it was read."),
+        "ratio": ("dynamics", "The static curve's ratio of output to input above its knee."),
+        "noiseMod": ("noise_mod", "How far a third octave's noise moved over the levels."),
+        "worst": ("xtalk", "The most of one channel heard in the other, each way."),
+        "at1k": ("xtalk", "Crosstalk each way at the step nearest 1 kHz."),
+        "at10k": ("xtalk", "Crosstalk each way at the step nearest 10 kHz."),
+        "top": ("xtalk", "Crosstalk each way at the sweep's top frequency."),
+        "worstFull": ("xtalk", "The most of one channel heard in the other, at full level."),
+        "responseDeparture": ("gainspread", "The response's largest departure from its level at 997 Hz."),
+        "phaseBetween": ("phband", "The largest phase difference between the channels, and where."),
+        "frequencies": ("steps", "How many frequencies the sweep read."),
+        "topThdn": ("at0", "THD+N at the sweep's loudest level."),
+        "gainNonlinearity": ("gainlvl", "The gain's largest departure from a straight line, and where."),
+        "levels": ("steps", "How many levels the sweep read.")}
+
+
+def with_help(figs: List[Dict[str, Any]]) -> None:
+    for f in figs:
+        topic, hover = HELP.get(f["id"]) or HELP.get(re.sub(r":-?\d+(?:\.\d+)?$", "", f["id"]).replace(":", "")) or (None, "")
+        if f["id"].startswith("worstThdn:"):
+            topic, hover = "worst", "The highest THD+N of any frequency at this level."
+        f["topic"], f["hover"] = topic, hover
+
+
+# == the notices: one a cause, counted from the run's figures ===============================================================
+
+# what a notice says of a check by its id: (its head with the steps counted, the one thing that helps as the page names
+# it); a check of an id not here makes no notice of its own (its row in the checks says it)
+NOTICE = {
+    "sweep.harmonics_unread": ("Too few FFT bins to read harmonics at {n}", "Raise FFT size per step, then measure again."),
+    "sweep.harmonics_beside": ("The tone's skirt covers its harmonics at {n}", "Hann or Blackman-Harris, under Window, reads them."),
+    "sweep.points_left_out": ("Left out of the curve: {n}", "Give the device more Dwell at each tone."),
+    "sweep.never_settled": ("Never settled: {n}", ""),
+    "tvl.range_changed": ("The input range changed: noise modulation not judged", "Set Input range to the one the loudest step needs."),
+    "sweep.left_off_mains": ("No bin clear of the mains at {n}", "Raise FFT size per step, then measure again."),
+    "xtalk.late": ("Response too late for the sweep's gate", "Use the Stepped method."),
+}
+SHORT_NOTICE = 120                 # a notice longer than this wraps to three lines in a column 1280 wide allows
+NOTICE_REACH = ("sweep.h2_beyond_reach", "sweep.h3_beyond_reach", "sweep.h2_past_band", "sweep.h3_past_band")
+
+
+def _steps_said(n: int, axis_said: Sequence[str], what: str = "step") -> str:
+    """'1 step (10 kHz)', '2 steps (17.6 Hz and 23.4 Hz)', '4 steps (10 kHz to 20 kHz)': counted, their ends named."""
+    if not axis_said:
+        return f"{n} {what}{'' if n == 1 else 's'}"
+    if n == 1:
+        return f"1 {what} ({axis_said[0]})"
+    return f"{n} {what}s ({axis_said[0]} {'and' if n == 2 else 'to'} {axis_said[-1]})"
+
+
+def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict[str, Any], res: Dict[str, Any],
+            names: Dict[str, str], again: bool = False) -> List[Dict[str, Any]]:
+    """A sweep's notices, most severe first, one a cause: each failed check (what failed, where, the first step); the
+    harmonics a step's band or rate cannot read, as one notice; the other causes a person can act on; for a crosstalk
+    sweep, the points that read no more than the analyzer's own loopback. A note that changes nothing a person can act
+    on is its row in the checks, never a notice."""
+    rows = table["run"] + table["tone"]
+    out: List[Dict[str, Any]] = []
+    if p.get("source") == "dac":
+        out = PR._notices(table, checks, names, p.get("figures") or [], again, res)
+        for n in out:                              # (two lines at most at 1280 wide: what to look at is in its row)
+            if len(n["text"]) > SHORT_NOTICE and "; if it fails there again" in n["text"]:
+                n["text"] = n["text"].split("; if it fails there again")[0] + "."
+        return out
+    by_id = {}
+    for k in checks:
+        by_id.setdefault(str(k["id"]).split(":")[0], []).append(k)
+
+    def row_of(k):
+        return next((r for r in rows if k["id"] in r["members"]), None)
+    for r in rows:
+        if r["label"] != "failed":
+            continue
+        ms = [k for k in checks if k["id"] in r["members"] and k["label"] == "failed"]
+        at = [s for k in ms for s in k.get("atNames") or []]
+        where = (" at " + at[0]) if len(at) == 1 else f" at {len(at)} steps" if at else ""
+        text = f"{r['name']}{where}." + (f" {r['do']}" if r.get("do") else "")
+        out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": PR._shorten(text),
+                    "head": f"{r['name']}{where}", "rows": [r["id"]], "action": None})
+    # the harmonics the band or the rate cannot read: one cause, its steps counted once
+    reach = [k for cid in NOTICE_REACH for k in by_id.get(cid, [])]
+    if reach:
+        idx = sorted({i for k in reach for i in k.get("atRows") or []})
+        said = [p["steps"]["said"][i] for i in idx]
+        beyond = any(str(k["id"]).split(":")[0].endswith("beyond_reach") for k in reach)
+        text = (f"Harmonics above the band at {_steps_said(len(idx), said)}: THD+N reads low. "
+                + ("A higher Sample rate and a wider Band take them in." if beyond else "A wider Band takes them in."))
+        out.append({"id": "do:reach", "level": "warn", "cause": "reach", "text": PR._shorten(text),
+                    "head": f"Harmonics above the band at {len(idx)} step{'s' if len(idx) != 1 else ''}",
+                    "rows": list(dict.fromkeys(row_of(k)["id"] for k in reach if row_of(k))), "action": None, "steps": idx})
+    for cid, (head, do) in NOTICE.items():
+        if cid in NOTICE_REACH:
+            continue
+        ks = [k for k in by_id.get(cid, []) if k["label"] not in ("failed", "confirmed", "noted", "none")]
+        if not ks:
+            continue
+        idx = sorted({i for k in ks for i in k.get("atRows") or []})
+        said = [p["steps"]["said"][i] for i in idx]
+        h = head.format(n=_steps_said(len(idx), said) if idx else "Some steps")
+        h = h[:1].upper() + h[1:]
+        text = h + "." + (f" {do}" if do else "")
+        out.append({"id": "do:" + cid, "level": "warn", "cause": cid, "text": PR._shorten(text), "head": h,
+                    "rows": list(dict.fromkeys(row_of(k)["id"] for k in ks if row_of(k))), "action": None, "steps": idx})
+    if m == "xtalk":
+        out += _own_notice(p)
+    covered = {i for x in out for i in x["rows"]}
+    for r in rows:
+        r["notice"] = r["id"] in covered
+    return out
+
+
+def _own_notice(p: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Crosstalk points that stand less than three times (9.54 dB) clear of the analyzer's own loopback curve: what
+    is read there is partly the analyzer's, or its cabling's. Counted from the step table's own comparison."""
+    t = p.get("steps") or {}
+    if "Clear of it" not in (t.get("head") or []):
+        return []
+    idx = [i for i, fl in enumerate(t.get("flags") or []) if any("limited by the analyzer" in x for x in fl)]
+    if not idx:
+        return []
+    said = [t["said"][i] for i in idx]
+    text = (f"Under 9.5 dB above the analyzer's own crosstalk at {_steps_said(len(idx), said)}: partly the analyzer's "
+            "or the leads'. Short, separate screened leads lower it.")
+    return [{"id": "own", "level": "warn", "cause": "own", "text": PR._shorten(text),
+             "head": f"Near the analyzer's own crosstalk at {len(idx)} step{'s' if len(idx) != 1 else ''}", "rows": [], "action": None,
+             "steps": idx}]

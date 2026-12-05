@@ -971,6 +971,15 @@
           : R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones each way: the left output alone, then the right.'),
         ...c.driveRows('xtalk')];
       if (!d) rows.push(R.inp('xtalk', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
+      if (QA.isDigital(S)) {
+        // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
+        return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
+          R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points'),
+          R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'xtalk'),
+          R.txt('Channels', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
+        panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
+        panel('The channel listening', 'xtalk', [R.txt('Its input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk')])];
+      }
       return [
         panel('Sweep', 'xtalk', rows.concat([c.wiringRows()[0], R.txt('Channels', 'Each output alone, the other input listening', 'var(--text-2)', 'xtalk')]), ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel(swept ? 'Input' : 'Each step', 'stepped', swept ? [c.rangeRow('xtalk', sig)] : [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
@@ -1260,6 +1269,13 @@
           F.stopAt === 'Off' ? (dr ? 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' : 'Runs to the end whatever the distortion.') : 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.', dr && F.stopAt === 'Off' ? 'warn' : '')]);
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v }));
     const showHint = { 'THD+N': 'Solid THD+N, dashed THD, per channel.', Level: 'The level at each input, per step.', Gain: 'Each step’s level against the generator, in dB.', 'Output level': 'Output against input: a straight line until the device compresses.', Linearity: 'How far the gain at each level departs from the gain where the sweep is cleanest: 0 is a straight line. Compression or clipping reads below 0 near the top.', Noise: 'The noise while the tone plays, as a level, beside the floor with the generator off: noise that rises with the signal shows as a gap.', Phase: 'How far each frequency is shifted, the analyzer’s own delay removed.', SNR: 'The tone against the noise in the band, harmonics left out.', Harmonics: 'H2 to H5 one by one, H6 to H10 together, and the noise: which one rises first.', 'Even and odd': 'The even harmonics together and the odd ones together: asymmetry against symmetric bending.', 'Harmonics, normalised': 'H2 to H5, each corrected for the device’s own gain at its frequency.', 'THD, normalised': 'THD with each harmonic corrected for the device’s own gain at its frequency: a roll-off above the band no longer hides distortion.' }[F.show];
+    if (QA.isDigital(S)) {
+      // a DAC plays the sweep: of this panel it reads the frequencies alone (a level sweep, none); its levels are the test's
+      const levels = R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'stepped');
+      return [panel('Sweep', 'stepped', (tvf ? planRows : []).concat([levels]), [time])].concat(
+        [panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.fftRowOf ? c.fftRowOf(kind) : R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft))]),
+          c.bandPanel(kind), panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v })), 'st_show')])]);
+    }
     const panels = [
       panel('Sweep', 'stepped', sweepRows.concat([(() => {
         const l = QA.parseList(F.nest), k = l ? l.length : 0, unit = tvf ? (dr ? dr.unit : 'dBV') : 'Hz';
@@ -1321,9 +1337,9 @@
     if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
-      const topic = (h) => (/^<div class="panel[^"]*" data-panel="([^"]*)"/.exec(h) || [])[1];
-      const off = own.filter((h) => topic(h) in unused);
-      own = own.filter((h) => !(topic(h) in unused)).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(off.map((h) => unused[topic(h)]).join(', '))}</summary>${off.join('')}</details>`]);
+      const key = (h) => { const tp = (/^<div class="panel[^"]*" data-panel="([^"]*)"/.exec(h) || [])[1], ti = (/<b>([^<]*)<\/b>/.exec(h) || [])[1]; return tp + '|' + ti in unused ? tp + '|' + ti : tp; };
+      const off = own.filter((h) => key(h) in unused);
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(off.map((h) => unused[key(h)]).join(', '))}</summary>${off.join('')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
@@ -1331,7 +1347,12 @@
   // distortion plays from the dac group alone, app/dacsource.plans; its spectrum for display takes this page's FFT size
   // and window, its markers this page's Display panel; overlays and imported transients are not drawn on one tone of a
   // DAC run)
-  const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' } };
+  // (a stepped sweep's DAC run reads its frequencies alone, of its own page: app.settings.dac_own_reads; its graph is the
+  // run's own views, never the page's Graph shows; a panel named by its topic and title where one topic has two)
+  const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
+    tvf: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },
+    tvl: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },
+    xtalk: { 'stepped|Each step': 'Each step', 'stepped|Input': 'Input', 'xtalk|The channel listening': 'The channel listening' } };
   // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
   // over the settings the step would run with (c.S: the page or the defaults, its saved setup, its own values). While
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any

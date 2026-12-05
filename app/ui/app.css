@@ -963,3 +963,15 @@ details.menu:not([open]) > .menu-items { display: none; }
 /* the analyzer's calibration: columns wide enough for a range and its pair of corrections on one line */
 .kv.kv-cal { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .kv.kv-cal div { flex-wrap: nowrap; }
+/* a stepped sweep's tables: a group's name over its columns ("THD+N" over L and R), a step a row, the steps a figure
+   was read at marked; a figure's own table channel by channel; a heading over each part of a detail */
+.dt tr.dt-top th { border-bottom: 0; padding-bottom: 0; color: var(--text-2); }
+.dt tr.dt-top th.grp { text-align: center; border-bottom: 1px solid var(--line); }
+.dt.steps td, .dt.steps th { padding-left: 10px; padding-right: 10px; }
+.dt.steps tbody tr.on td, .dt.steps tbody tr.on th { background: var(--accent-weak); }
+.dt.steps td.w:last-child { min-width: 12em; color: var(--text-2); }
+.dt.facts { margin: 4px 0 2px; }
+.dt.every td.w { color: var(--text-2); }
+.detail .detail-sub { padding: 10px 14px 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.detail .ck-say { padding: 6px 14px 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
+.detail .ev-tall { max-height: 420px; }
