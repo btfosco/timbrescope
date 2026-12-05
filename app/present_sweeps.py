@@ -870,16 +870,23 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]]) -> List
     time: a view whose series carry a level's code offers those levels; any other draws its one."""
     views = ((res.get("graph") or {}).get("views")) or {}
     names = {"response": "Response", "thdn-frequency": "THD+N against frequency", "phase": "Phase between channels",
-             "thdn-level": "THD+N against level", "linearity": "Linearity", "crosstalk": "Crosstalk against frequency",
+             "thdn-level": "THD+N against level", "thdn-level-db-re-l2-db": "THD+N against output level",
+             "thdn-level-db-re-l1-dbv": "THD+N as a level", "linearity-dbfs-db": "Gain linearity",
+             "linearity": "Linearity", "crosstalk": "Crosstalk against frequency",
              "methods": "Methods", "clock": "Clock", "checks": "Checks"}
     out = []
     for vid, v in views.items():
         keys = [str(s.get("key") or "") for s in v.get("series") or []]
         per = {s["id"]: ("reduced" if any(f":{s['id']}:" in f":{k}:" for k in keys) else "none") for s in stimuli}
         have = [k for k, x in per.items() if x != "none"]
-        out.append({"id": vid, "name": names.get(vid) or str(v.get("title") or vid), "trace": "reduced",
+        out.append({"id": vid, "name": names.get(vid) or str(v.get("title") or vid).split(":")[0], "trace": "reduced",
                     "stimuli": have if len(have) > 1 else None, "per": per if len(have) > 1 else None})
     return out
+
+
+# a DAC reading's reason for having no value, in a card's few words, by the words its producer begins it with
+SHORT_WHY = {"the capture was not brought onto the DAC's grid": "capture not timed",
+             "the part was not analysed onto the DAC's grid": "capture not timed"}
 
 
 def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any]:
@@ -890,7 +897,7 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
     if c.get("value") is None and len(why.split()) > PR.CARD_WORDS:
         c["whyWhole"] = why
         head = why.split(":")[0].strip()
-        c["why"] = head if len(head.split()) <= PR.CARD_WORDS else "no reading: see its Detail"
+        c["why"] = (head if len(head.split()) <= PR.CARD_WORDS else SHORT_WHY.get(head) or "no reading: see its Detail")
     return c
 
 

@@ -1438,7 +1438,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
                     ev["rows"] += (m.get("evidence") or {}).get("rows") or []
                     sh = (m.get("evidence") or {}).get("shown")
                     if sh:
-                        ev.setdefault("shown", {"head": sh["head"], "numeric": sh.get("numeric"), "rows": [], "more": []})
+                        ev.setdefault("shown", dict({"head": sh["head"], "numeric": sh.get("numeric"), "rows": [], "more": []},
+                                                    **({"top": sh["top"]} if sh.get("top") else {})))
                         ev["shown"]["rows"] += sh["rows"]
                         ev["shown"]["more"] += sh.get("more") or [None] * len(sh["rows"])
             else:

@@ -967,7 +967,7 @@ details.menu:not([open]) > .menu-items { display: none; }
    was read at marked; a figure's own table channel by channel; a heading over each part of a detail */
 .dt tr.dt-top th { border-bottom: 0; padding-bottom: 0; color: var(--text-2); }
 .dt tr.dt-top th.grp { text-align: center; border-bottom: 1px solid var(--line); }
-.dt.steps td, .dt.steps th { padding-left: 10px; padding-right: 10px; }
+.dt.steps td, .dt.steps th { padding-left: 7px; padding-right: 7px; }
 .dt.steps tbody tr.on td, .dt.steps tbody tr.on th { background: var(--accent-weak); }
 .dt.steps td.w:last-child { min-width: 12em; color: var(--text-2); }
 .dt.facts { margin: 4px 0 2px; }
@@ -978,3 +978,5 @@ details.menu:not([open]) > .menu-items { display: none; }
 .dt.steps tbody tr.pick { cursor: pointer; }
 .dt.steps tbody tr.pick:hover td, .dt.steps tbody tr.pick:hover th { background: var(--panel-2); }
 .dt.steps tbody tr.picked td, .dt.steps tbody tr.picked th { box-shadow: inset 0 -2px 0 var(--accent); }
+.dt.every td.w, .dt.facts td.w { min-width: 9em; }
+.dt.every td.n, .dt.every th.n { padding-left: 8px; padding-right: 8px; }
