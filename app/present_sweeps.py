@@ -1340,6 +1340,15 @@ SHORT_WHY = {"the capture was not brought onto the DAC's grid": "tone too weak t
              "the part was not analysed onto the DAC's grid": "tone too weak to time the DAC's clock"}
 
 
+def _short_reason(whole: str, st: str) -> str:
+    """Why a reading was withheld or clipped, in a row note's few words: never the standing said twice."""
+    rest = whole[len(st) + 1:].strip() if whole.lower().startswith(st + ":") else ""
+    if "slip in the stream" in rest:
+        return "a dropout in its record"
+    head = re.split(r"[:;(]", rest)[0].strip()
+    return head if 0 < len(head.split()) <= PR.CARD_WORDS + 2 else ""
+
+
 def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any]:
     """A DAC step reading as a card shows it (app.present's, copied); a dash's reason in a few words on the card, its
     whole reason in the figure's Detail."""
@@ -1595,7 +1604,9 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
             who = (sub + " " if sub not in ("LR",) and len(cols) > 1 else "") + codes[code][0] + (f" · {_level_name(lv, l1)}" if lv is not None and m != "xtalk" else "")
             if st in ("not measured", "withheld", "clipped"):
                 why = str(cl.get("why") or "").split(":")[0].strip() or "no reading"
-                key = (f"not read: {why}" if st == "not measured" else f"{st}: {why}")
+                if why.lower() == st:                  # (the standing again: the reading's own reason in its place)
+                    why = _short_reason(str(cl.get("whyWhole") or cl.get("why") or ""), st)
+                key = (f"not read: {why}" if st == "not measured" else f"{st}: {why}" if why else st)
                 missing.setdefault(key, []).append((sub if m == "xtalk" else "") + "|" + codes[code][0])
             elif st and st not in ("measured", "verified", "between"):
                 said.append(f"{codes[code][0]}: {PR.STANDING_WORDS(st, None)}")

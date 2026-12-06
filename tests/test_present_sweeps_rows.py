@@ -173,3 +173,17 @@ def test_a_dac_card_whose_readings_were_all_withheld_says_withheld():
     p = present("tvf", _dac_tvf_with(withhold))
     worst = [f for f in p["figures"] if f["id"].startswith("worstThdn:")]
     assert worst and all(f["per"]["R"]["standing"] == "withheld" for f in worst), [f["per"]["R"] for f in worst]
+
+
+def test_a_withheld_step_s_note_gives_its_reason_never_the_standing_twice():
+    for reason, said in (("withheld: a slip in the stream was found in the record of xt:20:L; xt:20:R (7.3)",
+                          "withheld: a dropout in its record"),
+                         ("withheld: a splice in its record", "withheld: a splice in its record")):
+        done = []
+
+        def withhold(x, reason=reason, done=done):     # at one step only: a note every row shares is said above
+            if str(x.get("key") or "").startswith("thdn:") and x.get("channel") == "R" and not done:
+                done.append(x.update(value=None, reason=reason))
+        p = present("tvf", _dac_tvf_with(withhold))
+        notes = " | ".join(str(row[-1]) for row in p["steps"]["rows"]) + " | " + " ".join(map(str, p["steps"].get("said") or []))
+        assert "withheld: withheld" not in notes and said in notes, notes

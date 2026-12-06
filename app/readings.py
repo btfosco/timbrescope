@@ -1445,9 +1445,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                            ("sample rate Hz", a.get("rate")), *digital, *analogue):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
-        w.writerow([])
         if generic and m == "xtalk":                  # (a DAC's crosstalk reading is the channel that heard it)
             w.writerow(["crosstalk readings", "each is the channel that heard it: L is R→L (heard on L), R is L→R (heard on R)"])
+        w.writerow([])
         w.writerow(["reading", "L", "R"])
         w.writerows(readings_rows(m, r, g))
         w.writerow([])
