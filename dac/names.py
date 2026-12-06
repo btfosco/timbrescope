@@ -268,7 +268,7 @@ INFO = {
 }
 # the name each check had before this version, so the help's search finds it by either
 FORMERLY = {
-    "own": "Analyzer's own margin", "ranges": "Range consistency", "lowpass": "With and without the low-pass",
+    "note": "After-run note", "own": "Analyzer's own margin", "ranges": "Range consistency", "lowpass": "With and without the low-pass",
     "known": "Known distortion", "methods": "Two methods agree", "split": "Lines and noise add up",
     "averages": "Two averages agree", "clock": "Two clock methods agree", "readback": "What the device plays",
     "rate": "Sample rate", "level": "Level", "wordlength": "Word length", "sublsb": "Below the last bit",
@@ -367,7 +367,7 @@ ANALOGUE = {
     "band.reach": _BAND, "input.out_of_band": _OOB, "input.peak": _INPEAK,       # engine.band_check, input checks
 }
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
-ANALOGUE_UNNAMED = ("note", "After-run note", "Something the run noticed after it ended, in its own words.")
+ANALOGUE_UNNAMED = ("note", "Note kept with the run", "Something the run noticed after it ended, in its own words.")
 INFO.update({
     "clipped": "Shown when the analyzer's input clipped. Failed: the level, THD, THD+N and SNR are not the device's; "
                "choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the "
@@ -1048,6 +1048,8 @@ REASONS = {
     "top-held": _r("noted", "top step held", "The top step was held under the level ceiling."),
     "stopped-early": _r("missing", "stopped early", "The sweep was stopped before its last step.",
                         "The sweep was stopped before its last step.", "Run it again for the whole sweep."),
+    "floor-stopped": _r("noted", "floor left out", "Stopped during the noise floor, after every step was read.",
+                        "Every step was read; the stop came during the noise floor, which is left out."),
     "overload-left-out": _r("noted", "overloaded, set aside", "Steps that overloaded the input are left out of the figures."),
     "gain-near-noise": _r("noted", "steps too near noise", "Steps too near the noise to read their gain to 0.1 dB."),
     "nothing-below-stop": _r("missing", "nothing below the stop", "No step below the one that stopped the sweep was read.",

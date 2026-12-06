@@ -4009,9 +4009,10 @@
   },
   "check_note": {
    "hover": "Something the run noticed after it ended, in its own words.",
-   "title": "After-run note",
+   "title": "Note kept with the run",
    "paras": [
-    "An older run kept its after-run notes without saying which check made them. Its words are shown as they were kept."
+    "An older run kept its after-run notes without saying which check made them. Its words are shown as they were kept.",
+    "Earlier versions called this check “After-run note”."
    ]
   },
   "check_retake": {

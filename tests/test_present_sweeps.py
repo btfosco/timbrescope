@@ -99,7 +99,7 @@ def test_a_clean_run_has_no_notice_and_its_line_says_so():
     for name in ("ac_tvf", "ac_tvl", "ac_xtalk"):
         p = pres(name)
         assert p["notices"] == [] and p["flags"] == [], (name, p["notices"])
-        assert p["line"]["level"] in ("ok", "warn") and "failed" not in p["line"]["text"], (name, p["line"])
+        assert p["line"]["level"] == "ok" and "failed" not in p["line"]["text"], (name, p["line"])
 
 
 def test_the_harmonics_notice_counts_the_steps_its_checks_name_and_names_its_one_action():
@@ -137,7 +137,7 @@ def test_two_failures_make_two_notices_and_the_line_counts_both():
     p = pres("aw_xtalk", r)
     bad = [n for n in p["notices"] if n["level"] == "bad"]
     assert len(bad) == 2 and p["line"]["head"] == "2 checks failed"
-    assert "1 step" not in bad[0]["head"] or "at 20.5 Hz" in " ".join(n["head"] for n in bad)
+    assert any("20.5 Hz" in n["head"] for n in bad), [n["head"] for n in bad]          # the unheard one names its step
 
 
 # -- the checks: named, explained, a reason for each that is not confirmed ------------------------------------------------
@@ -164,8 +164,16 @@ def test_every_sweep_check_the_producers_make_is_in_the_registry():
     assert len(ids) > 30
     missing = sorted(i for i in ids if i not in NM.ANALOGUE)
     assert not missing, missing
-    reasons = set(re.findall(r'ck\([^)]*?"([a-z]+(?:-[a-z0-9]+)+|[a-z]+)",', src))
-    assert all(r in NM.REASONS for r in ("beyond-reach", "past-band", "too-few-bins", "range-changed", "points-left-out"))
+    # every reason code a call passes (each call read to its closing parenthesis, a code chosen in it too)
+    reasons = set()
+    for m in re.finditer(r"\bck\(", src):
+        seg, depth, i = src[m.end(): m.end() + 900], 1, 0
+        while i < len(seg) and depth:
+            depth += {"(": 1, ")": -1}.get(seg[i], 0)
+            i += 1
+        reasons |= set(re.findall(r'"([a-z]+(?:-[a-z0-9]+)+)"', seg[:i]))
+    assert len(reasons) > 30 and {"beyond-reach", "past-band", "too-few-bins", "range-changed", "points-left-out", "floor-stopped"} <= reasons
+    assert sorted(r for r in reasons if r not in NM.REASONS) == []
 
 
 def test_a_run_saved_by_an_earlier_version_keeps_each_note_its_own_row_in_its_own_words():
@@ -173,7 +181,8 @@ def test_a_run_saved_by_an_earlier_version_keeps_each_note_its_own_row_in_its_ow
     notes = [r for r in p["checkTable"]["run"] if r["family"] == NM.ANALOGUE_UNNAMED[0]]
     kept = rec("old_tvf")["results"]["checks"]
     assert len(notes) == len(kept)                                   # one row a note, never merged by their shared name
-    assert {w for r in notes for w in r["evidence"]["words"] + r["evidence"]["stored"]} >= set()
+    shown = " ".join(str(r["evidence"].get("words") or "") + " " + str(r["evidence"].get("stored") or "") for r in notes)
+    assert all(str(c.get("text") or "")[:40] in shown for c in kept), shown[:300]      # each note's own stored words
     if any(c.get("level") == "warn" for c in kept):
         assert p["line"]["head"] != "Measured cleanly"
 

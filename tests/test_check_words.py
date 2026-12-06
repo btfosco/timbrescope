@@ -372,7 +372,9 @@ def test_a_row_s_at_stays_the_record_s_code_and_its_words_are_beside_it():
     assert quiet and set(quiet) <= set(r["members"])
 
 
-def test_the_checks_line_counts_every_failed_check_and_names_the_first_two():
+def test_the_checks_line_counts_its_failed_rows_and_names_the_first_two():
+    """(Changed on purpose in 0.11.0's fix round: the line counts the rows of the table as shown, one rule for every
+    count, said in its hover; two failed members of one row are one failed row.)"""
     rec = copy.deepcopy(ux("c"))
     q = rec["results"]["dac"]["results"][0]
     q.setdefault("checks", []).extend([
@@ -380,7 +382,7 @@ def test_the_checks_line_counts_every_failed_check_and_names_the_first_two():
         {"name": "staircase monotonic", "word": "failed", "detail": "R: not monotonic.", "figures": {"channel": "R"}}])
     p = PR.present("thd", got_of(rec))
     t = p["checkTable"]
-    assert t["failedCount"] == 2 and t["failedNames"] == ["Smallest steps rise in order"]
+    assert t["failedCount"] == 1 and t["failedNames"] == ["Smallest steps rise in order"]
     js = JS["present.js"]
     assert "' and ' + (which.length - 2) + ' more'" in js and "t.failedCount" in js
 

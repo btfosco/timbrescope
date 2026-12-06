@@ -420,12 +420,14 @@
       return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${n} ${esc(w)}${escNb(named)}</span>`;
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
-      .concat(counts.length ? counts : ['<span>No checks made</span>'])
+      .concat(counts.length ? counts : [`<span>${esc(L.head === 'Nothing to report' ? 'Nothing to report: ' + (L.text || '').split(' · ')[0] : 'No checks made')}</span>`])
       .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}</span>`] : []).filter(Boolean)
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
-    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
+    // one rule for the count, said on the line: each row of the checks table once, by the result the row shows
+    const rule = 'Each row of the checks below counted once, by the result its row shows';
+    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts" tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
   };
   // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
   // scrolls inside its own box where long), its short words, and a run kept before: its stored words behind a
@@ -457,7 +459,7 @@
       const on = !!(opened && opened.run === runOf(page) && opened.id === r.id);
       // its count by the window's words (the analyzer's share: its figures by how each stands), else its short reason
       const by = r.count && r.count.by ? Object.keys(r.count.by).sort((a, b) => r.count.by[b] - r.count.by[a]).map((w) => r.count.by[w] + ' ' + (COUNT_SAID[w] || w)).join(' · ') : '';
-      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', by || (r.cell !== r.labelWord ? r.cell : '')].filter(Boolean).join(' · ');
+      const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', by || (r.cell && String(r.labelWord || '').indexOf(r.cell) < 0 ? r.cell : '')].filter(Boolean).join(' · ');
       const tip = by ? 'Of its readings, how many stand each way against the analyzer.' : r.tip;
       const why = r.label === 'confirmed' ? '' : QA.present.named(page, r.whyWords || r.tip || '');
       return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}">${rowHead(r)}<td class="w">${result(r, extra, tip)}</td><td class="w nt">${escNb(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}" title="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`

@@ -34,6 +34,7 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
 # and claims nothing either way (an analogue check's "ok" is never read as "confirmed")
 VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "i", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
+FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
 # tile shows; on a clipped run these figures are dashed for that reason, the level, power and gain kept as bounds
@@ -73,6 +74,8 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
     out["stopped"] = res.get("stopped") or None
+    if out["stopped"] == FLOOR_CANCELLED:             # every step was read: only the floor after them is left out
+        out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
     own = next((k for k in out.get("checks") or [] if k.get("family") == "own"), None)
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
@@ -582,10 +585,16 @@ _LEVEL_WORD = {"ok": "noted", "warn": "cannot tell", "bad": "failed"}
 
 def _analogue_check(i: int, c: Dict[str, Any]) -> Dict[str, Any]:
     cid = c.get("id")
+    if cid == "sweep.stopped" and str(c.get("text") or "").startswith("Stopped during the noise floor"):
+        c = dict(c, reason="floor-stopped")              # (kept before the floor's stop had a reason of its own)
     verdict = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
     affects = list(c.get("affects") or [])
     fam, name, guards = NM.ANALOGUE.get(cid) or NM.ANALOGUE_UNNAMED
     d = NM.describe(fam, verdict, c.get("reason"))
+    if cid is None and c.get("text"):
+        # a note kept before checks were named: its own sentence says why (never "reason not recorded"), its label its
+        # level's word
+        d = dict(NM.describe_unreasoned(verdict) if verdict not in ("noted", "confirmed") else d, why=_first_sentence(c["text"]))
     return dict({"id": f"{cid or 'check'}:{i}", "family": fam, "name": name, "guards": guards, "topic": NM.topic(fam),
                  "verdict": verdict,
                  "symbol": VERDICTS[verdict], "channel": c.get("channel"), "affects": affects,
@@ -595,6 +604,13 @@ def _analogue_check(i: int, c: Dict[str, Any]) -> Dict[str, Any]:
                  "scope": "channel" if c.get("channel") else "run", "part": None, "stimulus": None,
                  "why": "", "evidence": {"head": [], "rows": [], "words": c.get("text") or ""}, "kept": cid is not None},
                 **_said(d))
+
+
+def _first_sentence(text: str) -> str:
+    """A stored sentence as a check's why: its first sentence, its own words."""
+    w = NM.said_words(str(text or "")).strip()
+    m = re.match(r"(.+?[.!?])(\s|$)", w)
+    return (m.group(1) if m else w)[:400]
 
 
 def _said(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -1442,7 +1458,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
                                                     **({"top": sh["top"]} if sh.get("top") else {})))
                         ev["shown"]["rows"] += sh["rows"]
                         ev["shown"]["more"] += sh.get("more") or [None] * len(sh["rows"])
-            else:
+            elif len(ms) > 1:
                 ev["members"] = [m["id"] for m in ms]
             for m in ms if not ev["members"] else ():   # (each member says its own words under its own result)
                 e = m.get("evidence") or {}
@@ -1471,7 +1487,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     # the checks that failed or were noted, by name and where, for the one line that counts them ("1 failed: No
     # dropouts at 2 tones")
     failed = [r["name"] + (r["where"] or "") for r in rows_run + rows_tone if r["label"] == "failed"]
-    failed_n = sum(1 for k in checks if k["label"] == "failed")
+    failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [r["name"] for r in rows_run + rows_tone if r["label"] == "noted"]
     return {"run": rows_run, "tone": rows_tone,
             "columns": [{"id": p, "name": names.get(p, p)} for p in columns],
@@ -1732,14 +1748,20 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
     stopped = out.get("stopped")
     failed = [r for r in rows if r["label"] == "failed"]
     if stopped:
-        line = {"level": "warn", "head": "Stopped before its end", "text": text(stopped, said, limit)}
+        line = {"level": "warn", "head": "Noise floor left out" if out.get("floorOnly") else "Stopped before its end",
+                "text": text(stopped, said, limit)}
     elif failed:
         line = {"level": "bad", "head": f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed", "text": text(said, limit)}
-    elif not rows:
+    elif not rows and out.get("kind") == "sweep" and out.get("source") == "analogue" and not out["notices"]:
+        # an analogue sweep keeps a check only where it found something: none kept is nothing to report, not a warning
+        line = {"level": "bad" if limit.startswith("limit FAIL") else "ok", "head": "Nothing to report",
+                "text": text("the after-run checks found nothing to say", limit)}
+    elif not rows and not out["notices"]:
         line = {"level": "bad" if limit.startswith("limit FAIL") else "warn", "head": "No checks made",
                 "text": text("nothing was checked after this run", limit)}
     elif out["notices"] or any(r["material"] and r["label"] not in ("confirmed", "noted", "none") for r in rows):
-        line = {"level": "warn", "head": "Read with caveats", "text": text(said, limit)}
+        bad = any(n.get("level") == "bad" for n in out["notices"]) or limit.startswith("limit FAIL")
+        line = {"level": "bad" if bad else "warn", "head": "Read with caveats", "text": text(said, limit)}
     else:
         line = {"level": "bad" if limit else "ok", "head": "Measured cleanly" if not limit else "Measured cleanly, but",
                 "text": text(said, limit)}

@@ -114,7 +114,9 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         # (a note kept before notes said what they bear on: it may bear on any figure)
         k["material"] = c.get("level") == "bad" or k["verdict"] == "failed" or (
             k["verdict"] == "cannot tell" and any(f["card"] for f in out["figures"] if f["id"] in k["bears"])) or (
-            c.get("level") == "warn" and not c.get("id"))
+            c.get("level") == "warn" and not c.get("id")) or (
+            # a warning that bears on no one figure is the whole run's (a lost block, a drive that fell short)
+            c.get("level") == "warn" and not k["bears"] and k["verdict"] not in ("noted", "confirmed", "not applicable"))
         k["evidence"] = _check_evidence(k, out["steps"])
     out.update(source="analogue", kind="sweep", checks=checks, stimuli=[])
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in out["figures"] if f["card"] and all(
@@ -133,7 +135,7 @@ QUANTITY = {"worstThdn": "thdn", "bestThdn": "thdn", "bestThdnAll": "thdn", "low
 def _bears(c: Dict[str, Any], k: Dict[str, Any], f: Dict[str, Any]) -> bool:
     """Whether a check bears on a figure: the producer named the figure, or the quantity it is a reading of, and where
     the check names its steps, the figure was read at one of them."""
-    aff = list(c.get("affects") or [])
+    aff = [str(a).split(":")[0] for a in c.get("affects") or []]      # ("worst:L→R": the worst figure, one direction)
     if not aff or f.get("count"):
         return False
     if "*" not in aff and f["id"] not in aff and f.get("quantity") not in aff:
@@ -223,7 +225,11 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         cand = [(st[c]["thdn"], i) for i, st in enumerate(steps) if isinstance(st.get(c), dict) and _ok(st[c].get("thdn"))
                 and not st.get("overloaded") and _in_band(res, st.get("f"))]
         if not cand:
-            return dash("no step has H2 and H3 in the band")
+            if steps and all(st.get("overloaded") for st in steps):
+                return dash("every step overloaded the input", "clipped")
+            if not any(_in_band(res, st.get("f")) for st in steps):
+                return dash("no step has H2 and H3 in the band")
+            return dash("no step read THD+N")
         v, i = min(cand)
         rows.append(i)
         return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _hz(steps[i].get("f")))
@@ -316,7 +322,8 @@ def _steps_figure(res: Dict[str, Any], steps: List[dict], order: float, what: st
     loose = sum(1 for st in steps if st.get("settled") is False)
     said = [x for x in ((f"{left} left out" if left else ""), (f"{again} read again" if again else ""),
                         (f"{loose} never settled" if loose else "")) if x]
-    why = ", ".join(said) if said else ("stopped early" if res.get("stopped") else "")
+    floor = res.get("stopped") == PR.FLOOR_CANCELLED
+    why = ", ".join(said) if said else ("floor left out" if floor else "stopped early" if res.get("stopped") else "")
     c = PR.cell(n, str(n), "", "count", why=why, word=str(n))
     detail = []
     if res.get("meas") == "tvl":
@@ -1401,9 +1408,17 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         ms = [k for k in checks if k["id"] in r["members"] and k["label"] == "failed"]
         at = [s for k in ms for s in k.get("atNames") or []]
         where = (" at " + at[0]) if len(at) == 1 else f" at {len(at)} steps" if at else ""
-        text = f"{r['name']}{where}." + (f" {r['do']}" if r.get("do") else "")
+        # the fault, never the check's name ("Response inside the sweep's gate" is what passed): its notice's words, or
+        # the producer's own first sentence
+        cid = str(ms[0]["id"]).split(":")[0] if ms else ""
+        if cid in NOTICE:
+            head, do = NOTICE[cid][0].replace(" at {n}", "").replace("{n}", "") + where, NOTICE[cid][1]
+        else:
+            first = re.split(r"(?<=[.:])\s", str(((ms[0].get("evidence") or {}).get("words")) if ms else "").strip())[0].rstrip(".:")
+            head, do = (first or r["name"]) + where, r.get("do") or ""
+        text = f"{head}." + (f" {do}" if do else "")
         out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": PR._shorten(text),
-                    "head": f"{r['name']}{where}", "rows": [r["id"]], "action": None})
+                    "head": head, "rows": [r["id"]], "action": None})
     # the harmonics the band or the rate cannot read: one cause, its steps counted once
     reach = [k for cid in NOTICE_REACH for k in by_id.get(cid, [])]
     if reach:
@@ -1428,6 +1443,11 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         text = h + "." + (f" {do}" if do else "")
         out.append({"id": "do:" + cid, "level": "warn", "cause": cid, "text": PR._shorten(text), "head": h,
                     "rows": list(dict.fromkeys(row_of(k)["id"] for k in ks if row_of(k))), "action": None, "steps": idx})
+    steps = [st for st in res.get("steps") or [] if isinstance(st, dict)]
+    if m in ("tvf", "tvl") and steps and all(st.get("overloaded") for st in steps):
+        out.insert(0, {"id": "do:overloaded", "level": "bad", "cause": "overloaded", "head": "Every step overloaded the input",
+                       "text": "Every step overloaded the analyzer's input: no figure is the device's. Raise Range, dBV, then measure again.",
+                       "rows": [], "action": None, "steps": list(range(len(steps)))})
     if m == "xtalk":
         out += _own_notice(p)
     covered = {i for x in out for i in x["rows"]}

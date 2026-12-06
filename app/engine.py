@@ -7571,7 +7571,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([ck("ok", "outside.no_normalised", "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                                   "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by.",
                    "outside-curve")] if outside else [])
-            + ([ck("warn", "sweep.stopped", stopped_check(raw.meta["stopped"]), "stopped-early")] if raw.meta.get("stopped") else [])
+            + ([ck("warn", "sweep.stopped", stopped_check(raw.meta["stopped"]),
+                   "floor-stopped" if raw.meta["stopped"] == FLOOR_CANCELLED else "stopped-early")] if raw.meta.get("stopped") else [])
             + _overload_left_out(steps)
             + proof_checks(raw.meta, meas="tvf") + louder_checks(raw.meta, float(s["noise"]["mains"]))
             + ([ck("ok", "sweep.calibrated", "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
