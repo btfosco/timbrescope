@@ -1268,6 +1268,19 @@ def of_part(key: Any, part: Optional[str], parts: Iterable[str] = ()) -> bool:
     return not any(f":{p}:" in k for p in parts)
 
 
+XT_WAY = {"L": "R→L", "R": "L→R"}
+
+
+def as_driven(s: dict) -> dict:
+    """A DAC crosstalk series is the channel that heard it, the undriven one ("Crosstalk into L" is R driven, R→L):
+    drawn, named and chosen by its direction as the crosstalk page draws it (the driven channel's colour, L→R the left's;
+    `channels` "L" is L→R), its words saying which channel heard it. Any other series as it is."""
+    if str(s.get("key") or "").startswith("crosstalk") and s.get("channel") in ("L", "R"):
+        ch = s["channel"]
+        return dict(s, channel="R" if ch == "L" else "L", label=f"{XT_WAY[ch]} (heard on {ch})")
+    return s
+
+
 def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = None, note: str = "",
          channels: Optional[str] = None) -> str:
     """Draw every Series of the view on ax (matplotlib), styled by role: measured solid in its channel's colour, as
@@ -1284,8 +1297,8 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
         raise ValueError(f"this result's views are {', '.join(table) or 'none'}, not {view!r}")
     meta = table[view]
     codes = list((((res.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
-    series = [_json(s) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)
-              and (not channels or _json(s).get("channel") not in ("L", "R") or _json(s).get("channel") in channels)]
+    series = [as_driven(_json(s)) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)]
+    series = [s for s in series if not channels or s.get("channel") not in ("L", "R") or s.get("channel") in channels]
     P._style(ax, t)
     title = _words(meta.get("title") or (series[0].get("label") if series else "") or view) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}

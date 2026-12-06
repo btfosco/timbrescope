@@ -213,7 +213,9 @@
     const two = (sec.rows || []).filter((r) => !(String(r[2] || '') === '' && r[1]));
     const fig = [1, 2].map((i) => two.length > 0 && two.every((r) => { const t = String(r[i] || '').trim(); return !t || P.isFigure(t); }));
     const c = (i) => (fig[i - 1] ? 'n' : 'w');
-    return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">L</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">R</th></tr></thead><tbody>`
+    // (a DAC's crosstalk reading is the channel that heard it: its columns named by direction, as the cards and graph)
+    const [hl, hr] = page === 'xtalk' ? ['R→L, heard on L', 'L→R, heard on R'] : ['L', 'R'];
+    return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th></tr></thead><tbody>`
     + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>` : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';

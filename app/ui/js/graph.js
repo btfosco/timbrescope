@@ -1971,10 +1971,17 @@
   // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
   const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };
   const axisWords = (a, unit) => { const l = String((a && a.label) || ''), u = String((a && a.unit) || unit || ''); return l && u && l !== u ? l + ' (' + u + ')' : l || u; };
+  // A DAC's crosstalk series is the channel that heard it, the undriven one (dac.meas.aes17: "Crosstalk into L" is R
+  // driven, R→L). The crosstalk page keys its legend, colours and channel buttons by the driven channel (L→R blue, as
+  // the analyzer's own sweep draws it), so such a series is drawn, shown and named as its direction.
+  const XT_WAY = { L: 'R→L', R: 'L→R' };
+  const asDriven = (page, s) => (page === 'xtalk' && /^crosstalk/.test(String(s.key || '')) && (s.channel === 'L' || s.channel === 'R')
+    ? Object.assign({}, s, { channel: s.channel === 'L' ? 'R' : 'L', heard: s.channel, label: XT_WAY[s.channel] + ' (heard on ' + s.channel + ')', way: XT_WAY[s.channel] }) : s);
+  QA.xtWay = XT_WAY;
   function genericModel(page, res, name) {
     const V = res && res.graph && res.graph.views ? res.graph.views[name] : null;
     if (!V) return null;
-    const all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y));
+    const all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y)).map((s) => asDriven(page, s));
     const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
     const shown = all.filter((s) => !(s.channel === 'L' || s.channel === 'R') || chOn(s.channel));
     const xs = [], ys = [];
@@ -2033,7 +2040,7 @@
         // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
         const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
         const b = sign ? sign + ' ' : '', toward = sign === '<' ? 'up' : sign === '>' ? 'down' : undefined;
-        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: name + (s.channel ? ' ' + s.channel : '') + ' ' + b + QA.dacNum(s.y[k], String(s.yUnit || yUnit), false, toward), color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
+        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + QA.dacNum(s.y[k], String(s.yUnit || yUnit), false, toward), color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
       });
       return { x: best, parts, fx };
     };

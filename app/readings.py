@@ -1446,7 +1446,8 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
-        w.writerow(["reading", "L", "R"])
+        # (a DAC's crosstalk reading is the channel that heard it: its columns named by direction, as the window's)
+        w.writerow(["reading", "R→L, heard on L", "L→R, heard on R"] if generic and m == "xtalk" else ["reading", "L", "R"])
         w.writerows(readings_rows(m, r, g))
         w.writerow([])
         if generic:
