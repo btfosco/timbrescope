@@ -487,18 +487,14 @@ def _merge_shown(figs: List[Dict[str, Any]]) -> None:
 
 
 def _one_percent(figs: List[Dict[str, Any]]) -> None:
-    """A THD+N in dB on a card has its percentage beside it: every one on the page to the same number of decimals,
-    three significant figures of the smallest (1.122 % beside 0.896 %, never 1.12 % beside 0.8962 %); a bound
-    rounded outward."""
+    """A THD+N in dB on a card has its percentage beside it: every one on the page to three significant figures (1.12 %
+    beside 0.896 %, never 1.12 % beside 0.8962 %); a bound rounded outward."""
     cells = [c for f in figs for c in (f.get("per") or {}).values()
              if isinstance(c, dict) and _ok(c.get("value")) and c.get("unit") == "dB" and str(c.get("alt") or "").endswith("%")]
-    if not cells:
-        return
     pct = lambda v: 100 * 10 ** (float(v) / 20)          # noqa: E731
-    least = min(pct(c["value"]) for c in cells)
-    n = min(6, max(0, 2 - math.floor(math.log10(least)))) if least > 0 else 3
     for c in cells:
         p, b = pct(c["value"]), c.get("bound")
+        n = min(8, max(0, 2 - math.floor(math.log10(p)))) if p > 0 else 3
         v = (math.ceil(p * 10 ** n) if b == "<" else math.floor(p * 10 ** n) if b == ">" else round(p * 10 ** n)) / 10 ** n
         c["alt"] = (f"{b} " if b in ("<", ">") else "") + f"{v:.{n}f} %"
 
@@ -1088,7 +1084,7 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         head.append("Crosstalk")
         if own:
             numeric += [len(head), len(head) + 1]
-            head += ["Analyzer's own crosstalk", "Margin over it"]
+            head += ["Analyzer's loopback", "Margin over it"]
     head.append("Note")
     top.append(["", 1])
     # a direction's column to the places its least precise point carries: a bound, or a reading near its floor, is
@@ -1126,6 +1122,10 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
                     st, _ = _standing_own(o)
                     if st == "limited by the analyzer":
                         notes.append(f"{lbl}: limited by the analyzer")
+        # (both directions limited: said once, both ways)
+        lim = [n for n in notes if n.endswith(": limited by the analyzer")]
+        if len(lim) == 2:
+            notes = [n for n in notes if n not in lim] + ["limited by the analyzer, both ways"]
         ways = list(res.get("retakenDriven") or [])
         for k, x in enumerate(res.get("retaken") or []):
             if _ok(x) and abs(float(x) - float(f)) <= 1e-3 * float(f):

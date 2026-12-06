@@ -218,11 +218,11 @@ def test_one_number_of_decimals_to_a_figure_kind_on_each_page():
                 shown_unit = c.get("unit") or (re.search(r"[µm]?[WV]$", t).group(0) if re.search(r"[µm]?[WV]$", t) else "")
                 by_kind.setdefault((f.get("quantity"), shown_unit), set()).add(len(m.group(1)) if m else 0)
                 if str(c.get("alt") or "").endswith("%") and not str(c["alt"]).startswith(("<", ">")):
-                    m2 = re.search(r"\.(\d+)", c["alt"])
-                    pcts.add(len(m2.group(1)) if m2 else 0)
+                    digits = re.sub(r"^0+", "", re.sub(r"[^\d]", "", c["alt"]))       # (one rule: three significant figures)
+                    pcts.add(len(digits))
         for k, dps in by_kind.items():
             assert len(dps) == 1, (name, k, dps)
-        assert len(pcts) <= 1, (name, pcts)
+        assert pcts <= {3}, (name, pcts)
 
 
 def test_a_level_sweep_s_output_column_is_never_zero_for_a_small_output():

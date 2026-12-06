@@ -971,7 +971,8 @@ details.menu:not([open]) > .menu-items { display: none; }
    was read at marked; a figure's own table channel by channel; a heading over each part of a detail */
 .dt tr.dt-top th { border-bottom: 0; padding-bottom: 0; color: var(--text-2); }
 .dt tr.dt-top th.grp { text-align: center; border-bottom: 1px solid var(--line); }
-.dt.steps td, .dt.steps th { padding-left: 7px; padding-right: 7px; }
+.dt.steps td, .dt.steps th { padding-left: 5px; padding-right: 5px; }
+.dt.steps { font-size: 12px; }
 .dt.steps tbody tr.on td, .dt.steps tbody tr.on th { background: var(--accent-weak); }
 .dt.steps td.w:last-child { min-width: 9em; max-width: 20em; white-space: normal; color: var(--text-2); }
 .steps-all { padding: 6px 14px 0; font-size: 12px; color: var(--text-2); }
