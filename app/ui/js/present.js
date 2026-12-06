@@ -164,7 +164,7 @@
     const reason = f.said && f.said.reason ? `<div class="pc-why">${esc(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
-    const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${esc(f.name)}</span>` : `<span>${esc(f.name)}</span>`;
+    const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${QA.keepUnits(esc(f.name))}</span>` : `<span>${QA.keepUnits(esc(f.name))}</span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : ''}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f)}</div>`
       + `<div class="pc-foot">${chips(f)}${reason}<span class="grow"></span>${toggle}${p.kind === 'sweep' || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
@@ -271,7 +271,8 @@
       const name = [group[i], h].filter(Boolean).join(' '), now = sort && sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none';
       return { attr: ` aria-sort="${now}"`, html: `<button type="button" class="th-sort" data-act="steps-sort" data-page="${esc(page)}" data-col="${i}" title="Sort by ${esc(name || 'this column')}" aria-label="Sort by ${esc(name || 'this column')}">${esc(h)}${now === 'none' ? '' : now === 'descending' ? ' ↓' : ' ↑'}</button>` };
     };
-    return scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
+    const all = (t.allRows || []).length ? `<div class="ck-words steps-all">Every step: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
+    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
   };
   // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played
   const sortedBy = (page, p) => {
@@ -345,7 +346,7 @@
     }).join('');
     return `<table class="dt every"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(c)}</th>`).join('')}<th scope="col" class="what">Read at</th><th scope="col" class="what">How it stands</th><th scope="col" class="what">Why</th></tr></thead><tbody>${body}</tbody></table>`;
   };
-  const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'Every reading')}<div class="detail-sub">Every step</div>${stepsHtml(page, p)}`
+  const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'Every reading', 'ev-fit')}<div class="detail-sub">Every step</div>${stepsHtml(page, p)}`
     + (p.source === 'dac' && (p.record || []).length ? `<div class="detail-sub">The other readings, procedure by procedure</div>${sharedHtml(page, p)}${scrollBox(sectionsHtml(page, p.record, p.recordShared), 'The other readings')}` : '');
   P.stepsOpen = (page) => { const o = ui('presentDetail', page); return !!(o && o.run === runOf(page) && o.fig === '#steps'); };
   const everyOpen = P.everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
@@ -397,7 +398,8 @@
   const noticeHtml = (page, x) => {
     const mark = x.level === 'bad' ? '✗' : '!';
     const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…">Characterise it…</button>`
-      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>` : '';
+      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>`
+      : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="The steps it names, marked in Every step">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
     const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
     return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${escNb(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
@@ -522,7 +524,10 @@
     const body = bySteps ? cols.map((c) => `<tr><th scope="row" class="what">${escNb(QA.present.named(page, c.name))}</th>${t.tone.map((r) => cellBtnHtml(r, c, on, where)).join('')}</tr>`).join('')
       : t.tone.map((r) => `<tr${r.label === 'failed' ? ' class="ck-failed"' : ''}>${rowHead(r)}${t.columns.map((c) => cellBtnHtml(r, c, on, where)).join('')}</tr>`).join('');
     const unrec = t.tone.some((r) => Object.keys(r.cells).some((k) => r.cells[k].label === 'unrecorded'));
-    let said = `<div class="ck-legend">✓ confirmed · – not made at this ${where}${unrec ? ' · ◇ reason not recorded: saved by an earlier version' : ''}. Select a cell for its reason.</div>`;     // (in the one region a cell explains itself in)
+    const shown = {};
+    (t.tone || []).forEach((r) => Object.values(r.cells || {}).forEach((x) => { if (x && x.label !== 'confirmed') shown[x.mark + ' ' + (x.cell || x.labelWord)] = 1; }));
+    const marks = Object.keys(shown).slice(0, 6).join(' · ');
+    let said = `<div class="ck-legend">✓ confirmed${marks ? ' · ' + esc(marks) : ''} · – not made at this ${where}${unrec ? ' · ◇ reason not recorded: saved by an earlier version' : ''}. Select a cell for its reason.</div>`;     // (in the one region a cell explains itself in)
     const r = on && t.tone.find((x) => x.id === on.row), x = r && r.cells[on.part];
     if (x) {
       const k = (p.checks || []).find((y) => y.id === x.id);
@@ -620,6 +625,6 @@
     const p = P.of(page);
     if (!p || p.source !== 'dac') return '';
     const on = P.view(page);
-    return `<div class="seg" role="group" aria-label="Graph">${(p.views || []).map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`).join('')}</div>`;
+    return `<div class="seg seg-row" role="group" aria-label="Graph">${(p.views || []).map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`).join('')}</div>`;
   };
 })();

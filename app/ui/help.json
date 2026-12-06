@@ -4074,7 +4074,7 @@
   },
   "check_reach": {
    "hover": "Whether each step's harmonics fall where THD and THD+N read.",
-   "title": "Harmonics within the band read",
+   "title": "Harmonics inside the band",
    "paras": [
     "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose second or third harmonic lies beyond one of them reads less distortion than the device makes there; a higher Sample rate or a wider Band takes the harmonic in."
    ]
@@ -4094,8 +4094,8 @@
    ]
   },
   "check_topheld": {
-   "hover": "The sweep's top step, held under the level ceiling.",
-   "title": "Top step under the ceiling",
+   "hover": "The sweep's top step, held under the level limit.",
+   "title": "Top step held under the level limit",
    "paras": [
     "A level sweep set at the device's output stops before a step that would take the generator over the level ceiling. Noted: its top step is the last one under it."
    ]

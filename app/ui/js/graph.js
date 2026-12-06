@@ -1970,7 +1970,13 @@
   const dacTick = (v, step, unit) => QA.dacFig(Math.abs(v) < Math.abs(step) * 1e-6 ? 0 : v, unit);
   // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
   const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };
-  const axisWords = (a, unit) => { const l = String((a && a.label) || ''), u = String((a && a.unit) || unit || ''); return l && u && l !== u ? l + ' (' + u + ')' : l || u; };
+  // an axis in words: a level against L1 or L2 as what those are (the maximum usable level, the full-level output)
+  const axisWords = (a, unit) => {
+    let l = String((a && a.label) || ''), u = String((a && a.unit) || unit || '');
+    if (/ re L1$/.test(u)) { l = l.replace(/ re L1$/, '') + ' from the maximum usable level'; u = 'dB'; }
+    if (/ re L2$/.test(u)) { l = l.replace(/ re L2$/, '') + ' from full-level output'; u = 'dB'; }
+    return l && u && l !== u ? l + ' (' + u + ')' : l || u;
+  };
   // A DAC's crosstalk series is the channel that heard it, the undriven one (dac.meas.aes17: "Crosstalk into L" is R
   // driven, R→L). The crosstalk page keys its legend, colours and channel buttons by the driven channel (L→R blue, as
   // the analyzer's own sweep draws it), so such a series is drawn, shown and named as its direction.
@@ -2044,7 +2050,9 @@
       });
       return { x: best, parts, fx };
     };
-    M.title = String(V.title || name);
+    // the view's plain name, as its selector names it (never "re L1"); the run's own title where the page has none
+    const pv = QA.present && QA.present.of(page) ? ((QA.present.of(page).views || []).find((v) => v.id === name) || {}).name : '';
+    M.title = String(pv || V.title || name);
     M.hint = axisWords(V.y, yUnit) + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]/, (w) => w.toLowerCase()) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
     M.chip = shown.length + ' trace' + (shown.length === 1 ? '' : 's') + ' · ' + Object.keys(roles).map((r) => DAC_ROLE_WORDS[r]).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
     return M;

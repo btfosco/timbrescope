@@ -82,11 +82,11 @@ def test_the_owner_s_case_says_the_failure_and_the_characterisation_each_once():
     causes = [n["cause"] for n in p["notices"]]
     assert causes[:2] == ["failed", "characterisation"], causes
     # (what was found, where: changed on purpose, the check's name said nothing of what broke)
-    assert p["notices"][0]["text"].startswith("A splice in the samples at 0 dBFS on the +18 dBV range")
+    assert p["notices"][0]["text"].startswith("A dropout at 0 dBFS on the +18 dBV range: a splice in the samples")
     assert p["notices"][1]["action"] == "characterise"
     assert [f["level"] for f in p["flags"]] == ["bad", "warn"]
     # (the record that broke is named whole: changed on purpose, "at 0 dBFS" said the tone's readings had failed)
-    assert p["flags"][0]["text"] == "Stream check failed at 0 dBFS on the +18 dBV range" and re.fullmatch(r"\d+ readings not judged", p["flags"][1]["text"])
+    assert p["flags"][0]["text"] == "A dropout at 0 dBFS on the +18 dBV range" and re.fullmatch(r"\d+ readings not judged", p["flags"][1]["text"])
     b = present("b")
     # ("no usable characterisation": changed on purpose, the run may have had one out of date or for other inputs)
     assert any(n["cause"] == "characterisation" and "no usable characterisation" in n["text"] for n in b["notices"])

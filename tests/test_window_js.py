@@ -1063,10 +1063,11 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     one, ten, worst = f["At 1 kHz"][0], f["At 10 kHz"][0], f["Worst"][0]
     # (changed on purpose in the fix round: the steps it lies between are named; a reading has one decimal, as every
     # reading on the page, near its floor too; only a bound is whole dB, rounded outward)
-    assert one[0] == "L→R <−126 dB between 633 Hz and 1.26 kHz a bound, from the steps either side", one
+    assert one[0] == "L→R <−126 dB a bound, from the steps either side", one
+    assert f["At 1 kHz"][1].get("") is None                                           # (the steps it lies between: under the card)
     assert "L→R −110.4 dB" in ten[0], ten
     assert worst[0].startswith("L→R −110.4 dB"), worst
-    assert one[1] == "R→L <−130 dB between 633 Hz and 1.26 kHz below the listening input's noise", one   # a noise bound, whole dB
+    assert one[1] == "R→L <−130 dB below the listening input's noise", one              # a noise bound, whole dB
     cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
                                                     "at60": None, "at50": None, "at20k": None,
                                                     "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},

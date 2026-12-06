@@ -211,7 +211,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     assert n["cause"] == "failed" and len(n["text"]) <= PR.NOTICE_MAX
     t = n["text"]
     # what was seen in that record, named by its tone and the analyzer input range it was read on
-    assert t.startswith("A splice in the samples at 0 dBFS on the +18 dBV range"), t
+    assert t.startswith("A dropout at 0 dBFS on the +18 dBV range: a splice in the samples"), t      # (one name: 0.11.0)
     assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
     # the readings that hold that record, counted as "Every reading" counts them: a reading a row, both channels in it
     # (changed on purpose: it counted each channel, 36 beside the record's 18)
@@ -222,7 +222,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     # the notice never names a different list from its row's: shorter, or the same
     look = re.search(r"check (.*)\.$", t)
     assert not look or look.group(1) in r["do"], (t, r["do"])
-    assert p["flags"][0]["text"] == "Stream check failed at 0 dBFS on the +18 dBV range"
+    assert p["flags"][0]["text"] == "A dropout at 0 dBFS on the +18 dBV range"
     # what played the signal, from the run's own record of its route
     for route, player, device, want in (("Test files", "I play them", None, "the device the files were played on"),
                                         ("Audio device", None, "Desk DAC", "Desk DAC"),
@@ -410,9 +410,9 @@ def test_one_capture_named_two_ways_is_one_record_and_records_that_differ_leave_
     res3["checks"][-1]["text"] = res3["checks"][-1]["text"].replace("t0, one range up", "t1")
     res3["checks"][-1]["part"] = "t1"
     n3 = next(x for x in PR.present("thd", dict(got, results=res3))["notices"] if x["level"] == "bad")
-    assert n3["text"].startswith("The stream check failed in 2 records."), n3["text"]
+    assert n3["text"].startswith("Dropouts in 2 records."), n3["text"]
     assert PR.present("thd", got)["notices"][0]["text"].startswith(
-        "A splice in the samples at 0 dBFS on the +18 dBV range. 18 readings use this record; they are kept and marked.")
+        "A dropout at 0 dBFS on the +18 dBV range: a splice in the samples. 18 readings use this record; they are kept and marked.")
 
 
 def test_the_two_ranges_cell_says_what_is_true_beside_its_table_and_thresholds_are_about():

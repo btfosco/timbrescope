@@ -103,7 +103,7 @@ def test_the_checks_line_counts_the_rows_its_table_shows():
 def test_a_crosstalk_card_read_between_two_steps_names_them_and_one_at_a_step_says_so():
     p = present("xtalk", rec("aw_xtalk")["results"])
     one = next(f for f in p["figures"] if f["id"] == "at1k")
-    assert all(c.get("where", "").startswith("between ") for c in one["per"].values()) and "between the steps" in one["hover"], one
+    assert one.get("short", "").startswith("between ") and "between the steps" in one["hover"], one
     ten = next(f for f in p["figures"] if f["id"] == "at10k")
     assert "between" not in ten["hover"] and not any(c.get("where") for c in ten["per"].values()), ten
 
@@ -252,3 +252,24 @@ def test_a_long_sweep_s_presentation_is_built_in_time_linear_in_its_steps():
         return (time.perf_counter() - t0) / 3
     small, large = took(150), took(600)
     assert large < 8 * small + 0.05, (small, large)         # four times the steps: well under sixteen times the time
+
+
+# -- part 2: what a user reads ----------------------------------------------------------------------------------------
+
+def test_what_every_step_says_alike_is_said_once_and_a_row_says_its_own_cause_and_direction():
+    p = present("xtalk", rec("dx_xtalk")["results"])
+    t = p["steps"]
+    assert t.get("allRows") and not any(x in (row[-1] or "") for row in t["rows"] for x in t["allRows"]), t.get("allRows")
+    odd = [row[-1] for row in t["rows"] if row[-1]]
+    assert odd and all(re.match(r"(L→R|R→L) ", n) for n in odd), odd
+
+
+def test_a_dac_page_s_cards_and_views_are_named_for_what_they_are_and_never_l1_or_l2():
+    names = [f["name"] for f in present("xtalk", rec("dx_xtalk")["results"])["figures"] if f["card"]]
+    assert any(n.startswith("Crosstalk, worst") for n in names) and any(n.startswith("At the tone") for n in names), names
+    for name in ("dc_tvl", "dc_tvf", "dx_xtalk"):
+        r = rec(name)
+        p = present(r["meas"], r["results"])
+        views = [v["name"] for v in p["views"]]
+        assert len(set(views)) == len(views) and not any(re.search(r"\bL[12]\b", v) for v in views), views
+        assert all(f["per"][k].get("standing") for f in p["figures"] if f["card"] for k in f["per"]), name

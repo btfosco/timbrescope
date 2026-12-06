@@ -1658,11 +1658,13 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             for k in ms:                           # (each failed member of it: the same first step and the same look)
                 k["do"] = r["do"]
             # (the kind of finding only where it is one record's: several records, the rows say each)
-            first = (f"{_found_words(checks, r)}{where}." if len(places) <= 1 else f"The stream check failed{where}.") + touch
+            # (one name for it: a dropout, as the check "No dropouts" names it; what the record found beside it)
+            first = (f"A dropout{where}: {_found_words(checks, r)[:1].lower() + _found_words(checks, r)[1:]}." if len(places) <= 1
+                     else f"Dropouts{where}.") + touch
             text = f"{first} Measure again; {look}."
             if len(text) > NOTICE_MAX:
                 text = f"{first} Measure again."
-            head = f"Stream check failed{where}"
+            head = f"A dropout{where}" if len(places) <= 1 else f"Dropouts{where}"
             out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text), "head": head,
                         "rows": [r["id"]], "action": None})
             continue

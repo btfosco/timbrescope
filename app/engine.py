@@ -8291,8 +8291,8 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         if not any(f["text"] == text for f in out):
             out.append({"level": level, "code": code, "text": text})
 
-    if is_generic(results):
-        # a digital run: the flags its page shows (app.present), each its notice's words, so the run history says what
+    if is_generic(results) and meas in ("tvf", "tvl", "xtalk"):
+        # a digital sweep: the flags its page shows (app.present), each its notice's words, so the run history says what
         # the page says ("with caveats" only where the page has a caveat)
         try:
             from . import present as PR

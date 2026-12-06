@@ -306,10 +306,10 @@ _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak th
 # list of steps where it was found (the check's `at`)
 _RETAKE = ("retake", "Points retaken or left out", "Steps whose first reading missed the tone, read again or left out.")
 _SETTLE = ("settle", "Each step settled", "Each step read until its readings agreed within Settling.")
-_REACH = ("reach", "Harmonics within the band read", "Whether each step's harmonics fall where THD and THD+N read.")
+_REACH = ("reach", "Harmonics inside the band", "Whether each step's harmonics fall where THD and THD+N read.")
 _LOUDER = ("louder", "A line stronger than the tone", "Steps where another line was stronger than the tone.")
 _REGULATE = ("regulate", "Output held at its target", "With the output held, whether each step reached its target.")
-_TOPHELD = ("topheld", "Top step under the ceiling", "The sweep's top step, held under the level ceiling.")
+_TOPHELD = ("topheld", "Top step held under the level limit", "The sweep's top step, held under the level limit.")
 _OVERLOAD = ("overload", "Overloaded steps set aside", "Steps that overloaded the input, left out of the figures.")
 _GAINREAD = ("gainread", "Gain read to 0.1 dB", "Steps too near the noise to read their gain finely.")
 _STOPWORST = ("stopworst", "Worst THD+N below the stop", "Whether any step below the one that stopped the sweep was read.")
@@ -1017,8 +1017,8 @@ REASONS = {
     "past-band": _r("inconclusive", "harmonic above the band", "A harmonic lies above the band THD+N reads.",
                     "A harmonic lies above the top of the band THD+N reads.",
                     "A wider Band, where the sample rate allows one, takes it in."),
-    "too-few-bins": _r("inconclusive", "too few FFT bins", "The tone is too few FFT bins up to read its harmonics.",
-                       "The tone is too few FFT bins up to tell its harmonics from it.",
+    "too-few-bins": _r("inconclusive", "too few FFT bins", "Too few FFT bins between the tone and its harmonics.",
+                       "Too few FFT bins lie between the tone and its harmonics to tell them apart.",
                        "Raise FFT size per step, then measure again."),
     "skirt-over-harmonics": _r("inconclusive", "skirt over harmonics", "The tone's skirt through the window covers its harmonics.",
                                "The tone's skirt through the window stands over its harmonics' bins.",
@@ -1086,7 +1086,7 @@ LABEL_TIPS = {"confirmed": "The check found what it should.", "failed": "The che
               "noted": "Noted after the run; it claims nothing either way.",
               "unrecorded": "This run was kept before reasons were recorded.",
               "none": "This check is not made for this tone or record.",
-              "several": "Its parts fell short for different reasons; select one for each."}
+              "several": "Its steps fell short for different reasons: each cell says its own."}
 NOT_RECORDED = "reason not recorded"
 SEVERAL = "several"
 

@@ -130,7 +130,7 @@ def test_no_analyzer_figure_is_given_where_its_curve_was_never_characterised():
     p = present("xtalk", res, own)
     t = p["steps"]
     row = next(r for r, a in zip(t["rows"], t["axis"]) if a == 10000.0)
-    own_col = t["head"].index("Analyzer's own")
+    own_col = t["head"].index("Analyzer's own crosstalk")
     assert row[own_col] == "—", row
     w = fig(p, "worst")["per"]["L→R"]
     assert w.get("own") is None or w["own"].get("value") is None, w

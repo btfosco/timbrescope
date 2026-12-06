@@ -245,7 +245,7 @@ def test_crosstalk_below_the_analyzer_s_own_is_limited_by_it_and_said_so_once():
     assert w["standing"] == "limited by the analyzer" and w["said"]["words"] == "limited by the analyzer's own crosstalk"
     n = [x for x in p["notices"] if x["cause"] == "own"]
     assert len(n) == 1 and "9.5 dB" in n[0]["text"]
-    assert "Clear of it" in p["steps"]["head"]
+    assert "Margin over it" in p["steps"]["head"]
 
 
 def test_a_bound_keeps_its_bound_and_gets_no_standing_from_the_analyzer_s_own():
