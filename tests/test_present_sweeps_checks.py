@@ -166,3 +166,30 @@ def test_a_digital_run_s_history_flags_are_its_page_s_and_its_summary_names_its_
         assert [f["text"] for f in flags] == [f["text"] for f in page][:6], (name, flags, page)
     words = DA._paths_words([PathCheck("continuity", "failed", "...", {}), PathCheck("de-emphasis", "confirmed", "...", {})])
     assert "No dropouts" in words and "No de-emphasis applied" in words and "continuity" not in words, words
+
+
+# -- item 9: the (i) beside a thing explains that thing -----------------------------------------------------------------
+
+def _page_has(term: str, p: dict) -> bool:
+    """Whether the page a figure is on has the control or column a Guide paragraph names."""
+    head = [h.lower() for h in (p.get("steps") or {}).get("head") or []]
+    return {"Channels that play": p["source"] == "analogue",
+            "Tries": "tries" in head,
+            "input range": "input range" in head or p["source"] == "analogue" and p["measurement"] != "xtalk",
+            "Data (CSV)": p["source"] == "analogue",
+            "the generator": p["source"] == "analogue"}[term]
+
+
+def test_every_figure_s_i_names_only_controls_and_columns_its_page_has():
+    import json as _json
+    from test_present_sweeps import NEW
+    topics = _json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    for name in NEW:
+        r = rec(name)
+        p = present(r["meas"], r["results"])
+        for f in p["figures"]:
+            assert f.get("topic") in topics, (name, f["id"], f.get("topic"))
+            text = " ".join(topics[f["topic"]].get("paras") or [])
+            for term in ("Channels that play", "Tries", "input range", "Data (CSV)", "the generator"):
+                if term in text:
+                    assert _page_has(term, p), (name, f["id"], f["topic"], term)

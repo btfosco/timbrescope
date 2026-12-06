@@ -86,12 +86,12 @@
    ]
   },
   "steps_table": {
-   "hover": "Every step's readings, in a table under the graph.",
+   "hover": "Every step of the sweep, one row each, with every channel's readings.",
    "title": "The steps table",
    "paras": [
-    "Every step of the sweep: what was played, the input range it used, and for each channel its gain, phase and THD+N (a level sweep shows the level in place of the phase). Tries is how many readings the step took to settle (Reads, in earlier versions); ✕ marks one that never did. Data (CSV), above the table, saves every reading of every step for a spreadsheet.",
-    "Click a step for its own spectrum and waveform under the table, as it was recorded: the harmonics at that frequency or level, and the waveform triggered on the tone with its residual, so you can watch clipping arrive step by step. Previous and Next walk through them; a step that clipped says so in red.",
-    "Click a heading to sort the steps by that column (the worst THD+N first, say), again to turn the order round; # puts them back in the order they were played."
+    "Every step of the sweep, one row each, under “Every step”: its frequency (a level sweep: the generator's level), then each channel's readings grouped under their quantity: THD+N, THD, gain and phase for a frequency sweep; the output, THD+N, gain and the input range for a level sweep. A row's note says what is particular to that step: left out of the curve, read again, never settled, a harmonic outside the band.",
+    "Click a step, or press Enter on it, for its own spectrum and waveform under the graph, as it was recorded; Previous and Next walk through them. Data (CSV), under the graph, saves every reading of every step.",
+    "Click a heading to sort the steps by that column, largest first; again for smallest first; again for the order they were played."
    ]
   },
   "session": {
@@ -3021,6 +3021,49 @@
     "Make the test file writes a WAV file of the sweep’s own tones (From, To and Points under A test file to match), each lasting Each tone lasts with Silence between tones after it, after a second of silence. Play it from a computer through a DAC, or burn it to a CD (44.1 kHz, 16 bits), and run this sweep with the tones coming from Outside source.",
     "Each tone must last longer than the sweep needs to record it: the panel says when it is too short. The level is the sine’s peak against full scale; −6 dBFS leaves room for a DAC’s filters. Both channels play the same tone. The file is dithered (one step, triangular).",
     "The sample rate of the file and the analyzer’s needn’t match: the app measures the frequency it hears."
+   ]
+  },
+  "dac_sweep_response": {
+   "hover": "How far a DAC's output strays from its level at 997 Hz.",
+   "title": "A DAC's response across the band",
+   "paras": [
+    "The DAC plays a tone at each frequency of the sweep, at one level; each is read against the tone at 997 Hz, the frequency every point of the response is set against. The card gives the largest departure, per channel, and where it is. A DAC's reconstruction filter shows as a droop near the top of the band; a slow roll-off filter droops further, and earlier."
+   ]
+  },
+  "dac_sweep_thdn": {
+   "hover": "A DAC's THD+N at each step, read through the standard's low-pass.",
+   "title": "A DAC's THD+N across a sweep",
+   "paras": [
+    "Each step is read as the DAC's THD+N is read alone: the tone notched out, the rest summed through the standard's low-pass to the band-edge. A frequency sweep gives the worst at each level it was read at; a level sweep the lowest over its levels and the figure at its loudest. Each reading stands against the analyzer's own figure there: limited by the analyzer where the analyzer's own is within three times of it."
+   ]
+  },
+  "dac_sweep_linearity": {
+   "hover": "How far a DAC's gain strays from a straight line over its levels.",
+   "title": "A DAC's gain non-linearity",
+   "paras": [
+    "The level sweep's output at each level against a line of slope one through its reference level: a perfectly linear DAC lies on it. The card gives the largest departure, per channel, and the level where it is. The analyzer's own departure is not known here, so the figure is not judged against it."
+   ]
+  },
+  "dac_sweep_phase": {
+   "hover": "The largest phase difference between a DAC's two channels.",
+   "title": "Phase between a DAC's channels",
+   "paras": [
+    "The difference in phase between the left and right outputs at each frequency of the sweep, the same tone played on both; the card gives the largest and where. A small difference rising with frequency is a delay between the channels."
+   ]
+  },
+  "dac_xtalk": {
+   "hover": "How much of a DAC's driven channel is heard in the other.",
+   "title": "A DAC's crosstalk",
+   "paras": [
+    "Each channel plays alone, the other carrying digital zero, at each frequency of the sweep; the undriven channel's output is read over the driven one's. L→R is the left driven, heard on the right. Crosstalk is read through the standard's low-pass, In a third octave in a band a third of an octave wide at the tone, and At the tone at full level, where only the bin of the tone counts.",
+    "The analyzer's own crosstalk is not part of its characterisation, so these figures are not judged against it: each card says so."
+   ]
+  },
+  "dac_steps": {
+   "hover": "How many frequencies or levels the DAC's sweep read.",
+   "title": "Every step of a DAC's sweep",
+   "paras": [
+    "One row per frequency (a level sweep: per level), each reading per channel and per level as the run's record keeps it, to one number of decimals a column. A row's note names what is particular to it: a reading that is a bound, limited by the analyzer, not judged, or missing, and why."
    ]
   },
   "dynamics": {

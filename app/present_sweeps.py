@@ -1037,6 +1037,9 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             other.append((proc, [r for rs in keyed.values() for r in rs]))
     figs = {"tvf": _dac_tvf, "tvl": _dac_tvl, "xtalk": _dac_xtalk}[m](res, by, levels, unverified, l1, tests)
     with_help(figs)
+    for f in figs:                                     # (a DAC's figure opens its own topic: no generator, no tries)
+        base = re.sub(r":-?\d+(?:\.\d+)?$", "", f["id"])
+        f["topic"] = DAC_TOPIC.get(f"{m}:{base}") or DAC_TOPIC.get(base) or f["topic"]
     table = _dac_table(m, by, levels, unverified, l1)
     for f in figs:                                     # (its rows are steps by frequency or level: the table's rows)
         f["rows"] = sorted({i for i in (_match(table["axis"], x) for x in f.get("rows") or []) if i is not None})
@@ -1403,6 +1406,13 @@ HELP = {"worstThdn": ("worst", "The highest THD+N of any step, and where it was 
         "topThdn": ("at0", "THD+N at the sweep's loudest level."),
         "gainNonlinearity": ("gainlvl", "The gain's largest departure from a straight line, and where."),
         "levels": ("steps", "How many levels the sweep read.")}
+
+
+# a DAC sweep's figures and the Guide topics their (i) opens (the analogue ones name the generator, the tries, a level)
+DAC_TOPIC = {"responseDeparture": "dac_sweep_response", "worstThdn": "dac_sweep_thdn", "tvl:lowestThdn": "dac_sweep_thdn",
+             "topThdn": "dac_sweep_thdn", "gainNonlinearity": "dac_sweep_linearity", "phaseBetween": "dac_sweep_phase",
+             "xtalk:worst": "dac_xtalk", "near1k": "dac_xtalk", "near10k": "dac_xtalk", "worstFull": "dac_xtalk",
+             "frequencies": "dac_steps", "levels": "dac_steps"}
 
 
 def with_help(figs: List[Dict[str, Any]]) -> None:
