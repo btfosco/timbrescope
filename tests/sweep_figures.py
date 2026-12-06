@@ -15,10 +15,14 @@ def present(page: str, got: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def row(ch: str, c: Dict[str, Any]) -> str:
+    """A channel's row as its card shows it: its figure and unit, where, its standing where it is not a plain
+    measurement ("[a bound]"), and why."""
     text = str(c.get("text") or "—")
     unit = c.get("unit") or ""
     shown = text + (" " + unit if unit and unit not in text and c.get("kind") not in ("dac", "word") else "")
-    return " ".join(x for x in ((ch if ch != "LR" else "L R"), shown, c.get("where") or "", c.get("why") or "") if x)
+    st = c.get("standing")
+    said = f"[{st}]" if st and st not in ("measured", "not measured") else ""
+    return " ".join(x for x in ((ch if ch != "LR" else "L R"), shown, c.get("where") or "", said, c.get("why") or "") if x)
 
 
 def figures(page: str, got: Dict[str, Any]) -> Dict[str, Tuple[List[str], Dict[str, str]]]:

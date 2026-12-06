@@ -997,7 +997,7 @@ def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app)
     f = SF.figures("xtalk", res)
     worst = f["Worst"][0]
     assert "R→L — not read: no tone on the driven input" in worst, worst
-    assert "L→R <−129 dB below the noise at every step" in worst, worst
+    assert "L→R <−129 dB [below the noise] below the noise at every step" in worst, worst       # its standing the same as its words
     top = f["At 20 kHz"][0]
     assert top[1].startswith("R→L — ") and "<" not in top[1], top
 
@@ -1040,8 +1040,8 @@ def test_a_crosstalk_worst_where_no_one_tone_stands_clear_says_so_with_its_scatt
                        "reading": -133.0, "counted": 2})
     res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Stepped"}
     worst = SF.figures("xtalk", res)["Worst"][0]                     # (the page drawn from its run's presentation)
-    assert "L→R <−116 dB no one tone stands clear: the largest of 2 readings, ±0.4 dB each" in worst, worst
-    assert "R→L <−130 dB near the floor: the largest of 2 readings, ±2 dB each" in worst, worst
+    assert "L→R <−116 dB [a bound] no one tone stands clear: the largest of 2 readings, ±0.4 dB each" in worst, worst
+    assert "R→L <−130 dB [a bound] near the floor: the largest of 2 readings, ±2 dB each" in worst, worst
     assert not any("at 10 kHz" in x for x in worst), worst
 
 
@@ -1063,11 +1063,11 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     one, ten, worst = f["At 1 kHz"][0], f["At 10 kHz"][0], f["Worst"][0]
     # (changed on purpose in the fix round: the steps it lies between are named; a reading has one decimal, as every
     # reading on the page, near its floor too; only a bound is whole dB, rounded outward)
-    assert one[0] == "L→R <−126 dB a bound, from the steps either side", one
+    assert one[0] == "L→R <−126 dB [a bound] a bound, from the steps either side", one
     assert f["At 1 kHz"][1].get("") is None                                           # (the steps it lies between: under the card)
     assert "L→R −110.4 dB" in ten[0], ten
     assert worst[0].startswith("L→R −110.4 dB"), worst
-    assert one[1] == "R→L <−130 dB below the listening input's noise", one              # a noise bound, whole dB
+    assert one[1] == "R→L <−130 dB [below the noise] below the listening input's noise", one   # a noise bound, whole dB
     cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
                                                     "at60": None, "at50": None, "at20k": None,
                                                     "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},
@@ -1100,7 +1100,7 @@ def test_a_mark_beside_a_tone_made_a_bound_by_hum_says_the_hum_not_below_the_noi
          "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
          "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
     one = SF.figures("xtalk", {"directions": {"LR": d, "RL": d}, "level": -10})["At 1 kHz"][0]     # (its presentation)
-    assert all(x.endswith("<−100 dB the hum beside it was in its reading") and "noise" not in x for x in one), one
+    assert all(x.endswith("<−100 dB [a bound] the hum beside it was in its reading") and "noise" not in x for x in one), one
 
 
 def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
@@ -3698,6 +3698,10 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
     p = SF.present("tvl", res)
     assert p["flags"] and p["flags"][0]["text"] == "The input range changed: noise modulation not judged", p["flags"]
     assert not any("noise modulation" in x["text"].lower() and "judged" not in x["text"] for x in p["notices"])
+    # the window's own words under the title: the flag, read back from the page as it draws it
+    shown = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(dict(res, present=p)) + "; QA.S.server.view.page = 'tvl';"
+                " return QA.pages.titlebar('tvl').replace(/<[^>]+>/g, ' ');")
+    assert "The input range changed: noise modulation not judged" in shown, shown
     rows = SF.figures("tvl", res)["Noise modulation, largest"][0]
     assert all("over chance" not in x and x.endswith("not judged: the input range changed (" + rs + " dBV)") for x in rows), rows
 
