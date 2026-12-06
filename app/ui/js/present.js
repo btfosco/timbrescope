@@ -114,9 +114,10 @@
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
   const standChip = (w, ch, words) => { const s = STAND[w] || ['s-plain', '']; return `<span class="stand ${s[0]}">${s[1] ? `<i aria-hidden="true">${esc(s[1])}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || w))}</span>`; };
   // the card's standing once: one word for both channels where it is true of both, else each channel's own
-  const chips = (f) => {
+  const chips = (f, sweep) => {
     const s = f.said || {};
-    if (s.standing) return s.standing === 'measured' && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing, '', s.words);
+    // (a sweep page: every card its standing, an output in watts too)
+    if (s.standing) return s.standing === 'measured' && !sweep && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing, '', s.words);
     return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch, (s.perWords || {})[ch])).join('');
   };
   const stimName = (p, id) => { const s = (p.stimuli || []).find((x) => x.id === id); return s ? s.name : ''; };
@@ -167,7 +168,7 @@
     const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${QA.keepUnits(esc(f.name))}</span>` : `<span>${QA.keepUnits(esc(f.name))}</span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : ''}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f)}</div>`
-      + `<div class="pc-foot">${chips(f)}${reason}<span class="grow"></span>${toggle}${p.kind === 'sweep' || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
+      + `<div class="pc-foot">${chips(f, p.kind === 'sweep')}${reason}<span class="grow"></span>${toggle}${p.kind === 'sweep' || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
   // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is, its foot in its Detail

@@ -4317,7 +4317,7 @@
    ]
   },
   "tvf": {
-   "what": "Steps a steady tone through the band at one level and measures every step like a single reading: level, gain, THD and THD+N, both channels. Fed from a DAC, it steps from 20 Hz to the band-edge at 20 dB and 1 dB under L1 (AES17-2020 6.2.3, 6.3.2), 997 Hz among the steps; the ISO points are AES17’s own sweep by octaves or third octaves, whatever From and To say, and points of your own have 20 Hz, 997 Hz and the band-edge added where missing.",
+   "what": "Steps a steady tone through the band at one level and measures every step like a single reading: level, gain, THD and THD+N, both channels. Fed from a DAC, it steps from 20 Hz to the band-edge at 20 dB and 1 dB under the maximum usable level, as AES17 asks, 997 Hz among the steps; the ISO points are AES17’s own sweep by octaves or third octaves, whatever From and To say, and points of your own have 20 Hz, 997 Hz and the band-edge added where missing.",
    "steps": [
     "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
     "Set the points, the level and the range",
@@ -4331,7 +4331,7 @@
    ]
   },
   "tvl": {
-   "what": "Steps the level up at one frequency and measures every step: THD+N, THD, output level and gain, both channels. It can stop by itself before the device clips. Fed from a DAC, it plays digital zero first, the idle channel noise of AES17-2020 6.3.7, then L1 down 80 dB in 10 dB steps, and 5 dB steps on down for the gain non-linearity.",
+   "what": "Steps the level up at one frequency and measures every step: THD+N, THD, output level and gain, both channels. It can stop by itself before the device clips. Fed from a DAC, it plays digital zero first, for AES17’s idle channel noise, then the maximum usable level and down 80 dB in 10 dB steps, and 5 dB steps on down for the gain non-linearity.",
    "steps": [
     "Wire it as the Hookup section above shows (Check hookup, in the top bar, has the drawing)",
     "Set the levels and a stop limit; the input range follows the level",
@@ -4431,7 +4431,7 @@
    ]
   },
   "xtalk": {
-   "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways. Fed from a DAC, each channel plays alone from 20 Hz to the band-edge, at 20 dB under L1 (AES17-2020 6.5.2) and at L1, the other channel carrying dither.",
+   "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways. Fed from a DAC, each channel plays alone from 20 Hz to the band-edge, at 20 dB under the maximum usable level, as AES17 asks, and at that level, the other channel carrying dither.",
    "steps": [
     "Short or terminate the device’s inputs on the channel that listens (both, really: each listens in turn)",
     "Load both outputs as in use",
