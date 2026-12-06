@@ -4,15 +4,17 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 4 December 2026, at version 0.10.0.
+Last updated: 6 December 2026, at version 0.11.0.
 
 ## Next, in this order (decided 4 December)
 
-1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them.
+1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Step 6's three
+   sweep pages are released (0.11.0); next are Noise & hum, Intermodulation and Readings over time, then steps 7
+   to 10 as written.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started.
 
-Nothing here starts without a word from the owner.
+The owner's word to work down this list in order, at a measured pace, was given on 5 December.
 
 ## Released
 
@@ -28,6 +30,8 @@ Nothing here starts without a word from the owner.
 - [x] 0.9.2 The whole window in a user's words: wording, explanations and tidiness on every page
 - [x] 0.10.0 A DAC reading waits for the analyzer's input to settle (the false "slips" on low tones): on the
       audio-device route only, so not yet on a real analyzer (see "Known and not cured")
+- [x] 0.11.0 Frequency, level and crosstalk sweeps in the form of Level & distortion; a DAC's crosstalk directions
+      named rightly (the graph's legend had them swapped); a saved run opens at once on these pages
 
 ## 1. The plan of record (issue #5), in order
 
@@ -44,8 +48,9 @@ Nothing here starts without a word from the owner.
   - [x] 3 structured evidence where it is produced (0.7.0)
   - [x] 4 the presentation contract (0.7.0; version 2 since 0.9.0)
   - [x] 5 Level & distortion on the shared pieces (0.7.0), readable (0.9.0), in a user's words (0.9.1)
-  - [ ] 6 the other six shared pages take the same form: Noise & hum, Frequency sweep, Level sweep, Crosstalk
-        sweep, Intermodulation, Readings over time
+  - [ ] 6 the other six shared pages take the same form:
+    - [x] Frequency sweep, Level sweep, Crosstalk sweep (0.11.0)
+    - [ ] Noise & hum, Intermodulation, Readings over time
   - [ ] 7 the four DAC-only measurement pages: Noise modulation, Out of band, Low-level signals, J-test and jitter
   - [ ] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
         measured (today it can show "analysing…" with "not run" tiles under a finished run); the same verdict words
@@ -55,19 +60,42 @@ Nothing here starts without a word from the owner.
   - [ ] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
         not yet every prompt, legend and cursor readout)
   - Carried with these steps:
-    - [ ] a saved run opens as measured on every page, at once, and never blocks the window
+    - [ ] a saved run opens as measured on every page, at once, and never blocks the window (done on Level &
+          distortion and the three sweeps, 0.11.0; the DAC check page still takes about half a minute)
     - [ ] on a converter project, panels a converter run does not use are folded on every page, and their hints
           are not written for an analogue device
-    - [ ] notices on the sweep pages: one a cause, one line, the rest on demand (today up to five stack)
-    - [ ] one name for the card chooser ("Cards…" on one page, "Tiles…" on the others)
-    - [ ] crosstalk: the standing against the analyzer's own loopback curve shown on the page; a bound keeps
-          its bound in that comparison; one line of cabling advice in the Guide
+    - [x] notices on the sweep pages: one a cause, one line, the rest on demand (0.11.0)
+    - [ ] one name for the card chooser ("Cards…" on the pages in the shared form, "Tiles…" on the others)
+    - [x] crosstalk: the standing against the analyzer's own loopback curve shown on the page; a bound keeps
+          its bound in that comparison (0.11.0)
+    - [ ] crosstalk: one line of cabling advice in the Guide (the page's notice has it)
     - [ ] Noise & hum: no standing where the weighting or detector has no matching baseline figure
-    - [ ] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band
+    - [x] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band (0.11.0)
     - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
-    - [ ] at 1280 wide: the graph within the first screen; the dropout evidence without sideways scrolling
+    - [ ] at 1280 wide: the graph within the first screen; the step tables and the dropout evidence without
+          sideways scrolling
     - [ ] reason codes for the checks that only other pages show (DAC check page, DSD)
     - [ ] a screen-reader pass
+  - Left from 0.11.0 (the three sweep pages):
+    - [ ] an earlier DAC sweep ticked to be laid over the graph is not drawn
+    - [ ] the full-level crosstalk reading has a card and no curve
+    - [ ] a DAC level sweep's graph caption counts more traces than it draws
+    - [ ] a dash stands for both "not scheduled" and "lost"; the check name "Tone wanders"; the 25 labels a
+          reader of the screens marked as unclear
+    - [ ] crosstalk directions whose frequency lists differ slightly: a row each, and a gap in each curve
+    - [ ] a cause repeated on many rows is not grouped ("12 steps from −70 dBFS down")
+    - [ ] Run history says "with caveats" on an analogue run; an old analogue run does not say it was saved by
+          an earlier version; the characterisation notice's "the next run's readings"
+    - [ ] small drawing points: the legend's seventh mark; the cursor's decimals; one figure shown for both
+          channels where the stored values differ beyond the digits shown
+    - [ ] a margin "at least" over a bound of the analyzer's can read 0.1 dB lower than it need
+    - [ ] the window's list that replaces clause numbers in stored text: the words changed where the text is
+          made instead (the list would drop a version number alone in brackets from 1.0.0 on); with step 10
+    - [ ] a new DAC sweep's flags in Run history are one a cause, where earlier versions kept one a tone
+    - [ ] a setup that changes the response correction and the band together still analyses while the window
+          waits
+    - [ ] two tests dropped in the fix rounds, to restore: the report's header; the input-range help check
+    - [ ] the window copies a sweep's incoming points on every update (cost, not a fault)
 - [ ] **5. Recipe UX**: Status column with colour states; Enable column, Abort step, dependents unticked with an
       Undo notice; the recipe page opens on start; live status in the left column and the top bar; reset on any new
       run; result headline only; rerun failed or aborted steps; an end summary table; a timed rest with Skip
@@ -86,7 +114,8 @@ Nothing here starts without a word from the owner.
 
 - [x] Q12, in part (4 December): the presentation steps (4.6 to 4.10) come first, before anything else.
 - [ ] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
-      Proposed: the DAC check page and the DAC-only pages, the six shared pages, the analogue-only pages.
+      Taken until answered: the written order, 6 to 10 (the three sweeps of step 6 are released), which puts the
+      DAC-only pages and the DAC check page before the analogue-only pages; items 5 and 6 after step 10.
 - [ ] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise): should
       that read as confirmed to within its bound?
 - [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.
@@ -122,6 +151,9 @@ Nothing here starts without a word from the owner.
 - [ ] The continuity check's "smallest slip it could show", for a record timed by its own fit with few periods,
       is smaller than what it can in fact show
 - [ ] Runs saved before 0.10.0 keep the verdicts they were captured with
+- [ ] One test fails now and then when the computer is busy, and passes alone: during a characterisation, an
+      analyzer that replaces the confirmed one can receive one keep-alive write (register 0) before its serial
+      is read. Seen twice, in simulation only; nothing is armed and no tone is played
 
 ## 5. After the list
 

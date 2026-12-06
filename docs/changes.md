@@ -3,6 +3,54 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.11.0, 6 December 2026: the three sweep pages in the shared form; a DAC's crosstalk directions named
+
+**What changed.** Frequency sweep, Level sweep and Crosstalk sweep are drawn like Level & distortion, for analogue
+and DAC runs: cards, one notice a cause, named checks with a hover line and an (i), and every step a row of one
+table, which sorts by its headings and can be picked by mouse or keyboard.
+
+A DAC's crosstalk graph now draws each direction under its own name. Since DAC crosstalk came to this page its
+legend had the two swapped: the blue trace labelled L→R was in fact R→L. The trace that was blue is now orange, and
+L→R is blue, as on the analyzer's own sweep. The cards, the step table, "Every reading", a limit's channel menu and
+"Runs side by side" name the direction too (L→R, heard on R; R→L, heard on L).
+
+Opening a saved run never analyses its recording on these three pages and on Level & distortion: the run is shown
+as measured, at once. "Analyse again now" reads the recording without freezing the window, and its result is
+written only if nothing changed the page meanwhile. A run that kept no results stays on show and says so.
+
+Crosstalk is judged against the analyzer's own loopback crosstalk by the baseline's rules, only at frequencies
+where the analyzer was characterised. A margin over a bound of the analyzer's reads "at least".
+
+**How far readings move.** No stored figure changes. Some are quoted differently: Best THD+N only at a step whose
+second and third harmonics lie wholly in the band (the old figure stays in "Every reading"); crosstalk readings
+near the floor to one decimal; bounds in whole dB, rounded outward; a level sweep's THD+N at 0, −10, −20 or −40 dBV
+only from a step near that level.
+
+**What programs read now.**
+
+- The CSV and the report keep `reading, L, R` as before. A DAC crosstalk run's CSV gains one row above the blank
+  line before the readings: `crosstalk readings`, "each is the channel that heard it: L is R→L (heard on L), R is
+  L→R (heard on R)".
+- A second "Analyse again now" for a page still at work answers 409 `busy`; the state gains `analysing`.
+- A presentation's step table gains `allRows` (what is true of every row, said once) and `index`. A reply for a
+  run that kept no results carries `noResults`.
+- "Runs side by side" keeps its reading names, also in its CSV; a row of a DAC's crosstalk gains `shown`, the name
+  with its directions.
+- A new DAC sweep's flags in Run history are one a cause, where earlier versions kept one a tone. Their codes:
+  `no-signal`, `missing`, `clipped`, `stopped`, `unsettled`, `loopback`, otherwise `check`.
+- A limit on "L" of a crosstalk reading judges what it always did: L→R (driven L) on the analyzer's own sweep,
+  R→L (heard on L) on a DAC. The menu now says so, on crosstalk readings only.
+- `window("sort")` takes `x` or "Frequency", `i`, `in`, `Llevel`, `Rlevel`, `Lxtalk`, `Rxtalk`, and `Lgain` under
+  "Gain" or "Response"; `tile` takes `xtalk` and `xtalk#2` to `xtalk#4`.
+- A DAC's crosstalk cards are renamed "Crosstalk, worst" and "At the tone, worst", each with its level.
+- A sweep's results gain `harmonic_out_of_band`, and a level sweep stopped during its noise floor the reason
+  `floor-stopped`.
+
+**Still analysed while the window waits.** An analogue run opened on a page not yet in the shared form; a DAC run
+of such a page saved by an earlier version, or whose settings changed (about half a minute on the DAC check page);
+Level & distortion's spectrum when the frequency axis changes; a setup that changes the response correction and
+the band together.
+
 ## Version 0.10.0, 3 December 2026: a DAC reading waits for the analyzer's input to settle
 
 **What changed.** When a converter is measured through a sound device, each reading's record now starts at least a
