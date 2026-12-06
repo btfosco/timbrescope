@@ -193,3 +193,41 @@ def test_every_figure_s_i_names_only_controls_and_columns_its_page_has():
             for term in ("Channels that play", "Tries", "input range", "Data (CSV)", "the generator"):
                 if term in text:
                     assert _page_has(term, p), (name, f["id"], f["topic"], term)
+
+
+# -- item 11: one number of decimals to a figure kind on a page ---------------------------------------------------------
+
+def test_one_number_of_decimals_to_a_figure_kind_on_each_page():
+    from test_present_sweeps import NEW
+    for name in NEW:
+        r = rec(name)
+        p = present(r["meas"], r["results"])
+        by_kind = {}
+        pcts = set()
+        for f in p["figures"]:
+            for c in f["per"].values():
+                if not isinstance(c, dict) or not isinstance(c.get("value"), (int, float)) or c.get("kind") in ("count", "word"):
+                    continue
+                t = str(c.get("text") or "")
+                assert "dB" not in t and not re.fullmatch(r"[−-]0(?:\.0+)?°?", t), (name, f["id"], t)    # unit beside it; never −0
+                if c.get("bound"):
+                    assert t.startswith(("<", ">")) and "." not in t, (name, f["id"], t)        # a bound: whole, outward
+                    continue
+                m = re.search(r"\.(\d+)", t)
+                # (an output in watts or volts carries its unit in its words, W or mW: the kind is the unit it reads in)
+                shown_unit = c.get("unit") or (re.search(r"[µm]?[WV]$", t).group(0) if re.search(r"[µm]?[WV]$", t) else "")
+                by_kind.setdefault((f.get("quantity"), shown_unit), set()).add(len(m.group(1)) if m else 0)
+                if str(c.get("alt") or "").endswith("%") and not str(c["alt"]).startswith(("<", ">")):
+                    m2 = re.search(r"\.(\d+)", c["alt"])
+                    pcts.add(len(m2.group(1)) if m2 else 0)
+        for k, dps in by_kind.items():
+            assert len(dps) == 1, (name, k, dps)
+        assert len(pcts) <= 1, (name, pcts)
+
+
+def test_a_level_sweep_s_output_column_is_never_zero_for_a_small_output():
+    r = copy.deepcopy(rec("aw_tvl")["results"])
+    r["steps"][0]["L"]["watts"] = 0.00012
+    t = present("tvl", r)["steps"]
+    col = t["head"].index("L")
+    assert "0.000 W" not in [row[col] for row in t["rows"]] and t["rows"][0][col].endswith("mW"), t["rows"][0][:3]

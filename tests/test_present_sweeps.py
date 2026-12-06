@@ -282,7 +282,8 @@ def test_every_step_is_a_row_with_one_number_of_decimals_a_column_and_its_unit(n
     assert t["rows"] and all(len(r) == len(t["head"]) for r in t["rows"])
     assert sum(g[1] for g in t["top"]) == len(t["head"])
     for i in t["numeric"]:
-        cells = [r[i] for r in t["rows"] if re.search(r"\d", r[i])]
+        # (one number of decimals to a column's readings; a bound, "<", is whole dB rounded outward)
+        cells = [r[i] for r in t["rows"] if re.search(r"\d", r[i]) and not r[i].lstrip().startswith(("<", ">"))]
         dps = {len(m.group(1)) if m.group(1) else 0 for c in cells for m in [re.search(r"\d(?:\.(\d+))?\s*(?:[^\d.]|$)", c)] if m}
         assert len(dps) <= 1, (name, t["head"][i], dps, cells[:4])
         assert all(re.search(r"(dB|dBV|Hz|°|W|V)\b|°$", c) for c in cells), (name, t["head"][i], cells[:3])

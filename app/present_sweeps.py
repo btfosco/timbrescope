@@ -121,6 +121,7 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
             # a warning that bears on no one figure is the whole run's (a lost block, a drive that fell short)
             c.get("level") == "warn" and not k["bears"] and k["verdict"] not in ("noted", "confirmed", "not applicable"))
         k["evidence"] = _check_evidence(k, out["steps"])
+    _one_percent(out["figures"])
     out.update(source="analogue", kind="sweep", checks=checks, stimuli=[])
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in out["figures"] if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" and not (x or {}).get("word")
@@ -448,6 +449,54 @@ def _with_missing(table: Dict[str, Any], res: Dict[str, Any], key: str, fmt, aim
         table["said"].insert(i, _hz(v) if key == "f" else fmt(v))       # (named as the other steps are)
 
 
+def _one_percent(figs: List[Dict[str, Any]]) -> None:
+    """A THD+N in dB on a card has its percentage beside it: every one on the page to the same number of decimals,
+    three significant figures of the smallest (1.122 % beside 0.896 %, never 1.12 % beside 0.8962 %); a bound
+    rounded outward."""
+    cells = [c for f in figs for c in (f.get("per") or {}).values()
+             if isinstance(c, dict) and _ok(c.get("value")) and c.get("unit") == "dB" and str(c.get("alt") or "").endswith("%")]
+    if not cells:
+        return
+    pct = lambda v: 100 * 10 ** (float(v) / 20)          # noqa: E731
+    least = min(pct(c["value"]) for c in cells)
+    n = min(6, max(0, 2 - math.floor(math.log10(least)))) if least > 0 else 3
+    for c in cells:
+        p, b = pct(c["value"]), c.get("bound")
+        v = (math.ceil(p * 10 ** n) if b == "<" else math.floor(p * 10 ** n) if b == ">" else round(p * 10 ** n)) / 10 ** n
+        c["alt"] = (f"{b} " if b in ("<", ">") else "") + f"{v:.{n}f} %"
+
+
+# a DAC sweep's figure and the decimals its kind has on the page (its step table's column too)
+DAC_DP = {"responseDeparture": (3, True), "worstThdn": (1, False), "phaseBetween": (3, True), "lowestThdn": (1, False),
+          "topThdn": (1, False), "gainNonlinearity": (3, True), "worst": (1, False), "near1k": (1, False),
+          "near10k": (1, False), "worstFull": (1, False)}
+
+
+DAC_QUANTITY = {"responseDeparture": "response", "worstThdn": "thdn", "lowestThdn": "thdn", "topThdn": "thdn",
+                "gainNonlinearity": "linearity", "phaseBetween": "phase", "worst": "xtalk", "near1k": "xtalk",
+                "near10k": "xtalk", "worstFull": "xtalk", "frequencies": "steps", "levels": "steps"}
+
+
+def _dac_decimals(m: str, figs: List[Dict[str, Any]]) -> None:
+    """A DAC sweep's cards as the analogue ones print their figures: the number, its unit beside it, to the decimals of
+    its kind (its step table's column); a bound whole dB rounded outward, with its sign."""
+    for f in figs:
+        dp, signed = DAC_DP.get(re.sub(r":-?\d+(?:\.\d+)?$", "", f["id"]), (None, False))
+        if dp is None:
+            continue
+        for c in (f.get("per") or {}).values():
+            if not isinstance(c, dict) or c.get("kind") != "dac" or not _ok(c.get("value")) or c.get("unit") not in ("dB", "°"):
+                continue
+            v, b = float(c["value"]), c.get("bound")
+            if b in ("<", ">"):
+                c["text"] = f"{b}" + _m(PR._outward(v, 0, b == "<"), 0)
+            else:
+                c["text"] = (_sg if signed else _m)(v, dp) if round(v, dp) != 0 else f"{0:.{dp}f}"     # (never "−0.000")
+            if c["unit"] == "°":
+                c["text"] += "°"
+            c["kind"] = "deg" if c["unit"] == "°" else "db"
+
+
 def _rows_to_table(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:
     """The figures' rows, read as steps, set to the rows of the whole table (left-out steps among them)."""
     pos = {i: r for r, i in enumerate(table.get("index") or []) if i is not None}
@@ -683,6 +732,10 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
             head.append(c)
     head += ["Input range", "Note"]
     top += [["", 1], ["", 1]]
+    # (one unit and three decimals down the output column: the unit the smallest output can be read in)
+    smallest = min([abs(float((st.get(c) or {}).get(out_key))) for st in steps for c in "LR"
+                    if isinstance(st.get(c), dict) and _ok(st[c].get(out_key)) and float(st[c][out_key]) > 0] or [1.0])
+    out_scale, out_shown = ((1.0, out_unit) if smallest >= 0.01 else (1e3, "m" + out_unit) if smallest >= 1e-5 else (1e6, "µ" + out_unit))
     rows, flags = [], []
     for st in steps:
         row = [_dbv(st.get("dbv"))]
@@ -691,7 +744,7 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
                 x = _ch(st.get(c))
                 v = x.get(key)
                 if key == out_key:
-                    row.append(_db(v, 3, unit=out_unit))           # (watts or volts, three decimals down the column)
+                    row.append(_db(_ok(v) and float(v) * out_scale, 3, unit=out_shown) if _ok(v) else DASH)
                 elif key == "gain":
                     row.append(_db(v, dp, signed=True))
                 else:
@@ -788,8 +841,8 @@ def _xt_cell(x: Optional[dict], own: Optional[dict], d: str, fs_: Sequence[float
         return dash("not read")
     hz = x.get("hz")
     if _ok(x.get("db")) and not x.get("bound"):
-        dp = int(x["dp"]) if _ok(x.get("dp")) else 1          # (0 near its floor: whole dB)
-        c = PR.cell(float(x["db"]), _m(x["db"], dp), "dB", "db", standing="measured", where=("at " + _hz(hz)) if _ok(hz) else "")
+        # one decimal, as every crosstalk reading on the page (whole dB only for a bound, rounded outward, with "<")
+        c = PR.cell(float(x["db"]), _m(x["db"], 1), "dB", "db", standing="measured", where=("at " + _hz(hz)) if _ok(hz) else "")
         _against_own(c, True, own, d, fs_, hz)
         return c
     b = x.get("db") if _ok(x.get("db")) else x.get("bound") if _ok(x.get("bound")) else x.get("floor")
@@ -932,12 +985,6 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
     def at(X, k, j):
         v = X.get(k) or []
         return v[j] if j is not None and j < len(v) else None
-    dps = {}
-    for lbl, d, c in WAYS:
-        X = D.get(d) or {}
-        n = len(X.get("f") or [])
-        pts = [at(X, "dp", j) if _ok(at(X, "db", j)) else 0 for j in range(n) if _ok(at(X, "db", j)) or _ok(at(X, "bound", j))]
-        dps[d] = min([int(x) if _ok(x) else 1 for x in pts] or [1])
     rows, flags = [], []
     for f in fs_:
         row, notes = [_hz_col(f)], []
@@ -949,9 +996,9 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
                 row.append(DASH)
                 notes.append(f"{lbl}: driven input heard no tone")
             elif _ok(db):
-                row.append(_db(db, dps[d]))
+                row.append(_db(db, 1))                    # (one decimal, as its cards; a bound whole dB, with "<")
             elif _ok(bd):
-                row.append(_lt(bd, dps[d]))
+                row.append(_lt(bd, 0))
                 hum = list(X.get("hum") or []) + list(X.get("mainsOther") or [])
                 if any(abs(float(h) - float(f)) < 0.01 for h in hum):
                     notes.append(f"{lbl}: a bound, the hum beside it")
@@ -1040,6 +1087,10 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for f in figs:                                     # (a DAC's figure opens its own topic: no generator, no tries)
         base = re.sub(r":-?\d+(?:\.\d+)?$", "", f["id"])
         f["topic"] = DAC_TOPIC.get(f"{m}:{base}") or DAC_TOPIC.get(base) or f["topic"]
+    for f in figs:                                     # the quantity each is a reading of, as an analogue sweep's figures
+        f["quantity"] = DAC_QUANTITY.get(re.sub(r":-?\d+(?:\.\d+)?$", "", f["id"]), f["id"])
+    _dac_decimals(m, figs)
+    _one_percent(figs)
     table = _dac_table(m, by, levels, unverified, l1)
     for f in figs:                                     # (its rows are steps by frequency or level: the table's rows)
         f["rows"] = sorted({i for i in (_match(table["axis"], x) for x in f.get("rows") or []) if i is not None})
