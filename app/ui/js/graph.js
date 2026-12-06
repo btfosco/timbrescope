@@ -2001,7 +2001,9 @@
     if (!ys.length) return null;
     const xLo = Math.min.apply(null, xs), xHi = Math.max.apply(null, xs);
     const yMax = Math.max.apply(null, ys.map((v) => Math.abs(v)));
-    const xUnit = String((V.x && V.x.unit) || (all[0] && all[0].xUnit) || ''), yUnit = String((V.y && V.y.unit) || (all[0] && all[0].yUnit) || '');
+    // (an axis in dB against L1 or L2 is in dB: what it is against, its words say)
+    const plainU = (u) => String(u).replace(/ re L[12]$/, '');
+    const xUnit = plainU((V.x && V.x.unit) || (all[0] && all[0].xUnit) || ''), yUnit = plainU((V.y && V.y.unit) || (all[0] && all[0].yUnit) || '');
     const x = log ? logAxis(xLo / 1.12, Math.max(xHi * 1.12, xLo * 2), (v) => (v >= 1000 ? QA.dacFig(v / 1000) + 'k' : QA.dacFig(v, xUnit)))
       : fitAxis(xs, Math.max(Math.abs(xHi) * 1e-3, leastSpan(xUnit)), { n: 8, unitStep: QA.dacStepFor(xUnit), fmt: (v) => dacTick(v, (xHi - xLo) / 8 || 1, xUnit) });
     const y = fitAxis(ys, Math.max(yMax * 0.02, leastSpan(yUnit)), { unitStep: QA.dacStepFor(yUnit), fmt: (v) => dacTick(v, yMax / 6 || 1, yUnit) });

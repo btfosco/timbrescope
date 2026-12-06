@@ -1482,8 +1482,9 @@ def _fixed_cell(r: Dict[str, Any], spec: Tuple[str, str, int, bool]) -> str:
     if not _ok(v):
         return DASH
     b = r.get("bound") if r.get("bound") in ("<", ">") else None
-    if b:
-        return f"{b} " + _db(PR._outward(float(v), dp, b == "<"), dp, signed=signed, unit=unit)
+    if b:                                              # (a bound whole dB, rounded outward, as its card)
+        bdp = 0 if unit in ("dB", "dBV") else dp
+        return f"{b} " + _db(PR._outward(float(v), bdp, b == "<"), bdp, signed=signed, unit=unit)
     if unit == "°":
         return _db(v, dp, signed=signed, unit="") + "°"
     return _db(v, dp, signed=signed, unit=unit)
