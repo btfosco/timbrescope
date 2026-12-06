@@ -174,12 +174,14 @@ def test_side_by_side_names_a_converter_s_crosstalk_by_direction():
     t = CP.table("xtalk", [r, dict(copy.deepcopy(r), id="r0002")]) if hasattr(CP, "table") else None
     if t is None:
         pytest.skip("no side-by-side table function")
-    assert any("R→L" in row["reading"] or "L→R" in row["reading"] for row in t["rows"]), [row["reading"] for row in t["rows"]][:5]
+    # (changed on purpose in the closing patch: the key keeps main's name; the window shows the direction beside it)
+    assert any("R→L" in row.get("shown", "") for row in t["rows"]), [row.get("shown") for row in t["rows"]][:5]
 
 
 def test_a_crosstalk_limit_s_label_says_the_direction_it_judges():
     from app import limits as LM
-    words = LM.channel_words("xtalk", "L", generic=True), LM.channel_words("xtalk", "L", generic=False)
+    words = (LM.channel_words("xtalk", "L", True, "Crosstalk from the other channel"),
+             LM.channel_words("xtalk", "L", False, "Worst, L→R / R→L"))      # (a crosstalk reading's: the closing patch)
     assert words == ("R→L (heard on L)", "L→R (driven L)"), words
 
 

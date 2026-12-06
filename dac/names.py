@@ -1012,7 +1012,7 @@ REASONS = {
     "never-settled": _r("inconclusive", "never settled", "Its readings never agreed within the Settling tolerance.",
                         "The step's readings never agreed within the Settling tolerance."),
     "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
-                       "A harmonic lies above 0.45 of the sample rate: THD and THD+N are read without it.",
+                       "A harmonic lies above 0.45 of the sample rate: THD and THD+N leave it out.",
                        "A higher Sample rate, on the Analyzer page, reads it."),
     "past-band": _r("inconclusive", "harmonic above the band", "A harmonic lies above the band THD+N reads.",
                     "A harmonic lies above the top of the band THD+N reads.",

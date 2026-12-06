@@ -1299,6 +1299,16 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     codes = list((((res.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
     series = [as_driven(_json(s)) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)]
     series = [s for s in series if not channels or s.get("channel") not in ("L", "R") or s.get("channel") in channels]
+    ways = [s for s in series if str(s.get("key") or "").startswith("crosstalk") and s.get("x")]
+    if len(ways) > 1:                                  # (a step one direction lost: a gap in its line, every array in step)
+        xs0 = sorted({float(x) for s in ways for x in s["x"] if x is not None})
+        for s in ways:
+            at = [next((i for i, x in enumerate(s["x"]) if x is not None and float(x) == f), None) for f in xs0]
+            n = len(s["x"])
+            for k, v in list(s.items()):
+                if k != "x" and isinstance(v, list) and len(v) == n:
+                    s[k] = [v[i] if i is not None else None for i in at]
+            s["x"] = xs0
     if level is not None:                              # a sweep's one level: the series that carry its code (none: all)
         at = [s for s in series if f":{level}:" in f":{s.get('key') or ''}:"]
         series = at or series

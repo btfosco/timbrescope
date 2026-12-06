@@ -39,10 +39,12 @@ from .compare import _parse
 from . import readings as RD
 
 
-def channel_words(m: str, ch: str, generic: bool) -> str:
-    """What a limit on a channel judges, in words: on crosstalk, a direction. The analyzer's own sweep's row puts L→R
-    under L (driven L); a DAC's crosstalk reading is the channel that heard it, so its L is R→L (heard on L)."""
-    if m != "xtalk" or ch not in ("L", "R"):
+def channel_words(m: str, ch: str, generic: bool, reading: str = "") -> str:
+    """What a limit on a channel judges, in words: on a crosstalk reading, a direction. The analyzer's own sweep's row puts
+    L→R under L (driven L); a DAC's crosstalk reading is the channel that heard it, so its L is R→L (heard on L). Any
+    other reading (a THD+N at full level, on the same run): Left and Right."""
+    way = "→" in reading or reading.startswith(("Crosstalk", "In a third octave", "At the tone"))
+    if m != "xtalk" or ch not in ("L", "R") or not way:
         return {"L": "Left", "R": "Right"}.get(ch, "Both")
     if generic:
         return "R→L (heard on L)" if ch == "L" else "L→R (heard on R)"

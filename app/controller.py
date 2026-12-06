@@ -1940,6 +1940,7 @@ class Controller:
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and self._analysis_changed(m, old, new):
+                    self._move_token(m)                # (an analysis at work under the settings before: never written)
                     if m in PR.PAGES and not self._analysis_changed(m, self._drawn_alike(m, old, new), new):
                         continue                       # a unit: drawn from the reading on show, nothing analysed again
                     if m in PR.PAGES and self._reads_otherwise(m, old, new) and not self._as_its_own(m, new):
@@ -10627,6 +10628,9 @@ class Controller:
             if measured is None and rid and self._results[m] is None and m not in PR.PAGES:
                 self._reanalyse(m)
             res = measured["results"] if measured is not None else self._results[m]
+            if res is None and rid and m in PR.PAGES:
+                # (a record that kept no results: on show as it is, its recording read only by "Analyse again now")
+                return {"measurement": m, "runId": rid, "results": None, "verdict": None, "analysis": "as measured", "noResults": True}
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
             own = self._own(m, rid, res)

@@ -1989,8 +1989,12 @@
     if (!V) return null;
     let all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y)).map((s) => asDriven(page, s));
     if (page === 'xtalk') {
+      // a step one direction lost: a gap in its curve, every array beside x (its bounds, its keys) moved in step
       const xs0 = Array.from(new Set(all.filter((s) => s.way).reduce((a, s) => a.concat(s.x), []))).sort((a, b) => a - b);
-      all = all.map((s) => (s.way ? Object.assign({}, s, { x: xs0, y: xs0.map((x) => { const i = s.x.indexOf(x); return i >= 0 ? s.y[i] : null; }) }) : s));
+      const inStep = (s) => { const at = xs0.map((x) => s.x.indexOf(x)), o = Object.assign({}, s, { x: xs0 });
+        Object.keys(s).forEach((k) => { if (k !== 'x' && Array.isArray(s[k]) && s[k].length === s.x.length) o[k] = at.map((i) => (i >= 0 ? s[k][i] : null)); });
+        return o; };
+      all = all.map((s) => (s.way ? inStep(s) : s));
     }
     const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
     const shown = all.filter((s) => !(s.channel === 'L' || s.channel === 'R') || chOn(s.channel));

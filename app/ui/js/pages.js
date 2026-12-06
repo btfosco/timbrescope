@@ -339,6 +339,7 @@
     }
     const r = QA.S.results[page];
     const res = r && r.results;
+    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results: Analyse again now reads its recording';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
     const run = (st.runs || []).find((x) => x.id === r.runId) || {};
     const parts = [];
@@ -437,6 +438,7 @@
       }
       const hk = st.hookup;
       if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Clear the confirmation: the next tone asks again">Clear</button></span>`);
+      if ((QA.S.results[page] || {}).noResults) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Analyse again now</button>`);
       notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -770,8 +772,9 @@
     let k = -1;
     // what a crosstalk limit on L or R judges: a direction (an analyzer run's L is L→R; a DAC's, the channel that heard it)
     const gen = !!(r && r.results && r.results.generic);
-    const chOpts = page === 'xtalk' ? [['LR', 'Both'], ['L', gen ? 'R→L (heard on L)' : 'L→R (driven L)'], ['R', gen ? 'L→R (heard on R)' : 'R→L (driven R)']]
-      : [['LR', 'Both'], ['L', 'Left'], ['R', 'Right']];
+    const isWay = (reading) => page === 'xtalk' && /→|^(Crosstalk|In a third octave|At the tone)/.test(String(reading || ''));
+    const optsOf = (reading) => (isWay(reading) ? [['LR', 'Both'], ['L', gen ? 'R→L (heard on L)' : 'L→R (driven L)'], ['R', gen ? 'L→R (heard on R)' : 'R→L (driven R)']]
+      : [['LR', 'Both'], ['L', 'Left'], ['R', 'Right']]);
     const rows = all.map((rule, i) => {
       if (rule.meas !== page) return '';
       k += 1;
@@ -782,7 +785,7 @@
       const badge = !g ? (r && r.results && names.length && names.indexOf(rule.reading) < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rule.reading ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
-        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${chOpts.map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
+        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${optsOf(rule.reading).map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
         + `<span>${num('min', 'at least')}</span><span>${num('max', 'at most')}</span><span>${num('margin', 'margin')}</span>`
         + `<span class="num">${badge} <span class="muted">${esc(val)}</span></span><span><button type="button" class="tool" data-act="rule-del" data-i="${i}" title="Remove this limit" aria-label="Remove this limit">×</button></span></div>`;
     }).join('');
@@ -836,7 +839,7 @@
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
     const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${esc(d || '—')}</span>`;
     const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
-    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(said(r.reading))}</span>`
+    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(said(r.shown || r.reading))}</span>`
       + r.L.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
     return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then the run on show, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;

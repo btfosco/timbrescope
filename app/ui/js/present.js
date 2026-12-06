@@ -98,7 +98,9 @@
     // (a design or clause number said as what it is, never the number)
     [/\(its characterisation, \d+(?:\.\d+)+, holds no such figure\)/g, '(its characterisation holds no such figure)'],
     [/\b\d+\.\d+\.\d+ allows\b/g, 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
-    [/\s*\(\d+\.\d+\.\d+[a-z]?(?::|'s)?\s*/g, ' ('], [/\b\d+\.\d+\.\d+[a-z]?'s\b/g, 'the standard\'s'],
+    // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
+    [/\s*\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?\)/g, ''], [/\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?:\s*/g, '('],
+    [/(^|[\s(])(?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?'s\b/g, "$1the standard's"],
     [/\bthe 0 dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?) dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
     [/\bat 0 dB re L1\b/g, 'at the maximum usable level'], [/\b0 dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?) dB re L1\b/g, '$1 dB from the maximum usable level'],
     // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
@@ -295,7 +297,7 @@
     return v * ({ k: 1e3, M: 1e6, m: 1e-3, 'µ': 1e-6 }[m[2]] || 1);
   };
   // a step-table column by the key the old table had ("x", "Lthdn", "Rgain") or the heading ("THD+N L"); -1 as played
-  const KEY_GROUP = { thdn: 'THD+N', thd: 'THD', gain: 'Gain', phase: 'Phase', out: 'Output', level: 'Level', xtalk: 'Crosstalk' };
+  const KEY_GROUP = { thdn: ['THD+N'], thd: ['THD'], gain: ['Gain', 'Response'], phase: ['Phase'], out: ['Output'], level: ['Level'], xtalk: ['Crosstalk'] };
   P.stepColumn = (page, key) => {
     const p = P.of(page) || {}, t = p.steps || {}, head = t.head || [];
     if (key === 'x' || key === head[0]) return 0;
@@ -308,7 +310,7 @@
     const m = /^([LR])(\w+)$/.exec(key);
     for (let i = 1; i < head.length; i++) {
       const name = [group[i], head[i]].filter(Boolean).join(' ');
-      if (name === key || (m && head[i] === m[1] && String(group[i]).split(' ·')[0] === KEY_GROUP[m[2].toLowerCase()])) return (t.numeric || []).indexOf(i) >= 0 ? i : null;
+      if (name === key || (m && head[i] === m[1] && (KEY_GROUP[m[2].toLowerCase()] || []).indexOf(String(group[i]).split(' ·')[0]) >= 0)) return (t.numeric || []).indexOf(i) >= 0 ? i : null;
     }
     return null;
   };

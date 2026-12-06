@@ -561,9 +561,10 @@ def _all_overloaded(figs: List[Dict[str, Any]], steps: List[dict]) -> None:
 
 def _tries_once(table: Dict[str, Any], steps: List[dict]) -> None:
     """Every step took more than one reading: said once above the table (a row says only more than that)."""
-    least = min([st["tries"] for st in steps if isinstance(st.get("tries"), int)] or [1])
-    if least > 1:
-        table["allRows"] = [f"read {least} times"] + list(table.get("allRows") or [])
+    tries = [st["tries"] for st in steps if isinstance(st.get("tries"), int)] or [1]
+    if min(tries) > 1:
+        said = f"read {tries[0]} times" if len(set(tries)) == 1 else f"read more than once ({min(tries)} to {max(tries)} times)"
+        table["allRows"] = [said] + list(table.get("allRows") or [])
 
 
 def _said_once(table: Dict[str, Any]) -> None:
@@ -923,8 +924,8 @@ def _standing_own(o: Dict[str, Any]) -> Tuple[str, str]:
         return "limited by the analyzer", f"{_m(m, 1)} dB above the analyzer's own: can't be told from it"
     if m < BL.THREE_TIMES_DB:
         return "limited by the analyzer", f"only {_m(m, 1)} dB above the analyzer's own"
-    if o["bound"]:                                     # (over a bound of the analyzer's: a margin at least, never exact)
-        return "measured", f"at least {_m(m, 1)} dB above the analyzer's own"
+    if o["bound"]:                                     # (over a bound of the analyzer's: at least, rounded down)
+        return "measured", f"at least {_m(math.floor((float(m) - 0.05) * 10 + 1e-9) / 10, 1)} dB above the analyzer's own"
     return "measured", f"{_m(m, 1)} dB above the analyzer's own"
 
 
@@ -1810,7 +1811,8 @@ def _own_notice(p: Dict[str, Any]) -> List[Dict[str, Any]]:
     t = p.get("steps") or {}
     if "Margin over it" not in (t.get("head") or []):
         return []
-    idx = [i for i, fl in enumerate(t.get("flags") or []) if any("limited by the analyzer" in x for x in fl)]
+    every = any("limited by the analyzer" in x for x in t.get("allRows") or [])     # (said once above the table)
+    idx = [i for i, fl in enumerate(t.get("flags") or []) if every or any("limited by the analyzer" in x for x in fl)]
     if not idx:
         return []
     said = [t["said"][i] for i in idx]
