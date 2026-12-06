@@ -16,12 +16,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from dac import names as NM
 from dac import text as T
 
+from . import baseline as BL
 from . import present as PR
 
 DASH = "—"
 MINUS = "−"
-SWEEPS = ("tvf", "tvl", "xtalk")
-THREE_TIMES_DB = 20 * math.log10(3)                  # app.baseline's rule: a reading 3 times (9.54 dB) the analyzer's own
 
 
 def _ok(v: Any) -> bool:
@@ -68,10 +67,10 @@ def dash(why: str, standing: str = "not measured") -> Dict[str, Any]:
     return PR.cell(None, DASH, why=why, standing=standing)
 
 
-def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, order: float, rows: Sequence[int] = (),
+def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, order: float, rows: Sequence[Any] = (),
             graded: bool = False, detail: Optional[List[List[str]]] = None, short: str = "") -> Dict[str, Any]:
     f = PR._figure(fid, name, per, card, order, None, graded)
-    f["rows"] = sorted(set(int(i) for i in rows))          # the steps this figure was read at (rows of the step table)
+    f["rows"] = sorted(set(rows))                          # the steps this figure was read at (rows of the step table)
     f["detail"] = detail or []                              # [what, L, R] rows the Detail shows above the step table
     if short:
         f["short"] = short
@@ -303,8 +302,7 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_steps_figure(res, steps, 8, "frequencies"))
     table = _tvf_table(res, steps, played)
     _with_missing(table, res, "f", _hz_col)
-    for f in figs:
-        f["_atRows"] = f["rows"]
+    _rows_to_table(figs, table)
     return {"figures": figs, "steps": table, "gradeFigure": "worstThdn",
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
@@ -328,6 +326,18 @@ def _steps_figure(res: Dict[str, Any], steps: List[dict], order: float, what: st
     settled = _settled_words(res, steps)
     if settled:
         detail.append(["Settling", settled, ""])
+    # each step read again and each left out, by name, with the way it was driven (crosstalk) or the output it aimed at
+    unit = "dBV" if res.get("meas") == "tvl" else "Hz"
+    name = (lambda v: _dbv(v)) if unit == "dBV" else (lambda v: _hz(v))
+    again_ways = list(res.get("retakenDriven") or [])
+    again_said = [name(v) + (f" {WAY_OF_DRIVEN[again_ways[i]]}" if i < len(again_ways) and again_ways[i] in WAY_OF_DRIVEN else "")
+                  for i, v in enumerate(res.get("retaken") or []) if _ok(v)]
+    if again_said:
+        detail.append(["Read again", ", ".join(again_said), ""])
+    left_said = [name(x.get("dbv" if unit == "dBV" else "f")) + (f" {WAY_OF_DRIVEN[x['driven']]}" if x.get("driven") in WAY_OF_DRIVEN else "")
+                 for x in res.get("missing") or [] if isinstance(x, dict) and _ok(x.get("dbv" if unit == "dBV" else "f"))]
+    if left_said:
+        detail.append(["Left out", ", ".join(left_said) + ": not in the curve, nor graded", ""])
     f = _figure("steps", "Steps", {"LR": c}, False, order, detail=detail)          # (the run line says how many)
     f["count"] = True
     return f
@@ -367,22 +377,56 @@ def _plan_words(res: Dict[str, Any]) -> str:
         "" if stop in (None, "Off") else f" · stops above {stop} %")
 
 
-def _with_missing(table: Dict[str, Any], res: Dict[str, Any], key: str, fmt) -> None:
-    """The steps left out of the curve, each a row of its own in its place, saying so (where it was: table "_place")."""
+WAY_OF_DRIVEN = {"L": "L→R", "R": "R→L"}
+
+
+def _aimed(x: Dict[str, Any], aim: Optional[dict]) -> str:
+    """A level sweep set at its output: the output a left-out step aimed at, in the sweep's own unit."""
+    tg = x.get("target")
+    if not aim or not _ok(tg):
+        return ""
+    v = 10 ** (float(tg) / 20)
+    load = aim.get("loadOhms")
+    if aim.get("unit") == "W" and _ok(load) and float(load) > 0:
+        return f", aimed at {_out_text(v * v / float(load), 'W')}"
+    return f", aimed at {_out_text(v, 'V')}"
+
+
+def _with_missing(table: Dict[str, Any], res: Dict[str, Any], key: str, fmt, aim: Optional[dict] = None) -> None:
+    """The steps left out of the curve, each a row of its own in its place (the sweep's own order, rising or falling),
+    saying so, with the direction it was driven in (crosstalk) or the output it aimed at (a level sweep set at its
+    output); a crosstalk step the other direction read keeps its row, the note on it. Where each row was: table
+    "_place"; a row's step: table "index" (None for a left-out one)."""
     table.setdefault("_place", list(table["axis"]))
+    table.setdefault("index", list(range(len(table["axis"]))))
+    have = [a for a in table["axis"] if _ok(a)]
+    rising = len(have) < 2 or have[0] <= have[-1]
     for x in res.get("missing") or []:
         if not isinstance(x, dict) or not _ok(x.get(key)):
             continue
         v = float(x[key])
-        row = [fmt(v)] + [""] * (len(table["head"]) - 2) + ["left out: " + str(x.get("why") or "it missed the tone, read again")]
-        i = next((j for j, a in enumerate(table["axis"]) if _ok(a) and a > v), len(table["axis"]))
+        way = WAY_OF_DRIVEN.get(str(x.get("driven") or ""), "")
+        note = (f"{way} left out: " if way else "left out: ") + str(x.get("why") or "it missed the tone, read again") + _aimed(x, aim)
+        same = _match(table["_place"], v) if way else None
+        if same is not None:                              # the other direction read it: the note on its row
+            table["rows"][same][-1] = "; ".join(s for s in (table["rows"][same][-1], note) if s)
+            table["flags"][same] = list(table["flags"][same]) + ["left out"]
+            continue
+        row = [fmt(v)] + [""] * (len(table["head"]) - 2) + [note]
+        i = next((j for j, a in enumerate(table["_place"]) if _ok(a) and (a > v if rising else a < v)), len(table["_place"]))
         table["rows"].insert(i, row)
         table["axis"].insert(i, None)                     # (a row no figure is read at)
         table["_place"].insert(i, v)
-        if "index" in table:
-            table["index"].insert(i, None)
+        table["index"].insert(i, None)
         table["flags"].insert(i, ["left out"])
         table["said"].insert(i, _hz(v) if key == "f" else fmt(v))       # (named as the other steps are)
+
+
+def _rows_to_table(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:
+    """The figures' rows, read as steps, set to the rows of the whole table (left-out steps among them)."""
+    pos = {i: r for r, i in enumerate(table.get("index") or []) if i is not None}
+    for f in figs:
+        f["rows"] = sorted({pos[i] for i in f.get("rows") or [] if i in pos})
 
 
 def _ch(x: Any) -> Dict[str, Any]:
@@ -446,9 +490,6 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def per(fn) -> Dict[str, Dict[str, Any]]:
         return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("not playing")) for c in "LR"}
-
-    def at_level(c, x, key="dbv"):
-        return None
 
     order = 1
     if d:
@@ -525,9 +566,8 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs += _tvl_more(res, C, played)
     figs.append(_steps_figure(res, steps, 9, "levels"))
     table = _tvl_table(res, steps, played, d)
-    _with_missing(table, res, "dbv", _dbv)
-    for f in figs:
-        f["_atRows"] = f["rows"]
+    _with_missing(table, res, "dbv", _dbv, aim=d)
+    _rows_to_table(figs, table)
     return {"figures": figs, "steps": table, "gradeFigure": "worstTopThdn",
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
@@ -640,41 +680,67 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
 WAYS = (("L→R", "LR", "L"), ("R→L", "RL", "R"))
 
 
-def _own_at(own: Optional[dict], d: str, i: Optional[int], hz: Optional[float], fs_: Sequence[float]) -> Tuple[Optional[float], Optional[bool]]:
-    """The analyzer's own loopback crosstalk where a point was read (at step i, or interpolated in log frequency at
-    hz) and whether it is only a bound there."""
+def _own_step(own: Optional[dict], d: str, j: Optional[int]) -> Optional[Dict[str, Any]]:
+    """The analyzer's own loopback crosstalk at a direction's step j, as app.baseline gave it for that step: its
+    figure, whether it is only a bound there, and the margin as shown (baseline.shown_margin, on the right side of each
+    rule); None where the baseline has none there (its curve doesn't reach that far, or no figure)."""
     dd = ((own or {}).get("directions") or {}).get(d) or {}
-    owns, bound = dd.get("own") or [], dd.get("ownBound") or []
-    if i is not None and i < len(owns):
-        return owns[i], (bound[i] if i < len(bound) else None)
-    if hz is None or not owns:
-        return None, None
-    from . import baseline as BL
-    v = BL._interp_db(float(hz), list(fs_), list(owns))
-    return (None if v is None else round(v, 1)), any(b for b in bound if b) if bound else None
+    owns = dd.get("own") or []
+    if j is None or j >= len(owns) or owns[j] is None:
+        return None
+    at = lambda k: (dd.get(k) or [None] * len(owns))[j] if j < len(dd.get(k) or []) else None      # noqa: E731
+    return {"value": owns[j], "bound": bool(at("ownBound")), "margin": at("above")}
 
 
-def _against_own(c: Dict[str, Any], dev: Optional[float], counted: bool, own_v: Optional[float], own_bound: Optional[bool]) -> None:
-    """A counted point's standing against the analyzer's own loopback curve, by the three-times rule (app.baseline's):
-    under 9.54 dB above it, limited by the analyzer; where the analyzer's own there is only a bound, not judged; a point
-    that is itself a bound keeps its bound and no standing beside it. The comparison is said beside it either way."""
-    if own_v is None or dev is None:
+def _standing_own(o: Dict[str, Any]) -> Tuple[str, str]:
+    """A counted point's standing and its words against the analyzer's own there, by app.baseline's rules on the margin
+    it shows (THREE_TIMES_DB, SAME_DB): (standing, why)."""
+    m, own_t = o.get("margin"), ("< " if o["bound"] else "") + _db(o["value"], 1)
+    if m is None:
+        return "", ""
+    if o["bound"] and m < BL.THREE_TIMES_DB:
+        return "not judged", f"the analyzer's own here is only a bound ({own_t})"
+    if m < BL.SAME_DB:
+        return "limited by the analyzer", f"{_m(m, 1)} dB above the analyzer's own: can't be told from it"
+    if m < BL.THREE_TIMES_DB:
+        return "limited by the analyzer", f"only {_m(m, 1)} dB above the analyzer's own"
+    return "measured", f"{_m(m, 1)} dB above the analyzer's own"
+
+
+_RANK = {"limited by the analyzer": 0, "not judged": 1, "measured": 2}
+
+
+def _against_own(c: Dict[str, Any], counted: bool, own: Optional[dict], d: str, fs_: Sequence[float], hz: Any) -> None:
+    """A point's standing against the analyzer's own loopback curve, the baseline's at its step; a point read between
+    two steps stands as the less clear of the two (each the baseline's); a point that is itself a bound keeps its
+    bound, the comparison said beside it, no standing from it."""
+    if not _ok(hz):
         return
-    margin = float(dev) - float(own_v)
-    c["own"] = {"value": own_v, "bound": bool(own_bound), "margin": round(margin, 1)}
-    own_t = ("< " if own_bound else "") + _db(own_v, 1)
-    if not counted:
-        c["why"] = f"a bound; the analyzer's own here: {own_t}"
+    j = _match(fs_, float(hz))
+    if j is not None:
+        o = _own_step(own, d, j)
+        if not o:
+            return
+        c["own"] = o
+        if not counted:
+            c["why"] = "; ".join(x for x in (c.get("why"), f"the analyzer's own here: {('< ' if o['bound'] else '') + _db(o['value'], 1)}") if x)
+            return
+        st, why = _standing_own(o)
+        if st:
+            c.update(standing=st, why=why, **({"limitOf": "crosstalk"} if st == "limited by the analyzer" else {}))
         return
-    if own_bound and margin < THREE_TIMES_DB:
-        c.update(standing="not judged", why=f"the analyzer's own here is only a bound ({own_t})")
-    elif margin < 1.0:
-        c.update(standing="limited by the analyzer", why="can't be told from the analyzer's own", limitOf="crosstalk")
-    elif margin < THREE_TIMES_DB:
-        c.update(standing="limited by the analyzer", why=f"only {_m(margin, 1)} dB above the analyzer's own",
-                 limitOf="crosstalk")
-    else:
-        c["why"] = f"{_m(margin, 1)} dB above the analyzer's own"
+    # between two steps: each neighbour's own standing, the less clear one said
+    lo = max((k for k, f in enumerate(fs_) if _ok(f) and f < float(hz)), default=None)
+    hi = min((k for k, f in enumerate(fs_) if _ok(f) and f > float(hz)), default=None)
+    both = [(k, _own_step(own, d, k)) for k in (lo, hi) if k is not None]
+    both = [(k, o) for k, o in both if o and o.get("margin") is not None]
+    if not counted or len(both) < 2:
+        return
+    said = sorted(((_standing_own(o), k, o) for k, o in both), key=lambda t: (_RANK.get(t[0][0], 3), t[2]["margin"]))
+    (st, why), k, o = said[0]
+    c["own"] = dict(o, at=fs_[k])
+    c.update(standing=st, why=f"at {_hz(fs_[k])}, the step beside it: {why}",
+             **({"limitOf": "crosstalk"} if st == "limited by the analyzer" else {}))
 
 
 def _xt_cell(x: Optional[dict], own: Optional[dict], d: str, fs_: Sequence[float], hum: Sequence[float]) -> Dict[str, Any]:
@@ -683,26 +749,24 @@ def _xt_cell(x: Optional[dict], own: Optional[dict], d: str, fs_: Sequence[float
     if not isinstance(x, dict):
         return dash("not read")
     hz = x.get("hz")
-    i = _match(fs_, hz) if _ok(hz) else None
     if _ok(x.get("db")) and not x.get("bound"):
         dp = int(x["dp"]) if _ok(x.get("dp")) else 1          # (0 near its floor: whole dB)
         c = PR.cell(float(x["db"]), _m(x["db"], dp), "dB", "db", standing="measured", where=("at " + _hz(hz)) if _ok(hz) else "")
-        o, ob = _own_at(own, d, i, hz, fs_)
-        _against_own(c, float(x["db"]), True, o, ob)
+        _against_own(c, True, own, d, fs_, hz)
         return c
     b = x.get("db") if _ok(x.get("db")) else x.get("bound") if _ok(x.get("bound")) else x.get("floor")
     if not _ok(b):
         return dash("below the noise", "below the noise")
-    why = ("the hum beside it was in its reading" if x.get("hum") or (_ok(hz) and any(abs(float(h) - float(hz)) < 0.01 for h in hum))
-           else "a bound, from the steps either side" if x.get("mixed")
-           else "an uncounted step could hold this much" if x.get("bound") is True and x.get("floor") is None
-           else "below the listening input's noise")
-    c = PR.cell(float(b), "<" + _m(PR._outward(float(b), 0, True), 0), "dB", "db", bound="<", standing="below the noise", why=why,
+    # what made it a bound, its standing saying the same: the hum beside it, the steps either side, an uncounted step
+    # (each "a bound"), or the listening input's noise ("below the noise")
+    hum_in = x.get("hum") or (_ok(hz) and any(abs(float(h) - float(hz)) < 0.01 for h in hum))
+    why, standing = (("the hum beside it was in its reading", "a bound") if hum_in
+                     else ("a bound, from the steps either side", "a bound") if x.get("mixed")
+                     else ("an uncounted step could hold this much", "a bound") if x.get("bound") is True and x.get("floor") is None
+                     else ("below the listening input's noise", "below the noise"))
+    c = PR.cell(float(b), "<" + _m(PR._outward(float(b), 0, True), 0), "dB", "db", bound="<", standing=standing, why=why,
                 where=("at " + _hz(hz)) if _ok(hz) else "")
-    o, ob = _own_at(own, d, i, hz, fs_)
-    _against_own(c, float(b), False, o, ob)
-    if c.get("own"):
-        c["why"] = why + "; " + c["why"]
+    _against_own(c, False, own, d, fs_, hz)
     return c
 
 
@@ -737,9 +801,8 @@ def _xtalk(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                standing="a bound", why=what)
         elif isinstance(w, dict):
             per[lbl] = _xt_cell(dict(w, bound=bool(w.get("bound"))), own, d, fs_, hum)
-            i = _match(fs_, w.get("hz")) if _ok(w.get("hz")) else None
-            if i is not None:
-                rows.append(i)
+            if _ok(w.get("hz")):
+                rows.append(float(w["hz"]))
         else:
             b = X.get("boundMax") if _ok(X.get("boundMax")) else X.get("floorBest")
             per[lbl] = (PR.cell(float(b), "<" + _m(PR._outward(float(b), 0, True), 0), "dB", "db", bound="<", standing="below the noise",
@@ -764,12 +827,11 @@ def _xtalk(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         per[lbl].pop("where", None)
     if not (_ok(top_hz) and any(abs(float(top_hz) - h) <= 0.02 * h for h in (1000.0, 10000.0))):   # (never a card twice)
         figs.append(_figure("top", "At " + (_hz(top_hz) if _ok(top_hz) else "the top"), per, True, 4, []))
-    f0 = (D.get("LR") or {}).get("f") or (D.get("RL") or {}).get("f") or []
-    figs.append(_steps_figure(res, [{"f": f} for f in f0], 5, "frequencies"))
     table = _xtalk_table(res, own)
+    figs.append(_steps_figure(res, [{"f": f} for f in table["axis"]], 5, "frequencies"))
     _with_missing(table, res, "f", _hz_col)
-    for f in figs:
-        f["_atRows"] = f["rows"]
+    for f in figs:                                       # (its rows are frequencies: the table's rows that read them)
+        f["rows"] = sorted({i for i in (_match(table["_place"], hz) for hz in f.get("rows") or []) if i is not None})
     return {"figures": figs, "steps": table, "gradeFigure": "worst", "ownSaid": bool(own),
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
@@ -791,8 +853,15 @@ def _last_tone(X: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
+    """Every frequency either direction read a row, each direction's figures from its own points at that frequency
+    (a direction that lacks one is a dash there, never another frequency's reading)."""
     D = res.get("directions") or {}
-    fs_ = (D.get("LR") or {}).get("f") or (D.get("RL") or {}).get("f") or []
+    fs_: List[float] = []
+    for d in ("LR", "RL"):
+        for f in (D.get(d) or {}).get("f") or []:
+            if _ok(f) and _match(fs_, float(f)) is None:
+                fs_.append(float(f))
+    fs_.sort()
     head, top, numeric = ["Frequency"], [["", 1]], []
     for lbl, d, c in WAYS:
         top.append([f"{lbl} (driven {c}, heard on {'R' if c == 'L' else 'L'})", 3 if own else 1])
@@ -805,20 +874,23 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
     top.append(["", 1])
     # a direction's column to the places its least precise point carries: a bound, or a reading near its floor, is
     # whole dB, and then so is the column (one number of decimals a column)
+    def at(X, k, j):
+        v = X.get(k) or []
+        return v[j] if j is not None and j < len(v) else None
     dps = {}
     for lbl, d, c in WAYS:
         X = D.get(d) or {}
-        pts = [(X.get("dp") or [None] * len(fs_))[i] if _ok((X.get("db") or [None] * len(fs_))[i]) else 0
-               for i in range(len(fs_)) if i < len(X.get("db") or []) and (_ok(X["db"][i]) or _ok((X.get("bound") or [None] * len(fs_))[i]))]
+        n = len(X.get("f") or [])
+        pts = [at(X, "dp", j) if _ok(at(X, "db", j)) else 0 for j in range(n) if _ok(at(X, "db", j)) or _ok(at(X, "bound", j))]
         dps[d] = min([int(x) if _ok(x) else 1 for x in pts] or [1])
     rows, flags = [], []
-    for i, f in enumerate(fs_):
+    for f in fs_:
         row, notes = [_hz_col(f)], []
         for lbl, d, c in WAYS:
             X = D.get(d) or {}
-            db = (X.get("db") or [None] * len(fs_))[i] if i < len(X.get("db") or []) else None
-            bd = (X.get("bound") or [None] * len(fs_))[i] if i < len(X.get("bound") or []) else None
-            if f in (X.get("unheard") or []):
+            j = _match(X.get("f") or [], f)
+            db, bd = at(X, "db", j), at(X, "bound", j)
+            if j is not None and any(_ok(u) and abs(float(u) - f) <= 2e-3 * f for u in X.get("unheard") or []):
                 row.append(DASH)
                 notes.append(f"{lbl}: driven input heard no tone")
             elif _ok(db):
@@ -831,18 +903,22 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
             else:
                 row.append(DASH)
             if own:
-                dd = (own.get("directions") or {}).get(d) or {}
-                o = (dd.get("own") or [None] * len(fs_))[i] if i < len(dd.get("own") or []) else None
-                ob = (dd.get("ownBound") or [None] * len(fs_))[i] if i < len(dd.get("ownBound") or []) else None
-                ab = (dd.get("above") or [None] * len(fs_))[i] if i < len(dd.get("above") or []) else None
-                row.append((("< " if ob else "") + _db(o, 1)) if _ok(o) else DASH)
-                # a margin only where the point was counted: a bound's comparison settles nothing
-                row.append(_db(ab, 1, signed=True) if _ok(ab) and _ok(db) and not ob else DASH)
-                if _ok(ab) and _ok(db) and not ob and float(ab) < THREE_TIMES_DB:
-                    notes.append(f"{lbl}: limited by the analyzer")
-        if any(_ok(x) and abs(float(x) - float(f)) <= 1e-3 * float(f) for x in res.get("retaken") or []):
-            notes.append("read again")
-        row.append("; ".join(notes))
+                o = _own_step(own, d, j)
+                row.append((("< " if o["bound"] else "") + _db(o["value"], 1)) if o else DASH)
+                # a margin only where the point was counted: a bound's comparison settles nothing (the baseline's
+                # margin as it shows it, its standing by the baseline's rules: the card's own)
+                counted = o and _ok(db) and o.get("margin") is not None
+                row.append(_db(o["margin"], 1, signed=True) if counted and not o["bound"] else DASH)
+                if counted:
+                    st, _ = _standing_own(o)
+                    if st == "limited by the analyzer":
+                        notes.append(f"{lbl}: limited by the analyzer")
+        ways = list(res.get("retakenDriven") or [])
+        for k, x in enumerate(res.get("retaken") or []):
+            if _ok(x) and abs(float(x) - float(f)) <= 1e-3 * float(f):
+                w = WAY_OF_DRIVEN.get(ways[k]) if k < len(ways) else None
+                notes.append(f"{w} read again" if w else "read again")
+        row.append("; ".join(dict.fromkeys(notes)))
         rows.append(row)
         flags.append(notes)
     return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
@@ -907,8 +983,8 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs = {"tvf": _dac_tvf, "tvl": _dac_tvl, "xtalk": _dac_xtalk}[m](res, by, levels, unverified, l1, tests)
     with_help(figs)
     table = _dac_table(m, by, levels, unverified, l1)
-    for f in figs:
-        f["_atRows"] = f.get("rows") or []
+    for f in figs:                                     # (its rows are steps by frequency or level: the table's rows)
+        f["rows"] = sorted({i for i in (_match(table["axis"], x) for x in f.get("rows") or []) if i is not None})
     # the record's other readings, procedure by procedure, as "Every reading" prints them (the checks' own are their
     # evidence)
     named = {x: _part_name(x, tests, l1) for x in tests}
@@ -997,16 +1073,21 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
     return c
 
 
-def _cells(rs: Dict[str, dict], levels: Any, unverified: bool) -> Dict[str, Dict[str, Any]]:
-    return {("LR" if c == "" else c): _dac_cell(r, levels, unverified) for c, r in rs.items()}
+def _extreme(cand: List[Tuple[float, dict]], fn, key=lambda v: v) -> Optional[Tuple[float, dict]]:
+    """The step reading fn picks (max or min of key(value)) among a channel's: a reading over a bound beyond it (a
+    bound only where none was read); where none has a value, the first that says why (withheld, clipped), so its card
+    keeps that standing; None where there is no reading at all."""
+    read = [(x, r) for x, r in cand if _ok(r.get("value")) and r.get("bound") not in ("<", ">")]
+    bounds = [(x, r) for x, r in cand if _ok(r.get("value")) and r.get("bound") in ("<", ">")]
+    pool = read or bounds
+    if pool:
+        return fn(pool, key=lambda t: key(float(t[1]["value"])))
+    return cand[0] if cand else None
 
 
 def _pick(by: Dict[Tuple[float, Optional[float]], Dict[str, dict]], lv: Optional[float], ch: str, fn) -> Optional[Tuple[float, dict]]:
-    """The step reading of one channel that fn picks (max or min of its value), at one level."""
-    cand = [(x, rs[ch]) for (x, l), rs in by.items() if l == lv and ch in rs and _ok(rs[ch].get("value"))]
-    if not cand:
-        return None
-    return fn(cand, key=lambda t: float(t[1]["value"]))
+    """The step reading of one channel that fn picks (max or min of its value), at one level (_extreme's rule)."""
+    return _extreme(sorted(((x, rs[ch]) for (x, l), rs in by.items() if l == lv and ch in rs), key=lambda t: t[0]), fn)
 
 
 def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
@@ -1016,43 +1097,48 @@ def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
     per = {}
     rows = []
     for c in ("L", "R"):
-        cand = [(x, rs[c]) for (x, lv), rs in resp.items() if c in rs and _ok(rs[c].get("value"))]
-        if not cand:
+        got = _extreme(sorted(((x, rs[c]) for (x, lv), rs in resp.items() if c in rs), key=lambda t: t[0]), max, abs)
+        if not got:
             per[c] = dash("no reading")
             continue
-        x, r = max(cand, key=lambda t: abs(float(t[1]["value"])))
+        x, r = got
         cl = _dac_cell(r, levels, unverified)
-        cl["where"] = "at " + _hz(x)
+        if _ok(r.get("value")):
+            cl["where"] = "at " + _hz(x)
+            rows.append(x)
         per[c] = cl
-        rows.append(xs.index(x) if x in xs else None)
-    figs.append(_figure("responseDeparture", "Response, largest departure", per, True, 1, [i for i in rows if i is not None],
+    figs.append(_figure("responseDeparture", "Response, largest departure", per, True, 1, rows,
                         detail=[["Against", "997 Hz, the tone every point is read against", ""]]))
     th = by.get("thdn") or {}
     lvs = sorted({lv for (x, lv) in th if lv is not None}, reverse=True)
     for i, lv in enumerate(lvs):
-        per = {}
+        per, xs_at = {}, []
         for c in ("L", "R"):
             got = _pick(th, lv, c, max)
             if not got:
                 per[c] = dash("no reading")
                 continue
             cl = _dac_cell(got[1], levels, unverified)
-            cl["where"] = "at " + _hz(got[0])
+            if _ok(got[1].get("value")):
+                cl["where"] = "at " + _hz(got[0])
+                xs_at.append(got[0])
             per[c] = cl
-        f = _figure(f"worstThdn:{_nm(lv)}", f"Worst THD+N · {_level_name(lv, l1)}", per, True, 2 + i)
+        f = _figure(f"worstThdn:{_nm(lv)}", f"Worst THD+N · {_level_name(lv, l1)}", per, True, 2 + i, xs_at)
         figs.append(f)
     ph = by.get("phaseBetween") or {}
     per = {}
-    cand = [(x, rs.get("LR") or next(iter(rs.values()))) for (x, lv), rs in ph.items() if rs]
-    cand = [(x, r) for x, r in cand if _ok(r.get("value"))]
-    if cand:
-        x, r = max(cand, key=lambda t: abs(float(t[1]["value"])))
+    got = _extreme(sorted(((x, rs.get("LR") or next(iter(rs.values()))) for (x, lv), rs in ph.items() if rs), key=lambda t: t[0]), max, abs)
+    rows = []
+    if got:
+        x, r = got
         cl = _dac_cell(r, levels, unverified)
-        cl["where"] = "at " + _hz(x)
+        if _ok(r.get("value")):
+            cl["where"] = "at " + _hz(x)
+            rows.append(x)
         per["L−R"] = cl
     else:
         per["L−R"] = dash("no reading")
-    figs.append(_figure("phaseBetween", "Phase between channels, largest", per, True, 5))
+    figs.append(_figure("phaseBetween", "Phase between channels, largest", per, True, 5, rows))
     figs.append(_figure("frequencies", "Frequencies", {"LR": PR.cell(len(xs), str(len(xs)), "", "count", word=str(len(xs)))}, False, 6))
     figs[-1]["count"] = True
     return figs
@@ -1062,34 +1148,38 @@ def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
     figs = []
     th = by.get("thdnLevel") or {}
     xs = sorted({x for (x, lv) in th}, reverse=True)
-    per = {}
+    per, rows = {}, []
     for c in ("L", "R"):
-        cand = [(x, rs[c]) for (x, lv), rs in th.items() if c in rs and _ok(rs[c].get("value"))]
-        if not cand:
+        got = _extreme(sorted(((x, rs[c]) for (x, lv), rs in th.items() if c in rs), key=lambda t: -t[0]), min)
+        if not got:
             per[c] = dash("no reading")
             continue
-        x, r = min(cand, key=lambda t: float(t[1]["value"]))
+        x, r = got
         cl = _dac_cell(r, levels, unverified)
-        cl["where"] = "at " + _level_name(x, l1)
+        if _ok(r.get("value")):
+            cl["where"] = "at " + _level_name(x, l1)
+            rows.append(x)
         per[c] = cl
-    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1))
+    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1, rows))
     if xs:
         top = xs[0]
         per = {c: (_dac_cell(th[(top, None)][c], levels, unverified) if c in th.get((top, None), {}) else dash("no reading"))
                for c in ("L", "R")}
-        figs.append(_figure("topThdn", f"THD+N at {_level_name(top, l1)}", per, True, 2))
+        figs.append(_figure("topThdn", f"THD+N at {_level_name(top, l1)}", per, True, 2, [top]))
     gn = by.get("gainNonlinearity") or {}
-    per = {}
+    per, rows = {}, []
     for c in ("L", "R"):
-        cand = [(x, rs[c]) for (x, lv), rs in gn.items() if c in rs and _ok(rs[c].get("value"))]
-        if not cand:
+        got = _extreme(sorted(((x, rs[c]) for (x, lv), rs in gn.items() if c in rs), key=lambda t: -t[0]), max, abs)
+        if not got:
             per[c] = dash("no reading")
             continue
-        x, r = max(cand, key=lambda t: abs(float(t[1]["value"])))
+        x, r = got
         cl = _dac_cell(r, levels, unverified)
-        cl["where"] = "at " + _level_name(x, l1)
+        if _ok(r.get("value")):
+            cl["where"] = "at " + _level_name(x, l1)
+            rows.append(x)
         per[c] = cl
-    figs.append(_figure("gainNonlinearity", "Gain non-linearity, largest", per, True, 3))
+    figs.append(_figure("gainNonlinearity", "Gain non-linearity, largest", per, True, 3, rows))
     n = len(sorted({x for code in by for (x, lv) in by[code]}))
     figs.append(_figure("levels", "Levels", {"LR": PR.cell(n, str(n), "", "count", word=str(n))}, False, 4))
     figs[-1]["count"] = True
@@ -1111,7 +1201,13 @@ def _dac_xtalk(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
         per[lbl] = _dac_cell(worst[heard], levels, unverified) if heard in worst else dash("no reading")
     band = by.get("crosstalk") or {}
     xs = sorted({x for (x, lv) in band})
-    figs.append(_figure("worst", "Worst · " + _level_name(XTALK_DB, l1), per, True, 1))
+    rows = []
+    for lbl, heard in (("L→R", "R"), ("R→L", "L")):          # the step each worst was read at
+        got = _pick(band, XTALK_DB, heard, max)
+        if got and _ok(got[1].get("value")) and heard in worst and abs(float(got[1]["value"]) - float(worst[heard].get("value") or 0)) < 1e-6:
+            rows.append(got[0])
+            per[lbl]["where"] = "at " + _hz(got[0])
+    figs.append(_figure("worst", "Worst · " + _level_name(XTALK_DB, l1), per, True, 1, rows))
     for fid, want, order in (("near1k", 1000.0, 2), ("near10k", 10000.0, 3)):
         if not xs:
             continue
@@ -1122,19 +1218,21 @@ def _dac_xtalk(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
         for lbl, heard in (("L→R", "R"), ("R→L", "L")):
             r = (band.get((x, XTALK_DB)) or {}).get(heard)
             per[lbl] = _dac_cell(r, levels, unverified) if r else dash("no reading")
-        figs.append(_figure(fid, f"At {_hz(x)} · {_level_name(XTALK_DB, l1)}", per, True, order, [xs.index(x)]))
+        figs.append(_figure(fid, f"At {_hz(x)} · {_level_name(XTALK_DB, l1)}", per, True, order, [x]))
     full = by.get("crosstalkFull") or {}
     if full:
-        per = {}
+        per, rows_full = {}, []
         for lbl, heard in (("L→R", "R"), ("R→L", "L")):
             got = _pick(full, XTALK_FULL_DB, heard, max)
             if not got:
                 per[lbl] = dash("no reading")
                 continue
             cl = _dac_cell(got[1], levels, unverified)
-            cl["where"] = "at " + _hz(got[0])
+            if _ok(got[1].get("value")):
+                cl["where"] = "at " + _hz(got[0])
+                rows_full.append(got[0])
             per[lbl] = cl
-        figs.append(_figure("worstFull", "Worst · " + _level_name(XTALK_FULL_DB, l1), per, True, 4))
+        figs.append(_figure("worstFull", "Worst · " + _level_name(XTALK_FULL_DB, l1), per, True, 4, rows_full))
     figs.append(_figure("frequencies", "Frequencies", {"LR": PR.cell(len(xs), str(len(xs)), "", "count", word=str(len(xs)))}, False, 5))
     figs[-1]["count"] = True
     return figs

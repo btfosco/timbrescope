@@ -237,15 +237,18 @@ def test_crosstalk_below_the_analyzer_s_own_is_limited_by_it_and_said_so_once():
 
 
 def test_a_bound_keeps_its_bound_and_gets_no_standing_from_the_analyzer_s_own():
-    own = {"directions": {"LR": {"own": [-90.0], "ownBound": [False], "above": [-10.0]}}}
-    c = SW._xt_cell({"hz": 1000.0, "db": -100.0, "bound": True}, own, "LR", [1000.0], [])
-    assert c["bound"] == "<" and c["standing"] == "below the noise" and c["text"].startswith("<")
+    """(Changed on purpose in the fix round: a point's standing is the baseline's margin at its step, never one worked out
+    again here; a bound an uncounted step could hold stands "a bound", as its reason says.)"""
+    def own(above, bound=False):
+        return {"directions": {"LR": {"own": [-90.0], "ownBound": [bound], "above": [above]}}}
+    c = SW._xt_cell({"hz": 1000.0, "db": -100.0, "bound": True}, own(-10.0), "LR", [1000.0], [])
+    assert c["bound"] == "<" and c["standing"] == "a bound" and c["text"].startswith("<")
     assert "analyzer's own here" in c["why"]
-    counted = SW._xt_cell({"hz": 1000.0, "db": -85.0, "dp": 1}, own, "LR", [1000.0], [])
+    counted = SW._xt_cell({"hz": 1000.0, "db": -85.0, "dp": 1}, own(5.0), "LR", [1000.0], [])
     assert counted["standing"] == "limited by the analyzer"
-    clear = SW._xt_cell({"hz": 1000.0, "db": -70.0, "dp": 1}, own, "LR", [1000.0], [])
+    clear = SW._xt_cell({"hz": 1000.0, "db": -70.0, "dp": 1}, own(20.0), "LR", [1000.0], [])
     assert clear["standing"] == "measured" and clear["why"].startswith("20.0 dB above")
-    unknown = SW._xt_cell({"hz": 1000.0, "db": -85.0, "dp": 1}, {"directions": {"LR": {"own": [-90.0], "ownBound": [True]}}}, "LR", [1000.0], [])
+    unknown = SW._xt_cell({"hz": 1000.0, "db": -85.0, "dp": 1}, own(5.0, True), "LR", [1000.0], [])
     assert unknown["standing"] == "not judged"
 
 

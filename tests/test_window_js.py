@@ -1949,9 +1949,11 @@ def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in
     xt["retaken"], xt["retakenDriven"] = [2000.0, 2000.0], ["L", "R"]
     p = SF.present("xtalk", xt)
     left = [r for r, fl in zip(p["steps"]["rows"], p["steps"]["flags"]) if "left out" in fl]
-    assert len(left) == 1 and left[0][0] == "5000.0 Hz" and left[0][-1].startswith("left out: no tone"), left
+    assert len(left) == 1 and left[0][0] == "5000.0 Hz" and left[0][-1] == "L→R left out: no tone", left        # its direction
     steps = next(f for f in p["figures"] if f["id"] == "steps")
     assert steps["per"]["LR"]["why"] == "1 left out, 2 read again", steps["per"]
+    said = {d[0]: d[1] for d in steps["detail"]}
+    assert said["Read again"] == "2 kHz L→R, 2 kHz R→L" and said["Left out"].startswith("5 kHz L→R"), said     # by direction
     xt["missing"], xt["retaken"], xt["retakenDriven"] = [], [], []
     p = SF.present("xtalk", xt)
     assert not any("left out" in fl for fl in p["steps"]["flags"]) and not next(f for f in p["figures"] if f["id"] == "steps")["per"]["LR"]["why"]

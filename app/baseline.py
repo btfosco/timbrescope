@@ -311,6 +311,13 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             "text": text, "at": base.get("at")}
 
 
+def covers(fs: List[float], f: float, rel: float = 0.02) -> bool:
+    """Whether a curve kept at the frequencies fs reaches f (2 % either side of its ends): an own figure is never
+    carried beyond what was characterised."""
+    have = [float(x) for x in fs if x is not None and x > 0]
+    return bool(have) and min(have) * (1 - rel) <= f <= max(have) * (1 + rel)
+
+
 def _own_is_bound(f: float, fs: List[float], dbs: List[Optional[float]], vals: List[Optional[float]]) -> bool:
     """Whether the analyzer's own figure at f (interpolated as _interp_db does) leans on a bound: true where any own point it
     is drawn from has no counted reading, only the bound its noise could hide."""
@@ -350,7 +357,8 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
             own_db = list(own_vals)
         owns, above, raw, bound = [], [], [], []
         for f, db, bd in zip(x["f"], x.get("db") or [], x.get("bound") or []):
-            o = _interp_db(float(f), own["f"], own_vals)
+            # never beyond what was characterised: no own figure outside its curve's span (2 % either side)
+            o = _interp_db(float(f), own["f"], own_vals) if covers(own["f"], float(f)) else None
             dev = db if db is not None else bd
             owns.append(None if o is None else round(o, 1))
             raw.append(None if o is None or dev is None else dev - o)
@@ -363,7 +371,7 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
         dirs[d] = {"own": owns, "ownBound": bound, "above": above, "analyzers": near, "couldBe": could,
                    "counted": sum(1 for v in (x.get("db") or []) if v is not None)}
         w = x.get("worst")
-        if w and w.get("hz") is not None and w.get("db") is not None:
+        if w and w.get("hz") is not None and w.get("db") is not None and covers(own["f"], float(w["hz"])):
             o = _interp_db(float(w["hz"]), own["f"], own_vals)
             if o is not None:
                 worst[d] = float(w["db"]) - o
