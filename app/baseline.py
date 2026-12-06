@@ -311,10 +311,10 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             "text": text, "at": base.get("at")}
 
 
-def covers(fs: List[float], f: float, rel: float = 0.02) -> bool:
+def covers(fs: List[float], f: float, rel: float = 0.02, vals: Optional[List[Optional[float]]] = None) -> bool:
     """Whether a curve kept at the frequencies fs reaches f (2 % either side of its ends): an own figure is never
-    carried beyond what was characterised."""
-    have = [float(x) for x in fs if x is not None and x > 0]
+    carried beyond what was characterised. vals: the curve's figures, a frequency without one being no end of it."""
+    have = [float(x) for i, x in enumerate(fs) if x is not None and x > 0 and (vals is None or (i < len(vals) and vals[i] is not None))]
     return bool(have) and min(have) * (1 - rel) <= f <= max(have) * (1 + rel)
 
 
@@ -358,7 +358,7 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
         owns, above, raw, bound = [], [], [], []
         for f, db, bd in zip(x["f"], x.get("db") or [], x.get("bound") or []):
             # never beyond what was characterised: no own figure outside its curve's span (2 % either side)
-            o = _interp_db(float(f), own["f"], own_vals) if covers(own["f"], float(f)) else None
+            o = _interp_db(float(f), own["f"], own_vals) if covers(own["f"], float(f), vals=own_vals) else None
             dev = db if db is not None else bd
             owns.append(None if o is None else round(o, 1))
             raw.append(None if o is None or dev is None else dev - o)
@@ -371,7 +371,7 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
         dirs[d] = {"own": owns, "ownBound": bound, "above": above, "analyzers": near, "couldBe": could,
                    "counted": sum(1 for v in (x.get("db") or []) if v is not None)}
         w = x.get("worst")
-        if w and w.get("hz") is not None and w.get("db") is not None and covers(own["f"], float(w["hz"])):
+        if w and w.get("hz") is not None and w.get("db") is not None and covers(own["f"], float(w["hz"]), vals=own_vals):
             o = _interp_db(float(w["hz"]), own["f"], own_vals)
             if o is not None:
                 worst[d] = float(w["db"]) - o

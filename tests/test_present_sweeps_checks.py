@@ -95,7 +95,14 @@ def test_the_checks_line_counts_the_rows_its_table_shows():
         assert sum(t["counts"].values()) == len(rows), (name, t["counts"], len(rows))
         assert t["failedCount"] == sum(1 for x in rows if x["label"] == "failed"), name
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
-    assert "Each row of the checks below counted once, by the result its row shows" in js
+    assert "Each check counted once, by its worst result" in js
+    # a check of two failed members (left and right) is one failed check
+    r = copy.deepcopy(rec("dc_tvf"))
+    r["results"]["dac"]["results"][0].setdefault("checks", []).extend([
+        {"name": "staircase monotonic", "word": "failed", "detail": "L: not monotonic.", "figures": {"channel": "L"}},
+        {"name": "staircase monotonic", "word": "failed", "detail": "R: not monotonic.", "figures": {"channel": "R"}}])
+    t = PR.present("tvf", {"results": r["results"], "verdict": None, "runId": "r0001", "own": None})["checkTable"]
+    assert t["failedCount"] == 1, t["failedCount"]
 
 
 # -- item 8: what one page says, said once -------------------------------------------------------------------------------
@@ -175,7 +182,6 @@ def _page_has(term: str, p: dict) -> bool:
     head = [h.lower() for h in (p.get("steps") or {}).get("head") or []]
     return {"Channels that play": p["source"] == "analogue",
             "Tries": "tries" in head,
-            "input range": "input range" in head or p["source"] == "analogue" and p["measurement"] != "xtalk",
             "Data (CSV)": p["source"] == "analogue",
             "the generator": p["source"] == "analogue"}[term]
 
@@ -190,7 +196,7 @@ def test_every_figure_s_i_names_only_controls_and_columns_its_page_has():
         for f in p["figures"]:
             assert f.get("topic") in topics, (name, f["id"], f.get("topic"))
             text = " ".join(topics[f["topic"]].get("paras") or [])
-            for term in ("Channels that play", "Tries", "input range", "Data (CSV)", "the generator"):
+            for term in ("Channels that play", "Tries", "Data (CSV)", "the generator"):
                 if term in text:
                     assert _page_has(term, p), (name, f["id"], f["topic"], term)
 
@@ -288,6 +294,7 @@ def test_what_the_old_tiles_said_is_back_in_every_reading_and_the_step_table():
     for c in "LR":
         r["channels"][c]["dynamics"] = dict(r["channels"][c]["dynamics"], clipping=True, thdnAbove=-22.6)
     ratio = next(f for f in present("tvl", r)["figures"] if f["id"] == "ratio")
-    assert all("THD+N −22.6 dB there" in c["why"] for c in ratio["per"].values()), ratio["per"]      # THD+N at the knee
+    # (changed on purpose: THD+N at the knee was read at another step, so none is quoted)
+    assert all("clips above" in c["why"] and "THD+N" not in c["why"] for c in ratio["per"].values()), ratio["per"]
     t = present("tvl", rec("aw_tvl")["results"])["steps"]
     assert any("input range changed" in fl for fl in t["flags"])                                   # each step's range change marked

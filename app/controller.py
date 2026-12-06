@@ -1944,7 +1944,10 @@ class Controller:
                         continue                       # a unit: drawn from the reading on show, nothing analysed again
                     if m in PR.PAGES and self._reads_otherwise(m, old, new) and not self._as_its_own(m, new):
                         self._set_mode(m, "analysed again")     # its readings now are today's analysis's: said
-                    if m in PR.PAGES and self._mode_of(m, self.current[m]) == "as measured":
+                    if m in PR.PAGES and getattr(self, "_quiet_pages", False):
+                        self._set_mode(m, "as measured")       # (a run opened with its own settings: no page analysed)
+                        self._results[m] = None
+                    elif m in PR.PAGES and self._mode_of(m, self.current[m]) == "as measured":
                         self._results[m] = None        # (shown from its record: nothing analysed, the window fetches it)
                     else:
                         self._reanalyse(m)             # (the spectrum's columns are made for its frequency axis: log or linear)
@@ -10452,6 +10455,8 @@ class Controller:
         shown as measured)."""
         self.analysis_mode = {m: "as measured" for m in ST.MEASUREMENTS}
         self.analysing: Dict[str, str] = {}             # page: the run whose recording "Analyse again now" is reading
+        self._analysing_token: Dict[str, int] = {}      # page: the request that set analysing (it alone clears it)
+        self._page_token: Dict[str, int] = {}           # page: moved by anything that changes what the page shows
         self._mode_run: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._display_cache = {}
         self._measured_cache = {}
@@ -10466,13 +10471,25 @@ class Controller:
     def _set_mode(self, m: str, mode: str) -> None:
         self.analysis_mode[m] = mode
         self._mode_run[m] = self.current.get(m)
+        self._move_token(m)
 
-    def _work_out_again(self, m: str, extra: Optional[str] = None) -> None:
+    def _move_token(self, m: str) -> int:
+        """(the lock held) A new token for page m: what an "Analyse again now" at work compares before it writes."""
+        self._token_seq = getattr(self, "_token_seq", 0) + 1
+        self._page_token[m] = self._token_seq
+        return self._token_seq
+
+    def _work_out_again(self, m: str, extra: Optional[str] = None, quiet: bool = False) -> None:
         """(the lock held) The run on show worked out again because what its analysis takes beside the settings changed
         (the user's weighting curve, the response correction): a page built on `present` then shows it analysed again,
         and says so, as it does after an analysis setting is changed. A digital run doesn't read the response
         correction (`extra` "frCorrection"): nothing moves, nothing is analysed."""
         if extra == "frCorrection" and self._digital_on_show(m):
+            return
+        if m in PR.PAGES and quiet:
+            # (a setup applied: never analysed under the lock; its stored results, as measured, the change said beside)
+            self._set_mode(m, "as measured")
+            self._results[m] = None
             return
         if m in PR.PAGES:
             self._set_mode(m, "analysed again")
@@ -10604,8 +10621,10 @@ class Controller:
             if m not in ST.MEASUREMENTS:
                 raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
             rid = self.current[m]
+            if m in PR.PAGES and rid and self._results[m] is None and self._mode_of(m, rid) == "analysed again":
+                self._set_mode(m, "as measured")       # (nothing worked out to show: as measured, never analysed in reply)
             measured = self._as_measured(m, rid) if (m in PR.PAGES and rid and self._mode_of(m, rid) == "as measured") else None
-            if measured is None and rid and self._results[m] is None:
+            if measured is None and rid and self._results[m] is None and m not in PR.PAGES:
                 self._reanalyse(m)
             res = measured["results"] if measured is not None else self._results[m]
             if res is None:
@@ -10765,23 +10784,36 @@ class Controller:
                 self._bump()
                 return self.results(m)
             # analysed again: its recording analysed under today's settings, always (never its stored results), with the
-            # lock released while it is worked out, so the window and the API answer meanwhile
+            # lock released while it is worked out, so the window and the API answer meanwhile; one at a time a page
+            if self.analysing.get(m):
+                raise ApiError(409, "busy", f"Run {self.analysing[m]}'s recording is being analysed: wait for it.")
+            sess, token = self.session, self._move_token(m)
             try:
                 raw = self.session.raw(rid)
             except Exception as e:
-                raise ApiError(409, "no_recording", f"Run {rid}'s recording can't be read: {str(e) or type(e).__name__}.")
+                why = f"Run {rid}'s recording can't be read: {str(e) or type(e).__name__}."
+                self._set_mode(m, "as measured")
+                self._results[m] = None
+                self.error = why
+                self._bump()
+                raise ApiError(409, "no_recording", why)
             snap = self._analysis_settings(m, rid)
-            self.analysing[m] = rid
+            self.analysing[m], self._analysing_token[m] = rid, token
             self._bump()
         res, err = None, None
         try:
             res = E.ANALYSE[m](raw, snap)
         except Exception as e:
             err = f"Couldn't analyse {rid} again: {str(e) or type(e).__name__}"
+        finally:
+            with self.lock:
+                if self._analysing_token.get(m) == token:     # (only its own request clears it)
+                    self.analysing.pop(m, None)
+                    self._analysing_token.pop(m, None)
         with self.lock:
-            if self.analysing.get(m) == rid:
-                self.analysing.pop(m, None)
-            if self.current.get(m) == rid:             # (another run put on show meanwhile: this one's result is dropped)
+            # written only if nothing moved the page meanwhile: another request, a mode set, a run opened, deleted or
+            # finished, a project switched, an analysis setting changed (each moves the page's token)
+            if self.session is sess and self.current.get(m) == rid and self._page_token.get(m) == token:
                 if res is not None:
                     self._set_mode(m, "analysed again")
                     self._results[m] = res
@@ -10940,7 +10972,11 @@ class Controller:
                 for c in ST.changes(m, self.settings, snap)["applied"]:
                     patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
             if patch:
-                self.patch_settings(patch)             # analyses it again with them (the lock is held: one step)
+                self._quiet_pages = True               # (a page built on present: nothing analysed under the lock)
+                try:
+                    self.patch_settings(patch)
+                finally:
+                    self._quiet_pages = False
                 if m in PR.PAGES:                      # its own settings: what it shows is what it was measured with
                     self._set_mode(m, "as measured")
             if self._results[m] is None and not (m in PR.PAGES and self._mode_of(m, rid) == "as measured"):
@@ -11004,6 +11040,7 @@ class Controller:
                 left = [r["id"] for r in self.session.runs if r["meas"] == m]
                 self.current[m] = left[-1] if left else None
                 self._results[m] = None
+                self._set_mode(m, "as measured")       # (what the page shows moved: shown as measured)
             for k in self.overlays:
                 self.overlays[k] = [x for x in self.overlays[k] if x != rid]
             self._bump()
@@ -11019,6 +11056,7 @@ class Controller:
             if not self.current[info["meas"]]:
                 self.current[info["meas"]] = rid
                 self._results[info["meas"]] = None
+                self._set_mode(info["meas"], "as measured")
             self._log("run", f"{rid} ({ST.TITLES[info['meas']]}) restored from the trash", run=rid)
             self._bump()
             return info
@@ -12072,14 +12110,15 @@ class Controller:
             if moved:
                 # the runs on show that the changed curves touch are worked out again (as PUT /weighting, PUT /fr/curve and
                 # the limit routes do), unless the settings just did so; then the project keeps it and the state moves
-                again = set()
+                again, quiet = set(), set()
                 if "userWeighting" in moved:
                     again |= set(self._on_the_user_curve())
                 if "frCorrection" in moved:
+                    quiet |= {"fr", "tvf", "tvl"} - again   # (a setup's correction: never analysed under the lock)
                     again |= {"fr", "tvf", "tvl"}
                 for m in sorted(again):
                     if self.current[m] and self._stamps.get(m) == stamps0.get(m):
-                        self._work_out_again(m)
+                        self._work_out_again(m, "frCorrection" if m in quiet else None, quiet=m in quiet)
                 if "moreLimits" in moved:
                     self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
                 self._save_settings()

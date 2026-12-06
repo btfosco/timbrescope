@@ -1902,14 +1902,6 @@ def _reading_rows_drawn(fig, y: float, rows, bottom: float, fresh: bool = False)
     return y, []
 
 
-def reading_heads(m: str, r: Any) -> Tuple[str, str, str]:
-    """The readings table's heads: a DAC's crosstalk reading is the channel that heard it, so its columns are named
-    by direction ("R→L, heard on L"), as the window's cards, table and graph name them; every other's L and R."""
-    if m == "xtalk" and plots.is_generic(r):
-        return ("Reading", "R→L, heard on L", "L→R, heard on R")
-    return ("Reading", "L", "R")
-
-
 def _reading_head(fig, y: float, heads: Tuple[str, str, str] = ("Reading", "L", "R")) -> float:
     for x, t in zip(READ_COLS, heads):
         if fig is not None:
@@ -1982,8 +1974,10 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     if sec["readings"]:
         # a digital run's generic result: app.dacviews' sections, before anything analogue reads it
         rows = _dac_rows(r) if plots.is_generic(r) else readings_rows(m, r, s.get(m))
+        if m == "xtalk" and plots.is_generic(r):     # (each crosstalk reading is the channel that heard it)
+            rows = [["Crosstalk readings: L is R→L (heard on L), R is L→R (heard on R)"]] + rows
         y -= 0.01
-        _reading_head(fig, y, reading_heads(m, r))
+        _reading_head(fig, y)
         y, rest = _reading_rows_drawn(fig, y, rows, BOTTOM + below if on_page else BOTTOM)
 
     def foot_block(f, yy):
@@ -2003,7 +1997,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     while rest:                                        # readings that didn't fit continue on pages of their own
         book.save(fig)
         fig, y = cont_page(name)
-        _reading_head(fig, y, reading_heads(m, r))
+        _reading_head(fig, y)
         y, rest = _reading_rows_drawn(fig, y, rest, BOTTOM, fresh=True)
         name = name if name.endswith("(continued)") else name + " (continued)"
     if pending:

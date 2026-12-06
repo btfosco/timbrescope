@@ -7994,7 +7994,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         summary = W.minus(f"{len(steps)} levels · worst THD+N " + (f"{max(worst):.1f} dB" if worst else "—") + f" ({window})")
     summary += proof_note(raw.meta, "dBV")
     checks = [ck("warn", cid, t, why, outcome="noted" if cid == "tvl.top_held" else None)
-              for t, cid, why in ((raw.meta.get("note"), "tvl.top_held", "top-held"), (raw.meta.get("stopped"), "sweep.stopped", "stopped-early")) if t]
+              for t, cid, why in ((raw.meta.get("note"), "tvl.top_held", "top-held"),
+                                  (raw.meta.get("stopped"), "sweep.stopped",
+                                   "floor-stopped" if raw.meta.get("stopped") == FLOOR_CANCELLED else "stopped-early")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += louder_checks(raw.meta, float(s["noise"]["mains"]), "dBV")
     # the tone as played (every step, refining ones too, plays the one bin nearest the frequency set: 17.6 Hz for 20 Hz
@@ -8291,25 +8293,29 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         if not any(f["text"] == text for f in out):
             out.append({"level": level, "code": code, "text": text})
 
+    def code_of(text):                                 # (a flag's code from its words, as it has always been read)
+        low = text.lower()
+        return ("no-signal" if "heard no tone" in low else "missing" if "left out of the curve" in low else
+                "clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
+                else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
+
     if is_generic(results) and meas in ("tvf", "tvl", "xtalk"):
-        # a digital sweep: the flags its page shows (app.present), each its notice's words, so the run history says what
-        # the page says ("with caveats" only where the page has a caveat)
+        # a digital sweep: the flags its page shows (app.present), made by this version (never an earlier one's), each
+        # its words and its code read from them as every flag's is, so the run history says what the page says
         try:
+            from . import APP_VERSION
             from . import present as PR
-            p = PR.present(meas, {"results": results, "verdict": None, "runId": None, "own": None})
+            p = PR.present(meas, {"results": results, "verdict": None, "runId": None, "own": None, "appVersion": APP_VERSION})
             for f in (p or {}).get("flags") or []:
-                add("bad" if f.get("level") == "bad" else "warn", "check", str(f.get("text") or ""))
+                text = str(f.get("text") or "")
+                add("bad" if f.get("level") == "bad" else "warn", code_of(text), text)
             return out[:6]
         except Exception:                              # (a page that can't be built: the checks' own words, as before)
             out.clear()
     for chk in results.get("checks") or []:
         text = str(chk.get("text", ""))
         if chk.get("level") in ("bad", "warn"):
-            low = text.lower()
-            code = ("no-signal" if "heard no tone" in low else "missing" if "left out of the curve" in low else
-                    "clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
-                    else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
-            add(chk["level"], code, text)
+            add(chk["level"], code_of(text), text)
     if results.get("overloaded") and not any(f["code"] == "clipped" for f in out):
         add("bad", "clipped", "The input clipped: choose a higher input range.")
     d = results.get("drive") or {}

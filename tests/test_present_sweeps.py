@@ -199,8 +199,11 @@ def test_best_thd_n_is_quoted_only_at_a_step_whose_second_and_third_harmonics_li
         p = pres(name, r)
         best = next(f for f in p["figures"] if f["id"] == "bestThdn")
         steps = r["results"]["steps"]
-        for i in best["rows"]:                       # (the engine's own band test: its lobe across the top, or below the bottom)
-            assert SW._in_band(r["results"], steps[i]), (name, steps[i]["f"])
+        lo, hi = r["results"]["band"]
+        for i in best["rows"]:                       # (worked out here: H3 and a Hann lobe and a bin below the top, H2 above the bottom)
+            st = steps[i]
+            w = 3 * r["results"]["fs"] / float(st.get("fft") or 32768)
+            assert 3 * st["f"] + w <= hi and 2 * st["f"] >= lo, (name, st["f"])
         for c, x in best["per"].items():
             if x.get("value") is not None:
                 chans = "LR" if c == "LR" else c
@@ -244,7 +247,9 @@ def test_crosstalk_below_the_analyzer_s_own_is_limited_by_it_and_said_so_once():
     w = next(f for f in p["figures"] if f["id"] == "worst")
     assert w["standing"] == "limited by the analyzer" and w["said"]["words"] == "limited by the analyzer's own crosstalk"
     n = [x for x in p["notices"] if x["cause"] == "own"]
-    assert len(n) == 1 and "9.5 dB" in n[0]["text"]
+    # (changed on purpose: "not clear of" it, never a figure read as a pass; the figure in its Steps button's hover)
+    assert len(n) == 1 and n[0]["text"].startswith("Not clear of the analyzer's own crosstalk") and n[0]["action"] == "steps"
+    assert "under 9.5 dB (three times) is not clear of it" in (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
     assert "Margin over it" in p["steps"]["head"]
 
 

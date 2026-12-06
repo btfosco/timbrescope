@@ -97,7 +97,7 @@ def test_every_reason_s_cell_reads_cold_and_has_a_hover_line():
 
 def test_the_checks_line_names_what_failed_where_and_the_why_cell_gives_the_short_reason():
     p = present("a")
-    assert p["checkTable"]["failedNames"] == ["No dropouts at 0 dBFS on the +18 dBV range"]
+    assert p["checkTable"]["failedNames"] == ["Dropouts at 0 dBFS on the +18 dBV range"]          # (by its fault: 0.11.0)
     js = JS["present.js"]
     assert "(above)" not in js and "said above" not in js and "see the notice above" not in js
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
@@ -382,7 +382,7 @@ def test_the_checks_line_counts_its_failed_rows_and_names_the_first_two():
         {"name": "staircase monotonic", "word": "failed", "detail": "R: not monotonic.", "figures": {"channel": "R"}}])
     p = PR.present("thd", got_of(rec))
     t = p["checkTable"]
-    assert t["failedCount"] == 1 and t["failedNames"] == ["Smallest steps rise in order"]
+    assert t["failedCount"] == 1 and t["failedNames"] == ["Smallest steps rise in order failed"]
     js = JS["present.js"]
     assert "' and ' + (which.length - 2) + ' more'" in js and "t.failedCount" in js
 

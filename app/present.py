@@ -34,6 +34,7 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
 # and claims nothing either way (an analogue check's "ok" is never read as "confirmed")
 VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "i", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
+FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
 FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
@@ -1460,8 +1461,11 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
                     if sh:
                         ev.setdefault("shown", dict({"head": sh["head"], "numeric": sh.get("numeric"), "rows": [], "more": []},
                                                     **({"top": sh["top"]} if sh.get("top") else {})))
-                        ev["shown"]["rows"] += sh["rows"]
-                        ev["shown"]["more"] += sh.get("more") or [None] * len(sh["rows"])
+                        more = sh.get("more") or [None] * len(sh["rows"])
+                        for row, mo in zip(sh["rows"], more):          # (a step two members share: one row)
+                            if row not in ev["shown"]["rows"]:
+                                ev["shown"]["rows"].append(row)
+                                ev["shown"]["more"].append(mo)
             elif len(ms) > 1:
                 ev["members"] = [m["id"] for m in ms]
             for m in ms if not ev["members"] else ():   # (each member says its own words under its own result)
@@ -1490,7 +1494,10 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     marks = {r["labelWord"]: [r["mark"], r["label"]] for r in rows_run + rows_tone}
     # the checks that failed or were noted, by name and where, for the one line that counts them ("1 failed: No
     # dropouts at 2 tones")
-    failed = [r["name"] + (r["where"] or "") for r in rows_run + rows_tone if r["label"] == "failed"]
+    # a failed check by its fault ("Dropouts in 6 records"), never its own name ("No dropouts at 6 records")
+    failed = [(FAULT_NAMES[r["family"]] + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
+               if r["family"] in FAULT_NAMES else r["name"] + " failed" + (r["where"] or ""))
+              for r in rows_run + rows_tone if r["label"] == "failed"]
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [r["name"] for r in rows_run + rows_tone if r["label"] == "noted"]
     return {"run": rows_run, "tone": rows_tone,

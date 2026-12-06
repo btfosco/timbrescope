@@ -1987,7 +1987,11 @@
   function genericModel(page, res, name) {
     const V = res && res.graph && res.graph.views ? res.graph.views[name] : null;
     if (!V) return null;
-    const all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y)).map((s) => asDriven(page, s));
+    let all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y)).map((s) => asDriven(page, s));
+    if (page === 'xtalk') {
+      const xs0 = Array.from(new Set(all.filter((s) => s.way).reduce((a, s) => a.concat(s.x), []))).sort((a, b) => a - b);
+      all = all.map((s) => (s.way ? Object.assign({}, s, { x: xs0, y: xs0.map((x) => { const i = s.x.indexOf(x); return i >= 0 ? s.y[i] : null; }) }) : s));
+    }
     const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
     const shown = all.filter((s) => !(s.channel === 'L' || s.channel === 'R') || chOn(s.channel));
     const xs = [], ys = [];
@@ -2056,7 +2060,7 @@
     const pv = QA.present && QA.present.of(page) ? ((QA.present.of(page).views || []).find((v) => v.id === name) || {}).name : '';
     M.title = String(pv || V.title || name);
     M.hint = axisWords(V.y, yUnit) + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]/, (w) => w.toLowerCase()) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
-    M.chip = shown.length + ' trace' + (shown.length === 1 ? '' : 's') + ' · ' + Object.keys(roles).map((r) => DAC_ROLE_WORDS[r]).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
+    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + ' · ' + Object.keys(roles).map((r) => DAC_ROLE_WORDS[r]).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
     return M;
   }
 

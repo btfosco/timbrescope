@@ -95,6 +95,10 @@
     [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
     [/\bof \d+(?:\.\d+)+['’]s third way\b/g, 'of the dither check'],          // a run kept before its words lost the design's section
     // (a step named by its level: never "the the maximum usable level step")
+    // (a design or clause number said as what it is, never the number)
+    [/\(its characterisation, \d+(?:\.\d+)+, holds no such figure\)/g, '(its characterisation holds no such figure)'],
+    [/\b\d+\.\d+\.\d+ allows\b/g, 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
+    [/\s*\(\d+\.\d+\.\d+[a-z]?(?::|'s)?\s*/g, ' ('], [/\b\d+\.\d+\.\d+[a-z]?'s\b/g, 'the standard\'s'],
     [/\bthe 0 dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?) dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
     [/\bat 0 dB re L1\b/g, 'at the maximum usable level'], [/\b0 dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?) dB re L1\b/g, '$1 dB from the maximum usable level'],
     // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
@@ -221,7 +225,7 @@
     const fig = [1, 2].map((i) => two.length > 0 && two.every((r) => { const t = String(r[i] || '').trim(); return !t || P.isFigure(t); }));
     const c = (i) => (fig[i - 1] ? 'n' : 'w');
     // (a DAC's crosstalk reading is the channel that heard it: its columns named by direction, as the cards and graph)
-    const [hl, hr] = page === 'xtalk' ? ['R→L, heard on L', 'L→R, heard on R'] : ['L', 'R'];
+    const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
     return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th></tr></thead><tbody>`
     + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>` : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
@@ -291,11 +295,15 @@
     return v * ({ k: 1e3, M: 1e6, m: 1e-3, 'µ': 1e-6 }[m[2]] || 1);
   };
   // a step-table column by the key the old table had ("x", "Lthdn", "Rgain") or the heading ("THD+N L"); -1 as played
-  const KEY_GROUP = { thdn: 'THD+N', thd: 'THD', gain: 'Gain', phase: 'Phase', out: 'Output', xtalk: 'Crosstalk' };
+  const KEY_GROUP = { thdn: 'THD+N', thd: 'THD', gain: 'Gain', phase: 'Phase', out: 'Output', level: 'Level', xtalk: 'Crosstalk' };
   P.stepColumn = (page, key) => {
     const p = P.of(page) || {}, t = p.steps || {}, head = t.head || [];
-    if (key === 'x') return 0;
+    if (key === 'x' || key === head[0]) return 0;
     if (key === 'i') return -1;
+    if (key === 'in') { const j = head.indexOf('Input range'); return j > 0 ? j : null; }
+    // crosstalk: L is L→R (driven L), R is R→L, as the analyzer's own sweep's table had them
+    const xt = /^([LR])xtalk$/.exec(key);
+    if (xt) { let at = 0; for (const g of (t.top || [])) { if (String(g[0]).startsWith(xt[1] === 'L' ? 'L→R' : 'R→L')) return at; at += g[1]; } return null; }
     const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
     const m = /^([LR])(\w+)$/.exec(key);
     for (let i = 1; i < head.length; i++) {
@@ -400,7 +408,7 @@
     const mark = x.level === 'bad' ? '✗' : '!';
     const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…">Characterise it…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>`
-      : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="The steps it names, marked in Every step">Steps ▸</button>` : '';
+      : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Every step, its margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
     const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
     return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${escNb(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
@@ -456,13 +464,13 @@
       return `<span class="ck-count ${LCLASS[m[1]] || ''}"><i aria-hidden="true">${esc(m[0])}</i>${n} ${esc(w)}${escNb(named)}</span>`;
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
-      .concat(counts.length ? counts : [`<span>${esc(L.head === 'Nothing to report' ? 'Nothing to report: ' + (L.text || '').split(' · ')[0] : 'No checks made')}</span>`])
+      .concat(counts.length ? counts : [`<span>${esc(L.head === 'No checks made' ? 'No checks made' : 'Nothing to report: the after-run checks found nothing to say')}</span>`])
       .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}</span>`] : []).filter(Boolean)
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
     // one rule for the count, said on the line: each row of the checks table once, by the result the row shows
-    const rule = 'Each row of the checks below counted once, by the result its row shows';
+    const rule = 'Each check counted once, by its worst result';
     return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts" tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
   };
   // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
@@ -592,7 +600,7 @@
     const allOpen = everyOpen(page);
     const again = p.mode.analysis === 'analysed again'
       ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
-      : (QA.S.ui.analysing || {})[page] ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
+      : ((QA.S.server || {}).analysing || {})[page] === runOf(page) || (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the steps' : 'Every step'}</button>` : '';

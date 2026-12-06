@@ -207,6 +207,11 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
         cells = {c: [(mp[key][k] if key in mp and len(mp[key]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
         rows.append({"reading": key[1], "L": cells["L"], "R": cells["R"],
                      "deltaL": _delta(cells["L"], raw=[rw.get((key, "L")) for rw in raws]), "deltaR": _delta(cells["R"], raw=[rw.get((key, "R")) for rw in raws])})
+    if m == "xtalk" and recs and all(((r.get("results") or {}).get("generic")) for r in recs):
+        # a DAC's crosstalk reading is the channel that heard it: its L is R→L, its R L→R, said on its row
+        for row in rows:
+            if str(row["reading"]).startswith(("Crosstalk", "In a third octave", "At the tone")):
+                row["reading"] += " (L: R→L, heard on L; R: L→R, heard on R)"
     lab = labels(recs)
     return {"measurement": m,
             "runs": [{"id": r["id"], "label": lab[i], "created": r.get("created"), "name": r.get("name"),

@@ -2402,7 +2402,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   "Opening a run" under `POST /runs/{id}/open`);
   `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
   `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
-  /api/v1/results/thd/analysis {mode}` sets it (`"as measured"` or `"analysed again"`; 400 for another page).
+  /api/v1/results/{m}/analysis {mode}` sets it for Level & distortion and the three stepped sweeps (`"as measured"` or
+  `"analysed again"`; 400 for a page not built on its presentation).
   `present` is the page's presentation, made from the run as it was kept (app/present.py): `{v (2: `problems` and
   `checkRows` of version 1 are gone, their content in `notices`, `flags` and `checkTable`; `line` and
   `checks[].evidence` take the shapes below), source ("analogue" or
@@ -2461,7 +2462,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   `present` too, from either source (app/present_sweeps.py), and are shown as measured when put on show (`POST
   /api/v1/results/{tvf|tvl|xtalk}/analysis` sets their mode as for `thd`). Their `present` has the same keys, and
   beside them: `kind: "sweep"`; `steps {title, head, top [[group, columns]], numeric, rows, flags, axis, said, unit}`,
-  every step a row of one table (its frequency or level, then each channel's figures; `top` the names a header splits
+  every step a row of one table (its frequency or level, then each channel's figures; `allRows` what every row's note
+  shares, said once above the table; `index` each row's step in the run, a frequency or level sweep's only, for its
+  spectrum and waveform; `top` the names a header splits
   into columns, "THD+N" over L and R; a step left out of the curve a row of its own saying so; `flags` each row's notes,
   `axis` its frequency in Hz or its level, `said` the step as a sentence names it); a figure's `rows` (the steps it was
   read at), `detail` ([what, words, ""] rows its Detail says above the steps), `hover` and `topic` (its name's hover

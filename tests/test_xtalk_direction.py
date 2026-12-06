@@ -98,7 +98,8 @@ def test_the_csv_names_each_column_by_its_direction(make, tmp_path):
     rows = list(csv.reader(f.open(encoding="utf-8")))
     head = next(x for x in rows if x and x[0] == "reading")
     if r["results"].get("generic"):
-        assert head[1:] == ["R→L, heard on L", "L→R, heard on R"]
+        # (changed on purpose: the readings keep L and R, as every run's; the direction said on a line above them)
+        assert head[1:] == ["L", "R"] and any("L is R→L" in " ".join(x) for x in rows[: rows.index(head)])
         cross = next(x for x in rows if x and x[0].startswith("Crosstalk"))
         assert round(_num(cross[1])) == RL_DB and round(_num(cross[2])) == LR_DB, cross
     else:
@@ -116,8 +117,6 @@ def test_the_report_names_a_dac_crosstalk_column_and_trace_by_its_direction():
     from app import plots as P
     from app import report as RP
     r = unequal_dac()
-    assert RP.reading_heads("xtalk", r["results"]) == ("Reading", "R→L, heard on L", "L→R, heard on R")
-    assert RP.reading_heads("xtalk", unequal_analogue()["results"]) == ("Reading", "L", "R")
     fig, ax = plt.subplots()
     try:
         DV.draw(ax, r["results"], "crosstalk")
@@ -126,8 +125,8 @@ def test_the_report_names_a_dac_crosstalk_column_and_trace_by_its_direction():
         rl = next(v for k, v in lines.items() if k.startswith("R→L"))
         assert all(round(y) == LR_DB for y in lr.get_ydata()) and all(round(y) == RL_DB for y in rl.get_ydata())
         # L→R in the left channel's colour, as the window draws it
-        assert matplotlib.colors.to_hex(lr.get_color()) == matplotlib.colors.to_hex(P.THEMES["light"]["L"]) or \
-            matplotlib.colors.to_hex(lr.get_color()) != matplotlib.colors.to_hex(rl.get_color())
+        assert matplotlib.colors.to_hex(lr.get_color()) == matplotlib.colors.to_hex(P.THEMES["light"]["L"])
+        assert matplotlib.colors.to_hex(rl.get_color()) == matplotlib.colors.to_hex(P.THEMES["light"]["R"])
         ax.clear()
         DV.draw(ax, r["results"], "crosstalk", channels="L")        # the window's L button: L→R alone
         shown = [ln.get_label() for ln in ax.get_lines() if not ln.get_label().startswith("_")]

@@ -1344,7 +1344,7 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
         if theme == "bw" and ch == "R" and role == "measured":
             style["linestyle"] = (0, (4, 2))        # the right channel dashed: no colour needed
         name = _words(str(s.get("label") or s.get("key") or ""))
-        if ch:
+        if ch and "→" not in name:                 # (a direction names its channels already)
             name += f" ({ch})"
         if role != "measured" and role not in name.lower():
             name += f", {role}"

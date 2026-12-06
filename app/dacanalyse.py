@@ -1744,17 +1744,21 @@ def _paths_words(paths: Sequence[_M.Check]) -> str:
     if not paths:
         return "This run checked no part of the path."
     by: "collections.OrderedDict[str, List[str]]" = collections.OrderedDict()
+    from dac import names as _NM0
     for c in paths:
-        lst = by.setdefault(c.word, [])
+        # the verdict word its checks table gives it (its reason's label: "not checked", "inconclusive")
+        d = _NM0.describe(_NM0.family(c.name)[0], c.word, getattr(c, "reason", None))
+        word = c.word if c.word in ("confirmed", "failed") else (_NM0.describe_unreasoned(c.word) if d["label"] == "unrecorded" else d)["word"]
+        lst = by.setdefault(word, [])
         if c.name not in lst:
             lst.append(c.name)
     from dac import names as _NM
     bits = []
-    for word in ("confirmed", "failed", "cannot tell", "not shown"):
+    for word in ["confirmed", "failed"] + [w for w in by if w not in ("confirmed", "failed")]:
         if by.get(word):
             # each by the name the page gives it ("No dropouts", never "continuity")
             names = [_NM.family(n)[1] + (RATE_CONFIRMED_NOTE if word == "confirmed" and n == "rate" else "") for n in by[word]]
-            bits.append(f"{ {'cannot tell': 'inconclusive', 'not shown': 'not checked'}.get(word, word)}: {', '.join(names)}")
+            bits.append(f"{word}: {', '.join(names)}")
     return "In this run, " + "; ".join(bits) + "."
 
 

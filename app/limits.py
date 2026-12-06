@@ -37,6 +37,16 @@ from . import engine as E
 from . import settings as ST
 from .compare import _parse
 from . import readings as RD
+
+
+def channel_words(m: str, ch: str, generic: bool) -> str:
+    """What a limit on a channel judges, in words: on crosstalk, a direction. The analyzer's own sweep's row puts L→R
+    under L (driven L); a DAC's crosstalk reading is the channel that heard it, so its L is R→L (heard on L)."""
+    if m != "xtalk" or ch not in ("L", "R"):
+        return {"L": "Left", "R": "Right"}.get(ch, "Both")
+    if generic:
+        return "R→L (heard on L)" if ch == "L" else "L→R (heard on R)"
+    return "L→R (driven L)" if ch == "L" else "R→L (driven R)"
 from .readings import readings_rows
 
 CURVED = ("fr", "tvf")

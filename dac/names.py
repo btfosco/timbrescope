@@ -977,8 +977,8 @@ REASONS = {
     # own record of what played the signal)
     "slip": _r("failed", "samples lost", "Samples were lost or repeated in the stream.",     # (an earlier run's)
                "A slip in the stream: samples were lost or repeated.", "Measure again."),
-    "flagged": _r("failed", "break found", "Something in a record shows a break in the stream.",
-                  "Something in a record shows a break in the stream.", "Measure again."),
+    "flagged": _r("failed", "dropout found", "Something in a record shows a dropout: a break in the stream.",
+                  "Something in a record shows a dropout: a break in the stream.", "Measure again."),
     "stream-reported": _r("failed", "counted by the stream", "The stream itself counted an underrun or overload.",
                           "The stream counted an underrun or overload.", "Measure again."),
     "disagree": _r("failed", "do not agree", "The two readings differ by more than allowed.",
@@ -1012,7 +1012,7 @@ REASONS = {
     "never-settled": _r("inconclusive", "never settled", "Its readings never agreed within the Settling tolerance.",
                         "The step's readings never agreed within the Settling tolerance."),
     "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
-                       "A harmonic lies above 0.45 of the sample rate, where THD and THD+N do not read.",
+                       "A harmonic lies above 0.45 of the sample rate: THD and THD+N are read without it.",
                        "A higher Sample rate, on the Analyzer page, reads it."),
     "past-band": _r("inconclusive", "harmonic above the band", "A harmonic lies above the band THD+N reads.",
                     "A harmonic lies above the top of the band THD+N reads.",
@@ -1056,7 +1056,7 @@ REASONS = {
                              "No step below the one that stopped the sweep was read."),
     "range-changed": _r("inconclusive", "input range changed", "The input range changed, moving the analyzer's own floor.",
                         "The input range changed over the sweep, and the analyzer's own floor with it.",
-                        "Set Input range to the one the loudest step needs."),
+                        "Set Range, dBV to the loudest step's range."),
     "calibrated": _r("noted", "calibration taken out", "The stored loopback calibration is taken out of gain and phase."),
     "outside-curve": _r("noted", "not read: outside source", "THD normalised to frequency is not read for an outside source."),
     "listened": _r("noted", "listened", "How long it listened and how many tones it recorded."),

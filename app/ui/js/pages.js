@@ -768,6 +768,10 @@
     const names = ((QA.S.readings[page] || {}).rows || []).map((row) => row[0]);
     const grid = 'grid-template-columns: minmax(170px, 2.2fr) 84px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, 0.8fr) minmax(150px, 1.8fr) 34px';
     let k = -1;
+    // what a crosstalk limit on L or R judges: a direction (an analyzer run's L is L→R; a DAC's, the channel that heard it)
+    const gen = !!(r && r.results && r.results.generic);
+    const chOpts = page === 'xtalk' ? [['LR', 'Both'], ['L', gen ? 'R→L (heard on L)' : 'L→R (driven L)'], ['R', gen ? 'L→R (heard on R)' : 'R→L (driven R)']]
+      : [['LR', 'Both'], ['L', 'Left'], ['R', 'Right']];
     const rows = all.map((rule, i) => {
       if (rule.meas !== page) return '';
       k += 1;
@@ -778,7 +782,7 @@
       const badge = !g ? (r && r.results && names.length && names.indexOf(rule.reading) < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rule.reading ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
-        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${[['LR', 'Both'], ['L', 'Left'], ['R', 'Right']].map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
+        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${chOpts.map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
         + `<span>${num('min', 'at least')}</span><span>${num('max', 'at most')}</span><span>${num('margin', 'margin')}</span>`
         + `<span class="num">${badge} <span class="muted">${esc(val)}</span></span><span><button type="button" class="tool" data-act="rule-del" data-i="${i}" title="Remove this limit" aria-label="Remove this limit">×</button></span></div>`;
     }).join('');
