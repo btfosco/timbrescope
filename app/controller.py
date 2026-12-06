@@ -10449,6 +10449,7 @@ class Controller:
         the mode was set for (a mode never carries over to another run: a new run, one deleted, restored or opened is
         shown as measured)."""
         self.analysis_mode = {m: "as measured" for m in ST.MEASUREMENTS}
+        self.analysing: Dict[str, str] = {}             # page: the run whose recording "Analyse again now" is reading
         self._mode_run: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._display_cache = {}
         self._measured_cache = {}
@@ -10464,29 +10465,51 @@ class Controller:
         self.analysis_mode[m] = mode
         self._mode_run[m] = self.current.get(m)
 
-    def _work_out_again(self, m: str) -> None:
+    def _work_out_again(self, m: str, extra: Optional[str] = None) -> None:
         """(the lock held) The run on show worked out again because what its analysis takes beside the settings changed
         (the user's weighting curve, the response correction): a page built on `present` then shows it analysed again,
-        and says so, as it does after an analysis setting is changed."""
+        and says so, as it does after an analysis setting is changed. A digital run doesn't read the response
+        correction (`extra` "frCorrection"): nothing moves, nothing is analysed."""
+        if extra == "frCorrection" and self._digital_on_show(m):
+            return
         if m in PR.PAGES:
             self._set_mode(m, "analysed again")
         self._reanalyse(m)
+
+    def _digital_on_show(self, m: str) -> bool:
+        """(the lock held) Whether the run on show of m is a digital one (its stored results the generic kind)."""
+        rid = self.current.get(m)
+        try:
+            return bool(rid) and E.is_generic(self.session.run_record(rid).get("results"))
+        except (KeyError, AttributeError):
+            return False
+
+    def _stored_as_read(self, m: str, rid: str) -> Optional[dict]:
+        """(the lock held) A digital run's stored results where opening it would read them again unchanged: made by this
+        version, and every setting a digital run of m reads (its page's own reads, the dac group's analysis fields, the
+        mains frequency) as it was then. None otherwise: it is then analysed again, as before (the paths listed in
+        docs/api.md, "Opening a run")."""
+        try:
+            rec = self.session.run_record(rid)
+        except (KeyError, AttributeError):
+            return None
+        res, snap = rec.get("results"), rec.get("settings")
+        if not (isinstance(res, dict) and E.is_generic(res) and isinstance(snap, dict)) or rec.get("appVersion") != APP_VERSION:
+            return None
+        now = self.settings
+        if any((snap.get(m) or {}).get(k) != (now.get(m) or {}).get(k) for k in ST.dac_own_reads(m)):
+            return None
+        if any((snap.get("dac") or {}).get(k) != (now.get("dac") or {}).get(k) for k in ST.DAC_ANALYSIS_KEYS):
+            return None
+        if (snap.get("noise") or {}).get("mains") != (now.get("noise") or {}).get("mains"):
+            return None
+        return res
 
     def _reanalyse(self, m: str) -> None:
         rid = self.current[m]
         if not rid:
             self._results[m] = None
             return
-        try:
-            # a DAC run read with the analysis settings it was made with: its own results, as measured (analysing its
-            # recording again would give them again, and holds the window the while: seconds to a minute)
-            rec = self.session.run_record(rid)
-            if isinstance(rec.get("results"), dict) and E.is_generic(rec["results"]) and isinstance(rec.get("settings"), dict) \
-                    and not self._analysis_differs(m, rec["settings"]):
-                self._results[m] = rec["results"]
-                return
-        except (KeyError, AttributeError, TypeError):
-            pass
         try:
             raw = self.session.raw(rid)
             self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, rid))
@@ -10726,8 +10749,37 @@ class Controller:
         with self.lock:
             if m not in PR.PAGES:
                 raise ApiError(400, "bad_measurement", f"{ST.TITLES.get(m, m)} doesn't show its runs both ways yet.")
-            self._set_mode(m, mode)
-            self._results[m] = None                    # the stamp moves: the window fetches the run again, in this mode
+            rid = self.current.get(m)
+            if mode == "as measured" or not rid:
+                self._set_mode(m, mode)
+                self._results[m] = None                # the stamp moves: the window fetches the run again, in this mode
+                self._bump()
+                return self.results(m)
+            # analysed again: its recording analysed under today's settings, always (never its stored results), with the
+            # lock released while it is worked out, so the window and the API answer meanwhile
+            try:
+                raw = self.session.raw(rid)
+            except Exception as e:
+                raise ApiError(409, "no_recording", f"Run {rid}'s recording can't be read: {str(e) or type(e).__name__}.")
+            snap = self._analysis_settings(m, rid)
+            self.analysing[m] = rid
+            self._bump()
+        res, err = None, None
+        try:
+            res = E.ANALYSE[m](raw, snap)
+        except Exception as e:
+            err = f"Couldn't analyse {rid} again: {str(e) or type(e).__name__}"
+        with self.lock:
+            if self.analysing.get(m) == rid:
+                self.analysing.pop(m, None)
+            if self.current.get(m) == rid:             # (another run put on show meanwhile: this one's result is dropped)
+                if res is not None:
+                    self._set_mode(m, "analysed again")
+                    self._results[m] = res
+                else:
+                    self._set_mode(m, "as measured")
+                    self._results[m] = None
+                    self.error = err
             self._bump()
             return self.results(m)
 
@@ -10883,7 +10935,11 @@ class Controller:
                 if m in PR.PAGES:                      # its own settings: what it shows is what it was measured with
                     self._set_mode(m, "as measured")
             if self._results[m] is None and not (m in PR.PAGES and self._mode_of(m, rid) == "as measured"):
-                self._reanalyse(m)
+                stored = self._stored_as_read(m, rid) if m not in PR.PAGES else None
+                if stored is not None:
+                    self._results[m] = stored          # as it was read: analysing it again would give it again
+                else:
+                    self._reanalyse(m)                 # (docs/api.md, "Opening a run": the paths that still analyse)
             self.view["page"] = m
             self._bump()
             return self.results(m)
@@ -11454,7 +11510,7 @@ class Controller:
     def _fr_changed(self) -> dict:
         for m in ("fr", "tvf", "tvl"):                 # the stepped sweeps take the stored calibration out too (D10)
             if self.current[m]:
-                self._work_out_again(m)
+                self._work_out_again(m, "frCorrection")
         self._save_settings()
         self._bump()
         return self.fr_correction()
@@ -12402,7 +12458,7 @@ class Controller:
                     "recipeEvery": self._kept_every_listed(recipes) if self.session else {},
                     "recipeSet": self.recipe_set_info(),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
-                    "prefs": self.store.prefs(), "stamps": dict(self._stamps), "analysisMode": {m: self._mode_of(m, self.current.get(m)) for m in PR.PAGES}, "windowAsk": self.window_ask,
+                    "prefs": self.store.prefs(), "stamps": dict(self._stamps), "analysisMode": {m: self._mode_of(m, self.current.get(m)) for m in PR.PAGES}, "analysing": dict(self.analysing), "windowAsk": self.window_ask,
                     "quitAsk": self.quit_ask,
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),

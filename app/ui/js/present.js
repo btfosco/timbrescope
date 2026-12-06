@@ -549,6 +549,7 @@
     const allOpen = everyOpen(page);
     const again = p.mode.analysis === 'analysed again'
       ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
+      : (QA.S.ui.analysing || {})[page] ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the steps' : 'Every step'}</button>` : '';

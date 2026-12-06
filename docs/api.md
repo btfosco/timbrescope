@@ -2398,7 +2398,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   the words for each channel; the window says "Not graded" where the verdict would stand, the words in its title.
 - Level & distortion (`thd`), from either source, also carries how its page shows the run: `analysis` is `"as
   measured"` (the run's stored results and grade, never analysed again: the default for every run put on show) or
-  `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked);
+  `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked; see
+  "Opening a run" under `POST /runs/{id}/open`);
   `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
   `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
   /api/v1/results/thd/analysis {mode}` sets it (`"as measured"` or `"analysed again"`; 400 for another page).
@@ -2473,8 +2474,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   (the steps it was found at). A sweep's stored after-run checks gain `id`, `outcome`, `reason`, `affects` and `at`
   beside their `level` and `text` (a run made before keeps its checks as kept: each its own row, its words as they
   were). A crosstalk point within three times (9.54 dB) of the analyzer's own loopback curve stands "limited by the
-  analyzer"; one given as a bound keeps its bound and takes no standing from the curve. A DAC run of any page whose
-  analysis settings are those it was made with opens with its stored results, never analysed again.
+  analyzer"; one given as a bound keeps its bound and takes no standing from the curve. Opening a run: as "Opening a
+  run" under `POST /runs/{id}/open` says.
   The page's words name a standard without its clause numbers and a record by its stimulus, never its code. An overlay
   on such a page is read as the page reads its run: `GET /runs/{id}/results?analysis=measured` gives a run as it was
   made, and the comparison table follows the same way (`?analysis=measured`).
@@ -4223,14 +4224,27 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `python -m app.reanalyse PROJECT_FOLDER rNNNN [--set group.key=value ...] [--keep] [--json]` (or a run's `.npz` in
   place of the folder and the run, read on its own with the record beside it); it prints the result, or the refusal
   with a non-zero exit status, and with `--keep` refuses while the project is open in a running Timbrescope.
-- `POST /api/v1/runs/{id}/open` `{settings?}`: put it on show (its page opens in the window). `settings`: `page` (the
-  default, as with no body) analyses it with the page's analysis settings as they stand; `run` first puts the page's
+- `POST /api/v1/runs/{id}/open` `{settings?}`: put it on show (its page opens in the window), as "Opening a run" below
+  says: `settings` `page` (the default, as with no body) keeps the page's analysis settings as they stand; `run` first puts the page's
   analysis settings of its measurement to the run's own, as `POST /settings/revert` `{measurement, kind: "applied"}`
   does (one step for Undo; a recipe's step no longer marked as having set them), so the run shows as it was graded when
   kept: the recipe card's step names open a round's run this way, so a round at 0.5 V reads S/N against −6.02 dBV, not
   the last round's level. The limits are the project's either way (`changes.limits` says when they differ from the
   run's). `run` is refused while a measurement runs or the relock is being measured (409 `busy`): the recipe card's
-  step names then open the run with the page's settings and say so; another value is 400 `bad_request`. `DELETE /api/v1/runs/{id}` moves it
+  step names then open the run with the page's settings and say so; another value is 400 `bad_request`.
+  **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
+  (Level & distortion and the three stepped sweeps): it shows what the run stored, as measured (`analysis: "as
+  measured"`), whatever changed since; changed analysis settings are then said as "Changed since", not "Applied". A
+  digital run of another page is shown from its record where it was made by this version and nothing it reads (its
+  page's own reads, the dac group's analysis fields, the mains frequency) has changed. Its recording is analysed on
+  opening, as before, under the lock, only where that cannot hold: an analogue run of a page not built on its
+  presentation; a digital run of such a page made by an earlier version, or whose reads changed; a run whose record
+  holds no results; Level & distortion's spectrum drawn again for a changed frequency axis (its readings the stored
+  ones). "Analyse again now" (`POST /api/v1/results/{m}/analysis {mode: "analysed again"}`) always analyses the
+  recording, never returns the stored results, and releases the controller's lock while it works (the window and the
+  API answer meanwhile; the state's `analysing` names the page's run being read); the reply says `"analysed again"`
+  only when it was, and where it can't be read the run stays shown as measured and `error` says why (409
+  `no_recording` where its recording is gone). `DELETE /api/v1/runs/{id}` moves it
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18

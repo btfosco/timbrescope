@@ -1804,7 +1804,12 @@
     const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;
     QA.present.focus(page, '[data-act="present-mode"]');               // the mode's other button, drawn in its place
     (QA.S.ui.modeAsked || (QA.S.ui.modeAsked = {}))[page] = mode;          // the last asked for wins a quick double click
-    const r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode }));
+    // analysing a recording takes a while (the server answers everything else meanwhile): the button says so till then
+    const busy = QA.S.ui.analysing || (QA.S.ui.analysing = {});
+    if (mode === 'analysed again') { busy[page] = run; QA.render(); }
+    let r;
+    try { r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode })); } finally { if (busy[page] === run) delete busy[page]; }
+    if (mode === 'analysed again') QA.render();
     // the reply is the run as now shown: painted at once if the run is still the one on show, nothing changed since, and
     // its mode the one last asked for
     if (r && r.runId === QA.S.server.current[page] && r.runId === run && r.analysis === mode && QA.S.ui.modeAsked[page] === mode) {

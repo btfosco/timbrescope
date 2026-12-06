@@ -423,7 +423,11 @@
       const said = (list) => { const b = byRecipe(list); return b.length ? ' · ' + QA.lowerFirst(b.join('; ')) : ''; };
       const undo = (kind, list) => (inRecipe || byRecipe(list).length ? '' : `<button type="button" class="undo" data-act="revert" data-kind="${kind}" title="Put them back as the run on show had them">Undo</button>`);
       if (ch.run.length) notes.push(`<span class="note amber" title="These settings changed since the run on show: they apply to the next run">Next run: ${esc(uniq(ch.run).join(', ') + said(ch.run))}${undo('run', ch.run)}${QA.infoBtn('changed', 'About changed settings')}</span>`);
-      if (ch.applied.length) notes.push(`<span class="note blue" title="These settings changed since the run on show; the readings already use them">Applied: ${esc(uniq(ch.applied).join(', ') + said(ch.applied))}${undo('applied', ch.applied)}${QA.infoBtn('changed', 'About changed settings')}</span>`);
+      // a run shown as measured reads as it was read: what changed since is not in its readings until it is analysed again
+      const asMeasured = ((QA.S.results[page] || {}).analysis === 'as measured');
+      if (ch.applied.length) notes.push(asMeasured
+        ? `<span class="note blue" title="These settings changed since the run on show. It is shown as measured, without them: Analyse again now reads it with them">Changed since: ${esc(uniq(ch.applied).join(', ') + said(ch.applied))}${undo('applied', ch.applied)}${QA.infoBtn('changed', 'About changed settings')}</span>`
+        : `<span class="note blue" title="These settings changed since the run on show; the readings already use them">Applied: ${esc(uniq(ch.applied).join(', ') + said(ch.applied))}${undo('applied', ch.applied)}${QA.infoBtn('changed', 'About changed settings')}</span>`);
       // the page's settings as a recipe's step left them, the same as the run on show: said once, in a plain note
       const set = (st.recipeSet || {})[page];
       if (set && set.text && !byRecipe(ch.run.concat(ch.applied)).length) {
