@@ -23,7 +23,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 /* A pill (a button of fixed height) keeps its words on one line and its width in a flex row: the row wraps or scrolls
    instead, and the words never spill out of the pill. Buttons that are lines of text (a step in the creator's list, a help
    link, a menu item, a change line) are not pills and wrap as text does. */
-.tool, .run, .pill, .small-btn, .primary, .seg button, .banner button, .toast button, .note button.undo, .dialog-buttons button,
+.tool, :where(button).run, .pill, .small-btn, .primary, .seg button, .banner button, .toast button, .note button.undo, .dialog-buttons button,
 .cr-top button:not(.info), .cr-ask button, .rc-buttons button, .wbuttons button, .fcard .fbtns button, .preset-row button, .annot button,
 .undo-pair .tool, .tiles-bar button, .panel-head button, .film-head button, .legend button { white-space: nowrap; flex-shrink: 0; }
 input, select, textarea { font: inherit; color: var(--text); }
@@ -78,8 +78,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .bar.fit-4 > .layout-pick { display: none; }
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
-.run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent-fill); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.run.stop { background: var(--danger-fill); }
+/* the Run button and its like. Buttons only: "run" is also the mark of a setting changed for the next run (select.run,
+   .tag.run, .field.run, .segs.run), which this rule must never paint */
+:where(button).run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent-fill); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }
+:where(button).run.stop { background: var(--danger-fill); }
 
 /* body */
 .body { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; overflow: hidden; }

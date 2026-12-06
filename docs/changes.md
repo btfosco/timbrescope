@@ -3,6 +3,16 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.11.1, 6 December 2026: a setting changed for the next run keeps its own look
+
+**What changed.** A menu whose setting was changed after the run on show ("Next run") was filled with the Run
+button's blue under its dark words; its "Next run" tag was as tall as a button, and a changed field's figure was
+bold. A style rule written for the Run button also reached everything marked for the next run, in every version
+so far. That rule now reaches buttons only. A changed menu keeps the menu's own background and words: the change
+shows as its amber border and bar, the amber label and the small "Next run" tag, just as "Applied" shows in blue.
+
+**How far readings move.** Not at all.
+
 ## Version 0.11.0, 6 December 2026: the three sweep pages in the shared form; a DAC's crosstalk directions named
 
 **What changed.** Frequency sweep, Level sweep and Crosstalk sweep are drawn like Level & distortion, for analogue

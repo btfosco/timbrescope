@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 6 December 2026, at version 0.11.0.
+Last updated: 6 December 2026, at version 0.11.1.
 
 ## Next, in this order (decided 4 December)
 
@@ -32,6 +32,8 @@ The owner's word to work down this list in order, at a measured pace, was given 
       audio-device route only, so not yet on a real analyzer (see "Known and not cured")
 - [x] 0.11.0 Frequency, level and crosstalk sweeps in the form of Level & distortion; a DAC's crosstalk directions
       named rightly (the graph's legend had them swapped); a saved run opens at once on these pages
+- [x] 0.11.1 A setting changed for the next run keeps its own look (a changed menu was filled with the Run
+      button's blue under dark words)
 
 ## 1. The plan of record (issue #5), in order
 
@@ -66,6 +68,7 @@ The owner's word to work down this list in order, at a measured pace, was given 
           are not written for an analogue device
     - [x] notices on the sweep pages: one a cause, one line, the rest on demand (0.11.0)
     - [ ] one name for the card chooser ("Cards…" on the pages in the shared form, "Tiles…" on the others)
+    - [ ] the sweep setting "Points" given a plain name (proposed: "Tones"): the owner had to ask what it is
     - [x] crosstalk: the standing against the analyzer's own loopback curve shown on the page; a bound keeps
           its bound in that comparison (0.11.0)
     - [ ] crosstalk: one line of cabling advice in the Guide (the page's notice has it)
