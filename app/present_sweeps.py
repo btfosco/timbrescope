@@ -183,7 +183,7 @@ def _step_notes_tvf(res: Dict[str, Any], st: Dict[str, Any], played: str) -> Lis
         notes.append("input overloaded: set aside")
     if st.get("settled") is False:
         notes.append("never settled")
-    elif isinstance(st.get("tries"), int) and st["tries"] > 1:
+    elif isinstance(st.get("tries"), int) and isinstance(st.get("_leastTries"), int) and st["tries"] > st["_leastTries"]:
         notes.append(f"read {st['tries']} times")
     prev = st.get("_prevRange")
     if _ok(prev) and _ok(st.get("inputRange")) and float(prev) != float(st["inputRange"]):
@@ -335,6 +335,7 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_band_figure(res, 31))
     table = _tvf_table(res, steps, played)
     _with_missing(table, res, "f", _hz_col)
+    _said_once(table)
     _rows_to_table(figs, table)
     return {"figures": figs, "steps": table, "gradeFigure": "worstThdn",
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
@@ -586,8 +587,9 @@ def _tvf_table(res: Dict[str, Any], steps: List[dict], played: str) -> Dict[str,
     head.append("Note")
     top.append(["", 1])
     rows, flags = [], []
+    least = min([st["tries"] for st in steps if isinstance(st.get("tries"), int)] or [1])   # (what every step takes: unsaid)
     for k, st in enumerate(steps):
-        st = dict(st, _prevRange=steps[k - 1].get("inputRange") if k else None)
+        st = dict(st, _prevRange=steps[k - 1].get("inputRange") if k else None, _leastTries=least)
         row = [_hz_col(st.get("f"))]
         for g, key, dp, signed in groups:
             for c in "LR":
@@ -736,6 +738,7 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                                  if _ok(g.get(c)) else dash("no reading")) for c in "LR"}, False, 32))
     table = _tvl_table(res, steps, played, d)
     _with_missing(table, res, "dbv", _dbv, aim=d)
+    _said_once(table)
     _rows_to_table(figs, table)
     return {"figures": figs, "steps": table, "gradeFigure": "worstTopThdn",
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
@@ -828,6 +831,7 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
                     if isinstance(st.get(c), dict) and _ok(st[c].get(out_key)) and float(st[c][out_key]) > 0] or [1.0])
     out_scale, out_shown = ((1.0, out_unit) if smallest >= 0.01 else (1e3, "m" + out_unit) if smallest >= 1e-5 else (1e6, "µ" + out_unit))
     rows, flags = [], []
+    least = min([st["tries"] for st in steps if isinstance(st.get("tries"), int)] or [1])
     for k, st in enumerate(steps):
         row = [_dbv(st.get("dbv"))]
         for g, key, dp in groups:
@@ -848,7 +852,7 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
             notes.append("input overloaded: set aside")
         if st.get("settled") is False:
             notes.append("never settled")
-        elif isinstance(st.get("tries"), int) and st["tries"] > 1:
+        elif isinstance(st.get("tries"), int) and st["tries"] > least:
             notes.append(f"read {st['tries']} times")
         if k and _ok(st.get("inputRange")) and st.get("inputRange") != steps[k - 1].get("inputRange"):
             notes.append("input range changed")

@@ -335,8 +335,8 @@
     const body = figs.map((f) => {
       const per = f.per || {}, ks = Object.keys(per);
       // (a figure both channels share, LR, under each; one of another kind, R−L or a count, across the two, named)
-      const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && ks[0] !== 'LR';
-      const cells = one ? `<td class="n" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
+      const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count);       // (a count, or words: once, across)
+      const cells = one ? `<td class="${f.count && ks[0] === 'LR' && !/^\d+$/.test(String(per.LR.text)) ? 'w' : 'n'}" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
         : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}</td>`).join('');
       const ws = ks.map((k) => [k, String((per[k] || {}).where || '').replace(/^(read )?at /, '')]).filter((x) => x[1]);
       const where = new Set(ws.map((x) => x[1])).size > 1 ? ws.map((x) => x[0] + ' ' + x[1]) : ws.slice(0, 1).map((x) => x[1]);
