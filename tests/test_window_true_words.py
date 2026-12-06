@@ -286,7 +286,7 @@ def test_the_ratio_and_threshold_tile_gives_the_knee_s_output_beside_its_input(a
     r = c.results("tvl")
     for ch in "LR":
         r["results"]["channels"][ch]["dynamics"] = {"kind": "compression", "ratio": 4.0, "thresholdIn": -20.0, "thresholdOut": -14.5}
-    rows, _ = SF.figures("tvl", r)["Ratio of the static curve"]
+    rows, _ = SF.figures("tvl", r)["Compression ratio"]
     assert rows[0] in ("L 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)", "L R 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)"), rows
 
 

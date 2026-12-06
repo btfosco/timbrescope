@@ -273,3 +273,21 @@ def test_a_dac_page_s_cards_and_views_are_named_for_what_they_are_and_never_l1_o
         views = [v["name"] for v in p["views"]]
         assert len(set(views)) == len(views) and not any(re.search(r"\bL[12]\b", v) for v in views), views
         assert all(f["per"][k].get("standing") for f in p["figures"] if f["card"] for k in f["per"]), name
+
+
+# -- part 3: what the old tiles and table had, back ------------------------------------------------------------------
+
+def test_what_the_old_tiles_said_is_back_in_every_reading_and_the_step_table():
+    p = present("tvl", rec("ac_tvl")["results"])
+    by = {f["id"]: f for f in p["figures"]}
+    assert "20 Hz to 20 kHz" in by["band"]["per"]["LR"]["text"]                                  # the band and weighting read in
+    assert by["probeGain"]["per"]["LR"]["text"].startswith("+18") and "at 1 kHz" in by["probeGain"]["per"]["LR"]["where"]
+    assert by["maxOut"]["per"]["LR"]["where"] == "into 8 Ω"                                      # the load it was read into
+    assert all("chance" in (c.get("why") or "") for c in by["noiseMod"]["per"].values())          # noise modulation against chance
+    r = copy.deepcopy(rec("aw_tvl")["results"])
+    for c in "LR":
+        r["channels"][c]["dynamics"] = dict(r["channels"][c]["dynamics"], clipping=True, thdnAbove=-22.6)
+    ratio = next(f for f in present("tvl", r)["figures"] if f["id"] == "ratio")
+    assert all("THD+N −22.6 dB there" in c["why"] for c in ratio["per"].values()), ratio["per"]      # THD+N at the knee
+    t = present("tvl", rec("aw_tvl")["results"])["steps"]
+    assert any("input range changed" in fl for fl in t["flags"])                                   # each step's range change marked

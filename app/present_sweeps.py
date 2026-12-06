@@ -183,6 +183,11 @@ def _step_notes_tvf(res: Dict[str, Any], st: Dict[str, Any], played: str) -> Lis
         notes.append("input overloaded: set aside")
     if st.get("settled") is False:
         notes.append("never settled")
+    elif isinstance(st.get("tries"), int) and st["tries"] > 1:
+        notes.append(f"read {st['tries']} times")
+    prev = st.get("_prevRange")
+    if _ok(prev) and _ok(st.get("inputRange")) and float(prev) != float(st["inputRange"]):
+        notes.append(f"input range {_sg(st['inputRange'], 0)} dBV")
     if f and any(_ok(x) and abs(float(x) - f) <= max(1e-3 * f, 0.01) for x in res.get("retaken") or []):
         notes.append("read again")
     if f and 2 * f > reach:
@@ -327,6 +332,7 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_figure("thdFirst", "THD, first step", per(thd_first), False, 7, [0] if steps else []))
 
     figs.append(_steps_figure(res, steps, 8, "frequencies"))
+    figs.append(_band_figure(res, 31))
     table = _tvf_table(res, steps, played)
     _with_missing(table, res, "f", _hz_col)
     _rows_to_table(figs, table)
@@ -367,6 +373,21 @@ def _steps_figure(res: Dict[str, Any], steps: List[dict], order: float, what: st
     if left_said:
         detail.append(["Left out", ", ".join(left_said) + ": not in the curve, nor graded", ""])
     f = _figure("steps", "Steps", {"LR": c}, False, order, detail=detail)          # (the run line says how many)
+    f["count"] = True
+    return f
+
+
+def _band_figure(res: Dict[str, Any], order: float) -> Dict[str, Any]:
+    """The band and weighting the run's THD+N was read in, as the run kept them (never today's settings)."""
+    band = res.get("band") or []
+    w = res.get("weighting")
+    words = {None: "unweighted", "None": "unweighted", "A": "A-weighted", "C": "C-weighted", "468": "ITU-R 468",
+             "ARM": "CCIR-ARM", "CCIR-RMS": "CCIR-RMS", "RIAA": "RIAA playback", "RIAA inv": "RIAA inverse"}
+    said = (f"{_hz(band[0])} to {_hz(band[1])}" if len(band) == 2 and all(_ok(x) for x in band) else "") + (
+        ", " + (str(res.get("weightingUserName") or "your curve") if w == "User" else words.get(w, str(w))) if band else "")
+    if res.get("weightingUser") is True and w != "User":
+        said += ", with " + str(res.get("weightingUserName") or "your curve")
+    f = _figure("band", "Band and weighting", {"LR": PR.cell(None, said or DASH, "", "word", word=said or DASH, standing=None)}, False, order)
     f["count"] = True
     return f
 
@@ -565,7 +586,8 @@ def _tvf_table(res: Dict[str, Any], steps: List[dict], played: str) -> Dict[str,
     head.append("Note")
     top.append(["", 1])
     rows, flags = [], []
-    for st in steps:
+    for k, st in enumerate(steps):
+        st = dict(st, _prevRange=steps[k - 1].get("inputRange") if k else None)
         row = [_hz_col(st.get("f"))]
         for g, key, dp, signed in groups:
             for c in "LR":
@@ -614,13 +636,15 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 for c in "LR"}
 
     order = 1
+    load = res.get("loadOhms") or (d or {}).get("loadOhms")
+    into = f"into {float(load):g} Ω" if unit == "W" and _ok(load) else ""
     if d:
         U = "W" if unit == "W" else "V"
         for pct in ("1", "3", "10"):
             def mark(c, x, pct=pct):
                 v = (x.get("outAt") or {}).get(pct)
                 if _ok(v):
-                    return PR.cell(float(v), _out_text(v, unit), "", "watts" if U == "W" else "volts", standing="measured")
+                    return PR.cell(float(v), _out_text(v, unit), "", "watts" if U == "W" else "volts", standing="measured", where=into)
                 why = (x.get("outAtWhy") or {}).get(pct)
                 return dash(f"over {pct} % from the first step" if why == "over" else "not reached in this sweep")
             figs.append(_figure(f"outAt{pct}", f"Output at {pct} % THD+N", per(mark), pct == "1", order))
@@ -676,7 +700,7 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if d:
         def big(c, x):
             v = x.get("maxOut")
-            return PR.cell(float(v), _out_text(v, unit), "", "watts" if unit == "W" else "volts", standing="measured") if _ok(v) else dash("no reading")
+            return PR.cell(float(v), _out_text(v, unit), "", "watts" if unit == "W" else "volts", standing="measured", where=into) if _ok(v) else dash("no reading")
         figs.append(_figure("maxOut", "Largest output", per(big), True, order))
         order += 1
 
@@ -703,6 +727,13 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     # the static curve and the noise's movement: figures of their own in "Every reading"
     figs += _tvl_more(res, C, played)
     figs.append(_steps_figure(res, steps, 9, "levels"))
+    figs.append(_band_figure(res, 31))
+    if d and isinstance(d.get("gainDb"), dict):        # the gain the probe read, that the levels were set from
+        g = d["gainDb"]
+        at = " ".join(x for x in (("at " + _hz(d.get("probeHz"))) if _ok(d.get("probeHz")) else "",
+                                  (_dbv(d.get("probeDbv")) + " in") if _ok(d.get("probeDbv")) else "") if x)
+        figs.append(_figure("probeGain", "Gain at the probe", {c: (PR.cell(float(g[c]), _sg(g[c], 2), "dB", "db", standing="measured", where=at)
+                                                                 if _ok(g.get(c)) else dash("no reading")) for c in "LR"}, False, 32))
     table = _tvl_table(res, steps, played, d)
     _with_missing(table, res, "dbv", _dbv, aim=d)
     _rows_to_table(figs, table)
@@ -735,7 +766,8 @@ def _tvl_more(res: Dict[str, Any], C: Dict[str, Any], played: str) -> List[Dict[
         elif not isinstance(x, dict):
             per[c] = dash("too few steps above the noise to fit")
         elif x.get("clipping"):
-            per[c] = dash("clips above " + _knee_at(x) + ": no ratio")
+            above = f", THD+N {_m(x['thdnAbove'], 1)} dB there" if _ok(x.get("thdnAbove")) else ""
+            per[c] = dash("clips above " + _knee_at(x) + above + ": no ratio")
         elif _ok(x.get("ratio")):
             r = ("≥ " if x.get("ratioAtLeast") else "") + _m(x["ratio"], 2)
             if x.get("kind") == "linear":
@@ -765,7 +797,9 @@ def _tvl_more(res: Dict[str, Any], C: Dict[str, Any], played: str) -> List[Dict[
             per[c] = dash(f"not judged: the input range changed ({rs} dBV)" if rs else "not judged: the input range changed", "not judged")
         else:
             w = x["worst"]
-            per[c] = PR.cell(float(w["db"]), _m(w["db"], 2), "dB", "db", standing="measured", where="at " + _hz(w.get("hz")))
+            over = ((f"{_m(w['excessDb'], 1)} dB over chance" if float(w["excessDb"]) > 0 else "within chance")
+                    + (f", from {_dbv(w['from'])}" if _ok(w.get("from")) else "")) if _ok(w.get("excessDb")) else ""
+            per[c] = PR.cell(float(w["db"]), _m(w["db"], 2), "dB", "db", standing="measured", where="at " + _hz(w.get("hz")), why=over)
     out.append(_figure("noiseMod", "Noise modulation, largest", per, False, 22))
     return out
 
@@ -778,9 +812,10 @@ def _knee_at(x: Dict[str, Any]) -> str:
 
 def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[dict]) -> Dict[str, Any]:
     unit = (d or {}).get("unit")
-    out_key, out_unit = ("watts", "W") if unit == "W" or res.get("loadOhms") else ("volts", "V")
+    out_key, out_unit = ("watts", "W") if unit == "W" or (d and res.get("loadOhms")) else ("volts", "V")
+    level_col = not d                                   # (not set at its output: the level each channel read, in dBV)
     head, top, numeric = ["Generator"], [["", 1]], []
-    groups = [("Output", out_key, None), ("THD+N", "thdn", 1), ("Gain", "gain", 3)]
+    groups = [("Level", "level", 2) if level_col else ("Output", out_key, None), ("THD+N", "thdn", 1), ("Gain", "gain", 3)]
     for g, _, _ in groups:
         top.append([g, 2])
         for c in "LR":
@@ -793,13 +828,15 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
                     if isinstance(st.get(c), dict) and _ok(st[c].get(out_key)) and float(st[c][out_key]) > 0] or [1.0])
     out_scale, out_shown = ((1.0, out_unit) if smallest >= 0.01 else (1e3, "m" + out_unit) if smallest >= 1e-5 else (1e6, "µ" + out_unit))
     rows, flags = [], []
-    for st in steps:
+    for k, st in enumerate(steps):
         row = [_dbv(st.get("dbv"))]
         for g, key, dp in groups:
             for c in "LR":
                 x = _ch(st.get(c))
                 v = x.get(key)
-                if key == out_key:
+                if key == "level":
+                    row.append(_db(v, 2, signed=True, unit="dBV"))
+                elif key == out_key:
                     row.append(_db(_ok(v) and float(v) * out_scale, 3, unit=out_shown) if _ok(v) else DASH)
                 elif key == "gain":
                     row.append(_db(v, dp, signed=True))
@@ -811,6 +848,10 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
             notes.append("input overloaded: set aside")
         if st.get("settled") is False:
             notes.append("never settled")
+        elif isinstance(st.get("tries"), int) and st["tries"] > 1:
+            notes.append(f"read {st['tries']} times")
+        if k and _ok(st.get("inputRange")) and st.get("inputRange") != steps[k - 1].get("inputRange"):
+            notes.append("input range changed")
         if any(_ok(x) and abs(float(x) - float(st.get("dbv") or 0)) <= 0.01 for x in res.get("retaken") or []):
             notes.append("read again")
         if st.get("refine"):
@@ -1550,7 +1591,9 @@ HELP = {"worstThdn": ("worst", "The highest THD+N of any step, and where it was 
         "frequencies": ("steps", "How many frequencies the sweep read."),
         "topThdn": ("at0", "THD+N at the sweep's loudest level."),
         "gainNonlinearity": ("gainlvl", "The gain's largest departure from a straight line, and where."),
-        "levels": ("steps", "How many levels the sweep read.")}
+        "levels": ("steps", "How many levels the sweep read."),
+        "band": ("band", "The band and weighting the run's THD+N was read in."),
+        "probeGain": ("maxout", "The gain the probe read, that set each step's level.")}
 
 
 # the tile an analogue sweep's figure was drawn in before 0.11.0, by its key (docs/api.md's `tile` keys: the window's
