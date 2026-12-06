@@ -100,6 +100,9 @@ def _match(values: Sequence[float], want: float, rel: float = 2e-3) -> Optional[
 def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     out = {"tvf": _tvf, "tvl": _tvl, "xtalk": _xtalk}[m](res, got)
     with_help(out["figures"])
+    for f in out["figures"]:                           # (a hover this run's own figure needs: where it was read)
+        if f.get("_hover"):
+            f["hover"] = f.pop("_hover")
     for f in out["figures"]:
         f["quantity"] = QUANTITY.get(re.sub(r"[-\d]+$", "", f["id"]), f["id"])
     checks = [PR._analogue_check(i, c) for i, c in enumerate(res.get("checks") or [])]
@@ -158,11 +161,20 @@ def _check_evidence(k: Dict[str, Any], steps: Dict[str, Any]) -> Dict[str, Any]:
 
 # -- the frequency sweep ------------------------------------------------------------------------------------------------------
 
+def _out(res: Dict[str, Any], st: Dict[str, Any], k: int) -> bool:
+    """Whether a step's harmonic k is not wholly inside the band THD+N reads: app.engine's own test (its window's lobe
+    across either edge)."""
+    from . import engine as E
+    if not _ok(st.get("f")):
+        return False
+    band = res.get("band") or [20.0, 20000.0]
+    return E.harmonic_out_of_band({"f": float(st["f"]), "fft": st.get("fft")}, k, int(res.get("fs") or 48000), band,
+                                  str(res.get("window") or "Hann"), int(st.get("fft") or 32768))
+
+
 def _step_notes_tvf(res: Dict[str, Any], st: Dict[str, Any], played: str) -> List[str]:
     """What a step's row says beside its figures, from the step's own record."""
     notes = []
-    band = res.get("band") or [20.0, 20000.0]
-    hi = float(band[1])
     reach = 0.45 * float(res.get("fs") or 48000)
     f = float(st.get("f") or 0)
     if st.get("overloaded"):
@@ -173,10 +185,12 @@ def _step_notes_tvf(res: Dict[str, Any], st: Dict[str, Any], played: str) -> Lis
         notes.append("read again")
     if f and 2 * f > reach:
         notes.append("H2 out of reach")
-    elif f and 2 * f > hi:
-        notes.append("H2 above the band")
-    elif f and 3 * f > hi:
-        notes.append("H3 above the band")
+    elif f and _out(res, st, 2):
+        notes.append("H2 outside the band")
+    elif f and 3 * f > reach:
+        notes.append("H3 out of reach")
+    elif f and _out(res, st, 3):
+        notes.append("H3 outside the band")
     if any((st.get(c) or {}).get("harmonicsUnread") and not (st.get(c) or {}).get("harmonicsBeside") for c in played):
         notes.append("too few FFT bins")
     if any((st.get(c) or {}).get("harmonicsBeside") for c in played):
@@ -184,10 +198,10 @@ def _step_notes_tvf(res: Dict[str, Any], st: Dict[str, Any], played: str) -> Lis
     return notes
 
 
-def _in_band(res: Dict[str, Any], f: Any) -> bool:
-    """Whether a step's second and third harmonics both lie in the band THD+N reads."""
-    hi = float((res.get("band") or [20.0, 20000.0])[1])
-    return _ok(f) and 3 * float(f) <= hi
+def _in_band(res: Dict[str, Any], st: Any) -> bool:
+    """Whether a step's second and third harmonics both lie wholly in the band THD+N reads (app.engine's test)."""
+    st = st if isinstance(st, dict) else {"f": st}
+    return _ok(st.get("f")) and not _out(res, st, 2) and not _out(res, st, 3)
 
 
 def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -202,7 +216,8 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return _match(fs_, f) if _ok(f) else None
 
     def per(fn) -> Dict[str, Dict[str, Any]]:
-        return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("not playing")) for c in "LR"}
+        return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("no reading") if c in played else dash("not playing"))
+                for c in "LR"}
 
     # Worst THD+N: its step's own reading, where on the curve
     rows: List[int] = []
@@ -223,19 +238,19 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def best(c, x):
         cand = [(st[c]["thdn"], i) for i, st in enumerate(steps) if isinstance(st.get(c), dict) and _ok(st[c].get("thdn"))
-                and not st.get("overloaded") and _in_band(res, st.get("f"))]
+                and not st.get("overloaded") and _in_band(res, st)]
         if not cand:
             if steps and all(st.get("overloaded") for st in steps):
                 return dash("every step overloaded the input", "clipped")
-            if not any(_in_band(res, st.get("f")) for st in steps):
+            if not any(_in_band(res, st) for st in steps):
                 return dash("no step has H2 and H3 in the band")
             return dash("no step read THD+N")
         v, i = min(cand)
         rows.append(i)
         return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _hz(steps[i].get("f")))
-    hi = float((res.get("band") or [20, 20000])[1])
+    band = res.get("band") or [20, 20000]
     figs.append(_figure("bestThdn", "Best THD+N", per(best), True, 2, rows, short="where H2 and H3 are in the band",
-                        detail=[["Read among", f"the steps up to {_hz(hi / 3)}, whose H2 and H3 lie in the band to {_hz(hi)}", ""]]))
+                        detail=[["Read among", f"the steps whose H2 and H3 lie wholly in the band, {_hz(band[0])} to {_hz(band[1])}", ""]]))
     rows = []
 
     def best_all(c, x):
@@ -245,7 +260,8 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         i = at_row(f)
         if i is not None:
             rows.append(i)
-        why = "its H3 or H2 lies above the band" if not _in_band(res, f) else ""
+        st = steps[i] if i is not None else {"f": f}
+        why = "its H2 or H3 lies outside the band" if not _in_band(res, st) else ""
         return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _hz(f), why=why)
     figs.append(_figure("bestThdnAll", "Best THD+N, over every step", per(best_all), False, 30, rows))
 
@@ -264,16 +280,19 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 rows.append(i)
             return PR.cell(v, _sg(v, 3), "dB", "db", standing="measured", where=("at " + _hz(steps[i].get("f"))) if i is not None else "")
         ref = ((outside or {}).get("ref") or {}).get("hz") if outside else None
-        figs.append(_figure(fid, oname if outside else name, per(gain), True, order, rows,
-                            detail=[["Against", f"the tone at {_hz(ref)}" if outside else "the generator", ""]]))
+        f_ = _figure(fid, oname if outside else name, per(gain), True, order, rows,
+                     detail=[["Against", (f"the tone at {_hz(ref)}" if _ok(ref) else "the reference tone") if outside else "the generator", ""]])
+        if outside:                                      # (a level against the reference tone, never a gain)
+            f_["_hover"] = f"The source's {'lowest' if key == 'gainMin' else 'highest'} level against its reference tone, and where."
+        figs.append(f_)
 
     first = steps[0] if steps else None
     last = steps[-1] if steps else None
     if outside:
         figs.append(_figure("levelFirst", "Level, first tone", {c: (PR.cell(first[c]["fundamental"], _m(first[c]["fundamental"], 2), "dBV", "level",
                                                                                  standing="measured", where="at " + _hz(first.get("f")))
-                                                                       if first and isinstance(first.get(c), dict) and _ok(first[c].get("fundamental"))
-                                                                       else dash("no reading")) for c in "LR"},
+                                                                       if c in played and first and isinstance(first.get(c), dict) and _ok(first[c].get("fundamental"))
+                                                                       else dash("no reading") if c in played else dash("not playing")) for c in "LR"},
                             True, 5, [0] if first else []))
     else:
         for fid, key, name, st, order, row in (("phaseFirst", "phaseFirst", "Phase, first step", first, 5, 0),
@@ -496,7 +515,8 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     lv = [st.get("dbv") for st in steps]
 
     def per(fn) -> Dict[str, Dict[str, Any]]:
-        return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("not playing")) for c in "LR"}
+        return {c: (fn(c, C.get(c) or {}) if c in played and C.get(c) else dash("no reading") if c in played else dash("not playing"))
+                for c in "LR"}
 
     order = 1
     if d:
@@ -518,14 +538,20 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_figure("thdnAtOne", f"THD+N at {one}", per(at_one), False, order))
         order += 1
     else:
+        spacing = [abs(b - a) for a, b in zip(lv, lv[1:]) if _ok(a) and _ok(b) and abs(b - a) > 0.05]
+        near = max(1.0, 0.5 * min(spacing)) if spacing else 1.0        # half the sweep's least step, 1 dB at least
         for k in ("0", "-10", "-20", "-40"):
             def at(c, x, k=k):
                 y = (x.get("thdnAt") or {}).get(k)
-                if not isinstance(y, dict) or not _ok(y.get("thdn")):
+                if not isinstance(y, dict) or not _ok(y.get("thdn")) or not _ok(y.get("dbv")):
                     return dash("no step at this level")
-                where = "" if abs(float(y.get("dbv") or 0) - float(k)) <= 0.01 else "read at " + _dbv(y.get("dbv"))
+                if abs(float(y["dbv"]) - float(k)) > near:          # (a sweep that never came near it reads nothing there)
+                    return dash(f"no step near it: the nearest at {_dbv(y['dbv'])}")
+                where = "" if abs(float(y["dbv"]) - float(k)) <= 0.01 else "read at " + _dbv(y["dbv"])
                 return PR.cell(y["thdn"], _m(y["thdn"], 1), "dB", "ratio", standing="measured", alt=PR._pct(y["thdn"]), where=where)
-            rows = [i for i in [_match(lv, float(k))] if i is not None]
+            ys = [(C.get(c) or {}).get("thdnAt", {}).get(k) for c in played]
+            rows = sorted({i for y in ys if isinstance(y, dict) and _ok(y.get("dbv")) and abs(float(y["dbv"]) - float(k)) <= near
+                           for i in [_match(lv, float(y["dbv"]))] if i is not None})
             figs.append(_figure(f"thdnAt{k}", f"THD+N at {_m(float(k), 0)} dBV", per(at), k in ("0", "-20"), order, rows,
                                 detail=[["Tone", tvl_tone(res), ""]] if tvl_tone(res) else []))
             order += 1
@@ -618,9 +644,14 @@ def _tvl_more(res: Dict[str, Any], C: Dict[str, Any], played: str) -> List[Dict[
     out.append(_figure("ratio", "Ratio of the static curve", per, False, 21))
     nm = res.get("noiseMod") or {}
     per = {}
+    n_steps = len([st for st in res.get("steps") or [] if isinstance(st, dict)])
     for c in "LR":
         x = nm.get(c) if isinstance(nm, dict) else None
-        if not isinstance(x, dict):
+        if c not in played:
+            per[c] = dash("not playing")
+        elif n_steps < 2:
+            per[c] = dash("needs two steps or more")
+        elif not isinstance(x, dict):
             per[c] = dash("not read")
         elif not x.get("worst"):
             per[c] = dash("too few FFT bins in every band")
@@ -723,7 +754,7 @@ def _against_own(c: Dict[str, Any], counted: bool, own: Optional[dict], d: str, 
     bound, the comparison said beside it, no standing from it."""
     if not _ok(hz):
         return
-    j = _match(fs_, float(hz))
+    j = _match(fs_, float(hz), rel=1e-2)
     if j is not None:
         o = _own_step(own, d, j)
         if not o:
@@ -817,12 +848,29 @@ def _xtalk(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_figure("worst", "Worst", per, True, 1, rows, graded=True,
                         detail=[["What", "the most of one channel heard in the other", ""]]))
     for fid, key, name, order in (("at1k", "at1k", "At 1 kHz", 2), ("at10k", "at10k", "At 10 kHz", 3)):
-        per, rows = {}, []
+        per, rows, between = {}, [], False
         for lbl, d, c in WAYS:
             X = D.get(d) or {}
-            per[lbl] = _xt_cell(X.get(key), own, d, X.get("f") or [], list(X.get("hum") or []) + list(X.get("mainsOther") or []))
+            fs_ = X.get("f") or []
+            x = X.get(key)
+            per[lbl] = _xt_cell(x, own, d, fs_, list(X.get("hum") or []) + list(X.get("mainsOther") or []))
             per[lbl].pop("where", None)                  # (the card's name says where)
-        figs.append(_figure(fid, name, per, True, order, rows))
+            hz = (x or {}).get("hz") if isinstance(x, dict) else None
+            if _ok(hz):
+                j = _match(fs_, float(hz), rel=1e-2)          # (a step within 1 %: the bin the tone was set nearest)
+                if j is not None:
+                    rows.append(float(fs_[j]))
+                else:                                    # read between two steps: which, on the card
+                    lo = max((f for f in fs_ if _ok(f) and f < float(hz)), default=None)
+                    hi = min((f for f in fs_ if _ok(f) and f > float(hz)), default=None)
+                    if lo is not None and hi is not None:
+                        per[lbl]["where"] = f"between {_hz(lo)} and {_hz(hi)}"
+                        rows += [float(lo), float(hi)]
+                        between = True
+        f_ = _figure(fid, name, per, True, order, rows)
+        f_["_hover"] = (f"Crosstalk each way at {name[3:]}, read between the steps either side." if between
+                        else f"Crosstalk each way at the {name[3:]} step.")
+        figs.append(f_)
     # the top end as measured: the series' top tone where the run reads its ends, else 20 kHz
     per = {}
     top_hz = None
@@ -1073,6 +1121,15 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
     whole reason in the figure's Detail."""
     c = PR._dac_cell(r, levels, unverified)
     why = str(c.get("why") or "")
+    st = str(c.get("standing") or "")
+    if why.strip().lower() in (st.lower(), PR.STANDING_WORDS(st, c.get("limitOf")).lower()):
+        # (its why the standing again: the reading's own reason in its place, or nothing)
+        said = str((r.get("standing") or {}).get("text") or "").strip()
+        head = said.split(",")[0].rstrip(".")
+        if said:
+            c["whyWhole"] = said
+        why = (head[:1].lower() + head[1:]) if head and len(head.split()) <= PR.CARD_WORDS + 2 else ""
+        c["why"] = why
     if c.get("value") is None and len(why.split()) > PR.CARD_WORDS:
         c["whyWhole"] = why
         head = why.split(":")[0].strip()
@@ -1370,7 +1427,8 @@ NOTICE = {
     "xtalk.late": ("Response too late for the sweep's gate", "Use the Stepped method."),
 }
 SHORT_NOTICE = 120                 # a notice longer than this wraps to three lines in a column 1280 wide allows
-NOTICE_REACH = ("sweep.h2_beyond_reach", "sweep.h3_beyond_reach", "sweep.h2_past_band", "sweep.h3_past_band")
+NOTICE_REACH = ("sweep.h2_beyond_reach", "sweep.h3_beyond_reach", "sweep.h2_past_band", "sweep.h3_past_band",
+                "tvl.h2_beyond_reach", "tvl.h3_beyond_reach", "tvl.h2_past_band", "tvl.h3_past_band")
 
 
 def _steps_said(n: int, axis_said: Sequence[str], what: str = "step") -> str:
@@ -1421,14 +1479,17 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
                     "head": head, "rows": [r["id"]], "action": None})
     # the harmonics the band or the rate cannot read: one cause, its steps counted once
     reach = [k for cid in NOTICE_REACH for k in by_id.get(cid, [])]
-    if reach:
-        idx = sorted({i for k in reach for i in k.get("atRows") or []})
+    marked = [i for i, fl in enumerate(p["steps"].get("flags") or []) if any(re.match(r"H\d (outside the band|out of reach)", x) for x in fl)]
+    if reach or marked:
+        idx = sorted({i for k in reach for i in k.get("atRows") or []} | set(marked))
         said = [p["steps"]["said"][i] for i in idx]
-        beyond = any(str(k["id"]).split(":")[0].endswith("beyond_reach") for k in reach)
-        text = (f"Harmonics above the band at {_steps_said(len(idx), said)}: THD+N reads low. "
-                + ("A higher Sample rate and a wider Band take them in." if beyond else "A wider Band, at a rate that offers one, takes them in."))
+        beyond = any(str(k["id"]).split(":")[0].endswith("beyond_reach") for k in reach) or any(
+            "out of reach" in x for i in marked for x in p["steps"]["flags"][i])
+        text = (f"Harmonics outside the band at {_steps_said(len(idx), said)}: THD+N leaves them out there. "
+                + ("A higher Sample rate (on the Analyzer page) and a wider Band take them in." if beyond
+                   else "A wider Band, at a Sample rate that offers one, takes them in."))
         out.append({"id": "do:reach", "level": "warn", "cause": "reach", "text": PR._shorten(text),
-                    "head": f"Harmonics above the band at {len(idx)} step{'s' if len(idx) != 1 else ''}",
+                    "head": f"Harmonics outside the band at {len(idx)} step{'s' if len(idx) != 1 else ''}",
                     "rows": list(dict.fromkeys(row_of(k)["id"] for k in reach if row_of(k))), "action": None, "steps": idx})
     for cid, (head, do) in NOTICE.items():
         if cid in NOTICE_REACH:
@@ -1438,7 +1499,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             continue
         idx = sorted({i for k in ks for i in k.get("atRows") or []})
         said = [p["steps"]["said"][i] for i in idx]
-        h = head.format(n=_steps_said(len(idx), said) if idx else "Some steps")
+        h = head.format(n=_steps_said(len(idx), said)) if idx else re.sub(r"(?: at|:) \{n\}", "", head).format(n="")
         h = h[:1].upper() + h[1:]
         text = h + "." + (f" {do}" if do else "")
         out.append({"id": "do:" + cid, "level": "warn", "cause": cid, "text": PR._shorten(text), "head": h,

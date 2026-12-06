@@ -103,11 +103,15 @@ def test_a_clean_run_has_no_notice_and_its_line_says_so():
 
 
 def test_the_harmonics_notice_counts_the_steps_its_checks_name_and_names_its_one_action():
+    """(Changed on purpose in the fix round: the notice counts every step whose row says a harmonic THD+N counts lies
+    outside the band, H3 as well as H2: the 8 kHz step, H3 out of reach, is one of them.)"""
     p = pres("aw_tvf")
     n = next(x for x in p["notices"] if x["cause"] == "reach")
     at = sorted({i for k in p["checks"] if k["family"] == "reach" for i in k["atRows"]})
-    assert len(n["steps"]) == len(at) and n["steps"] == at
-    assert f"{len(at)} step" in n["text"] and "Sample rate" in n["text"] and "Band" in n["text"]
+    marked = [i for i, fl in enumerate(p["steps"]["flags"]) if any(re.match(r"H\d (outside the band|out of reach)", x) for x in fl)]
+    assert set(at) <= set(n["steps"]) and n["steps"] == sorted(set(at) | set(marked))
+    assert any(p["steps"]["said"][i] == "8 kHz" for i in n["steps"]), [p["steps"]["said"][i] for i in n["steps"]]
+    assert f"{len(n['steps'])} step" in n["text"] and "Sample rate" in n["text"] and "Band" in n["text"]
     # the steps themselves are the rows of the check's evidence, never prose
     r = next(x for x in p["checkTable"]["run"] if x["family"] == "reach")
     assert len(r["evidence"]["shown"]["rows"]) == len(at)
@@ -193,11 +197,10 @@ def test_best_thd_n_is_quoted_only_at_a_step_whose_second_and_third_harmonics_li
     for name in ("aw_tvf", "ac_tvf", "old_tvf"):
         r = rec(name)
         p = pres(name, r)
-        hi = r["results"]["band"][1]
         best = next(f for f in p["figures"] if f["id"] == "bestThdn")
         steps = r["results"]["steps"]
-        for i in best["rows"]:
-            assert 3 * steps[i]["f"] <= hi, (name, steps[i]["f"])
+        for i in best["rows"]:                       # (the engine's own band test: its lobe across the top, or below the bottom)
+            assert SW._in_band(r["results"], steps[i]), (name, steps[i]["f"])
         for c, x in best["per"].items():
             if x.get("value") is not None:
                 chans = "LR" if c == "LR" else c
@@ -205,7 +208,7 @@ def test_best_thd_n_is_quoted_only_at_a_step_whose_second_and_third_harmonics_li
     # the run's own best over every step (its harmonics above the band there) is kept, in every reading, said so
     p = pres("aw_tvf")
     every = next(f for f in p["figures"] if f["id"] == "bestThdnAll")
-    assert not every["card"] and "above the band" in PR._one_why(every)
+    assert not every["card"] and "outside the band" in PR._one_why(every)
 
 
 def test_a_card_s_figure_is_the_stored_reading_of_the_step_it_names():

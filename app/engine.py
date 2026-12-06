@@ -7427,6 +7427,15 @@ def harmonics_on_mains(steps: List[dict], fs: int, mains: float, win: str, fft: 
                 x["hMainsMovedDb"] = num(most, 2)
 
 
+def harmonic_out_of_band(st: dict, k: int, fs: int, band, win: str, fft: int) -> bool:
+    """Whether a step's harmonic k is not wholly inside the band THD+N reads: below its lower edge, or its window's lobe
+    and a bin more reaching past its top (h2_past_band's rule, for any order)."""
+    lobe = M._LOBE.get(WINDOW_KEYS.get(win, win), 2)
+    w = (lobe + 1) * fs / float(st.get("fft") or fft)
+    lo, hi = float(band[0]), float(band[1])
+    return k * st["f"] < lo or k * st["f"] + w > hi
+
+
 def h2_past_band(st: dict, fs: int, top: float, win: str, fft: int) -> bool:
     """Whether a step's H2 is not wholly inside the band: its window's lobe and a bin more reach past the band's top,
     so THD+N counts none or only a part of it (at 10.0005 kHz with the band to 20 kHz: -59.7 dB, between -53.0 with H2
@@ -8282,6 +8291,17 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         if not any(f["text"] == text for f in out):
             out.append({"level": level, "code": code, "text": text})
 
+    if is_generic(results):
+        # a digital run: the flags its page shows (app.present), each its notice's words, so the run history says what
+        # the page says ("with caveats" only where the page has a caveat)
+        try:
+            from . import present as PR
+            p = PR.present(meas, {"results": results, "verdict": None, "runId": None, "own": None})
+            for f in (p or {}).get("flags") or []:
+                add("bad" if f.get("level") == "bad" else "warn", "check", str(f.get("text") or ""))
+            return out[:6]
+        except Exception:                              # (a page that can't be built: the checks' own words, as before)
+            out.clear()
     for chk in results.get("checks") or []:
         text = str(chk.get("text", ""))
         if chk.get("level") in ("bad", "warn"):

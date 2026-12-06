@@ -1748,17 +1748,20 @@ def _paths_words(paths: Sequence[_M.Check]) -> str:
         lst = by.setdefault(c.word, [])
         if c.name not in lst:
             lst.append(c.name)
+    from dac import names as _NM
     bits = []
     for word in ("confirmed", "failed", "cannot tell", "not shown"):
         if by.get(word):
-            names = [RATE_CONFIRMED_WORDS if word == "confirmed" and n == "rate" else n for n in by[word]]
-            bits.append(f"{word}: {', '.join(names)}")
+            # each by the name the page gives it ("No dropouts", never "continuity")
+            names = [_NM.family(n)[1] + (RATE_CONFIRMED_NOTE if word == "confirmed" and n == "rate" else "") for n in by[word]]
+            bits.append(f"{ {'cannot tell': 'inconclusive', 'not shown': 'not checked'}.get(word, word)}: {', '.join(names)}")
     return "In this run, " + "; ".join(bits) + "."
 
 
 # [design 6.2, "Rate"]: a confirmed rate check shows where the tone's image falls, not the converter's own rate
 # (samples repeated into a converter at a multiple of the rate leave the same image); the short summary says so too
 RATE_CONFIRMED_WORDS = "rate (by where its image falls, which does not show the converter's own rate)"
+RATE_CONFIRMED_NOTE = " (by where its image falls, which does not show the converter's own rate)"
 
 
 def _channels(results: Sequence[_M.Result], headline: Sequence[str],

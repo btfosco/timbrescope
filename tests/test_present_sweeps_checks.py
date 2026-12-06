@@ -5,6 +5,7 @@ noise floor, after every step, never called a stop before the last step."""
 from __future__ import annotations
 
 import copy
+import re
 import sys
 from pathlib import Path
 
@@ -95,3 +96,73 @@ def test_the_checks_line_counts_the_rows_its_table_shows():
         assert t["failedCount"] == sum(1 for x in rows if x["label"] == "failed"), name
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
     assert "Each row of the checks below counted once, by the result its row shows" in js
+
+
+# -- item 8: what one page says, said once -------------------------------------------------------------------------------
+
+def test_a_crosstalk_card_read_between_two_steps_names_them_and_one_at_a_step_says_so():
+    p = present("xtalk", rec("aw_xtalk")["results"])
+    one = next(f for f in p["figures"] if f["id"] == "at1k")
+    assert all(c.get("where", "").startswith("between ") for c in one["per"].values()) and "between the steps" in one["hover"], one
+    ten = next(f for f in p["figures"] if f["id"] == "at10k")
+    assert "between" not in ten["hover"] and not any(c.get("where") for c in ten["per"].values()), ten
+
+
+def test_a_level_sweep_of_one_step_quotes_no_other_level_from_it_and_a_lone_channel_is_not_not_playing():
+    r = copy.deepcopy(rec("aw_tvl")["results"])
+    r.pop("drive", None)
+    st = r["steps"][len(r["steps"]) // 2]
+    r["steps"] = [st]
+    for c in "LR":
+        r["channels"][c]["thdnAt"] = {k: {"dbv": st["dbv"], "thdn": st[c]["thdn"]} for k in ("0", "-10", "-20", "-40")}
+    p = present("tvl", r)
+    dashed = [f for f in p["figures"] if f["id"].startswith("thdnAt") and all(c.get("value") is None for c in f["per"].values())]
+    assert len(dashed) >= 3, [(f["id"], [c.get("why") for c in f["per"].values()]) for f in p["figures"] if f["id"].startswith("thdnAt")]
+    nm = next(f for f in p["figures"] if f["id"] == "noiseMod")
+    assert all("two steps" in c["why"] for c in nm["per"].values()), nm["per"]
+    r2 = copy.deepcopy(rec("aw_tvf")["results"])
+    r2["channelsPlayed"], r2["channels"]["L"] = "L", None
+    w = next(f for f in present("tvf", r2)["figures"] if f["id"] == "worstThdn")
+    assert w["per"]["L"]["why"] != "not playing" and w["per"]["R"]["why"] == "not playing", w["per"]
+
+
+def test_an_outside_source_s_response_is_never_called_a_gain():
+    r = copy.deepcopy(rec("aw_tvf")["results"])
+    r["outside"] = {"ref": {"hz": 1000.0}}
+    p = present("tvf", r)
+    for f in p["figures"]:
+        if f["id"] in ("gainMin", "gainMax"):
+            assert not re.search(r"\bgain\b", f["hover"].lower()) and f["name"].startswith("Response"), (f["name"], f["hover"])
+
+
+def test_a_notice_that_names_no_step_never_says_some_steps():
+    r = copy.deepcopy(rec("aw_tvf")["results"])
+    r["checks"] = [{"level": "warn", "id": "sweep.left_off_mains", "text": "No bin clear of the mains.", "reason": "left-off-mains",
+                    "affects": ["thdn"], "outcome": "inconclusive"}]
+    words = " ".join(n["text"] for n in present("tvf", r)["notices"])
+    assert "Some steps" not in words and " at ." not in words, words
+
+
+def test_a_card_s_why_never_repeats_its_standing_and_no_word_is_doubled():
+    for name in ("dx_xtalk", "dc_tvf", "dc_tvl"):
+        r = rec(name)
+        p = present(r["meas"], r["results"])
+        for f in p["figures"]:
+            for c in f["per"].values():
+                if c and c.get("standing"):
+                    assert str(c.get("why") or "").strip().lower() != c["standing"].lower(), (name, f["id"], c)
+    assert PR._by_name("noise from digital zero (dither alone)", {"zero": "digital zero"}) == "noise from digital zero (dither alone)"
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    assert "the step at the maximum usable level" in js and "re L2" in js
+
+
+def test_a_digital_run_s_history_flags_are_its_page_s_and_its_summary_names_its_checks_as_the_page_does():
+    from app import dacanalyse as DA
+    from dac.model import PathCheck
+    for name in ("dc_tvf", "dx_xtalk"):
+        r = rec(name)
+        flags = E.run_flags(r["meas"], r["results"])
+        page = present(r["meas"], r["results"])["flags"]
+        assert [f["text"] for f in flags] == [f["text"] for f in page][:6], (name, flags, page)
+    words = DA._paths_words([PathCheck("continuity", "failed", "...", {}), PathCheck("de-emphasis", "confirmed", "...", {})])
+    assert "No dropouts" in words and "No de-emphasis applied" in words and "continuity" not in words, words

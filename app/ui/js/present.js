@@ -94,7 +94,13 @@
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
     [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
     [/\bof \d+(?:\.\d+)+['’]s third way\b/g, 'of the dither check'],          // a run kept before its words lost the design's section
+    // (a step named by its level: never "the the maximum usable level step")
+    [/\bthe 0 dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?) dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
     [/\bat 0 dB re L1\b/g, 'at the maximum usable level'], [/\b0 dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?) dB re L1\b/g, '$1 dB from the maximum usable level'],
+    // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
+    [/\b0 dB re L2\b/g, 'the full-level output'], [/([−-]\d+(?:\.\d+)?) dB re L2\b/g, '$1 dB from the full-level output'],
+    [/\bdB re L1\b/g, 'dB from the maximum usable level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
+    [/\bre L1\b/g, 'from the maximum usable level'], [/\bre L2\b/g, 'from the full-level output'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
   // a tile's words as this page prints them, its codes put as the stimuli they were
@@ -263,6 +269,14 @@
     };
     return scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
   };
+  // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played
+  const sortedBy = (page, p) => {
+    const s = ui('stepSort', page), t = p.steps || {};
+    if (!(s && s.run === runOf(page) && s.col < (t.head || []).length)) return '';
+    const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
+    const name = [group[s.col], t.head[s.col]].filter(Boolean).join(' ');
+    return 'sorted by ' + name + (s.dir < 0 ? ', largest first' : ', smallest first');
+  };
   // a cell's figure as a number to sort by ("−58.5 dB", "<−123", "0.099 W", "6.3 kHz"); null where it holds none
   P.sortValue = (x) => {
     const m = /^[<>≤≥~ ]*([+\-−]?\d[\d,]*\.?\d*)\s*(k|M|m|µ)?/.exec(String(x || '').trim());
@@ -320,7 +334,7 @@
     const open = ui('presentDetail', page);
     if (p.kind === 'sweep' && P.stepsOpen(page)) {
       const n = ((p.steps || {}).rows || []).length;
-      return `<section class="detail" aria-label="Every step"><div class="card-head"><b>Every step</b><span class="muted" style="font-size: 12px">${n} ${n === 1 ? 'row' : 'rows'}, in the order of the sweep</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="#steps" aria-label="Close every step">×</button></div>${stepsHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="Every step"><div class="card-head"><b>Every step</b><span class="muted" style="font-size: 12px">${n} ${n === 1 ? 'row' : 'rows'}, ${sortedBy(page, p) || 'in the order of the sweep'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="#steps" aria-label="Close every step">×</button></div>${stepsHtml(page, p)}</section>`;
     }
     if (p.kind === 'sweep' && everyOpen(page)) {
       return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures, then every step</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${everySweepHtml(page, p)}</section>`;

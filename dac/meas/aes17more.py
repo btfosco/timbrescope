@@ -777,8 +777,8 @@ def _idle_dbv(inp: MeasInput, ch: str, edge: float, fallback: Optional[Part]) ->
 
 # [AES17 5.2.11]: the characterisation (7.6) holds no figure for the analyzer's own gain non-linearity, so its accuracy
 # in this parameter is not established and the three-times margin can't be shown
-LIN_ACCURACY_UNKNOWN = ("AES17 5.2.11: the analyzer's own gain non-linearity is not known here (its characterisation, "
-                        "7.6, holds no such figure), so its accuracy in this figure is not established and its "
+LIN_ACCURACY_UNKNOWN = ("AES17 5.2.11: the analyzer's own gain non-linearity is not known here (its characterisation "
+                        "holds no such figure), so its accuracy in this figure is not established and its "
                         "three-times margin is not shown")
 
 

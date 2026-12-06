@@ -1019,7 +1019,11 @@ def _one_why(f: Dict[str, Any]) -> str:
 def _by_name(text: str, named: Dict[str, str]) -> str:
     """A record's name with each part's code put as the stimulus it played ("t1 one range up": "−1 dBFS one range up")."""
     for code in sorted(named, key=len, reverse=True):
-        text = re.sub(r"(?<![\w-])" + re.escape(code) + r"(?![\w-])", named[code], text)
+        name = named[code]
+        # (a name that ends with its code, "digital zero" for "zero": never "digital digital zero")
+        before = name[: -len(code)] if name.endswith(code) and len(name) > len(code) else ""
+        guard = f"(?<!{re.escape(before)})" if before else ""
+        text = re.sub(guard + r"(?<![\w-])" + re.escape(code) + r"(?![\w-])", name, text)
     return text
 
 

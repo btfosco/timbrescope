@@ -334,7 +334,7 @@ def test_a_frequency_sweep_names_the_harmonics_on_the_mains_and_a_best_thdn_of_n
     c.run("tvf", wait=True)
     f = SF.figures("tvf", c.results("tvf"))
     assert all("no step has H2 and H3 in the band" in r for r in f["Best THD+N"][0]), f["Best THD+N"]
-    assert all("above the band" in r for r in f["Best THD+N, over every step"][0]), f["Best THD+N, over every step"]
+    assert all("outside the band" in r for r in f["Best THD+N, over every step"][0]), f["Best THD+N, over every step"]
 
 
 def test_the_largest_gain_change_names_each_channel_s_own_level_to_0_01_db(app):
