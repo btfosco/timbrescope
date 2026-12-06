@@ -231,3 +231,24 @@ def test_a_level_sweep_s_output_column_is_never_zero_for_a_small_output():
     t = present("tvl", r)["steps"]
     col = t["head"].index("L")
     assert "0.000 W" not in [row[col] for row in t["rows"]] and t["rows"][0][col].endswith("mW"), t["rows"][0][:3]
+
+
+# -- item 12: a sweep's presentation grows with its steps, no faster -----------------------------------------------------
+
+def test_a_long_sweep_s_presentation_is_built_in_time_linear_in_its_steps():
+    import time
+
+    def grown(n):
+        r = copy.deepcopy(rec("aw_tvf")["results"])
+        base = r["steps"]
+        r["steps"] = [dict(base[i % len(base)], f=20.0 * (1000.0 ** (i / n))) for i in range(n)]
+        return r
+
+    def took(n):
+        r = grown(n)
+        t0 = time.perf_counter()
+        for _ in range(3):
+            present("tvf", r)
+        return (time.perf_counter() - t0) / 3
+    small, large = took(150), took(600)
+    assert large < 8 * small + 0.05, (small, large)         # four times the steps: well under sixteen times the time

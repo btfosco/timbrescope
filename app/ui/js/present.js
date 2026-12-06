@@ -167,7 +167,7 @@
     const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${esc(f.name)}</span>` : `<span>${esc(f.name)}</span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : ''}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f)}</div>`
-      + `<div class="pc-foot">${chips(f)}${reason}<span class="grow"></span>${toggle}${figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
+      + `<div class="pc-foot">${chips(f)}${reason}<span class="grow"></span>${toggle}${p.kind === 'sweep' || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
   // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is, its foot in its Detail
@@ -247,7 +247,9 @@
   };
   // -- a stepped sweep: every step a row of one table; a card's detail, its figure channel by channel and the steps it was
   // read at marked in that table; every reading, a row a figure ------------------------------------------------------------
+  P.built = { steps: 0 };                            // (the step tables built: a redraw builds only what it shows)
   const stepsHtml = (page, p, on) => {
+    P.built.steps += 1;
     const t = p.steps || {};
     if (!(t.rows || []).length) return '<div class="ck-words">No step was read.</div>';
     // (an analogue run's step: its row picks it, its spectrum and waveform drawn under the graph)

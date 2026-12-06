@@ -188,3 +188,13 @@ def test_programs_and_the_keyboard_reach_the_step_table_and_the_cards(browser, t
     assert got["noteButton"] is False
     assert got["picked"] == 3 and got["current"] == "true" and got["focusRow"] == "3", got
     assert got["focusHead"] == "0", got
+
+
+def test_a_redraw_builds_no_step_table_it_does_not_show(browser, tmp_path):
+    """A running sweep redraws at every point: the cards' Detail links no longer build (and throw away) the whole step
+    table, nor the table under the graph; the step table is built only while it is open."""
+    count = ("(function () { QA.present.built.steps = 0; for (var k = 0; k < 5; k++) { QA.render(); QA.renderNow && QA.renderNow(); }"
+             " return QA.present.built.steps; })()")
+    steps = [{"eval": count}, {"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": count}]
+    got = [x for x in _measured(browser, tmp_path, "aw_tvf", (1440, 900), steps) if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    assert got[0] == 0 and 1 <= got[-1] <= 5, got
