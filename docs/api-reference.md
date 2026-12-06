@@ -823,7 +823,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `bad_scope` | 400 | scope is shown, latest or all (one recipe run: recipeRun; a series: series) |
 | `bad_section` | 400 | sections are … |
 | `bad_signal` | 400 | The test files couldn't be made: … |
-| `bad_stimulus` | 400 | This run plays one tone: no stimulus to choose. |
+| `bad_stimulus` | 400 | Run … has no level … |
 | `bad_stretch` | 400 | from and to are milliseconds into the block: ?from=10&to=30 |
 | `bad_theme` | 400 | theme is light, dark or bw. |
 | `bad_view` | 400 | … has no view …: one of … |

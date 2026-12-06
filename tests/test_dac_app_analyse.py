@@ -267,8 +267,11 @@ def test_dac_raw_gives_path_words_levels_and_the_clock_offset(dac_raw):
     # checked
     assert res["dac"]["sentence"] in res["summary"] and res["summary"].endswith(res["dac"]["pathsWords"])
     pw = res["dac"]["pathsWords"]
+    # (changed on purpose in 0.11.0: each check by the name and the word the page gives it, "inconclusive: No dropouts")
+    from dac import names as NM
+    said = {"cannot tell": "inconclusive", "not shown": "not checked"}
     for name, word in by.items():
-        assert re.search(rf"{word}: [^;]*{re.escape(name)}", pw), (name, word, pw)
+        assert re.search(rf"{said.get(word, word)}: [^;]*{re.escape(NM.family(name)[1])}", pw), (name, word, pw)
     assert "clock" in res["graph"]["views"]
     # x18_clock is named for the device check [design 10.2 X18]
     assert "lowlevel.x18_clock" in [r["procedure"] for r in res["dac"]["results"]]
