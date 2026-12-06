@@ -125,3 +125,51 @@ def test_a_changed_response_correction_moves_nothing_on_a_digital_sweep(saved, m
     with c.lock:
         c._work_out_again("tvf", "frCorrection")
     assert c.results("tvf")["analysis"] == "as measured"
+
+
+# -- item 10: the report and a picture of a DAC sweep ------------------------------------------------------------------
+
+def test_the_report_makes_no_tone_drawing_for_a_sweep_and_never_its_presentation_for_it(monkeypatch):
+    from app import present as PR
+    from app import report as RP
+    r = rec("dc_tvf")
+    r["id"] = "r0002"
+    monkeypatch.setattr(PR, "present", lambda *a, **k: (_ for _ in ()).throw(AssertionError("a presentation made for nothing")))
+    assert RP._tones_of(None, r, "as measured", None, {"view": "spectrum"}) is None
+
+
+def test_a_picture_of_a_dac_sweep_draws_the_level_and_channels_on_show_named_in_its_file(saved):
+    from app.controller import ApiError
+    c, ids = saved
+    rid = ids["dc_tvf"]
+    levels = [x["id"] for x in c.open_run(rid)["present"]["stimuli"]]
+    assert len(levels) >= 2
+    a = c.export_png(rid, None, "thdn-frequency", stimulus=levels[0], channels="L")
+    b = c.export_png(rid, None, "thdn-frequency", stimulus=levels[1], channels="L")
+    assert a["path"] != b["path"] and "_L_" in Path(a["path"]).name and "dBFS" in Path(a["path"]).name, (a["path"], b["path"])
+    with pytest.raises(ApiError):
+        c.export_png(rid, None, "thdn-frequency", stimulus="not a level")
+    with pytest.raises(ApiError):                     # an analogue sweep has no level to choose
+        c.export_png(ids["aw_tvf"], None, None, stimulus="0")
+
+
+def test_a_dac_sweep_view_drawn_at_one_level_holds_that_level_s_series_alone():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import dacviews as DV
+    from app import present as PR
+    r = copy.deepcopy(rec("dc_tvf"))
+    lv = [x["id"] for x in PR.present("tvf", {"results": r["results"]})["stimuli"]]
+    for s in r["results"]["graph"]["views"]["thdn-frequency"]["series"]:      # (the fixture keeps its series empty)
+        s.update(x=[100.0, 1000.0], y=[-100.0, -101.0])
+    fig, ax = plt.subplots()
+    try:
+        DV.draw(ax, r["results"], "thdn-frequency")
+        every = len([x for x in ax.get_lines() if not x.get_label().startswith("_")])
+        ax.clear()
+        DV.draw(ax, r["results"], "thdn-frequency", level=lv[0])
+        one = len([x for x in ax.get_lines() if not x.get_label().startswith("_")])
+    finally:
+        plt.close(fig)
+    assert 0 < one < every, (one, every)

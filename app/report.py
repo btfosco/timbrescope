@@ -1081,8 +1081,8 @@ def _tones_of(ctl, rec: dict, mode: str, stimulus, sel: Optional[dict] = None) -
     the window's selection names this run, as the window drew it (sel); None for any other."""
     from . import present as PR
     res = rec.get("results")
-    if not (plots.is_generic(res) and rec["meas"] in PR.PAGES):
-        return None
+    if not (plots.is_generic(res) and rec["meas"] in PR.PAGES) or rec["meas"] in PR.SWEEPS:
+        return None                                # (a sweep's graph draws its own series: no tone of a part to draw)
     stims = PR.dac_stimuli(res)
     pres = PR.present(rec["meas"], {"results": res}) or {}
     spec = next((v for v in pres.get("views") or [] if v["id"] == "spectrum"), None) or {}

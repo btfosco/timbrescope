@@ -1408,6 +1408,15 @@ HELP = {"worstThdn": ("worst", "The highest THD+N of any step, and where it was 
         "levels": ("steps", "How many levels the sweep read.")}
 
 
+# the tile an analogue sweep's figure was drawn in before 0.11.0, by its key (docs/api.md's `tile` keys: the window's
+# `tile` command still takes them, every card of a key at once)
+SWEEP_TILE = {"worstThdn": "worst", "bestThdn": "best", "gainMin": "gainspread", "gainMax": "gainspread", "phaseFirst": "phband",
+              "phaseLast": "phband", "thdFirst": "thd20", "steps": "steps", "outAt1": "outat", "outAt3": "outat", "outAt10": "outat",
+              "thdnAtOne": "thdnone", "maxOut": "maxout", "gainDeparture": "gainlvl", "thdnAt0": "at0", "thdnAt-10": "at10",
+              "thdnAt-20": "at20", "thdnAt-40": "at40", "ratio": "dynamics", "noiseMod": "noise_mod", "worstTopThdn": "worst",
+              "levelFirst": "st_outside", "worst": "worst", "at1k": "at1k", "at10k": "at10k", "top": "top"}
+
+
 # a DAC sweep's figures and the Guide topics their (i) opens (the analogue ones name the generator, the tries, a level)
 DAC_TOPIC = {"responseDeparture": "dac_sweep_response", "worstThdn": "dac_sweep_thdn", "tvl:lowestThdn": "dac_sweep_thdn",
              "topThdn": "dac_sweep_thdn", "gainNonlinearity": "dac_sweep_linearity", "phaseBetween": "dac_sweep_phase",
@@ -1495,9 +1504,8 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         said = [p["steps"]["said"][i] for i in idx]
         beyond = any(str(k["id"]).split(":")[0].endswith("beyond_reach") for k in reach) or any(
             "out of reach" in x for i in marked for x in p["steps"]["flags"][i])
-        text = (f"Harmonics outside the band at {_steps_said(len(idx), said)}: THD+N leaves them out there. "
-                + ("A higher Sample rate (on the Analyzer page) and a wider Band take them in." if beyond
-                   else "A wider Band, at a Sample rate that offers one, takes them in."))
+        text = (f"Harmonics outside the band at {_steps_said(len(idx), said)}: THD+N reads low. "
+                + ("Raise Sample rate (Analyzer page) and Band." if beyond else "Widen the Band, at a Sample rate that offers it."))
         out.append({"id": "do:reach", "level": "warn", "cause": "reach", "text": PR._shorten(text),
                     "head": f"Harmonics outside the band at {len(idx)} step{'s' if len(idx) != 1 else ''}",
                     "rows": list(dict.fromkeys(row_of(k)["id"] for k in reach if row_of(k))), "action": None, "steps": idx})

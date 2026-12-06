@@ -252,7 +252,7 @@
     if (!(t.rows || []).length) return '<div class="ck-words">No step was read.</div>';
     // (an analogue run's step: its row picks it, its spectrum and waveform drawn under the graph)
     const run = runOf(page), pick = QA.S.ui.stepPick && QA.S.ui.stepPick.run === run ? QA.S.ui.stepPick.i : null;
-    const attr = t.index && p.source === 'analogue' ? (ri) => (t.index[ri] === null || t.index[ri] === undefined ? '' : ` class="pick${pick === t.index[ri] ? ' picked' : ''}${(on || []).indexOf(ri) >= 0 ? ' on' : ''}" data-act="step-pick" data-i="${t.index[ri]}" data-run="${esc(run)}" tabindex="0" title="Its spectrum and waveform, under the graph"`) : null;
+    const attr = t.index && p.source === 'analogue' ? (ri) => (t.index[ri] === null || t.index[ri] === undefined ? '' : ` class="pick${pick === t.index[ri] ? ' picked' : ''}${(on || []).indexOf(ri) >= 0 ? ' on' : ''}" data-act="step-pick" data-i="${t.index[ri]}" data-run="${esc(run)}" tabindex="0" aria-current="${pick === t.index[ri] ? 'true' : 'false'}" title="Its spectrum and waveform, under the graph (Enter or Space)"`) : null;
     // sorted by a heading: a figure's column largest first, then smallest first, then as played again (the first
     // column: its last step first, then as played); a row keeps its step whatever its place
     const s = ui('stepSort', page), sort = s && s.run === run && s.col < (t.head || []).length ? s : null;
@@ -263,7 +263,9 @@
     }
     const rows = order.map((i) => t.rows[i]), onSorted = (on || []).map((i) => order.indexOf(i));
     const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
+    const sortable = (i) => i === 0 || (t.numeric || []).indexOf(i) >= 0;      // (a note is words: nothing to sort by)
     const head = (i, h) => {
+      if (!sortable(i)) return { attr: '', html: esc(h) };
       const name = [group[i], h].filter(Boolean).join(' '), now = sort && sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none';
       return { attr: ` aria-sort="${now}"`, html: `<button type="button" class="th-sort" data-act="steps-sort" data-page="${esc(page)}" data-col="${i}" title="Sort by ${esc(name || 'this column')}" aria-label="Sort by ${esc(name || 'this column')}">${esc(h)}${now === 'none' ? '' : now === 'descending' ? ' ↓' : ' ↑'}</button>` };
     };
@@ -284,6 +286,21 @@
     const v = parseFloat(m[1].replace('−', '-').replace(/,/g, ''));
     return v * ({ k: 1e3, M: 1e6, m: 1e-3, 'µ': 1e-6 }[m[2]] || 1);
   };
+  // a step-table column by the key the old table had ("x", "Lthdn", "Rgain") or the heading ("THD+N L"); -1 as played
+  const KEY_GROUP = { thdn: 'THD+N', thd: 'THD', gain: 'Gain', phase: 'Phase', out: 'Output', xtalk: 'Crosstalk' };
+  P.stepColumn = (page, key) => {
+    const p = P.of(page) || {}, t = p.steps || {}, head = t.head || [];
+    if (key === 'x') return 0;
+    if (key === 'i') return -1;
+    const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
+    const m = /^([LR])(\w+)$/.exec(key);
+    for (let i = 1; i < head.length; i++) {
+      const name = [group[i], head[i]].filter(Boolean).join(' ');
+      if (name === key || (m && head[i] === m[1] && String(group[i]).split(' ·')[0] === KEY_GROUP[m[2].toLowerCase()])) return (t.numeric || []).indexOf(i) >= 0 ? i : null;
+    }
+    return null;
+  };
+  P.setStepSort = (page, col, dir) => { const u = ui('stepSort'); u[page] = col < 0 ? null : { run: runOf(page), col, dir }; };
   P.sortSteps = (page, col) => {
     const run = runOf(page), u = ui('stepSort'), s = u[page] && u[page].run === run && u[page].col === col ? u[page] : null;
     // a figure's column: largest first, smallest first, off; the first column: its last step first, then off

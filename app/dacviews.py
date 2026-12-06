@@ -1282,7 +1282,7 @@ def as_driven(s: dict) -> dict:
 
 
 def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = None, note: str = "",
-         channels: Optional[str] = None) -> str:
+         channels: Optional[str] = None, level: Optional[str] = None) -> str:
     """Draw every Series of the view on ax (matplotlib), styled by role: measured solid in its channel's colour, as
     sent dashed grey, the analyzer dotted, a limit in the limit colour, a reference thin and dash-dotted; a log x axis
     where the series or the view says; the axes labelled with their units. part: only that part's series (one tone of
@@ -1299,6 +1299,9 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     codes = list((((res.get("dac") or {}).get("record") or {}).get("testLevels") or {}))
     series = [as_driven(_json(s)) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)]
     series = [s for s in series if not channels or s.get("channel") not in ("L", "R") or s.get("channel") in channels]
+    if level is not None:                              # a sweep's one level: the series that carry its code (none: all)
+        at = [s for s in series if f":{level}:" in f":{s.get('key') or ''}:"]
+        series = at or series
     P._style(ax, t)
     title = _words(meta.get("title") or (series[0].get("label") if series else "") or view) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}

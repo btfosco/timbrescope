@@ -149,3 +149,42 @@ def test_every_step_is_one_table_whose_rows_pick_a_step_for_its_spectrum(browser
     got = _measured(browser, tmp_path, "aw_tvf", (1440, 900), steps)
     seen = [x for x in got if isinstance(x, dict)][-1]
     assert got[1] is True and seen["pick"] == 2 and seen["tables"] == 0 and "spectrum and waveform" in seen["head"], seen
+
+
+def test_programs_and_the_keyboard_reach_the_step_table_and_the_cards(browser, tmp_path):
+    """window("sort", table="steps-tvf"), the `tile` keys of docs/api.md and window.tiles on the new page; a step row
+    picked with Enter, said picked, focus kept on it; a heading focused after its sort; the note's heading no button."""
+    js = r"""(function () {
+      var out = {};
+      out.sorted = QA.command('sort', { table: 'steps-tvf', column: 'Lthdn', descending: true });
+      QA.renderNow && QA.renderNow();
+      out.look = QA.looks();
+      out.tileOff = QA.command('tile', { tile: 'gainspread', shown: false });
+      QA.renderNow && QA.renderNow();
+      out.off = QA.looks().tilesOff;
+      out.tiles = QA.looks().tiles;
+      QA.command('tiles-all', {});
+      var note = Array.prototype.filter.call(document.querySelectorAll('#tiles .dt.steps thead th'), function (h) { return h.textContent.trim() === 'Note'; })[0];
+      out.noteButton = !!(note && note.querySelector('button'));
+      var row = document.querySelector('#tiles .dt.steps tr[data-act=step-pick][data-i="3"]');
+      row.focus();
+      row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      out.picked = QA.S.ui.stepPick && QA.S.ui.stepPick.i;
+      var again = document.querySelector('#tiles .dt.steps tr[data-act=step-pick][data-i="3"]');
+      out.current = again && again.getAttribute('aria-current');
+      out.focusRow = document.activeElement && document.activeElement.getAttribute('data-i');
+      var b = document.querySelector('#tiles [data-act=steps-sort][data-col="0"]');
+      b.click();
+      return out;
+    })()"""
+    head = "(function () { return document.activeElement && document.activeElement.getAttribute('data-col'); })()"
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": js}, {"wait": 400}, {"eval": head}]
+    res = _measured(browser, tmp_path, "aw_tvf", (1440, 900), steps)
+    got = [x for x in res if isinstance(x, dict)][-1]
+    got["focusHead"] = res[-1]
+    assert got["sorted"] is True and got["look"]["sort"]["steps-tvf"]["descending"] is True, got["look"].get("sort")
+    assert got["tileOff"] is True and {"gainMin", "gainMax"} <= set(got["off"]), got["off"]
+    assert "worstThdn" in got["tiles"], got["tiles"]
+    assert got["noteButton"] is False
+    assert got["picked"] == 3 and got["current"] == "true" and got["focusRow"] == "3", got
+    assert got["focusHead"] == "0", got

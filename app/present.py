@@ -69,7 +69,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         out = _dac(res, got) if dac else _analogue(res, got)
     out["appVersion"] = (got or {}).get("appVersion")         # (the version the run was made by, as the store keeps it)
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
-        f["tile"] = None if m in SWEEPS else ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
+        f["tile"] = (None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)

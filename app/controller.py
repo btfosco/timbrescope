@@ -91,7 +91,7 @@ def picture_tag(stim: Optional[dict], mode: Optional[str]) -> str:
     """What a picture's or a CSV's file name carries beside the run and view, so no export overwrites another: the
     tone's stable part (its level beside it), the fitted tones, what the run kept, and a run shown analysed again."""
     bits = []
-    if stim:
+    if stim and stim.get("id") is not None:
         bits.append(re.sub(r"[^0-9A-Za-z.+-]+", "-", str(stim["id"])).strip("-") + "_"
                     + re.sub(r"[^0-9A-Za-z.+-]+", "", str(stim["name"]).replace("\u2212", "-")))
         if stim.get("fitted"):
@@ -10102,6 +10102,8 @@ class Controller:
                 res = rec["results"]
             settings = copy.deepcopy(self.settings)
             stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted, kept, zoom)
+            if stim is None and meas in PR.SWEEPS and E.is_generic(res) and channels in ("L", "R"):
+                stim = {"id": None, "name": "", "sweepLevel": True}        # (a DAC sweep: the channels on show alone)
             have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
             key = view if view in have else VIEW_MAP[meas].get(view or "")
             if view and key is None:                   # never another graph in its place
@@ -10136,7 +10138,7 @@ class Controller:
         ids = [i for i in ov_ids if i != rid]
         laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
         off = [i for i, (_, ok, _w) in zip(ids, done) if not ok]  # and those left out apart: never the plain export's name
-        tone = picture_tag(stim, mode if meas in PR.PAGES else None)
+        tone = picture_tag(stim, mode if meas in PR.PAGES else None) + (f"_{channels}" if channels in ("L", "R") else "")
         p = out / (f"{rid}_{meas}{'_' + key if key else ''}{tone}_{theme}{'_with_' + '_'.join(laid) if laid else ''}"
                    f"{'_without_' + '_'.join(off) if off else ''}.png")
         p.write_bytes(png)
@@ -10719,9 +10721,16 @@ class Controller:
         choose from (an analogue run: a stimulus named for one is 400). kept: what the run kept of the tone (its
         remainder floor and fitted lines), never its raw capture; zoom {x0, x1}: the stretch the window shows, its columns
         made for it as the window's are, so the picture holds the points on screen."""
+        if rid and E.is_generic(res) and m in PR.SWEEPS:
+            # a DAC sweep: the level its page draws one at a time (a frequency sweep's THD+N), its series alone
+            levels = PR.present(m, {"results": res}).get("stimuli") or []
+            pick = next((x for x in levels if x["id"] == stimulus), None) if stimulus else None
+            if stimulus and pick is None:
+                raise ApiError(400, "bad_stimulus", f"Run {rid} has no level {stimulus!r}"
+                                                    + (f": one of {', '.join(x['id'] for x in levels)}." if levels else ": it reads one."))
+            return {"id": pick["id"], "name": pick["name"], "sweepLevel": True} if pick else None
         if not (rid and E.is_generic(res) and m in PR.PAGES and m not in PR.SWEEPS):
-            # (a stepped sweep's picture draws its view's own series: the level chosen on its page is no tone of a part)
-            if stimulus and m not in PR.SWEEPS:
+            if stimulus:
                 raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
             return None
         if analysis is not None and analysis not in PR.MODES:

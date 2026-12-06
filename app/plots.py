@@ -1172,7 +1172,11 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
     if view not in views_of(m, results):
         raise ValueError(f"view for {m} is one of {', '.join(views_of(m, results))}")
     gv = generic_view(m, results, view)
-    if stimulus and gv in ("spectrum", "spectrum-near", "spectrum-log") and stimulus.get("spectrum"):
+    if stimulus and stimulus.get("sweepLevel") and gv is not None:
+        # a DAC sweep at one level: that level's series, the channels on show
+        dacviews.draw(ax, results, gv, theme, note=str(stimulus.get("name") or ""), channels=stimulus.get("channels"),
+                      level=None if stimulus.get("id") is None else str(stimulus.get("id")))
+    elif stimulus and gv in ("spectrum", "spectrum-near", "spectrum-log") and stimulus.get("spectrum"):
         _draw_display(ax, t, m, results, stimulus, theme)
     elif gv is not None and stimulus:
         spec = gv.startswith("spectrum")

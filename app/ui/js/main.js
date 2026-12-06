@@ -257,8 +257,11 @@
     const z = M ? QA.zoom.stack(pg, M) : [];
     return {
       page: pg, layout: ui.arr, theme: ui.theme, appearance: QA.theme(), dates: ui.dates, mono: !!ui.mono, channels: { L: !!ui.showL, R: !!ui.showR }, snap: ui.snap !== false,
-      guide: !!ui.guide, topic: ui.topic || null, explain: !!ui.explain, folded: Object.keys(ui.folded || {}), tilesOff: (ui.tilesOff || {})[pg] || [],
-      tiles: Array.prototype.map.call(document.querySelectorAll('#tiles .tile[data-tile]'), (e) => e.dataset.tile), sort: ui.sort || {},
+      guide: !!ui.guide, topic: ui.topic || null, explain: !!ui.explain, folded: Object.keys(ui.folded || {}),
+      // a page drawn from its presentation: its cards by figure id (and the ones turned off), its step table's sort
+      tilesOff: QA.present && QA.present.of(pg) ? ((ui.cardsOff || {})[pg] || []) : (ui.tilesOff || {})[pg] || [],
+      tiles: Array.prototype.map.call(document.querySelectorAll('#tiles .tile[data-tile], #tiles .pc[data-fig]'), (e) => e.dataset.fig || e.dataset.tile),
+      sort: Object.assign({}, ui.sort || {}, (ui.stepSort || {})[pg] ? { ['steps-' + pg]: { column: (ui.stepSort || {})[pg].col, descending: (ui.stepSort || {})[pg].dir < 0 } } : {}),
       plotHeight: QA.plotHeight(), find: ui.navFind || '',
       graph: M ? { kind: M.kind, title: M.title, view: QA.viewLabel(pg), xUnit: M.xUnit || null, yUnit: M.yUnit || null, x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi], log: !!M.x.log,
         zoomed: z.length, markers: (M.markers || []).map((k) => k.id), marker: ui.mk || null } : null,
@@ -1305,11 +1308,10 @@
         const p = QA.present.of(pg), u = ui.cardsOff || (ui.cardsOff = {});
         if (name === 'tiles-all') delete u[pg];
         else {
-          const f = (p.figures || []).find((x) => x.card && (x.id === a.tile || x.tile === a.tile));
-          if (!f) return false;
-          const cur = (u[pg] || []).slice(), i = cur.indexOf(f.id), shown = flip(i < 0, a.shown);
-          if (!shown && i < 0) cur.push(f.id);
-          if (shown && i >= 0) cur.splice(i, 1);
+          const fs = (p.figures || []).filter((x) => x.card && (x.id === a.tile || x.tile === a.tile));
+          if (!fs.length) return false;
+          const cur = (u[pg] || []).slice(), shown = flip(cur.indexOf(fs[0].id) < 0, a.shown);
+          fs.forEach((f) => { const i = cur.indexOf(f.id); if (!shown && i < 0) cur.push(f.id); if (shown && i >= 0) cur.splice(i, 1); });
           if (cur.length) u[pg] = cur; else delete u[pg];
         }
         QA.saveUi(); QA.render(); return true;
@@ -1324,6 +1326,14 @@
         if (cur.length) ui.tilesOff[pg] = cur; else delete ui.tilesOff[pg];
       }
       QA.saveUi(); QA.render(); return true;
+    }
+    if (name === 'sort' && QA.present && QA.present.of(QA.page()) && String(a.table || '') === 'steps-' + QA.page()) {
+      // a stepped sweep's step table (its presentation's): by "x" (the first column), "i" (as played), a column's key
+      // ("Lthdn": THD+N, L) or its heading as the window names it ("THD+N L")
+      const pg = QA.page(), col = QA.present.stepColumn(pg, String(a.column || ''));
+      if (col === null) return false;
+      QA.present.setStepSort(pg, col, a.descending ? -1 : 1);
+      QA.render(); return true;
     }
     if (name === 'sort') {                                                      // a table by one of its columns
       if (!a.table || !a.column || !document.querySelector('[data-act="sort"][data-table="' + String(a.table).replace(/"/g, '') + '"][data-key="' + String(a.column).replace(/"/g, '') + '"]')) return false;
@@ -1986,7 +1996,17 @@
     QA.get('/api/v1/runs/' + run + '/steps/' + i).then((p) => { QA.S.stepPrev[key] = p; QA.render(); }).catch(QA.fail);
   };
   QA.on('step-pick', (t) => pickStep(t.dataset.run, +t.dataset.i));
-  QA.on('steps-sort', (t) => { QA.present.sortSteps(t.dataset.page, +t.dataset.col); QA.render(); });
+  // (a redraw replaces the table: the heading or row that had focus gets it back)
+  const refocus = (sel) => { QA.renderNow && QA.renderNow(); const e = document.querySelector(sel); if (e) e.focus(); };
+  QA.on('steps-sort', (t) => { const col = t.dataset.col; QA.present.sortSteps(t.dataset.page, +col); QA.present.focus(t.dataset.page, '[data-act="steps-sort"][data-col="' + col + '"]'); QA.render(); refocus('#tiles [data-act="steps-sort"][data-col="' + col + '"]'); });
+  document.addEventListener('keydown', (e) => {
+    const row = e.target && e.target.closest && e.target.closest('tr[data-act="step-pick"]');
+    if (!row || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    QA.present.focus(QA.page(), 'tr[data-act="step-pick"][data-i="' + row.dataset.i + '"]');
+    pickStep(row.dataset.run, +row.dataset.i);
+    refocus('#tiles tr[data-act="step-pick"][data-i="' + row.dataset.i + '"]');
+  });
   QA.on('step-move', (t) => { const p = QA.S.ui.stepPick; if (p) pickStep(p.run, p.i + +t.dataset.d); });
   QA.on('step-close', () => { QA.S.ui.stepPick = null; QA.render(); });
   plot.addEventListener('mouseleave', () => { QA.S.ui.cur = null; QA.render(); });
