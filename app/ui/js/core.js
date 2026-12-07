@@ -405,6 +405,8 @@ window.QA = (() => {
   // -- the level set at the device's output (the same rules as app/engine.py drive_of) -----------------------------------
   QA.PROBE = { below: 40, max: -20, min: -100, peakV: 40 };
   QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
+  // a bound rounded away from what it bounds, at dp decimals: up for "<" (less than), down for ">" (more than)
+  QA.roundOut = (v, dp, up) => { const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
   QA.wParts = (w) => (!isFinite(w) || w === null ? ['—', 'W'] : w >= 100 ? [w.toFixed(1), 'W'] : w >= 1 ? [w.toFixed(3), 'W'] : w >= 0.001 ? [(w * 1000).toPrecision(4), 'mW'] : [QA.plain(w * 1e6, 3), 'µW']);
   QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [QA.plain(v * 1e6, 3), 'µV']);
   QA.outText = (x, d) => (d.unit === 'V' ? QA.vParts(x).join(' ') + ' RMS' : QA.wParts(x).join(' ') + ' into ' + d.R + ' Ω');

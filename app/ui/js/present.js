@@ -100,7 +100,7 @@
     return t.replace(rx, (all, pre, id, at) => {
       const s = ss.find((x) => x.id === id), name = s ? s.name : id, start = at + pre.length;
       // (the words of its own name before it already there: "digital zero" stays itself)
-      for (let k = name.indexOf(id, 1); k > 0; k = name.indexOf(id, k + 1)) if (t.slice(Math.max(0, start - k), start) === name.slice(0, k)) return all;
+      for (let k = name.indexOf(id, 1); k > 0; k = name.indexOf(id, k + 1)) if (t.slice(Math.max(0, start - k), start).toLowerCase() === name.slice(0, k).toLowerCase()) return all;
       return pre + name;
     });
   };
@@ -147,7 +147,7 @@
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
   const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || w))}</span>`; };
   // a bound's sign as its figure has it ('>' at least, '<' at most), for its standing's mark
-  const signOf = (f, ch) => { const ks = ch ? [ch] : Object.keys(f.per || {}); const c = ks.map((k) => (f.per || {})[k] || {}).find((x) => x.bound === '<' || x.bound === '>'); return c ? c.bound : ''; };
+  const signOf = (f, ch) => { const ks = ch ? [ch] : Object.keys(f.per || {}); const c = ks.map((k) => (f.per || {})[k] || {}).find((x) => x.bound === '<' || x.bound === '>' || x.bound === '≥'); return c ? c.bound : ''; };
   // the card's standing once: one word for both channels where it is true of both, else each channel's own
   const chips = (f, sweep) => {
     const s = f.said || {};
@@ -185,7 +185,7 @@
   // a figure that is all zeros carries no sign ("−0.000" is drawn "0.000", as QA.m draws it); any other keeps its own
   const unsigned0 = (t) => String(t).replace(/(^|[\s(<>])[−-](0(?:\.0+)?)(?![\d.])/g, '$1$2');
   const cellHtml = (page, f) => Object.keys(f.per).map((ch) => {
-    const c = f.per[ch] || {}, v = unsigned0(String(c.text || '—').replace(/^([<>])(?=\S)/, '$1 '));
+    const c = f.per[ch] || {}, v = unsigned0(String(c.text || '—').replace(/^([<>≥≤])(?=\S)/, '$1 '));
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';

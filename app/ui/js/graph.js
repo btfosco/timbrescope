@@ -233,7 +233,8 @@
         // each notch, at the floor inside it
         (ch.notches || []).forEach((x, i) => {
           const j = colOf(sp, x.hz);
-          if (j >= 0 && j < sp.cols) M.markers.push({ id: 'n' + i, x: x.hz, y: sp.Lmn[j] / 10 + off, name: 'NPR ' + m(x.npr, 0), prio: 2 });
+          // (a notch a line fills is a bound, "more than": rounded down, never to a figure it may not reach)
+          if (j >= 0 && j < sp.cols) M.markers.push({ id: 'n' + i, x: x.hz, y: sp.Lmn[j] / 10 + off, name: 'NPR ' + (x.nprAtLeast ? '>' + m(QA.roundOut(x.npr, 0, false), 0) : m(x.npr, 0)), prio: 2 });
         });
       } else if (ch && res.std !== 'Multitone') {
         M.markers.push({ id: 't1', x: res.f1, y: ch.tone1 + off, name: QA.hzShort(res.f1), prio: 2 }, { id: 't2', x: res.f2, y: ch.tone2 + off, name: QA.hzShort(res.f2), prio: 2 });
@@ -2307,13 +2308,13 @@
         const p0 = (C.L || C.R).products[k];
         title = 'Product ' + p0.name + ', order ' + p0.order;
         sub = QA.hz(p0.hz);
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + m(p.dbv, 1) + ' dBV' : 'below the noise' + (p && ok(p.floorDbc) ? ', <\u2009' + m(p.floorDbc, 0) + ' dBc' : '') }; });
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + m(p.dbv, 1) + ' dBV' : 'below the noise' + (p && ok(p.floorDbc) ? ', <\u2009' + m(QA.roundOut(p.floorDbc, 0, true), 0) + ' dBc' : '') }; });
         note = p0.order === 2 ? 'Second order: from asymmetry, as single-ended stages make. It rises 1 dB per dB of level.' : 'Order ' + p0.order + ': from symmetric bending, as push-pull stages and transformer cores make. It rises ' + (p0.order - 1) + ' dB per dB of level.';
       } else if (mk.id[0] === 'n') {
         const n0 = (C.L || C.R).notches[k];
         title = 'The notch at ' + QA.hzShort(n0.hz);
         sub = 'a sixth of an octave wide';
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, C[c].notches[k].bins && 1.96 * 4.343 / Math.sqrt(C[c].notches[k].bins) < 1 ? 1 : 0) + ' dB' + (C[c].notches[k].nprAtLeast ? (C[c].notches[k].lineAlone ? ', a line fills it' : ', a hum line fills it') : C[c].notches[k].humUnknown ? ', hum there can’t be told from distortion' : C[c].notches[k].humIn ? ', hum taken out' + (C[c].notches[k].humDbv !== null && C[c].notches[k].humDbv !== undefined ? ' (' + m(C[c].notches[k].humDbv, 1) + ' dBV in it)' : '') : '') }));
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + ((dp) => m(C[c].notches[k].nprAtLeast ? QA.roundOut(C[c].notches[k].npr, dp, false) : C[c].notches[k].npr, dp))(C[c].notches[k].bins && 1.96 * 4.343 / Math.sqrt(C[c].notches[k].bins) < 1 ? 1 : 0) + ' dB' + (C[c].notches[k].nprAtLeast ? (C[c].notches[k].lineAlone ? ', a line fills it' : ', a hum line fills it') : C[c].notches[k].humUnknown ? ', hum there can’t be told from distortion' : C[c].notches[k].humIn ? ', hum taken out' + (C[c].notches[k].humDbv !== null && C[c].notches[k].humDbv !== undefined ? ' (' + m(C[c].notches[k].humDbv, 1) + ' dBV in it)' : '') : '') }));
         note = 'The noise’s density beside the notch over what fills it. A linear device leaves it empty; distortion of every order fills it.';
       }
     } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {

@@ -317,7 +317,8 @@ def test_a_missing_multitone_step_keeps_the_known_bound_and_its_reason():
                   notGivenWhy="humOnTone", levelAt1pct=None, levelAt1pctWhy="notGiven")
     F = figs(present(r))
     w = _cell(F["worst"], "L")
-    assert w["text"] == ">−60.4" and w["bound"] == ">" and w["why"] == "not given at 4 steps: a hum line on or beside a tone's bin"
+    # (the worst may be the figure itself: "≥", rounded down, never ">")
+    assert w["text"] == "≥−60.4" and w["bound"] == "≥" and w["why"] == "not given at 4 steps: a hum line on or beside a tone's bin"
     assert _cell(F["best"], "L")["why"] == "not given at 4 steps: a hum line on or beside a tone's bin"
     assert _cell(F["at1pct"], "L")["why"] == "not read: not given at a step it may lie at"
     assert "below the noise" not in every_word(present(r))
@@ -351,8 +352,16 @@ def test_the_one_percent_output_is_in_the_drive_s_unit_and_its_two_ends_never_al
     for ch in r["results"]["channels"].values():
         ch.update(levelAt1pct={"between": [lo, hi]})
     c = _cell(_fig(present(r), "at1pct"), "L")
-    assert c["unit"] == "V" and c["text"] == "1.32 to 1.32" or c["text"].count("1.3") == 2
+    # (the closing patch: the ends told apart with the figures it takes, the unit said with them, for V, W and dBV)
+    assert c["text"] == "1.320 to 1.324 V", c                  # (its unit in its text: a range has no value of its own)
     assert c["alt"] == "2.41 to 2.44 dBV"                       # (two decimals where one would make both ends alike)
+    r["results"]["drive"] = {"unit": "W"}
+    c = _cell(_fig(present(r), "at1pct"), "L")
+    assert c["text"] == "220 to 221 mW", c
+    r["results"]["drive"] = {}
+    for ch in r["results"]["channels"].values():
+        ch.update(levelAt1pct={"between": [{"dbv": 2.41}, {"dbv": 2.414}]})
+    assert _cell(_fig(present(r), "at1pct"), "L")["text"] == "2.410 to 2.414 dBV"
     r["results"]["drive"] = {"unit": "W"}
     for ch in r["results"]["channels"].values():
         ch.update(levelAt1pct={"dbv": 2.4, "volts": 1.32, "watts": 0.218, "refined": True})
@@ -449,10 +458,16 @@ def test_the_trend_s_frequency_card_gives_each_channel_its_own_unit_and_none_whe
 def test_the_readings_not_judged_are_one_count_on_the_flags_in_the_notice_and_in_the_checks():
     p = pres("dx_noise")
     n = next(x for x in p["notices"] if x.get("cause") == "characterisation")["count"]
-    assert p["flags"][0]["text"].startswith(f"{n} readings not judged")
+    assert p["flags"][0]["text"].startswith(f"{n} readings of the record not judged")
     row = next(x for x in p["checkTable"]["run"] if x.get("family") == "own")
     assert row["count"]["by"]["not judged"] == n
     assert len([x for x in row["evidence"]["rows"] if x[2] == "not judged"]) == n
+    # (one definition: each reading of the record marked not judged, the mains lines' among them, as Every reading
+    # counts it)
+    rows = [r for sec in p["record"] for r in sec["rows"] if not str(r[0]).startswith(" ") and any("not judged" in str(x) for x in r[1:])]
+    assert n == len(rows) and any(str(r[0]).startswith("Power-line product at 120 Hz") for r in rows)
+    shared = [x for x in p.get("recordShared") or [] if "not judged" in x["text"]]
+    assert all(x["count"] == n for x in shared)
 
 
 def test_a_dac_s_idle_noise_card_carries_its_margin_and_no_card_repeats_it():
@@ -649,3 +664,47 @@ def test_the_window_shows_a_grade_with_its_rule_and_never_beside_another_rule_s_
     assert "Graded: ${escNb(p.grade.rule)}" in present_js and "data-tip=\"${esc(rule)}\"" in present_js
     pages_js = root.joinpath("pages.js").read_text(encoding="utf-8")
     assert "const ownPass = sameRule ? ownPass0 : null;" in pages_js and "graded by another rule" in pages_js
+
+
+# -- the closing patch --------------------------------------------------------------------------------------------------
+
+def test_with_an_external_gain_the_grade_s_rule_and_the_device_alone_say_where_they_were_read():
+    r = rec("ax_noise_eg")
+    v = {"metric": "Noise", "limit": -100.0, "values": {"L": -90.1}, "pass": False, "perChannel": {"L": False}, "limitsOn": True}
+    p = PR.present("noise", dict(got_of(r), verdict=v), "as measured", {"on": True})
+    assert p["grade"]["rule"] == "Noise, at most −100.0 dBV, at the analyzer's inputs"
+    r["own"] = {"what": "Noise", "unit": "dBV", "close": False, "same": False,
+                "channels": {"L": {"own": -116.8, "above": 26.7, "alone": -90.2, "close": False, "same": False}}}
+    d = dict(_fig(present(r), "noise")["detail"])["Against the analyzer's own"]
+    assert "the device alone −90.2 dBV at the analyzer's inputs" in d, d
+
+
+def test_a_dac_s_two_digital_zeros_are_each_named_for_what_they_are():
+    p = pres("dc_noise")
+    names = [r[0] for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Signal ")]
+    assert "Signal digital zero, dither alone" in names and "Signal all-zero codes" in names and len(set(names)) == len(names)
+    codes = next(r for sec in p["record"] for r in sec["rows"] if r[0] == "Signal all-zero codes")
+    assert codes[1].startswith("all-zero codes,") and "no dither" in codes[1]
+    assert "digital digital" not in json.dumps(p, ensure_ascii=False)
+
+
+def test_a_bound_on_the_graph_rounds_away_from_what_it_bounds():
+    """A notch a line fills is "more than": 87.46 dB is >87.4, never >87.5; a product under a floor of −80.6 dBc is
+    <−80, never <−81 (the markers and popups' rounding alone)."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1] / "app" / "ui" / "js"
+    core = root.joinpath("core.js").read_text(encoding="utf-8")
+    fn = core[core.index("QA.roundOut = "):].split("\n", 1)[0]
+    out = subprocess.run(["node", "-e", "const QA = {}; " + fn + " console.log(JSON.stringify([QA.roundOut(87.46, 1, false), QA.roundOut(-80.6, 0, true), QA.roundOut(87.46, 0, false)]))"],
+                         capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [87.4, -80, 87]
+    graph = root.joinpath("graph.js").read_text(encoding="utf-8")
+    assert "QA.roundOut(p.floorDbc, 0, true)" in graph and "QA.roundOut(C[c].notches[k].npr, dp, false)" in graph
+    assert "x.nprAtLeast ? '>' + m(QA.roundOut(x.npr, 0, false), 0)" in graph
+
+
+def test_an_other_limit_s_grade_is_beside_it_only_for_the_whole_same_rule():
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
+    body = js[js.index("function moreLimits(page)"):js.index("const mine = all.filter")]
+    assert "const g = whole ? g0 : null;" in body and "num0(g0.max) === num0(rule.max)" in body and "graded by another rule: " in body
+    assert "const g = graded[k] && graded[k].reading === rule.reading ? graded[k] : null;" not in body

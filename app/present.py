@@ -84,6 +84,10 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
+    if m == "noise" and (out["grade"] or {}).get("rule") and _ok((got or {}).get("extGain")) and float(got["extGain"]):
+        # (with an external gain typed the noise card is the device's input's, but the grade was taken where the
+        # analyzer read it: the rule says so)
+        out["grade"]["rule"] += ", at the analyzer's inputs"
     out["stopped"] = res.get("stopped") or None
     if m in TABLED and not dac:
         from . import present_pages as PP
@@ -149,7 +153,7 @@ def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[s
     reading can show"; else "at most this" or "at least this"); the standing's own word otherwise (never a guess)."""
     if standing == "limited by the analyzer" and of:
         return f"limited by the analyzer's own {of}"
-    if standing == "a bound" and bound in ("<", ">"):
+    if standing == "a bound" and bound in ("<", ">", "≥"):
         return "below what this reading can show" if bound == "<" and noisy else "at most this" if bound == "<" else "at least this"
     return str(standing or "")
 
@@ -583,7 +587,7 @@ def _pct(db: Optional[float], bound: str = "") -> str:
         return ""
     p = 100 * 10 ** (float(db) / 20)
     up = bound.strip() == "<"
-    dn = bound.strip() == ">"
+    dn = bound.strip() in (">", "≥")
     if p < 0.001:
         n = max(0, 1 - math.floor(math.log10(abs(p))))      # two significant figures, as QA.plain(p, 2)
     else:
@@ -754,6 +758,15 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
                                            if NM.family(sec.get("title") or "")[0] else {}),
                        "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
                        "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
+    # (a signal's row opens with its kind, "zero", which is also the dithered part's code: each said as its own part)
+    pnames = [x["name"] for x in stimuli]
+    for sec in record:
+        for row in sec["rows"]:
+            if len(row) > 1 and str(row[0]).startswith("Signal "):
+                own = str(row[0])[len("Signal "):]
+                for other in pnames:
+                    if other != own and own in pnames and str(row[1]).startswith(other + ","):
+                        row[1] = own + str(row[1])[len(other):]
     record, shared = hoist_shared(record)
     return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display"), page), "figures": figures, "missing": missing,
             "checks": checks, "record": record, "recordShared": shared, "tones": _tones(results, tests, l1, levels, unverified)}
@@ -929,7 +942,10 @@ def _dac_stimuli(tests: Dict[str, Any], l1: Optional[float], record: Dict[str, A
         kind = spec.get("kind")
         what = "" if kind in (None, "sine") else ", " + str(kind).replace("-", " ").replace("_", " ")
         ref = (t or {}).get("reference") or "L1"
-        out.append({"id": part, "name": NM.level_name(lvl, fmt) + what, "kind": kind,
+        # (digital zero by what it is: the dither alone, or codes of exactly zero; never two parts named alike)
+        name = (("all-zero codes" if spec.get("zero") == "codes" or spec.get("dither") == "off" else "digital zero, dither alone")
+                if kind == "zero" else NM.level_name(lvl, fmt) + what)
+        out.append({"id": part, "name": name, "kind": kind,
                     "level": None if lvl is None else {"value": float(lvl), "unit": "dB SA-CD" if fmt == "dsd" else "dBFS"},
                     "re": None if (t or {}).get("levelRe") is None else {"value": float(t["levelRe"]), "unit": "dB re " + ref,
                                                                            "reference": ref},
@@ -1101,7 +1117,7 @@ def _by_name(text: str, named: Dict[str, str]) -> str:
         # (one pass, so a name is never named again; and never inside the words of its own name already there:
         # "digital zero" stays itself, never "digital digital zero")
         for k in [i for i in range(len(name)) if name.startswith(code, i) and i > 0]:
-            if text[max(0, at - k):at] == name[:k]:
+            if text[max(0, at - k):at].lower() == name[:k].lower():
                 return code
         return name
     return rx.sub(put, text)

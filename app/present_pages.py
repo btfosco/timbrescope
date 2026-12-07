@@ -261,7 +261,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if own:
         ch = own.get("channels") or {}
         detail.append(["Against the analyzer's own", "; ".join(
-            f"{c}: its own {_m(x['own'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" + (f", the device alone {_m(x['alone'], 1)}" if _ok(x.get("alone")) else "")
+            f"{c}: its own {_m(x['own'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" + (f", the device alone {_m(x['alone'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" if _ok(x.get("alone")) else "")
             for c, x in sorted(ch.items()) if isinstance(x, dict) and _ok(x.get("own"))) + (", kept by Check the analyzer" + (f" on {str(own['at'])[:10]}" if own.get("at") else ""))])
     else:
         detail.append(["Against the analyzer's own", no_own_why(res)])
@@ -825,9 +825,10 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     return {"figures": figs, "tables": tables, "gradeFigure": "imd", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
 
-def _sig3(x: float, u: str) -> Tuple[str, str]:
-    """A level refined to 0.1 dB in watts or volts: three figures and a prefix (tiles.js's sig3)."""
-    return ((PR._plain(x, 3), u) if x >= 1 else (PR._plain(x * 1e3, 3), "m" + u) if x >= 1e-3 else (PR._plain(x * 1e6, 3), "µ" + u))
+def _sig3(x: float, u: str, n: int = 3) -> Tuple[str, str]:
+    """A level refined to 0.1 dB in watts or volts: three figures (n where more tell two apart) and a prefix (tiles.js's
+    sig3)."""
+    return ((PR._plain(x, n), u) if x >= 1 else (PR._plain(x * 1e3, n), "m" + u) if x >= 1e-3 else (PR._plain(x * 1e6, n), "µ" + u))
 
 
 def _gaps_table(res: Dict[str, Any]) -> Dict[str, Any]:
@@ -930,9 +931,10 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
                 why = f"not given at {n} step{'s' if n != 1 else ''}: {NOT_GIVEN.get(x.get('notGivenWhy'), 'not given')}"
                 if key == "worst" and _ok(x.get("worstSeen")):
                     # (the worst is at least the worst read at a step that gave one: a bound, and why)
+                    # (at least the worst read at a step that gave one, and it may be that: "≥", rounded down)
                     w = float(x["worstSeen"])
-                    return PR.cell(w, ">" + _m(PR._outward(w, 1, False), 1), "dB", "ratio", bound=">", standing="a bound", why=why,
-                                   alt=_pct_alt(PR._outward(w, 1, False), ">"))
+                    return PR.cell(w, "≥" + _m(PR._outward(w, 1, False), 1), "dB", "ratio", bound="≥", standing="a bound", why=why,
+                                   alt=_pct_alt(PR._outward(w, 1, False), "≥"))
                 return dash(why)
             # the most any step can be (a step's products under the noise counted at their bounds), the best's bound
             top = x.get("worstMax") if _ok(x.get("worstMax")) else x.get("unseenBound")
@@ -974,18 +976,23 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
                 return dash(why)
             unit = (res.get("drive") or {}).get("unit")
 
-            def out(y, dp):
-                """A level as the sweep's drive sets it: watts or volts to three figures, else dBV."""
+            def out(y, dp, n=3):
+                """A level as the sweep's drive sets it: watts or volts to n figures, else dBV to dp decimals."""
                 if unit == "W" and _ok(y.get("watts")):
-                    return _sig3(float(y["watts"]), "W")
+                    return _sig3(float(y["watts"]), "W", n)
                 if unit == "V" and _ok(y.get("volts")):
-                    return _sig3(float(y["volts"]), "V")
+                    return _sig3(float(y["volts"]), "V", n)
                 return _m(y["dbv"], dp), "dBV"
             if a.get("between"):
                 lo, hi = a["between"]
-                dp = 2 if _m(lo["dbv"], 1) == _m(hi["dbv"], 1) else 1          # (never both ends alike)
-                (t0, u0), (t1, u1) = out(lo, dp), out(hi, dp)
-                return PR.cell(None, (t0 if u0 == u1 else f"{t0} {u0}") + f" to {t1}", u1, "level", standing="between",
+                # (two ends never written alike: as many decimals, or figures, as tell them apart; the unit said)
+                dp, n = 1, 3
+                while dp < 4 and _m(lo["dbv"], dp) == _m(hi["dbv"], dp):
+                    dp += 1
+                while n < 6 and out(lo, dp, n) == out(hi, dp, n):
+                    n += 1
+                (t0, u0), (t1, u1) = out(lo, dp, n), out(hi, dp, n)
+                return PR.cell(None, (t0 if u0 == u1 else f"{t0} {u0}") + f" to {t1} {u1}", u1, "level", standing="between",
                                interval=[float(lo["dbv"]), float(hi["dbv"])], why="between these two steps",
                                alt=(f"{_m(lo['dbv'], dp)} to {_m(hi['dbv'], dp)} dBV" if u1 != "dBV" else ""))
             t, u = out(a, 1)
@@ -1681,30 +1688,30 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
     nothing a person can act on is its row in the checks, never a notice."""
     if p.get("source") == "dac":
         out = PR._notices(table, checks, names, p.get("figures") or [], again, res)
-        # the readings the characterisation leaves unjudged: each reading of the run on this page once, a channel each
-        # (never a figure made from another, as the largest mains line or the margin, counted again), and the same count
-        # in the checks' row of the analyzer's share, its evidence listing each
+        # the readings the characterisation leaves unjudged: one definition, counted from the rows that say so, each
+        # reading of the record once (its row in Every reading, both channels together), the same in the notice, the
+        # flags, the checks' row of the analyzer's share and its evidence, and Every reading's shared note
         unjudged = []
-        for f in p.get("figures") or []:
-            if str(f.get("id") or "").startswith("#"):
-                continue
-            for c, x in (f.get("per") or {}).items():
-                if (x or {}).get("standing") == "not judged" and (x or {}).get("value") is not None:
-                    unjudged += [(f["name"], ch) for ch in ("LR" if c == "LR" else c)]
+        for sec in p.get("record") or []:
+            for r in sec.get("rows") or []:
+                if str(r[0]).startswith(" ") or not any(re.search(r"\bnot judged\b", str(x)) for x in r[1:]):
+                    continue
+                label = re.sub(r"\s*\((?:by the method of |a reading of )?AES17[^)]*\)", "", str(r[0])).strip()
+                chs = "".join(c for c, x in zip("LR", r[1:3]) if re.search(r"\bnot judged\b", str(x))) or "LR"
+                unjudged.append((label, "L and R" if chs == "LR" else chs))
         n = len(unjudged)
         for r in table["run"]:
             if r.get("family") == "own" and n and (r.get("count") or {}).get("by", {}).get("not judged"):
                 r["count"] = dict(r.get("count") or {}, by=dict((r.get("count") or {}).get("by") or {}, **{"not judged": n}))
                 ev = r.get("evidence") or {}
                 if isinstance(ev.get("rows"), list) and ev.get("head") and len(ev["head"]) >= 4:
-                    have = {(str(x[0]), str(x[1])) for x in ev["rows"]}
                     why = next((str(x[3]) for x in ev["rows"] if len(x) > 3), "no characterisation")
-                    ev["rows"] = ev["rows"] + [[nm, ch, "not judged", why] for nm, ch in unjudged if (nm, ch) not in have]
+                    ev["rows"] = [[nm, ch, "not judged", why] for nm, ch in unjudged]
         for x in out:
             if x.get("cause") == "characterisation" and n:
                 why = x["text"].split(": ", 1)[1] if ": " in x["text"] else ""
-                x.update(count=n, head=f"{n} reading{'s' if n != 1 else ''} not judged",
-                         text=PR._shorten(f"{n} reading{'s' if n != 1 else ''} not judged" + (f": {why}" if why else ".")))
+                x.update(count=n, head=f"{n} reading{'s' if n != 1 else ''} of the record not judged",
+                         text=PR._shorten(f"{n} reading{'s' if n != 1 else ''} of the record not judged" + (f": {why}" if why else ".")))
         for r in table["run"]:
             # a row of the whole run whose members found different things: what is true of it, never "each cell says
             # its own" (it has no cells): the analyzer's share by its counts, a record or a part by its evidence

@@ -114,7 +114,7 @@ def test_every_reading_is_a_table_per_kind_of_column_and_no_name_is_said_twice(b
     assert got["figs"], "a figure parted from its unit"
     got = [x for x in _measured(browser, tmp_path / "dac", "dc_noise", (1440, 900), [{"eval": EVERY}, {"wait": 400}, {"eval": WINDOW}])
            if isinstance(x, dict)][0]
-    assert "digital digital" not in got["text"], got["text"][:400]
+    assert "digital digital" not in got["text"].lower(), got["text"][:400]
 
 
 def test_a_bound_s_mark_is_its_own_sign(browser, tmp_path):
