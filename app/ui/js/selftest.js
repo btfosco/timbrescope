@@ -941,9 +941,10 @@
       await until('the job', () => QA.S.server.job && QA.S.server.job.id !== job0 && QA.jobActive(QA.S.server.job));
       await until('said in the graph, with a bar of its own, and nothing of the run before drawn', () => /Measurement in progress/.test(box().textContent) && /Noise & hum/.test(box().textContent)
         && box().querySelector('[role="progressbar"]') && QA.graph.model() === null && /put away/.test(box().textContent) && !/PASS|FAIL/.test($('#graphHead').textContent));
-      await until('the tiles marked as the run before', () => $('#tiles').classList.contains('stale') && /from the run before/.test($('#tiles').textContent));
+      // (the page is its run's presentation: its cards say in a line of their own that they are the run before's)
+      await until('the cards marked as the run before', () => $('#tiles .stale-note') && /from the run before/.test($('#tiles').textContent));
       const timed = await until('its own progress: the time it takes', () => { const mm = /about [\d.]+ s/.exec(box().textContent); return mm && box().querySelector('.fill.timed') ? mm[0] : null; });
-      await until('ended: the new run on show, nothing marked old', () => !QA.jobActive(QA.S.server.job) && QA.graph.model() && QA.S.results.noise.runId !== run0 && !/in progress|on its way/.test(box().textContent) && !$('#tiles').classList.contains('stale'), 40000);
+      await until('ended: the new run on show, nothing marked old', () => !QA.jobActive(QA.S.server.job) && QA.graph.model() && QA.S.results.noise.runId !== run0 && !/in progress|on its way/.test(box().textContent) && !$('#tiles .stale-note'), 40000);
       await QA.api('PATCH', '/api/v1/settings', { noise: was });
       await until('the settings back', () => QA.settings().noise.avg === was.avg);
       // a response of four long sweeps counts them, and is cancelled between two: the run before comes back as it was
