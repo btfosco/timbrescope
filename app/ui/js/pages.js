@@ -879,7 +879,8 @@
     const per = (c) => [[c, c + ' · dBV', (p) => (p ? m(p.dbv, 1) : '—'), 'level']].concat(thd ? [[c + 'c', c + ' · dBc', (p) => (p && p.dbc !== null ? m(p.dbc, 1) : '—'), 'against the tone']] : [])
       .concat([[c + 'a', c + ' · over floor, dB', (p) => (p ? '+' + m(p.above, 0) : '—'), 'above the floor round it']]);
     const cols = per('L').concat(per('R'));
-    const grid = 'grid-template-columns: minmax(0, 1fr) ' + cols.map(() => 'minmax(0, 1fr)').join(' ') + ' minmax(0, 1fr)';
+    // (the frequency as wide as it needs, never cut; each figure a column of its own beside it)
+    const grid = 'grid-template-columns: max-content ' + cols.map(() => 'minmax(0, 1fr)').join(' ') + ' minmax(0, 1fr)';
     const colour = (k) => (k[0] === 'L' ? 'color: var(--trace-l)' : 'color: var(--trace-r-text)');
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const hzCol = QA.hzColumn(shown.map((x) => x.hz));

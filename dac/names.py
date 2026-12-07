@@ -331,7 +331,7 @@ _IMDHUM = ("imdhum", "Hum taken out of the gaps", "Whether each hum line could b
 _NPRHUM = ("nprhum", "Notches clear of hum", "Whether hum or another line fills a notch of the noise.")
 _IMDORDER = ("imdorder", "Every product read apart", "Whether each product an order counts was read on its own.")
 _IMDGRADED = ("imdgraded", "Graded against the IMD limit", "Whether each channel's IMD could be held against the limit.")
-_IMDSTOP = ("imdstop", "Sweep ran to its end", "Whether the IMD sweep stopped before its last step.")
+_IMDSTOP = ("imdstop", "IMD sweep ran to its end", "Whether the IMD sweep stopped before its last step.")
 _TRENDSTOP = ("trendstop", "Ran to its end", "Whether the run was stopped before its end.")
 ANALOGUE = {
     "sweep.points_left_out": _RETAKE, "sweep.points_retaken": _RETAKE,           # engine.proof_checks

@@ -191,7 +191,7 @@
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
     const where = c.where && v !== '—' ? `<span class="tsub">${escNb(c.where)}</span>` : '';
     const badge = f.count ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
-    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
+    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${esc(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
   const cardHtml = (page, p, f, r, editing, off, tiles) => {
@@ -264,8 +264,8 @@
     const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
     return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th></tr></thead><tbody>`
     + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (P.isFigure(String(r[1]).trim())
-      // (one figure for the stream, its clock: across both columns, said to be both channels', never under L alone)
-      ? `<td colspan="2" class="n stream">${escNb(r[1])} <span class="muted">(the stream: both channels)</span></td>`
+      // (one figure of both channels, as the stream's clock: centred across both columns, never under L alone)
+      ? `<td colspan="2" class="w stream" title="One figure for both channels">${escNb(r[1])}</td>`
       : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';

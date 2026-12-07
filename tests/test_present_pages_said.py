@@ -340,7 +340,7 @@ def test_a_sweep_stopped_by_hand_says_so_and_its_check_names_it():
     r["results"]["checks"] = list(r["results"].get("checks") or []) + [{"level": "warn", "text": "cancelled during step 4 of 6"}]
     p = present(r)
     assert p["stopped"] == "cancelled during step 4 of 6; the steps so far are kept" and p["line"]["head"] == "Stopped before its end"
-    assert any(x["name"] == "Sweep ran to its end" and x["labelWord"] == "not checked" for x in p["checkTable"]["run"])
+    assert any(x["name"] == "IMD sweep ran to its end" and x["labelWord"] == "not checked" for x in p["checkTable"]["run"])
 
 
 def test_the_one_percent_output_is_in_the_drive_s_unit_and_its_two_ends_never_alike():

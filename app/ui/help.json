@@ -4391,7 +4391,7 @@
   },
   "check_imdstop": {
    "hover": "Whether the IMD sweep stopped before its last step.",
-   "title": "Sweep ran to its end",
+   "title": "IMD sweep ran to its end",
    "paras": [
     "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: the steps it read are kept, and a sweep that ends short of its target output says so here. Not checked: the sweep was stopped by hand, its steps so far kept."
    ]
