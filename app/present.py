@@ -699,6 +699,11 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
     tests = record.get("testLevels") or {}
     l1 = d.get("l1Dbfs")
     stimuli = _dac_stimuli(tests, l1, record)
+    if page in DAC_ONLY:
+        # (a page only a DAC plays: its parts named by what each is before anything of the record is named by them)
+        from . import present_pages as PP
+        PP.dac_stimulus_names(stimuli)
+        PP.dac_only_names(stimuli, res)
     results = d.get("results") or []
     by_key: Dict[str, List[Dict[str, Any]]] = {}
     order: List[str] = []
@@ -1163,7 +1168,8 @@ def _by_name(text: str, named: Dict[str, str]) -> str:
         name = named[code]
         # (a part whose code is a word of the language, "floor", "square": its name only where the words name a part,
         # "the record of floor", "around floor:", or the whole text; never the word in a sentence, "the floor")
-        if code in WORD_CODES and text.strip() != code and not re.search(r"(?:record of|records of|around|parts?|played|at) $", text[:at]):
+        if code in WORD_CODES and text.strip() != code and not re.search(r"(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of) $", text[:at]) \
+                and not text[m.end():].startswith(":"):
             return code
         # (one pass, so a name is never named again; and never inside the words of its own name already there:
         # "digital zero" stays itself, never "digital digital zero")

@@ -1329,9 +1329,8 @@ def dac_only_names(stimuli: List[Dict[str, Any]], res: Dict[str, Any]) -> None:
 def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     from . import dacviews as DV
     out = PR._dac(res, got, page=m)
-    dac_stimulus_names(out["stimuli"])
-    if m in PR.DAC_ONLY:
-        dac_only_names(out["stimuli"], res)
+    if m not in PR.DAC_ONLY:                           # (a page only a DAC plays has its parts named in app.present._dac)
+        dac_stimulus_names(out["stimuli"])
     by = {f["id"]: f for f in out["figures"]}
     levels = DV._Levels(res)
     unverified = any((p.get("record") or {}).get("polarityRelativeToUnverifiedInput") for p in (res.get("dac") or {}).get("results") or [])
