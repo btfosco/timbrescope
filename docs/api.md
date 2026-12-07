@@ -2504,6 +2504,17 @@ below say, measurement by measurement, what is in it and which settings shape it
   `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
   `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
   `present` beside it, so its page draws the live view with the same cards and tables.
+  Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
+  V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
+  through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same
+  level in volts or dBV; with an external gain typed a card's `note` says where its figure is read ("Referred to the
+  device's input", "At the analyzer's inputs"); `ownMargin` is no card (its margin is the noise card's `where`), `snr`
+  is; `blocksMean` is new, and a multitone's `noiseOff`, `td` and `gain1k`, a by-hand run's `levelRange`. A DAC's
+  Noise & hum cards `idleNoise` (its margin in its `where`), `idleNoiseZeroCodes`, `powerLine`, `#largestLine`;
+  Intermodulation's `tables` hold `bands` (difference-frequency distortion's 500 Hz bands) beside `products`.
+  `present.grade.rule` is the rule a grade was graded by, from the grade itself ("S/N against −6.02 dBV, at least
+  115.0 dB"), and the line's `limit` says it. A bound's standing words carry its sign: "below what this reading can
+  show" under the noise, else "at most this" or "at least this".
   The page's words name a standard without its clause numbers and a record by its stimulus, never its code. An overlay
   on such a page is read as the page reads its run: `GET /runs/{id}/results?analysis=measured` gives a run as it was
   made, and the comparison table follows the same way (`?analysis=measured`).
@@ -4268,8 +4279,16 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   page's own reads, the dac group's analysis fields, the mains frequency) has changed. Its recording is analysed on
   opening, as before, under the lock, only where that cannot hold: an analogue run of a page not built on its
   presentation; a digital run of such a page made by an earlier version, or whose reads changed; a run whose record
-  holds no results; Level & distortion's spectrum drawn again for a changed frequency axis (its readings the stored
-  ones). "Analyse again now" (`POST /api/v1/results/{m}/analysis {mode: "analysed again"}`) always analyses the
+  holds no results, on a page not built on its presentation; Level & distortion's spectrum drawn again for a changed
+  frequency axis (its readings the stored ones). Noise & hum, Intermodulation and Readings over time read nothing of a
+  recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
+  where an older run kept no axis (`drawnAgain` false), a DAC's Intermodulation draws no tone's spectrum from its
+  capture, and a run of any page built on its presentation whose record holds no results is shown as that, `results`
+  null and `noResults` true, its recording read only by "Analyse again now"; so is an overlay of one asked
+  `?analysis=measured` (a report or a picture asked for reads it then). Opening a run of the page live listening is on
+  stops live (`live` in the log): what is on show is the run opened. A stored grade is kept with its rule: Noise &
+  hum's run graded by the other rule (`noise.grade`) or against another reference (`snrRef`) than today's keeps its
+  own grade when the limits move (`gradedNow` false). "Analyse again now" (`POST /api/v1/results/{m}/analysis {mode: "analysed again"}`) always analyses the
   recording, never returns the stored results, and releases the controller's lock while it works (the window and the
   API answer meanwhile; the state's `analysing` names the page's run being read); the reply says `"analysed again"`
   only when it was, and where it can't be read the run stays shown as measured and `error` says why (409

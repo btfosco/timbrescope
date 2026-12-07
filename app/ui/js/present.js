@@ -226,7 +226,7 @@
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------
   // (its first column is a row's heading where it names the row: a record, a reading, a channel)
   // a figure: a number with its sign and unit, a bound, or a dash (it stays on one line and is set to the right)
-  const FIG = /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|µs|ms|s|°|frames?))?$/;
+  const FIG = /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|ps|µs|ms|s|°|frames?|ppm|ppm\/s|[mµnp]?W|nV\/√Hz))?$/;
   const cellText = (x) => String(x === null || x === undefined ? '' : x);
   P.isFigure = (t) => t.length <= 24 && /\d|^[—–]$/.test(t) && FIG.test(t);
   // each column right-aligned only where every cell of it is a figure (the producer's numeric columns where it names

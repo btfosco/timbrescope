@@ -4089,7 +4089,7 @@
    ]
   },
   "card_noise_nohum": {
-   "title": "Noise & hum: Noise without the hum",
+   "title": "Noise & hum: Noise less the hum",
    "paras": [
     "The noise in the band through the run's weighting with every mains line clear of the noise taken out. Where the lines' skirts through the window cover the band, or the bins are too coarse to tell the lines from the noise, no figure is given."
    ]

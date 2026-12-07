@@ -375,7 +375,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if x.get("humOther") and per[c].get("value") is None:
             per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains")
         _leaked(per[c], x, "hiss")
-    figs.append(_fig("hiss", f"Noise without the hum, {wt}", per, True, 6,
+    figs.append(_fig("hiss", f"Noise less the hum, {wt}", per, True, 6,
                      detail=[["What", "the band's noise with every mains line clear of it taken out"]]
                      + ([["Where a dash", "the lines' skirts through this window cover the band: a window with lower side lobes reads it"]]
                         if any((C.get(c) or {}).get("hissCovered") for c in "LR") else [])))
@@ -1793,7 +1793,7 @@ CARD_TOPICS = {
     "card_noise_weighted": ("Noise through a weighting", "The same noise through another weighting curve, read RMS: A "
                             "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
                             "most. It is read from the same blocks as the noise."),
-    "card_noise_nohum": ("Noise without the hum", "The noise in the band through the run's weighting with every mains line "
+    "card_noise_nohum": ("Noise less the hum", "The noise in the band through the run's weighting with every mains line "
                          "clear of the noise taken out. Where the lines' skirts through the window cover the band, or the "
                          "bins are too coarse to tell the lines from the noise, no figure is given."),
     "card_noise_density": ("Noise density", "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is "
