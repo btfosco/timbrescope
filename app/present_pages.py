@@ -1341,7 +1341,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             for r in p.get("readings") or []:
                 reads.setdefault(str(r.get("key")), {}).setdefault(str(r.get("channel") or "LR"), r)
     figs = []
-    dsd = str(((res.get("dac") or {}).get("record") or {}).get("format") or "").upper().startswith("DSD")
+    dsd = PR.is_dsd(res)
     for i, (want, card) in enumerate(DAC_FIGS.get(f"{m}/dsd") if dsd and f"{m}/dsd" in DAC_FIGS else DAC_FIGS[m]):
         # (a key whose part is named by the run, "jitterSkirt:hi:*": the first reading of it the run kept at one level)
         key = next((k for k in by if re.fullmatch(re.escape(want[:-1]) + r"[^:]+", k)), want) if want.endswith("*") else want
@@ -1809,8 +1809,7 @@ FAMILY_TABLES = {
                       (("h3", "Harmonic 3", "dBc"),), "No harmonic was read.")),
     "jtest": (("skirts", "Skirt as jitter, tone by tone", "Tone", "part",
                (("jitterSkirt", "Jitter RMS", "ns"),), "No skirt was read in this run."),
-              ("pairs", "Sideband pairs called jitter", "Sidebands", _row_label(r"Sidebands at (.+?) as "),
-               (("jitterPeak", "Jitter, peak", "ns"),), "No sideband pair held every check before being called jitter.")),
+              ),
 }
 
 
@@ -1832,7 +1831,7 @@ def _family_rows(res: Dict[str, Any], fam: str) -> Dict[str, Dict[str, Dict[str,
 
 def _family_tables(m: str, res: Dict[str, Any], parts: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
     out = []
-    dsd = str(((res.get("dac") or {}).get("record") or {}).get("format") or "").upper().startswith("DSD")
+    dsd = PR.is_dsd(res)
     for tid, title, first, name_of, fams, empty in FAMILY_TABLES.get(f"{m}/dsd" if dsd else m, ()):
         if name_of == "part":
             order = list(parts or {})
@@ -1979,23 +1978,43 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
         tid, fam = CARD_TABLE.get(f["id"], CARD_TABLE.get(f["id"].split(":")[0], (None, None)))
         rows = []
         per = f.get("per") or {}
-        if set(per) == {"LR"} and {"L", "R"} <= set(rs) and _note_where(rs["L"]) != _note_where(rs["R"]):
+        def place(c: str) -> str:
+            """Where channel c's reading was read: the line's own frequency (J-test), the worst tone (images), else as
+            its notes say."""
+            r = rs.get(c) or rs.get("LR") or {}
+            v = r.get("value")
+            if f["id"] in ("jtest", "jtestControl"):
+                hz = _jtest_line_hz(res, f["id"], c, v)
+                if hz is not None:
+                    tone = _jtest_tone(res)
+                    return f"at {_jline_hz(hz)}" + (f", {_offset_words(hz - tone)} from the tone" if tone is not None else "")
+            if fam == "images" and _ok(v):
+                s = _largest_suffix(res, fam, c, v)
+                if s is not None:
+                    return f"the {_hz_name(_suffix_hz(s))} tone"
+            return _note_where(r)
+        if set(per) == {"LR"} and {"L", "R"} <= set(rs) and place("L") != place("R"):
             # (one figure for both channels, read at two places: each channel its own, never one place for both)
             from . import dacviews as DV
             f["per"] = per = {c: dict(SW._dac_cell(rs[c], DV._Levels(res), False), **{k: v for k, v in per["LR"].items()
                                                                                      if k in ("standing", "why")}) for c in "LR"}
         for x in per.values():                           # (a time as every reading gives it: ps, ns or µs)
             if isinstance(x, dict) and x.get("unit") == "ns" and _ok(x.get("value")):
-                x["text"] = _time_text(float(x["value"]), x.get("bound"))
-                x["unit"] = x["text"].rsplit(" ", 1)[-1]
+                x["text"] = _time_text(float(x["value"]), x.get("bound"))      # (its value and unit stay the run's ns)
         for c, x in per.items():                         # (what limits it, by how far: the signal's own, as sent)
             r = rs.get(c) or rs.get("L") or {}
             mg = (r.get("standing") or {}).get("marginDb") if isinstance(r.get("standing"), dict) else None
             if isinstance(x, dict) and x.get("standing") == "limited by the test signal" and _ok(mg):
                 x["whyWhole"] = x.get("whyWhole") or x.get("why")
-                x["why"] = (f"only {_m(float(mg), 1)} dB over the signal's own" if mg >= 0 else
-                            f"{_m(-float(mg), 1)} dB under the signal's own as sent")
-                f["why"] = PR._figure(f["id"], f["name"], per, f["card"], f["order"])["why"]
+                x["marginSignal"] = float(mg)
+                # (to a tenth, rounded toward the signal's own: never said further from it than it is)
+                x["why"] = (f"only {_m(math.floor(float(mg) * 10 + 1e-9) / 10, 1)} dB over the signal's own" if mg >= 0 else
+                            f"{_m(math.floor(-float(mg) * 10 + 1e-9) / 10, 1)} dB under the signal's own")
+        lim = {c: x for c, x in per.items() if isinstance(x, dict) and _ok(x.get("marginSignal"))}
+        if lim:
+            weak = min(lim, key=lambda c: abs(lim[c]["marginSignal"]))
+            same = len({x["why"] for x in lim.values()}) == 1
+            f["why"] = lim[weak]["why"] if same or weak == "LR" else f"{weak}: {lim[weak]['why']}"
         whys = [str((x or {}).get("whyWhole") or (x or {}).get("why") or "") for x in per.values() if (x or {}).get("value") is None]
         for rx, short in SHORT_WHY:
             if whys and all(rx.search(w) for w in whys):
@@ -2009,11 +2028,8 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
             r = rs.get(c) or rs.get("LR") or (rs.get("L") if c == "LR" else None) or {}
             if not isinstance(x, dict) or x.get("value") is None:
                 continue
-            w = _note_where(r)
-            if w and f["id"] in ("jtest", "jtestControl") and _jtest_tone(res) and _hz_of(w[3:]) is not None:
-                # (a line beside the J-test's tone: how far from the tone, and which side)
-                off = _hz_of(w[3:]) - _jtest_tone(res)
-                w += f", {_hz_name(abs(off))} {'below' if off < 0 else 'above'} the tone" if abs(off) > 1e-6 else ", on the tone"
+            # (a merged card is said where both channels were read alike: place() is the same for both, or it was split)
+            w = place(c if c != "LR" else "L")
             if w and not x.get("where"):
                 x["where"] = w
             if tid in by_id and fam:
@@ -2025,13 +2041,6 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
                     if tt == tid and s is not None:
                         name = (name_of or _peaks_row)(s, (_family_rows(res, fam).get(s) or {}).get("L") or next(iter((_family_rows(res, fam).get(s) or {"": None}).values())))[1]
                 rows += [i for i, row in enumerate(by_id[tid]["rows"]) if name is not None and str(row[0]).lower() == name.lower()]
-        if tid in by_id and fam == "images" and rows:
-            # (the worst tone's row: the card says which tone it is)
-            for c, x in per.items():
-                if isinstance(x, dict) and x.get("value") is not None:
-                    s = _largest_suffix(res, fam, c if c != "LR" else "L", x.get("value"))
-                    if s is not None:
-                        x["where"] = f"the {_hz_name(_suffix_hz(s))} tone"
         if tid in by_id and not rows and f["id"] in ACROSS:
             rows = list(range(len(by_id[tid]["rows"])))          # (a figure over every row: every row is it)
         if tid in by_id and not rows and f.get("stimulus") in (names or {}):
@@ -2046,11 +2055,66 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
             f["table"], f["rows"] = tid, sorted(set(rows))
 
 
+def _jitter_pairs(res: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Each sideband pair the analysis read as jitter, called or not: its peak jitter on each channel, and whether it
+    was called jitter, by the verdict the analysis kept with it (its first reason where it was not)."""
+    rows: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for r in _dac_readings_of(res, "jitterPeak:"):
+        rows.setdefault(str(r["key"]), {})[str(r.get("channel") or "LR")] = r
+    out = []
+    for k, x in rows.items():
+        r0 = next(iter(x.values()))
+        m = re.search(r"Sidebands at (.+?) as ", str(r0.get("label") or ""))
+        said = {}
+        for c in "LR":
+            v = next((str(n) for n in (x.get(c) or {}).get("notes") or [] if re.match(r"(?:Not c|C)alled jitter", str(n))), "")
+            said[c] = ("yes" if v.startswith("Called") else "no" if v else "")
+        why = next((str(n).split(": ", 1)[1].split("; ")[0].rstrip(".") for c in "LR" for n in (x.get(c) or {}).get("notes") or []
+                    if str(n).startswith("Not called jitter: ")), "")
+        called = said["L"] if said["L"] == said["R"] else "; ".join(f"{c} {w}" for c, w in said.items() if w)
+        out.append([m.group(1) if m else k.split(":", 1)[1]] + [_dac_cell_text(x[c], "ns") if c in x else DASH for c in "LR"]
+                   + [called, why[:1].upper() + why[1:]])
+    if not out:
+        return []
+    return [{"id": "pairs", "title": "Sideband pairs read as jitter", "head": ["Sidebands", "L", "R", "Called jitter", "Why not"],
+             "top": [["", 1], ["Jitter, peak", 2], ["", 2]], "numeric": [1, 2], "rows": out,
+             "note": "A pair is called jitter only where it is symmetric, scales with the tone and is gone at digital zero.",
+             "empty": "No sideband pair was read."}]
+
+
 def _jtest_tone(res: Dict[str, Any]) -> Optional[float]:
-    """The J-test's tone: the middle of the lines read beside it (they lie in pairs either side), as its table has it."""
-    hz = sorted(f for f in (_suffix_hz(s) for s in list(_family_rows(res, "jtest")) + list(_family_rows(res, "jtestControl")))
-                if f is not None)
-    return (hz[0] + hz[-1]) / 2.0 if hz else None
+    """The J-test's tone: a quarter of the rate its signal was played at (the signal's period is four samples), from
+    the run's stored signal; None where the run kept no rate for it."""
+    sig = ((((res.get("dac") or {}).get("record") or {}).get("signals")) or {}).get("jtest") or {}
+    rate = (sig.get("spec") or {}).get("rate")
+    return float(rate) / 4.0 if _ok(rate) else None
+
+
+def _jtest_line_hz(res: Dict[str, Any], fam: str, c: str, value: Any, near: Optional[float] = None) -> Optional[float]:
+    """A J-test line's own frequency as the run's record keeps it: the line whose level is the reading's (the largest),
+    or the line nearest a key's rounded frequency."""
+    rec = next(((p.get("record") or {}).get("jtest") for p in (res.get("dac") or {}).get("results") or []
+                if p.get("procedure") == "lowlevel.x14_jtest"), None) or {}
+    lines = (((rec.get(fam) or {}).get(c) or {}).get("lines")) or []
+    if _ok(value):
+        hit = [x for x in lines if _ok(x.get("dbc")) and abs(float(x["dbc"]) - float(value)) < 1e-6]
+        if hit:
+            return float(hit[0]["hz"])
+    if near is not None:
+        hit = [x for x in lines if _ok(x.get("hz")) and abs(float(x["hz"]) - near) < 1.0]
+        if hit:
+            return float(hit[0]["hz"])
+    return None
+
+
+def _jline_hz(f: float) -> str:
+    """A J-test line's frequency, to a hertz: "10.795 kHz"."""
+    return f"{f / 1000:.3f}".rstrip("0").rstrip(".") + " kHz" if f >= 1000 else f"{f:.0f} Hz"
+
+
+def _offset_words(off: float) -> str:
+    """A line's signed offset from the tone, to a tenth of a hertz: "−229.7 Hz", "+1.1484 kHz" never."""
+    return ("+" if off > 0 else MINUS if off < 0 else "") + f"{abs(off):.1f} Hz"
 
 
 def _jtest_lines(res: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -2060,8 +2124,9 @@ def _jtest_lines(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     sufs = sorted({s for s in list(jt) + list(ct) if _suffix_hz(s) is not None}, key=lambda s: _suffix_hz(s))
     if not sufs:
         return []
-    hz = [_suffix_hz(s) for s in sufs]
-    tone = (hz[0] + hz[-1]) / 2.0
+    hz = [_jtest_line_hz(res, "jtest", "L", None, _suffix_hz(s)) or _jtest_line_hz(res, "jtestControl", "L", None, _suffix_hz(s))
+          or _suffix_hz(s) for s in sufs]
+    tone = _jtest_tone(res)
     rows = []
     for s, f in zip(sufs, hz):
         cells, notes = [], []
@@ -2071,8 +2136,7 @@ def _jtest_lines(res: Dict[str, Any]) -> List[Dict[str, Any]]:
                 cells.append(_dac_cell_text(r, "dBc") if r else DASH)
                 if r and r.get("value") is None and r.get("reason") and str(r["reason"]) not in notes:
                     notes.append(str(r["reason"]))
-        off = f - tone
-        rows.append([_hz_name(f), (("+" if off > 0 else MINUS if off < 0 else "") + _hz_name(abs(off))) if off else "0 Hz"] + cells
+        rows.append([_jline_hz(f), _offset_words(f - tone) if tone is not None else DASH] + cells
                     + ["; ".join(notes)[:1].upper() + "; ".join(notes)[1:]])
     return [{"id": "lines", "title": "The lines beside the tone, J-test and control", "head": ["Line", "From the tone", "L", "R", "L", "R", "Note"],
              "top": [["", 2], ["J-test, dBc", 2], ["Control, dBc", 2], ["", 1]], "numeric": [1, 2, 3, 4, 5], "rows": rows,
@@ -2089,7 +2153,7 @@ def _own_tables(m: str, res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[s
     """What a page's procedure keeps in its record and no reading carries, as rows: Noise modulation's levels played,
     each with whether it was read and its tone's level as read."""
     if m == "jtest":
-        return _jtest_lines(res)
+        return _jtest_lines(res) + _jitter_pairs(res)
     if m != "nmod":
         return []
     rec = next(((p.get("record") or {}).get("noiseModLow") for p in (res.get("dac") or {}).get("results") or []

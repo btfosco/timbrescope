@@ -97,7 +97,7 @@ def test_every_reason_s_cell_reads_cold_and_has_a_hover_line():
 
 def test_the_checks_line_names_what_failed_where_and_the_why_cell_gives_the_short_reason():
     p = present("a")
-    assert p["checkTable"]["failedNames"] == ["Dropouts at 0 dBFS on the +18 dBV range"]          # (by its fault: 0.11.0)
+    assert p["checkTable"]["failedNames"] == ["A dropout at 0 dBFS on the +18 dBV range"]          # (by its fault: 0.11.0; one record, one dropout: 0.13.0)
     js = JS["present.js"]
     assert "(above)" not in js and "said above" not in js and "see the notice above" not in js
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
@@ -215,7 +215,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
     # the readings that hold that record, counted as "Every reading" counts them: a reading a row, both channels in it
     # (changed on purpose: it counted each channel, 36 beside the record's 18)
-    assert "18 readings use this record; they are kept and marked." in t, t
+    assert "18 readings use this record; they are kept, each noted." in t, t
     assert "Measure again" in t
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
     assert "does not show which of them" in r["do"] and "cable" in r["do"]
@@ -412,7 +412,7 @@ def test_one_capture_named_two_ways_is_one_record_and_records_that_differ_leave_
     n3 = next(x for x in PR.present("thd", dict(got, results=res3))["notices"] if x["level"] == "bad")
     assert n3["text"].startswith("Dropouts in 2 records."), n3["text"]
     assert PR.present("thd", got)["notices"][0]["text"].startswith(
-        "A dropout at 0 dBFS on the +18 dBV range: a splice in the samples. 18 readings use this record; they are kept and marked.")
+        "A dropout at 0 dBFS on the +18 dBV range: a splice in the samples. 18 readings use this record; they are kept, each noted.")
 
 
 def test_the_two_ranges_cell_says_what_is_true_beside_its_table_and_thresholds_are_about():

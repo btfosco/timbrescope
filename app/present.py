@@ -677,6 +677,15 @@ _DAC_PROCS = ("aes17.thdn", "aes17.dynamic_range", "aes17.gain_matching", "aes17
 _DAC_CARDS = ("thdn", "dynamicRange", "enob", "gainMatching", "polarityTwoTone")
 
 
+def is_dsd(res: Optional[Dict[str, Any]]) -> bool:
+    """A DSD run: by the format its record keeps, else (an older record that keeps none) by its procedures, DSD's own."""
+    d = (res or {}).get("dac") or {}
+    fmt = str(((d.get("record") or {}).get("format")) or d.get("format") or "")
+    if fmt:
+        return fmt.upper().startswith("DSD")
+    return any(str(p.get("procedure") or "").startswith("dsd.") for p in d.get("results") or [])
+
+
 def page_procedures(page: str, res: Optional[Dict[str, Any]] = None) -> tuple:
     """The procedures whose readings a DAC page shows as its figures: Level & distortion's own list, else the page's
     procedures (app.dacanalyse) less the checks, whose readings are their evidence; a DSD run of a page only a DAC
@@ -684,7 +693,7 @@ def page_procedures(page: str, res: Optional[Dict[str, Any]] = None) -> tuple:
     if page == "thd":
         return _DAC_PROCS
     from . import dacanalyse as DA
-    dsd = str((((res or {}).get("dac") or {}).get("record") or {}).get("format") or "").upper().startswith("DSD")
+    dsd = is_dsd(res)
     if dsd and page in DAC_ONLY and f"{page}/dsd" in DA.PROCEDURES:
         page = f"{page}/dsd"
     return tuple(p for p in DA.PROCEDURES.get(page) or () if not p.startswith(("checks.", "turnback.", "path.")))
@@ -719,6 +728,10 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
                 by_key[k].append(dict(r, procedure=p.get("procedure"), _parts=_part_names((p.get("record") or {}).get("parts"))))
     headline = list(d.get("headline") or []) if page == "thd" else []
     cards = [k for k in headline] + [k for k in _DAC_CARDS if k not in headline and k in by_key] if page == "thd" else []
+    if page in DAC_ONLY:
+        # (an older record's headline reading kept only in channels: a figure, from them, as its old tile gave it)
+        order += [k for k in d.get("headline") or [] if k not in by_key and k not in order
+                  and any(_ok(((res.get("channels") or {}).get(c) or {}).get(k)) for c in "LR")]
     figures = []
     named0 = {x["id"]: x["name"] for x in stimuli}
     unverified = any((p.get("record") or {}).get("polarityRelativeToUnverifiedInput") for p in results)
@@ -743,6 +756,20 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
             for r in rs:
                 c = r.get("channel") or ""
                 per[c or "LR"] = _dac_cell(r, levels, unverified)
+            for c in [c for c in "LR" if per and "LR" not in per and c not in per]:
+                # (an older record: this channel's figure kept only in channels, its bound in channelBounds, its unit
+                # the other channel's reading's; as the old tile gave it)
+                v = ((res.get("channels") or {}).get(c) or {}).get(k)
+                b = ((d.get("channelBounds") or {}).get(c) or {}).get(k)
+                unit = str(rs[0].get("unit") or "") or _unit_of(results, k)
+                if not _ok(v):
+                    per[c] = cell(None, "—", why="not read on this channel", standing="not measured")
+                elif not unit:
+                    per[c] = cell(None, "—", why="the result gave this figure without its unit", standing="not measured")
+                else:
+                    per[c] = cell(float(v), (f"{b} " if b in ("<", ">") else "") + T.num(float(v), unit, toward=T.TOWARD.get(b)), unit,
+                                  bound=b if b in ("<", ">") else None, standing="a bound" if b in ("<", ">") else None,
+                                  why="a bound" if b in ("<", ">") else "")
         stim = _dac_stimulus_of(rs[0] if rs else {"key": k}, tests, l1)
         if stim is None and k.startswith("repeat:"):            # a repeat: the stimulus of the figure it repeats
             base = next((f for f in figures if f["id"] == k.split(":")[1]), None)
@@ -1120,7 +1147,9 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
                 o.update(trace="reduced", stimuli=None, per=None, reduced=None)
         if page == "noise" or page in DAC_ONLY:
             out = [o for o in out if o["id"] != "kept"]
-        for vid, v in views.items():
+        kept_only = {str(s.get("view")): {"title": str(s.get("view"))} for p in procs for s in p.get("series") or []
+                     if s.get("view") and str(s.get("view")) not in views} if page in DAC_ONLY else {}
+        for vid, v in list(views.items()) + list(kept_only.items()):
             if vid in names or vid in ("spectrum-near", "spectrum-log") or any(o["id"] == vid for o in out):
                 continue
             out.append({"id": vid, "name": PAGE_VIEW_NAMES.get(vid) or str(v.get("title") or vid).split(":")[0], "trace": "reduced",
@@ -1664,7 +1693,10 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     # the checks that failed or were noted, by name and where, for the one line that counts them ("1 failed: No
     # dropouts at 2 tones")
     # a failed check by its fault ("Dropouts in 6 records"), never its own name ("No dropouts at 6 records")
-    failed = [(FAULT_NAMES[r["family"]] + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
+    def one_record(r: Dict[str, Any]) -> bool:          # (the records it names, each once whatever its minus sign)
+        return len({str(a).replace(MINUS, "-") for a in r.get("at") or []}) <= 1
+    failed = [(("A dropout" if one_record(r) else FAULT_NAMES[r["family"]])
+               + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
                if r["family"] in FAULT_NAMES else r["name"] + " failed" + (r["where"] or ""))
               for r in rows_run + rows_tone if r["label"] == "failed"]
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
@@ -1754,11 +1786,11 @@ def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, 
     want = set()
     for lb in labels:
         m = re.fullmatch(r"(.+?)(?:,? (one range up|read again))?", str(lb))
-        want.add((m.group(1), m.group(2) or ""))
+        want.add((m.group(1).replace(MINUS, "-"), m.group(2) or ""))
 
     def uses(text: str) -> bool:
         return any((m.group(1), m.group(2) or "") in want
-                   for m in re.finditer(r"record of ([\w:.\-]+)(?:, (one range up|read again))?", str(text)))
+                   for m in re.finditer(r"record of ([\w:.\-−]+)(?:, (one range up|read again))?", str(text).replace(MINUS, "-")))
     held, flagged = set(), set()
     for p in ((res or {}).get("dac") or {}).get("results") or []:
         for r in p.get("readings") or []:
@@ -1800,7 +1832,7 @@ def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:
         why = (f"the analyzer is characterised only to {_m(held, 0)} dB under its input range's top" if _ok(held)
                else "the analyzer's saved characterisation has no figure for them")
     return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: {why}.", "why": why[:1].upper() + why[1:] + ".",
-            "head": f"{n} readings not judged"}
+            "head": f"{n} reading{'s' if n != 1 else ''} not judged"}
 
 
 def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[str, str], figures: Sequence[Dict[str, Any]],
@@ -1822,26 +1854,27 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
         if r["family"] == "continuity":
             ms = [k for k in checks if k["id"] in r["members"] and k["label"] == "failed"]
             places = list(dict.fromkeys(a for k in ms for a in k.get("atNames") or []))
-            codes = list(dict.fromkeys(a for k in ms for a in k.get("at") or []))
+            codes = list(dict.fromkeys(str(a).replace(MINUS, "-") for k in ms for a in k.get("at") or []))
             touched = _touched(res, codes)
-            where = (" at " + places[0]) if len(places) == 1 else f" in {len(places)} records" if places else ""
+            # (one record or several by the records the check named, never by how many names they share)
+            where = (" at " + places[0]) if len(codes) == 1 and places else f" in {len(codes)} records" if codes else ""
             w, k = touched["withheld"], touched["flagged"]
             touch = ("" if len(codes) != 1 or not (w or k) else
-                     f" {w + k} readings use this record: {w} withheld, {k} kept and marked." if w and k else
+                     f" {w + k} readings use this record: {w} withheld, {k} kept, each noted." if w and k else
                      f" {w + k} reading{'s use' if w + k != 1 else ' uses'} this record; "
-                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept and marked'}.")
+                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept, each noted'}.")
             look = f"if it fails there again, check {src['look']}"
             r["do"] = f"Measure again; {look}: this run does not show which of them it was."
             for k in ms:                           # (each failed member of it: the same first step and the same look)
                 k["do"] = r["do"]
             # (the kind of finding only where it is one record's: several records, the rows say each)
             # (one name for it: a dropout, as the check "No dropouts" names it; what the record found beside it)
-            first = (f"A dropout{where}: {_found_words(checks, r)[:1].lower() + _found_words(checks, r)[1:]}." if len(places) <= 1
+            first = (f"A dropout{where}: {_found_words(checks, r)[:1].lower() + _found_words(checks, r)[1:]}." if len(codes) <= 1
                      else f"Dropouts{where}.") + touch
             text = f"{first} Measure again; {look}."
             if len(text) > NOTICE_MAX:
                 text = f"{first} Measure again."
-            head = f"A dropout{where}" if len(places) <= 1 else f"Dropouts{where}"
+            head = f"A dropout{where}" if len(codes) <= 1 else f"Dropouts{where}"
             out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text), "head": head,
                         "rows": [r["id"]], "action": None})
             continue
