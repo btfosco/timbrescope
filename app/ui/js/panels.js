@@ -619,7 +619,7 @@
   };
   // the four other pages only a DAC plays: what each measures
   const WHAT_HINTS = {
-    nmod: { 'Signal modulation (6.4.4)': 'Noise beside a tone just under the band’s top, against the tone’s level.', 'Low-level noise modulation (6.4.5)': 'The noise under a low tone, stepped down in level: how far it moves.', Both: 'Both, one after the other.' },
+    nmod: { 'Signal modulation (6.4.4)': 'Noise beside a tone at half the upper band-edge, against the tone’s level.', 'Low-level noise modulation (6.4.5)': 'The noise under a low tone, stepped down in level: how far it moves.', Both: 'Both, one after the other.' },
     oob: { 'Out-of-band noise': 'Noise above the band, up to what the capture reads.', Images: 'Images of tones folded about the sample rate.', 'Filter response': 'The reconstruction filter’s pass band, edge and stop band.', 'One high tone': 'A high tone seen wide: its images and harmonics.', 'Peaks and headroom': 'Peaks between samples, and the headroom left over full scale.', 'Impulse and step': 'The filter’s impulse and step.', 'Compression against frequency': 'How far a full-scale tone falls short, frequency by frequency.', All: 'Every one of these, one after the other.' },
     lowlevel: { 'Low-level tone': 'A tone a few LSB high, its waveform.', Staircase: 'The smallest steps of the codes, one at a time.', 'Tone on an offset': 'A low tone moved along the codes by an offset.', 'Idle tones': 'Tones the DAC makes by itself from very low signals.', Truncation: 'Whether the DAC keeps every bit it is given.', All: 'Every one of these, one after the other.' },
   };

@@ -192,7 +192,7 @@ def test_every_row_the_old_page_and_the_report_gave_is_in_every_reading(name):
         assert len(o["rows"]) == len(n["rows"]), (o["title"], n["title"])
         for a, b in zip(o["rows"], n["rows"]):
             for x, y in zip(a[1:], b[1:]):              # (each figure as the report gives it; codes put as their names)
-                if re.match(r"^[<>]?\s?[−+]?\d", str(x)):
+                if re.match(r"^[<>]?\s?[−+]?\d", str(x)) and len(str(x)) <= 40 and not re.match(r"^\d+(?:\.\d+)+: ", str(x)):
                     assert str(x) == str(y) or str(x).split(" ")[0] in str(y), (o["title"], a, b)
     assert "Headline readings" in new or not r["results"]["dac"].get("headline")
     for key in r["results"]["dac"].get("headline") or []:
@@ -517,3 +517,20 @@ def test_a_table_row_says_how_its_reading_stands_as_every_reading_does():
     assert "L: limited by the test signal; between −115 and −88.3 dBc" in row[-1], row
     t = pres("dc_nmod")["tables"][0]
     assert t["allRows"] == ["Not judged"] and all(r[-1] == "" for r in t["rows"])
+
+
+def test_no_design_section_or_code_is_left_in_the_page_s_words():
+    """"Departs from 10.4: is not optional for DSD (10.3 S12)", "7.6 does not measure", "the gate of 8.4", "the fitted
+    line of square": each said in words."""
+    for name in ALL:
+        s = json.dumps(pres(name), ensure_ascii=False)
+        bad = re.findall(r".{20}(?:\b\d{1,2}\.\d+(?:\.\d+)? (?:does|reads|allows)|\(\d{1,2}\.\d+ S\d+\)|Departs from \d|"
+                         r"line of square\b|the gate of \d|\bK\d\b|reason not recorded: The).{10}", s)
+        assert bad == [], (name, bad[:3])
+
+
+def test_the_signal_modulation_tone_is_named_by_its_frequency_at_half_the_band_edge():
+    p = pres("dc_nmod")
+    s = next(x for x in p["stimuli"] if x["id"] == "sigmod")
+    assert s["name"] == "9.998 kHz at −5 dBFS", s["name"]
+    assert "band's top" not in json.dumps(p, ensure_ascii=False) and "band's top" not in json.dumps(HELP["card_nmod_sig"])

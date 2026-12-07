@@ -186,9 +186,21 @@ _CLAUSE_OF = re.compile(r"\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\
 _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 
+# a design section or a check's code where the words name a thing: said as the thing (the record itself keeps them)
+_SECTION_WORDS = ((re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"), "The comparison through a low-pass is required for DSD"),
+                  (re.compile(r"\bthe gate of \d+(?:\.\d+)+ does not apply"), "the clock's gate does not apply"),
+                  (re.compile(r"\(\d+(?:\.\d+)+ does not measure its response"), "(the characterisation does not measure its response"),
+                  (re.compile(r"\b\d+(?:\.\d+)+ does not measure its response"), "the characterisation does not measure its response"),
+                  (re.compile(r"(?<=Departures), \d+(?:\.\d+)+\b"), ""),
+                  (re.compile(r"(?:(?<=^)|(?<=from ))\d+(?:\.\d+)+: (?=[A-Za-z])"), ""),
+                  (re.compile(r"\breason not recorded: (?=The comparison through a low-pass)"), ""))
+
+
 def public(text: str) -> str:
     """Words as the page prints them: a standard named without its clause numbers, no design reference in brackets,
     no check or procedure code."""
+    for rx, put in _SECTION_WORDS:
+        text = rx.sub(put, text)
     text = _SECTION_SAYS.sub("", _PAGE_REF.sub("", text))
     t = _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _CITED_TAIL.sub("", _DECIDED.sub("", text))))
     return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", t)))
@@ -1200,7 +1212,7 @@ def _by_name(text: str, named: Dict[str, str]) -> str:
         name = named[code]
         # (a part whose code is a word of the language, "floor", "square": its name only where the words name a part,
         # "the record of floor", "around floor:", or the whole text; never the word in a sentence, "the floor")
-        if code in WORD_CODES and text.strip() != code and not re.search(r"(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of) $", text[:at]) \
+        if code in WORD_CODES and text.strip() != code and not re.search(r"(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of|line of) $", text[:at]) \
                 and not text[m.end():].startswith(":"):
             return code
         # (one pass, so a name is never named again; and never inside the words of its own name already there:

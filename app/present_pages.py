@@ -1279,7 +1279,7 @@ def dac_stimulus_names(stimuli: List[Dict[str, Any]]) -> None:
 PART_ROLES = {"image": "for the images", "sweep0": "at full scale, for compression", "sweep20": "for compression",
               "filter": "for the filter", "t20": "the reference", "t0": "the reference", "wide": "seen wide",
               "hi": "for jitter", "mid": "for jitter", "floor": "for the floor", "trunc": "for truncation"}
-KIND_NAMES = {"sigmod": "the tone near the band's top", "jtest": "the J-test", "jtest-control": "the J-test's control",
+KIND_NAMES = {"sigmod": "the tone at half the upper band-edge", "jtest": "the J-test", "jtest-control": "the J-test's control",
               "lowlevel-undithered": "the low-level tone", "lowlevel": "the low-level tone", "staircase": "the staircase",
               "noise": "periodic noise", "impulse": "an impulse", "square": "a square wave"}
 
@@ -1298,8 +1298,11 @@ def dac_only_names(stimuli: List[Dict[str, Any]], res: Dict[str, Any]) -> None:
             s["name"] = (f"{_hz(s['hz'])} at {level}" if level else _hz(s["hz"])) + (
                 ", the other modulator profile" if ":profile" in s["id"] else "")
         elif kind == "sigmod":
+            # (0.4999 of the upper band-edge it was made for, at 5 dB under full scale: by its frequency and level)
             from dac.signals import tones as TN
-            s["name"] = f"{KIND_NAMES[kind]} at {NM.level_name(TN.SIGMOD_DBFS)}"
+            edge = params.get("band_edge_hz")
+            s["name"] = (f"{_hz_name(TN.SIGMOD_SHARE * float(edge))} at {NM.level_name(TN.SIGMOD_DBFS)}" if _ok(edge)
+                         else f"{KIND_NAMES[kind]} at {NM.level_name(TN.SIGMOD_DBFS)}")
         elif kind == "offset-tone" and _ok(params.get("offset_lsb")) and _ok(spec.get("bits")):
             s["name"] = f"the tone on {PR._sg(float(params['offset_lsb']) / 2 ** (int(spec['bits']) - 1), 3).rstrip('0').rstrip('.')} of full scale"
         elif kind == "slow-sweep":
@@ -2556,7 +2559,7 @@ CARD_TOPICS = {
                        "the group delay varies across it."),
     "card_dac_gain": ("Gain stability", "How far the DAC's gain moved over the run, the tone read again and again. Each "
                       "reading is a row under Every reading."),
-    "card_nmod_sig": ("Signal modulation noise", "A tone just under the band's top at 5 dB under full scale; the output "
+    "card_nmod_sig": ("Signal modulation noise", "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output "
                       "rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The "
                       "card is the loudest band, and where it is; each band is a row under Every reading."),
     "card_nmod_low": ("Low-level noise modulation", "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum "

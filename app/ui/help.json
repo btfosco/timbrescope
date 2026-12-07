@@ -4385,7 +4385,7 @@
   "card_nmod_sig": {
    "title": "Noise modulation: Signal modulation noise",
    "paras": [
-    "A tone just under the band's top at 5 dB under full scale; the output rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under Every reading."
+    "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under Every reading."
    ]
   },
   "card_nmod_low": {
