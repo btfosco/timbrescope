@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -475,8 +476,12 @@ def test_a_dac_s_idle_noise_card_carries_its_margin_and_no_card_repeats_it():
     F = figs(p)
     assert not F["#ownMargin"]["card"] and F["idleNoiseZeroCodes"]["card"]
     cards = [f for f in p["figures"] if f["card"]]
-    assert len({(f.get("said") or {}).get("reason") for f in cards if (f.get("said") or {}).get("reason")}) == \
-        len([f for f in cards if (f.get("said") or {}).get("reason")])
+    # (no card repeats another: never the same figures with the same reason; two readings at one margin over the
+    # analyzer's own say it in the one wording, "only 4.5 dB clear of the analyzer's own", each of its own figures)
+    said = [(tuple(sorted((c, x.get("text")) for c, x in f["per"].items())), (f.get("said") or {}).get("reason")) for f in cards]
+    assert len(set(said)) == len(said)
+    margins = {(f.get("said") or {}).get("reason") for f in cards if "clear of the analyzer's own" in str((f.get("said") or {}).get("reason"))}
+    assert all(re.fullmatch(r"only \d+\.\d dB clear of the analyzer's own", m) for m in margins), margins
 
 
 def test_a_dac_s_lines_take_the_mains_the_run_read_and_a_range_in_the_table_as_on_its_card():

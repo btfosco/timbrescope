@@ -640,7 +640,11 @@ def test_each_card_s_i_is_two_or_three_sentences_about_that_figure_and_the_guide
             used.add(f["topic"])
             first = HELP[f["topic"]]["paras"][0]
             assert "tile" not in first.lower() and len(re.findall(r"[.!?](?:\s|$)", first)) <= 3, (name, f["id"], f["topic"])
-    # every topic written is one a figure of these fixtures opens (none written for nothing)
+    # every topic written is one a figure of these fixtures, or of the pages only a DAC plays, opens (none written for
+    # nothing)
+    import test_present_dacpages as DP
+    for name in DP.ALL:
+        used |= {f["topic"] for f in DP.pres(name)["figures"]}
     assert set(PP.CARD_TOPICS) - used <= {"card_imd_tones"}, set(PP.CARD_TOPICS) - used
 
 

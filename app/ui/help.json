@@ -3840,7 +3840,7 @@
    "hover": "Each one-step rise of a slow staircase, read for its rise.",
    "title": "Smallest steps rise in order",
    "paras": [
-    "A slow staircase of the smallest steps (one LSB at a time) is played and each step's level read. Confirmed when every step rises clear of its scatter; failed when one falls by more than its scatter; inconclusive when a step moves within it.",
+    "A slow staircase of the smallest steps (one LSB at a time) is played, averaged over its cycles, and each step's level read, channel by channel. Confirmed when every step rises by more than three times the scatter of a rise; failed when one falls by that much; inconclusive when a step moves less.",
     "Earlier versions called this check “Staircase rises”."
    ]
   },
@@ -4332,6 +4332,114 @@
    "title": "Readings over time, DAC: The DAC's clock",
    "paras": [
     "The DAC's sample clock against the analyzer's, in parts per million, how it drifted, and how far the blocks' timing scatters about the fit."
+   ]
+  },
+  "card_out_noise": {
+   "title": "Out of band: Out-of-band noise",
+   "paras": [
+    "The DAC playing digital zero, its output summed above the audio band up to what the capture reads, in dBV. The card says the band it was summed over."
+   ]
+  },
+  "card_out_images": {
+   "title": "Out of band: Image products",
+   "paras": [
+    "Tones stepped across the band at 20 dB under the maximum usable level; for each, everything above the band against a 997 Hz reference at the same level. The card is the worst tone; each tone is a row under Every reading."
+   ]
+  },
+  "card_out_wide": {
+   "title": "Out of band: Above the band, a high tone",
+   "paras": [
+    "One high tone near the band's top, seen as far as the capture reads: its largest image and its largest harmonic there, each against the tone, and where."
+   ]
+  },
+  "card_out_filter": {
+   "title": "Out of band: The reconstruction filter",
+   "paras": [
+    "Read from noise played in step and from the stepped tones' images: where the pass band ends, how far the stop band cuts at least, and the ripple in between."
+   ]
+  },
+  "card_out_compression": {
+   "title": "Out of band: Compression at full scale",
+   "paras": [
+    "A full-scale tone stepped across the band, each read against the same tone 20 dB lower: how far the full-scale one falls short, and its image. Each tone is a row under Every reading."
+   ]
+  },
+  "card_out_overload": {
+   "title": "Out of band: Output 3 dB over the maximum",
+   "paras": [
+    "A tone asked for 3 dB over the maximum usable level: the output level that comes back. Where the maximum usable level is full scale itself it can't be played."
+   ]
+  },
+  "card_out_peaks": {
+   "title": "Out of band: Peaks between samples",
+   "paras": [
+    "Tones at fractions of the rate whose peaks fall between samples, read against a copy 3 dB lower; and the headroom a square wave's ringing leaves over full scale before it clips."
+   ]
+  },
+  "card_out_dsd": {
+   "title": "Out of band: Above the band, DSD",
+   "paras": [
+    "A DSD stream carries much noise above the audio band. The DAC's output is read in bands above 20 kHz with digital zero played, beside the same bands of the stream as sent; and the DAC's DSD filter, band by band against 1 kHz, with where it is 3 dB down."
+   ]
+  },
+  "card_nmod_sig": {
+   "title": "Noise modulation: Signal modulation noise",
+   "paras": [
+    "A tone just under the band's top at 5 dB under full scale; the output rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under Every reading."
+   ]
+  },
+  "card_nmod_low": {
+   "title": "Noise modulation: Low-level noise modulation",
+   "paras": [
+    "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum usable level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in each band its highest level less its lowest. Beside it, what steady noise alone would show at the same averaging: a figure near that is no modulation."
+   ]
+  },
+  "card_low_tone": {
+   "title": "Low-level signals: The low-level tone",
+   "paras": [
+    "A tone a few steps of the code high, averaged in step over hundreds of periods and set beside the codes sent: its level, and how far its shape departs from theirs, in LSB RMS, noise included."
+   ]
+  },
+  "card_low_stair": {
+   "title": "Low-level signals: The staircase",
+   "paras": [
+    "A slow staircase of the smallest steps, one LSB at a time: each rise read, the least of them, and the largest step's error against a straight line through every step. Each step is a row under Every reading."
+   ]
+  },
+  "card_low_offset": {
+   "title": "Low-level signals: The tone on an offset",
+   "paras": [
+    "A small tone moved along the codes by a DC offset: its level, distortion and noise at each offset, and how far each moves across them. Each offset is a row under Every reading."
+   ]
+  },
+  "card_low_idle": {
+   "title": "Low-level signals: Idle tones",
+   "paras": [
+    "A slow sweep of offsets with almost no signal, the sweep filtered off and what is left searched for lines over the floor, for a waveform unlike noise and for a repeating pattern."
+   ]
+  },
+  "card_low_trunc": {
+   "title": "Low-level signals: Truncation",
+   "paras": [
+    "A low dithered tone averaged in step: the lines related to it, harmonics and their aliases, each seen over the noise. A DAC that drops low bits adds such lines."
+   ]
+  },
+  "card_jt_jtest": {
+   "title": "J-test and jitter: The J-test",
+   "paras": [
+    "A tone at a quarter of the rate with a low-bit square wave under it: the lines beside the tone, the signal's own taken off, each a row under Every reading. Its control plays the tone without the square wave, so a line in both is not caused by the bit pattern. Over USB this shows bit activity coupling into the analogue side, not cable jitter."
+   ]
+  },
+  "card_jt_jitter": {
+   "title": "J-test and jitter: Sidebands and skirts as jitter",
+   "paras": [
+    "A high tone and a middle one: a sideband pair is called jitter only if it is symmetric, scales with the tone and is gone at digital zero, given as peak jitter. The skirt round each tone taken wholly as jitter is an upper bound, RMS."
+   ]
+  },
+  "card_low_dsd": {
+   "title": "Low-level signals: Whose artefact, DSD",
+   "paras": [
+    "The same tone played with two modulator profiles: a harmonic that moves from one to the other comes from the stream or the DAC's handling of it; one that stays is the DAC's own. Beside it, each harmonic at each level, against the stream's own."
    ]
   },
   "card_imd_dim": {

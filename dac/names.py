@@ -246,9 +246,9 @@ INFO = {
                   "it stays flat there; failed when it follows that curve.",
     "bitforbit": "It would compare the codes sent with those the DAC receives. This version does not make this check, so "
                  "no run shows it.",
-    "staircase": "A slow staircase of the smallest steps (one LSB at a time) is played and each step's level read. "
-                 "Confirmed when every step rises clear of its scatter; failed when one falls by more than its "
-                 "scatter; inconclusive when a step moves within it.",
+    "staircase": "A slow staircase of the smallest steps (one LSB at a time) is played, averaged over its cycles, and "
+                 "each step's level read, channel by channel. Confirmed when every step rises by more than three times "
+                 "the scatter of a rise; failed when one falls by that much; inconclusive when a step moves less.",
     "dsdprofile": "The DSD modulator that made the test signals is checked on its own, for repeating patterns, idle "
                   "tones, harmonics and noise against level, overloads and its stability. Failed: that profile is not "
                   "fit to test a DAC with; choose another.",

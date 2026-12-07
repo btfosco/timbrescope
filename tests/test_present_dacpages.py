@@ -1,0 +1,371 @@
+"""The four pages only a DAC plays (Noise modulation, Out of band, Low-level signals, J-test and jitter) drawn from their
+run's presentation (app/present_pages.py, the DAC-only part): their cards each a reading the run stored, said where it
+was read; what they read band by band, tone by tone or line by line as rows of tables, a table's cell reading as its
+card does; their checks named; their notices one a cause; nothing the page said before this version lost (each
+headline reading, each path check's word, every row of the record); a saved run opened without its recording read; and
+every sentence true of each run that can show it (a clean run, a stream that broke, the analyzer not characterised, a
+run at 44.1 kHz and at 192 kHz, a DSD run). The fixtures are runs saved by 0.12.0 on the simulated analyzer."""
+from __future__ import annotations
+
+import copy
+import gzip
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from app import present as PR
+from app import present_pages as PP
+from dac import names as NM
+
+HERE = Path(__file__).resolve().parent / "fixtures" / "present"
+HELP = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+CLEAN = ("dc_nmod", "dc_oob", "dc_lowlevel", "dc_jtest")
+RATES = ("dc_oob_44k", "dc_jtest_44k", "dc_oob_192k")
+DSD = ("dc_oob_dsd", "dc_lowlevel_dsd")
+BROKE = ("dx_nmod_drop", "dx_oob_drop", "dx_lowlevel_drop", "dx_jtest_drop", "dx_nmod_drop2", "dx_lowlevel_drop2", "dx_jtest_drop2")
+NOCHAR = ("dx_nmod_nochar", "dx_oob_nochar", "dx_lowlevel_nochar", "dx_jtest_nochar")
+ALL = tuple(n for n in CLEAN + RATES + DSD + BROKE + NOCHAR if (HERE / f"pages_{n}.json.gz").exists())
+
+
+def rec(name: str) -> dict:
+    with gzip.open(HERE / f"pages_{name}.json.gz", "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def pres(name: str, r: dict = None) -> dict:
+    r = r or rec(name)
+    return PR.present(r["meas"], {"results": r["results"], "verdict": r.get("verdict"), "runId": r.get("id") or "r0001",
+                                  "created": r.get("created"), "appVersion": r.get("appVersion")})
+
+
+def _words(p: dict):
+    out = [n["text"] for n in p["notices"]] + [n["head"] for n in p["notices"]] + [f["text"] for f in p["flags"]]
+    out += [p["line"]["head"], p["line"]["text"], p.get("stopped") or ""]
+    for f in p["figures"]:
+        out += [f["name"], f.get("hover") or "", (f.get("said") or {}).get("reason") or ""]
+        out += [str((c or {}).get(k) or "") for c in f["per"].values() for k in ("text", "why", "where", "alt")]
+    for r in p["checkTable"]["run"] + p["checkTable"]["tone"]:
+        out += [r["name"], r.get("cell") or "", r.get("whyWords") or "", r.get("do") or "", r.get("hover") or ""]
+    for t in p.get("tables") or []:
+        out += [t["title"], t.get("note") or "", t.get("empty") or ""] + [str(h) for h in t["head"]] + [str(c) for row in t["rows"] for c in row]
+    out += [s["name"] for s in p["stimuli"]] + [v["name"] for v in p["views"]] + [s["title"] for s in p.get("record") or []]
+    return [w for w in out if w]
+
+
+def test_the_fixtures_are_there():
+    assert set(CLEAN + BROKE) <= set(ALL), sorted(set(CLEAN + BROKE) - set(ALL))
+    assert all(rec(n).get("appVersion") == "0.12.0" for n in ALL)                 # (saved by the version before this one)
+
+
+# -- what each page is -------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ALL)
+def test_each_page_presents_in_its_own_words_with_no_code_clause_or_file(name):
+    p = pres(name)
+    assert p["kind"] == "tables" and p["source"] == "dac" and p["measurement"] in PR.DAC_ONLY
+    for f in p["figures"]:
+        for c in f["per"].values():
+            assert c.get("standing") in PR.STANDINGS + (None,), (f["id"], c)
+    bad = [w for w in _words(p) if re.search(r"\b[KXS]\d{1,2}\b|\bAES17(?:-\d{4})? \d+\.\d|\(\d+\.\d+(?:\.\d+)?\)|\.wav\b|"
+                                              r"\b(?:lowmod|image|sweep0|offset|hi|mid):[\w.-]|\bsigmod\b|\bL[12]\b|−0\.0+\b(?![\d.])|"
+                                              r"\bNone\b|\bnan\b|digital zero, (?!dither alone)\w|…", w)]
+    assert bad == [], (name, bad[:6])
+    gone = {x["id"] for x in p["missing"]}
+    cards = [f for f in p["figures"] if f["card"] and f["id"] not in gone]
+    assert 1 <= len(cards) <= 6, [f["id"] for f in cards]
+    assert len({f["name"] for f in p["figures"]}) == len(p["figures"])                # (each named apart from its neighbours)
+    assert len({v["name"] for v in p["views"]}) == len(p["views"])
+    assert len({s["name"] for s in p["stimuli"]}) == len(p["stimuli"]), [s["name"] for s in p["stimuli"]]
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_every_card_has_a_hover_line_of_twelve_words_an_i_and_a_reason_of_a_few(name):
+    p = pres(name)
+    for f in p["figures"]:
+        assert f.get("hover") and len(f["hover"].split()) <= 12, (f["id"], f.get("hover"))
+        assert f.get("topic") in HELP, (f["id"], f.get("topic"))
+        assert len(((f.get("said") or {}).get("reason") or "").split()) <= PR.CARD_WORDS, (f["id"], f["said"])
+    for r in p["checkTable"]["run"] + p["checkTable"]["tone"]:
+        assert r["hover"] and len(r["hover"].split()) <= NM.HOVER_MAX and r["topic"] in HELP, r["name"]
+        if r["label"] != "confirmed":
+            assert r.get("whyWords") or r.get("cell"), r["name"]
+
+
+def test_the_cards_are_what_each_page_reads():
+    names = {n: [f["name"] for f in pres(n)["figures"] if f["card"]] for n in CLEAN}
+    assert names["dc_nmod"][:2] == ["Signal modulation noise, largest band", "Low-level noise modulation, largest band"]
+    assert names["dc_oob"][:3] == ["Out-of-band noise, digital zero", "Image products, the worst tone", "Largest image above the band"]
+    assert "Staircase, the smallest rise" in names["dc_lowlevel"] and "Truncation, the strongest line" in names["dc_lowlevel"]
+    assert names["dc_jtest"][:3] == ["J-test, the largest line beside the tone", "Its control, the largest line beside the tone",
+                                     "Sidebands as jitter, the largest"]
+
+
+# -- a card is its reading as stored, said where it was read, and reads in its table as on the card -----------------------
+
+def _reading(r: dict, key: str, ch: str):
+    for p in r["results"]["dac"]["results"]:
+        for x in p.get("readings") or []:
+            if x.get("key") == key and (x.get("channel") or "LR") in ((ch,) if ch != "LR" else ("L", "LR", "")):
+                return x
+    return None
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_a_card_is_its_reading_as_stored_with_its_bound(name):
+    r = rec(name)
+    p = pres(name, r)
+    for f in p["figures"]:
+        if f["id"].startswith("#"):
+            continue
+        for ch, c in f["per"].items():
+            x = _reading(r, f["id"], ch)
+            assert x is not None, (f["id"], ch)
+            if x.get("value") is None:
+                assert c["value"] is None and c["text"] == "—"
+                continue
+            assert c["value"] == x["value"] and (c.get("bound") or None) == (x.get("bound") or None), (f["id"], ch)
+            if x.get("bound") in ("<", ">"):
+                assert c["text"].startswith(x["bound"]) and c["standing"] == "a bound", (f["id"], c)
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_a_card_reads_in_its_table_as_on_the_card_and_marks_its_rows(name):
+    p = pres(name)
+    tables = {t["id"]: t for t in p["tables"]}
+    for f in p["figures"]:
+        if not f.get("table") or not f.get("rows"):
+            continue
+        t = tables[f["table"]]
+        assert all(0 <= i < len(t["rows"]) for i in f["rows"])
+        for ch, c in f["per"].items():
+            if c["value"] is None or f["id"] in PP.ACROSS:
+                continue
+            cells = [c for i in f["rows"] for c in t["rows"][i][1:]]
+            assert c["text"] in cells or (c["text"] + " " + (c.get("unit") or "")).strip() in cells, (name, f["id"], ch, c["text"], cells)
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_a_bound_says_why_from_its_own_notes_never_noise_it_does_not_name(name):
+    r = rec(name)
+    p = pres(name, r)
+    for f in p["figures"]:
+        for ch, c in f["per"].items():
+            if c.get("standing") != "a bound" or f["id"].startswith("#"):
+                continue
+            x = _reading(r, f["id"], ch) or {}
+            notes = " ".join(x.get("notes") or []).lower()
+            if c.get("why") == "under the noise there":
+                assert "noise" in notes or f["id"] in ("jtest", "jtestControl"), (f["id"], notes[:200])
+
+
+def test_a_time_reads_as_every_reading_gives_it_and_two_places_are_never_one():
+    p = pres("dc_jtest")
+    skirt = next(f for f in p["figures"] if f["id"].startswith("jitterSkirt:hi:"))
+    assert all(re.fullmatch(r"< \d+(?:\.\d+)? ps", c["text"]) for c in skirt["per"].values()), skirt["per"]
+    every = [row for sec in p["record"] for row in sec["rows"]]
+    assert any(skirt["per"]["L"]["text"] in str(row[1]) for row in every)
+    r = rec("dc_jtest")
+    for f in p["figures"]:
+        if "LR" in f["per"] and f["per"]["LR"]["value"] is not None:
+            xs = [_reading(r, f["id"], c) for c in "LR"]
+            if all(xs):
+                assert PP._note_where(xs[0]) == PP._note_where(xs[1]), f["id"]
+
+
+# -- rule 1: nothing the old page said is lost -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ALL)
+def test_every_row_the_old_page_and_the_report_gave_is_in_every_reading(name):
+    """The old page's headline tiles (res.dac.headline), its path-check tiles (each check's word and its words) and its
+    foot (the record: format, route, clock, the blocks' averaging) are rows of the record the report prints; every one of
+    those rows is in Every reading, its figures as they were."""
+    from app import dacviews as DV
+    r = rec(name)
+    p = pres(name, r)
+    old = DV.report_section(r["results"])
+    new = {sec["title"]: sec for sec in p["record"]}
+    assert len(old) == len(p["record"])
+    for o, n in zip(old, p["record"]):
+        assert len(o["rows"]) == len(n["rows"]), (o["title"], n["title"])
+        for a, b in zip(o["rows"], n["rows"]):
+            for x, y in zip(a[1:], b[1:]):              # (each figure as the report gives it; codes put as their names)
+                if re.match(r"^[<>]?\s?[−+]?\d", str(x)):
+                    assert str(x) == str(y) or str(x).split(" ")[0] in str(y), (o["title"], a, b)
+    assert "Headline readings" in new or not r["results"]["dac"].get("headline")
+    for key in r["results"]["dac"].get("headline") or []:
+        assert any(f["id"] == key for f in p["figures"]) or len(new.get("Headline readings", {}).get("rows") or []) > 0, key
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_every_path_check_the_old_page_showed_is_a_check_with_its_word(name):
+    r = rec(name)
+    p = pres(name, r)
+    rows = {x["name"]: x for x in p["checkTable"]["run"] + p["checkTable"]["tone"]}
+    for c in r["results"]["dac"].get("paths") or []:
+        name_ = NM.FAMILIES[NM.CHECKS[c["name"]]][0]
+        assert name_ in rows, (c["name"], list(rows))
+        assert rows[name_]["verdict"] == c["word"], (c["name"], rows[name_]["verdict"], c["word"])
+
+
+# -- rule 3: true for every run that can show it ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", [n for n in CLEAN + RATES + ("dc_oob_dsd",) if n in ALL])
+def test_a_clean_run_claims_no_failure(name):
+    p = pres(name)
+    assert not any(n["level"] == "bad" for n in p["notices"]) and not any(f["level"] == "bad" for f in p["flags"])
+    assert "failed" not in p["line"]["head"] and "failed" not in p["checkTable"]["counts"]
+
+
+@pytest.mark.parametrize("name", [n for n in BROKE if n in ALL])
+def test_a_stream_that_broke_is_said_once_and_counted_alike_everywhere(name):
+    p = pres(name)
+    t = p["checkTable"]
+    failed = [r for r in t["run"] + t["tone"] if r["label"] == "failed"]
+    if not failed:
+        pytest.skip("no check could see the dropout in this run")
+    assert p["notices"][0]["level"] == "bad" and p["flags"][0]["level"] == "bad"
+    assert p["line"]["head"] == f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed"
+    assert t["counts"].get("failed") == len(failed) == t["failedCount"]
+    assert any(n["text"].startswith(("A dropout", "Dropouts")) for n in p["notices"])
+
+
+@pytest.mark.parametrize("name", [n for n in NOCHAR + BROKE if n in ALL])
+def test_readings_not_judged_are_one_count_everywhere(name):
+    p = pres(name)
+    n = next((x for x in p["notices"] if x.get("cause") == "characterisation"), None)
+    own = next((r for r in p["checkTable"]["run"] if r.get("family") == "own"), None)
+    if n is None:
+        assert own is None or own["label"] in ("confirmed", "none") or not (own.get("count") or {}).get("by", {}).get("not judged")
+        return
+    k = n["count"]
+    assert re.match(rf"^{k} readings? ", n["text"]) and n["head"].startswith(f"{k} reading")
+    assert (own.get("count") or {}).get("by", {}).get("not judged") == k
+
+
+def test_a_page_at_another_rate_names_what_its_own_run_played():
+    for name in [n for n in RATES if n in ALL]:
+        r = rec(name)
+        p = pres(name, r)
+        sig = r["results"]["dac"]["record"]["signals"]
+        for s in p["stimuli"]:
+            hz = ((sig.get(s["id"]) or {}).get("spec") or {}).get("freq")
+            if hz and s["name"][0].isdigit():
+                assert PP._hz(hz) in s["name"] or PP._hz_name(hz) in s["name"], (name, s)
+        if "44" in name:
+            assert not any("48 kHz" in w for w in _words(p) if "Hz at" in w), name
+
+
+def test_a_dsd_run_names_its_levels_in_db_sa_cd():
+    for name in [n for n in DSD if n in ALL]:
+        p = pres(name)
+        levels = [s["name"] for s in p["stimuli"] if (s.get("level") or {}).get("value") is not None]
+        assert levels and all("dB SA-CD" in x and "dBFS" not in x for x in levels), levels
+
+
+def test_a_reason_that_runs_long_is_said_short_on_its_card_and_whole_in_its_detail():
+    r = rec("dc_oob")
+    p = pres("dc_oob", r)
+    ov = next((f for f in p["figures"] if f["id"] == "overloadLevel"), None)
+    if ov and ov["per"].get("LR", {}).get("value") is None:
+        assert ov["said"]["reason"] == "no room above the maximum usable level"
+        assert "L1" not in ov["said"]["reason"]
+
+
+# -- rule 2: a saved run opens as measured, its recording never read ---------------------------------------------------------
+
+@pytest.fixture
+def saved(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    c.new_project("Saved runs", {"dut": "none"})
+    path = Path(c.session.path)
+    pj = json.loads((path / "project.json").read_text(encoding="utf-8"))
+    ids = {}
+    (path / "runs").mkdir(exist_ok=True)
+    names = [n for n in ALL] + ["none"]
+    for i, name in enumerate(names, start=1):
+        r = copy.deepcopy(rec(name if name != "none" else "dc_oob"))
+        rid = f"r{i:04d}"
+        r["id"] = rid
+        if name == "none":
+            r["results"] = None                             # (a record kept with no results)
+        (path / "runs" / f"{rid}.json").write_text(json.dumps(r), encoding="utf-8")
+        pj["runs"].append({"id": rid, "meas": r["meas"], "created": r["created"], "summary": "", "verdict": None,
+                           "appVersion": r.get("appVersion")})
+        ids[name] = rid
+    pj["runCount"] = len(names)
+    (path / "project.json").write_text(json.dumps(pj), encoding="utf-8")
+    c.close_project()
+    c.open_project(str(path))
+    yield c, ids
+    c.shutdown()
+
+
+def test_opening_a_saved_run_of_these_pages_reads_nothing_of_its_recording(saved, monkeypatch):
+    """Each run opened as a person opens it, its page asked for again, its overlay as measured, another axis and another
+    view chosen, the run opened once more: the analysis and the loading of the recording are counted, and neither is
+    called. A run kept with no results says so and offers to analyse it, never another run's figures."""
+    from app import dacanalyse as DA
+    from app import engine as E
+    c, ids = saved
+    calls = {"analyse": 0, "raw": 0}
+
+    def count(k):
+        def f(*a, **kw):
+            calls[k] += 1
+            raise AssertionError(f"{k} called on opening")
+        return f
+    monkeypatch.setattr(DA, "analyse", count("analyse"))
+    for m in list(E.ANALYSE):
+        monkeypatch.setitem(E.ANALYSE, m, count("analyse"))
+    monkeypatch.setattr(type(c.session), "raw", lambda self, rid: count("raw")())
+    for name, rid in ids.items():
+        if name == "none":
+            continue
+        got = c.open_run(rid)
+        m = got["measurement"]
+        assert got["runId"] == rid and got["analysis"] == "as measured" and got["present"]["mode"]["runId"] == rid, name
+        assert got["results"] == c.session.run_record(rid)["results"], name
+        assert c.results(m)["present"]["figures"], name
+        c.run_results(rid, "measured")
+        c.patch_settings({m: {"view": [v for v in __import__("app.settings", fromlist=["SCHEMA"]).SCHEMA[m]["view"].choices][-1]}})
+        assert c.results(m)["runId"] == rid
+    got = c.open_run(ids["none"])
+    assert got.get("noResults") and got["results"] is None and got["runId"] == ids["none"] and "present" not in got
+    assert calls == {"analyse": 0, "raw": 0}, calls
+
+
+def test_the_counting_test_would_catch_a_page_that_reads_its_recording(saved, monkeypatch):
+    """The control: Out of band taken off the pages built on their presentation (as it was before this version), opening
+    its run (one whose reads changed since, so its stored result does not stand) reads the recording again, and the
+    count sees it."""
+    from app import dacanalyse as DA
+    c, ids = saved
+    monkeypatch.setattr(PR, "PAGES", tuple(x for x in PR.PAGES if x != "oob"))
+    monkeypatch.setattr(c, "_stored_as_read", lambda m, rid: None)
+    seen = []
+    monkeypatch.setattr(type(c.session), "raw", lambda self, rid: seen.append(rid) or (_ for _ in ()).throw(AssertionError("read")))
+    monkeypatch.setattr(DA, "analyse", lambda *a, **k: seen.append("analyse"))
+    try:
+        c.open_run(ids["dc_oob"])
+    except Exception:
+        pass
+    assert seen, "the control saw nothing read"
+
+
+# -- the old drawing is gone for these pages ---------------------------------------------------------------------------------
+
+def test_the_old_tiles_of_these_pages_are_gone_and_the_dac_check_page_keeps_its_own():
+    root = Path(__file__).resolve().parents[1] / "app" / "ui" / "js"
+    tl = root.joinpath("tiles.js").read_text(encoding="utf-8")
+    assert "QA.DAC_ONLY.forEach((p) => { T[p] = (res) => dacTiles(res, p); });" not in tl
+    assert "T.dac = (res) => dacTiles(res, 'dac');" in tl
+    assert set(PR.DAC_ONLY) <= set(PR.PAGES) and set(PR.DAC_ONLY) <= set(PR.TABLED)
+
+
+def test_every_card_topic_is_in_the_guide_as_written():
+    for k, v in PP.card_topics().items():
+        assert HELP.get(k) == v, k

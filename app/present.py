@@ -26,9 +26,10 @@ from . import limits as LM
 from dac import text as T
 
 V = 2
-PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend")      # the pages the window draws from `present`
+DAC_ONLY = ("nmod", "oob", "lowlevel", "jtest")         # the measurement pages only a DAC plays (not its check page)
+PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend") + DAC_ONLY      # the pages the window draws from `present`
 SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
-TABLED = ("noise", "imd", "trend")                       # ... and those whose readings are rows of tables (app.present_pages)
+TABLED = ("noise", "imd", "trend") + DAC_ONLY            # ... and those whose readings are rows of tables (app.present_pages)
 TONELESS = SWEEPS + TABLED                               # a DAC run's page that draws no one tone's spectrum (its parts
 #                                                          are no sine kept for display: nothing of its recording read)
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
@@ -153,6 +154,8 @@ def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[s
     reading can show"; else "at most this" or "at least this"); the standing's own word otherwise (never a guess)."""
     if standing == "limited by the analyzer" and of:
         return f"limited by the analyzer's own {of}"
+    if standing == "between":                      # (what lies between: the figure's own range, beside it)
+        return "within the range given"
     if standing == "a bound" and bound in ("<", ">", "≥"):
         return "below what this reading can show" if bound == "<" and noisy else "at most this" if bound == "<" else "at least this"
     return str(standing or "")
@@ -674,18 +677,22 @@ _DAC_PROCS = ("aes17.thdn", "aes17.dynamic_range", "aes17.gain_matching", "aes17
 _DAC_CARDS = ("thdn", "dynamicRange", "enob", "gainMatching", "polarityTwoTone")
 
 
-def page_procedures(page: str) -> tuple:
+def page_procedures(page: str, res: Optional[Dict[str, Any]] = None) -> tuple:
     """The procedures whose readings a DAC page shows as its figures: Level & distortion's own list, else the page's
-    procedures (app.dacanalyse) less the checks, whose readings are their evidence."""
+    procedures (app.dacanalyse) less the checks, whose readings are their evidence; a DSD run of a page only a DAC
+    plays, its DSD procedures."""
     if page == "thd":
         return _DAC_PROCS
     from . import dacanalyse as DA
+    dsd = str((((res or {}).get("dac") or {}).get("record") or {}).get("format") or "").upper().startswith("DSD")
+    if dsd and page in DAC_ONLY and f"{page}/dsd" in DA.PROCEDURES:
+        page = f"{page}/dsd"
     return tuple(p for p in DA.PROCEDURES.get(page) or () if not p.startswith(("checks.", "turnback.", "path.")))
 
 
 def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[str, Any]:
     from . import dacviews as DV
-    procs = page_procedures(page)
+    procs = page_procedures(page, res)
     d = res.get("dac") or {}
     record = d.get("record") or {}
     levels = DV._Levels(res)
@@ -756,7 +763,10 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
         title = _section_title(sec.get("title") or "")
         record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
                                            if NM.family(sec.get("title") or "")[0] else {}),
-                       "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
+                       "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) if i or not str(row[0]).startswith("Procedures whose parts")
+                                 else str(x) for i, x in enumerate(row)] if not str(row[0]).startswith("Procedures whose parts") else
+                                [row[0], "; ".join(SECTION_PLAIN.get(p.strip(), p.strip()) for p in str(row[1]).split(";"))] + list(row[2:])
+                                for row in sec.get("rows") or []],
                        "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
     # (a signal's row opens with its kind, "zero", which is also the dithered part's code: each said as its own part)
     pnames = [x["name"] for x in stimuli]
@@ -897,8 +907,22 @@ def _tones(results: Sequence[Dict[str, Any]], tests: Dict[str, Any], l1: Optiona
     return out
 
 
+# the procedures of the pages only a DAC plays (and their DSD forms) by their plain names, where the report's title is
+# their code ("X14 jtest", "S5 ultrasonic"): the page names a section by what it reads
+SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts as jitter", "X6 waveform": "The low-level tone",
+                 "X7 staircase": "The staircase", "X8 offset": "The tone on an offset", "X8 idle tones": "Idle tones",
+                 "X27 truncation": "Truncation", "X9 wide": "A high tone, seen wide", "X10 filter": "The reconstruction filter",
+                 "X11 impulse": "Impulse and step", "X12 peaks": "Peaks between samples", "X13 folding": "Where harmonics fold",
+                 "X25 compression": "Compression against frequency", "X23 repeat": "Repeatability",
+                 "S5 ultrasonic": "DSD: noise above the band", "S6 filter": "DSD: the low-pass filter",
+                 "S12 lowpass": "DSD: readings with and without the low-pass", "S15 above band": "DSD: what the stream carries above the band",
+                 "S13 whose": "DSD: whose low-level noise", "S14 low level": "DSD: low-level linearity"}
+
+
 def _section_title(title: str) -> str:
     """A report section's title as the page names it: a check's or a procedure's code put as its plain name."""
+    if title in SECTION_PLAIN:
+        return SECTION_PLAIN[title]
     fam, plain = NM.family(title)
     if fam is not None:
         return plain
@@ -1043,7 +1067,8 @@ REDUCED_WHY = "the raw capture was not kept: what the run kept is drawn, the flo
 # the names of the views the other DAC pages keep of their own (app.dacviews), plain and distinct
 PAGE_VIEW_NAMES = {"phase": "Phase less a straight line", "delay": "Group delay", "imd": "Products, pair by pair",
                    "mtdist": "Multitone, gap by gap", "stability": "Gain over time", "clock-s-ns": "Clock timing over time",
-                   "lowpass": "With and without the low-pass"}
+                   "lowpass": "With and without the low-pass",
+                   "autocorr": "Autocorrelation"}
 
 
 def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Optional[Dict[str, Any]] = None,
@@ -1084,15 +1109,32 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
         for o in out:
             # (Noise & hum's spectrum is the run's own of digital zero, as its page drew it: no tone's capture in its
             # place, a tone being the least of what it plays)
-            if o["id"] == "spectrum" and (o["trace"] == "none" or page == "noise") and (views.get("spectrum") or {}).get("series"):
+            # (and a page only a DAC plays: its spectrum is its procedure's own, drawn as the run kept it, never one tone's
+            # capture: nothing of its recording is read for it)
+            if o["id"] == "spectrum" and (o["trace"] == "none" or page == "noise" or page in DAC_ONLY) and (views.get("spectrum") or {}).get("series"):
                 o.update(trace="reduced", stimuli=None, per=None, reduced=None)
-        if page == "noise":
+        if page == "noise" or page in DAC_ONLY:
             out = [o for o in out if o["id"] != "kept"]
         for vid, v in views.items():
             if vid in names or vid in ("spectrum-near", "spectrum-log") or any(o["id"] == vid for o in out):
                 continue
             out.append({"id": vid, "name": PAGE_VIEW_NAMES.get(vid) or str(v.get("title") or vid).split(":")[0], "trace": "reduced",
                         "stimuli": None, "per": None, "reduced": None})
+    if page in DAC_ONLY:
+        # a page only a DAC plays: its own views first, in the order its Graph setting lists them, a view with nothing
+        # kept left out; two views of one name told apart by what they draw
+        from . import plots as PL
+        own = list((PL.DAC_VIEW_MAP.get(page) or {}).values())
+        out = [o for o in out if o["trace"] != "none" or (o.get("stimuli") or [])]
+        out.sort(key=lambda o: own.index(o["id"]) if o["id"] in own else len(own))
+        for o in out:
+            # (a view of another quantity of one of its views, "compression-hz-db-re-the-total": that view's name and
+            # what it draws, "Compression, residual re the total (dB re the total)")
+            title = str(((views.get(o["id"]) or {}).get("title")) or "")
+            base = next((x for x in out if o["id"] != x["id"] and o["id"].startswith(x["id"] + "-")), None)
+            if base is not None and ": " in title:
+                what = title.split(": ", 1)[1].split(" against ")[0]
+                o["name"] = base["name"] + ", " + what[:1].lower() + what[1:]
     return out
 
 
@@ -1106,6 +1148,8 @@ def _one_why(f: Dict[str, Any]) -> str:
 
 def _by_name(text: str, named: Dict[str, str]) -> str:
     """A record's name with each part's code put as the stimulus it played ("t1 one range up": "−1 dBFS one range up")."""
+    if any("-" in c for c in named):               # (a code as the record's words print it, its minus sign U+2212)
+        named = dict(named, **{c.replace("-", MINUS): n for c, n in named.items() if "-" in c and c.replace("-", MINUS) not in named})
     codes = sorted(named, key=len, reverse=True)
     if not codes:
         return text
@@ -1318,7 +1362,7 @@ def _reading_of(d: Dict[str, Any], c: Dict[str, Any]) -> Optional[Dict[str, Any]
 # THD+N. A harmonic, or a reading held against the larger of two figures (the two-ranges check), names none
 LIMIT_OF = {"snr": "noise", "dynamicRange": "noise", "dynamicRangeRemovedBins": "noise", "dynamicRangeNoNotch": "noise",
             "dynamicRangeUnweighted": "noise", "drA": "noise", "drUnweighted": "noise", "dr468Qp": "noise",
-            "k1DynamicRange": "noise", "k1IdleNoise": "noise", "idleNoise": "noise",
+            "k1DynamicRange": "noise", "k1IdleNoise": "noise", "idleNoise": "noise", "idleNoiseZeroCodes": "noise",
             "thdn": "THD+N", "thdnRemovedBins": "THD+N", "thdnUp": "THD+N", "thdnAgain": "THD+N", "sinad": "THD+N",
             "enob": "THD+N", "k1Thdn": "THD+N"}
 

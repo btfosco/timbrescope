@@ -202,8 +202,11 @@
     const reason = f.said && f.said.reason ? `<div class="pc-why">${esc(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
-    const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${QA.keepUnits(esc(f.name))}</span>` : `<span>${QA.keepUnits(esc(f.name))}</span>`;
-    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : ''}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
+    // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
+    const words = String(f.name).split(' '), last = words.pop(), info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : '';
+    const inner = (words.length ? QA.keepUnits(esc(words.join(' '))) + ' ' : '') + `<span class="nw">${QA.keepUnits(esc(last))}${info}</span>`;
+    const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${inner}</span>` : `<span>${inner}</span>`;
+    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f)}</div>`
       + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Graded: ${escNb(p.grade.rule)}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
@@ -664,7 +667,7 @@
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const notices = P.notices(page);
     const notes = notices.length ? `<div class="notices" role="group" aria-label="Notices">${notices.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
-    const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(gone.map((x) => (x.name || x) + (x.why ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', '))}</div>` : '';
+    const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(gone.map((x) => (x.name || x) + (x.why && !/^not measured in this run$/i.test(x.why) ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', '))}</div>` : '';
     const allOpen = everyOpen(page);
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : p.mode.analysis === 'analysed again'
       ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`

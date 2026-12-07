@@ -2253,32 +2253,45 @@
       for (const pg of READ_AT_PAGES) said.push(pg + ': ' + await readAtSizes(pg));
       return said.join(' · ');
     });
+    // the four pages only a DAC plays: drawn from their run's presentation, as every page of a DAC run
+    const presentRead = async (page) => {
+      await until('its cards and checks', () => ($('#tiles .pc') || $('#tiles .pc-missing')) && $('#tiles .checks'));
+      const bad = QA.unreadable(), p = QA.present.of(page);
+      if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
+      if (!p || p.kind !== 'tables' || p.source !== 'dac') throw new Error('no presentation of a DAC run on ' + page);
+      const names = $$('#tiles .pc .pc-name');
+      if (names.some((n) => !n.getAttribute('data-tip'))) throw new Error('a card with no hover line');
+      if ($('#tiles .tile') || $('#tiles .dac-foot')) throw new Error('the old tiles drawn beside the cards');
+      const vs = $$('#graphHead [data-act="present-view"]').map((b) => b.getAttribute('data-v'));
+      for (const v of vs) {
+        await click('#graphHead [data-act="present-view"][data-v="' + CSS.escape(v) + '"]');
+        await until('the view ' + v, () => QA.present.view(page) === v && (QA.graph.model() || /^Nothing to draw|No run/.test(($('#plotEmpty') || {}).textContent || '')));
+      }
+      return { p, cards: names.length, vs };
+    };
     [['nmod', 'Noise modulation'], ['oob', 'Out of band'], ['lowlevel', 'Low-level signals']].forEach(([page, title]) => {
-      def(title + ' from the DAC, quick: its tiles readable, every view of its result drawn', async () => {
+      def(title + ' from the DAC, quick: its cards and checks readable, every view of its result drawn', async () => {
         const r = await dacRun(page);
-        const t = await dacTilesRead(r);
-        const vs = await dacViewsDrawn();
-        if (!vs.length) throw new Error('no view to draw: the quick choice ' + JSON.stringify(DAC_QUICK[page]) + ' proves nothing of the views');
+        const t = await presentRead(page);
+        if (!t.vs.length) throw new Error('no view to draw: the quick choice ' + JSON.stringify(DAC_QUICK[page]) + ' proves nothing of the views');
         let more = '';
         if (page === 'oob') {
-          // the peaks test's products (the change from the lower copy) and its lines, each a tile; the parts played
-          // between pilots, each a word under the continuity check
-          const n = (k) => $$('#tiles .tile[data-tile="' + k + '"]').length;
-          if (!n('peaks_products') || !n('peaks_line')) throw new Error('the peaks test’s readings: ' + n('peaks_products') + ' products tiles, ' + n('peaks_line') + ' lines tiles');
-          if (!t.pilots.length) throw new Error('no part says what its pilots found');
-          more = ' · ' + n('peaks_products') + ' products and ' + n('peaks_line') + ' lines tiles, ' + t.pilots.length + ' parts by their pilots (' + t.pilots.join(', ') + ')';
+          // the peaks test's readings a table, a row each fraction of the rate; the stream check a row of the checks
+          const tb = (t.p.tables || []).find((x) => x.id === 'peaks');
+          if (!tb || !tb.rows.length) throw new Error('the peaks test’s readings are no table');
+          if (!((t.p.checkTable || {}).run || []).some((x) => x.family === 'continuity')) throw new Error('no stream check among the checks');
+          more = ' · the peaks table of ' + tb.rows.length + ' rows';
         }
-        return r.results.summary.split('. ')[0] + ' · ' + t.heads + ' tiles, ' + vs.length + ' views' + more;
+        return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views' + more;
       });
     });
-    def('J-test and jitter from the DAC, quick: its tiles readable, every view drawn, then the analyzer’s outputs the source again', async () => {
+    def('J-test and jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again', async () => {
       const r = await dacRun('jtest');
-      const t = await dacTilesRead(r);
-      const vs = await dacViewsDrawn();
+      const t = await presentRead('jtest');
       await settings({ dac: { source: 'Analyzer outputs' } });
       await until('the analyzer’s outputs the source again', () => QA.settings().dac.source === 'Analyzer outputs');
       await confirmHookup();
-      return r.results.summary.split('. ')[0] + ' · ' + t.heads + ' tiles, ' + vs.length + ' views';
+      return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views';
     });
   }
 

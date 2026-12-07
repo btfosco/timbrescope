@@ -446,7 +446,9 @@
   const dacState = () => (QA.S.server && QA.S.server.dac) || {};
   const kHz = (r) => String(+(r / 1000).toFixed(r % 1000 ? 1 : 0)) + ' kHz';
   // What of its own page a digital run reads besides the dac group (app/settings.py DAC_GROUP_READS)
-  const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads', noise: 'Mains, the hum lines it looks for,' };
+  const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads', noise: 'Mains, the hum lines it looks for,',
+    // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
+    nmod: 'what it measures', oob: 'what it measures', lowlevel: 'what it measures, its offsets and the tone’s frequency', jtest: 'the J-test’s word length' };
   // Where the signal comes from, and the device: the 'Signal from' rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
   const sourceRows = (pg) => {
@@ -1401,7 +1403,7 @@
     const rows = list.map((p) => `<div class="preset-row"><span class="pname" title="${esc(p.name + ' · saved ' + String(p.made || '').slice(0, 16).replace('T', ' '))}">${esc(p.name)}</span>${same(p) ? '<span class="chip-in">In use</span>' : ''}<span class="grow"></span>${R.button('Apply', 'preset-apply', `data-name="${esc(p.name)}" title="Put these settings back"${same(p) ? ' disabled' : ''}`)}<button type="button" class="small-btn" data-act="preset-delete" data-name="${esc(p.name)}" title="Delete this saved setup" aria-label="Delete the saved setup ${esc(p.name)}">✕</button></div>`);
     const typed = (ui.pName || '').trim();
     return panel('Saved setups', 'presets', rows.concat([
-      `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" value="${esc(ui.pName || '')}" placeholder="for example, 1 W into 8 Ω" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.')}</div>`,
+      `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" value="${esc(ui.pName || '')}" placeholder="${QA.isDigital(S) ? 'for example, 44.1 kHz, sharp filter' : 'for example, 1 W into 8 Ω'}" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.')}</div>`,
       `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Keep this page’s settings under the name"')}</div></div>`]));
   }
 })();

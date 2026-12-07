@@ -827,13 +827,9 @@
   // signal, not judged); a level in dBFS or dB SA-CD with the volts it makes beside it; the path checks as word tiles, each
   // one of the four words and nothing else; and the record's essentials as a footnote under the tiles.
   QA.DAC_PATH_WORDS = ['confirmed', 'not shown', 'cannot tell', 'failed'];
-  // the tiles of a DAC-only page before it has a run: its headline readings (app.dacanalyse.HEADLINES; lowlevel and
-  // jtest have none there and take the first reading that is not a dash, so a tile of what the page reads stands in)
+  // the tiles of the DAC check page before it has a run: its headline readings (app.dacanalyse.HEADLINES)
   QA.DAC_HEADS = {
     dac: [['l1Dbfs', 'Maximum input level (L1)'], ['l2V', 'Maximum output level (L2)'], ['gainDbVfs', 'Gain'], ['compressionFs', 'Compression at full scale']],
-    nmod: [['sigModNoise', 'Signal modulation noise'], ['noiseModLow', 'Low-level noise modulation']],
-    oob: [['oobNoise', 'Out-of-band noise'], ['images', 'Attenuation of image products'], ['overloadLevel', 'Output 3 dB over the maximum level (L1)']],
-    lowlevel: [['lowtone', 'Low-level signals']], jtest: [['jtest', 'J-test']],
   };
   const DAC_STANDING = { verified: 'verified', bound: 'a bound', 'limited by the analyzer': 'limited by the analyzer', 'limited by the test signal': 'limited by the test signal', 'not judged': 'not judged' };
   const DAC_LEVELS = ['dBFS', 'dB SA-CD'];                    // levels that carry their volts beside them [design 12.7]
@@ -1256,7 +1252,8 @@
     });
     return order.length ? 'Blocks’ overlap, and the averages in effect: ' + order.map((w) => w + ' (' + groups[w].join(', ') + ')').join('; ') : '';
   };
-  QA.DAC_ONLY.forEach((p) => { T[p] = (res) => dacTiles(res, p); });
+  // (the DAC check page's tiles: the four other pages only a DAC plays are drawn from their run's presentation, present.js)
+  T.dac = (res) => dacTiles(res, 'dac');
 
   // Every tile of the run on show, as this page has always drawn them (the same rules: what a clipped run dashes and
   // why, which readings a leak or a widened notch limits, each level's reference point, a bound rounded outward), each

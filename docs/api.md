@@ -2504,6 +2504,26 @@ below say, measurement by measurement, what is in it and which settings shape it
   `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
   `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
   `present` beside it, so its page draws the live view with the same cards and tables.
+  Since 0.13.0 the four pages only a DAC plays, Noise modulation, Out of band, Low-level signals and J-test and jitter
+  (`nmod`, `oob`, `lowlevel`, `jtest`), carry `analysis`, `gradedNow`, `drawnAgain` and `present` too (app/present_pages.py),
+  are shown as measured when put on show, and `POST /api/v1/results/{nmod|oob|lowlevel|jtest}/analysis` sets their mode
+  as for `thd`; a DAC run is their only source. Their `present` is a DAC run's of the pages of tables (`kind: "tables"`,
+  `stimWord`), its figures each a reading the run stored, by its key, with a cell's `where` (the band, tone or line the
+  reading's own notes or label give) and a figure's `table` and `rows`: Noise modulation `sigModNoise`, `noiseModLow`,
+  `noiseModLowExpected`, tables `sigbands`, `lowbands` and `levels` (the levels played, from the procedure's record);
+  Out of band `oobNoise`, `images`, `wideImage`, `stopAtten:1`, `passEdge`, `overloadLevel`, …, tables `images`,
+  `compression`, `peaks`; Low-level signals `lowtoneDbfs`, `lowtoneShape`, `staircaseSmallestStep`, `offsetToneSpread`,
+  `idleSpectrum:slow`, `truncWorst`, …, tables `staircase`, `offsets`, `idle`; J-test and jitter `jtest`,
+  `jtestControl`, `jitter`, `jitterSkirt:hi:<hz>`, …, tables `lines` (each line beside the tone, its offset from the
+  tone, the J-test's and its control's level) and `skirts`, `pairs`; a DSD run of Out of band `ultra20to50k`,
+  `ultra40to100k`, `ultraReach`, `dsdFilterCut` (table `dsdfilter`), of Low-level signals `whose:h2`, `whose:h3`
+  (tables `whose`, `harmonics`, `harmonics3`). A table's cell reads as its card does; a time is in ps, ns or µs as the
+  report gives it. Every other reading is in `present.record`, procedure by procedure, as before. A stimulus is named
+  by what it is ("20 kHz at −1 dBFS", "the J-test", "the tone on +0.5 of full scale"), where the name had said
+  "digital zero" of a part with no level of its own. `present.views` lists the page's own views first, in the order of
+  its Graph setting, a view with nothing kept left out. Their result keys, their stored record and what the report and
+  the CSV read are unchanged; the window no longer draws them with the tiles (`QA.DAC_HEADS` keeps the DAC check
+  page's alone).
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same
@@ -4280,8 +4300,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   opening, as before, under the lock, only where that cannot hold: an analogue run of a page not built on its
   presentation; a digital run of such a page made by an earlier version, or whose reads changed; a run whose record
   holds no results, on a page not built on its presentation; Level & distortion's spectrum drawn again for a changed
-  frequency axis (its readings the stored ones). Noise & hum, Intermodulation and Readings over time read nothing of a
-  recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
+  frequency axis (its readings the stored ones). Noise & hum, Intermodulation and Readings over time (and since 0.13.0
+  the four pages only a DAC plays) read nothing of a recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
   where an older run kept no axis (`drawnAgain` false), a DAC's Intermodulation draws no tone's spectrum from its
   capture, and a run of any page built on its presentation whose record holds no results is shown as that, `results`
   null and `noResults` true, its recording read only by "Analyse again now"; so is an overlay of one asked
