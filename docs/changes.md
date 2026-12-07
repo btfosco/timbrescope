@@ -3,6 +3,58 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.12.0, 7 December 2026: Noise & hum, Intermodulation and Readings over time in the shared form
+
+**What changed.** Noise & hum, Intermodulation and Readings over time are drawn like Level & distortion and the
+sweep pages, for the analyzer's generator and for a DAC run alike: the run's line, one line of flags, a notice only
+where there is something to do, at most six cards, the checks line, the graph. What a run reads as rows is a table
+under "Every reading" and in a card's Detail: the mains hum line by line; each intermodulation product (on a DAC,
+pair by pair); each gap of a multitone, each notch, each step of a sweep; each reading over time. Their tiles are
+gone; every figure, bound, sign and reason the tiles gave is on a card, in its Detail or in "Every reading".
+
+Noise & hum: the noise card follows the Display panel's units and is named by its weighting and detector, with how
+far it stands above the analyzer's own where the analyzer's check kept a figure for the same reading (a dash and
+the reason where it kept none: never a standing borrowed from another weighting or detector). With an external gain
+typed the noise card is referred to the device's input, and every other level card says it is at the analyzer's
+inputs. Every card names its weighting, so a weighted sum of the hum is never read beside an unweighted line as if
+it were smaller. "Other peaks" leaves the mains lines to their own table.
+
+Intermodulation: one card for each method the run read; a DAC's methods and pairs are named by their tones.
+Readings over time: a run made by hand is read by the labels typed and what was stepped.
+
+The after-run checks of these pages are named, each with a hover line and an (i); a notice says the fault and the
+control that cures it. A stored grade is shown with the rule it was graded by, and a limit row shows a run's grade
+only where that whole rule graded it.
+
+A saved run of these pages opens as measured, at once, and nothing of its recording is read (a run that kept no
+results says so and offers "Analyse again now"). On a converter project these pages fold the panels a DAC run does
+not use. The card chooser is "Cards…". The sweep setting "Points" is "Steps", its choices and help with it.
+
+**How far readings move.** Nothing measured moves: every figure is the run's stored reading, with its bound,
+interval and standing as kept. Four things are said differently. A stored grade keeps its own rule: a Noise & hum
+run graded by S/N, or against another reference, is no longer graded again by today's limit when it is opened. A
+DAC page's count of readings not judged counts each reading of the record once, the same in the flags, the notice
+and the checks. A reading under the noise stands "below what this reading can show", another bound "at most this"
+or "at least this". On the graph, a bound is rounded away from what it bounds: a notch filled by a line at
+87.46 dB is marked ">87" (it was "87", with ">87.5" in its popup), and a product under a floor of −80.6 dBc reads
+"<−80" (it was "<−81").
+
+**What programs read now.**
+
+- `present` for `noise`, `imd` and `trend` (both sources): `kind: "tables"`, with `tables` and a figure's `table`,
+  `rows`, `detail` and `note`; `present.grade.rule` (for noise it ends ", at the analyzer's inputs" when an
+  external gain was typed); a cell's bound can be "≥". `docs/api.md` has the whole of it.
+- `POST /api/v1/results/{noise|imd|trend}/analysis` sets their mode; their results carry `analysis`, `gradedNow`
+  and `drawnAgain`; a run kept without results answers `noResults`, also from
+  `GET /runs/{id}/results?analysis=measured`.
+- `GET /api/v1/live/latest` gives Noise & hum's live result its `present`.
+- The settings' labels "Points" and "Points per octave" are "Steps" and "Steps per octave" (keys and values
+  unchanged); new Guide topics for the new checks and cards.
+- A DAC's two digital-zero parts are named "digital zero, dither alone" and "all-zero codes" in its stimuli and
+  record; a DAC page's notice and flag read "N readings of the record not judged"; a new run of a DAC's Noise &
+  hum, Intermodulation or Readings over time keeps the flags its page shows.
+- Stored records, the CSV, the readings and the report's figures are unchanged.
+
 ## Version 0.11.1, 6 December 2026: a setting changed for the next run keeps its own look
 
 **What changed.** A menu whose setting was changed after the run on show ("Next run") was filled with the Run
