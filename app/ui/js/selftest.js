@@ -2091,7 +2091,7 @@
         await nav(pg);
         // (a page drawn from its run's presentation with no run on show has no card to read, as the four pages only a
         // DAC plays before their first run)
-        await until('its tiles', () => $('#tiles .tile, #tiles .pc') || (QA.DAC_ONLY.indexOf(pg) >= 0 && pg !== 'dac' && !(QA.S.server.current || {})[pg]));
+        await until('its tiles on ' + pg, () => $('#tiles .tile, #tiles .pc') || (QA.DAC_ONLY.indexOf(pg) >= 0 && pg !== 'dac' && !(QA.S.server.current || {})[pg]));
         if (!$('#tiles .tile, #tiles .pc')) continue;
         const box = $('#tiles');
         box.classList.remove('clamped');                                         // the readings past the first eight too
