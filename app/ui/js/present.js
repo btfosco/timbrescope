@@ -483,7 +483,8 @@
     if (!p) return [];
     const out = (p.notices || []).slice();
     // (Readings over time on a DAC judges nothing against the analyzer's own: no word of its characterisation there)
-    const w = p.source === 'dac' && page !== 'trend' ? todayChar() : null;
+    // (nor on a page only a DAC plays whose readings its characterisation never judges)
+    const w = p.source === 'dac' && page !== 'trend' && p.judgesOwn !== false ? todayChar() : null;
     if (w && (w.state === 'none' || w.state === 'outOfDate') && !out.some((x) => x.cause === 'characterisation')) {
       out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: 'characterise',
         text: w.state === 'none' ? 'The analyzer is not characterised for these inputs: the next run’s readings will not be judged.' : 'The analyzer’s characterisation is out of date: the next run’s readings will not be judged.' });
@@ -689,7 +690,17 @@
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const notices = P.notices(page);
     const notes = notices.length ? `<div class="notices" role="group" aria-label="Notices">${notices.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
-    const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${escNb(gone.map((x) => (x.name || x) + (x.why && !/^not measured in this run$/i.test(x.why) ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', '))}</div>` : '';
+    // (what the run played and could give no figure for, apart from what it never played; one reason said once for
+    // the cards it holds for)
+    const said = (xs) => {
+      const by = [];
+      xs.forEach((x) => { const w = x.why && !/^not measured in this run$/i.test(x.why) ? QA.present.named(page, P.public(x.why)) : '', g = by.find((b) => b.w === w); if (g) g.n.push(x.name || x); else by.push({ w, n: [x.name || x] }); });
+      return by.map((g) => g.n.join(g.n.length === 2 ? ' and ' : ', ') + (g.w ? ' (' + g.w + ')' : '')).join('; ');
+    };
+    const one = (xs) => xs.map((x) => (x.name || x) + (x.why && !/^not measured in this run$/i.test(x.why) ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', ');
+    const noFig = gone.filter((x) => x.measured === true), notRun = gone.filter((x) => x.measured !== true);
+    const missing = (noFig.length ? `<div class="pc-missing"><b>Measured, no figure:</b> ${escNb(said(noFig))}</div>` : '')
+      + (notRun.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(notRun) : one(notRun))}</div>` : '');
     const allOpen = everyOpen(page);
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : p.mode.analysis === 'analysed again'
       ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`

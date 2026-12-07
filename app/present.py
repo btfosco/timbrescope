@@ -193,7 +193,8 @@ _SECTION_WORDS = ((re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d
                   (re.compile(r"\b\d+(?:\.\d+)+ does not measure its response"), "the characterisation does not measure its response"),
                   (re.compile(r"(?<=Departures), \d+(?:\.\d+)+\b"), ""),
                   (re.compile(r"(?:(?<=^)|(?<=from ))\d+(?:\.\d+)+: (?=[A-Za-z])"), ""),
-                  (re.compile(r"\breason not recorded: (?=The comparison through a low-pass)"), ""))
+                  (re.compile(r"\breason not recorded: (?=The comparison through a low-pass)"), ""),
+                  (re.compile(r"\bit stays: the DAC's own\b"), "it stays as the profile changes"))
 
 
 def public(text: str) -> str:
@@ -1660,6 +1661,11 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         r["scope"] = "tone" if r["cells"] and not flat else "run"
         # where it fell short: only where its weakest members did
         weakest = [m for m in ms if m["label"] == w["label"]]
+        # (a member that names no place, a reading of the whole run, digital zero's: no place said for the row, never
+        # only the places the others name)
+        placed = lambda m: m.get("atNames") or m.get("at") or m.get("part")              # noqa: E731
+        if r["family"] == "limited" and weakest and not all(placed(m) for m in weakest):
+            weakest = []
         r["where"] = _where([p for m in weakest for p in (m.get("atNames") or m.get("at") or ([m["part"]] if m.get("part") else []))],
                             names, "records" if r["family"] == "continuity" else "steps" if any("atRows" in m for m in ms) else "tones")
         heads = [tuple((m.get("evidence") or {}).get("head") or []) for m in ms]
@@ -1749,8 +1755,8 @@ def played_by(res: Optional[Dict[str, Any]]) -> Dict[str, str]:
                                                                       "and the DAC"}
     if route == "Audio device":
         name = str(device or "the audio device")
-        # (on this route the audio device is the DAC itself: never named as though it were a third thing)
-        return {"what": f"this computer's output to {name}", "look": f"the cable and {name}"}
+        # (the device may be the DAC or feed one: both said, as on the other pages)
+        return {"what": f"this computer's output to {name}", "look": f"{name}, its cable and the DAC"}
     if route == "Analyzer outputs":
         return {"what": "the analyzer's own output", "look": "the cable from the analyzer's output and the DAC"}
     return {"what": "the source", "look": "the source, its cable and the DAC"}
@@ -1825,7 +1831,7 @@ _GLITCH_SAID = re.compile(r"holds the record of (.+?), where the block check fla
 def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:
     def one(m):
         recs = [record_name(x.strip(), named, ranges) for x in m.group(1).split("; ")]
-        return (f"holds the record of {' and '.join(recs)}, which the stream check flagged: kept and marked, as what it "
+        return (f"holds the record of {' and '.join(recs)}, which the stream check flagged: kept, as what it "
                 f"found may be the device's")
     return _GLITCH_SAID.sub(one, str(text))
 
@@ -1874,9 +1880,9 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             where = (" at " + places[0]) if len(codes) == 1 and places else f" in {len(codes)} records" if codes else ""
             w, k = touched["withheld"], touched["flagged"]
             touch = ("" if len(codes) != 1 or not (w or k) else
-                     f" {w + k} readings use this record: {w} withheld, {k} kept, each noted." if w and k else
+                     f" {w + k} readings use this record: {w} withheld, {k} kept, noted in Every reading." if w and k else
                      f" {w + k} reading{'s use' if w + k != 1 else ' uses'} this record; "
-                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept, each noted'}.")
+                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept, noted in Every reading'}.")
             look = f"if it fails there again, check {src['look']}"
             r["do"] = f"Measure again; {look}: this run does not show which of them it was."
             for k in ms:                           # (each failed member of it: the same first step and the same look)

@@ -95,12 +95,34 @@ def test_every_card_has_a_hover_line_of_twelve_words_an_i_and_a_reason_of_a_few(
 
 
 def test_the_cards_are_what_each_page_reads():
-    names = {n: [f["name"] for f in pres(n)["figures"] if f["card"]] for n in CLEAN}
-    assert names["dc_nmod"][:2] == ["Signal modulation noise, largest band", "Low-level noise modulation, largest band"]
-    assert names["dc_oob"][:3] == ["Out-of-band noise, digital zero", "Image products, the worst tone", "Largest image above the band"]
-    assert "Staircase, the smallest rise" in names["dc_lowlevel"] and "Truncation, the strongest line" in names["dc_lowlevel"]
-    assert names["dc_jtest"][:3] == ["J-test, the largest line beside the tone", "Its control, the largest line beside the tone",
-                                     "Sidebands as jitter, the largest"]
+    """The two readers' shared lists: a reading before a difference of readings, a band by its frequencies."""
+    every = {n: pres(n) for n in CLEAN + DSD}
+    names = {n: [f["name"] for f in p["figures"] if f["card"]] for n, p in every.items()}
+    shown = {n: [f["name"] for f in p["figures"] if f["card"] and any((x or {}).get("value") is not None for x in f["per"].values())]
+             for n, p in every.items()}
+    assert names["dc_nmod"][:2] == ["Signal modulation noise, the loudest band", "Low-level noise modulation, the largest change"]
+    assert shown["dc_oob"] == ["Out-of-band noise, digital zero", "Image products, the worst tone", "Largest image above the band",
+                               "Stop-band attenuation, the least"]
+    assert shown["dc_lowlevel"] == ["Low-level tone, its level", "Staircase, the smallest rise", "Staircase, the largest step error",
+                                    "Idle tones, the strongest line"]
+    assert "Truncation, the strongest line" in names["dc_lowlevel"]                  # (measured, no figure: said so)
+    assert names["dc_jtest"] == ["J-test, the largest line beside the tone", "Its control, the largest line beside the tone",
+                                 "Sidebands as jitter, the largest", "Skirt as jitter, RMS, the high tone"]
+    assert shown["dc_oob_dsd"] == ["Noise above the band, 20 kHz to 50 kHz", "Noise above the band, 40 kHz to 86.4 kHz",
+                                   "Noise above the band, 20 kHz to 86.4 kHz", "The DSD filter's 3 dB point"]
+    assert shown["dc_lowlevel_dsd"] == ["Harmonic 2 at −60 dB SA-CD", "Harmonic 3 at −60 dB SA-CD",
+                                        "Harmonic 2, its change between modulator profiles", "Harmonic 3, its change between modulator profiles"]
+    assert all(len(s) <= 4 for s in shown.values())
+    card = lambda n, i: next(f for f in every[n]["figures"] if f["id"] == i)            # noqa: E731
+    assert all(x["where"].endswith("against the tone") for x in card("dc_nmod", "sigModNoise")["per"].values())
+    assert {x["where"] for x in card("dc_oob", "stopAtten:1")["per"].values()} == {"searched 26.2 kHz to 69.8 kHz, against 1 kHz"}
+    assert card("dc_oob", "stopAtten:1")["said"]["reason"] == "the floor there limited it"
+    assert {x["where"] for x in card("dc_lowlevel", "idleSpectrum:slow")["per"].values()} == {"over the noise there"}
+    assert card("dc_lowlevel", "lowtoneDbfs")["per"]["L"]["where"] == "its waveform 0.881 LSB RMS off the codes sent"
+    assert {x["where"] for x in card("dc_jtest", next(f["id"] for f in every["dc_jtest"]["figures"] if f["id"].startswith("jitterSkirt:hi")))["per"].values()} \
+        == {"offsets 70.31 Hz to 4.992 kHz summed"}
+    assert [x["text"] for x in card("dc_oob_dsd", "dsdFilterCut")["per"].values()] == ["48.9 kHz", "50.0 kHz"]
+    assert [x["text"] for x in card("dc_oob", "images")["per"].values()] == ["< −91.1 dB", "< −91.0 dB"]
 
 
 # -- a card is its reading as stored, said where it was read, and reads in its table as on the card -----------------------
@@ -270,7 +292,7 @@ def test_a_reason_that_runs_long_is_said_short_on_its_card_and_whole_in_its_deta
     p = pres("dc_oob", r)
     ov = next((f for f in p["figures"] if f["id"] == "overloadLevel"), None)
     if ov and ov["per"].get("LR", {}).get("value") is None:
-        assert ov["said"]["reason"] == "no room above the maximum usable level"
+        assert ov["said"]["reason"] == "maximum usable level too near full scale"
         assert "L1" not in ov["said"]["reason"]
 
 
@@ -380,7 +402,7 @@ def test_a_part_whose_code_is_a_word_is_named_only_where_the_words_name_a_part()
     """Low-level signals plays a part coded "floor" (a 1 kHz tone at −80 dBFS): "the record of floor" names it, "the
     floor" in a sentence stays the word. The window holds the same list."""
     named = {"floor": "1 kHz at −80 dBFS", "staircase": "the staircase"}
-    assert PR._by_name("no line stood out from the floor", named) == "no line stood out from the floor"
+    assert PR._by_name("no line stood out from the noise", named) == "no line stood out from the noise"
     assert PR._by_name("a slip in the record of floor", named) == "a slip in the record of 1 kHz at −80 dBFS"
     assert PR._by_name("floor", named) == "1 kHz at −80 dBFS"
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
@@ -388,7 +410,7 @@ def test_a_part_whose_code_is_a_word_is_named_only_where_the_words_name_a_part()
     assert m and [x.strip().strip("'") for x in m.group(1).split(",")] == list(PR.WORD_CODES)
     p = pres("dc_lowlevel")
     idle = next(f for f in p["figures"] if f["id"].startswith("idleSpectrum"))
-    assert idle["said"]["reason"] == "no line stood out from the floor"
+    assert idle["said"]["reason"] == "no line stood out from the noise"
 
 
 def test_every_reading_names_each_part_as_the_page_does_never_digital_zero_of_a_tone():

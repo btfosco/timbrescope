@@ -4391,7 +4391,7 @@
   "card_nmod_low": {
    "title": "Noise modulation: Low-level noise modulation",
    "paras": [
-    "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum usable level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in each band its highest level less its lowest. Beside it, what steady noise alone would show at the same averaging: a figure near that is no modulation."
+    "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum usable level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in each band its highest level less its lowest. Beside it, what steady noise alone would show at the same averaging: a figure near that is within what steady noise alone gives."
    ]
   },
   "card_low_tone": {
@@ -4439,7 +4439,7 @@
   "card_low_dsd": {
    "title": "Low-level signals: Whose artefact, DSD",
    "paras": [
-    "The same tone played with two modulator profiles: a harmonic that moves from one to the other comes from the stream or the DAC's handling of it; one that stays is the DAC's own. Beside it, each harmonic at each level, against the stream's own."
+    "The same tone played with two modulator profiles: a harmonic that moves from one to the other comes from the stream or the DAC's handling of it; one that stays does not depend on the profile. Beside it, each harmonic at each level, against the stream's own."
    ]
   },
   "card_imd_dim": {

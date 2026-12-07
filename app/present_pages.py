@@ -1191,15 +1191,15 @@ DAC_FIGS = {
             ("oobNoiseReL2", False), ("wideHarmonic", False), ("wideResidual", False),
             ("atHalfRate", False), ("stopEdge", False), ("passDeviation", False), ("ripple", False),
             ("headroomClip:mls", False)),
-    "lowlevel": (("lowtoneDbfs", True), ("staircaseSmallestStep", True), ("idleSpectrum:slow", True), ("truncWorst", True),
-                 ("offsetToneSpread", True), ("lowtoneShape", True), ("lowtone", False), ("staircaseWorstError", False),
+    "lowlevel": (("lowtoneDbfs", True), ("staircaseSmallestStep", True), ("staircaseWorstError", True), ("idleSpectrum:slow", True),
+                 ("truncWorst", True), ("offsetToneSpread", True), ("lowtoneShape", False), ("lowtone", False),
                  ("offsetNoiseSpread", False), ("idleFloor", False), ("truncLines", False)),
     "jtest": (("jtest", True), ("jtestControl", True), ("jitter", True), ("jitterSkirt:hi:*", True),
               ("jitterSkirt:mid:*", False)),
     # (their DSD forms: what the stream carries above the band, and whose a low-level artefact is)
     "oob/dsd": (("ultra20to50k", True), ("ultra40to100k", True), ("ultraReach", True), ("dsdFilterCut", True),
                 ("ultra20to50kSent", False), ("ultra40to100kSent", False), ("ultraReachSent", False)),
-    "lowlevel/dsd": (("whose:h2", True), ("whose:h3", True), ("whoseOffsets", False)),
+    "lowlevel/dsd": (("h2:-60", True), ("h3:-60", True), ("whose:h2", True), ("whose:h3", True), ("whoseOffsets", False)),
 }
 DAC_NAMES = {
     "idleNoise": "Idle channel noise", "powerLine": "Mains hum, every line", "idleNoiseZeroCodes": "Idle noise on all-zero codes",
@@ -1211,8 +1211,8 @@ DAC_NAMES = {
     "groupDelayVariation": "Group delay, its spread", "notchDepth": "Notched noise, the notch's depth",
     "gainStability": "Gain stability", "clockPpm": "Clock offset", "clockDriftOverTime": "Clock drift over the run",
     "clockSigma": "Clock timing scatter", "clockDrift": "Clock drift within a record",
-    "sigModNoise": "Signal modulation noise, largest band", "noiseModLow": "Low-level noise modulation, largest band",
-    "noiseModLowExpected": "What steady noise would read as modulation",
+    "sigModNoise": "Signal modulation noise, the loudest band", "noiseModLow": "Low-level noise modulation, the largest change",
+    "noiseModLowExpected": "Steady noise, the change it shows alone",
     "oobNoise": "Out-of-band noise, digital zero", "oobNoiseReL2": "Out-of-band noise, against the full-level output",
     "images": "Image products, the worst tone", "wideImage": "Largest image above the band",
     "wideHarmonic": "Largest harmonic above the band", "wideResidual": "Everything but the tone, to the reach",
@@ -1226,13 +1226,14 @@ DAC_NAMES = {
     "offsetNoiseSpread": "Tone on an offset, the noise's spread", "idleSpectrum:slow": "Idle tones, the strongest line",
     "idleFloor": "Floor under a −80 dBFS tone", "truncWorst": "Truncation, the strongest line", "truncLines": "Truncation, lines seen",
     "jtest": "J-test, the largest line beside the tone", "jtestControl": "Its control, the largest line beside the tone",
-    "ultra20to50k": "Noise above the band, its lower part", "ultra40to100k": "Noise above the band, its upper part",
-    "ultraReach": "Noise above the band, all the capture reads", "dsdFilterCut": "The DSD filter's 3 dB point",
-    "ultra20to50kSent": "The stream's own, the lower part", "ultra40to100kSent": "The stream's own, the upper part",
-    "ultraReachSent": "The stream's own, all the capture reads", "whose:h2": "Harmonic 2 across the modulator profiles",
-    "whose:h3": "Harmonic 3 across the modulator profiles", "whoseOffsets": "Across small DC offsets",
-    "jitter": "Sidebands as jitter, the largest", "jitterSkirt:hi:*": "Skirt as jitter, the high tone",
-    "jitterSkirt:mid:*": "Skirt as jitter, the middle tone",
+    "ultra20to50k": "Noise above the band, 20 to 50 kHz", "ultra40to100k": "Noise above the band, 40 to 100 kHz",
+    "ultraReach": "Noise above the band, 20 kHz to the capture's reach", "dsdFilterCut": "The DSD filter's 3 dB point",
+    "ultra20to50kSent": "The stream's own, 20 to 50 kHz", "ultra40to100kSent": "The stream's own, 40 to 100 kHz",
+    "ultraReachSent": "The stream's own, 20 kHz to the capture's reach", "whose:h2": "Harmonic 2, its change between modulator profiles",
+    "whose:h3": "Harmonic 3, its change between modulator profiles", "whoseOffsets": "Across small DC offsets",
+    "h2:-60": "Harmonic 2 at −60 dB SA-CD", "h3:-60": "Harmonic 3 at −60 dB SA-CD",
+    "jitter": "Sidebands as jitter, the largest", "jitterSkirt:hi:*": "Skirt as jitter, RMS, the high tone",
+    "jitterSkirt:mid:*": "Skirt as jitter, RMS, the middle tone",
 }
 
 
@@ -1395,6 +1396,8 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 f["why"] = min(lim, key=lambda c: c["marginDb"])["why"]
         if m not in PR.DAC_ONLY:                       # (a page only a DAC plays gives its figures as its tables and the report do)
             _same_decimals(f)
+        else:
+            _same_place(f)
     # the idle noise's margin over the analyzer's own, said on its card (beside it where it is clear of it; its
     # standing's reason says it where it is not), never on a card of its own
     marg = next((f for f in figs if f["id"] == "#ownMargin"), None)
@@ -1453,7 +1456,59 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": f.get("short") or PR._one_why(f)} for f in figs if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("text") in ("—", "") and (x or {}).get("standing") != "withheld"
         for x in f["per"].values())]
+    if m in PR.DAC_ONLY:
+        # (what the run played and could give no figure for, apart from what it never played; on Noise modulation the
+        # weak tones that could not be timed, said as that)
+        untimed = m == "nmod" and any(str(a).startswith("lowmod:") for k in (res.get("dac") or {}).get("paths") or []
+                                      if k.get("name") == "continuity" for a in (k.get("figures") or {}).get("notChecked") or [])
+        for x in out["missing"]:
+            if untimed and x["id"] in ("noiseModLow", "noiseModLowExpected") and str(x["why"]).startswith("fewer than two levels"):
+                x["why"] = "the weak tones could not be timed on this route"
+            x["measured"] = not NOT_PLAYED.search(str(x["why"]))
+        # (whether any reading of this page is of a kind its characterisation judges: only then is the next run's
+        # characterisation worth a word)
+        out["judgesOwn"] = any(r.get("standing") is not None and str(r.get("key") or "").split(":")[0] not in NEVER_JUDGED
+                               for p in (res.get("dac") or {}).get("results") or [] if p.get("procedure") in PR.page_procedures(m, res)
+                               for r in p.get("readings") or [])
     return out
+
+
+# a card's reason that says the run never played its part (else it played it and could give no figure)
+NOT_PLAYED = re.compile(r"within 3 dB of full scale|was played|not measured in this run|not asked")
+
+
+_NUM_TEXT = re.compile(r"^([<>]\s)?([+−-]?)(\d+(?:\.(\d+))?)(\s.+)$")
+
+
+def _same_place_row(texts: List[str], values: List[Any]) -> List[str]:
+    """A row's channels to the same place, as their card reads them."""
+    per = {str(i): {"text": x, "value": v} for i, (x, v) in enumerate(zip(texts, values)) if _ok(v)}
+    _same_place({"per": per})
+    return [per[str(i)]["text"] if str(i) in per else x for i, x in enumerate(texts)]
+
+
+def _same_place(f: Dict[str, Any]) -> None:
+    """The channels of one card read to the same place ("< −91.1" beside "< −91.0", "48.9 kHz" beside "50.0 kHz"): each
+    to the larger count of decimals, a bound rounded outward (a "<" up, a ">" down), the rest to nearest. Its value
+    stays the run's."""
+    cells = [c for c in (f.get("per") or {}).values() if isinstance(c, dict) and _ok(c.get("value"))]
+    got = [(c, _NUM_TEXT.match(str(c.get("text") or ""))) for c in cells]
+    if len(got) < 2 or not all(g for _, g in got) or len({g.group(5) for _, g in got}) != 1 or len({g.group(1) for _, g in got}) != 1:
+        return
+    dps = [len(g.group(4) or "") for _, g in got]
+    dp = max(dps)
+    if len(set(dps)) < 2:
+        return
+    for c, g in got:
+        shown = float(g.group(3)) * (-1.0 if g.group(2) in ("−", "-") else 1.0)
+        v = float(c["value"])
+        scale = shown / v if v else 1.0                  # (a text in another unit than its value: ps of a value in ns)
+        scale = 10.0 ** round(math.log10(abs(scale))) if scale else 1.0
+        x = v * scale * 10 ** dp
+        b = (g.group(1) or "").strip()
+        x = (math.ceil(x - 1e-9) if b == "<" else math.floor(x + 1e-9) if b == ">" else round(x)) / 10 ** dp
+        num = f"{abs(x):.{dp}f}"
+        c["text"] = (g.group(1) or "") + (MINUS if x < 0 else "") + num + g.group(5)
 
 
 def _same_decimals(f: Dict[str, Any]) -> None:
@@ -1854,9 +1909,11 @@ def _family_tables(m: str, res: Dict[str, Any], parts: Optional[Dict[str, str]] 
             for fam, _, unit in fams:
                 x = got[fam].get(s) or {}
                 said_by: Dict[str, str] = {}
-                for c in "LR":
-                    r = x.get(c) or x.get("LR")
-                    cells.append(_dac_cell_text(r, unit) if r else DASH)
+                pair = [x.get(c) or x.get("LR") for c in "LR"]
+                texts = _same_place_row([_dac_cell_text(r, unit) if r else DASH for r in pair],
+                                        [(r or {}).get("value") for r in pair])
+                for c, r, shown in zip("LR", pair, texts):
+                    cells.append(shown)
                     if r and r.get("value") is None and r.get("reason") and str(r["reason"]) not in notes:
                         notes.append(str(r["reason"]))
                     said_by[c] = _cell_standing(r) if r and r.get("value") is not None else ""
@@ -1892,12 +1949,12 @@ def _bound_why(rs: Dict[str, Dict[str, Any]], ch: str, bound: str) -> str:
     if "no clipping up to the highest" in notes:
         return "no clipping up to the most played"
     if "meets the reference trace" in notes:
-        return "reaches the floor a tone shows there"
+        return "the floor there limited it"
     key = str(r.get("key") or "").split(":")[0]
     if re.search(r"under the noise|clear of the noise|over the noise", notes) or key in ("jtest", "jtestControl"):
         return "under the noise there"
     if key == "idleSpectrum":
-        return "no line stood out from the floor"
+        return "no line stood out from the noise"
     return "at most this" if bound == "<" else "at least this"
 
 
@@ -1980,7 +2037,7 @@ CARD_TABLE = {"compression": ("compression", "compression"), "headroomClip": (No
               "offsetToneSpread": ("offsets", None), "offsetNoiseSpread": ("offsets", None), "idleSpectrum": ("idle", None),
               "stopAtten": (None, None), "whose": ("whose", "whose")}
 # a card's dash whose reason runs long, said short on the card (the whole reason in its Detail): by the reason's words
-SHORT_WHY = ((re.compile(r"^L1 is .* less than 3 dB"), "no room above the maximum usable level"),
+SHORT_WHY = ((re.compile(r"^L1 is .* less than 3 dB"), "maximum usable level too near full scale"),
              (re.compile(r"^no sideband pair holds every check"), "no sideband pair passed every check"),
              (re.compile(r"^one period only"), "one period only: no noise to judge by"),
              (re.compile(r"^fewer than two levels read"), "fewer than two levels read"),
@@ -2002,6 +2059,7 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
         for r in p.get("readings") or []:
             reads.setdefault(str(r.get("key")), {}).setdefault(str(r.get("channel") or "LR"), r)
     by_id = {t["id"]: t for t in tables}
+    judged = judges_own(res)
     for f in figs:
         rs = reads.get(f["id"]) or {}
         tid, fam = CARD_TABLE.get(f["id"], CARD_TABLE.get(f["id"].split(":")[0], (None, None)))
@@ -2020,8 +2078,11 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
             if fam == "images" and _ok(v):
                 s = _largest_suffix(res, fam, c, v)
                 if s is not None:
-                    return f"the {_hz_name(_suffix_hz(s))} tone"
-            return _note_where(r)
+                    return f"the {_hz_name(_suffix_hz(s))} tone" + _against(r)
+            own = _card_where(f["id"], r, rs, res, c)
+            if f["id"].startswith("stopAtten"):
+                return own                               # (the range searched, never "round 48 kHz")
+            return ", ".join(x for x in (_note_where(r), own) if x)
         if set(per) == {"LR"} and {"L", "R"} <= set(rs) and place("L") != place("R"):
             # (one figure for both channels, read at two places: each channel its own, never one place for both)
             from . import dacviews as DV
@@ -2030,6 +2091,7 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
         for x in per.values():                           # (a time as every reading gives it: ps, ns or µs)
             if isinstance(x, dict) and x.get("unit") == "ns" and _ok(x.get("value")):
                 x["text"] = _time_text(float(x["value"]), x.get("bound"))      # (its value and unit stay the run's ns)
+        _same_place(f)                                   # (both channels to one place, as its table's row)
         for c, x in per.items():                         # (what limits it, by how far: the signal's own, as sent)
             r = rs.get(c) or rs.get("L") or {}
             mg = (r.get("standing") or {}).get("marginDb") if isinstance(r.get("standing"), dict) else None
@@ -2070,6 +2132,35 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
                     if tt == tid and s is not None:
                         name = (name_of or _peaks_row)(s, (_family_rows(res, fam).get(s) or {}).get("L") or next(iter((_family_rows(res, fam).get(s) or {"": None}).values())))[1]
                 rows += [i for i, row in enumerate(by_id[tid]["rows"]) if name is not None and str(row[0]).lower() == name.lower()]
+        if f["id"].split(":")[0] in NEVER_JUDGED:
+            for x in per.values():                       # (said as it is, on a run characterised or not)
+                if isinstance(x, dict) and x.get("standing") == "not judged":
+                    x["why"] = NEVER_JUDGED_WHY
+                    x["whyWhole"] = "Not judged: " + NEVER_JUDGED_WHY + "; its characterisation has none to set beside it."
+            if any(isinstance(x, dict) and x.get("standing") == "not judged" for x in per.values()):
+                f["why"] = NEVER_JUDGED_WHY
+        if re.fullmatch(r"h[23]:-?\d+", f["id"]) and "h2" in by_id:
+            # (a DSD low-level harmonic at one level: its row of that harmonic's table)
+            lv = NM.level_name(float(f["id"].split(":")[1]), "dsd")
+            tid2 = "harmonics" if f["id"].startswith("h2") else "harmonics3"
+            if tid2 in by_id:
+                f["table"], f["rows"] = tid2, [i for i, row in enumerate(by_id[tid2]["rows"]) if str(row[0]) == lv]
+        if judged and not f["id"].split(":")[0] in NEVER_JUDGED:
+            for x in per.values():                       # (a run whose characterisation judged others of its readings)
+                if isinstance(x, dict) and x.get("standing") == "not judged" and "not known here" in str(x.get("why") or ""):
+                    x["why"] = "its characterisation holds no figure for this one"
+            if any(isinstance(x, dict) and x.get("why") == "its characterisation holds no figure for this one" for x in per.values()):
+                f["why"] = "its characterisation holds no figure for this one"
+        if f["id"].startswith("ultra"):
+            # (a band of the stream's noise by its frequencies as read, cut at the capture's reach: never "its lower part")
+            band = {str((x or {}).get("where") or "") for x in per.values()} - {""}
+            if len(band) == 1:
+                f["name"] = ("The stream's own, " if f["id"].endswith("Sent") else "Noise above the band, ") + band.pop()
+                for x in per.values():
+                    if isinstance(x, dict):
+                        x.pop("where", None)
+        if f.get("table") and f.get("rows"):
+            continue
         if tid in by_id and not rows and f["id"] in ACROSS:
             rows = list(range(len(by_id[tid]["rows"])))          # (a figure over every row: every row is it)
         if tid in by_id and not rows and f.get("stimulus") in (names or {}):
@@ -2082,6 +2173,67 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
                 h is not None and _hz_of(str(row[0])) is not None and abs(_hz_of(str(row[0])) - h) <= max(1.0, 1e-3 * h) for h in hz)]
         if tid in by_id:
             f["table"], f["rows"] = tid, sorted(set(rows))
+
+
+def judges_own(res: Dict[str, Any]) -> bool:
+    """Whether a run judged any reading against the analyzer's own (verified, limited by it, an interval): only then
+    does its characterisation bear on what the page says."""
+    for p in (res.get("dac") or {}).get("results") or []:
+        for r in p.get("readings") or []:
+            st = r.get("standing")
+            w = st.get("word") if isinstance(st, dict) else st
+            if w in ("verified", "limited by the analyzer", "between", "within the range given"):
+                return True
+    return False
+
+
+def _against(r: Dict[str, Any]) -> str:
+    """", against the 997 Hz reference": the reference a reading's notes say it is relative to; '' where they name none."""
+    notes = " | ".join(str(n) for n in r.get("notes") or [])
+    m = re.search(r"relative to the (\d+(?:\.\d+)?) Hz reference", notes)
+    return f", against the {_hz_name(float(m.group(1)))} reference" if m else ""
+
+
+# the figures a DAC-only page never judges against the analyzer's own: its characterisation holds no figure for them
+NEVER_JUDGED = ("sigModNoise", "oobNoise", "oobNoiseReL2")
+NEVER_JUDGED_WHY = "the analyzer holds no figure of its own for this reading"
+
+
+def _card_where(fid: str, r: Dict[str, Any], rs: Dict[str, Dict[str, Any]], res: Dict[str, Any], c: str) -> str:
+    """What a card's figure is against, or over what it was read, where its unit alone does not say: the tone, the 1 kHz
+    response, the noise there, the range summed or searched; and the low-level tone's waveform error beside its level."""
+    notes = " | ".join(str(n) for n in r.get("notes") or [])
+    base = fid.split(":")[0]
+    if base == "sigModNoise":
+        return "against the tone"
+    if base == "wideImage":
+        m = re.search(r"the (\d+(?:\.\d+)?) Hz tone", notes)
+        return f"against the {_hz_name(float(m.group(1)))} tone" if m else "against the tone"
+    if base == "stopAtten":
+        m = re.search(r"from (\d+(?:\.\d+)?) kHz to (\d+(?:\.\d+)?) kHz", notes)
+        return (f"searched {_hz_name(float(m.group(1)) * 1000)} to {_hz_name(float(m.group(2)) * 1000)}" if m else "") + \
+            (", " if m else "") + "against 1 kHz"
+    if base in ("passEdge", "dsdFilterCut"):
+        return "against 1 kHz"
+    if base == "idleSpectrum":
+        return "over the noise there"
+    if base == "staircaseWorstError":
+        return "against a line through every step"
+    if base == "staircaseSmallestStep":
+        return "between steps one LSB apart"
+    if base == "whose":
+        return "highest less lowest"
+    if base == "jitterSkirt":
+        m = re.search(r"offsets (\d+(?:\.\d+)? k?Hz) to (\d+(?:\.\d+)? k?Hz)", notes)
+        return f"offsets {m.group(1)} to {m.group(2)} summed" if m else ""
+    if base == "lowtoneDbfs":
+        shape = None
+        for p in (res.get("dac") or {}).get("results") or []:
+            for x in p.get("readings") or []:
+                if x.get("key") == "lowtoneShape" and str(x.get("channel") or "LR") in (c, "LR") and _ok(x.get("value")):
+                    shape = x
+        return f"its waveform {T.sig(float(shape['value']))} LSB RMS off the codes sent" if shape else ""
+    return ""
 
 
 def _jitter_pairs(res: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -2145,7 +2297,7 @@ def _jline_hz(f: float) -> str:
 
 def _offset_words(off: float) -> str:
     """A line's signed offset from the tone, to a tenth of a hertz: "−229.7 Hz", "+1.1484 kHz" never."""
-    return ("+" if off > 0 else MINUS if off < 0 else "") + f"{abs(off):.1f} Hz"
+    return ("+" if off > 0 else MINUS if off < 0 else "") + f"{abs(off):.1f}".rstrip("0").rstrip(".") + " Hz"
 
 
 def _jtest_lines(res: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -2289,7 +2441,7 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "clockDriftOverTime": ("dac_standing", "How the clock offset moved over the run."),
             "clockSigma": ("dac_standing", "How far the blocks' timing scatters about the fit."),
             "clockDrift": ("dac_standing", "How the clock moved within one record."),
-            "sigModNoise": ("dac_standing", "Noise riding on a high tone, in its loudest third-octave band."),
+            "sigModNoise": ("dac_standing", "Noise riding on a high tone, its loudest third-octave band, against it."),
             "noiseModLow": ("dac_standing", "How far the noise moves as a low tone steps down."),
             "noiseModLowExpected": ("dac_standing", "The movement steady noise alone would show at this averaging."),
             "oobNoise": ("dac_standing", "Noise above the audio band while the DAC plays digital zero."),
@@ -2315,7 +2467,7 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "staircaseWorstError": ("dac_standing", "The largest step's error against a straight line."),
             "offsetToneSpread": ("dac_standing", "How far a low tone's level moves as its offset moves."),
             "offsetNoiseSpread": ("dac_standing", "How far the noise moves as the offset moves."),
-            "idleSpectrum": ("dac_standing", "The strongest line over the floor while a slow offset sweep plays."),
+            "idleSpectrum": ("dac_standing", "The strongest line over the noise while a slow offset sweep plays."),
             "idleFloor": ("dac_standing", "The noise floor under a 1 kHz tone at −80 dBFS."),
             "truncWorst": ("dac_standing", "The strongest line related to a low dithered tone, over the noise."),
             "truncLines": ("dac_standing", "How many lines related to the tone stand clear."),
@@ -2331,6 +2483,8 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "ultraReachSent": ("dac_standing", "The same band read from the stream as sent."),
             "dsdFilterCut": ("dac_standing", "Where the DAC's DSD filter is 3 dB down."),
             "whose": ("dac_standing", "How far a harmonic moves from one modulator profile to the other."),
+            "h2": ("dac_standing", "The second harmonic of the 1 kHz tone, against the tone."),
+            "h3": ("dac_standing", "The third harmonic of the 1 kHz tone, against the tone."),
             "whoseOffsets": ("dac_standing", "How far an artefact moves with small DC offsets.")}
 
 
@@ -2565,7 +2719,7 @@ CARD_TOPICS = {
     "card_nmod_low": ("Low-level noise modulation", "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum "
                       "usable level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in "
                       "each band its highest level less its lowest. Beside it, what steady noise alone would show at the "
-                      "same averaging: a figure near that is no modulation."),
+                      "same averaging: a figure near that is within what steady noise alone gives."),
     "card_out_noise": ("Out-of-band noise", "The DAC playing digital zero, its output summed above the audio band up to what "
                        "the capture reads, in dBV. The card says the band it was summed over."),
     "card_out_images": ("Image products", "Tones stepped across the band at 20 dB under the maximum usable level; for each, "
@@ -2607,8 +2761,8 @@ CARD_TOPICS = {
                      "read in bands above 20 kHz with digital zero played, beside the same bands of the stream as sent; and "
                      "the DAC's DSD filter, band by band against 1 kHz, with where it is 3 dB down."),
     "card_low_dsd": ("Whose artefact, DSD", "The same tone played with two modulator profiles: a harmonic that moves "
-                     "from one to the other comes from the stream or the DAC's handling of it; one that stays is the "
-                     "DAC's own. Beside it, each harmonic at each level, against the stream's own."),
+                     "from one to the other comes from the stream or the DAC's handling of it; one that stays does not "
+                     "depend on the profile. Beside it, each harmonic at each level, against the stream's own."),
     "card_dac_clock": ("The DAC's clock", "The DAC's sample clock against the analyzer's, in parts per million, how it "
                        "drifted, and how far the blocks' timing scatters about the fit."),
 }
@@ -2657,6 +2811,8 @@ def card_topic(f: Dict[str, Any], m: str, dac: bool) -> Optional[str]:
     if dac and fid.startswith("#"):
         return CARD_TOPIC_OF.get(fid.lstrip("#") + "#dac")
     base = re.sub(r"[:#].*$", "", fid)
+    if m == "lowlevel" and base in ("h2", "h3"):             # (a DSD low-level run's harmonics at its lowest level)
+        return "card_low_dsd"
     if m == "trend" and ":" in fid and base in ("level", "thdn", "hz", "dc"):
         return "card_trend_stats"
     if m == "imd" and fid == "imd" and (f.get("name") or "").startswith("TD+N"):
