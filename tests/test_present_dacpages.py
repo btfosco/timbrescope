@@ -8,6 +8,7 @@ run at 44.1 kHz and at 192 kHz, a DSD run). The fixtures are runs saved by 0.12.
 from __future__ import annotations
 
 import copy
+import math
 import gzip
 import json
 import re
@@ -285,13 +286,15 @@ def saved(tmp_path):
     pj = json.loads((path / "project.json").read_text(encoding="utf-8"))
     ids = {}
     (path / "runs").mkdir(exist_ok=True)
-    names = [n for n in ALL] + ["none"]
+    names = [n for n in ALL] + ["none", "empty"]
     for i, name in enumerate(names, start=1):
-        r = copy.deepcopy(rec(name if name != "none" else "dc_oob"))
+        r = copy.deepcopy(rec(name if name not in ("none", "empty") else "dc_oob"))
         rid = f"r{i:04d}"
         r["id"] = rid
         if name == "none":
             r["results"] = None                             # (a record kept with no results)
+        if name == "empty":
+            r["results"] = {}                               # (and one kept with an empty result)
         (path / "runs" / f"{rid}.json").write_text(json.dumps(r), encoding="utf-8")
         pj["runs"].append({"id": rid, "meas": r["meas"], "created": r["created"], "summary": "", "verdict": None,
                            "appVersion": r.get("appVersion")})
@@ -323,7 +326,7 @@ def test_opening_a_saved_run_of_these_pages_reads_nothing_of_its_recording(saved
         monkeypatch.setitem(E.ANALYSE, m, count("analyse"))
     monkeypatch.setattr(type(c.session), "raw", lambda self, rid: count("raw")())
     for name, rid in ids.items():
-        if name == "none":
+        if name in ("none", "empty"):
             continue
         got = c.open_run(rid)
         m = got["measurement"]
@@ -335,6 +338,8 @@ def test_opening_a_saved_run_of_these_pages_reads_nothing_of_its_recording(saved
         assert c.results(m)["runId"] == rid
     got = c.open_run(ids["none"])
     assert got.get("noResults") and got["results"] is None and got["runId"] == ids["none"] and "present" not in got
+    got = c.open_run(ids["empty"])                          # (no error: said kept no results, "Analyse again now" offered)
+    assert got.get("noResults") and got["results"] is None and got["runId"] == ids["empty"] and "present" not in got
     assert calls == {"analyse": 0, "raw": 0}, calls
 
 
@@ -397,3 +402,118 @@ def test_every_reading_names_each_part_as_the_page_does_never_digital_zero_of_a_
         if name == "dc_lowlevel":
             assert {"Signal the tone on +0.5 of full scale", "Signal the tone on +0.25 of full scale",
                     "Signal the tone on +0.125 of full scale"} <= set(sig), sig
+
+
+# -- the fix round: each point a test that failed before it ---------------------------------------------------------------
+
+def _plant_pair(r: dict, called: bool) -> dict:
+    """A sideband pair the jitter analysis read, called jitter or not, as lowlevel.x15_jitter keeps it (in ns)."""
+    p = next(q for q in r["results"]["dac"]["results"] if q["procedure"] == "lowlevel.x15_jitter")
+    verdict = ("Called jitter: the pair is symmetric; the lines scale with the tone; nothing remains at digital zero." if called else
+               "Not called jitter: the pair is symmetric; a line remains there at digital zero: not jitter.")
+    for ch, v in (("L", 0.0123), ("R", 0.0119)):
+        p["readings"].append({"key": "jitterPeak:20000:1000", "label": "Sidebands at ±1 kHz on 20 kHz as sinusoidal jitter, peak",
+                              "value": v, "unit": "ns", "channel": ch, "bound": None, "reason": None, "standing": None,
+                              "interval": None, "named": "", "departures": [], "notes": [verdict]})
+    return r
+
+
+def test_a_sideband_pair_refused_as_jitter_is_said_so_and_every_time_reads_in_its_stored_ns():
+    p = pres("dc_jtest", _plant_pair(rec("dc_jtest"), called=False))
+    t = next(x for x in p["tables"] if x["id"] == "pairs")
+    assert t["head"][-2:] == ["Called jitter", "Why not"] and t["rows"] == [["±1 kHz on 20 kHz", "12.3 ps", "11.9 ps", "no",
+                                                                           "A line remains there at digital zero"]], t["rows"]
+    p = pres("dc_jtest", _plant_pair(rec("dc_jtest"), called=True))
+    t = next(x for x in p["tables"] if x["id"] == "pairs")
+    assert t["rows"][0][3:] == ["yes", ""]
+    skirt = next(f for f in p["figures"] if f["id"].startswith("jitterSkirt:hi:"))
+    r = rec("dc_jtest")
+    assert all(c["unit"] == "ns" and c["value"] == _reading(r, skirt["id"], ch)["value"] and c["text"].endswith(" ps")
+               for ch, c in skirt["per"].items())
+
+
+def test_a_j_test_line_s_offset_is_from_the_tone_at_a_quarter_of_the_rate_one_figure_on_card_and_table():
+    for name in ("dc_jtest", "dc_jtest_44k"):
+        p = pres(name)
+        rate = rec(name)["results"]["dac"]["record"]["signals"]["jtest"]["spec"]["rate"]
+        lines = next(x for x in p["tables"] if x["id"] == "lines")
+        for f in (x for x in p["figures"] if x["id"] in ("jtest", "jtestControl")):
+            for ch, c in f["per"].items():
+                m = re.fullmatch(r"at ([\d.]+) kHz, ([+−][\d.]+) Hz from the tone", c["where"])
+                assert m, c["where"]
+                hz, off = float(m.group(1)) * 1000, float(m.group(2).replace("−", "-"))
+                assert abs(hz - rate / 4 - off) < 1.0, (name, c["where"])
+                assert any(row[0] == f"{m.group(1)} kHz" and row[1] == m.group(2) + " Hz" for row in lines["rows"]), (name, c["where"])
+
+
+def test_an_older_record_keeps_a_channel_kept_only_in_channels_a_procedure_only_view_and_dsd_by_its_procedures():
+    r = rec("dc_oob")
+    d = r["results"]["dac"]
+    p = next(q for q in d["results"] if q["procedure"] == "aes17more.oob_noise")
+    p["readings"] = [x for x in p["readings"] if not (x["key"] == "oobNoise" and x["channel"] == "R")]
+    r["results"]["channels"].setdefault("R", {})["oobNoise"] = -106.4
+    d.setdefault("channelBounds", {}).setdefault("R", {})["oobNoise"] = "<"
+    f = next(x for x in pres("dc_oob", r)["figures"] if x["id"] == "oobNoise")
+    assert f["per"]["R"]["value"] == -106.4 and f["per"]["R"]["bound"] == "<" and f["per"]["R"]["text"].startswith("< ")
+    r = rec("dc_nmod")
+    views = r["results"]["graph"]["views"]
+    views.pop("noisemod", None)
+    assert any(s.get("view") == "noisemod" for q in r["results"]["dac"]["results"] for s in q.get("series") or [])
+    assert "noisemod" in [v["id"] for v in pres("dc_nmod", r)["views"]]
+    r = rec("dc_oob_dsd")
+    r["results"]["dac"]["record"].pop("format", None)
+    r["results"]["dac"].pop("format", None)
+    assert [f["id"] for f in pres("dc_oob_dsd", r)["figures"] if f["card"]][:1] == ["ultra20to50k"]
+
+
+def test_a_timing_tone_word_the_program_does_not_know_reads_as_no_answer_never_confirmed():
+    r = rec("dc_oob")
+    cont = [q for q in r["results"]["dac"]["paths"] if q["name"] == "continuity"] + [
+        k for q in r["results"]["dac"]["results"] for k in q.get("checks") or [] if k.get("name") == "continuity"]
+    part = next(k for k, v in cont[0]["figures"]["parts"].items() if (v or {}).get("pilots"))
+    for pc in cont:                                         # (the run's list and its procedure's own, alike)
+        x = pc["figures"]["parts"][part]
+        x["pilots"]["word"] = "passed"                      # (a part the check otherwise counts as checked, nothing flagged)
+        x.pop("doubts", None)
+        x["flags"] = []
+        pc["figures"]["checked"] = list(set(pc["figures"].get("checked") or []) | {part})
+        for key in ("notTimed", "notChecked", "setAside", "pilotDeparts"):
+            pc["figures"][key] = [p for p in pc["figures"].get(key) or [] if p != part]
+    p = pres("dc_oob", r)
+    row = next(x for x in p["checkTable"]["run"] if x["family"] == "continuity")
+    ev = row["evidence"].get("shown") or row["evidence"]
+    name = next(s["name"] for s in p["stimuli"] if s["id"] == part)
+    hit = [x for x in ev["rows"] if x[0] == name]
+    assert hit and all("confirmed" not in str(x) and "not checked" in str(x) and "no word the program knows" in str(x)
+                       for x in hit), hit
+
+
+def test_a_margin_under_the_test_signal_is_each_channel_s_own_rounded_toward_it_and_the_card_the_weaker():
+    p = pres("dc_oob_dsd")
+    r = rec("dc_oob_dsd")
+    f = next(x for x in p["figures"] if x["id"] == "ultra20to50k")
+    for ch, c in f["per"].items():
+        mg = -_reading(r, "ultra20to50k", ch)["standing"]["marginDb"]
+        assert c["why"] == f"{math.floor(mg * 10) / 10:.1f} dB under the signal's own", (ch, c["why"], mg)
+    assert f["said"]["reason"].startswith("R: 1.6 dB under")
+
+
+def test_a_merged_card_says_only_what_holds_for_both_channels():
+    p = pres("dc_oob_44k")
+    f = next(x for x in p["figures"] if x["id"] == "images")
+    assert set(f["per"]) == {"L", "R"} and f["per"]["L"]["where"] != f["per"]["R"]["where"], f["per"]
+
+
+def test_a_dropout_counts_its_records_and_its_readings_whatever_the_minus_sign():
+    p = pres("dc_lowlevel_dsd")
+    n = p["notices"][0]["text"]
+    assert n.startswith("A dropout at 1 kHz at −30 dB SA-CD") and re.search(r"\b\d+ readings use this record; they are withheld", n), n
+    assert p["checkTable"]["failedNames"] == ["A dropout at 1 kHz at −30 dB SA-CD"]
+
+
+def test_a_table_row_says_how_its_reading_stands_as_every_reading_does():
+    t = next(x for x in pres("dc_lowlevel_dsd")["tables"] if x["id"] == "harmonics3")
+    row = next(r for r in t["rows"] if r[0] == "−40 dB SA-CD")
+    assert "L: limited by the test signal; between −115 and −88.3 dBc" in row[-1], row
+    t = pres("dc_nmod")["tables"][0]
+    assert t["allRows"] == ["Not judged"] and all(r[-1] == "" for r in t["rows"])

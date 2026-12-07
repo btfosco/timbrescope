@@ -1351,7 +1351,10 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             f = _dac_own_margin(by.get("idleNoise"), res)
         elif key in by:
             # each channel's figure as a card says it: a dash's or a standing's reason in a few words, its whole in Detail
-            per = PR._merge({c: SW._dac_cell(r, levels, unverified) for c, r in (reads.get(key) or {}).items()}) or by[key]["per"]
+            own = {c: SW._dac_cell(r, levels, unverified) for c, r in (reads.get(key) or {}).items()}
+            for c in [c for c in "LR" if own and "LR" not in own and c not in own and c in (by[key]["per"] or {})]:
+                own[c] = by[key]["per"][c]             # (an older record's channel kept only in channels, as app.present has it)
+            per = PR._merge(own) or by[key]["per"]
             f = dict(by[key], **{k: v for k, v in PR._figure(key, by[key]["name"], per, card, i + 1, by[key].get("stimulus")).items()
                                  if k in ("per", "standing", "why")})
         else:
@@ -1847,15 +1850,26 @@ def _family_tables(m: str, res: Dict[str, Any], parts: Optional[Dict[str, str]] 
             cells, notes = [], []
             for fam, _, unit in fams:
                 x = got[fam].get(s) or {}
+                said_by: Dict[str, str] = {}
                 for c in "LR":
                     r = x.get(c) or x.get("LR")
                     cells.append(_dac_cell_text(r, unit) if r else DASH)
                     if r and r.get("value") is None and r.get("reason") and str(r["reason"]) not in notes:
                         notes.append(str(r["reason"]))
+                    said_by[c] = _cell_standing(r) if r and r.get("value") is not None else ""
+                # (how each channel's reading stands: once where both stand alike, else each its own)
+                if said_by.get("L") and said_by.get("L") == said_by.get("R"):
+                    notes.append(said_by["L"])
+                else:
+                    notes += [f"{c}: {w}" for c, w in said_by.items() if w]
             note = PR._by_name("; ".join(notes), {k: v for k, v in (parts or {}).items()})
             rows.append([name_of(s, lead[s])[1][:1].upper() + name_of(s, lead[s])[1][1:]] + cells + [note[:1].upper() + note[1:] if note else ""])
         n = len(fams)
-        out.append({"id": tid, "title": title, "head": [first] + ["L", "R"] * n + ["Note"],
+        every = []
+        if len(rows) > 1 and len({r[-1] for r in rows}) == 1 and rows[0][-1]:
+            every = [rows[0][-1]]                    # (a note every row shares: said once, above the table)
+            rows = [r[:-1] + [""] for r in rows]
+        out.append({"allRows": every, "id": tid, "title": title, "head": [first] + ["L", "R"] * n + ["Note"],
                     "top": [["", 1]] + [[g, 2] for _, g, _ in fams] + [["", 1]], "numeric": list(range(1, 1 + 2 * n)),
                     "rows": rows, "empty": empty,
                     "note": " ".join(x for x in (TABLE_NOTES.get(tid, ""), "<: at most this, >: at least this; each cell's reason in its "
@@ -1890,6 +1904,18 @@ def _time_text(ns: float, bound: Optional[str]) -> str:
     from . import dacviews as DV
     b = bound if bound in ("<", ">") else None
     return (f"{b} " if b else "") + DV._time_words(ns, T.TOWARD.get(b))
+
+
+def _cell_standing(r: Dict[str, Any]) -> str:
+    """How a reading stands where it is more than measured, as "Every reading" says it: its standing's word and the
+    range it lies in ("limited by the test signal; between −115 and −88.3 dBc"); '' for a plain reading or a bound,
+    whose sign says it."""
+    c = PR._dac_cell(r, None, False)
+    st = c.get("standing")
+    if st in (None, "measured", "a bound"):
+        return ""
+    span = str(c.get("span") or "")
+    return PR.STANDING_WORDS(st, c.get("limitOf")) + (f"; {span}" if span and span not in str(st) else "")
 
 
 def _dac_cell_text(r: Dict[str, Any], unit: str) -> str:
@@ -2069,8 +2095,10 @@ def _jitter_pairs(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         for c in "LR":
             v = next((str(n) for n in (x.get(c) or {}).get("notes") or [] if re.match(r"(?:Not c|C)alled jitter", str(n))), "")
             said[c] = ("yes" if v.startswith("Called") else "no" if v else "")
-        why = next((str(n).split(": ", 1)[1].split("; ")[0].rstrip(".") for c in "LR" for n in (x.get(c) or {}).get("notes") or []
-                    if str(n).startswith("Not called jitter: ")), "")
+        # (its first check that failed, in the analysis's own words: never one it passed)
+        why = next((part.rstrip(".") for c in "LR" for n in (x.get(c) or {}).get("notes") or [] if str(n).startswith("Not called jitter: ")
+                    for part in str(n).split(": ", 1)[1].split("; ") if re.search(r"\bnot\b|\bno\b", part)), "")
+        why = re.sub(r": not jitter$", "", why)
         called = said["L"] if said["L"] == said["R"] else "; ".join(f"{c} {w}" for c, w in said.items() if w)
         out.append([m.group(1) if m else k.split(":", 1)[1]] + [_dac_cell_text(x[c], "ns") if c in x else DASH for c in "LR"]
                    + [called, why[:1].upper() + why[1:]])

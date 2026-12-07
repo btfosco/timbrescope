@@ -1321,7 +1321,7 @@ def _continuity_records(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = N
             row = ("cannot tell", "; ".join(str(w) for w in x["doubts"]))
         elif pl and pl.get("word") not in PILOT_WORDS:
             # (a word that is none of the four: no answer the program knows, never read as confirmed)
-            row = ("cannot tell", f"the pilots around {label} came back with no word the program knows")
+            row = ("cannot tell", f"the timing tones around {label} came back with no word the program knows")
         elif pl.get("word") in PILOT_WORDS and pl.get("word") != "confirmed":
             row = ("failed" if pl["word"] == "failed" else "cannot tell", f"the pilots around {label}: {text}")
         elif codes:

@@ -65,6 +65,8 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if m not in PAGES or not isinstance(res, dict):
         return None
     dac = bool(res.get("generic") or res.get("dac"))
+    if m in DAC_ONLY and not dac:
+        return None                                 # (a page only a DAC plays: no presentation of a result that is none)
     if m in SWEEPS:
         from . import present_sweeps as SW
         out = SW.dac(m, res, got) if dac else SW.analogue(m, res, got)

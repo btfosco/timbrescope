@@ -705,10 +705,13 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     peaks = next(x for x in p["tables"] if x["id"] == "peaks")
     keys = list(dict.fromkeys(r["key"] for r in readings if r["key"].startswith("peaksProducts:")))
     assert keys and len(peaks["rows"]) == len(keys)
+    from app import present_pages as PPG
+    col = {"L": peaks["head"].index("L", 3), "R": peaks["head"].index("R", 4)}       # (the products' own columns)
     for key in keys:
+        row = next(x for x in peaks["rows"] if x[0].lower() == PPG._peaks_row(key.split(":")[1])[1].lower())
         for r in (r for r in readings if r["key"] == key and r["value"] is not None):
             said = ((r["bound"] + " ") if r["bound"] else "") + T.sig(r["value"], toward=T.TOWARD.get(r["bound"])) + " " + r["unit"]
-            assert any(said in row for row in peaks["rows"]), (said, peaks["rows"])
+            assert row[col[r["channel"]]] == said, (key, r["channel"], said, row)
     from app import dacsource as DS
     step = DS.PEAKS_REF_UNDER_DB
     assert DS._peaks_over_db(4) - DS.PEAKS_REF_DBFS == pytest.approx(step, abs=1e-9)
@@ -739,11 +742,15 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     planted["results"]["dac"]["results"][0]["readings"] += [
         DM.dash("pairProduct:hf:1f1+3f2", "Product f1 + 3f2 at 84000 Hz, order 4, pair hf", "dB", why, channel="L",
                 notes=("order 4", "left out of the products' sum", SP.NOT_BEYOND)).to_json()]
-    pc = next(q for q in planted["results"]["dac"]["paths"] if q["name"] == "continuity")
     part = next(iter(pil))
-    pc["figures"]["parts"][part]["pilots"]["word"] = "passed"
+    # (the run's list of path checks and the continuity procedure's own, which the page reads: both planted)
+    for pc in [q for q in planted["results"]["dac"]["paths"] if q["name"] == "continuity"] + [
+            k for q in planted["results"]["dac"]["results"] for k in q.get("checks") or [] if k.get("name") == "continuity"]:
+        pc["figures"]["parts"][part]["pilots"]["word"] = "passed"
     p2 = PR.present("oob", dict(planted, results=planted["results"]))
     text = json.dumps(p2["record"], ensure_ascii=False)
-    assert "Product f1 + 3f2 at 84000 Hz, order 4, pair hf" in text and "can't be told apart" in why
-    shown = json.dumps([k for k in p2["checkTable"]["run"]], ensure_ascii=False)
-    assert '"passed"' not in shown.replace("passed every check", "")
+    assert "Product f1 + 3f2 at 84000 Hz, order 4, pair hf" in text and "can't be told apart" in text
+    row = next(k for k in p2["checkTable"]["run"] if k["family"] == "continuity")
+    ev = row["evidence"].get("shown") or row["evidence"]
+    said = [x for x in ev["rows"] if x[0] == next(s["name"] for s in p2["stimuli"] if s["id"] == part)]
+    assert said and all("confirmed" not in str(x) and "passed" not in str(x) and "no word the program knows" in str(x) for x in said), said
