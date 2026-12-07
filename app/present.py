@@ -1704,7 +1704,7 @@ def played_by(res: Optional[Dict[str, Any]]) -> Dict[str, str]:
     if route == "Audio device":
         name = str(device or "the audio device")
         # (on this route the audio device is the DAC itself: never named as though it were a third thing)
-        return {"what": f"this computer's output to {name}", "look": f"the cable from this computer and {name} itself"}
+        return {"what": f"this computer's output to {name}", "look": f"the cable and {name}"}
     if route == "Analyzer outputs":
         return {"what": "the analyzer's own output", "look": "the cable from the analyzer's output and the DAC"}
     return {"what": "the source", "look": "the source, its cable and the DAC"}

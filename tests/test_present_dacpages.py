@@ -392,7 +392,7 @@ def test_every_reading_names_each_part_as_the_page_does_never_digital_zero_of_a_
     for name in ("dc_oob", "dc_lowlevel", "dc_jtest"):
         p = pres(name)
         text = json.dumps(p["record"], ensure_ascii=False)
-        assert not re.search(r"digital zero, (?!dither alone)\w", text), name
+        assert not re.search(r"digital zero, (?!dither alone|\d)\w", text), name     # (the part's own row: "digital zero, 24-bit")
         sig = [row[0] for sec in p["record"] for row in sec["rows"] if str(row[0]).startswith("Signal ")]
         if name == "dc_lowlevel":
             assert {"Signal the tone on +0.5 of full scale", "Signal the tone on +0.25 of full scale",
