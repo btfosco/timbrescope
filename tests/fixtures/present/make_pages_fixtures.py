@@ -20,7 +20,14 @@ tables and words are what these fixtures test):
       channels read apart; Readings over time taken by hand, three readings against a volume control
 
 The fixtures an, dc and dx beside this file were made by version 0.11.1, from its tag; ax by 0.12.0 as it was built
-(its analysis of these pages is 0.11.1's). Nothing plays a sound: the test files are played by the simulated player."""
+(its analysis of these pages is 0.11.1's).
+
+The fixtures of the four pages only a DAC plays (pages_dc_nmod, _oob, _lowlevel, _jtest, their runs at 44.1 and 192 kHz
+and in DSD64, and pages_dx_*: the analyzer not characterised, a dropout in one file of each page) were made by version
+0.12.0, from its tag, on the simulated analyzer in the same way (a DAC from test files played by this computer's
+simulated player; the DSD runs on the simulated DSD converter's audio-device route, which plays DSD, after a DAC check
+kept for it in the project as tests/test_dac_window_pages.py keeps one, its own check failing its continuity on the
+simulator), each run's series points left out. Nothing plays a sound: the test files are played by the simulated player."""
 from __future__ import annotations
 
 import gzip

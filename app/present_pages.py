@@ -1191,8 +1191,8 @@ DAC_FIGS = {
             ("oobNoiseReL2", False), ("wideHarmonic", False), ("wideResidual", False),
             ("atHalfRate", False), ("stopEdge", False), ("passDeviation", False), ("ripple", False),
             ("headroomClip:mls", False)),
-    "lowlevel": (("lowtoneDbfs", True), ("lowtoneShape", True), ("staircaseSmallestStep", True), ("offsetToneSpread", True),
-                 ("idleSpectrum:slow", True), ("truncWorst", True), ("lowtone", False), ("staircaseWorstError", False),
+    "lowlevel": (("lowtoneDbfs", True), ("staircaseSmallestStep", True), ("idleSpectrum:slow", True), ("truncWorst", True),
+                 ("offsetToneSpread", True), ("lowtoneShape", True), ("lowtone", False), ("staircaseWorstError", False),
                  ("offsetNoiseSpread", False), ("idleFloor", False), ("truncLines", False)),
     "jtest": (("jtest", True), ("jtestControl", True), ("jitter", True), ("jitterSkirt:hi:*", True),
               ("jitterSkirt:mid:*", False)),
@@ -1434,7 +1434,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if f"stab:{int(r[0]) - 1}" in broke:
                 r[-1] = "; ".join(x for x in (r[-1], "a dropout in its record") if x)
     if m in PR.DAC_ONLY:
-        # at most six cards, those the run read first; one the run read too many is a figure of Every reading
+        # at most four cards, those the run read first; one the run read past them is a figure of Every reading
         for f in [f for f in figs if f["card"] and any((x or {}).get("value") is not None for x in (f.get("per") or {}).values())][CARDS_MOST:]:
             f["card"] = False
         _dac_only_cards(m, res, figs, tables, {s["id"]: s["name"] for s in out["stimuli"]})
@@ -1954,7 +1954,7 @@ SHORT_WHY = ((re.compile(r"^L1 is .* less than 3 dB"), "no room above the maximu
              (re.compile(r"^no image of any tone of the sweep"), "no image within the capture's reach"))
 
 
-CARDS_MOST = 6
+CARDS_MOST = 4                 # (two rows of two at 1280 by 800: the result, its checks line too, on the first screen)
 ACROSS = ("staircaseSmallestStep", "staircaseWorstError", "offsetToneSpread", "offsetNoiseSpread", "noiseModLowExpected")
 
 
@@ -2083,7 +2083,7 @@ def _own_tables(m: str, res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[s
         rows.append([f"{_m(lv, 0)} dB from the maximum usable level"] + cells + [note[:1].upper() + note[1:]])
     idle = [_db((rec.get(c) or {}).get("idleDbv"), 1, signed=True, unit="dBV") if _ok((rec.get(c) or {}).get("idleDbv")) else DASH for c in "LR"]
     rows.append(["Digital zero, the idle noise"] + idle + [""])
-    return [{"id": "levels", "title": "Low-level noise modulation, the levels played", "head": ["Level", "L", "R", "Note"],
+    return [{"id": "levels", "title": "Levels played for the low-level noise modulation", "head": ["Level", "L", "R", "Note"],
              "top": [["", 1], [f"The {_hz(_nmod_hz())} tone as read", 2], ["", 1]], "numeric": [1, 2], "rows": rows,
              "empty": "No level was played."}]
 

@@ -1146,6 +1146,9 @@ def _one_why(f: Dict[str, Any]) -> str:
     return "; ".join(f"{c}: {w}" for c, w in ws if w)
 
 
+WORD_CODES = ("floor", "square", "slow", "wide", "impulse", "staircase", "trunc")
+
+
 def _by_name(text: str, named: Dict[str, str]) -> str:
     """A record's name with each part's code put as the stimulus it played ("t1 one range up": "−1 dBFS one range up")."""
     if any("-" in c for c in named):               # (a code as the record's words print it, its minus sign U+2212)
@@ -1158,6 +1161,10 @@ def _by_name(text: str, named: Dict[str, str]) -> str:
     def put(m: "re.Match") -> str:
         code, at = m.group(1), m.start()
         name = named[code]
+        # (a part whose code is a word of the language, "floor", "square": its name only where the words name a part,
+        # "the record of floor", "around floor:", or the whole text; never the word in a sentence, "the floor")
+        if code in WORD_CODES and text.strip() != code and not re.search(r"(?:record of|records of|around|parts?|played|at) $", text[:at]):
+            return code
         # (one pass, so a name is never named again; and never inside the words of its own name already there:
         # "digital zero" stays itself, never "digital digital zero")
         for k in [i for i in range(len(name)) if name.startswith(code, i) and i > 0]:

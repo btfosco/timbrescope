@@ -2668,10 +2668,10 @@
                            await confirmHookup();
                            await finished(await QA.post('/api/v1/run', { measurement: 'dac', show: false }));
                          }], steps: [
-        'Noise modulation from the DAC, quick: its tiles readable, every view of its result drawn',
-        'Out of band from the DAC, quick: its tiles readable, every view of its result drawn',
-        'Low-level signals from the DAC, quick: its tiles readable, every view of its result drawn',
-        'J-test and jitter from the DAC, quick: its tiles readable, every view drawn, then the analyzer’s outputs the source again',
+        'Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn',
+        'Out of band from the DAC, quick: its cards and checks readable, every view of its result drawn',
+        'Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn',
+        'J-test and jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again',
       ] },
     };
   }

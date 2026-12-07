@@ -947,8 +947,9 @@
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
       // counts; every other run's as it was kept)
-      // (a DAC's Noise & hum, Intermodulation or Readings over time: the page's flags, as such a run keeps them now)
-      const pf = pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+      // (a DAC's Noise & hum, Intermodulation or Readings over time, and the four pages only a DAC plays: the page's
+      // flags, as such a run keeps them now)
+      const pf = pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
       const fl = (x) => (x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);

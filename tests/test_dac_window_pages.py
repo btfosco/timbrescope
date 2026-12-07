@@ -351,19 +351,60 @@ def test_level_and_distortion_from_the_dac_shows_each_figure_with_its_standing_a
 
 # ---- the DAC's four pages of its own ---------------------------------------------------------------------------------
 
+PRESENT_READ = """
+function __presentRead(page) {
+  var html = QA.tiles(page), body = __lay(html);
+  return { html: html, bad: QA.unreadable(), cards: __select(body, '#tiles .pc').length, tiles: __select(body, '#tiles .tile').length,
+           names: __select(body, '#tiles .pc .pc-name').map(function (n) { return [n.textContent, n.getAttribute('data-tip')]; }) };
+}
+function __presentViews(page) {
+  var out = {}, p = QA.present.of(page);
+  (p.views || []).forEach(function (v) {
+    (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[page] = v.id;
+    QA.graph.invalidate();
+    var n0 = __calls.n;
+    QA.graph.render(page);
+    var M = QA.graph.model();
+    out[v.id] = { model: M ? { kind: M.kind, series: M.series.length, styles: M.series.map(function (s) { return [s.type, s.color, s.dash || null]; }) } : null,
+                  calls: __calls.n - n0, empty: document.getElementById('plotEmpty').innerHTML, head: document.getElementById('graphHead').innerHTML };
+  });
+  return out;
+}
+"""
+
+
+def presented(tmp, c, ctl, page, got=None):
+    """A page drawn from its run's presentation, as the window draws it: its cards read back, every view of the run's
+    presentation rendered into the counting canvas."""
+    got = got or c.results(page)
+    ans = window(tmp, PRESENT_READ + "QA.S.results[" + json.dumps(page) + "] = " + json.dumps(got) + "; QA.S.server.view.page = " + json.dumps(page) + ";"
+                 " QA.S.server.current[" + json.dumps(page) + "] = " + json.dumps(got.get("runId")) + ";"
+                 " var t = __presentRead(" + json.dumps(page) + "), v = __presentViews(" + json.dumps(page) + ");"
+                 " QA.render(); QA.renderNow(); return { read: t, views: v, errors: QA.errors };", ctl.state(), c.schema())
+    return got, ans
+
+
 def test_the_four_new_pages_draw_their_results_readably_with_every_view(app):
+    """(Since 0.13.0 the four pages are drawn from their run's presentation: tests/test_present_dacpages.py holds what
+    the cards say.) Each page's quick run drawn whole: cards, no tile of the old drawing, nothing unreadable, every card
+    named with its hover line, every view of the run drawn or said to have nothing to draw; the J-test's largest line a
+    "<" bound in dBc; the low-level tone's waveform with the codes as sent dashed."""
     c, ctl, tmp = app
     dac_checked(ctl)
     for m in ("nmod", "oob", "lowlevel", "jtest"):
         c.set(**{m: QUICK[m]})
         run_through(c, m)
-        res, ans = drawn(tmp, c, ctl, m)
-        assert res["generic"] == "dac", m
-        assert_drawn_readably(res, ans)
+        got, ans = presented(tmp, c, ctl, m)
+        res, p = got["results"], got["present"]
+        assert res["generic"] == "dac" and p["kind"] == "tables" and got["analysis"] == "as measured", m
+        assert ans["errors"] == [] and ans["read"]["bad"] == [] and ans["read"]["tiles"] == 0, (m, ans["read"]["bad"], ans["errors"])
+        assert ans["read"]["cards"] > 0 and all(tip for _, tip in ans["read"]["names"]), (m, ans["read"]["names"])
+        for v, drawn_ in ans["views"].items():
+            assert drawn_["model"] or drawn_["empty"].startswith("Nothing to draw"), (m, v, drawn_)
+            assert 'data-act="present-view" data-v="' + v + '"' in drawn_["head"], (m, v)
         if m == "jtest":
-            # a "<" bound (the line under the noise): the figure is the bound, said so in words
-            row = next(t for t in ans["tiles"]["tiles"] if t["key"].startswith("dac_jtest"))["rows"][0]
-            assert row["val"].startswith("< −") and row["unit"] == "dBc"
+            f = next(x for x in p["figures"] if x["id"] == "jtest")
+            assert all(x["text"].startswith("< −") and x["unit"] == "dBc" for x in f["per"].values()), f["per"]
         if m == "lowlevel":
             wave = ans["views"]["waveform"]["model"]
             assert any(s[1] == "--text-3" and s[2] == [6, 4] for s in wave["styles"])   # the codes as sent, dashed
@@ -394,10 +435,13 @@ def test_a_path_check_without_one_of_the_four_words_is_a_dash_that_says_so_and_t
 def test_a_dac_page_with_no_run_shows_its_headline_tiles_as_dashes_that_say_not_run(app):
     c, ctl, tmp = app
     ans = window(tmp, "var out = {}; QA.DAC_ONLY.forEach(function (p) { out[p] = __tilesRead(p); }); return out;", ctl.state(), c.schema())
-    for m in ST.DAC_ONLY:
-        tiles = ans[m]["tiles"]
-        assert tiles and ans[m]["bad"] == []
-        assert all(r["val"] == "—" and r["sub"] == "not run" == r["title"] for t in tiles for r in t["rows"])
+    tiles = ans["dac"]["tiles"]
+    assert tiles and ans["dac"]["bad"] == []
+    assert all(r["val"] == "—" and r["sub"] == "not run" == r["title"] for t in tiles for r in t["rows"])
+    # (since 0.13.0 the four other pages are drawn from a run's presentation: before a run they show no card, as every
+    # page so drawn; the line under the title says what the next run plays)
+    for m in ("nmod", "oob", "lowlevel", "jtest"):
+        assert ans[m]["tiles"] == [] and ans[m]["bad"] == [], m
     # a figure as dac.text prints it: three significant figures, no exponent, the minus sign, no trailing zeros
     # with exact ties (1.125, 12.25, 100.5, 0.3125, 1235, 1225: the even digit, as Python's round) and near ones (2.675 is
     # below its tie in binary, 9.995 too); and never finer than its unit's step (dac.text.STEPS, step_for), so a
@@ -416,9 +460,7 @@ def test_a_dac_page_with_no_run_shows_its_headline_tiles_as_dashes_that_say_not_
     assert figs[units.index("dB")][vals.index(-2.337e-6)][2] == "0.000 dB"
     # the tiles before a run are the headline readings app.dacanalyse gives (lowlevel and jtest have none: one stands in)
     heads = window(tmp, "return QA.DAC_HEADS;", ctl.state(), c.schema())
-    for m, keys in DA.HEADLINES.items():
-        if m in heads and keys:
-            assert [k for k, _ in heads[m]] == list(keys), m
+    assert list(heads) == ["dac"] and [k for k, _ in heads["dac"]] == list(DA.HEADLINES["dac"])
 
 
 # ---- the view on show is the one the report and a PNG draw [design 12.7] ---------------------------------------------
@@ -640,13 +682,14 @@ def _more_rows_said(tile, rs):
 
 
 def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_self_test_s_choice_has_views(app):
-    """The self-test's quick choice for Out of band (selftest.js DAC_QUICK) has views to draw: "every view of its result
-    drawn" proved nothing on the out-of-band noise alone, which has none. Its run, as the window draws it, shows beside
-    the headline: the peaks test's products under their meaning (the change from the lower copy) and each line at an odd
-    multiple, a tile each headed by the label the result gives; under the continuity check, each part played between
-    pilots with what its pilots found, in one of the four words; and each part's blocks' overlap and averages in effect
-    under the tiles. Planted: a pair's product on a tone's image is a dash with its reason in full; a pilots' word not of
-    the four is a dash that says so."""
+    """The self-test's quick choice for Out of band (selftest.js DAC_QUICK) has views to draw. Its run, as its page
+    gives it (since 0.13.0 from its presentation): the peaks test's products a table, a row each fraction of the rate,
+    each figure as its reading (a bound after its sign) and the table saying once what "against the lower copy" means,
+    the level step its own; each line at an odd multiple a row of Every reading with what lies there on a linear DAC;
+    under the stream check, each part played between pilots with what its pilots found, in one of the four words; each
+    part's blocks' overlap and averages in effect in Every reading. Planted: a pair's product on a tone's image is a
+    dash with its reason in full there; a pilots' word not of the four is never printed as it came."""
+    from app import present as PR
     c, ctl, tmp = app
     choice = selftest_table(tmp)["dacQuick"]["oob"]
     assert choice != QUICK["oob"]
@@ -654,77 +697,53 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     c.set(oob=choice)
     run_through(c, "oob")
     got = c.results("oob")
-    res, ans = drawn(tmp, c, ctl, "oob", got)
+    res, p = got["results"], got["present"]
     assert any(finite_ys(v) for v in res["graph"]["views"].values()), (choice, list(res["graph"]["views"]))
-    assert_drawn_readably(res, ans)
-    tiles = ans["tiles"]["tiles"]
-    readings = [r for p in res["dac"]["results"] for r in p["readings"]]
-    for kind, prefix in (("peaks_products", "peaksProducts:"), ("peaks_line", "peaksLine:")):
-        keys = list(dict.fromkeys(r["key"] for r in readings if r["key"].startswith(prefix)))
-        shown = [x for x in tiles if x["key"] == kind]
-        assert keys and len(shown) == len(keys), (kind, keys, len(shown))
-        for tile, key in zip(shown, keys):
-            rs = [r for r in readings if r["key"] == key]
-            assert tile["head"] == rs[0]["label"]                                  # the label as the result gives it
-            _more_rows_said(tile, rs)
-            if kind == "peaks_line":
-                note = rs[0]["notes"][0]
-                assert tile["foot"] == note[:1].upper() + note[1:]                   # what lies there on a linear DAC
-            else:
-                assert "the change from the lower copy" in tile["head"] and "lower copy" in tile["foot"]
-                # the foot's level step is the one the run plays the lower copy at (app/dacsource.py, [design 10.2 X12])
-                from app import dacsource as DS
-                step = DS.PEAKS_REF_UNDER_DB
-                assert DS._peaks_over_db(4) - DS.PEAKS_REF_DBFS == pytest.approx(step, abs=1e-9)
-                assert f"the same tone {T.db(step)} lower" in tile["foot"], tile["foot"]
-    # the products come first, then the lines, after the headline and the path checks
-    kinds = [x["key"] for x in tiles if x["key"] in MORE_KINDS]
-    assert kinds == sorted(kinds, key=MORE_KINDS.index)
-    # the pilots around each part that had them, in the four words, under the continuity check
-    cont = next(p for p in res["dac"]["paths"] if p["name"] == "continuity")
+    _, ans = presented(tmp, c, ctl, "oob", got)
+    assert ans["errors"] == [] and ans["read"]["bad"] == [] and ans["read"]["tiles"] == 0
+    readings = [r for q in res["dac"]["results"] for r in q["readings"]]
+    peaks = next(x for x in p["tables"] if x["id"] == "peaks")
+    keys = list(dict.fromkeys(r["key"] for r in readings if r["key"].startswith("peaksProducts:")))
+    assert keys and len(peaks["rows"]) == len(keys)
+    for key in keys:
+        for r in (r for r in readings if r["key"] == key and r["value"] is not None):
+            said = ((r["bound"] + " ") if r["bound"] else "") + T.sig(r["value"], toward=T.TOWARD.get(r["bound"])) + " " + r["unit"]
+            assert any(said in row for row in peaks["rows"]), (said, peaks["rows"])
+    from app import dacsource as DS
+    step = DS.PEAKS_REF_UNDER_DB
+    assert DS._peaks_over_db(4) - DS.PEAKS_REF_DBFS == pytest.approx(step, abs=1e-9)
+    assert f"the same tone {T.db(step)} lower" in peaks["note"], peaks["note"]
+    every = [(sec["title"], row, sec.get("notes") or []) for sec in p["record"] for row in sec["rows"]]
+    for r in readings:
+        if r["key"].startswith("peaksLine:"):
+            label = r["label"]
+            assert any(row[0].startswith(label) for _, row, _ in every), label
+    # the pilots around each part that had them, in the four words, in the stream check's evidence
+    cont = next(q for q in res["dac"]["paths"] if q["name"] == "continuity")
     pil = {k: v["pilots"] for k, v in cont["figures"]["parts"].items() if v.get("pilots")}
     assert pil, "the peaks test plays parts between pilots"
-    tile = next(x for x in tiles if x["key"] == "dac_path_words" and x["head"] == "No dropouts")
-    assert tile["rows"][0]["val"] == cont["word"]
-    for part, p in pil.items():
-        # (changed on purpose: the window calls them timing tones, as the Guide does)
-        row = next(x for x in tile["rows"][1:] if x["sub"].startswith("the timing tones around " + part + ":"))
-        assert row["val"] == p["word"] in WORDS and row["ch"] == p.get("channel", "L R")
-        assert re.sub(r"\bpilot(s?)\b", r"timing tone\1", p["text"].split(": ", 1)[1]) in row["sub"]
-    # each part's blocks' overlap and averages in effect, under the tiles, as the record words them
-    html = ans["tiles"]["html"]
-    # (each figure kept with its unit by a span the window adds: read as the words they hold, on purpose)
-    html = re.sub(r'<span class="nw">([^<]*)</span>', r"\1", html)
-    foot = re.search(r'dac-averaging"><span class="muted">(.*?)</span>', html)
-    assert foot, "no averaging under the tiles"
-    foot = foot.group(1).replace("&amp;", "&")
+    row = next(r for r in p["checkTable"]["run"] if r["family"] == "continuity")
+    ev = json.dumps(row["evidence"], ensure_ascii=False)
+    names = {s["id"]: s["name"] for s in p["stimuli"]}
+    for part, q in pil.items():
+        assert names[part] in ev and q["word"] in WORDS, (part, names[part])
+    # each part's blocks' overlap and averages in effect, in Every reading, as the record words them
+    rec_text = json.dumps(p["record"], ensure_ascii=False)
     for part, e in res["dac"]["record"]["points"].items():
         if e.get("effectiveAverages") is not None:
-            assert DV._averaging_words(e) in foot and part in foot, (part, DV._averaging_words(e))
-    # planted: a pair's product on a tone's image (the words dac.meas.spectra gives it), and a pilots' word not of the four
+            assert DV._averaging_words(e) in rec_text, (part, DV._averaging_words(e))
+    # planted: a pair's product on a tone's image, its reason whole in Every reading; a pilots' word not of the four
     from dac.meas import spectra as SP
     planted = json.loads(json.dumps(got))
     why = SP._image_words((84000.0, 2, -1, 12000.0), 48000.0)
-    # with the notes x16_pairs gives a product on an image (the window picks it by the one that says it was left out of
-    # the sum); and a pair's product that is a dash for another reason, which is no image's and gets no tile of one
-    left = "left out of the products' sum"
-    import inspect
-    assert f'"{left}"' in inspect.getsource(SP.x16_pairs)
     planted["results"]["dac"]["results"][0]["readings"] += [
         DM.dash("pairProduct:hf:1f1+3f2", "Product f1 + 3f2 at 84000 Hz, order 4, pair hf", "dB", why, channel="L",
-                notes=("order 4", left, SP.NOT_BEYOND)).to_json(),
-        DM.dash("pairProduct:hf:2f1-1f2", "Product 2f1 − f2 at 16000 Hz, order 3, pair hf", "dB", "nothing read round the line",
-                channel="L", notes=("order 3", SP.NOT_BEYOND)).to_json()]
-    pc = next(p for p in planted["results"]["dac"]["paths"] if p["name"] == "continuity")
+                notes=("order 4", "left out of the products' sum", SP.NOT_BEYOND)).to_json()]
+    pc = next(q for q in planted["results"]["dac"]["paths"] if q["name"] == "continuity")
     part = next(iter(pil))
     pc["figures"]["parts"][part]["pilots"]["word"] = "passed"
-    _, ans2 = drawn(tmp, c, ctl, "oob", planted)
-    assert ans2["tiles"]["bad"] == [], ans2["tiles"]["bad"]
-    img = next(x for x in ans2["tiles"]["tiles"] if x["key"] == "pair_on_image")
-    assert img["head"] == "Product f1 + 3f2 at 84000 Hz, order 4, pair hf"
-    assert img["rows"][0]["val"] == "—" and img["rows"][0]["sub"] == why == img["rows"][0]["title"] and "can't be told apart" in why
-    assert [x["head"] for x in ans2["tiles"]["tiles"] if x["key"] == "pair_on_image"] == [img["head"]]
-    assert "nothing read round the line" not in json.dumps(ans2["tiles"]["tiles"])
-    tile = next(x for x in ans2["tiles"]["tiles"] if x["key"] == "dac_path_words" and x["head"] == "No dropouts")
-    row = next(x for x in tile["rows"][1:] if part in x["sub"])
-    assert row["val"] == "—" and "four words" in row["sub"] and "passed" not in json.dumps(tile)
+    p2 = PR.present("oob", dict(planted, results=planted["results"]))
+    text = json.dumps(p2["record"], ensure_ascii=False)
+    assert "Product f1 + 3f2 at 84000 Hz, order 4, pair hf" in text and "can't be told apart" in why
+    shown = json.dumps([k for k in p2["checkTable"]["run"]], ensure_ascii=False)
+    assert '"passed"' not in shown.replace("passed every check", "")

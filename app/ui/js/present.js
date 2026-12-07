@@ -88,6 +88,7 @@
   // the stimulus, the fitted tones
   P.key = (page) => { const p = P.of(page); if (!p) return ''; const s = P.stim(page); return [runOf(page), p.mode.analysis, P.view(page) || '', s ? s.id : '', P.fitted(page) ? 'f' : ''].join('|'); };
   // a saved label or key with each part's code put as the stimulus it played (the cursor, a legend)
+  const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc'];     // (present.WORD_CODES)
   P.named = (page, text) => {
     const p = P.of(page);
     let t = String(text || '');
@@ -99,6 +100,8 @@
     const rx = new RegExp('(^|[^\\w-])(' + ss.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\w-])', 'g');
     return t.replace(rx, (all, pre, id, at) => {
       const s = ss.find((x) => x.id === id), name = s ? s.name : id, start = at + pre.length;
+      // (a part whose code is a word, "floor", "square": named only where the words name a part, never "the floor")
+      if (WORD_CODES.indexOf(id) >= 0 && t.trim() !== id && !/(?:record of|records of|around|parts?|played|at) $/.test(t.slice(0, start))) return all;
       // (the words of its own name before it already there: "digital zero" stays itself)
       for (let k = name.indexOf(id, 1); k > 0; k = name.indexOf(id, k + 1)) if (t.slice(Math.max(0, start - k), start).toLowerCase() === name.slice(0, k).toLowerCase()) return all;
       return pre + name;
@@ -705,6 +708,7 @@
     const p = P.of(page);
     if (!p || p.source !== 'dac') return '';
     const on = P.view(page);
-    return `<div class="seg seg-row" role="group" aria-label="Graph">${(p.views || []).map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`).join('')}</div>`;
+    // (one row that scrolls where they are few; where many, as on Out of band, they wrap to a second line in sight)
+    return `<div class="seg${(p.views || []).length > 6 ? '' : ' seg-row'}" role="group" aria-label="Graph">${(p.views || []).map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`).join('')}</div>`;
   };
 })();

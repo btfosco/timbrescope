@@ -74,7 +74,7 @@ def test_each_page_presents_in_its_own_words_with_no_code_clause_or_file(name):
     assert bad == [], (name, bad[:6])
     gone = {x["id"] for x in p["missing"]}
     cards = [f for f in p["figures"] if f["card"] and f["id"] not in gone]
-    assert 1 <= len(cards) <= 6, [f["id"] for f in cards]
+    assert 1 <= len(cards) <= PP.CARDS_MOST <= 6, [f["id"] for f in cards]          # (two rows at 1280 by 800)
     assert len({f["name"] for f in p["figures"]}) == len(p["figures"])                # (each named apart from its neighbours)
     assert len({v["name"] for v in p["views"]}) == len(p["views"])
     assert len({s["name"] for s in p["stimuli"]}) == len(p["stimuli"]), [s["name"] for s in p["stimuli"]]
@@ -369,3 +369,18 @@ def test_the_old_tiles_of_these_pages_are_gone_and_the_dac_check_page_keeps_its_
 def test_every_card_topic_is_in_the_guide_as_written():
     for k, v in PP.card_topics().items():
         assert HELP.get(k) == v, k
+
+
+def test_a_part_whose_code_is_a_word_is_named_only_where_the_words_name_a_part():
+    """Low-level signals plays a part coded "floor" (a 1 kHz tone at −80 dBFS): "the record of floor" names it, "the
+    floor" in a sentence stays the word. The window holds the same list."""
+    named = {"floor": "1 kHz at −80 dBFS", "staircase": "the staircase"}
+    assert PR._by_name("no line stood out from the floor", named) == "no line stood out from the floor"
+    assert PR._by_name("a slip in the record of floor", named) == "a slip in the record of 1 kHz at −80 dBFS"
+    assert PR._by_name("floor", named) == "1 kHz at −80 dBFS"
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    m = re.search(r"const WORD_CODES = \[([^\]]*)\]", js)
+    assert m and [x.strip().strip("'") for x in m.group(1).split(",")] == list(PR.WORD_CODES)
+    p = pres("dc_lowlevel")
+    idle = next(f for f in p["figures"] if f["id"].startswith("idleSpectrum"))
+    assert idle["said"]["reason"] == "no line stood out from the floor"
