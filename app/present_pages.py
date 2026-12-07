@@ -336,9 +336,13 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         n = ((C.get("L") or C.get("R") or {}).get("blocks") or {}).get("n")
         figs.append(_fig("blocksMax", f"Loudest of the {n} blocks" if n else "Loudest block",
                          {c: lvl(((C.get(c) or {}).get("blocks") or {}).get("max")) for c in "LR"}, False, 45))
+        b0 = (C.get("L") or C.get("R") or {}).get("blocks") or {}
+        # (overlapping blocks: Welch's effective count is a spectral bin's; the band's noise readings can amount to fewer)
+        over = [["Averages", f"the blocks overlap: about {_m(b0['effective'], 0)} effective averages for a spectral bin "
+                             "(the band's noise readings can amount to fewer)"]] if b0.get("overlap") and _ok(b0.get("effective")) else []
         figs.append(_fig("blocksSd", "Spread over the blocks, one standard deviation",
                          {c: (PR.cell(float(b["sd"]), _m(b["sd"], 2), "dB", "db", standing="measured") if _ok(b.get("sd")) else dash("no reading"))
-                          for c in "LR" for b in [((C.get(c) or {}).get("blocks") or {})]}, False, 46))
+                          for c in "LR" for b in [((C.get(c) or {}).get("blocks") or {})]}, False, 46, detail=over))
     figs.append(_fig("offset", "DC at the analyzer's inputs",
                      {c: (PR.cell(float(C[c]["dc_mv"]), _sg(C[c]["dc_mv"], 2), "mV", "dc", standing="measured", why="the analyzer's own")
                           if _ok((C.get(c) or {}).get("dc_mv")) else dash("no reading")) for c in "LR"}, False, 50,

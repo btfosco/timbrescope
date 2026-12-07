@@ -1,10 +1,12 @@
 """The noise tile's 'Across the blocks' foot gives the blocks' effective number of averages where they overlap. That
 figure is Welch's count for one bin of the spectrum [design F4/F5 5]; the band's noise readings the tile lists can be
 more correlated and amount to fewer (eight rectangular blocks at 87.5 % overlap: 1.97 for a bin, about 1.5 for the
-band's noise; tests/test_fix_qa403-measure_block_count.py). The foot called the count 'independent' readings."""
-import json
+band's noise; tests/test_fix_qa403-measure_block_count.py). The foot called the count 'independent' readings. (Changed
+on purpose: since 0.12.0 Noise & hum is drawn from its run's presentation, and the words are the Detail of its spread
+over the blocks.)"""
+from app import present as PR
 
-from test_window_js import app, bench, run  # noqa: F401  (skips off macOS)
+from test_window_js import app, bench  # noqa: F401  (skips off macOS)
 
 
 def test_the_blocks_foot_names_the_count_a_bins_effective_averages(app):
@@ -19,7 +21,9 @@ def test_the_blocks_foot_names_the_count_a_bins_effective_averages(app):
     for ch in noise["results"]["channels"].values():
         if isinstance(ch, dict) and ch.get("blocks"):
             ch["blocks"].update(overlap=0.875, effective=1.969, independent=2)
-    tiles = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; return QA.tiles('noise');")
-    assert "the blocks overlap: about 2 effective averages for a spectral bin" in tiles, tiles
-    assert "the band’s noise readings can amount to fewer" in tiles
-    assert "2 independent" not in tiles
+    p = PR.present("noise", noise, "as measured", None)
+    sd = next(f for f in p["figures"] if f["id"] == "blocksSd")
+    said = " ".join(w for _, w in sd["detail"])
+    assert "the blocks overlap: about 2 effective averages for a spectral bin" in said, said
+    assert "the band's noise readings can amount to fewer" in said
+    assert "2 independent" not in said

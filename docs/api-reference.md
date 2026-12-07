@@ -300,7 +300,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `periodic` | The noise | "Periodic", "Random" | `"Periodic"` |  | run | method == "Noise" |
 | `nfft` | Block | 4096, 8192, 16384, 32768, 65536 | `16384` |  | run | method == "Noise" |
 | `navg` | Averages | 4, 8, 16, 32, 64, 128 | `16` |  | run | method == "Noise" |
-| `ppo` | Points | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |
+| `ppo` | Steps | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
 | `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
 | `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
@@ -376,9 +376,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `emphTop` | The inverse curve's top | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | g.get("emph") == "RIAA inv" |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | source == "The analyzer" |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | source == "The analyzer" |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | source == "The analyzer" |
+| `pts` | Steps | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | source == "The analyzer" |
 | `perOct` | Points per octave | 1 … 96 | `24.0` |  | run | source == "The analyzer" and pts == "PPO" |
-| `count` | Points | 2 … 400 | `50.0` |  | run | source == "The analyzer" and pts == "N" |
+| `count` | Steps | 2 … 400 | `50.0` |  | run | source == "The analyzer" and pts == "N" |
 | `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | source == "The analyzer" and pts == "Custom" |
 | `nest` | Also at these levels | text, up to 500 characters | `""` |  | run | source == "The analyzer" |
 | `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | source == "The analyzer" |
@@ -465,7 +465,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
 | `method` | Method | "Stepped", "Sweep" | `"Stepped"` |  | run | always |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | method == "Stepped" |
+| `pts` | Steps | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | method == "Stepped" |
 | `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
@@ -485,7 +485,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `openOk` | Allow a pass with no load | true, false | `false` |  | run | always |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
+| `pts` | Steps | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
 | `level` | Level at its input | -120 … 0 | `-20.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
@@ -533,7 +533,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | From | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |
 | `fStop` | To | 40 … 96000 | `20000.0` | Hz | run | mode == "Frequency" |
-| `fPts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO3"` |  | run | mode == "Frequency" |
+| `fPts` | Steps | "ISO3", "ISO", "1", "3", "6" | `"ISO3"` |  | run | mode == "Frequency" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `level` | Level at its input, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode != "Sweep" and drive == "Generator" |
 | `outV` | Output level, peak as a sine | 0.0001 … 100 | `1.0` | V | run | mode != "Sweep" and drive == "Output volts" |
@@ -561,7 +561,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `freq` | Frequency | 10 … 96000 | `1000.0` | Hz | run | mode != "Across frequency" |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | mode == "Across frequency" |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | mode == "Across frequency" |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | mode == "Across frequency" |
+| `pts` | Steps | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | mode == "Across frequency" |
 | `metric` | Maximum is where | "THD+N", "THD" | `"THD+N"` |  | run | always |
 | `target` | reaches | 0.1, 0.3, 0.5, 1, 2, 3, 5, 10 | `1` | % | run | always |
 | `startLevel` | Start at, at the device | -80 … 0 | `-30.0` | dBV | run | always |
@@ -584,7 +584,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
+| `pts` | Steps | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
 | `level` | Level at its input | -120 … 0 | `-10.0` | dBV | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |

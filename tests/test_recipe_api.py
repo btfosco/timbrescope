@@ -2216,10 +2216,14 @@ def test_a_round_s_run_opened_with_its_own_settings_is_shown_as_its_step_graded_
     assert c.settings()["noise"]["snrRef"] == rec["settings"]["noise"]["snrRef"]
     assert c.results("noise")["changes"]["applied"] == []
     assert ("noise", "snrRef") not in ctl.recipe_set                     # the person's choice now, not the recipe's
-    # opened without a body, as before: the page's settings as they stand
+    # opened without a body: the page's settings as they stand, the run shown as measured with its own grade (Noise &
+    # hum opens a saved run as measured since 0.12.0, changed on purpose); analysed again, graded by today's reference
     ctl.patch_settings({"noise": {"snrRef": 6.0206}})
     o = c.open_run(first)
-    assert o["verdict"]["metric"] != kept["metric"] and c.settings()["noise"]["snrRef"] == 6.0206
+    assert o["verdict"]["metric"] == kept["metric"] and c.settings()["noise"]["snrRef"] == 6.0206
+    again = c.results_analysis("noise", "analysed again")
+    assert again["verdict"]["metric"] != kept["metric"]
+    c.results_analysis("noise", "as measured")
     e = refused(c.open_run, first, settings="mine")
     assert (e.status, e.code) == (400, "bad_request")
     e = refused(c.request, "POST", f"/api/v1/runs/{first}/open", {"settings": "run", "also": 1})
