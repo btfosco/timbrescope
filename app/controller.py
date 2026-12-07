@@ -10654,6 +10654,12 @@ class Controller:
                  _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)))
             # when the run on show was made: the window hides its checks while a later job runs (they are that run's)
             made = next((r for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), {})
+            if rid and not made.get("appVersion"):
+                # (the project's list of runs keeps no version: the run's own record does, never one assumed older)
+                try:
+                    made = dict(made, appVersion=self.session.run_record(rid).get("appVersion"))
+                except (KeyError, AttributeError, OSError, ValueError):
+                    pass
             out = {"measurement": m, "runId": rid, "created": made.get("created"), "appVersion": made.get("appVersion"),
                    "results": res, "verdict": v,
                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=float((self.settings.get(m) or {}).get("extGain") or 0.0))}
