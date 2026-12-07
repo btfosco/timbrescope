@@ -6,6 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let rev = -1;
+  let viewRev = null;                                         // the state's rev when this window last put a page on show
   QA.S.log = [];
   QA.S.cal = null;
   QA.S.ui.filmAll = false;
@@ -272,6 +273,9 @@
 
   function onState(st) {
     const prev = QA.S.server;
+    // (a state the server made before this window put another page on show, delivered after it: its view is the one
+    // before, never put back over the one asked for; a state made since says the view itself)
+    if (prev && prev.view && st.view && viewRev !== null && typeof st.rev === 'number' && st.rev <= viewRev && st.view.page !== prev.view.page) st.view = prev.view;
     QA.S.server = st;
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
     rev = st.rev;
@@ -385,16 +389,27 @@
     try {
       const r = await QA.get('/api/v1/results/' + page);
       // a reply for a selection since left (another run, another mode, a setting changed meanwhile) is dropped
-      if (resultsKey(QA.S.server, page) !== key || (r.runId && r.runId !== QA.S.server.current[page])) { if (inflight[page] === key) delete inflight[page]; return; }
+      if (resultsKey(QA.S.server, page) !== key || (r.runId && r.runId !== QA.S.server.current[page])) {
+        if (inflight[page] === key) delete inflight[page];
+        // (the selection moved while it was asked: the page on show asks again now, never waits for the next state)
+        if (QA.S.server.view && QA.S.server.view.page === page) syncResults(page);
+        return;
+      }
       // (a run that kept no results stays what is on show: the page says so and offers its recording to be read)
       QA.S.results[page] = r.results || (r.noResults && r.runId) ? r : null;
       QA.S.resultsKey[page] = key;
       delete failed[page];
       if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; QA.render(); } }).catch(() => {});
-    } catch (e) { QA.report('results', e); failed[page] = cur; }      // the page says the run couldn't be read; the next poll asks again
+    } catch (e) {
+      QA.report('results', e); failed[page] = cur;      // the page says the run couldn't be read, and asks again shortly
+      const n = (retries[page] = (retries[page] || 0) + 1);
+      if (n <= 5) setTimeout(() => { if (QA.S.server && QA.S.server.view && QA.S.server.view.page === page && QA.S.resultsKey[page] !== resultsKey(QA.S.server, page)) syncResults(page); }, 500 * n);
+    }
+    if (QA.S.resultsKey[page] === key) retries[page] = 0;
     if (inflight[page] === key) delete inflight[page];
     QA.render();
   }
+  const retries = {};
 
   // A zoomed spectrum: the stretch on show, fetched at full resolution (once per run and box).
   const zoomBusy = {};
@@ -640,6 +655,7 @@
   // -- actions -----------------------------------------------------------------------------------------------------------------
   const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
   async function setView(v) {
+    viewRev = rev;
     const r = await call(() => QA.put('/api/v1/view', v));
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
@@ -1347,7 +1363,7 @@
       const pg = QA.page();
       if (!QA.present || !QA.present.of(pg)) return false;
       if (name === 'stimulus') { if (!QA.present.stimuli(pg).some((s) => s.id === a.stimulus)) return false; QA.present.pickStim(pg, a.stimulus); syncZoom(pg); }
-      else if (name === 'graph-view') { const p = QA.present.of(pg); if (!(p.views || []).some((v) => v.id === a.view)) return false; (ui.presentView || (ui.presentView = {}))[pg] = a.view; }
+      else if (name === 'graph-view') { const p = QA.present.of(pg); if (!(p.views || []).some((v) => v.id === a.view)) return false; QA.present.choose(pg, a.view); }
       else { (ui.presentFitted || (ui.presentFitted = {}))[pg] = flip(!!(ui.presentFitted || {})[pg], a.on); }
       QA.graph.invalidate(); QA.render(); return true;
     }
@@ -1809,7 +1825,10 @@
   });
   // another tone or view: the open marker is that selection's, and closes
   QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.S.ui.mk = null; QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });
-  QA.on('present-view', (t) => { (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[QA.page()] = t.dataset.v; QA.S.ui.mk = null; QA.graph.invalidate(); QA.render(); });
+  QA.on('present-view', (t) => {
+    QA.present.choose(QA.page(), t.dataset.v);
+    QA.S.ui.mk = null; QA.graph.invalidate(); QA.render();
+  });
   QA.on('present-fitted', () => { const pg = QA.page(), u = QA.S.ui.presentFitted || (QA.S.ui.presentFitted = {}); u[pg] = !u[pg]; QA.graph.invalidate(); QA.render(); });
   QA.on('present-mode', async (t) => {
     const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;

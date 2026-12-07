@@ -39,6 +39,18 @@
     return '';
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
+  // a view chosen on the graph: on a page only a DAC plays, a view its Graph setting names is that setting (the one
+  // state the Display panel, a picture and the next run share); any other is this run's own choice while the setting
+  // stays as it was, never carried to the next run
+  P.choose = (page, v) => {
+    const u = ui('presentView');
+    if (!P.dacOnly(page)) { u[page] = v; return; }
+    const map = (QA.DAC_VIEW_MAP || {})[page] || {}, lab = Object.keys(map).find((k) => map[k] === v);
+    // (shown at once; once the setting has it, the setting's)
+    u[page] = { run: runOf(page), v, set: ((QA.settings() || {})[page] || {}).view };
+    if (lab) QA.set(page, 'view', lab);
+  };
+  P.dacOnly = (page) => ['nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0;          // (present.DAC_ONLY)
   const ui = (k, page) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); return page === undefined ? u : u[page]; };
   // a page whose readings are rows of tables: the stepped sweeps (their steps), Noise & hum, Intermodulation and Readings
   // over time (their lines, products and readings); its cards' detail and every reading are its own, never a tile's
@@ -72,7 +84,12 @@
     const ids = (p.views || []).map((v) => v.id);
     // (a page only a DAC plays opens on the view its Graph setting names, as its picture and report draw it)
     const set = ((QA.DAC_VIEW_MAP || {})[page] || {})[((QA.settings() || {})[page] || {}).view];
-    let v = ui('presentView', page) || ((QA.S.ui.dacView || {})[page] || {}).v || set || 'spectrum';
+    const chosen = ui('presentView', page);
+    // (a page only a DAC plays: a view chosen of the run on show alone, else its Graph setting's; never the view chosen
+    // of another run)
+    // (and while the Graph setting stays what it was then: a Graph chosen in the Display panel since is the view)
+    const own = P.dacOnly(page) ? (chosen && typeof chosen === 'object' && chosen.run === runOf(page) && chosen.set === ((QA.settings() || {})[page] || {}).view ? chosen.v : null) : chosen;
+    let v = own || (P.dacOnly(page) ? null : ((QA.S.ui.dacView || {})[page] || {}).v) || set || 'spectrum';
     if (v === 'spectrum-near' || v === 'spectrum-log') v = 'spectrum';
     return ids.indexOf(v) >= 0 ? v : ids[0] || null;
   };

@@ -2086,13 +2086,19 @@
     def('every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash', async () => {
       const pages = $$('.nav-meas [data-act="nav"][data-page]').map((b) => b.getAttribute('data-page')).filter((pg, i, a) => a.indexOf(pg) === i);
       let n = 0;
+      const skipped = [];
       const bad = [];
       for (const pg of pages) {
         await nav(pg);
         // (a page drawn from its run's presentation with no run on show has no card to read, as the four pages only a
         // DAC plays before their first run)
-        await until('its tiles on ' + pg, () => $('#tiles .tile, #tiles .pc') || (QA.DAC_ONLY.indexOf(pg) >= 0 && pg !== 'dac' && !(QA.S.server.current || {})[pg]));
-        if (!$('#tiles .tile, #tiles .pc')) continue;
+        // (this page on show and its run fetched, never the page before's cards; a page drawn from its run's
+        // presentation with no run on show has nothing to read: the four only a DAC plays are read with their runs in
+        // the DAC shard, at this narrowest width too)
+        const cur = () => (QA.S.server.current || {})[pg];
+        await until('its tiles on ' + pg, () => QA.page() === pg && (QA.present && QA.present.of(pg) ? $('#tiles .pc, #tiles .pc-missing')
+          : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && pg !== 'dac' && !cur()));
+        if (!$('#tiles .tile, #tiles .pc')) { skipped.push(pg); continue; }
         const box = $('#tiles');
         box.classList.remove('clamped');                                         // the readings past the first eight too
         box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';               // the least a tile is ever given (app.css)
@@ -2126,7 +2132,7 @@
         QA.render();
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
-      return n + ' tiles on ' + pages.length + ' pages';
+      return n + ' tiles on ' + (pages.length - skipped.length) + ' pages' + (skipped.length ? ' (' + skipped.join(', ') + ': no run on show here, read in the DAC shard)' : '');
     });
     dacSteps(def);
     return list;
@@ -2150,7 +2156,7 @@
   // Readings over time, each run once from the DAC where it has no run yet)
   const READ_AT_PAGES = ['thd', 'noise', 'imd', 'trend'];
   const OPEN_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'];
-  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL };
+  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL };
   const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
   async function readAtSizes(pg) {
     await nav(pg);
@@ -2264,6 +2270,14 @@
       if (!p || p.kind !== 'tables' || p.source !== 'dac') throw new Error('no presentation of a DAC run on ' + page);
       const names = $$('#tiles .pc .pc-name');
       if (names.some((n) => !n.getAttribute('data-tip'))) throw new Error('a card with no hover line');
+      // at the narrowest a card is given, as every page's readings are read
+      const box = $('#tiles');
+      box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';
+      await frame();
+      const narrow = QA.unreadable();
+      box.style.gridTemplateColumns = '';
+      if (narrow.length) throw new Error('at the narrowest card: ' + narrow.slice(0, 4).join(' · '));
+      await readAtSizes(page);                                   // and at 1280 and 1440 wide, checks and a Detail open
       if ($('#tiles .tile') || $('#tiles .dac-foot')) throw new Error('the old tiles drawn beside the cards');
       const vs = $$('#graphHead [data-act="present-view"]').map((b) => b.getAttribute('data-v'));
       for (const v of vs) {

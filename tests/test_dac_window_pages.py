@@ -360,7 +360,8 @@ function __presentRead(page) {
 function __presentViews(page) {
   var out = {}, p = QA.present.of(page);
   (p.views || []).forEach(function (v) {
-    (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[page] = v.id;
+    // (as a click on the view's button chooses it: of this run, the Graph setting as it stands)
+    (QA.S.ui.presentView || (QA.S.ui.presentView = {}))[page] = { run: QA.S.results[page].runId || '', v: v.id, set: (QA.settings()[page] || {}).view };
     QA.graph.invalidate();
     var n0 = __calls.n;
     QA.graph.render(page);
@@ -754,3 +755,31 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
     ev = row["evidence"].get("shown") or row["evidence"]
     said = [x for x in ev["rows"] if x[0] == next(s["name"] for s in p2["stimuli"] if s["id"] == part)]
     assert said and all("confirmed" not in str(x) and "passed" not in str(x) and "no word the program knows" in str(x) for x in said), said
+
+
+def test_a_view_chosen_on_one_run_is_never_the_next_run_s_and_the_run_before_is_never_drawn_while_another_is_read(app):
+    """One state for the view: a view the Graph setting names is that setting; any other, clicked on one run, is that run's
+    alone and gives way to a Graph chosen in the Display panel since. While another run is read, nothing of the run before
+    is drawn, nor its view buttons."""
+    import copy
+    import test_present_dacpages as TP
+    c, ctl, tmp = app
+    r = TP.rec("dc_nmod")
+    got = {"runId": "r0001", "results": r["results"], "present": TP.pres("dc_nmod"), "analysis": "as measured"}
+    got2 = copy.deepcopy(got)
+    got2["runId"] = "r0002"
+    js = ("QA.S.results.nmod = " + json.dumps(got) + "; QA.S.server.view.page = 'nmod'; QA.S.server.current.nmod = 'r0001';"
+          " var map = QA.DAC_VIEW_MAP.nmod, own = Object.keys(map).map(function (k) { return map[k]; });"
+          " var other = QA.present.of('nmod').views.map(function (v) { return v.id; }).filter(function (v) { return own.indexOf(v) < 0; })[0];"
+          " var set0 = QA.present.view('nmod'); QA.present.choose('nmod', other); var a = QA.present.view('nmod');"
+          " QA.S.results.nmod = " + json.dumps(got2) + "; QA.S.server.current.nmod = 'r0002'; var b = QA.present.view('nmod');"
+          " QA.present.choose('nmod', other); var c1 = QA.present.view('nmod');"
+          " var lab = Object.keys(map).filter(function (k) { return map[k] !== set0; })[0]; QA.S.server.settings.nmod.view = lab;"
+          " var d = QA.present.view('nmod'); QA.S.server.settings.nmod.view = Object.keys(map).filter(function (k) { return map[k] === set0; })[0];"
+          " QA.S.server.current.nmod = 'r0003'; QA.graph.invalidate(); QA.graph.render('nmod'); var M = QA.graph.model('nmod');"
+          " return { other: other, set0: set0, a: a, b: b, c: c1, d: d, want: map[lab], model: !!M,"
+          " head: document.getElementById('graphHead').innerHTML, errors: QA.errors };")
+    ans = window(tmp, js, ctl.state(), c.schema())
+    assert ans["other"] and ans["errors"] == [], ans
+    assert ans["a"] == ans["other"] and ans["b"] == ans["set0"] and ans["c"] == ans["other"] and ans["d"] == ans["want"], ans
+    assert not ans["model"] and 'data-act="present-view"' not in ans["head"] and 'data-act="dac-view"' not in ans["head"], ans
