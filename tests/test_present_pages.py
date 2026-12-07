@@ -232,7 +232,7 @@ def test_a_run_stopped_half_way_says_where_it_stopped_from_its_record():
     r = rec("an_trend_stopped")
     p = pres("an_trend_stopped", r)
     assert p["line"]["head"] == "Stopped before its end"
-    assert p["stopped"] == f"stopped at {PP.clock(r['results']['duration'])} of {PP.clock(r['results']['asked'])}: the readings so far are kept"
+    assert p["stopped"] == f"at {PP.clock(r['results']['duration'])} of {PP.clock(r['results']['asked'])}; the readings so far are kept"
     row = next(x for x in p["checkTable"]["run"] if x["name"] == "Ran for the time set")
     assert row["do"] == "Run it again for the whole time." and p["notices"] == []       # (the line says it: no notice)
     # a clean run of the same page says no such thing
@@ -631,3 +631,20 @@ def test_each_card_s_i_is_two_or_three_sentences_about_that_figure_and_the_guide
     # every topic written is one a figure of these fixtures opens (none written for nothing), but those of a figure no
     # fixture has (a DIM run, a run by hand, a rated output)
     assert set(PP.CARD_TOPICS) - used <= {"card_imd_tones"} and not set(PP.CARD_TOPICS) - used - {"card_imd_tones"}, set(PP.CARD_TOPICS) - used
+
+
+def test_two_faults_are_two_notices_counted_and_named_by_their_fault_most_severe_first():
+    r = rec("an_imd_ccif")
+    r["results"]["checks"] = [{"level": "warn", "text": "L: the notches hold hum on 50 Hz mains, not the 60 Hz the Mains setting gives, and it isn't taken out."},
+                              {"level": "bad", "text": "IN R: none of the signal played is on this input (is it connected?): its readings are left out."},
+                              {"level": "bad", "text": "The input clipped: choose a higher input range."}]
+    p = pres("an_imd_ccif", r)
+    heads = [n["head"] for n in p["notices"]]
+    assert heads[:2] == ["IN R heard none of the tones", "The input clipped"] or heads[:2] == ["The input clipped", "IN R heard none of the tones"], heads
+    assert [n["level"] for n in p["notices"]] == ["bad", "bad", "warn"] and "Set Mains to 50 Hz on Noise & hum" in p["notices"][2]["text"]
+    assert p["line"]["head"] == "2 checks failed" and p["checkTable"]["failedCount"] == 2
+    assert p["flags"][0]["level"] == "bad" and p["flags"][1]["level"] == "warn"
+    # one fault: one notice, the line says one
+    r["results"]["checks"] = r["results"]["checks"][2:]
+    p = pres("an_imd_ccif", r)
+    assert len(p["notices"]) == 1 and p["line"]["head"] == "1 check failed" and p["notices"][0]["text"].startswith("The input clipped. ")

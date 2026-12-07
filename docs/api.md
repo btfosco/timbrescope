@@ -2484,13 +2484,14 @@ below say, measurement by measurement, what is in it and which settings shape it
   `gradedNow`, `drawnAgain` and `present` too, from either source (app/present_pages.py), are shown as measured when
   put on show, and `POST /api/v1/results/{noise|imd|trend}/analysis` sets their mode as for `thd`. Their `present` has
   the same keys, and beside them: `kind: "tables"`; `tables [{id, title, head, top, numeric, rows, note?, empty,
-  allRows?}]`, what the run read as rows (Noise & hum: `lines`, each mains line, and `floors`, the analyzer's own floor
-  range by range where the run read them; Intermodulation: `products`, each product of the pair (a DAC run's, pair by
+  allRows?}]`, what the run read as rows (Noise & hum: `lines`, each mains line, and `floors`, the noise read on each
+  input range where the run read them; Intermodulation: `products`, each product of the pair (a DAC run's, pair by
   pair), `gaps` (a multitone's), `notches` (noise power ratio) or `steps` (a sweep's); Readings over time: `readings`,
   one a row), all strings, `top` the names a header splits into columns; a figure's `table` and `rows` (the table it
   was read in and its rows there), `detail`, `hover`, `topic` and a cell's `where`, as on the sweeps; a DAC run's
-  `stimWord` ("Signal"). The run line's `stopped` says where a run of readings over time was stopped ("stopped at 3:52
-  of 1:00:00: the readings so far are kept"). Their after-run checks that their producers keep without an id (the
+  `stimWord` ("Signal"). The run line's `stopped` says where a run of readings over time was stopped ("at 3:52 of
+  1:00:00; the readings so far are kept", after the line's "Stopped before its end"). Their after-run checks that
+  their producers keep without an id (the
   clipping of an input, the mains under a product, a multitone's hum, a notch's line, a channel not graded, a sweep's
   stop) are named by the words their producer opens them with (dac/names.py `UNNAMED_CHECKS`): their `id` in
   `present.checks` is that name's (`imd.low_on_mains:0`), their stored record unchanged. Figures by id: Noise & hum

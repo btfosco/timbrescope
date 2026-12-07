@@ -29,7 +29,7 @@ V = 2
 PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend")      # the pages the window draws from `present`
 SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
 TABLED = ("noise", "imd", "trend")                       # ... and those whose readings are rows of tables (app.present_pages)
-TONELESS = SWEEPS + ("trend",)                           # a DAC run's page that draws no one tone's spectrum
+TONELESS = SWEEPS + ("noise", "trend")                  # a DAC run's page that draws no one tone's spectrum
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
 # a check's word and its sign beside it, never a colour alone: "noted" for an after-run note that explains a figure
@@ -1056,8 +1056,12 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
         # the other pages' own views, each of the run's series: a spectrum the run kept with no tone's raw capture to
         # draw is drawn as the run kept it, whole
         for o in out:
-            if o["id"] == "spectrum" and o["trace"] == "none" and (views.get("spectrum") or {}).get("series"):
+            # (Noise & hum's spectrum is the run's own of digital zero, as its page drew it: no tone's capture in its
+            # place, a tone being the least of what it plays)
+            if o["id"] == "spectrum" and (o["trace"] == "none" or page == "noise") and (views.get("spectrum") or {}).get("series"):
                 o.update(trace="reduced", stimuli=None, per=None, reduced=None)
+        if page == "noise":
+            out = [o for o in out if o["id"] != "kept"]
         for vid, v in views.items():
             if vid in names or vid in ("spectrum-near", "spectrum-log") or any(o["id"] == vid for o in out):
                 continue

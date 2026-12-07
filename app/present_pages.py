@@ -402,7 +402,8 @@ def _floors_table(res: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     for k in sorted(fl, key=lambda r: float(r)):
         x = fl[k] or {}
         rows.append([f"{_sg(float(k), 0)} dBV"] + [_db(x.get(c), 1, unit="dBV") for c in "LR"])
-    return {"id": "floors", "title": "The analyzer's own floor, range by range", "head": ["Input range", "L", "R"],
+    # (each a short reading of the same input on another range, the device connected: higher ranges, more noise)
+    return {"id": "floors", "title": "The noise read on each input range", "head": ["Input range", "L", "R"],
             "numeric": [1, 2], "rows": rows}
 
 
@@ -1043,9 +1044,6 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for f in figs:                                     # (a name that says its signal already: never said twice)
         if f.get("stimulus") and re.split(r",| at ", names.get(f["stimulus"], ""))[0].lower() in f["name"].lower():
             f["stimulus"] = None
-    if m == "noise" and any(x["id"] == "zero" for x in out["stimuli"]):
-        for x in out["stimuli"]:                       # (the page's graph opens on digital zero: the idle noise read there)
-            x["default"] = x["id"] == "zero"
     out.update(figures=figs, kind="tables", tables=tables, stimWord="Signal")
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in figs if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("text") in ("—", "") for x in f["per"].values())]
@@ -1294,9 +1292,10 @@ def stopped_words(m: str, res: Dict[str, Any]) -> Optional[str]:
     ("stopped at 0:06 of 1:00:00: the readings so far are kept"); an IMD sweep's own stop (an overload, its limit) is
     the sweep's end, said in its checks, not a stop."""
     if m == "trend" and res.get("stopped"):
+        # (said after "Stopped before its end: ", so never "stopped" again)
         if isinstance(res.get("hand"), dict):
-            return f"stopped after {res.get('points')} readings by hand: the readings so far are kept"
-        return f"stopped at {clock(res.get('duration'))} of {clock(res.get('asked'))}: the readings so far are kept"
+            return f"after {res.get('points')} readings by hand; the readings so far are kept"
+        return f"at {clock(res.get('duration'))} of {clock(res.get('asked'))}; the readings so far are kept"
     return None
 
 
