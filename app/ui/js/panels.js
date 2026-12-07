@@ -586,7 +586,8 @@
   const formatLine = (pg) => {
     const d = S.dac;
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
-      (OWN_READS[pg] ? 'A DAC run reads ' + OWN_READS[pg] + ' from this page, and the rest from the DAC page.' : 'A DAC run is read with the DAC page’s settings, not this page’s.')),
+      (S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
+        : OWN_READS[pg] ? 'A DAC run reads ' + OWN_READS[pg] + ' from this page, and the rest from the DAC page.' : 'A DAC run is read with the DAC page’s settings, not this page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
   const signalPanel = (pg) => {
@@ -1342,7 +1343,8 @@
     results = QA.S.results[pg] ? QA.S.results[pg].results : null;
     // each page a DAC can play [design 12.7]: where its signal comes from, first
     let own = pages[pg](common());
-    const unused = QA.isDigital(S) && DAC_UNUSED[pg];
+    // (a DSD run of Out of band or Low-level signals plays the DSD set of its own: nothing of the page's Measure is read)
+    const unused = QA.isDigital(S) && (S.dac.format === 'DSD' && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
     if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
@@ -1358,6 +1360,8 @@
   // DAC run)
   // (a stepped sweep's DAC run reads its frequencies alone, of its own page: app.settings.dac_own_reads; its graph is the
   // run's own views, never the page's Graph shows; a panel named by its topic and title where one topic has two)
+  // a DSD run of these two pages plays a fixed set (app/dacsource.py _dsd_plans): the page's own choices unread
+  const DSD_UNUSED = { oob: { oob_what: 'Measure' }, lowlevel: { lowlevel_what: 'Measure', lowlevel_offsets: 'Offsets', lowlevel_tone_at: 'The tone’s frequency' } };
   const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
     // (Noise & hum's DAC run reads Mains alone, its graph the run's own; Intermodulation's reads nothing of its page, its
     // graph no spectrum of its own; Readings over time's reads Run for and A reading every)

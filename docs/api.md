@@ -2523,7 +2523,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   "digital zero" of a part with no level of its own. `present.views` lists the page's own views first, in the order of
   its Graph setting, a view with nothing kept left out. Their result keys, their stored record and what the report and
   the CSV read are unchanged; the window no longer draws them with the tiles (`QA.DAC_HEADS` keeps the DAC check
-  page's alone).
+  page's alone). On every page built on its presentation, a result's `appVersion` is the run's own record's where the
+  project's list of runs keeps none (it was null there, which read as a run made before reasons were recorded).
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same

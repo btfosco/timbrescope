@@ -81,3 +81,33 @@ def test_a_dac_only_page_opened_and_each_of_its_tables_opened_is_read_whole(brow
     assert "A DAC run reads" in look["panels"] and "from this page" in look["panels"], look["panels"][:400]
     assert not any(w in look["panels"] for w in ("Say how the device", "the device’s input", "External gain", "1 W into 8 Ω"))
     assert "1 W into 8 Ω" not in look["placeholder"]
+
+
+DSD_PANELS = r"""
+(function () {
+  var S = QA.S.server.settings;
+  S.dac.source = 'Test files'; S.dac.format = 'DSD'; S.lowlevel.what = 'All';
+  var html = QA.panels('lowlevel'), d = document.createElement('div');
+  d.innerHTML = html;
+  Array.prototype.forEach.call(d.querySelectorAll('details.panel-unused'), function (x) { x.remove(); });
+  var open = d.innerHTML;
+  S.dac.format = 'PCM';
+  var pcm = QA.panels('lowlevel');
+  return { open: open, all: html, pcm: pcm };
+})()
+"""
+
+
+def test_a_dsd_run_s_settings_column_folds_what_it_does_not_read(browser, tmp_path):
+    """A DSD run of Low-level signals plays a set of its own: the page's Measure, offsets and tone are folded, and the
+    format line says it reads nothing of the page; a PCM run reads them, open."""
+    r = rec("dc_lowlevel_dsd")
+    ctl, srv = serve_sweep(tmp_path, r)
+    try:
+        got = [x for x in browser.run(srv.url + "/", 1440, 900, ready("lowlevel"), [{"eval": DSD_PANELS}]) if isinstance(x, dict)][0]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert 'data-set="lowlevel.offsetPlan"' in got["all"] and 'data-set="lowlevel.offsetPlan"' not in got["open"]
+    assert 'data-set="lowlevel.what"' not in got["open"] and "reads nothing from this page" in got["open"]
+    assert 'data-set="lowlevel.offsetPlan"' in got["pcm"] and "Not used by a DAC run" not in got["pcm"]
