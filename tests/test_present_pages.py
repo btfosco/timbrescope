@@ -20,7 +20,9 @@ from dac import names as NM
 
 HERE = Path(__file__).resolve().parent / "fixtures" / "present"
 ANALOGUE = ("an_noise", "an_noise_hum", "an_noise_c", "an_noise_qp", "an_imd_smpte", "an_imd_ccif", "an_imd_din",
-            "an_imd_multitone", "an_imd_npr", "an_imd_sweep", "an_imd_freq", "an_trend", "an_trend_stopped")
+            "an_imd_multitone", "an_imd_npr", "an_imd_sweep", "an_imd_freq", "an_trend", "an_trend_stopped",
+            # (made in the fix round: an external gain, dBu, 50 Hz mains, a multitone whose channels read apart, DIM, by hand)
+            "ax_noise_eg", "ax_noise_dbu", "ax_noise_50", "ax_imd_multitone_lr", "ax_imd_dim", "ax_trend_hand")
 DAC = ("dc_noise", "dc_imd", "dc_trend", "dx_noise", "dx_imd", "dx_trend")
 ALL = ANALOGUE + DAC
 HELP = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
@@ -32,8 +34,13 @@ def rec(name: str) -> dict:
 
 
 def got_of(r: dict) -> dict:
+    # (as the controller draws a run shown as measured: its own external gain, the Display units and what is connected
+    # as its settings had them)
+    st = r.get("settings") or {}
+    g, sess = st.get(r.get("meas")) or {}, st.get("session") or {}
     return {"results": r["results"], "verdict": r.get("verdict"), "runId": r.get("id") or "r0001", "created": r.get("created"),
-            "own": r.get("own"), "appVersion": r.get("appVersion")}
+            "own": r.get("own"), "appVersion": r.get("appVersion"), "extGain": float(g.get("extGain") or 0.0),
+            "units": g.get("units") or "dBV", "dut": sess.get("dut"), "load": float(sess.get("load") or 0.0)}
 
 
 def pres(name: str, r: dict = None) -> dict:
@@ -233,8 +240,9 @@ def test_a_run_stopped_half_way_says_where_it_stopped_from_its_record():
     p = pres("an_trend_stopped", r)
     assert p["line"]["head"] == "Stopped before its end"
     assert p["stopped"] == f"at {PP.clock(r['results']['duration'])} of {PP.clock(r['results']['asked'])}; the readings so far are kept"
-    row = next(x for x in p["checkTable"]["run"] if x["name"] == "Ran for the time set")
-    assert row["do"] == "Run it again for the whole time." and p["notices"] == []       # (the line says it: no notice)
+    row = next(x for x in p["checkTable"]["run"] if x["name"] == "Ran to its end")
+    assert row["do"] == "Run it again for the whole of it." and p["notices"] == []       # (the line says it: no notice)
+    assert "stopped" not in str(row.get("whyWords") or "").lower()                      # (said once, by the line)
     # a clean run of the same page says no such thing
     assert pres("an_trend")["stopped"] is None
 
@@ -566,7 +574,8 @@ def test_a_multitone_reading_not_given_says_why_never_below_the_noise_and_its_cr
     r = rec("an_imd_multitone")
     r["results"]["crosstalk"]["LR"]["worst"] = {"db": -80.04, "hz": 12619.6, "bound": True}
     c = _fig(pres("an_imd_multitone", r), "xtalk")["per"]["L→R"]
-    assert c["text"] == "<−80.0" and c["where"] == "at 12.6 kHz" and c["bound"] == "<"
+    assert c["text"] == "<−80.0" and c["where"] == "a bound set at 12.6 kHz" and c["bound"] == "<"
+    assert c["why"] == "no tone leaks more than this"
 
 
 def test_hum_too_coarse_or_at_the_other_mains_says_so_never_no_hum():
@@ -574,7 +583,7 @@ def test_hum_too_coarse_or_at_the_other_mains_says_so_never_no_hum():
     for ch in r["results"]["channels"].values():
         ch.update(hum=None, humCoarse=True, biggestLine=None)
     p = pres("an_noise", r)
-    assert _cell(_fig(p, "hum"), "L")["why"] == "bins too coarse to tell hum from noise"
+    assert _cell(_fig(p, "hum"), "L")["why"] == "not told apart from the noise: a larger FFT"
     assert _cell(_fig(p, "largestLine"), "L")["why"] == "bins too coarse: a larger FFT"
     r = rec("an_noise")
     for ch in r["results"]["channels"].values():
@@ -594,10 +603,12 @@ def test_with_an_external_gain_the_noise_is_referred_to_the_device_and_every_oth
     p = PR.present("noise", dict(got_of(r), extGain=20.0))
     n = _fig(p, "noise")
     v = r["results"]["channels"]["L"]["rms"]
-    assert _cell(n, "L")["value"] == pytest.approx(v - 20.0) and _cell(n, "L")["alt"].endswith("dBV at the analyzer")
+    # (changed in the fix round: its companion is the same input-referred level in volts, as the tile had it, never the
+    # analyzer's reading beside it; every other level card says it is the analyzer's inputs' on its face and in Detail)
+    assert _cell(n, "L")["value"] == pytest.approx(v - 20.0) and _cell(n, "L")["alt"].endswith("V") and "analyzer" not in _cell(n, "L")["alt"]
     assert "external gain" in dict(n["detail"])["Read at"]
     for fid in ("hum", "a", "hiss", "largestLine"):
-        assert ["Read at", "the analyzer's inputs: the external gain is taken off the noise alone"] in _fig(p, fid)["detail"], fid
+        assert any(d[0] == "Read at" and d[1].startswith("the analyzer's inputs") for d in _fig(p, fid)["detail"]), fid
     assert not any(d[0] == "Read at" for d in _fig(p, "density:1000")["detail"])
     p0 = pres("an_noise", r)
     assert _cell(_fig(p0, "noise"), "L")["value"] == pytest.approx(v) and not any(d[0] == "Read at" for d in _fig(p0, "hum")["detail"])
@@ -629,9 +640,8 @@ def test_each_card_s_i_is_two_or_three_sentences_about_that_figure_and_the_guide
             used.add(f["topic"])
             first = HELP[f["topic"]]["paras"][0]
             assert "tile" not in first.lower() and len(re.findall(r"[.!?](?:\s|$)", first)) <= 3, (name, f["id"], f["topic"])
-    # every topic written is one a figure of these fixtures opens (none written for nothing), but those of a figure no
-    # fixture has (a DIM run, a run by hand, a rated output)
-    assert set(PP.CARD_TOPICS) - used <= {"card_imd_tones"} and not set(PP.CARD_TOPICS) - used - {"card_imd_tones"}, set(PP.CARD_TOPICS) - used
+    # every topic written is one a figure of these fixtures opens (none written for nothing)
+    assert set(PP.CARD_TOPICS) - used <= {"card_imd_tones"}, set(PP.CARD_TOPICS) - used
 
 
 def test_two_faults_are_two_notices_counted_and_named_by_their_fault_most_severe_first():

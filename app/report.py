@@ -1216,6 +1216,8 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
         kept = rec.get("settings")
         if mode == "as measured":
             got = ctl.run_results(rid, "measured")
+            if got.get("noResults"):                   # (a report asked for: a run that kept none is analysed for it)
+                got = ctl.run_results(rid, "now")
             if got.get("analysis") != "as measured":   # a record kept without results: analysed again, and said so
                 rec["results"], rec["verdict"], rec["_mode"] = got["results"], got["verdict"], "analysed again"
                 rec["settings"], rec["analysis"] = ctl._analysis_settings(m, rid), _as_now_words(made)

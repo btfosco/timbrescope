@@ -8299,8 +8299,9 @@ def run_flags(meas: str, results: dict) -> List[dict]:
                 "clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
                 else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
 
-    if is_generic(results) and meas in ("tvf", "tvl", "xtalk"):
-        # a digital sweep: the flags its page shows (app.present), made by this version (never an earlier one's), each
+    if is_generic(results) and meas in ("tvf", "tvl", "xtalk", "noise", "imd", "trend"):
+        # a digital sweep, Noise & hum, Intermodulation or Readings over time: the flags its page shows (app.present),
+        # made by this version (never an earlier one's), each
         # its words and its code read from them as every flag's is, so the run history says what the page says
         try:
             from . import APP_VERSION

@@ -10,7 +10,7 @@
 (() => {
   // (a figure and its unit never apart on this page: the two kept on one line by markup, the text as it is)
   const QA = window.QA, esc = QA.esc;
-  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB(?:V|u|c|FS|r)?\b|dB SA-CD|[kM]?Hz\b|[mµn]?V\b|[mµn]?s\b|%|bits\b|ppm\b)/g, '<span class="nw">$1 $2</span>');
+  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB(?:V|u|c|FS|r|W|qps)?\b|dB SA-CD|[kM]?Hz\b|[mµnp]?V\/√Hz|[mµn]?V\b|[mµnp]?W\b|[mµnp]?s\b|[kM]?Ω|%|bits\b|ppm\/s\b|ppm\b|points\b|p-p\b)/g, '<span class="nw">$1 $2</span>');
   const V = 2;
   const CARDS = 8;
   const P = (QA.present = {});
@@ -20,8 +20,23 @@
     // (a live view: its own presentation where the server gives one, Noise & hum's; else the tiles draw it)
     if (QA.S.live && QA.S.live.measurement === page) { const lp = QA.S.live.results && QA.S.live.results.present; return lp && lp.v === V && lp.measurement === page ? lp : null; }
     const r = QA.S.results[page];
+    // (only the run on show's: while another run's are fetched, or could not be, the run before is never drawn as it)
+    const cur = ((QA.S.server || {}).current || {})[page];
+    if (r && cur && r.runId && r.runId !== cur) return null;
     const p = r && r.present;
     return p && p.v === V && p.measurement === page ? p : null;
+  };
+  // what a page drawn from its run's presentation says where it has none to draw: the run on show being read, not
+  // read, or kept with no results (its recording read only when asked); '' before any run
+  P.waiting = (page) => {
+    const st = QA.S.server || {}, cur = (st.current || {})[page], r = QA.S.results[page];
+    if (!cur) return '';
+    if (r && r.runId === cur && r.noResults) {
+      return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} kept no results.</b> Its recording is read only when asked. <button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button></div>`;
+    }
+    if (QA.unread(page) || ((QA.S.resultsFailed || {})[page] === cur && !(r && r.runId === cur))) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} couldn’t be read.</b> The page asks for it again.</div>`;
+    if (!(r && r.runId === cur)) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}">Reading run ${esc(cur)}…</div>`;
+    return '';
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
   const ui = (k, page) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); return page === undefined ? u : u[page]; };
@@ -77,10 +92,17 @@
     const p = P.of(page);
     let t = String(text || '');
     if (!p || p.source !== 'dac') return t;            // (an analogue run's tone has no code: its words stand)
-    (p.stimuli || []).slice().sort((a, b) => b.id.length - a.id.length).forEach((s) => {
-      t = t.replace(new RegExp('(^|[^\\w-])' + s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'g'), '$1' + s.name);
+    // (one pass over the text, the longest code first: a code is put as its name once, and never inside a name already
+    // said there: "digital zero" stays itself, never "digital digital zero")
+    const ss = (p.stimuli || []).slice().sort((a, b) => b.id.length - a.id.length);
+    if (!ss.length) return t;
+    const rx = new RegExp('(^|[^\\w-])(' + ss.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\w-])', 'g');
+    return t.replace(rx, (all, pre, id, at) => {
+      const s = ss.find((x) => x.id === id), name = s ? s.name : id, start = at + pre.length;
+      // (the words of its own name before it already there: "digital zero" stays itself)
+      for (let k = name.indexOf(id, 1); k > 0; k = name.indexOf(id, k + 1)) if (t.slice(Math.max(0, start - k), start) === name.slice(0, k)) return all;
+      return pre + name;
     });
-    return t;
   };
 
   // words as the page prints them: a standard named without its clause numbers, no design reference in brackets
@@ -123,13 +145,15 @@
   const STAND = { verified: ['s-ok', '✓'], measured: ['s-plain', ''], between: ['s-plain', '↔'], 'a bound': ['s-plain', '<'], 'below the noise': ['s-noise', '<'],
     'limited by the analyzer': ['s-warn', '◐'], 'limited by the test signal': ['s-warn', '◐'], 'limited by the window': ['s-warn', '◐'], 'not judged': ['s-plain', '○'],
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
-  const standChip = (w, ch, words) => { const s = STAND[w] || ['s-plain', '']; return `<span class="stand ${s[0]}">${s[1] ? `<i aria-hidden="true">${esc(s[1])}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || w))}</span>`; };
+  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || w))}</span>`; };
+  // a bound's sign as its figure has it ('>' at least, '<' at most), for its standing's mark
+  const signOf = (f, ch) => { const ks = ch ? [ch] : Object.keys(f.per || {}); const c = ks.map((k) => (f.per || {})[k] || {}).find((x) => x.bound === '<' || x.bound === '>'); return c ? c.bound : ''; };
   // the card's standing once: one word for both channels where it is true of both, else each channel's own
   const chips = (f, sweep) => {
     const s = f.said || {};
     // (a sweep page: every card its standing, an output in watts too)
-    if (s.standing) return s.standing === 'measured' && !sweep && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing, '', s.words);
-    return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch, (s.perWords || {})[ch])).join('');
+    if (s.standing) return s.standing === 'measured' && !sweep && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing, '', s.words, signOf(f));
+    return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch, (s.perWords || {})[ch], signOf(f, ch))).join('');
   };
   const stimName = (p, id) => { const s = (p.stimuli || []).find((x) => x.id === id); return s ? s.name : ''; };
 
@@ -148,11 +172,13 @@
     // every tile said it)
     if (!(r && r.verdict) && r && r.ungraded && S.limits && S.limits.on && f.id === (p.gradeFigure || (g && g.figure))) {
       const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
-      return why ? `<span class="fv ungraded" title="${esc(why)}">Not graded</span>` : '';
+      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not graded: ' + why)}">Not graded</span>` : '';
     }
     if (!g || !g.inForce || !v || g.figure !== f.id || !g.own) return '';
     const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on some channels'] : ['pass', 'PASS'];
-    return `<span class="fv ${w[0]}">${esc(w[1])}</span>`;
+    // (the rule it was graded by, said with it: never today's limit row in its place)
+    const rule = g.rule ? 'Graded: ' + g.rule : '';
+    return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-label="${esc(w[1] + '. ' + rule)}"` : ''}>${esc(w[1])}</span>`;
   };
 
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
@@ -165,7 +191,7 @@
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
     const where = c.where && v !== '—' ? `<span class="tsub">${escNb(c.where)}</span>` : '';
     const badge = f.count ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
-    return `<div class="trow">${badge}<span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${c.alt ? `<span class="tsub num">${esc(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
+    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
   const cardHtml = (page, p, f, r, editing, off, tiles) => {
@@ -179,6 +205,9 @@
     const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${QA.keepUnits(esc(f.name))}</span>` : `<span>${QA.keepUnits(esc(f.name))}</span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : ''}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f)}</div>`
+      + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Graded: ${escNb(p.grade.rule)}</div>` : '')
+      // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
+      + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
       + `<div class="pc-foot">${chips(f, tabled(p))}${reason}<span class="grow"></span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
@@ -234,7 +263,10 @@
     // (a DAC's crosstalk reading is the channel that heard it: its columns named by direction, as the cards and graph)
     const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
     return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th></tr></thead><tbody>`
-    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>` : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
+    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (P.isFigure(String(r[1]).trim())
+      // (one figure for the stream, its clock: across both columns, said to be both channels', never under L alone)
+      ? `<td colspan="2" class="n stream">${escNb(r[1])} <span class="muted">(the stream: both channels)</span></td>`
+      : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
   }).join('');
@@ -362,8 +394,13 @@
   // two), how it stands
   const everyFiguresHtml = (page, p) => {
     const figs = (p.figures || []).slice().sort((a, b) => a.order - b.order);
-    const dir = figs.some((f) => Object.keys(f.per || {}).some((k) => k.indexOf('→') >= 0));
-    const cols = dir ? ['L→R', 'R→L'] : ['L', 'R'];
+    // a table per kind of column: the channels L and R, and apart from them the figures read each way (crosstalk, L→R
+    // and R→L); never a channel's figure under a direction's heading, nor a row blanked for want of its column
+    const way = (f) => Object.keys(f.per || {}).some((k) => k.indexOf('→') >= 0);
+    const groups = [figs.filter((f) => !way(f)), figs.filter(way)].filter((g) => g.length);
+    return groups.map((g) => figuresTableHtml(page, p, g, way(g[0]) ? ['L→R', 'R→L'] : ['L', 'R'])).join('');
+  };
+  const figuresTableHtml = (page, p, figs, cols) => {
     const body = figs.map((f) => {
       const per = f.per || {}, ks = Object.keys(per);
       // (a figure both channels share, LR, under each; one of another kind, R−L or a count, across the two, named)

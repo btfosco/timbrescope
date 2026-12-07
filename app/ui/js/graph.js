@@ -1264,8 +1264,9 @@
     };
     M.title = (bal ? 'Balance, right less left' : { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key]) + ' against ' + (H ? H.what.charAt(0).toLowerCase() + H.what.slice(1) : 'time');
     M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' + (H ? ', playing for each reading' : ', playing throughout') : 'listening, nothing played');
-    M.chip = H ? res.points + ' readings by hand' + (H.numeric ? '' : ' · the entries are names: placed by reading, listed under the graph') + (res.stopped ? ' · stopped early' : '')
-      : res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points' + (res.stopped ? ' · stopped early' : '');
+    // (a run stopped early says so once, in its checks line: never again here)
+    M.chip = H ? res.points + (res.points === 1 ? ' reading' : ' readings') + ' by hand' + (H.numeric ? '' : ' · the entries are names: placed by reading, listed under the graph')
+      : res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
     return M;
   }
 
@@ -1291,7 +1292,7 @@
     };
     M.title = { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key] + ' against time';
     M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV, playing throughout' : 'listening, nothing played');
-    M.chip = res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points' + (res.stopped ? ' · stopped early' : '');
+    M.chip = res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
     return M;
   }
 
@@ -2527,7 +2528,7 @@
     // a limit set and no channel graded (each one's range straddles it): said where the verdict would stand, with why
     const unG = !v && !live && r && r.ungraded && limitsShown() ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
-      : unG ? `<span class="verdict ungraded" title="${esc(unG)}">Not graded</span>` : '';
+      : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-label="${esc('Not graded: ' + unG)}">Not graded</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
       : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';

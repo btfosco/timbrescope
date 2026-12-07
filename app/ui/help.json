@@ -500,7 +500,7 @@
    "title": "Stepped sweeps",
    "paras": [
     "A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency. They are the Audio Precision’s stepped frequency and level sweeps, in their own group in the navigator; Frequency response can be measured stepped too (Method).",
-    "Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. Before a point is kept it proves its recording held the tone asked for, and one that didn’t is taken once more, or left out (see Points retaken or left out). The table under the graph lists every step.",
+    "Slower than a log sweep, but nothing is inferred: every step is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. Before a point is kept it proves its recording held the tone asked for, and one that didn’t is taken once more, or left out (see Steps retaken or left out). The table under the graph lists every step.",
     "What is fixed in a stepped sweep: THD counts H2 to H10 as far as 0.45 × the sample rate, whatever Level & distortion’s own setting; the phase is against the generator with the analyzer’s delay taken out; settling compares the level of the fundamental only. While it runs, the curve is drawn point by point (see A sweep while it runs)."
    ]
   },
@@ -516,7 +516,7 @@
    ]
   },
   "retake": {
-   "title": "Points retaken or left out",
+   "title": "Steps retaken or left out",
    "paras": [
     "Before a stepped sweep keeps a point, it checks that the recording holds the tone it asked for: the tone stands clear of the noise beside it (a gap in the recording, a splice or a change of tone part-way spreads it around itself, so it doesn’t); the strongest line in the block, the mains’ hum aside, is not the tone played before; and its level is near what the device’s gain so far leads to expect (within 6 dB, more where the points are far apart, since the response is what is being measured). A block holding the tone before, silence, a gap or half of a change would otherwise go into the curve as a notch down to the noise, or a wrong level. The check reads the spectrum the point is analysed from: it costs nothing when the point is good.",
     "A point that fails is taken once more, its tone played half a second longer first (or the dwell again, where that is longer). If the second recording holds the tone, it is the one kept and the point counts as retaken. So is a point whose two recordings both held the tone and read it alike, though not where the gain so far led to expect: that is the device’s own response, a steep filter or a notch, and a stale or broken recording doesn’t repeat itself so. Otherwise the point is left out: it isn’t in the curve or the table, no limit is graded on it, the summary says how many were left out, and the run is marked Suspect with the reason. The Steps tile says “1 point retaken, 1 left out” (on the pages with no Steps tile, a tile of its own appears), the readings and the report list where, and the job’s log has one line naming them. Crosstalk’s points are named with the way they were read (2.52 kHz L→R); a level sweep set at the output names its levels by the output they aimed at, as the page’s axis does.",
@@ -1335,7 +1335,7 @@
    "paras": [
     "At one level: the spectrum, with the tones and every product marked. Against level: the level steps up, as in a level sweep, and IMD (solid), d2 (dashed) and d3 (dotted) are drawn against it, or against the output in watts or volts when the level is set at the output. Where products at a step lie under the noise, the solid line is the products seen, the least that step’s IMD can be, and a faint dash-dot line the most it can be with them; the cursor gives the two as a range. A stop spares the device hard clipping. Its limit is on IMD: for Multitone the TD+N, for NPR the IMD the NPR gives (an NPR of 40 dB is 1 %); as in a level sweep, the first step may be over it, and so may a reading still falling as the level rises, since a sweep that starts quietly reads the noise at first. A reading after a step that read a dash or was left out isn’t falling: over the limit, it stops the sweep.",
     "Against level, the generator then goes silent and the noise is read where the products fall (for Multitone, in the gaps; for NPR, in the notches) on each input range used: the grey dotted line, the noise in the products’ lobes with nothing playing. A reading near the line is noise, not intermodulation. Noise-floor trace, under Signal, turns it off.",
-    "Against frequency: the level stays put and the tones move. A difference pair (CCIF, or your own with difference tones) keeps its spacing and its centre steps through the band, so d2 always lands on the same low frequency while the tones climb: how the distortion grows towards the top of the band, where feedback runs out. A sideband pair (SMPTE, DIN, or your own) keeps its low tone and steps the upper one. Where a product would land on a harmonic of either tone (DIN’s 250 Hz × 4 at the 1 kHz point), on a tone, or on another product (CCIF’s 1 kHz point: 2 f1 − f2 at 500 Hz, on the lower tone), the upper tone is moved a few bins off it, so nothing but intermodulation is read as intermodulation; a point no such move clears is left out. Points whose tones or products would leave the band are left out too."
+    "Against frequency: the level stays put and the tones move. A difference pair (CCIF, or your own with difference tones) keeps its spacing and its centre steps through the band, so d2 always lands on the same low frequency while the tones climb: how the distortion grows towards the top of the band, where feedback runs out. A sideband pair (SMPTE, DIN, or your own) keeps its low tone and steps the upper one. Where a product would land on a harmonic of either tone (DIN’s 250 Hz × 4 at the 1 kHz point), on a tone, or on another product (CCIF’s 1 kHz point: 2 f1 − f2 at 500 Hz, on the lower tone), the upper tone is moved a few bins off it, so nothing but intermodulation is read as intermodulation; a step no such move clears is left out. Steps whose tones or products would leave the band are left out too."
    ]
   },
   "imd_level": {
@@ -3018,7 +3018,7 @@
   "st_testfile": {
    "title": "A test file to match",
    "paras": [
-    "Make the test file writes a WAV file of the sweep’s own tones (From, To and Points under A test file to match), each lasting Each tone lasts with Silence between tones after it, after a second of silence. Play it from a computer through a DAC, or burn it to a CD (44.1 kHz, 16 bits), and run this sweep with the tones coming from Outside source.",
+    "Make the test file writes a WAV file of the sweep’s own tones (From, To and Steps under A test file to match), each lasting Each tone lasts with Silence between tones after it, after a second of silence. Play it from a computer through a DAC, or burn it to a CD (44.1 kHz, 16 bits), and run this sweep with the tones coming from Outside source.",
     "Each tone must last longer than the sweep needs to record it: the panel says when it is too short. The level is the sine’s peak against full scale; −6 dBFS leaves room for a DAC’s filters. Both channels play the same tone. The file is dithered (one step, triangular).",
     "The sample rate of the file and the analyzer’s needn’t match: the app measures the frequency it hears."
    ]
@@ -4061,7 +4061,7 @@
   "card_noise": {
    "title": "Noise & hum: Noise",
    "paras": [
-    "The level at each input with nothing played, in the band, weighting and detector the run kept, which the card's name gives. With an external gain typed it is referred to the device's input; its Detail gives the band, the window and the averages."
+    "The level at each input with nothing played, in the band, weighting and detector the run kept, which the card's name gives, in the units the Display panel chooses. With an external gain typed it is referred to the device's input, the figure beside it too; beside it, how far it stands above the analyzer's own noise where Check the analyzer kept one for the same reading."
    ]
   },
   "card_noise_own": {
@@ -4073,13 +4073,13 @@
   "card_hum": {
    "title": "Noise & hum: Hum",
    "paras": [
-    "The mains and its multiples summed, each line read where it stands clear of the noise beside it, and its share of the noise. Each line is a row of Mains hum, line by line, under Every reading."
+    "The mains and its multiples summed through the run's weighting, each line read where it stands clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line by line, under Every reading lists each line unweighted."
    ]
   },
   "card_hum_line": {
    "title": "Noise & hum: Largest mains line",
    "paras": [
-    "The strongest single line of the mains or its multiples, where it stands, and how far it stands over the noise round it. Hum at another mains frequency than Mains is set to is said, not read as a line."
+    "The strongest single line of the mains or its first multiples, unweighted, where it stands, and how far it stands over the noise round it. Hum at another mains frequency than Mains is set to is said, not read as a line."
    ]
   },
   "card_noise_weighted": {
@@ -4091,7 +4091,7 @@
   "card_noise_nohum": {
    "title": "Noise & hum: Noise without the hum",
    "paras": [
-    "The noise with every mains line taken out: the device's own hiss. Where the lines' skirts through the window cover the band, no figure is given."
+    "The noise in the band through the run's weighting with every mains line clear of the noise taken out. Where the lines' skirts through the window cover the band, or the bins are too coarse to tell the lines from the noise, no figure is given."
    ]
   },
   "card_noise_density": {
@@ -4115,7 +4115,7 @@
   "card_snr": {
    "title": "Noise & hum: Signal-to-noise",
    "paras": [
-    "A reference level less the noise: the level set under SNR against, or the rated output named on the Project page. It is read from the same noise as the card's."
+    "A reference level less the noise as the detector reads it, both at the analyzer's inputs: the level set under SNR against, or the rated output named on the Project page. An external gain is taken off neither."
    ]
   },
   "card_blocks": {
@@ -4133,7 +4133,7 @@
   "card_imd": {
    "title": "Intermodulation: Intermodulation",
    "paras": [
-    "The products of the two tones against the reference tone, every order read summed as the card's Detail says, in dB and per cent. Each product is a row under Every reading."
+    "The intermodulation products against the reference the standard names, every order read summed as the card's Detail says, in dB and per cent. Each product is a row under Every reading."
    ]
   },
   "card_imd_orders": {
@@ -4205,7 +4205,7 @@
   "card_npr": {
    "title": "Intermodulation: Noise power ratio",
    "paras": [
-    "Pink noise with three notches: the noise beside a notch against what the device fills it with. The worst notch is the card's; each notch is a row under Every reading."
+    "Pink noise with three notches: the noise beside a notch against what the device fills it with, higher cleaner. The worst notch, the most filled, is the card's; where a line fills it the figure is only what the ratio is at least. Each notch is a row under Every reading."
    ]
   },
   "card_imd_sweep": {
@@ -4223,7 +4223,7 @@
   "card_trend_level": {
    "title": "Readings over time: The level over time",
    "paras": [
-    "The level read at each reading: its change from the first to the last, its highest less its lowest, and its largest jump between two readings in a row."
+    "The level read at each reading: its change from the first to the last, its lowest and highest and their difference, and its largest jump between two readings in a row."
    ]
   },
   "card_trend_thdn": {
@@ -4265,13 +4265,13 @@
   "card_trend_points": {
    "title": "Readings over time: Readings",
    "paras": [
-    "How many readings the run kept, over how long, and how far apart."
+    "How many readings the run kept: over how long and how far apart, or, taken by hand, against what was changed between them."
    ]
   },
   "card_dac_idle": {
    "title": "Noise & hum, DAC: Idle channel noise",
    "paras": [
-    "The DAC playing digital zero as dither alone, read through the CCIR-RMS weighting in the band. Beside it the same on codes of exactly zero, where a DAC that mutes reads lower."
+    "The DAC playing digital zero as dither alone, read through the CCIR-RMS weighting in the band, and how far it stands above the analyzer's own. On codes of exactly zero, the same reading: a DAC that mutes reads lower there."
    ]
   },
   "card_dac_mains": {
@@ -4295,13 +4295,13 @@
   "card_dac_diff": {
    "title": "Intermodulation, DAC: Difference-frequency distortion",
    "paras": [
-    "The products of 18 and 20 kHz near 2 kHz and its neighbours, against the tones. Each product is a row under Every reading."
+    "Two tones of 18 and 20 kHz at equal level: the level in 500 Hz bands at 2, 16 and 22 kHz, where the difference products fall, summed against the level in the same band at the 18 kHz tone. Each band is a row under Every reading."
    ]
   },
   "card_dac_mod": {
    "title": "Intermodulation, DAC: Modulation distortion",
    "paras": [
-    "The sidebands of 41 Hz on 7.993 kHz, against the high tone. Each product is a row under Every reading."
+    "41 Hz and 7.993 kHz at four to one: the level in 40 Hz bands at the two sidebands, 7.952 and 8.034 kHz, summed against the level in the same band at the 7.993 kHz tone."
    ]
   },
   "card_dac_pairs": {
@@ -4334,6 +4334,12 @@
     "The DAC's sample clock against the analyzer's, in parts per million, how it drifted, and how far the blocks' timing scatters about the fit."
    ]
   },
+  "card_imd_dim": {
+   "title": "Intermodulation: DIM's nine products",
+   "paras": [
+    "DIM (TIM) plays a square wave with a sine on it; the nine products the standard names are read against the sine, and the card counts those that stand clear of the floor, the largest named. Each is a row under Every reading."
+   ]
+  },
   "check_runclip": {
    "hover": "The analyzer's input clipped while the run read.",
    "title": "Input clipped on a reading",
@@ -4352,7 +4358,7 @@
    "hover": "Whether the multitone's tones sit on bins of their own.",
    "title": "Each tone on a bin of its own",
    "paras": [
-    "The multitone's tones each sit on a bin of their own, an odd number of bins apart. Where the FFT's bins are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a larger FFT size, or a lower rate, spaces them."
+    "The multitone's tones each sit on a bin of their own, spaced so its products fall in the gaps. Where the FFT's bins are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a larger FFT size, or a lower rate, spaces them."
    ]
   },
   "check_imdhum": {
@@ -4384,17 +4390,17 @@
    ]
   },
   "check_imdstop": {
-   "hover": "Whether the IMD level sweep stopped before its last step.",
-   "title": "Level sweep ran to its end",
+   "hover": "Whether the IMD sweep stopped before its last step.",
+   "title": "Sweep ran to its end",
    "paras": [
-    "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: the steps it read are kept, and a sweep that ends short of its target output says so here."
+    "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: the steps it read are kept, and a sweep that ends short of its target output says so here. Not checked: the sweep was stopped by hand, its steps so far kept."
    ]
   },
   "check_trendstop": {
-   "hover": "Whether the run was stopped before the time set.",
-   "title": "Ran for the time set",
+   "hover": "Whether the run was stopped before its end.",
+   "title": "Ran to its end",
    "paras": [
-    "Shown when the run was stopped before the time set. The readings so far are kept and drawn; run it again for the whole time."
+    "Shown when the run was stopped before its end: before the time set, or, taken by hand, while it waited for the next reading. The readings so far are kept and drawn; run it again for the whole of it."
    ]
   },
   "check_retake": {

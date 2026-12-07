@@ -1923,7 +1923,7 @@ SEQUENCE = [
     # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
     "DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts",
     "Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn",
-    "Level & distortion at 1280 and 1440 wide, as opened and with its checks and a Detail open: nothing runs past its box",
+    "Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box",
     "Noise modulation from the DAC, quick: its tiles readable, every view of its result drawn",
     "Out of band from the DAC, quick: its tiles readable, every view of its result drawn",
     "Low-level signals from the DAC, quick: its tiles readable, every view of its result drawn",
@@ -1991,7 +1991,7 @@ def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
               + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
     assert ans["thd"].count("too low for this FFT size: a larger FFT reads it") >= 3 and "no harmonic above the noise" not in ans["thd"]
     # (changed on purpose: Noise & hum is drawn from its presentation since 0.12.0, its cards in its own words)
-    assert "bins too coarse: a larger FFT" in ans["noise"] and "too coarse to tell hum from noise" in ans["noise"] and "no hum line found" not in ans["noise"]
+    assert "bins too coarse: a larger FFT" in ans["noise"] and "not told apart from the noise: a larger FFT" in ans["noise"] and "no hum line found" not in ans["noise"]
     # Level & distortion at 4096 points with hum: 'THD+N is made of' gives hum and noise together and says why (it said
     # 100 % noise, no hum)
     c.set(thd={"fft": 4096, "freq": 1000.0})
@@ -3547,7 +3547,8 @@ def test_a_limit_no_channel_could_be_graded_against_says_not_graded(app):
           " QA.S.server.settings.limits.on = false; QA.graph.render('xtalk');"
           " return { on: on, off: { tiles: QA.tiles('xtalk'), head: document.getElementById('graphHead').innerHTML } };")
     ans = run(tmp, c, ctl, js)
-    chip = r'<span class="(?:fv|verdict) ungraded" title="L: [^"]*L is not graded\. R: [^"]*R is not graded\.">Not graded</span>'
+    # (its reason reached by the keyboard too, as a hover line, since the fix round: never a pointer-only title)
+    chip = r'<span class="(?:fv|verdict) ungraded" tabindex="0" data-tip="L: [^"]*L is not graded\. R: [^"]*R is not graded\." aria-label="Not graded: [^"]*">Not graded</span>'
     assert re.search(chip, ans["on"]["tiles"]), ans["on"]["tiles"]
     assert re.search(chip, ans["on"]["head"]), ans["on"]["head"]
     assert "Not graded" not in ans["off"]["tiles"] and "Not graded" not in ans["off"]["head"]

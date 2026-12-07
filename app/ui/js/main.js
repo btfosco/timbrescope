@@ -386,7 +386,8 @@
       const r = await QA.get('/api/v1/results/' + page);
       // a reply for a selection since left (another run, another mode, a setting changed meanwhile) is dropped
       if (resultsKey(QA.S.server, page) !== key || (r.runId && r.runId !== QA.S.server.current[page])) { if (inflight[page] === key) delete inflight[page]; return; }
-      QA.S.results[page] = r.results ? r : null;
+      // (a run that kept no results stays what is on show: the page says so and offers its recording to be read)
+      QA.S.results[page] = r.results || (r.noResults && r.runId) ? r : null;
       QA.S.resultsKey[page] = key;
       delete failed[page];
       if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; QA.render(); } }).catch(() => {});

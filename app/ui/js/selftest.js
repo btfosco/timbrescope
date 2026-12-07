@@ -932,7 +932,7 @@
       // a noise reading has no steps to count: its bar runs on the time it is expected to take
       await nav('noise');
       const was = { fft: QA.settings().noise.fft, avg: QA.settings().noise.avg };
-      await until('the run before, on show', () => QA.graph.model() && $('#tiles .tval') && !$('#tiles').classList.contains('stale'));
+      await until('the run before, on show', () => QA.graph.model() && $('#tiles .tval') && !$('#tiles .stale-note'));
       const run0 = QA.S.results.noise.runId;
       await QA.api('PATCH', '/api/v1/settings', { noise: { fft: 65536, avg: 8 } });           // eleven seconds of listening: long enough to look
       await until('the setting', () => QA.settings().noise.avg === 8);
@@ -2142,11 +2142,18 @@
   // first figure's Detail, every reading): nothing runs past the box that holds it (QA.unreadable). A page is added by
   // naming it here and saying what opens it.
   const READ_AT_SIZES = [[1280, 800], [1440, 900]];
-  const READ_AT_PAGES = ['thd'];
-  const READ_AT_OPEN = { thd: ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'] };
-  const READ_AT_TITLE = 'Level & distortion at 1280 and 1440 wide, as opened and with its checks and a Detail open: nothing runs past its box';
+  // (every page drawn from its run's presentation that a DAC plays: Level & distortion, Noise & hum, Intermodulation and
+  // Readings over time, each run once from the DAC where it has no run yet)
+  const READ_AT_PAGES = ['thd', 'noise', 'imd', 'trend'];
+  const OPEN_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'];
+  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL };
+  const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
   async function readAtSizes(pg) {
     await nav(pg);
+    if (!(QA.S.results[pg] && QA.S.results[pg].results)) {
+      if (pg === 'trend') { await QA.set('trend', 'duration', 3); await until('a short run', () => QA.settings().trend.duration === 3); }
+      await runOnce(pg, DAC_RUN_MS);
+    }
     await until('its page', () => $('#tiles .pc, #tiles .tile'));
     const root = document.documentElement, was = root.style.zoom, bad = [];
     try {
@@ -2354,7 +2361,7 @@
   }
   // The runs the whole sequence has made by the time it builds its report of every run (36 of them), made again as a
   // script would make them, in its order and with the settings its steps chose: a run of every kind it makes, the last
-  // run of each page the same kind as there (a response by noise, a sweep of six points to the octave, a level sweep in
+  // run of each page the same kind as there (a response by noise, a sweep of six steps to the octave, a level sweep in
   // volts, a triangle, a burst, a CCIF sweep, an input impedance, ...). For the step that looks at every run (the report);
   // with all false, only the last run of each page (its settings as the steps before left them), for the steps that look
   // at the run on show of every page (every view, every page's readings); with oldest, the sequence's first run as well,
@@ -2380,7 +2387,7 @@
     await run('fr', { fr: { method: 'Stepped', ppo: '1' } });
     await run('fr', { fr: { method: 'Noise', navg: 4 } }, true);
     await settings({ fr: { method: 'Chirp' } });
-    await run('tvf', { tvf: { pts: '1', fft: 8192, settle: null } });                 // the stepped sweep, then six points to the octave
+    await run('tvf', { tvf: { pts: '1', fft: 8192, settle: null } });                 // the stepped sweep, then six steps to the octave
     await run('tvf', { tvf: { pts: '6' } }, true);
     await settings({ tvf: { pts: '1' } });
     await run('tvl', { tvl: { from: -20, step: 5, fft: 8192 } });                     // the level sweep, then set at the output in volts
@@ -2608,8 +2615,8 @@
         'the tone kept between runs: the output light stops it, and so does its setting',
       ] },
       // (by then the sequence has made several Level & distortion runs, the newest on show, and its last stepped sweep
-      // took six points to the octave: the menu bar's Older, and a long steps table to sort)
-      window: { setup: ['a project, the demo, the hookup, a stepped sweep of six points to the octave, then Level & distortion twice, the newer on show',
+      // took six steps to the octave: the menu bar's Older, and a long steps table to sort)
+      window: { setup: ['a project, the demo, the hookup, a stepped sweep of six steps to the octave, then Level & distortion twice, the newer on show',
                         async () => {
                           await bench();
                           await settings({ tvf: { pts: '6', fft: 8192, settle: null } });

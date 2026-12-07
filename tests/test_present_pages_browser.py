@@ -20,7 +20,9 @@ from test_present_sweeps_browser import CLICK, MEASURE, ready, serve_sweep  # no
 
 pytestmark = need_browser
 SIZES = ((1280, 800), (1440, 900))
-RUNS = ("an_noise", "an_imd_smpte", "an_imd_multitone", "an_imd_sweep", "an_trend_stopped", "dc_noise", "dc_imd", "dx_trend")
+RUNS = ("an_noise", "an_imd_smpte", "an_imd_multitone", "an_imd_sweep", "an_trend_stopped", "dc_noise", "dc_imd", "dx_trend",
+        # (the fix round's: an external gain, a multitone whose channels read apart, DIM, readings by hand)
+        "ax_noise_eg", "ax_imd_multitone_lr", "ax_imd_dim", "ax_trend_hand")
 
 
 @pytest.fixture(scope="module")
@@ -78,3 +80,99 @@ def test_a_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, tmp_
         assert look["folded"] and look["folded"][0].startswith("Not used by a DAC run"), look["folded"]
         assert not any(w in look["open"] for w in ("Say how the device", "It listens to what the device", "Detector",
                                                     "External gain", "Floors on other ranges", "Block")), look["open"][:600]
+
+
+EVERY = CLICK % '[data-act=present-detail][data-fig="*"]'
+WINDOW = r"""
+(function () {
+  var tables = Array.prototype.map.call(document.querySelectorAll('#tiles table.dt.every'), function (t) {
+    var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent; });
+    var rows = Array.prototype.map.call(t.querySelectorAll('tbody tr'), function (r) {
+      return Array.prototype.map.call(r.querySelectorAll('th, td'), function (c) { return c.textContent.trim(); }); });
+    return { heads: heads, rows: rows };
+  });
+  var figs = Array.prototype.every.call(document.querySelectorAll('#tiles .pc .trow'), function (r) {
+    var v = r.querySelector('.tval'), u = r.querySelector('.tunit');
+    return !u || (v.parentNode === u.parentNode && v.parentNode.classList.contains('nw'));
+  });
+  var marks = Array.prototype.map.call(document.querySelectorAll('#tiles .pc .stand i'), function (i) { return i.textContent; });
+  return { tables: tables, text: document.getElementById('tiles').textContent, figs: figs, marks: marks };
+})()
+"""
+
+
+def test_every_reading_is_a_table_per_kind_of_column_and_no_name_is_said_twice(browser, tmp_path):
+    """A multitone whose channels read apart: its L and R figures under L and R, its crosstalk under L→R and R→L in a
+    table of its own, never a channel's row blanked under a direction's heading; and a DAC's digital zero said once."""
+    got = [x for x in _measured(browser, tmp_path, "ax_imd_multitone_lr", (1440, 900), [{"eval": EVERY}, {"wait": 400}, {"eval": WINDOW}])
+           if isinstance(x, dict)][0]
+    lr = next(t for t in got["tables"] if t["heads"][1:3] == ["L", "R"])
+    way = next(t for t in got["tables"] if t["heads"][1:3] == ["L→R", "R→L"])
+    level = next(r for r in lr["rows"] if r[0].startswith("Level, peak as a sine"))
+    assert "—" not in level[1:3] and level[1] != level[2], level
+    assert [r[0] for r in way["rows"]] == ["Crosstalk, worst tone"] and all(r[0] != "Crosstalk, worst tone" for r in lr["rows"])
+    assert got["figs"], "a figure parted from its unit"
+    got = [x for x in _measured(browser, tmp_path / "dac", "dc_noise", (1440, 900), [{"eval": EVERY}, {"wait": 400}, {"eval": WINDOW}])
+           if isinstance(x, dict)][0]
+    assert "digital digital" not in got["text"], got["text"][:400]
+
+
+def test_a_bound_s_mark_is_its_own_sign(browser, tmp_path):
+    r = rec("an_imd_npr")
+    for ch in r["results"]["channels"].values():
+        ch["notches"][0].update(nprAtLeast=True, lineAlone=True)
+        ch.update(npr=ch["notches"][0]["npr"], nprAtLeast=True)
+    ctl, srv = serve_sweep(tmp_path, r)
+    try:
+        got = [x for x in browser.run(srv.url + "/", 1440, 900, ready("imd"), [{"eval": WINDOW}]) if isinstance(x, dict)][0]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert ">" in got["marks"] and "at least this" in got["text"], got["marks"]
+
+
+PANELS = r"""
+(function () {
+  QA.S.server.settings.trend.by = 'By hand';
+  var trend = QA.panels('trend');
+  var imd = QA.panels('imd');
+  var tvf = QA.panels('tvf');
+  var open = function (html) { var d = document.createElement('div'); d.innerHTML = html; Array.prototype.forEach.call(d.querySelectorAll('details.panel-unused'), function (x) { x.remove(); }); return d.innerHTML; };
+  return { trend: open(trend), imd: imd, imdOpen: open(imd), tvf: tvf };
+})()
+"""
+WAITING = r"""
+(function () {
+  var was = QA.S.server.current.noise;
+  QA.S.server.current.noise = 'r9999';
+  var other = QA.present.of('noise'), said = QA.tiles('noise');
+  QA.S.server.current.noise = was;
+  return { other: other === null, said: said };
+})()
+"""
+
+
+def test_a_dac_page_s_panels_offer_what_its_run_reads_and_a_run_not_on_show_is_never_drawn(browser, tmp_path):
+    """Readings over time left at By hand: a DAC run still offers Run for and A reading every; Intermodulation's FFT
+    size, which a DAC run does not read, folded; the setting is called Steps, its choices steps; and while another run
+    is read the page says so, never the run before's figures."""
+    r = rec("dc_noise")
+    ctl, srv = serve_sweep(tmp_path, r)
+    try:
+        got = [x for x in browser.run(srv.url + "/", 1440, 900, ready("noise"), [{"eval": PANELS}, {"eval": WAITING}]) if isinstance(x, dict)]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    pn, wt = got
+    assert 'data-set="trend.duration"' in pn["trend"] and 'data-set="trend.every"' in pn["trend"]
+    assert 'data-set="imd.fft"' in pn["imd"] and 'data-set="imd.fft"' not in pn["imdOpen"]
+    assert "Points" not in pn["tvf"] and ("10 steps" in pn["tvf"] or 'label: ' not in pn["tvf"])
+    assert wt["other"] and "Reading run r9999" in wt["said"], wt
+
+
+def test_the_self_test_reads_every_page_drawn_from_its_presentation_and_live_cards_keep_their_heights():
+    root = Path(__file__).resolve().parents[1] / "app" / "ui" / "js"
+    st = root.joinpath("selftest.js").read_text(encoding="utf-8")
+    assert "const READ_AT_PAGES = ['thd', 'noise', 'imd', 'trend'];" in st and "classList.contains('stale')" not in st[st.index("a noise reading has no steps"):st.index("a response of four long sweeps")]
+    tl = root.joinpath("tiles.js").read_text(encoding="utf-8")
+    assert "el.querySelectorAll('.tile, .pc')" in tl

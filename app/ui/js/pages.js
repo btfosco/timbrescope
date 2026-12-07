@@ -818,11 +818,20 @@
     }
     // the page's own limit, typed (its handle on the graph drags the same number). A level sweep's names what the run on
     // show graded (−20 to 0 dBV, the whole sweep when no step lay there, or every step set at the output), as its verdict
-    const ownLabel = { thd: 'THD+N at most', fr: 'Flat within ±', noise: 'Noise at most', tvf: 'Worst THD+N at most', tvl: (v && v.metric ? v.metric + ',' : 'Worst THD+N') + ' at most', wave: 'Overshoot at most', imd: 'IMD at most', xtalk: 'Worst crosstalk at most', pop: 'Largest peak at most' }[page];
-    const ownUnit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' }[page];
-    const ownPass = !v ? null : v.own !== undefined ? v.own : v.limit !== null && v.limit !== undefined ? v.pass : null;      // with other limits beside it, the verdict keeps this one's answer apart
+    // (Noise & hum's limit grades the noise, or its S/N against the reference: the row says which, as today's setting has it)
+    const snrGrade = page === 'noise' && (st.settings.noise || {}).grade === 'S/N against the reference';
+    const ownLabel = { thd: 'THD+N at most', fr: 'Flat within ±', noise: snrGrade ? 'S/N against ' + m((st.settings.noise || {}).snrRef || 0, 1) + ' dBV, at least' : 'Noise at most', tvf: 'Worst THD+N at most', tvl: (v && v.metric ? v.metric + ',' : 'Worst THD+N') + ' at most', wave: 'Overshoot at most', imd: 'IMD at most', xtalk: 'Worst crosstalk at most', pop: 'Largest peak at most' }[page];
+    const ownUnit = { thd: 'dB', fr: 'dB', noise: snrGrade ? 'dB' : 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' }[page];
+    // the run on show's grade beside this row only where this row's rule graded it (the same quantity, inequality and
+    // limit); a grade by another rule is said with its own rule, never beside today's limit as if that had judged it
+    const sameRule = !v || v.limit === null || v.limit === undefined || (Math.abs(+v.limit - +st.settings.limits[page]) < 1e-9
+      && (page !== 'noise' || (!!v.atLeast === snrGrade && (snrGrade ? Math.abs(((QA.S.results.noise || {}).results || {}).snrRef - ((st.settings.noise || {}).snrRef || 0)) < 0.005 : true))));
+    const ownPass0 = !v ? null : v.own !== undefined ? v.own : v.limit !== null && v.limit !== undefined ? v.pass : null;      // with other limits beside it, the verdict keeps this one's answer apart
+    const ownPass = sameRule ? ownPass0 : null;
+    const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((QA.S.results[page] || {}).present || {}).grade || {}).rule || v.metric : '';
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
-      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${ownPass ? 'PASS' : 'FAIL'}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`;
+      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${ownPass ? 'PASS' : 'FAIL'}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`
+      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">The run on show was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Analyse again now grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>The run on show</span><span></span></div>${rows}</div>` : '') + cv;
   }
@@ -853,9 +862,12 @@
     // the generator's noise, file or a signal of several lines: what it played isn't told from other peaks, and the card says so
     const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from other peaks' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from other peaks' : null;
     if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
-    // one row per peak, both channels side by side when they share it (within a few bins)
+    // one row per peak, both channels side by side when they share it (within a few bins); on Noise & hum the mains lines
+    // are its own table's (Mains hum, line by line), never listed here again
     const rows = [];
+    const lined = page === 'noise';
     ['L', 'R'].forEach((c) => (res.channels[c].spurs || []).forEach((p) => {
+      if (lined && /^mains ×/.test(String(p.what || ''))) return;
       let row = rows.find((x) => Math.abs(x.hz - p.hz) <= Math.max(2, p.hz * 0.002));
       if (!row) { row = { hz: p.hz, what: p.what, L: null, R: null }; rows.push(row); }
       row[c] = p;
@@ -863,13 +875,17 @@
     const big = (x) => Math.max(x.L ? x.L.dbv : -999, x.R ? x.R.dbv : -999);
     rows.sort((a, b) => big(b) - big(a));
     const thd = QA.isThd(page) && res.fundamentalHz;
-    const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
-    const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) + ' dB' : '—');
+    // one figure a column: each channel's level, against the tone where read so, and how far above the floor round it
+    const per = (c) => [[c, c + ' · dBV', (p) => (p ? m(p.dbv, 1) : '—'), 'level']].concat(thd ? [[c + 'c', c + ' · dBc', (p) => (p && p.dbc !== null ? m(p.dbc, 1) : '—'), 'against the tone']] : [])
+      .concat([[c + 'a', c + ' · over floor, dB', (p) => (p ? '+' + m(p.above, 0) : '—'), 'above the floor round it']]);
+    const cols = per('L').concat(per('R'));
+    const grid = 'grid-template-columns: minmax(0, 1fr) ' + cols.map(() => 'minmax(0, 1fr)').join(' ') + ' minmax(0, 1fr)';
+    const colour = (k) => (k[0] === 'L' ? 'color: var(--trace-l)' : 'color: var(--trace-r-text)');
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const hzCol = QA.hzColumn(shown.map((x) => x.hz));
-    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(hzCol(x.hz)))}</span><span style="color: var(--trace-l)">${QA.keepUnits(esc(cell(x.L)))}</span><span style="color: var(--trace-r-text)">${QA.keepUnits(esc(cell(x.R)))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
-    return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
-      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · dB above floor', 'color: var(--trace-l)', 'Left: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · dB above floor', 'color: var(--trace-r-text)', 'Right: level' + (thd ? ', against the tone' : '') + ', above the floor'], ['', 'What', '', 'What the peak is likely to be']], 'big', -1)}</div>${body}</div>` : '');
+    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(hzCol(x.hz)))}</span>${cols.map((k) => `<span style="${colour(k[0])}">${esc(k[2](x[k[0][0]]))}</span>`).join('')}<span class="muted">${esc(x.what)}</span></div>`).join('');
+    return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under Every reading)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
+      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands']].concat(cols.map((k) => [k[0].length === 1 ? k[0] : '', k[1], colour(k[0]), (k[0][0] === 'L' ? 'Left' : 'Right') + ': ' + k[3]])).concat([['', 'What', '', 'What the peak is likely to be']]), 'big', -1)}</div>${body}</div>` : '');
   }
 
   // -- the film strip ----------------------------------------------------------------------------------------------------------
@@ -921,6 +937,10 @@
       const summary = words(pr ? ((pr.results && pr.results.summary) || '') : (r.summary || ''));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
+      // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
+      // counts; every other run's as it was kept)
+      const pf = pr && pr.present && pr.present.flags ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+      const fl = (x) => (x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
       // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
@@ -935,7 +955,7 @@
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
       const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.wiring || '');
       return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
-        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(QA.flagWords(r.flags).join('\n'))}">${r.flags.some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(QA.flagWords(fl(r)).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;

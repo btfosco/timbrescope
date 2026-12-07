@@ -331,8 +331,8 @@ _IMDHUM = ("imdhum", "Hum taken out of the gaps", "Whether each hum line could b
 _NPRHUM = ("nprhum", "Notches clear of hum", "Whether hum or another line fills a notch of the noise.")
 _IMDORDER = ("imdorder", "Every product read apart", "Whether each product an order counts was read on its own.")
 _IMDGRADED = ("imdgraded", "Graded against the IMD limit", "Whether each channel's IMD could be held against the limit.")
-_IMDSTOP = ("imdstop", "Level sweep ran to its end", "Whether the IMD level sweep stopped before its last step.")
-_TRENDSTOP = ("trendstop", "Ran for the time set", "Whether the run was stopped before the time set.")
+_IMDSTOP = ("imdstop", "Sweep ran to its end", "Whether the IMD sweep stopped before its last step.")
+_TRENDSTOP = ("trendstop", "Ran to its end", "Whether the run was stopped before its end.")
 ANALOGUE = {
     "sweep.points_left_out": _RETAKE, "sweep.points_retaken": _RETAKE,           # engine.proof_checks
     "sweep.never_settled": _SETTLE,                                              # engine._sweep_checks
@@ -410,7 +410,8 @@ UNNAMED_CHECKS = {
             (re.compile(r"^[LR]: .*\bso [LR] is not graded\.$", re.S), "imd.ungraded", "ungraded"),
             (re.compile(r"^the input overloaded on its "), "imd.stopped", "stopped-overload"),
             (re.compile(r", above the [\d.]+ dB stop, at step \d+$"), "imd.stopped", "stopped-at-limit"),
-            (re.compile(r"^The sweep ends short of the target"), "imd.short_of_target", "short-of-target")),
+            (re.compile(r"^The sweep ends short of the target"), "imd.short_of_target", "short-of-target"),
+            (re.compile(r"^cancelled (?:before|during|while) "), "imd.stopped", "stopped-by-hand")),
     "trend": ((re.compile(r"^The input clipped in \d+ reading"), "run.clipped", "clipped"),
               (re.compile(r"^Stopped (?:early, .+ into .+|while it waited for the next reading): the readings so far are kept"),
                "trend.stopped", "trend-stopped")),
@@ -525,7 +526,7 @@ INFO.update({
     "imdmains": "Shown when the low tone, a product or a sideband the IMD reading counts falls on the mains or one of its "
                 "multiples. Hum or the device's supply ripple there reads as IMD, so the figure may read high. A low tone "
                 "clear of the mains avoids it; for SMPTE, SMPTE low tone: Off the mains does that.",
-    "imdbins": "The multitone's tones each sit on a bin of their own, an odd number of bins apart. Where the FFT's bins "
+    "imdbins": "The multitone's tones each sit on a bin of their own, spaced so its products fall in the gaps. Where the FFT's bins "
                "are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a "
                "larger FFT size, or a lower rate, spaces them.",
     "imdhum": "The hum lines in the multitone's spectrum are fitted and taken out of the gaps between the tones. Shown "
@@ -539,9 +540,10 @@ INFO.update({
     "imdgraded": "With limits on, each channel's IMD is held against the limit. Shown when a channel could not be: "
                  "nothing came back on it, a figure is not given, or what lies under the noise could take it over.",
     "imdstop": "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: "
-               "the steps it read are kept, and a sweep that ends short of its target output says so here.",
-    "trendstop": "Shown when the run was stopped before the time set. The readings so far are kept and drawn; run it "
-                 "again for the whole time.",
+               "the steps it read are kept, and a sweep that ends short of its target output says so here. Not checked: "
+               "the sweep was stopped by hand, its steps so far kept.",
+    "trendstop": "Shown when the run was stopped before its end: before the time set, or, taken by hand, while it "
+                 "waited for the next reading. The readings so far are kept and drawn; run it again for the whole of it.",
 })
 HOVER_MAX = 12                                  # words in a hover line (a test holds every one to it)
 
@@ -1083,8 +1085,8 @@ REASONS = {
     "hum-unread": _r("noted", "hum level not known", "A hum line could not be fitted: its level is not given."),
     "hum-left": _r("inconclusive", "hum line left in", "A hum line could not be taken out of the gaps.",
                    "A hum line could not be taken out of the gaps it reaches."),
-    "not-given": _r("inconclusive", "TD+N not given", "TD+N is not given where hum lies on a tone.",
-                    "TD+N is not given at some steps."),
+    "not-given": _r("inconclusive", "TD+N not given", "TD+N not given: hum on a tone, or left in.",
+                    "TD+N is not given where a hum line lies on a tone's bin or is left in the gaps it reaches."),
     "line-in-notch": _r("inconclusive", "a line fills a notch", "A line, not distortion, fills a notch: its figure is a bound.",
                         "A line fills a notch, so its figure is a bound."),
     "notch-near-mains": _r("inconclusive", "notch near the mains", "A notch's bins lie near the mains' multiples.",
@@ -1096,8 +1098,10 @@ REASONS = {
     "stopped-overload": _r("noted", "stopped at an overload", "The sweep stopped where the input overloaded."),
     "stopped-at-limit": _r("noted", "stopped at its limit", "The sweep stopped once IMD passed the level set to stop at."),
     "short-of-target": _r("noted", "ends short of target", "The sweep ends short of the output asked for."),
-    "trend-stopped": _r("missing", "stopped early", "Stopped before the time set: the readings so far are kept.",
-                        "Stopped before the time set.", "Run it again for the whole time."),
+    "stopped-by-hand": _r("missing", "stopped early", "The steps so far are kept.", "The steps so far are kept.",
+                          "Run it again for the whole sweep."),
+    "trend-stopped": _r("missing", "stopped early", "The readings so far are kept.",
+                        "The readings so far are kept.", "Run it again for the whole of it."),
     "clipped": _r("failed", "input clipped", "The analyzer's input clipped during the reading.",
                   "The analyzer's input clipped.", "Choose a higher input range and measure again."),
     "over-rating": _r("failed", "over a part's rating", "The output went past a part's rating.",

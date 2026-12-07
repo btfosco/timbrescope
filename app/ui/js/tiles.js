@@ -163,7 +163,7 @@
     // the leakage message [design F4/F5 4] under the foot, with its (i): a flag on the readings above it, which stand
     // as read
     const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${QA.keepUnits(esc(opts.leak))} ${QA.infoBtn('leak_limited', 'About ' + LEAK_HEAD.toLowerCase())}</div>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(ungradedNow)}" aria-label="${esc('Not graded: ' + ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
   };
   // -- how a spectrum was read [design F4/F5 2, 4, 5]: the leakage message on the tile of each reading it flags,
   // the four costs of the window the readings were read through, the blocks' overlap and the averages in effect. The
@@ -804,7 +804,8 @@
   };
   QA.tilesHold = (el, page) => {
     if (!el) return;
-    const tiles = Array.prototype.filter.call(el.querySelectorAll('.tile'), (t) => t.offsetParent !== null);
+    // (a tile, or a card of a page drawn from its presentation: Noise & hum's live view is cards)
+    const tiles = Array.prototype.filter.call(el.querySelectorAll('.tile, .pc'), (t) => t.offsetParent !== null);
     if (!(QA.S.live && QA.S.live.measurement === page)) {
       if (held) tiles.forEach((t) => { t.style.minHeight = ''; t.style.boxSizing = ''; });
       held = null;
@@ -1281,8 +1282,15 @@
 
   QA.tiles = (page) => {
     const settings = QA.settings();
-    // (the stepped sweeps have no tiles of their own: their page is its run's presentation, or nothing before a run)
-    if (!settings || (!T[page] && !(QA.present && QA.present.of(page)))) return '';
+    // (the stepped sweeps, Noise & hum, Intermodulation and Readings over time have no tiles of their own: their page is
+    // its run's presentation; while it is read, not read, or kept without results, a sentence says so, never the run
+    // before's)
+    if (!settings) return '';
+    if (!T[page] && !(QA.present && QA.present.of(page))) {
+      const box = document.getElementById('tiles');
+      if (box) box.classList.remove('present-on', 'clamped', 'stale');
+      return QA.present && QA.isMeas(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.waiting(page) : '';
+    }
     // a page drawn from its run's presentation: its cards, detail and checks (present.js); every other as before
     const pres = QA.present ? QA.present.page(page) : null;
     const box = document.getElementById('tiles');

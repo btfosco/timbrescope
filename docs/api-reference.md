@@ -377,7 +377,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | source == "The analyzer" |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | source == "The analyzer" |
 | `pts` | Steps | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | source == "The analyzer" |
-| `perOct` | Points per octave | 1 … 96 | `24.0` |  | run | source == "The analyzer" and pts == "PPO" |
+| `perOct` | Steps per octave | 1 … 96 | `24.0` |  | run | source == "The analyzer" and pts == "PPO" |
 | `count` | Steps | 2 … 400 | `50.0` |  | run | source == "The analyzer" and pts == "N" |
 | `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | source == "The analyzer" and pts == "Custom" |
 | `nest` | Also at these levels | text, up to 500 characters | `""` |  | run | source == "The analyzer" |

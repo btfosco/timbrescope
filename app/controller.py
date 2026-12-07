@@ -9840,7 +9840,9 @@ class Controller:
         presentation beside it (`present`), as a run's is, so the page draws the live view with its cards and tables."""
         if meas in PR.TABLED and isinstance(res, dict) and "present" not in res:
             try:
-                res["present"] = PR.present(meas, {"results": res, "verdict": res.get("verdict"), "runId": None},
+                # (read under today's settings: its external gain and units are today's, as a run kept from it has them)
+                res["present"] = PR.present(meas, dict({"results": res, "verdict": res.get("verdict"), "runId": None},
+                                                       **self._drawn_with(meas, self.settings)),
                                             "as measured", self.settings.get("limits"))
             except Exception:                          # (the tiles of the page draw it as before)
                 pass
@@ -10136,8 +10138,11 @@ class Controller:
                 orec = self.run_record(oid)
                 if orec["meas"] != meas:
                     raise ApiError(400, "wrong_measurement", f"Run {oid} isn't a {ST.TITLES[meas]} run.")
+                got = self.run_results(oid, "measured" if meas in PR.PAGES and mode == "as measured" else "now")
+                if got.get("noResults"):               # (a picture asked for: a run that kept none is analysed for it)
+                    got = self.run_results(oid, "now")
                 ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
-                            self.run_results(oid, "measured" if meas in PR.PAGES and mode == "as measured" else "now")["results"]))
+                            got["results"]))
             if stamp is True:
                 # the overlays named are the ones drawn: render_png hands the stamp their labels
                 head, name = f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}", self.session.name
@@ -10667,14 +10672,23 @@ class Controller:
                         out["display"] = disp
                 got = out
                 if m in PR.TABLED and rid:
-                    # the external gain the run's noise is referred through: its own, as measured; today's, analysed again
+                    # the external gain the run's noise is referred through: its own, as measured (its density was read
+                    # with it); today's, analysed again; the units the Display panel draws it in today's
                     try:
                         snap = self._display_settings(m, rid, out["analysis"]) if measured is not None else self.settings
-                        got = dict(out, extGain=float(((snap or {}).get(m) or {}).get("extGain") or 0.0))
-                    except Exception:                  # (a record without its settings: none)
-                        got = out
+                        got = dict(out, **self._drawn_with(m, snap))
+                    except Exception:                  # (a record without its settings: today's units, no gain)
+                        got = dict(out, **self._drawn_with(m, {}))
                 out["present"] = PR.present(m, got, out["analysis"], self.settings.get("limits"))
             return out
+
+    def _drawn_with(self, m: str, snap: Optional[dict]) -> dict:
+        """What a page drawn from its presentation draws a reading with beside the run: the external gain the readings
+        were read through (snap's), and today's Display units, what is connected and the load named (the lock held)."""
+        sess = self.settings.get("session") or {}
+        return {"extGain": float(((snap or {}).get(m) or {}).get("extGain") or 0.0),
+                "units": str((self.settings.get(m) or {}).get("units") or "dBV"),
+                "dut": sess.get("dut"), "load": float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0}
 
     def _as_measured(self, m: str, rid: str) -> Optional[dict]:
         """A run as it was measured (the lock held): its stored results and its stored grade, never analysed again. Its
@@ -10691,11 +10705,17 @@ class Controller:
         snap = rec.get("settings") or {}
         same_limits = (snap.get("limits") or {}) == (self.settings.get("limits") or {}) and \
             (snap.get("moreLimits") or None) == (self.settings.get("moreLimits") or None)
+        # (Noise & hum grades the noise or its S/N against a reference, by a setting: today's limit is a figure of today's
+        # rule, so a run graded by the other rule, or against another reference, keeps its own grade and its own rule)
+        other_rule = m == "noise" and any((snap.get("noise") or {}).get(k) != (self.settings.get("noise") or {}).get(k) for k in ("grade", "snrRef"))
+        same_limits = same_limits or other_rule
         v = rec.get("verdict") if same_limits else _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"),
                                                          marginal=self._marginal_on(rid))
         drawn = False
         want = (self.settings.get(m) or {}).get("fscale")
-        if (snap.get(m) or {}).get("fscale") != want and not E.is_generic(res):
+        # (Noise & hum, Intermodulation and Readings over time: their analysis has no columns-only path, so their stored
+        # spectrum stands on the axis it was made for; nothing of the recording is read on opening)
+        if (snap.get(m) or {}).get("fscale") != want and not E.is_generic(res) and m not in PR.TABLED:
             # the spectrum's columns for today's axis: a display made from THIS run with ITS OWN saved settings (only the
             # axis today's), its readings the stored ones, the columns alone made (nothing read); kept by run and axis
             key = (rid, want)
@@ -10956,6 +10976,11 @@ class Controller:
                 if got is not None:
                     return {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
                             "verdict": got["verdict"], "analysis": "as measured"}
+                if m in PR.PAGES:
+                    # (a record that kept no results: an overlay of it as measured has nothing to draw, and its
+                    # recording is read only when asked, never on opening)
+                    return {"runId": rid, "measurement": m, "created": rec["created"], "results": None, "verdict": None,
+                            "analysis": "as measured", "noResults": True}
             settings = self._analysis_settings(m, rid)
             limits = copy.deepcopy(self.settings["limits"])
             more = copy.deepcopy(self.settings.get("moreLimits"))     # with the limits, in one read: one set graded
@@ -10986,6 +11011,10 @@ class Controller:
                 self._need_idle_analyzer("put a run on show with its own settings")
             if self.frozen is not None and self.frozen["meas"] == m:
                 self.frozen = None                     # a run chosen in the film strip is shown in place of a held live view
+            if self.live is not None and getattr(self.live, "meas", None) == m:
+                # ... and in place of live listening on its page: what is on show is the run chosen, never the live view
+                self._stop_live_and_idle(None)
+                self._log("live", f"Live stopped: run {rid} put on show")
             self.current[m] = rid
             self._results[m] = None
             self._set_mode(m, "as measured")           # a run put on show starts as it was measured

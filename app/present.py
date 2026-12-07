@@ -29,7 +29,8 @@ V = 2
 PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend")      # the pages the window draws from `present`
 SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
 TABLED = ("noise", "imd", "trend")                       # ... and those whose readings are rows of tables (app.present_pages)
-TONELESS = SWEEPS + ("noise", "trend")                  # a DAC run's page that draws no one tone's spectrum
+TONELESS = SWEEPS + TABLED                               # a DAC run's page that draws no one tone's spectrum (its parts
+#                                                          are no sine kept for display: nothing of its recording read)
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
 # a check's word and its sign beside it, never a colour alone: "noted" for an after-run note that explains a figure
@@ -127,8 +128,14 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
         if ch and ch not in ("LR",) and len(reason.split()) < CARD_WORDS:
             reason = f"{ch}: {reason}"
     of = {c: (x or {}).get("limitOf") for c, x in (f.get("per") or {}).items()}
+    # a bound's standing in plain words with its sign: a figure under the noise is "below what this reading can show"
+    # (said once, so its reason does not say it again); any other "<" is at most it, a ">" at least it
+    sign = {c: (x or {}).get("bound") for c, x in (f.get("per") or {}).items()}
+    noisy = {c: bool(re.search(r"\bnoise\b", str((x or {}).get("why") or ""))) for c, x in (f.get("per") or {}).items()}
+    if one == "a bound" and all(noisy.get(c) for c in st) and re.fullmatch(r"(?:[LR]: )?(?:under|below) the noise(?: there)?", reason or ""):
+        reason = ""
     out = {"standing": one, "per": None if one or not words else st, "reason": reason}
-    said = {c: STANDING_WORDS(w, of.get(c)) for c, w in st.items() if w}
+    said = {c: STANDING_WORDS(w, of.get(c), sign.get(c), noisy.get(c)) for c, w in st.items() if w}
     if one and len({of.get(c) for c in st}) == 1:
         out["words"] = said[next(iter(st))]
     elif not one and words:
@@ -136,11 +143,14 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
     return out
 
 
-def STANDING_WORDS(standing: Optional[str], of: Optional[str]) -> str:     # noqa: N802
+def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[str] = None, noisy: bool = False) -> str:     # noqa: N802
     """A standing as a card's pill says it: "limited by the analyzer's own noise" where the run recorded which of its
-    figures the reading was held against; the standing's own word otherwise (never a guess)."""
+    figures the reading was held against; a bound by what it is, with its sign (under the noise: "below what this
+    reading can show"; else "at most this" or "at least this"); the standing's own word otherwise (never a guess)."""
     if standing == "limited by the analyzer" and of:
         return f"limited by the analyzer's own {of}"
+    if standing == "a bound" and bound in ("<", ">"):
+        return "below what this reading can show" if bound == "<" and noisy else "at most this" if bound == "<" else "at least this"
     return str(standing or "")
 
 
@@ -1080,13 +1090,21 @@ def _one_why(f: Dict[str, Any]) -> str:
 
 def _by_name(text: str, named: Dict[str, str]) -> str:
     """A record's name with each part's code put as the stimulus it played ("t1 one range up": "−1 dBFS one range up")."""
-    for code in sorted(named, key=len, reverse=True):
+    codes = sorted(named, key=len, reverse=True)
+    if not codes:
+        return text
+    rx = re.compile(r"(?<![\w-])(" + "|".join(re.escape(c) for c in codes) + r")(?![\w-])")
+
+    def put(m: "re.Match") -> str:
+        code, at = m.group(1), m.start()
         name = named[code]
-        # (a name that ends with its code, "digital zero" for "zero": never "digital digital zero")
-        before = name[: -len(code)] if name.endswith(code) and len(name) > len(code) else ""
-        guard = f"(?<!{re.escape(before)})" if before else ""
-        text = re.sub(guard + r"(?<![\w-])" + re.escape(code) + r"(?![\w-])", name, text)
-    return text
+        # (one pass, so a name is never named again; and never inside the words of its own name already there:
+        # "digital zero" stays itself, never "digital digital zero")
+        for k in [i for i in range(len(name)) if name.startswith(code, i) and i > 0]:
+            if text[max(0, at - k):at] == name[:k]:
+                return code
+        return name
+    return rx.sub(put, text)
 
 
 def _figure_key(key: str) -> str:
@@ -1395,7 +1413,7 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
         fig = None
     per = (v.get("ownPerChannel") if "ownPerChannel" in v else (v.get("perChannel") if not rules and not curve else None)) or {}
     return {"state": state or overall, "own": state, "overall": overall, "metric": v.get("metric"), "figure": fig,
-            "limit": v.get("limit"), "qualifier": v.get("qualifier"),
+            "limit": v.get("limit"), "qualifier": v.get("qualifier"), "rule": rule_words(out.get("measurement"), v),
             "channels": per, "unsure": unsure, "atLeast": bool(v.get("atLeast")),
             # in force as the window shows a verdict: graded with limits on (limits.in_force: an older verdict by the
             # limits it was graded with, today's where they stand unchanged) and the limits on now
@@ -1404,6 +1422,22 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
                       for x in v.get("more") or []],
             "curve": None if not v.get("curve") else {"pass": v["curve"].get("pass")},
             "why": " ".join(str(x) for x in unsure.values()) if state == "partial" else ""}
+
+
+RULE_UNIT = {"thd": "dB", "tvf": "dB", "tvl": "dB", "xtalk": "dB", "imd": "dB", "fr": "dB"}
+
+
+def rule_words(m: Optional[str], v: Optional[Dict[str, Any]]) -> str:
+    """The rule a stored grade was graded by, from the grade itself: its quantity and reference (its metric), the
+    inequality and the limit with its unit ("S/N against −6.02 dBV, at least 115.0 dB"; "Noise, at most −90.0 dBV")."""
+    if not isinstance(v, dict) or not v.get("metric"):
+        return ""
+    lim = v.get("limit")
+    if not _ok(lim):
+        return str(v["metric"])
+    least = bool(v.get("atLeast"))
+    unit = ("dB" if least else "dBV") if m == "noise" else RULE_UNIT.get(str(m), "")
+    return f"{v['metric']}, {'at least' if least else 'at most'} {_m(float(lim), 1)}{(' ' + unit) if unit else ''}"
 
 
 WEAKEST = ("failed", "cannot tell", "not shown", "noted", "confirmed", "not applicable")
@@ -1810,17 +1844,17 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
     limit = ""
     if g.get("inForce"):
         # every limit that failed, by name: the page's own, a limit on another reading, the curve
-        failed_limits = ([g.get("metric")] if g.get("own") == "fail" else []) + \
+        failed_limits = ([g.get("rule") or g.get("metric")] if g.get("own") == "fail" else []) + \
             [r.get("name") for r in g.get("rules") or [] if r.get("state") == "fail"] + \
             (["the limit curve" + ("" if (g.get("curve") or {}).get("pass") is False else ", not read in full")]
              if g.get("curve") and (g.get("curve") or {}).get("pass") is not True else [])
         if failed_limits:
             limit = f"limit FAIL: {', '.join(str(x) for x in failed_limits)}"
         elif g.get("own") == "partial":
-            limit = f"limit PASS on some channels only: {g.get('metric')}"
+            limit = f"limit PASS on some channels only: {g.get('rule') or g.get('metric')}"
         elif not rows and g.get("state") in ("pass", "marginal"):
             # (with no checks the line is the only place a passing limit is said beside the cards)
-            limit = f"limit PASS: {g.get('metric')}" if g.get("metric") else "limit PASS"
+            limit = f"limit PASS: {g.get('rule') or g.get('metric')}" if g.get("metric") else "limit PASS"
     text = lambda *xs: " · ".join(x for x in xs if x)          # noqa: E731
     stopped = out.get("stopped")
     failed = [r for r in rows if r["label"] == "failed"]

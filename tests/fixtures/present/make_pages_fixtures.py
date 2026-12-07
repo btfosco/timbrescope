@@ -15,8 +15,12 @@ tables and words are what these fixtures test):
       noise run and a pair of the intermodulation run (no check can see either), and in the eleventh reading over time
       (its stream check fails there)
 
-The fixtures beside this file were made by version 0.11.1, from its tag. Nothing plays a sound: the test files are
-played by the simulated player."""
+  ax  the same power amplifier, for what the first set has none of: Noise & hum with an external gain of 20 dB typed,
+      shown in dBu, and on 50 Hz mains with its hum there; Intermodulation by DIM30 at 96 kHz and a multitone whose
+      channels read apart; Readings over time taken by hand, three readings against a volume control
+
+The fixtures an, dc and dx beside this file were made by version 0.11.1, from its tag; ax by 0.12.0 as it was built
+(its analysis of these pages is 0.11.1's). Nothing plays a sound: the test files are played by the simulated player."""
 from __future__ import annotations
 
 import gzip
@@ -158,6 +162,63 @@ def analogue(tmp: Path, store: str) -> None:
         c.shutdown()
 
 
+def _by_hand(c, store, label, answers):
+    """Readings over time by hand: each reading's prompt answered with what was set, then Finish."""
+    job = c.run("trend")
+    for typed in answers:
+        while c.job_info(job["id"])["state"] != "waiting":
+            time.sleep(0.05)
+        p = c.job_info(job["id"])["prompt"]
+        c.continue_job(job["id"], by="the fixture maker", prompt=p["n"], answer=typed)
+        time.sleep(0.05)
+    while c.job_info(job["id"])["state"] != "waiting":
+        time.sleep(0.05)
+    p = c.job_info(job["id"])["prompt"]
+    c.continue_job(job["id"], by="the fixture maker", prompt=p["n"], choice="finish")
+    while c.job_info(job["id"])["state"] not in ("done", "failed", "cancelled"):
+        time.sleep(0.05)
+    assert c.job_info(job["id"])["state"] == "done", c.job_info(job["id"])
+    _keep(c, store, label, "trend")
+
+
+def more(tmp: Path, store: str) -> None:
+    from qa403.dut import OutputStage
+    from qa403.fake import FakeAnalyzer
+    stage = OutputStage(r_ohm=1.1, l_h=25e-6, load_ohm=8.0)
+    made, box = [], {"hum": [(60.0, 3e-5), (180.0, 8e-6), (120.0, 2e-6)]}
+
+    def factory():
+        f = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=False, crosstalk_db_1k=-95.0,
+                         dut_gain_db=20.0, dut_clip_v=12.0, dut_out=stage, hum=list(box["hum"]))
+        made.append(f)
+        return f
+    c = Controller(Store(tmp / store / "d", config_dir=tmp / store / "c"), demo=True, fake_realtime=False, fake_factory=factory)
+    try:
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.new_project("Power amplifier", {"dut": "device", "device": "Power amplifier"})
+        c.connect()
+        c.patch_settings({"session": {"load": 8}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
+        c.patch_settings({"noise": {"extGain": 20.0}})
+        _run(c, store, "noise_eg", "noise")
+        c.patch_settings({"noise": {"extGain": 0.0, "units": "dBu"}})
+        _run(c, store, "noise_dbu", "noise")
+        made[-1].hum = [(50.0, 1e-3), (100.0, 2e-4), (150.0, 3e-4)]
+        c.patch_settings({"noise": {"units": "dBV", "mains": 50}})
+        _run(c, store, "noise_50", "noise")
+        made[-1].hum = list(box["hum"])
+        c.patch_settings({"noise": {"mains": 60}, "imd": {"std": "Multitone", "mode": "Single", "mtExtra": "On"}})
+        _run(c, store, "imd_multitone_lr", "imd")
+        c.patch_settings({"trend": {"by": "By hand", "what": "Volume, o'clock", "signal": "Tone", "fft": 8192, "level": -20.0}})
+        _by_hand(c, store, "trend_hand", ("8", "10", "12"))
+        c.patch_settings({"trend": {"by": "Time"}, "analyzer": {"rate": 96000}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
+        c.patch_settings({"imd": {"std": "DIM30", "mode": "Single", "fft": 32768}})
+        _run(c, store, "imd_dim", "imd")
+    finally:
+        c.shutdown()
+
+
 def dac(tmp: Path, store: str) -> None:
     c = Controller(Store(tmp / store / "d", config_dir=tmp / store / "c"), demo=True, fake_realtime=False)
     try:
@@ -189,8 +250,8 @@ def dac(tmp: Path, store: str) -> None:
 
 def main() -> None:
     tmp = Path(sys.argv[1])
-    for store in sys.argv[2:] or ["an", "dc", "dx"]:
-        (analogue if store.startswith("a") else dac)(tmp, store)
+    for store in sys.argv[2:] or ["an", "dc", "dx", "ax"]:
+        (more if store == "ax" else analogue if store.startswith("a") else dac)(tmp, store)
 
 
 if __name__ == "__main__":

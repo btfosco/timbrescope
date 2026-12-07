@@ -405,7 +405,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
         "pts": E("run", "ISO3", "Steps", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom"), "points"),
-        "perOct": N("run", 24.0, "Points per octave", 1.0, 96.0, "", "points", relevant=cond('pts == "PPO"', lambda g: g["pts"] == "PPO")),
+        "perOct": N("run", 24.0, "Steps per octave", 1.0, 96.0, "", "points", relevant=cond('pts == "PPO"', lambda g: g["pts"] == "PPO")),
         "count": N("run", 50.0, "Steps", 2.0, 400.0, "", "points", relevant=cond('pts == "N"', lambda g: g["pts"] == "N")),
         "list": T("20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k", "Frequencies", "points", "run",
                   cond('pts == "Custom"', lambda g: g["pts"] == "Custom")),

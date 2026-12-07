@@ -154,19 +154,60 @@ def no_own_why(res: Dict[str, Any]) -> str:
     return "no analyzer figure kept for this setup"
 
 
+def _volts(dbv: float) -> str:
+    """A level in volts as the window has always written it (core.js QA.volts)."""
+    v = 10 ** (float(dbv) / 20)
+    return f"{v:.3f} V" if v >= 1 else f"{v * 1e3:.1f} mV" if v >= 1e-3 else f"{v * 1e6:.2f} µV"
+
+
+def _watts(w: float) -> Tuple[str, str]:
+    """A power with its prefix, as tiles.js QA.watts wrote it."""
+    return ((_m(w, 1 if w >= 100 else 3), "W") if w >= 1 else (_m(w * 1e3, 3), "mW") if w >= 1e-3 else
+            (_m(w * 1e6, 3), "µW") if w >= 1e-6 else (_m(w * 1e9, 3), "nW") if w >= 1e-9 else (_m(w * 1e12, 3), "pW"))
+
+
+def noise_level(dbv: float, units: str, res: Dict[str, Any], got: Dict[str, Any], quasi468: bool = False) -> Dict[str, Any]:
+    """The noise card's figure in the Display panel's units, as tiles.js QA.fmtLevel drew the Noise tile: dBV with its
+    volts beside it; dBu (dBqps for the quasi-peak through the 468 curve, BS.468-4's own) with the same level in dBV
+    beside it; V, mV or µV with its dBV beside it; watts into the run's load with its dBW. `dbv` is already referred
+    where the run's external gain puts it."""
+    if units == "dBu":
+        return PR.cell(float(dbv), _m(dbv + 2.2185, 1), "dBqps" if quasi468 else "dBu", "level", standing="measured",
+                       alt=f"{_m(dbv, 3)} dBV")
+    if units == "V":
+        v = 10 ** (float(dbv) / 20)
+        t, u = ((f"{v:.4f}", "V") if v >= 1 else (f"{v * 1e3:.3f}", "mV") if v >= 1e-3 else (f"{v * 1e6:.3f}", "µV"))
+        return PR.cell(float(dbv), t, u, "level", standing="measured", alt=f"{_m(dbv, 3 if v >= 1e-3 else 1)} dBV")
+    if units == "W":
+        r = res.get("loadOhms")
+        load = float(r) if _ok(r) and float(r) > 0 else 0.0 if "loadOhms" in res and r is None else float(got.get("load") or 0.0)
+        if load <= 0:
+            return dash("the run named no load" if "loadOhms" in res and r is None else "name the load first")
+        dbw = float(dbv) - 10 * math.log10(load)
+        t, u = _watts(10 ** (dbw / 10))
+        return PR.cell(float(dbv), t, u, "watts", standing="measured", alt=f"{_m(dbw, 1)} dBW")
+    return PR.cell(float(dbv), _m(dbv, 1), "dBV", "level", standing="measured", alt=_volts(dbv))
+
+
 def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     C = res.get("channels") or {}
     own = got.get("own") or None
     clipped = res.get("overloaded") is True
     det = res.get("detector") or "RMS"
     eg = float(got.get("extGain") or 0.0) if _ok(got.get("extGain")) else 0.0      # the gain before the analyzer, taken off the noise
+    units = str(got.get("units") or "dBV")
     # the analyzer's own of this weighting and detector, or none (never another's under this reading's name)
     if own and (res.get("weighting") not in (None, "None", "A") or res.get("weightingUser") is True or det != "RMS"
                 or str(own.get("what") or "") != ("A-weighted noise" if res.get("weighting") == "A" else "Noise")):
         own = None
-    qp = det != "RMS" and any(_ok((C.get(c) or {}).get("detected")) for c in "LR")
+    # the detector chosen, where every channel read through it (a quasi-peak record too short falls back to RMS: the run
+    # says RMS then); the quasi-peak's other reading beside it only for the quasi-peak, never the average detector's
+    read_det = det != "RMS" and all(_ok((C.get(c) or {}).get("detected")) for c in "LR" if C.get(c))
+    qp468 = read_det and det == "Quasi-peak" and res.get("weighting") == "468" and res.get("weightingUser") is not True
     figs: List[Dict[str, Any]] = []
     CLIP = PR.CLIPPED_WHY
+    wt = weight_words(res)
+    at_inputs = " at the analyzer's inputs" if eg else ""
 
     def lvl(v, why: str = "", standing: str = "measured", dp: int = 1, **kw) -> Dict[str, Any]:
         if clipped:
@@ -174,31 +215,56 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if not _ok(v):
             return dash(why or "no reading")
         return PR.cell(float(v), _m(v, dp), "dBV", "level", standing=standing, why=why if standing != "measured" or why else "",
-                       alt=SW._out_text(10 ** (float(v) / 20), "V"), **kw)
+                       alt=_volts(v), **kw)
 
-    # the noise, as the detector chosen reads it, its weighting and detector in its name; its standing against the
-    # analyzer's own where the run kept one; its reason what it is mostly made of
-    name = f"Noise, {weight_words(res)}, {DETECTOR_WORDS.get(det, str(det).lower())}" + (
-        ", highest block" if qp and det == "Quasi-peak" and res.get("qpRead") == "Highest" else "")
+    # the noise, as the detector chosen reads it, in the Display panel's units, referred to the device's input with an
+    # external gain typed (both figures then the input's); its weighting and detector in its name; how far it stands above
+    # the analyzer's own beside it (or why it is limited by it); what it is mostly made of
+    name = f"Noise, {wt}, {DETECTOR_WORDS.get(det, str(det).lower()) if read_det else 'RMS'}" + (
+        ", highest block" if read_det and det == "Quasi-peak" and res.get("qpRead") == "Highest" else "")
     per = {}
     for c in "LR":
         x = C.get(c) or {}
-        v = x.get("detected") if qp else x.get("rms")
-        st, why = _own_cell(own, c) if not qp else (None, "")
-        # with an external gain typed, the noise referred to the device's input (the window's way since the tiles), the
-        # analyzer's own reading beside it; every other level stays at the analyzer's inputs, said in its Detail
-        per[c] = lvl(float(v) - eg if eg and _ok(v) else v, why, st or "measured")
-        if eg and per[c].get("value") is not None:
-            per[c]["alt"] = f"{_m(v, 1)} dBV at the analyzer"
-        hs = x.get("humShare")
-        if per[c].get("value") is not None and not per[c].get("why") and _ok(hs) and not x.get("humCoarse") and not x.get("humOther") and hs >= 0.5:
-            per[c]["why"] = "almost all of it hum" if hs >= 0.995 else f"{PR._made_pct(hs)} % of it hum"
-    detail = [["Band", band_words(res.get("band")) or DASH], ["Weighting", weight_words(res)],
-              ["Detector", DETECTOR_WORDS.get(det, str(det)) + (", the mean of the blocks" if det == "Quasi-peak" and res.get("qpRead") != "Highest"
-                                                                 else ", the highest block" if det == "Quasi-peak" else "")],
-              ["The device's input", str(res.get("inputCondition") or "not stated")],
-              ["Read at", ("the device's input: the external gain of " + _db(eg, 1, signed=True) + " taken off" if eg else "the analyzer's inputs")
-               + (f", the {_sg(res['inputRange'], 0)} dBV range" if _ok(res.get("inputRange")) else "")]]
+        v = x.get("detected") if read_det else x.get("rms")
+        if clipped:
+            per[c] = dash(CLIP, "clipped")
+            continue
+        if not _ok(v):
+            per[c] = dash("no reading")
+            continue
+        cl = noise_level(float(v) - eg, units, res, got, qp468)
+        if cl.get("value") is not None and read_det:
+            # the RMS beside the detector's figure (and the quasi-peak's other reading), referred as the figure is
+            other = (x.get("detectedMean") if res.get("qpRead") == "Highest" else x.get("detectedHighest")) if det == "Quasi-peak" else None
+            cl["alt"] = (f"RMS {_m(float(x['rms']) - eg, 1)}" if _ok(x.get("rms")) else "") + (
+                f" · {'mean' if res.get('qpRead') == 'Highest' else 'highest'} {_m(float(other) - eg, 1)}" if _ok(other) else "") + " dBV"
+        st, why = _own_cell(own, c)
+        if st and cl.get("value") is not None:
+            cl["standing"], cl["why"] = st, why
+            ox = ((own or {}).get("channels") or {}).get(c) or {}
+            if st == "measured" and _ok(ox.get("above")):
+                cl["where"] = f"{_sg(ox['above'], 1)} dB above the analyzer's own"
+        # (what it is made of is the hum card's to say, once: its share of the noise)
+        per[c] = cl
+    dut = str(got.get("dut") or "")
+    detail = [["Band", band_words(res.get("band")) or DASH], ["Weighting", wt],
+              ["Detector", (DETECTOR_WORDS.get(det, str(det)) + (", the mean of the blocks" if det == "Quasi-peak" and res.get("qpRead") != "Highest"
+                                                               else ", the highest block" if det == "Quasi-peak" else "")) if read_det or det == "RMS"
+               else f"RMS: the {DETECTOR_WORDS.get(det, str(det).lower())} reading was not made for every channel"]]
+    if res.get("inputCondition") or dut == "device":
+        detail.append(["The device's input", str(res.get("inputCondition") or "not stated")])
+    detail.append(["Read at", ("the device's input: the analyzer's reading less the external gain of " + _db(eg, 1, signed=True) if eg else "the analyzer's inputs")
+                   + (f", the {_sg(res['inputRange'], 0)} dBV range" if _ok(res.get("inputRange")) else "")])
+    if units == "W":
+        detail.append(["Power into", f"{float(res['loadOhms']):g} Ω, the run's load" if _ok(res.get("loadOhms")) and float(res["loadOhms"]) > 0 else
+                       f"{float(got.get('load') or 0):g} Ω, the Project page's load" if float(got.get("load") or 0) > 0 else "no load named"])
+    if own:
+        ch = own.get("channels") or {}
+        detail.append(["Against the analyzer's own", "; ".join(
+            f"{c}: its own {_m(x['own'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" + (f", the device alone {_m(x['alone'], 1)}" if _ok(x.get("alone")) else "")
+            for c, x in sorted(ch.items()) if isinstance(x, dict) and _ok(x.get("own"))) + (", kept by Check the analyzer" + (f" on {str(own['at'])[:10]}" if own.get("at") else ""))])
+    else:
+        detail.append(["Against the analyzer's own", no_own_why(res)])
     w = res.get("windowCosts") or {}
     if res.get("window"):
         detail.append(["Window", str(res["window"]) + (f", {int(w['n']) // 1024}k points" if _ok(w.get("n")) else "")])
@@ -214,75 +280,107 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                      res.get("blocksAveraged") or res.get("averages"))])
     figs.append(_fig("noise", name, per, True, 1, detail=detail, graded=True))
 
-    # how far above the analyzer's own: a signed figure, or why there is none (never a standing of another weighting)
+    # how far above the analyzer's own, in Every reading: a signed figure, or why there is none (never a standing of
+    # another weighting); the card says it in the noise card's own words
     per = {}
     for c in "LR":
         x = ((own or {}).get("channels") or {}).get(c)
         if clipped:
             per[c] = dash(CLIP, "clipped")
-        elif qp or not x:
+        elif read_det or not x:
             per[c] = dash(no_own_why(res), "not judged")
         else:
             st, why = _own_cell(own, c)
             per[c] = PR.cell(float(x["above"]), _sg(x["above"], 1), "dB", "db", standing=st, why=why or "",
-                             where=f"its own {_m(x['own'], 1)} {(own or {}).get('unit') or 'dBV'}")
-    figs.append(_fig("ownMargin", "Above the analyzer's own", per, True, 2,
+                             where=f"its own {_m(x['own'], 1)} {(own or {}).get('unit') or 'dBV'}{at_inputs}")
+    figs.append(_fig("ownMargin", "Above the analyzer's own", per, False, 19,
                      detail=[["Against", f"the analyzer's own {str((own or {}).get('what') or 'noise').lower()}, kept by Check the analyzer"]] if own else
                      [["Against", "nothing: " + no_own_why(res)]]))
 
-    # the hum: every mains line together, then the largest one, where it stands and how far over the noise
+    # the hum: every mains line together, through the run's weighting; then the largest one, unweighted, where it stands
+    # and how far over the noise round it
     per = {}
     for c in "LR":
         x = C.get(c) or {}
         if clipped:
             per[c] = dash(CLIP, "clipped")
         elif x.get("humCoarse"):
-            per[c] = dash("bins too coarse to tell hum from noise")
+            per[c] = dash("not told apart from the noise: a larger FFT")
         elif x.get("humOther"):
             per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains")
         elif _ok(x.get("hum")):
             hs = x.get("humShare")
-            per[c] = lvl(x["hum"], f"{PR._made_pct(hs)} % of the noise" if _ok(hs) else "")
+            # (its share is of the band's power, read RMS: said so beside a noise card read through another detector)
+            per[c] = lvl(x["hum"], (f"{PR._made_pct(hs)} % of the noise" + (", read RMS" if read_det else "")) if _ok(hs) else "")
+            if _ok(x.get("humPp")) and per[c].get("value") is not None:
+                per[c]["where"] = SW._out_text(float(x["humPp"]), "V") + " p-p"
         else:
             per[c] = dash("no mains line clear of the noise", "below the noise")
     lines = _lines_table(res)
     kinds = [((C.get(c) or {}).get("humKind") or {}).get("name") for c in "LR"]
-    figs.append(_fig("hum", "Hum, every mains line", per, True, 3, table="lines", rows=range(len(lines["rows"])),
-                     detail=[["Mains", f"{_m(res['mainsHz'], 2)} Hz, as read" if _ok(res.get("mainsHz")) else f"{res.get('mains')} Hz, as set"]]
-                     + ([["What kind", str(next(k for k in kinds if k))]] if any(kinds) else [])))
+    found = any(_ok((C.get(c) or {}).get("hum")) for c in "LR")
+    other = next(((C.get(c) or {}).get("humOther") for c in "LR" if (C.get(c) or {}).get("humOther")), None)
+    coarse = any((C.get(c) or {}).get("humCoarse") for c in "LR")
+    hd = [["Mains", f"{_m(res['mainsHz'], 2)} Hz, as read" if _ok(res.get("mainsHz")) else f"{res.get('mains')} Hz, as set"],
+          ["Weighting", wt + ": each line's power through it, the noise under it taken off"]]
+    if other:
+        hd.append(["Mains found", f"{_nominal(other)} Hz, not the {res.get('mains')} Hz set: set Mains under Hum"])
+    elif any(kinds):
+        hd.append(["What kind", "mostly " + str(next(k for k in kinds if k))])
+    elif coarse:
+        hd.append(["Why none", "the bins are too coarse to tell hum from noise: a larger FFT"])
+    elif found:
+        hd.append(["What kind", "too little hum to say: under a tenth of the noise, no line 15 dB clear"])
+    else:
+        hd.append(["Why none", "no multiple of the mains stands clear of the noise"])
+    hiss_with = [f"{c}: {_m(float((C.get(c) or {}).get('rms')), 1)} dBV" for c in "LR" if (C.get(c) or {}).get("humCoarse") or (C.get(c) or {}).get("humOther")
+                 if _ok((C.get(c) or {}).get("rms"))]
+    if hiss_with:
+        hd.append(["Hum and hiss together", "; ".join(hiss_with)])
+    if eg:
+        hd.append(["Read at", "the analyzer's inputs: the external gain is taken off the noise alone"])
+    figs.append(_fig("hum", f"Hum, every mains line, {wt}", per, True, 3, table="lines", rows=range(len(lines["rows"])), detail=hd))
     per, at = {}, []
     for c in "LR":
         b = (C.get(c) or {}).get("biggestLine")
         if clipped:
             per[c] = dash(CLIP, "clipped")
         elif isinstance(b, dict) and _ok(b.get("dbv")):
-            per[c] = lvl(b["dbv"], f"{_sg(b['above'], 0)} dB over the noise" if _ok(b.get("above")) else "", where="at " + _hz(b.get("hz")))
+            per[c] = lvl(b["dbv"], f"{_sg(b['above'], 0)} dB over the noise round it" if _ok(b.get("above")) else "", where="at " + _hz(b.get("hz")))
             at.append(next((i for i, r in enumerate(lines["_hz"]) if _ok(b.get("hz")) and abs(r - float(b["hz"])) < 0.5), None))
         else:
             x = C.get(c) or {}
             per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains" if x.get("humOther") else
                           "bins too coarse: a larger FFT" if x.get("humCoarse") else "no mains line found",
                           "not measured" if x.get("humOther") or x.get("humCoarse") else "below the noise")
-    figs.append(_fig("largestLine", "Largest mains line", per, True, 4, table="lines", rows=[i for i in at if i is not None]))
+    figs.append(_fig("largestLine", "Largest mains line, unweighted", per, True, 4, table="lines", rows=[i for i in at if i is not None],
+                     detail=[["Of", f"the {res.get('mains')} Hz family: the mains and its first multiples"]]
+                     + ([["Read at", "the analyzer's inputs"]] if eg else [])))
 
     def plain(fid, key, name, card, order, detail=None, why_none="no reading"):
         figs.append(_fig(fid, name, {c: lvl((C.get(c) or {}).get(key), why_none if not _ok((C.get(c) or {}).get(key)) else "")
                                      for c in "LR"}, card, order, detail=detail))
 
-    if res.get("weighting") != "A" or res.get("weightingUser") is True or qp:
-        plain("a", "a", "Noise, A-weighted", False, 19.5)          # (six cards: the result on the first screen at 1280)
+    if res.get("weighting") != "A" or res.get("weightingUser") is True or read_det:
+        plain("a", "a", "Noise, A-weighted, RMS", False, 19.5, detail=[["Band", band_words(res.get("band")) or DASH]])
     per = {}
     for c in "LR":
         x = C.get(c) or {}
-        per[c] = (dash("the hum's skirts hide it") if x.get("hiss") is None and x.get("hissCovered") and not clipped
-                  else lvl(x.get("hiss")))
-    for c in "LR":
-        x = C.get(c) or {}
+        if x.get("humCoarse") and not clipped:
+            per[c] = dash("not told apart from the hum: a larger FFT")
+        elif x.get("hiss") is None and x.get("hissCovered") and not clipped:
+            per[c] = dash("the hum's skirts hide it")
+        else:
+            per[c] = lvl(x.get("hiss"))
         if x.get("humOther") and per[c].get("value") is None:
             per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains")
         _leaked(per[c], x, "hiss")
-    figs.append(_fig("hiss", "Noise without the hum", per, True, 6))
-    # the noise's density at 1 kHz, printed no finer than it is known; at 100 Hz and 10 kHz in "Every reading"
+    figs.append(_fig("hiss", f"Noise without the hum, {wt}", per, True, 6,
+                     detail=[["What", "the band's noise with every mains line clear of it taken out"]]
+                     + ([["Where a dash", "the lines' skirts through this window cover the band: a window with lower side lobes reads it"]]
+                        if any((C.get(c) or {}).get("hissCovered") for c in "LR") else [])))
+    # the noise's density at 1 kHz, printed no finer than it is known (referred to the device's input with an external
+    # gain typed, the output's beside it); at 100 Hz and 10 kHz in "Every reading"
     for i, (k, card) in enumerate((("1000", True), ("100", False), ("10000", False))):
         per = {}
         for c in "LR":
@@ -290,22 +388,27 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             inp = (dn.get("input") or {}).get(k)
             v = inp if _ok(inp) else (dn.get("at") or {}).get(k)
             hw = (dn.get("inputHw") if _ok(inp) else dn.get("atHw")) or {}
+            outv = (dn.get("at") or {}).get(k)
             per[c] = (dash(CLIP, "clipped") if clipped else
                       PR.cell(float(v), PR._density(float(v), hw.get(k)), "nV/√Hz", "density", standing="measured",
-                              why="referred to the device's input" if _ok(inp) else "") if _ok(v) else dash("no reading"))
+                              alt=(f"{PR._density(float(outv), (dn.get('atHw') or {}).get(k))} nV/√Hz at the output" if _ok(inp) and _ok(outv) else ""))
+                      if _ok(v) else dash("no reading"))
             _leaked(per[c], (C.get(c) or {}), f"density:{k}")
-        figs.append(_fig(f"density:{k}", f"Noise density at {_hz(float(k))}", per, card, 7 + i * 0.1))
+        figs.append(_fig(f"density:{k}", f"Noise density at {_hz(float(k))}" + (", input-referred" if k == "1000" and eg else ""), per, card, 7 + i * 0.1,
+                         detail=[["Referred to", f"the device's input: the output's, less the {_db(eg, 1, signed=True)} external gain" if eg and k == "1000" else
+                                  "the analyzer's inputs" + ("" if eg else ": type the device's gain in External gain, under Display, for its input noise")]]))
     if res.get("weighting") != "C" or res.get("weightingUser") is True:
-        plain("c", "c", "Noise, C-weighted", False, 20)
-    if res.get("weighting") not in (None, "None") or res.get("weightingUser") is True or qp:
-        plain("unweighted", "unweighted", "Noise, unweighted, RMS", False, 21)
-    if qp:
-        plain("rms", "rms", f"Noise, {weight_words(res)}, RMS", False, 22)
-        other = "detectedMean" if res.get("qpRead") == "Highest" else "detectedHighest"
-        plain("qpOther", other, f"Noise, {weight_words(res)}, quasi-peak, " + ("mean of the blocks" if other == "detectedMean" else "highest block"),
-              False, 23)
-    if any(_ok((C.get(c) or {}).get("itu468")) for c in "LR") and res.get("weighting") != "468":
-        plain("itu468", "itu468", "Noise, ITU-R 468, RMS", False, 24)
+        plain("c", "c", "Noise, C-weighted, RMS", False, 20, detail=[["Band", band_words(res.get("band")) or DASH]])
+    if res.get("weighting") not in (None, "None") or res.get("weightingUser") is True or read_det:
+        plain("unweighted", "unweighted", "Noise, unweighted, RMS", False, 21, detail=[["Band", band_words(res.get("band")) or DASH]])
+    if read_det:
+        plain("rms", "rms", f"Noise, {wt}, RMS", False, 22)
+        if det == "Quasi-peak":
+            other_k = "detectedMean" if res.get("qpRead") == "Highest" else "detectedHighest"
+            plain("qpOther", other_k, f"Noise, {wt}, quasi-peak, " + ("mean of the blocks" if other_k == "detectedMean" else "highest block"), False, 23)
+    # the plain ITU-R 468 reading, RMS, wherever the run read it beside another weighting (the user's curve on the 468 too)
+    if any(_ok((C.get(c) or {}).get("itu468")) for c in "LR") and (res.get("weighting") != "468" or res.get("weightingUser") is True):
+        plain("itu468", "itu468", "Noise, ITU-R 468, RMS", False, 24, detail=[["Band", band_words(res.get("band")) or DASH]])
     wide = res.get("bandsWide") or [10.0, 20000.0]
     for j, (k, nm) in enumerate((("audio", "20 Hz to 20 kHz"), ("noHum", "400 Hz to 20 kHz, clear of the hum"),
                                  ("wide", f"{_hz(wide[0])} to {_hz(wide[1])}"))):
@@ -318,46 +421,59 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = dash(CLIP, "clipped")
         elif isinstance(o, dict) and _ok(o.get("rms")):
             pk = o.get("peak") or {}
-            per[c] = lvl(o["rms"], f"a strong tone: oscillation?" if o.get("suspect") else "",
-                         where=("peak at " + _hz(pk.get("hz"))) if _ok(pk.get("hz")) else "")
+            per[c] = lvl(o["rms"], "a strong tone up there: oscillation?" if o.get("suspect") else "",
+                         where=(f"peak {_m(pk['dbv'], 1)} dBV at {_hz(pk.get('hz'))}") if _ok(pk.get("hz")) and _ok(pk.get("dbv")) else "no peak stands clear")
         else:
-            per[c] = dash(f"not seen at {_m((res.get('fs') or 48000) / 1000, 0)} kHz" if (res.get("fs") or 48000) <= 48000 else "nothing above the band")
-    figs.append(_fig("oob", "Above the audio band", per, False, 35))
+            per[c] = dash(f"not seen at {_m((res.get('fs') or 48000) / 1000, 0)} kHz: 96 or 192 kHz looks further" if (res.get("fs") or 48000) <= 48000 else "nothing above the band")
+    oo = next(((C.get(c) or {}).get("oob") for c in "LR" if isinstance((C.get(c) or {}).get("oob"), dict)), None) or {}
+    figs.append(_fig("oob", "Above the audio band", per, False, 35,
+                     detail=[["From", f"{_hz(oo.get('from'))} to {_hz(oo.get('to'))}"]] if _ok(oo.get("from")) and _ok(oo.get("to")) else []))
     ref = res.get("snrRef") if _ok(res.get("snrRef")) else 0.0
+    snr_det = DETECTOR_WORDS.get(det, str(det).lower()) if read_det else "RMS"
     figs.append(_fig("snr", f"SNR against {_sg(ref, 1)} dBV",
                      {c: (dash(CLIP, "clipped") if clipped else PR.cell(float(C[c]["snr"]), _m(C[c]["snr"], 1), "dB", "db", standing="measured")
-                          if _ok((C.get(c) or {}).get("snr")) else dash("no reading")) for c in "LR"}, False, 40))
+                          if _ok((C.get(c) or {}).get("snr")) else dash("no reading")) for c in "LR"}, True, 5, graded=True,
+                     detail=[["Reference", f"{_sg(ref, 1)} dBV, set under Display"], ["Against", f"the noise, {wt}, {snr_det}"],
+                             ["Read at", "the analyzer's inputs: the reference and the noise alike, the external gain not taken off" if eg else "the analyzer's inputs"]]))
     if res.get("rated"):
         sr = res.get("snrRated") or {}
         figs.append(_fig("snrRated", "SNR against the rated output",
                          {c: PR.cell(float(sr[c]), _m(sr[c], 1), "dB", "db", standing="measured") if _ok(sr.get(c)) else dash("no reading")
-                          for c in "LR"}, False, 41, detail=[["Rated output", str(res["rated"])]]))
+                          for c in "LR"}, False, 41, detail=[["Rated output", str(res["rated"]) + " (Project page)"]]))
     if any(isinstance((C.get(c) or {}).get("blocks"), dict) for c in "LR"):
         n = ((C.get("L") or C.get("R") or {}).get("blocks") or {}).get("n")
+        bdet = [["In", f"the band and weighting: {band_words(res.get('band')) or DASH}, {wt}"]]
         figs.append(_fig("blocksMax", f"Loudest of the {n} blocks" if n else "Loudest block",
-                         {c: lvl(((C.get(c) or {}).get("blocks") or {}).get("max")) for c in "LR"}, False, 45))
+                         {c: lvl(((C.get(c) or {}).get("blocks") or {}).get("max")) for c in "LR"}, False, 45, detail=bdet))
+        figs.append(_fig("blocksMean", "The blocks' mean",
+                         {c: lvl(((C.get(c) or {}).get("blocks") or {}).get("mean")) for c in "LR"}, False, 45.5, detail=bdet))
         b0 = (C.get("L") or C.get("R") or {}).get("blocks") or {}
         # (overlapping blocks: Welch's effective count is a spectral bin's; the band's noise readings can amount to fewer)
         over = [["Averages", f"the blocks overlap: about {_m(b0['effective'], 0)} effective averages for a spectral bin "
                              "(the band's noise readings can amount to fewer)"]] if b0.get("overlap") and _ok(b0.get("effective")) else []
         figs.append(_fig("blocksSd", "Spread over the blocks, one standard deviation",
-                         {c: (PR.cell(float(b["sd"]), _m(b["sd"], 2), "dB", "db", standing="measured") if _ok(b.get("sd")) else dash("no reading"))
-                          for c in "LR" for b in [((C.get(c) or {}).get("blocks") or {})]}, False, 46, detail=over))
+                         {c: (dash(CLIP, "clipped") if clipped else PR.cell(float(b["sd"]), _m(b["sd"], 2), "dB", "db", standing="measured") if _ok(b.get("sd")) else dash("no reading"))
+                          for c in "LR" for b in [((C.get(c) or {}).get("blocks") or {})]}, False, 46, detail=bdet + over))
     figs.append(_fig("offset", "DC at the analyzer's inputs",
                      {c: (PR.cell(float(C[c]["dc_mv"]), _sg(C[c]["dc_mv"], 2), "mV", "dc", standing="measured", why="the analyzer's own")
                           if _ok((C.get(c) or {}).get("dc_mv")) else dash("no reading")) for c in "LR"}, False, 50,
                      detail=[["Note", "the inputs are AC-coupled: a device's DC does not show"]]))
     if eg:
+        # (an external gain typed: the noise card's figure is the device's input's, every other level the analyzer's
+        # inputs', and each says which it is, on its card and in its Detail)
         for f in figs:
-            if f["id"] != "noise" and any((c or {}).get("unit") == "dBV" for c in f["per"].values()):
+            if f["id"] not in ("noise", "hum", "largestLine") and any((c or {}).get("unit") == "dBV" for c in f["per"].values()):
                 f["detail"] = list(f.get("detail") or []) + [["Read at", "the analyzer's inputs: the external gain is taken off the noise alone"]]
+            if f["card"] and any((c or {}).get("unit") == "dBV" for c in f["per"].values()) or f["id"] == "noise":
+                f["note"] = "Referred to the device's input" if f["id"] == "noise" else "At the analyzer's inputs"
     tables = [lines]
     fl = _floors_table(res)
     if fl:
         tables.append(fl)
     for t in tables:
         t.pop("_hz", None)
-    return {"figures": figs, "tables": tables, "gradeFigure": "noise",
+    graded_snr = str(res.get("grade") or "").startswith("S/N")
+    return {"figures": figs, "tables": tables, "gradeFigure": "snr" if graded_snr else "noise",
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
 
@@ -393,7 +509,7 @@ def _lines_table(res: Dict[str, Any]) -> Dict[str, Any]:
         out.append([("The mains" if n == 1 else f"{n} × the mains"), SW._hz_col(r["hz"])]
                    + [_db((r.get(c) or {}).get("dbv"), 1, unit="dBV") for c in "LR"]
                    + [_db((r.get(c) or {}).get("above"), 0, signed=True) for c in "LR"])
-    return {"id": "lines", "title": "Mains hum, line by line", "head": head, "top": [["", 2], ["Level", 2], ["Over the noise", 2]],
+    return {"id": "lines", "title": "Mains hum, line by line, unweighted", "head": head, "top": [["", 2], ["Level", 2], ["Over the noise round it", 2]],
             "numeric": [1, 2, 3, 4, 5], "rows": out, "_hz": hz,
             "empty": "No line of the mains stood clear of the noise."}
 
@@ -426,9 +542,12 @@ def _imd_cell(x: Dict[str, Any], key: str = "imd") -> Dict[str, Any]:
     if x.get("noSignal"):
         return dash("no signal on this input")
     if x.get("imdNotGiven"):
-        return dash("not given: " + {"humOnTone": "a hum line on or beside a tone's bin",
-                                     "humLeft": "a hum line left in, the hum left out"}.get(x["imdNotGiven"], "not given"))
+        return dash("not given: " + NOT_GIVEN.get(x["imdNotGiven"], "not given"))
     v, mx = x.get(key), x.get("imdMax")
+    if _ok(v) and key == "imd" and x.get("imdAtMost"):
+        # (noise power ratio: a line fills the worst notch, so its −NPR is only what IMD is at most)
+        return PR.cell(float(v), _lt(float(v), 1), "dB", "ratio", bound="<", standing="a bound",
+                       why=_line_words(x) + " fills a notch", alt=_pct_alt(PR._outward(float(v), 1, True), "<"))
     if _ok(v) and key == "imd" and _ok(mx) and float(mx) - float(v) >= 0.5:
         n, k = x.get("productsRead"), x.get("productsSeen")
         return PR.cell(float(v), f"{_m(v, 1)} to {_m(PR._outward(float(mx), 1, True), 1)}", "dB", "ratio", standing="between",
@@ -441,6 +560,15 @@ def _imd_cell(x: Dict[str, Any], key: str = "imd") -> Dict[str, Any]:
         return PR.cell(float(b), _lt(float(b), 1), "dB", "ratio", bound="<", standing="below the noise",
                        why="no product above the noise", alt=_pct_alt(PR._outward(float(b), 1, True), "<"))
     return dash("no product above the noise", "below the noise")
+
+
+def _line_words(x: Dict[str, Any]) -> str:
+    """What fills a noise power ratio's notch, as its check and its notch's row call it: a line standing on its own, or
+    a hum line."""
+    return "a line" if any(n.get("nprAtLeast") and n.get("lineAlone") for n in x.get("notches") or [] if isinstance(n, dict)) else "a hum line"
+
+
+NOT_GIVEN = {"humOnTone": "a hum line on or beside a tone's bin", "humLeft": "a hum line left in, the hum left out"}
 
 
 def _product_words(name: str, kind: str) -> str:
@@ -491,15 +619,26 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     tables: List[Dict[str, Any]] = []
     clipped = res.get("overloaded") is True
 
+    sweep = mode != "Single"
+
+    def lvl_cell(v) -> Dict[str, Any]:
+        return PR.cell(float(v), _m(v, 1), "dBV", "level", standing="measured", alt=_volts(float(v))) if _ok(v) else dash("no reading")
+
     def per(fn):
-        return {c: (dash(PR.CLIPPED_WHY, "clipped") if clipped and c in played else fn(C.get(c) or {}, c)) if c in played
+        # (a single reading of a clipped input is no reading of the device; a sweep's clipped step is its own row's,
+        # never a blank over the steps read before it)
+        return {c: (dash(PR.CLIPPED_WHY, "clipped") if clipped and not sweep and c in played else fn(C.get(c) or {}, c)) if c in played
                 else dash("not playing") for c in "LR"}
 
+    def lv_alt(x):
+        return f"RMS {_m(x['rms'], 1)} dBV" if _ok(x.get("rms")) and std in ("Multitone", "NPR") else ""
     level_fig = _fig("level", "Level, peak as a sine", per(lambda x, c: (
-        PR.cell(float(x["watts"]), T.num(float(x["watts"]), "W"), "", "watts", standing="measured", alt=_db(x.get("level"), 2, unit="dBV"))
+        PR.cell(float(x["watts"]), T.num(float(x["watts"]), "W"), "", "watts", standing="measured", alt=lv_alt(x) or _db(x.get("level"), 2, unit="dBV"))
         if _ok(x.get("watts")) else PR.cell(float(x["level"]), _m(x["level"], 2), "dBV", "level", standing="measured",
-                                            alt=SW._out_text(10 ** (float(x["level"]) / 20), "V")) if _ok(x.get("level")) else dash("no reading"))),
-        True, 8, detail=[["Load", f"{res['loadOhms']:g} Ω"]] if _ok(res.get("loadOhms")) else [])
+                                            alt=lv_alt(x) or _volts(float(x["level"]))) if _ok(x.get("level")) else dash("no reading"))),
+        True, 8, detail=([["Load", f"{res['loadOhms']:g} Ω"]] if _ok(res.get("loadOhms")) else [])
+        + ([["Crest factor", f"{_m(res['crestDb'], 1)} dB as played"]] if _ok(res.get("crestDb")) else [])
+        + [["What", "the sine with the same peak as the signal played"]])
     if mode != "Single":
         return _imd_sweep(res, figs, tables, per)
     if std == "Multitone":
@@ -509,11 +648,22 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         for fid, key, name in (("even", "even", "Even orders"), ("odd", "odd", "Odd orders")):
             figs.append(_fig(fid, name, per(lambda x, c, key=key: PR.cell(float(x[key]), _m(x[key], 1), "dB", "ratio", standing="measured", alt=_pct_alt(x[key]))
                                             if _ok(x.get(key)) else dash("below the noise", "below the noise")), True, 2 if fid == "even" else 3))
+        def hum_said(x):
+            h = x.get("hum") or {}
+            return ("a line left in" if x.get("humLeft") else "a line's level not known" if h.get("unread") else
+                    f"{_m(h['dbv'], 1)} dBV" + (f" ± {_m(h['pm'], 1)} dB" if _ok(h.get("pm")) and float(h["pm"]) >= 0.1 else "") if _ok(h.get("dbv")) else "")
+        hums = [f"{c}: {hum_said(C.get(c) or {})}" for c in played if hum_said(C.get(c) or {})]
         figs.append(_fig("noiseWith", "Noise, with the tones playing", per(lambda x, c: PR.cell(float(x["noise"]), _m(x["noise"], 1), "dB", "ratio", standing="measured",
                                                                                                  alt=_db(x.get("noiseDbv"), 1, unit="dBV"))
                                                                             if _ok(x.get("noise")) else dash("a hum line left in" if x.get("humLeft") else
                                                                                                              "the hum's level not known" if (x.get("hum") or {}).get("unread") else
-                                                                                                             "no noise above the floor")), False, 19.5))
+                                                                                                             "no noise above the floor")), False, 19.5,
+                         detail=[["Read in", "the odd bins, which no product reaches, " + ("the hum fitted and counted" if res.get("humInTdn") is True else "the hum left out")
+                                  + ": against the tones"]] + ([["Hum", "; ".join(hums)]] if hums else [])))
+        figs.append(_fig("noiseOff", "Noise, with nothing playing", per(lambda x, c: lvl_cell(x.get("noiseOff"))), False, 19.6,
+                         detail=[["Read", "the same bins with the outputs silent: noise above it comes with the signal"]]))
+        figs.append(_fig("td", "Distortion alone, the noise taken off", per(lambda x, c: PR.cell(float(x["td"]), _m(x["td"], 1), "dB", "ratio", standing="measured", alt=_pct_alt(x["td"]))
+                                                                             if _ok(x.get("td")) else dash("no product above the noise", "below the noise")), False, 19.7))
         xt = res.get("crosstalk") or {}
         if xt:
             pe = {}
@@ -523,23 +673,28 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 if x.get("noSignal"):
                     pe[d] = dash(f"no signal on IN {k[0]}")
                 elif _ok(wst.get("db")):
-                    pe[d] = (PR.cell(float(wst["db"]), _lt(wst["db"], 1), "dB", "db", bound="<", standing="a bound", why="too near the noise to read closer",
-                                     where="at " + _hz(wst.get("hz"))) if wst.get("bound") else
+                    pe[d] = (PR.cell(float(wst["db"]), _lt(wst["db"], 1), "dB", "db", bound="<", standing="a bound", why="no tone leaks more than this",
+                                     where="a bound set at " + _hz(wst.get("hz"))) if wst.get("bound") else
                              PR.cell(float(wst["db"]), _m(wst["db"], 1), "dB", "db", standing="measured", where="at " + _hz(wst.get("hz"))))
                 elif _ok(x.get("floorWorst")):
                     pe[d] = PR.cell(float(x["floorWorst"]), _lt(x["floorWorst"], 0), "dB", "db", bound="<", standing="below the noise", why="no tone leaked above the noise")
                 else:
                     pe[d] = dash("below the noise", "below the noise")
-            figs.append(_fig("xtalk", "Crosstalk, worst tone", pe, True, 5, detail=[["How", "the multitone on one output alone, each way"]]))
+            figs.append(_fig("xtalk", "Crosstalk, worst tone", pe, True, 5, detail=[["How", "the multitone on one output alone, each way"]]
+                             + ([["<", "too near the noise to read closer: no tone leaks more than this"]] if any(
+                                 (xt.get(k) or {}).get("worst", {}) and (xt.get(k) or {}).get("worst", {}).get("bound") for k in ("LR", "RL")) else [])))
         figs[0].update(hover="Distortion and noise in the gaps between the tones, against them.", topic="imd_multi")
         if any("snr" in (C.get(c) or {}) for c in "LR"):
             figs.append(_fig("snr", "SNR, the tones against silence", per(lambda x, c: PR.cell(float(x["snr"]), _m(x["snr"], 1), "dB", "db", standing="measured",
                                                                                                where=("as a sine of the same peak " + _m(x["snrSine"], 1) + " dB") if _ok(x.get("snrSine")) else "")
-                                                                          if _ok(x.get("snr")) else dash("no reading")), True, 6))
+                                                                          if _ok(x.get("snr")) else dash("no signal on this input" if x.get("noSignal") else "no reading")), True, 6,
+                             detail=[["Against", "the noise with nothing playing" + (", its hum counted" if res.get("humInTdn") is True else ", the hum left out" if res.get("humInTdn") is False else "")]]))
         for fid, key, name in (("flatMin", "flatMin", "Response across the tones, lowest"), ("flatMax", "flatMax", "Response across the tones, highest")):
             figs.append(_fig(fid, name, per(lambda x, c, key=key: PR.cell(float(x[key]), _sg(x[key], 1), "dB", "db", standing="measured")
                                             if _ok(x.get(key)) else dash("no reading")), False, 20 if fid == "flatMin" else 21,
                              detail=[["Against", "the tone nearest 1 kHz"]]))
+        figs.append(_fig("gain1k", "Gain at the tone nearest 1 kHz", per(lambda x, c: PR.cell(float(x["gain1k"]), _sg(x["gain1k"], 2), "dB", "db", standing="measured")
+                                                                          if _ok(x.get("gain1k")) else dash("no reading")), False, 22))
         for f in figs:
             if f["id"] == "snr":
                 f.update(hover="The tones' RMS against the noise with nothing playing.", topic="imd_multi")
@@ -556,7 +711,7 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             dp = 1 if _ok(wst.get("bins")) and 1.96 * 4.343 / math.sqrt(float(wst["bins"])) < 1 else 0
             if x.get("nprAtLeast"):
                 return PR.cell(float(v), ">" + _m(PR._outward(float(v), dp, False), dp), "dB", "db", bound=">", standing="a bound",
-                               why="a line fills that notch", where="at " + _hz(wst.get("hz")))
+                               why=("a line" if wst.get("lineAlone") else "a hum line") + " fills that notch", where="at " + _hz(wst.get("hz")))
             return PR.cell(float(v), _m(v, dp), "dB", "db", standing="measured", where="at " + _hz(wst.get("hz")))
         figs.append(_fig("npr", "Noise power ratio, worst notch", per(npr), True, 1, graded=True, table="notches",
                          detail=[["Signal", "pink noise with three notches; higher is cleaner"]]))
@@ -569,8 +724,10 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     k0 = (C.get(played[0]) or {}).get("summing")
     name = "IMD, " + STD_WORDS.get(std, std)
     figs.append(_fig("imd", name, per(lambda x, c: _imd_cell(x)), True, 1, graded=True, table="products",
-                     detail=[["Tones", f"{_hz(res.get('f1'))} and {_hz(res.get('f2'))}" + (f", {res['ratio']:g} : 1" if _ok(res.get("ratio")) else "")
-                              + (f", off the {res['offMains']} Hz mains" if res.get("offMains") else "")],
+                     detail=[(["Signal", f"a {_hz(res.get('f1'))} square wave and a {_hz(res.get('f2'))} sine" + (f", {res['ratio']:g} : 1" if _ok(res.get("ratio")) else "")]
+                              if res.get("kind") == "DIM" else
+                              ["Tones", f"{_hz(res.get('f1'))} and {_hz(res.get('f2'))}" + (f", {res['ratio']:g} : 1" if _ok(res.get("ratio")) else "")
+                               + (f", off the {res['offMains']} Hz mains" if res.get("offMains") else "")]),
                              ["Against", str(res.get("reference") or DASH)], ["Products added", sums.get(k0, str(res.get("summing") or DASH))],
                              ["Orders read", f"2 to {res['maxOrder']}" if _ok(res.get("maxOrder")) else DASH]]))
     chosen = res.get("maxOrder") if _ok(res.get("maxOrder")) else None
@@ -599,12 +756,37 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if x.get("noSignal"):
                 return dash("no signal on this input")
             ps = x.get("products") or []
-            seen = [p for p in ps if _ok(p.get("dbc"))]
-            return PR.cell(len(seen), f"{len(seen)} of {len(ps)}", "", "count", standing="measured", word=f"{len(seen)} of {len(ps)}") if ps else dash("no reading")
-        figs.append(_fig("dimSeen", "Products clear of the floor", per(nine), True, 2, table="products"))
+            seen = sorted([p for p in ps if _ok(p.get("dbc"))], key=lambda p: -float(p["dbc"]))
+            if not ps:
+                return dash("no reading")
+            return PR.cell(len(seen), f"{len(seen)} of {len(ps)}", "", "count", standing="measured", word=f"{len(seen)} of {len(ps)}",
+                           where=(f"largest {_m(seen[0]['dbc'], 1)} dB at {_hz(abs(float(seen[0]['hz'])))}" if seen and _ok(seen[0].get("hz"))
+                                  else "" if seen else "all below the noise"))
+        figs.append(_fig("dimSeen", "Products clear of the floor", per(nine), True, 2, table="products",
+                         detail=[["How", "the sine against each harmonic of the square: the nine products the standard names"]]))
     else:
-        figs.append(_fig("d2", "Second order, d2", per(order(2)), True, 2, table="products", rows=rows_of(2)))
-        figs.append(_fig("d3", "Third order, d3", per(order(3)), True, 3, table="products", rows=rows_of(3)))
+        p0 = next(((C.get(c) or {}).get("products") for c in played if isinstance((C.get(c) or {}).get("products"), list)), None) or []
+
+        def order_where(k: int) -> str:
+            """The products an order read, by frequency (each at its positive frequency), as the d2 and d3 tiles named them."""
+            if chosen is not None and chosen < k:
+                return ""
+            ps = [p for p in p0 if isinstance(p, dict) and p.get("order") == k and _ok(p.get("hz"))]
+            if res.get("kind") != "Difference" and k in (2, 3):
+                return ("the first sidebands, ±" if k == 2 else "the second sidebands, ±2 × ") + _hz(res.get("f1"))
+            if not ps:
+                return ""
+            hz = " and ".join(_hz(abs(float(p["hz"]))) for p in ps)
+            return ("at " + hz) + (", one product read" if len(ps) == 1 and k == 3 else "")
+        for k, fid, nm in ((2, "d2", "Second order, d2"), (3, "d3", "Third order, d3")):
+            f = _fig(fid, nm, per(order(k)), True, k, table="products", rows=rows_of(k),
+                     detail=[["Products", order_where(k) or ("not read: up to order " + str(int(chosen)) + " chosen" if chosen is not None and chosen < k else "not read for this pair")],
+                             ["Against", str(res.get("reference") or DASH)]])
+            w = order_where(k)
+            for c in f["per"].values():
+                if (c or {}).get("value") is not None and w:
+                    c["where"] = w
+            figs.append(f)
     highs = sorted({int(k) for c in played for k in ((C.get(c) or {}).get("orders") or {}) if str(k).isdigit() and int(k) > 3})
     if highs:
         def higher(x, c):
@@ -612,12 +794,15 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 return dash("no signal on this input")
             o, ob = x.get("orders") or {}, x.get("orderBounds") or {}
             seen = [k for k in highs if _ok(o.get(str(k)))]
+            # an order under the noise may be larger than the largest found: its bound beside it, rounded outward
+            unseen = [float(ob[str(k)]) for k in highs if not _ok(o.get(str(k))) and _ok(ob.get(str(k)))]
+            top = max(unseen) if unseen else None
             if seen:
                 k = max(seen, key=lambda k: o[str(k)])
-                return PR.cell(float(o[str(k)]), _m(o[str(k)], 1), "dB", "ratio", standing="measured", alt=_pct_alt(o[str(k)]), where=f"order {k}")
-            bs = [float(ob[str(k)]) for k in highs if _ok(ob.get(str(k)))]
-            if bs:
-                return PR.cell(max(bs), _lt(max(bs), 0), "dB", "ratio", bound="<", standing="below the noise", why="every higher order")
+                return PR.cell(float(o[str(k)]), _m(o[str(k)], 1), "dB", "ratio", standing="measured", alt=_pct_alt(o[str(k)]),
+                               where=f"order {k}, the largest found", why=(f"the others {_lt(math.ceil(top), 0)} dB" if top is not None and top > float(o[str(k)]) else ""))
+            if top is not None:
+                return PR.cell(top, _lt(math.ceil(top), 0), "dB", "ratio", bound="<", standing="below the noise", why="every higher order")
             return dash("below the noise", "below the noise")
         figs.append(_fig("higher", "Largest higher order", per(higher), True, 4, table="products",
                          rows=[i for k in highs for i in rows_of(k)], detail=[["Orders", ", ".join(str(k) for k in highs)]]))
@@ -638,6 +823,11 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(level_fig)
     tables.append(prod)
     return {"figures": figs, "tables": tables, "gradeFigure": "imd", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
+
+
+def _sig3(x: float, u: str) -> Tuple[str, str]:
+    """A level refined to 0.1 dB in watts or volts: three figures and a prefix (tiles.js's sig3)."""
+    return ((PR._plain(x, 3), u) if x >= 1 else (PR._plain(x * 1e3, 3), "m" + u) if x >= 1e-3 else (PR._plain(x * 1e6, 3), "µ" + u))
 
 
 def _gaps_table(res: Dict[str, Any]) -> Dict[str, Any]:
@@ -690,9 +880,12 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
     xs = [((float(st["f1"]) + float(st["f2"])) / 2 if across and _ok(st.get("f1")) and _ok(st.get("f2")) else st.get("dbv")) for st in steps]
     said = [(f"{_hz(st.get('f1'))} and {_hz(st.get('f2'))}" if across else _db(st.get("dbv"), 2, signed=True, unit="dBV")) for st in steps]
     rows, flags = [], []
+    # (the orders' columns where a step read one: a multitone's or a noise power ratio's steps have none)
+    keys = ["imd"] + [k for k in ("d2", "d3") if any(isinstance(st.get(c), dict) and (_ok(st[c].get(k)) or _ok((st[c].get("orderBounds") or {}).get(k[1])))
+                                                   for st in steps for c in played)]
     for i, st in enumerate(steps):
         r = [said[i]]
-        for key in ("imd", "d2", "d3"):
+        for key in keys:
             for c in "LR":
                 x = st.get(c) if c in played else None
                 if not isinstance(x, dict):
@@ -715,22 +908,35 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
         rows.append(r)
         flags.append(note)
     table = {"id": "steps", "title": "Every step" + ("" if across else ", by the level at the device's input"),
-             "head": ["Tones" if across else "Level", "L", "R", "L", "R", "L", "R", "Note"],
-             "top": [["", 1], ["IMD", 2], ["d2", 2], ["d3", 2], ["", 1]], "numeric": [1, 2, 3, 4, 5, 6], "rows": rows,
-             "empty": "No step was read."}
+             "head": ["Tones" if across else "Level"] + ["L", "R"] * len(keys) + ["Note"],
+             "top": [["", 1]] + [[{"imd": "IMD", "d2": "d2", "d3": "d3"}[k], 2] for k in keys] + [["", 1]],
+             "numeric": list(range(1, 1 + 2 * len(keys))), "rows": rows, "empty": "No step was read."}
     unit = "Hz" if across else "dBV"
 
     def at_x(v):
         return next((i for i, x in enumerate(xs) if _ok(x) and _ok(v) and abs(float(x) - float(v)) <= max(abs(float(v)) * 2e-3, 0.01)), None)
 
+    def lines_in(c) -> str:
+        """What fills a notch at the sweep's steps: a line on its own wherever one does, else a hum line."""
+        return "a line in a notch" if any(isinstance(st.get(c), dict) and any(n.get("nprAtLeast") and n.get("lineAlone")
+                                                                           for n in st[c].get("notches") or [] if isinstance(n, dict))
+                                          for st in steps) else "a hum line in a notch"
+
     def extreme(key, fn):
         def cellf(x, c):
             v = x.get(key)
             if x.get("notGivenSteps"):
-                return dash(f"not given at {x['notGivenSteps']} step{'s' if x['notGivenSteps'] != 1 else ''}")
+                n = int(x["notGivenSteps"])
+                why = f"not given at {n} step{'s' if n != 1 else ''}: {NOT_GIVEN.get(x.get('notGivenWhy'), 'not given')}"
+                if key == "worst" and _ok(x.get("worstSeen")):
+                    # (the worst is at least the worst read at a step that gave one: a bound, and why)
+                    w = float(x["worstSeen"])
+                    return PR.cell(w, ">" + _m(PR._outward(w, 1, False), 1), "dB", "ratio", bound=">", standing="a bound", why=why,
+                                   alt=_pct_alt(PR._outward(w, 1, False), ">"))
+                return dash(why)
             # the most any step can be (a step's products under the noise counted at their bounds), the best's bound
             top = x.get("worstMax") if _ok(x.get("worstMax")) else x.get("unseenBound")
-            line = "a line in a notch"
+            line = lines_in(c)
             if key == "worst" and x.get("worstAtMost") and _ok(v):
                 return PR.cell(float(v), _lt(v, 1), "dB", "ratio", bound="<", standing="a bound", why=line)
             if key == "worst" and _ok(v) and _ok(top) and float(top) - float(v) >= 0.5:
@@ -748,30 +954,49 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
             vals = [(i, (st.get(c) or {}).get("imd")) for i, st in enumerate(steps) if isinstance(st.get(c), dict) and _ok((st.get(c) or {}).get("imd"))]
             i = next((j for j, w in vals if abs(float(w) - float(v)) < 5e-4), None)
             where = ("at " + said[i]) if i is not None else ""
+            if i is not None and steps[i].get("overloaded"):
+                # (read at a step whose input clipped: the figure is that step's, not the device's)
+                return PR.cell(float(v), _m(v, 1), "dB", "ratio", standing="clipped", why="the input clipped at that step",
+                               alt=_pct_alt(v), where=where, row=i)
             return PR.cell(float(v), _m(v, 1), "dB", "ratio", standing="measured", alt=_pct_alt(v), where=where, row=i)
         return cellf
     pw = per(extreme("worst", max))
     figs.append(_fig("worst", "Worst IMD, " + STD_WORDS.get(str(res.get("std")), str(res.get("std"))), pw, True, 1, graded=True, table="steps",
                      rows=[x["row"] for x in pw.values() if x.get("row") is not None]))
     pb = per(extreme("best", min))
-    figs.append(_fig("best", "Best IMD", pb, True, 2, table="steps", rows=[x["row"] for x in pb.values() if x.get("row") is not None]))
+    figs.append(_fig("best", "Best IMD, " + STD_WORDS.get(str(res.get("std")), str(res.get("std"))), pb, True, 2, table="steps",
+                     rows=[x["row"] for x in pb.values() if x.get("row") is not None]))
     if not across:
         def at1(x, c):
             a = x.get("levelAt1pct")
             if not isinstance(a, dict):
                 why = {"notGiven": "not read: not given at a step it may lie at", "over": "over 1 % from the first step"}.get(x.get("levelAt1pctWhy"), "not reached in this sweep")
                 return dash(why)
+            unit = (res.get("drive") or {}).get("unit")
+
+            def out(y, dp):
+                """A level as the sweep's drive sets it: watts or volts to three figures, else dBV."""
+                if unit == "W" and _ok(y.get("watts")):
+                    return _sig3(float(y["watts"]), "W")
+                if unit == "V" and _ok(y.get("volts")):
+                    return _sig3(float(y["volts"]), "V")
+                return _m(y["dbv"], dp), "dBV"
             if a.get("between"):
                 lo, hi = a["between"]
-                return PR.cell(None, f"{_m(lo['dbv'], 1)} to {_m(hi['dbv'], 1)}", "dBV", "level", standing="between",
-                               interval=[float(lo["dbv"]), float(hi["dbv"])], why="between these two steps")
-            return PR.cell(float(a["dbv"]), _m(a["dbv"], 1), "dBV", "level", standing="measured",
-                           alt=(T.num(a["watts"], "W") if _ok(a.get("watts")) and (res.get("drive") or {}).get("unit") == "W" else T.num(a["volts"], "V") if _ok(a.get("volts")) else ""),
+                dp = 2 if _m(lo["dbv"], 1) == _m(hi["dbv"], 1) else 1          # (never both ends alike)
+                (t0, u0), (t1, u1) = out(lo, dp), out(hi, dp)
+                return PR.cell(None, (t0 if u0 == u1 else f"{t0} {u0}") + f" to {t1}", u1, "level", standing="between",
+                               interval=[float(lo["dbv"]), float(hi["dbv"])], why="between these two steps",
+                               alt=(f"{_m(lo['dbv'], dp)} to {_m(hi['dbv'], dp)} dBV" if u1 != "dBV" else ""))
+            t, u = out(a, 1)
+            return PR.cell(float(a["dbv"]), t, u, "level", standing="measured",
+                           alt=(f"{_m(a['dbv'], 1)} dBV" if u != "dBV" else T.num(a["volts"], "V") if _ok(a.get("volts")) else ""),
                            why="refined to 0.1 dB" if a.get("refined") else "")
         figs.append(_fig("at1pct", "Output where IMD reaches 1 %", per(at1), True, 3,
                          detail=[["Read at", "the device's output, as the sine with the same peak"]]))
     last = steps[-1] if steps else {}
-    figs.append(_fig("last", "IMD at the last step", per(lambda x, c: _imd_cell(last.get(c) or {}) if isinstance(last.get(c), dict) else dash("no reading")),
+    figs.append(_fig("last", "IMD at the last step", per(lambda x, c: dash(PR.CLIPPED_WHY, "clipped") if last.get("overloaded") else
+                                                         _imd_cell(last.get(c) or {}) if isinstance(last.get(c), dict) else dash("no reading")),
                      False, 4, table="steps", rows=[len(steps) - 1] if steps else [], detail=[["The last step", said[-1] if said else DASH]]))
     figs.append(_cnt(_fig("steps", "Steps", {"LR": PR.cell(len(steps), str(len(steps)), "", "count", word=str(len(steps)))}, False, 9)))
     table["allRows"] = []
@@ -809,36 +1034,59 @@ def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     def per(k, fn):
         return {c: (fn(st(c, k), c) if st(c, k) else dash("not playing" if tone and c not in played else "no reading")) for c in "LR"}
 
+    def hand_i(t):
+        """A by-hand reading's place: its label, or the reading's number the statistics keep (0 for the first)."""
+        if isinstance(t, str) and t in labels:
+            return labels.index(t)
+        if _ok(t) and float(t) == int(float(t)) and 0 <= int(float(t)) < len(labels):
+            return int(float(t))
+        return None
+
     def at_row(t):
         if hand:
-            return labels.index(t) if t in labels else None
+            return hand_i(t)
         return next((i for i, x in enumerate(xs) if _ok(x) and _ok(t) and abs(float(x) - float(t)) < 0.006), None)
+
+    def when(t) -> str:
+        """When a reading was taken: its time, or by hand the label typed for it."""
+        if hand:
+            i = hand_i(t)
+            return labels[i] if i is not None else str(t)
+        return clock(t)
     lv = "level"
+    what = str((hand or {}).get("what") or "")
+    lv_detail = [["What", "the tone's level" if tone else "everything in the band"], ["Band", band_words(res.get("band")) or DASH],
+                 ["Weighting", weight_words(res)]] + ([["Against", what[:1].lower() + what[1:]]] if hand and what else [])
+    if hand:
+        # (by hand: the level's range over the readings, as the tile gave it; each reading's label is its own)
+        figs.append(_fig("levelRange", "Level, lowest to highest", per(lv, lambda x, c: PR.cell(float(x["min"]), f"{_m(x['min'], 2)} to {_m(x['max'], 2)}", "dBV", "level",
+                                                                                         standing="between", interval=[float(x["min"]), float(x["max"])],
+                                                                                         why=f"span {_m(x['span'], 2)} dB" if _ok(x.get("span")) else "")
+                                                                   if _ok(x.get("min")) and _ok(x.get("max")) else dash("no reading")),
+                         True, 1, table="readings", detail=lv_detail))
     figs.append(_fig("levelDrift", "Level, first to last", per(lv, lambda x, c: PR.cell(float(x["drift"]), _sg(x["drift"], 3), "dB", "db", standing="measured",
                                                                                      where=f"{_m(x['first'], 2)} to {_m(x['last'], 2)} dBV") if _ok(x.get("drift")) else dash("no reading")),
-                     True, 1, table="readings", rows=[0, len(said) - 1] if said else [],
-                     detail=[["What", "the tone's level" if tone else "everything in the band"], ["Band", band_words(res.get("band")) or DASH],
-                             ["Weighting", weight_words(res)]]))
+                     not hand, 1 if not hand else 18, table="readings", rows=[0, len(said) - 1] if said else [], detail=lv_detail))
     figs.append(_fig("levelSpan", "Level, highest less lowest", per(lv, lambda x, c: PR.cell(float(x["span"]), _m(x["span"], 3), "dB", "db", standing="measured")
-                                                                     if _ok(x.get("span")) else dash("no reading")), True, 2,
+                                                                     if _ok(x.get("span")) else dash("no reading")), not hand, 2,
                      table="readings", rows=[i for c in "LR" if st(c, lv) for i in (at_row(st(c, lv).get("minAt")), at_row(st(c, lv).get("maxAt"))) if i is not None]))
     figs.append(_fig("levelJump", "Level, largest jump", per(lv, lambda x, c: PR.cell(float(x["step"]), _m(x["step"], 3), "dB", "db", standing="measured",
-                                                                                                    where="at " + (clock(x.get("stepAt")) if not hand else str(x.get("stepAt"))))
+                                                                                                    where="at " + when(x.get("stepAt")))
                                                                              if _ok(x.get("step")) else dash("no reading")), False, 19.5,
                      table="readings", rows=[i for c in "LR" if st(c, lv) for i in [at_row(st(c, lv).get("stepAt"))] if i is not None]))
     if tone:
         figs.append(_fig("thdnMax", "THD+N, highest", per("thdn", lambda x, c: PR.cell(float(x["max"]), _m(x["max"], 1), "dB", "ratio", standing="measured", alt=PR._pct(x["max"]),
-                                                                                   where="at " + (clock(x.get("maxAt")) if not hand else str(x.get("maxAt"))))
+                                                                                   where="at " + when(x.get("maxAt")))
                                                            if _ok(x.get("max")) else dash("no reading")), True, 4,
                          table="readings", rows=[i for c in "LR" if st(c, "thdn") for i in [at_row(st(c, "thdn").get("maxAt"))] if i is not None]))
         figs.append(_fig("thdnMin", "THD+N, lowest", per("thdn", lambda x, c: PR.cell(float(x["min"]), _m(x["min"], 1), "dB", "ratio", standing="measured", alt=PR._pct(x["min"]),
-                                                                                  where="at " + (clock(x.get("minAt")) if not hand else str(x.get("minAt"))))
+                                                                                  where="at " + when(x.get("minAt")))
                                                           if _ok(x.get("min")) else dash("no reading")), True, 5,
                          table="readings", rows=[i for c in "LR" if st(c, "thdn") for i in [at_row(st(c, "thdn").get("minAt"))] if i is not None]))
     B = res.get("balance") if isinstance(res.get("balance"), dict) else None
     if B:
         figs.append(_fig("balance", "Balance R−L, largest", {"R−L": PR.cell(float(B["worst"]), _sg(B["worst"], 3), "dB", "db", standing="measured",
-                                                                             where="at " + (clock(B.get("at")) if not hand else str(B.get("at"))), sign="right less left")
+                                                                             where="at " + when(B.get("at")), sign="right less left")
                                                               if _ok(B.get("worst")) else dash("no reading")}, True, 6,
                          detail=[["First", _db(B.get("first"), 3, signed=True)], ["Last", _db(B.get("last"), 3, signed=True)],
                                  ["Read from", "the tone's level" if B.get("of") == "tone" or res.get("balanceOf") == "tone" else "the level in the band"]]))
@@ -871,7 +1119,10 @@ def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("glitches", "Glitches counted", {c: PR.cell(int(C[c]["glitches"]), str(int(C[c]["glitches"])), "", "count", standing="measured", word=str(int(C[c]["glitches"])))
                                                          if c in gl else dash("no reading") for c in "LR"}, False, 40))
     figs.append(_cnt(_fig("points", "Readings", {"LR": PR.cell(len(said), str(len(said)), "", "count", word=str(len(said)))}, False, 41,
-                          detail=[["Over", clock(res.get("duration"))], ["Every", (T.num(float(res["every"]), "s") if _ok(res.get("every")) and float(res["every"]) > 0 else "block")]])))
+                          detail=([["Taken", "by hand, each when asked"], ["Against", what[:1].lower() + what[1:] or DASH]] if hand else
+                                  [["Over", clock(res.get("duration"))],
+                                   ["Every", (T.num(float(res["every"]), "s") if _ok(res.get("every")) and float(res["every"]) > 0 else
+                                              "as often as a reading allows: one a block")]]))))
     return {"figures": figs, "tables": [_readings_table(res, said, tone, played, hand)], "gradeFigure": None,
             "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
@@ -918,8 +1169,8 @@ def _readings_table(res, said, tone, played, hand) -> Dict[str, Any]:
 
 # a DAC's figures on each page: (key, card) in order; a key with a part's code after it ("ownNoise:zero") as written
 DAC_FIGS = {
-    "noise": (("idleNoise", True), ("powerLine", True), ("#largestLine", True), ("#ownMargin", True), ("ownNoise:zero", False),
-              ("idleNoiseZeroCodes", False), ("zeroCodesBetter", False), ("ownNoise:t60", False), ("ownNoiseModulation", False),
+    "noise": (("idleNoise", True), ("idleNoiseZeroCodes", True), ("powerLine", True), ("#largestLine", True), ("#ownMargin", False),
+              ("ownNoise:zero", False), ("zeroCodesBetter", False), ("ownNoise:t60", False), ("ownNoiseModulation", False),
               ("powerLineReL2", False)),
     "imd": (("diffFreq", True), ("modDist", True), ("pairProducts:60-7k", True), ("pairProducts:19-20k", True),
             ("pairProducts:700-1700", True), ("multitoneResidue", True), ("multitoneGapWorst", False), ("pairProducts:hf", False),
@@ -932,8 +1183,8 @@ DAC_NAMES = {
     "idleNoise": "Idle channel noise", "powerLine": "Mains hum, every line", "idleNoiseZeroCodes": "Idle noise on all-zero codes",
     "zeroCodesBetter": "All-zero codes against the −60 dBFS tone's noise", "ownNoise:zero": "The DAC's own noise, at digital zero",
     "ownNoise:t60": "The DAC's own noise, with the −60 dBFS tone", "ownNoiseModulation": "The DAC's own noise, with a tone against idle",
-    "powerLineReL2": "Mains hum, against the full-level output", "diffFreq": "Difference-frequency distortion",
-    "modDist": "Modulation distortion", "multitoneResidue": "Multitone, between the tones", "multitoneGapWorst": "Multitone, the worst gap",
+    "powerLineReL2": "Mains hum, against the full-level output", "diffFreq": "Difference frequency, 18 and 20 kHz",
+    "modDist": "Modulation distortion, 41 Hz and 7.993 kHz", "multitoneResidue": "Multitone, between the tones", "multitoneGapWorst": "Multitone, the worst gap",
     "modDistAnalyzer": "Modulation distortion, the analyzer's own", "phaseLinearity": "Phase less a straight line, largest",
     "groupDelayVariation": "Group delay, its spread", "notchDepth": "Notched noise, the notch's depth",
     "gainStability": "Gain stability", "clockPpm": "Clock offset", "clockDriftOverTime": "Clock drift over the run",
@@ -958,7 +1209,8 @@ def dac_name(key: str) -> str:
     if key in DAC_NAMES:
         return DAC_NAMES[key]
     if key.startswith("pairProducts:"):
-        return "Products of " + pair_words(key.split(":", 1)[1])
+        # (one scheme: a method by its plain name and its tones; a pair's products, summed, named by its tones the same way)
+        return "Products, " + pair_words(key.split(":", 1)[1])
     if key.startswith("iecDiffFreq:"):
         return "Difference-frequency distortion, as IEC 60268 reads it"
     return NM.reading_name(key)
@@ -1021,17 +1273,42 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 c["standing"] = "a bound" if c.get("bound") in ("<", ">") else "measured"
                 if c.get("bound") in ("<", ">") and not c.get("why"):
                     c["why"] = "under the noise there"
-        f["standing"] = PR._figure(f["id"], f["name"], f["per"], f["card"], f["order"])["standing"] if f.get("per") else f.get("standing")
+        if f.get("per"):
+            g = PR._figure(f["id"], f["name"], f["per"], f["card"], f["order"])
+            f["standing"], f["why"] = g["standing"], g.get("why") or f.get("why")
         _same_decimals(f)
+    # the idle noise's margin over the analyzer's own, said on its card (beside it where it is clear of it; its
+    # standing's reason says it where it is not), never on a card of its own
+    marg = next((f for f in figs if f["id"] == "#ownMargin"), None)
+    idle = next((f for f in figs if f["id"] == "idleNoise"), None)
+    if marg and idle:
+        for c, x in (idle.get("per") or {}).items():
+            mc = (marg.get("per") or {}).get(c) or (marg.get("per") or {}).get("LR") or {}
+            if isinstance(x, dict) and x.get("value") is not None and mc.get("value") is not None and mc.get("standing") == "measured":
+                x["where"] = f"{mc['text']} dB above the analyzer's own"
     SW._merge_shown(figs)
     tables = {"noise": _dac_lines, "imd": _dac_products, "trend": _dac_readings}[m](res, out)
+    if m == "imd":
+        tables += _dac_bands(res)
+    if m == "trend":
+        _said_once(out)
     for f in figs:
         if f["id"] in ("powerLine", "#largestLine") and m == "noise":
             f["table"] = "lines"
-        if f["id"].startswith(("pairProducts:", "diffFreq", "modDist")) and m == "imd":
+        if f["id"].startswith("pairProducts:") and m == "imd":
             f["table"] = "products"
-            pair = f["id"].split(":", 1)[1] if ":" in f["id"] else {"diffFreq": "hf", "modDist": "mod"}.get(f["id"])
+            pair = f["id"].split(":", 1)[1]
             f["rows"] = [i for i, r in enumerate(tables[0]["rows"]) if r[0] == pair_words(pair or "")]
+        if f["id"] == "diffFreq" and m == "imd":
+            # (what it sums: three 500 Hz bands at the difference products, against the band at the lower tone)
+            bands = next((t for t in tables if t["id"] == "bands"), None)
+            f["table"], f["rows"] = ("bands", list(range(len(bands["rows"])))) if bands else (None, [])
+            f["detail"] = list(f.get("detail") or []) + [["Sums", "the level in 500 Hz bands at 2, 16 and 22 kHz, the difference products"],
+                                                         ["Against", "the level in the same band at the 18 kHz tone"]]
+        if f["id"] == "modDist" and m == "imd":
+            f["table"], f["rows"] = None, []
+            f["detail"] = list(f.get("detail") or []) + [["Sums", "the level in 40 Hz bands at the two sidebands, 7.952 and 8.034 kHz"],
+                                                         ["Against", "the level in the same band at the 7.993 kHz tone"]]
         if f["id"] == "gainStability":
             f["table"] = "readings"
     if m == "trend":                                  # (its graph opens on the gain over time; no tone's spectrum)
@@ -1087,14 +1364,21 @@ def _dac_lines(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, Any]]
         except (ValueError, IndexError):
             continue
         rows.setdefault(n, {})[str(r.get("channel") or "LR")] = r
-    mains = 60.0
-    m = re.search(r"at (\d+(?:\.\d+)?) Hz", next((str(r.get("label")) for x in rows.values() for r in x.values()), ""))
+    # the mains as the run read it (its procedure's record), else from a line its label places; never one assumed
+    mains = next((float(rc["mainsHz"]) for p in (res.get("dac") or {}).get("results") or []
+                  for rc in [((p.get("record") or {}).get("powerLine") or p.get("record") or {})] if _ok(rc.get("mainsHz"))), None)
+    if mains is None:
+        for n, x in rows.items():
+            mm = re.search(r"at (\d+(?:\.\d+)?) Hz", next((str(r.get("label")) for r in x.values()), ""))
+            if mm:
+                mains = float(mm.group(1)) / n
+                break
     out_rows = []
     for n in sorted(rows):
         lab = next((str(r.get("label")) for r in rows[n].values()), "")
         mm = re.search(r"at (\d+(?:\.\d+)?) Hz", lab)
-        hz = float(mm.group(1)) if mm else (mains * n if m else None)
-        cells = [SW._fixed_cell(rows[n][c], ("", "dBV", 1, False)) if c in rows[n] else DASH for c in "LR"]
+        hz = float(mm.group(1)) if mm else (mains * n if mains else None)
+        cells = [_dac_table_cell(rows[n][c], levels, "dBV") if c in rows[n] else DASH for c in "LR"]
         out_rows.append([("The mains" if n == 1 else f"{n} × the mains"), SW._hz_col(hz)] + cells)
     return [{"id": "lines", "title": "Mains hum, line by line", "head": ["Line", "Frequency", "L", "R"], "top": [["", 2], ["Level", 2]],
              "numeric": [1, 2, 3], "rows": out_rows, "empty": "No mains line was read in this run."}]
@@ -1170,7 +1454,7 @@ def _dac_products(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, An
             elif r.get("value") is None:
                 cells.append(DASH)
             else:
-                cells.append(SW._fixed_cell(r, ("", "dB", 1, False)))
+                cells.append(_dac_table_cell(r, None, "dB"))
         note = next((str(r.get("reason")) for r in x.values() if r.get("value") is None and r.get("reason")), "")
         out_rows.append([pair_words(pair), mm.group(1) if mm else code, f"d{mm.group(3)}" if mm else DASH,
                          SW._hz_col(float(mm.group(2))) if mm else DASH] + cells + [note[:1].upper() + note[1:] if note else ""])
@@ -1178,6 +1462,82 @@ def _dac_products(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, An
              "top": [["", 4], ["Against the tones", 2], ["", 1]], "numeric": [3, 4, 5], "rows": out_rows,
              "note": "<: under the noise there, the bound it lies below." if any("<" in str(c) for r in out_rows for c in r) else "",
              "empty": "No product of a pair was read in this run."}]
+
+
+def _dac_table_cell(r: Dict[str, Any], levels: Any, unit: str) -> str:
+    """A reading in a table's cell as its card gives it: a bound rounded outward; a range where the reading is one
+    (the card's figure and the range it lies in), never the bare figure in its place."""
+    if not _ok(r.get("value")):
+        return DASH
+    iv = r.get("interval") if isinstance(r.get("interval"), (list, tuple)) else ((r.get("standing") or {}).get("interval") if isinstance(r.get("standing"), dict) else None)
+    t = SW._fixed_cell(r, ("", unit, 1, False))
+    if isinstance(iv, (list, tuple)) and len(iv) == 2 and all(_ok(x) for x in iv) and not r.get("bound"):
+        return f"{t} ({_m(PR._outward(float(iv[0]), 0, False), 0)} to {_m(PR._outward(float(iv[1]), 0, True), 0)})"
+    return t
+
+
+def _dac_bands(res: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Difference-frequency distortion's bands, a row each: what the reading sums, each channel's level against the
+    band at the lower tone."""
+    rows: Dict[str, Dict[str, Any]] = {}
+    for r in _dac_readings_of(res, "diffFreqBand:"):
+        rows.setdefault(str(r["key"]).split(":", 1)[1], {})[str(r.get("channel") or "LR")] = r
+    out = []
+    for k in sorted(rows, key=lambda k: float(re.sub(r"[^\d.]", "", k) or 0)):
+        x = rows[k]
+        r0 = next(iter(x.values()))
+        note = next((str(r.get("reason")) for r in x.values() if r.get("value") is None and r.get("reason")), "")
+        out.append([f"Near {k.replace('k', ' kHz')}"] + [_dac_table_cell(x[c], None, "dB") if c in x else DASH for c in "LR"]
+                   + [note[:1].upper() + note[1:] if note else ""])
+    return [{"id": "bands", "title": "Difference-frequency bands, 500 Hz each", "head": ["Band", "L", "R", "Note"],
+             "top": [["", 1], ["Against the 18 kHz band", 2], ["", 1]], "numeric": [1, 2], "rows": out,
+             "empty": "No band of the difference products was read."}] if out else []
+
+
+def _said_once(out: Dict[str, Any]) -> None:
+    """Readings over time on a DAC: what its every reading shares said once. Its readings all play the one signal, so
+    the record's rows of each part's signal, digest and levels are one row each for every reading (the level figures a
+    row each), and a list of every reading in a check's words is said as every reading."""
+    names = {s["id"]: s for s in out.get("stimuli") or []}
+    stab = [s for i, s in names.items() if i.startswith("stab:")]
+    for sec in out.get("record") or []:
+        seen, rows = set(), []
+        for r in sec.get("rows") or []:
+            label, val = str(r[0]), str(r[1]) if len(r) > 1 else ""
+            key = (re.sub(r"(?:−|-)?\d+(?:\.\d+)? dBFS$", "", label).strip(), val)
+            if stab and re.match(r"^(Signal|Digest of|Level figures of) ", label) and len(stab) > 1:
+                if key in seen:
+                    continue
+                seen.add(key)
+                head = re.sub(r" (?:−|-)?\d+(?:\.\d+)? dBFS$", "", label)
+                if head == "Level figures of":
+                    rows.append(["Level figures of every reading", "", ""] if len(r) > 2 else ["Level figures of every reading", ""])
+                    for part in [p.strip() for p in val.split(",") if p.strip()]:
+                        mm = re.match(r"^(.*?)\s+((?:−|-)?\d.*)$", part)
+                        rows.append(["  " + (mm.group(1) if mm else part), mm.group(2) if mm else ""] + ([""] if len(r) > 2 else []))
+                    continue
+                rows.append([("Signal of every reading" if head == "Signal" else "Digest of every reading")] + list(r[1:]))
+                continue
+            rows.append(r)
+        sec["rows"] = rows
+        sec["notes"] = [_once(str(n)) for n in sec.get("notes") or []]
+    for k in out.get("checks") or []:
+        ev = k.get("evidence") or {}
+        if ev.get("words"):
+            ev["words"] = [_once(str(w)) for w in (ev["words"] if isinstance(ev["words"], list) else [ev["words"]])]
+
+
+def _once(t: str) -> str:
+    """A list of one name over and over said once ("in −6 dBFS, −6 dBFS, … −6 dBFS" as "in every reading"), and the
+    same clause said once with how many it is said of."""
+    t = re.sub(r"((?:−|-)?\d+(?:\.\d+)? dBFS)(?:, \1){2,}", "every reading", t)
+    parts = t.split("; ")
+    out, n = [], {}
+    for p in parts:
+        n[p] = n.get(p, 0) + 1
+        if n[p] == 1:
+            out.append(p)
+    return "; ".join(p + (f" (each of {n[p]})" if n[p] > 1 else "") for p in out)
 
 
 def _order_of(r: Dict[str, Any]) -> int:
@@ -1217,8 +1577,8 @@ def _dac_readings(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, An
 
 HELP = {"noise": ("noise", "Everything at the input with no signal, as the detector reads it."),
         "ownMargin": ("baseline", "How far the noise stands above the analyzer's own noise."),
-        "hum": ("hum_hiss", "Every line of the mains and its multiples, summed."),
-        "largestLine": ("hum", "The strongest single mains line, and where it stands."),
+        "hum": ("hum_hiss", "Every mains line summed, through the run's weighting."),
+        "largestLine": ("hum", "The strongest single mains line, unweighted, and where it stands."),
         "a": ("weight", "The noise through the A-weighting curve."), "c": ("weight", "The noise through the C-weighting curve."),
         "unweighted": ("weight", "The noise in the band, no weighting, RMS."),
         "rms": ("noise", "The same noise read RMS, beside the detector chosen."),
@@ -1230,12 +1590,16 @@ HELP = {"noise": ("noise", "Everything at the input with no signal, as the detec
         "oob": ("oob", "What lies above the audio band, as far as the rate shows."),
         "snr": ("snrnoise", "The reference level against the noise."), "snrRated": ("rated", "The rated output against the noise."),
         "blocksMax": ("noise_blocks", "The noisiest of the blocks read."), "blocksSd": ("noise_blocks", "How much the blocks differ."),
+        "blocksMean": ("noise_blocks", "The blocks' levels, averaged as powers."),
         "offset": ("dc", "The DC at the analyzer's own inputs."),
         "imd": ("imd_ratio", "The products against the reference tone, every order summed."),
         "d2": ("imd_orders", "The second-order products against the reference tone."),
         "d3": ("imd_orders", "The third-order products against the reference tone."),
         "higher": ("imd_orders", "The largest of the orders above the third."),
         "dimSeen": ("imd_dim", "How many of the nine products stand clear of the floor."),
+        "noiseOff": ("imd_noise", "The same noise with the outputs silent."),
+        "td": ("imd_multi", "The products alone in the gaps, the noise taken off."),
+        "gain1k": ("imd_multi", "The device's gain at the multitone's tone nearest 1 kHz."),
         "am": ("imd_amfm", "The sidebands' part that moves the high tone's level."),
         "fm": ("imd_amfm", "The sidebands' part that moves the high tone's timing."),
         "tone1": ("imd_std", "The lower tone's level as it came back."), "tone2": ("imd_std", "The upper tone's level as it came back."),
@@ -1246,12 +1610,13 @@ HELP = {"noise": ("noise", "Everything at the input with no signal, as the detec
         "xtalk": ("imd_multi", "The most of the multitone heard on the other channel."),
         "flatMin": ("imd_multi", "The lowest tone against the tone nearest 1 kHz."),
         "flatMax": ("imd_multi", "The highest tone against the tone nearest 1 kHz."),
-        "npr": ("imd_npr", "Noise against what fills the quietest notch; higher is cleaner."),
+        "npr": ("imd_npr", "The noise beside a notch against what fills it; higher is cleaner."),
         "worst": ("imd_ratio", "The highest IMD of any step, and where."),
         "best": ("imd_ratio", "The lowest IMD of any step, and where."),
         "at1pct": ("imd_ratio", "The output level at which IMD first reaches 1 %."),
         "last": ("imd_ratio", "IMD at the sweep's last step."), "steps": ("steps", "How many steps the sweep read."),
         "levelDrift": ("trend", "The level's change from the first reading to the last."),
+        "levelRange": ("trend_hand", "The level's lowest and highest over the readings by hand."),
         "levelSpan": ("trend", "The level's highest reading less its lowest."),
         "levelJump": ("trend", "The largest change between two readings in a row."),
         "thdnMax": ("trend", "The highest THD+N of any reading, and when."),
@@ -1273,8 +1638,8 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "zeroCodesBetter": ("dac_standing", "Zero codes against a tone's noise: a DAC that mutes reads lower."),
             "ownNoiseModulation": ("dac_standing", "How the DAC's own noise moves when a tone plays."),
             "powerLineReL2": ("dac_standing", "The mains lines against the full-level output."),
-            "diffFreq": ("dac_standing", "Products of 18 and 20 kHz near 2 kHz, against the tones."),
-            "modDist": ("dac_standing", "Sidebands of 41 Hz on 7.993 kHz, against the high tone."),
+            "diffFreq": ("dac_standing", "Bands at 2, 16 and 22 kHz, against the 18 kHz band."),
+            "modDist": ("dac_standing", "Bands at the two sidebands, against the 7.993 kHz band."),
             "pairProducts": ("dac_standing", "Every product of this pair over the noise, summed."),
             "multitoneResidue": ("dac_standing", "What lies between the multitone's tones, against them."),
             "multitoneGapWorst": ("dac_standing", "The worst single gap between two tones."),
@@ -1299,8 +1664,12 @@ def stopped_words(m: str, res: Dict[str, Any]) -> Optional[str]:
     if m == "trend" and res.get("stopped"):
         # (said after "Stopped before its end: ", so never "stopped" again)
         if isinstance(res.get("hand"), dict):
-            return f"after {res.get('points')} readings by hand; the readings so far are kept"
+            n = int(res.get("points") or 0)
+            return f"after {n} reading{'s' if n != 1 else ''} by hand; the readings so far are kept"
         return f"at {clock(res.get('duration'))} of {clock(res.get('asked'))}; the readings so far are kept"
+    if m == "imd" and str(res.get("stopped") or "").startswith("cancelled"):
+        # (stopped by hand: said, the steps it read kept; a sweep's own stop is its end, in its checks)
+        return f"{res['stopped']}; the steps so far are kept"
     return None
 
 
@@ -1312,10 +1681,25 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
     nothing a person can act on is its row in the checks, never a notice."""
     if p.get("source") == "dac":
         out = PR._notices(table, checks, names, p.get("figures") or [], again, res)
-        # the readings the characterisation leaves unjudged, counted from this page's figures (a channel each), never
-        # from the analyzer's check's own count of the readings it held
-        n = sum(2 if c == "LR" else 1 for f in p.get("figures") or [] for c, x in (f.get("per") or {}).items()
-                if (x or {}).get("standing") == "not judged")
+        # the readings the characterisation leaves unjudged: each reading of the run on this page once, a channel each
+        # (never a figure made from another, as the largest mains line or the margin, counted again), and the same count
+        # in the checks' row of the analyzer's share, its evidence listing each
+        unjudged = []
+        for f in p.get("figures") or []:
+            if str(f.get("id") or "").startswith("#"):
+                continue
+            for c, x in (f.get("per") or {}).items():
+                if (x or {}).get("standing") == "not judged" and (x or {}).get("value") is not None:
+                    unjudged += [(f["name"], ch) for ch in ("LR" if c == "LR" else c)]
+        n = len(unjudged)
+        for r in table["run"]:
+            if r.get("family") == "own" and n and (r.get("count") or {}).get("by", {}).get("not judged"):
+                r["count"] = dict(r.get("count") or {}, by=dict((r.get("count") or {}).get("by") or {}, **{"not judged": n}))
+                ev = r.get("evidence") or {}
+                if isinstance(ev.get("rows"), list) and ev.get("head") and len(ev["head"]) >= 4:
+                    have = {(str(x[0]), str(x[1])) for x in ev["rows"]}
+                    why = next((str(x[3]) for x in ev["rows"] if len(x) > 3), "no characterisation")
+                    ev["rows"] = ev["rows"] + [[nm, ch, "not judged", why] for nm, ch in unjudged if (nm, ch) not in have]
         for x in out:
             if x.get("cause") == "characterisation" and n:
                 why = x["text"].split(": ", 1)[1] if ": " in x["text"] else ""
@@ -1367,10 +1751,12 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             head = "Hum in a notch can't be told from distortion"
             do = "Raise FFT size, then measure again."
         elif cid == "imd.unheard":
-            mm = re.match(r"IN ([LR])", text)
-            ch = mm.group(1) if mm else ""
-            head = f"IN {ch} heard none of the tones" if ch else "An input heard none of the tones"
-            do = f"Check the lead to IN {ch}, then measure again." if ch else "Check the leads, then measure again."
+            # (every input that heard none, named in the one notice: never the second dropped)
+            chs = sorted({mm.group(1) for x in checks if str(x["id"]).rsplit(":", 1)[0] == "imd.unheard"
+                          for mm in [re.match(r"IN ([LR])", str((x.get("evidence") or {}).get("words") or ""))] if mm})
+            ins = " and ".join(f"IN {c}" for c in chs)
+            head = f"{ins} heard none of the tones" if chs else "An input heard none of the tones"
+            do = (f"Check the lead{'s' if len(chs) > 1 else ''} to {ins}, then measure again." if chs else "Check the leads, then measure again.")
         if not head or (level == "warn" and not do) or k["label"] in ("confirmed", "noted", "none"):
             continue
         r = row_of(k)
@@ -1391,36 +1777,43 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
 # the card's own, above)
 CARD_TOPICS = {
     "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run kept, "
-                   "which the card's name gives. With an external gain typed it is referred to the device's input; its Detail "
-                   "gives the band, the window and the averages."),
+                   "which the card's name gives, in the units the Display panel chooses. With an external gain typed it is "
+                   "referred to the device's input, the figure beside it too; beside it, how far it stands above the "
+                   "analyzer's own noise where Check the analyzer kept one for the same reading."),
     "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
                        "input range, as Check the analyzer kept it. Under 9.5 dB (three times) part of what is read is the "
                        "analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
                        "detector and band."),
-    "card_hum": ("Hum", "The mains and its multiples summed, each line read where it stands clear of the noise beside it, "
-                 "and its share of the noise. Each line is a row of Mains hum, line by line, under Every reading."),
-    "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its multiples, where it stands, and "
-                      "how far it stands over the noise round it. Hum at another mains frequency than Mains is set to is "
-                      "said, not read as a line."),
+    "card_hum": ("Hum", "The mains and its multiples summed through the run's weighting, each line read where it stands "
+                 "clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line "
+                 "by line, under Every reading lists each line unweighted."),
+    "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its first multiples, unweighted, "
+                      "where it stands, and how far it stands over the noise round it. Hum at another mains frequency than "
+                      "Mains is set to is said, not read as a line."),
     "card_noise_weighted": ("Noise through a weighting", "The same noise through another weighting curve, read RMS: A "
                             "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
                             "most. It is read from the same blocks as the noise."),
-    "card_noise_nohum": ("Noise without the hum", "The noise with every mains line taken out: the device's own hiss. Where "
-                         "the lines' skirts through the window cover the band, no figure is given."),
+    "card_noise_nohum": ("Noise without the hum", "The noise in the band through the run's weighting with every mains line "
+                         "clear of the noise taken out. Where the lines' skirts through the window cover the band, or the "
+                         "bins are too coarse to tell the lines from the noise, no figure is given."),
     "card_noise_density": ("Noise density", "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is "
                            "known from the blocks read. With an external gain typed it is referred to the device's input."),
     "card_noise_band": ("Noise in a band", "The noise unweighted in a band of its own: the audio band, from 400 Hz up clear "
                         "of the hum, and as wide as the sample rate reads. It is read from the same blocks as the noise."),
     "card_oob": ("Above the audio band", "What reaches the input above 20 kHz, as far as the sample rate shows, and its "
                  "strongest line. A strong line there can be an oscillation, a switching supply or a transmitter."),
-    "card_snr": ("Signal-to-noise", "A reference level less the noise: the level set under SNR against, or the rated "
-                 "output named on the Project page. It is read from the same noise as the card's."),
+    "card_snr": ("Signal-to-noise", "A reference level less the noise as the detector reads it, both at the analyzer's "
+                 "inputs: the level set under SNR against, or the rated output named on the Project page. An external "
+                 "gain is taken off neither."),
     "card_blocks": ("Across the blocks", "The noise read block by block: the loudest block, and how far the blocks spread "
                     "about their mean. Pops, crackle or a beating hum spread them; steady hiss does not."),
     "card_offset": ("DC at the analyzer's inputs", "The DC the analyzer's own inputs read. They are AC-coupled, so a "
                     "device's DC does not show here."),
-    "card_imd": ("Intermodulation", "The products of the two tones against the reference tone, every order read summed as "
-                 "the card's Detail says, in dB and per cent. Each product is a row under Every reading."),
+    "card_imd": ("Intermodulation", "The intermodulation products against the reference the standard names, every order "
+                 "read summed as the card's Detail says, in dB and per cent. Each product is a row under Every reading."),
+    "card_imd_dim": ("DIM's nine products", "DIM (TIM) plays a square wave with a sine on it; the nine products the standard "
+                     "names are read against the sine, and the card counts those that stand clear of the floor, the "
+                     "largest named. Each is a row under Every reading."),
     "card_imd_orders": ("An order's products", "The products of one order against the reference tone: d2 the first pair "
                         "beside it, d3 the second. Under the noise, the bound it lies below; not read, why."),
     "card_imd_higher": ("Higher orders", "The largest of the orders above the third that stands clear of the floor, and which "
@@ -1444,13 +1837,14 @@ CARD_TOPICS = {
     "card_mt_flat": ("Response across the tones", "The lowest or highest tone against the tone nearest 1 kHz: how flat the "
                      "device is over the multitone's band."),
     "card_npr": ("Noise power ratio", "Pink noise with three notches: the noise beside a notch against what the device "
-                 "fills it with. The worst notch is the card's; each notch is a row under Every reading."),
+                 "fills it with, higher cleaner. The worst notch, the most filled, is the card's; where a line fills it the "
+                 "figure is only what the ratio is at least. Each notch is a row under Every reading."),
     "card_imd_sweep": ("IMD over a sweep", "Intermodulation read at each step of a sweep over level or frequency, the worst "
                        "and the best of them and where. Each step is a row under Every reading."),
     "card_imd_at1": ("Output where IMD reaches 1 %", "The device's output level, as the sine with the same peak, at which "
                      "IMD first rises through 1 %, refined between the steps either side where the sweep did so."),
     "card_trend_level": ("The level over time", "The level read at each reading: its change from the first to the last, "
-                         "its highest less its lowest, and its largest jump between two readings in a row."),
+                         "its lowest and highest and their difference, and its largest jump between two readings in a row."),
     "card_trend_thdn": ("THD+N over time", "THD+N read at each reading against the tone, its highest and lowest and when "
                         "each was read."),
     "card_trend_balance": ("Balance", "The right input's level less the left's at each reading, at its largest. It is read "
@@ -1462,20 +1856,22 @@ CARD_TOPICS = {
     "card_trend_stats": ("A statistic over the readings", "One figure of a quantity over every reading of the run, each "
                          "channel's own. Each reading is a row under Every reading."),
     "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as readings."),
-    "card_trend_points": ("Readings", "How many readings the run kept, over how long, and how far apart."),
+    "card_trend_points": ("Readings", "How many readings the run kept: over how long and how far apart, or, taken by hand, "
+                          "against what was changed between them."),
     "card_dac_idle": ("Idle channel noise", "The DAC playing digital zero as dither alone, read through the CCIR-RMS "
-                      "weighting in the band. Beside it the same on codes of exactly zero, where a DAC that mutes reads "
-                      "lower."),
+                      "weighting in the band, and how far it stands above the analyzer's own. On codes of exactly zero, "
+                      "the same reading: a DAC that mutes reads lower there."),
     "card_dac_mains": ("Mains hum on a DAC's output", "The mains and its multiples on the DAC's output while it plays "
                        "digital zero, each line a row under Every reading."),
     "card_dac_own": ("Above the analyzer's own", "How far the idle noise stands above the analyzer's own noise, from its "
                      "characterisation for these inputs. Under 9.5 dB part of what is read is the analyzer's."),
     "card_dac_ownnoise": ("The DAC's own noise", "The noise of the DAC's output with the signal's own dither taken out, at "
                           "digital zero and under a −60 dBFS tone."),
-    "card_dac_diff": ("Difference-frequency distortion", "The products of 18 and 20 kHz near 2 kHz and its neighbours, "
-                      "against the tones. Each product is a row under Every reading."),
-    "card_dac_mod": ("Modulation distortion", "The sidebands of 41 Hz on 7.993 kHz, against the high tone. Each product is "
-                     "a row under Every reading."),
+    "card_dac_diff": ("Difference-frequency distortion", "Two tones of 18 and 20 kHz at equal level: the level in 500 Hz "
+                      "bands at 2, 16 and 22 kHz, where the difference products fall, summed against the level in the same "
+                      "band at the 18 kHz tone. Each band is a row under Every reading."),
+    "card_dac_mod": ("Modulation distortion", "41 Hz and 7.993 kHz at four to one: the level in 40 Hz bands at the two "
+                     "sidebands, 7.952 and 8.034 kHz, summed against the level in the same band at the 7.993 kHz tone."),
     "card_dac_pairs": ("A pair's products", "Every product of the pair over the noise, summed against its tones. Each "
                        "product is a row under Every reading."),
     "card_dac_multi": ("Multitone on a DAC", "What lies between the multitone's tones against them, and the worst single "
@@ -1492,13 +1888,13 @@ CARD_TOPIC_OF = {
     "noise": "card_noise", "rms": "card_noise", "qpOther": "card_noise", "ownMargin": "card_noise_own", "hum": "card_hum",
     "largestLine": "card_hum_line", "a": "card_noise_weighted", "c": "card_noise_weighted", "unweighted": "card_noise_weighted",
     "itu468": "card_noise_weighted", "hiss": "card_noise_nohum", "density": "card_noise_density", "band": "card_noise_band",
-    "oob": "card_oob", "snr": "card_snr", "snrRated": "card_snr", "blocksMax": "card_blocks", "blocksSd": "card_blocks",
+    "oob": "card_oob", "snr": "card_snr", "snrRated": "card_snr", "blocksMax": "card_blocks", "blocksSd": "card_blocks", "blocksMean": "card_blocks",
     "offset": "card_offset", "imd": "card_imd", "d2": "card_imd_orders", "d3": "card_imd_orders", "higher": "card_imd_higher",
-    "dimSeen": "card_imd", "am": "card_imd_amfm", "fm": "card_imd_amfm", "tone1": "card_imd_tones", "tone2": "card_imd_tones",
+    "dimSeen": "card_imd_dim", "am": "card_imd_amfm", "noiseOff": "card_mt_noise", "td": "card_mt_orders", "gain1k": "card_mt_flat", "fm": "card_imd_amfm", "tone1": "card_imd_tones", "tone2": "card_imd_tones",
     "level": "card_imd_level", "even": "card_mt_orders", "odd": "card_mt_orders", "noiseWith": "card_mt_noise",
     "xtalk": "card_mt_xtalk", "flatMin": "card_mt_flat", "flatMax": "card_mt_flat", "npr": "card_npr",
     "worst": "card_imd_sweep", "best": "card_imd_sweep", "last": "card_imd_sweep", "at1pct": "card_imd_at1", "steps": "steps",
-    "levelDrift": "card_trend_level", "levelSpan": "card_trend_level", "levelJump": "card_trend_level",
+    "levelDrift": "card_trend_level", "levelSpan": "card_trend_level", "levelJump": "card_trend_level", "levelRange": "card_trend_level",
     "thdnMax": "card_trend_thdn", "thdnMin": "card_trend_thdn", "balance": "card_trend_balance", "hz": "card_trend_freq",
     "dcSpan": "card_trend_dc", "glitches": "card_trend_glitch", "points": "card_trend_points",
     "idleNoise": "card_dac_idle", "idleNoiseZeroCodes": "card_dac_idle", "zeroCodesBetter": "card_dac_idle",
