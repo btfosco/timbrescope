@@ -1220,7 +1220,7 @@ DAC_NAMES = {
     "atHalfRate": "Attenuation at half the rate", "stopEdge": "Stop-band edge", "passDeviation": "Pass-band deviation against 1 kHz",
     "ripple": "Pass-band ripple, peak to peak", "stepOvershoot": "Step overshoot", "compression": "Compression at full scale, the largest",
     "headroomClip:square": "Headroom: where a square wave's ringing clips", "headroomClip:mls": "Headroom: where a noise sequence's ringing clips",
-    "lowtoneDbfs": "Low-level tone, its level", "lowtone": "Low-level tone, its level in volts",
+    "lowtoneDbfs": "Low-level tone, its level", "lowtone": "Low-level tone, its level at the output",
     "lowtoneShape": "Low-level tone, its shape against the codes", "staircaseSmallestStep": "Staircase, the smallest rise",
     "staircaseWorstError": "Staircase, the largest step error", "offsetToneSpread": "Tone on an offset, its level's spread",
     "offsetNoiseSpread": "Tone on an offset, the noise's spread", "idleSpectrum:slow": "Idle tones, the strongest line",

@@ -27,14 +27,14 @@ def saved(tmp_path):
     path = Path(c.session.path)
     pj = json.loads((path / "project.json").read_text(encoding="utf-8"))
     ids = {}
-    runs = [("aw_tvf", None), ("dc_tvf", None), ("dx_xtalk", None), ("dc_tvf", "nmod")]
+    runs = [("aw_tvf", None), ("dc_tvf", None), ("dx_xtalk", None), ("dc_tvf", "dac"), ("dc_tvf", "nmod")]
     (path / "runs").mkdir(exist_ok=True)
     for i, (name, as_meas) in enumerate(runs, start=1):
         r = copy.deepcopy(rec(name))
         if as_meas:                             # a digital run of a page not built on its presentation, made by this version
             r["meas"] = as_meas
             r["settings"]["dac"] = dict(c.settings["dac"])
-            r["settings"]["nmod"] = dict(c.settings["nmod"])
+            r["settings"][as_meas] = dict(c.settings[as_meas])
             r["appVersion"] = APP_VERSION
         rid = f"r{i:04d}"
         r["id"] = rid
@@ -71,14 +71,16 @@ def test_opening_through_open_run_never_analyses_a_recording(saved, monkeypatch)
 
 
 def test_a_digital_run_whose_reads_changed_is_analysed_on_opening_and_one_whose_limits_changed_is_not(saved, monkeypatch):
-    """The other page's digital run (a DAC page of its own, not yet built on its presentation; Noise & hum was this
-    page until 0.12.0): a limit or the frequency axis is no input to a digital run's readings (opened from its record);
-    its band edge is (analysed again, as before: a path docs/api.md lists)."""
+    """The other page's digital run (the DAC check's page, not yet built on its presentation; Noise modulation was this
+    page until 0.13.0, Noise & hum until 0.12.0): a limit or the frequency axis is no input to a digital run's readings
+    (opened from its record); its band edge is (analysed again, as before: a path docs/api.md lists). Noise modulation,
+    built on its presentation since 0.13.0, opens as measured whatever changed, its recording never read on opening."""
     from app import engine as E
     c, ids = saved
-    rid = ids["nmod"]
+    rid = ids["dac"]
     calls = []
-    monkeypatch.setitem(E.ANALYSE, "nmod", lambda raw, s: calls.append(1) or c.session.run_record(rid)["results"])
+    monkeypatch.setitem(E.ANALYSE, "dac", lambda raw, s: calls.append(1) or c.session.run_record(rid)["results"])
+    monkeypatch.setitem(E.ANALYSE, "nmod", lambda raw, s: calls.append("nmod") or c.session.run_record(ids["nmod"])["results"])
     monkeypatch.setattr(c.session, "raw", lambda r: object())
     c.patch_settings({"limits": {"on": True}})
     c.open_run(rid)
@@ -86,6 +88,8 @@ def test_a_digital_run_whose_reads_changed_is_analysed_on_opening_and_one_whose_
     c.settings["dac"]["bandEdge"] = float(c.settings["dac"]["bandEdge"]) - 2000.0
     c.open_run(rid)
     assert calls == [1]
+    got = c.open_run(ids["nmod"])
+    assert calls == [1] and got["analysis"] == "as measured" and got["present"]["measurement"] == "nmod"
 
 
 def test_analyse_again_now_always_analyses_with_the_lock_free_and_says_so_only_when_it_did(saved, monkeypatch):

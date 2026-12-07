@@ -70,7 +70,9 @@
     const p = P.of(page);
     if (!p || p.source !== 'dac') return null;
     const ids = (p.views || []).map((v) => v.id);
-    let v = ui('presentView', page) || ((QA.S.ui.dacView || {})[page] || {}).v || 'spectrum';
+    // (a page only a DAC plays opens on the view its Graph setting names, as its picture and report draw it)
+    const set = ((QA.DAC_VIEW_MAP || {})[page] || {})[((QA.settings() || {})[page] || {}).view];
+    let v = ui('presentView', page) || ((QA.S.ui.dacView || {})[page] || {}).v || set || 'spectrum';
     if (v === 'spectrum-near' || v === 'spectrum-log') v = 'spectrum';
     return ids.indexOf(v) >= 0 ? v : ids[0] || null;
   };
