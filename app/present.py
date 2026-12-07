@@ -1131,7 +1131,8 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
         from . import plots as PL
         own = list((PL.DAC_VIEW_MAP.get(page) or {}).values())
         out = [o for o in out if o["trace"] != "none" or (o.get("stimuli") or [])]
-        out.sort(key=lambda o: own.index(o["id"]) if o["id"] in own else len(own))
+        # (the DAC's clock, read beside every page's own, last)
+        out.sort(key=lambda o: own.index(o["id"]) if o["id"] in own else len(own) + (1 if o["id"] == "clock" else 0))
         for o in out:
             # (a view of another quantity of one of its views, "compression-hz-db-re-the-total": that view's name and
             # what it draws, "Compression, residual re the total (dB re the total)")
