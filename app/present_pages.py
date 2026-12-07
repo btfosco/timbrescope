@@ -101,8 +101,9 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
     for f in out["figures"]:
         base = re.sub(r"[:#].*$", "", f["id"])
         topic, hover = (TREND_HELP.get(base) if m == "trend" and ":" in f["id"] else None) or HELP.get(f["id"]) or HELP.get(base) or (None, "")
-        f.setdefault("topic", topic)
         f.setdefault("hover", hover)
+        f["tile"] = topic                              # (the tile this figure was drawn in before: the window's `tile` keys)
+        f["topic"] = card_topic(f, m, False) or topic
     SW._one_percent(out["figures"])
     SW._merge_shown(out["figures"])
     checks = [PR._analogue_check(i, c, m) for i, c in enumerate(res.get("checks") or [])]
@@ -150,7 +151,7 @@ def no_own_why(res: Dict[str, Any]) -> str:
         return f"no analyzer figure for {DETECTOR_WORDS.get(res.get('detector'), str(res.get('detector')).lower())}"
     if [float(x) for x in res.get("band") or [] if _ok(x)] != [20.0, 20000.0]:
         return "no analyzer figure for this band"
-    return "no figure of the analyzer's kept for this setup"
+    return "no analyzer figure kept for this setup"
 
 
 def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -269,7 +270,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                      for c in "LR"}, card, order, detail=detail))
 
     if res.get("weighting") != "A" or res.get("weightingUser") is True or qp:
-        plain("a", "a", "Noise, A-weighted", True, 5)
+        plain("a", "a", "Noise, A-weighted", False, 19.5)          # (six cards: the result on the first screen at 1280)
     per = {}
     for c in "LR":
         x = C.get(c) or {}
@@ -507,7 +508,7 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                                                                  alt=_db(x.get("noiseDbv"), 1, unit="dBV"))
                                                                             if _ok(x.get("noise")) else dash("a hum line left in" if x.get("humLeft") else
                                                                                                              "the hum's level not known" if (x.get("hum") or {}).get("unread") else
-                                                                                                             "no noise above the floor")), True, 4))
+                                                                                                             "no noise above the floor")), False, 19.5))
         xt = res.get("crosstalk") or {}
         if xt:
             pe = {}
@@ -672,7 +673,8 @@ def _notches_table(res: Dict[str, Any]) -> Dict[str, Any]:
                 notes.append(f"{c}: hum taken out")
         rows.append([SW._hz_col(x0.get("hz"))] + cells + ["; ".join(notes)])
     return {"id": "notches", "title": "Each notch", "head": ["Notch", "L", "R", "Note"], "top": [["", 1], ["Noise power ratio", 2], ["", 1]],
-            "numeric": [0, 1, 2], "rows": rows, "empty": "No notch was read."}
+            "numeric": [1, 2], "rows": rows, "empty": "No notch was read.",
+            "note": "Each notch is given to the decimals its bins allow: a narrow notch's figure scatters more."}
 
 
 def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
@@ -707,7 +709,8 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
         r.append("; ".join(note))
         rows.append(r)
         flags.append(note)
-    table = {"id": "steps", "title": "Every step", "head": ["Tones" if across else "Level", "L", "R", "L", "R", "L", "R", "Note"],
+    table = {"id": "steps", "title": "Every step" + ("" if across else ", by the level at the device's input"),
+             "head": ["Tones" if across else "Level", "L", "R", "L", "R", "L", "R", "Note"],
              "top": [["", 1], ["IMD", 2], ["d2", 2], ["d3", 2], ["", 1]], "numeric": [1, 2, 3, 4, 5, 6], "rows": rows,
              "empty": "No step was read."}
     unit = "Hz" if across else "dBV"
@@ -760,7 +763,8 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
             return PR.cell(float(a["dbv"]), _m(a["dbv"], 1), "dBV", "level", standing="measured",
                            alt=(T.num(a["watts"], "W") if _ok(a.get("watts")) and (res.get("drive") or {}).get("unit") == "W" else T.num(a["volts"], "V") if _ok(a.get("volts")) else ""),
                            why="refined to 0.1 dB" if a.get("refined") else "")
-        figs.append(_fig("at1pct", "Where IMD reaches 1 %", per(at1), True, 3))
+        figs.append(_fig("at1pct", "Output where IMD reaches 1 %", per(at1), True, 3,
+                         detail=[["Read at", "the device's output, as the sine with the same peak"]]))
     last = steps[-1] if steps else {}
     figs.append(_fig("last", "IMD at the last step", per(lambda x, c: _imd_cell(last.get(c) or {}) if isinstance(last.get(c), dict) else dash("no reading")),
                      False, 4, table="steps", rows=[len(steps) - 1] if steps else [], detail=[["The last step", said[-1] if said else DASH]]))
@@ -813,9 +817,9 @@ def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_fig("levelSpan", "Level, highest less lowest", per(lv, lambda x, c: PR.cell(float(x["span"]), _m(x["span"], 3), "dB", "db", standing="measured")
                                                                      if _ok(x.get("span")) else dash("no reading")), True, 2,
                      table="readings", rows=[i for c in "LR" if st(c, lv) for i in (at_row(st(c, lv).get("minAt")), at_row(st(c, lv).get("maxAt"))) if i is not None]))
-    figs.append(_fig("levelJump", "Level, largest jump between readings", per(lv, lambda x, c: PR.cell(float(x["step"]), _m(x["step"], 3), "dB", "db", standing="measured",
+    figs.append(_fig("levelJump", "Level, largest jump", per(lv, lambda x, c: PR.cell(float(x["step"]), _m(x["step"], 3), "dB", "db", standing="measured",
                                                                                                     where="at " + (clock(x.get("stepAt")) if not hand else str(x.get("stepAt"))))
-                                                                             if _ok(x.get("step")) else dash("no reading")), True, 3,
+                                                                             if _ok(x.get("step")) else dash("no reading")), False, 19.5,
                      table="readings", rows=[i for c in "LR" if st(c, lv) for i in [at_row(st(c, lv).get("stepAt"))] if i is not None]))
     if tone:
         figs.append(_fig("thdnMax", "THD+N, highest", per("thdn", lambda x, c: PR.cell(float(x["max"]), _m(x["max"], 1), "dB", "ratio", standing="measured", alt=PR._pct(x["max"]),
@@ -909,13 +913,13 @@ def _readings_table(res, said, tone, played, hand) -> Dict[str, Any]:
 
 # a DAC's figures on each page: (key, card) in order; a key with a part's code after it ("ownNoise:zero") as written
 DAC_FIGS = {
-    "noise": (("idleNoise", True), ("powerLine", True), ("#largestLine", True), ("#ownMargin", True), ("ownNoise:zero", True),
+    "noise": (("idleNoise", True), ("powerLine", True), ("#largestLine", True), ("#ownMargin", True), ("ownNoise:zero", False),
               ("idleNoiseZeroCodes", False), ("zeroCodesBetter", False), ("ownNoise:t60", False), ("ownNoiseModulation", False),
               ("powerLineReL2", False)),
     "imd": (("diffFreq", True), ("modDist", True), ("pairProducts:60-7k", True), ("pairProducts:19-20k", True),
             ("pairProducts:700-1700", True), ("multitoneResidue", True), ("multitoneGapWorst", False), ("pairProducts:hf", False),
             ("pairProducts:mod", False), ("modDistAnalyzer", False), ("iecDiffFreq:hf", False), ("phaseLinearity", False),
-            ("groupDelayVariation", False), ("notchDepth", False)),
+            ("groupDelayVariation", False)),            # (the notched noise's depth: not measured in this version, in its record)
     "trend": (("gainStability", True), ("clockPpm", True), ("clockDriftOverTime", True), ("clockSigma", True),
               ("clockDrift", False)),
 }
@@ -963,10 +967,10 @@ def dac_stimulus_names(stimuli: List[Dict[str, Any]]) -> None:
             s["name"] = "digital zero"
         elif i == "zero:codes":
             s["name"] = "all-zero codes"
-        elif i.startswith("pair:"):
-            s["name"] = pair_words(i.split(":", 1)[1]) + (f", {s['name'].split(',')[0]}" if s.get("name") else "")
+        elif i.startswith("pair:"):          # (named whole, never split at a comma into its level alone)
+            s["name"] = pair_words(i.split(":", 1)[1]) + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
         elif i == "multitone":
-            s["name"] = "multitone" + (f", {s['name'].split(',')[0]}" if s.get("name") else "")
+            s["name"] = "multitone" + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
         elif i.startswith("stab:"):
             s["name"] = f"reading {int(i.split(':')[1]) + 1}"
 
@@ -1006,7 +1010,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(f)
     for f in figs:
         topic, hover = DAC_HELP.get(re.sub(r":.*$", "", f["id"]).lstrip("#")) or (None, "")
-        f["topic"], f["hover"] = topic or "dac_standing", hover
+        f["topic"], f["hover"] = card_topic(f, m, True) or topic or "dac_standing", hover
         for c in (f.get("per") or {}).values():          # (a figure the run gave no standing has one, as on the sweeps)
             if isinstance(c, dict) and c.get("value") is not None and not c.get("standing") and c.get("kind") != "count":
                 c["standing"] = "a bound" if c.get("bound") in ("<", ">") else "measured"
@@ -1037,7 +1041,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 r.append("a dropout in this reading's record" if any(str(a).split(",")[0].strip() == f"stab:{j}" for a in broke) else "")
     names = {x["id"]: x["name"] for x in out["stimuli"]}
     for f in figs:                                     # (a name that says its signal already: never said twice)
-        if f.get("stimulus") and names.get(f["stimulus"], "").split(",")[0].lower() in f["name"].lower():
+        if f.get("stimulus") and re.split(r",| at ", names.get(f["stimulus"], ""))[0].lower() in f["name"].lower():
             f["stimulus"] = None
     if m == "noise" and any(x["id"] == "zero" for x in out["stimuli"]):
         for x in out["stimuli"]:                       # (the page's graph opens on digital zero: the idle noise read there)
@@ -1242,7 +1246,7 @@ HELP = {"noise": ("noise", "Everything at the input with no signal, as the detec
         "npr": ("imd_npr", "Noise against what fills the quietest notch; higher is cleaner."),
         "worst": ("imd_ratio", "The highest IMD of any step, and where."),
         "best": ("imd_ratio", "The lowest IMD of any step, and where."),
-        "at1pct": ("imd_ratio", "The level at which IMD first reaches 1 %."),
+        "at1pct": ("imd_ratio", "The output level at which IMD first reaches 1 %."),
         "last": ("imd_ratio", "IMD at the sweep's last step."), "steps": ("steps", "How many steps the sweep read."),
         "levelDrift": ("trend", "The level's change from the first reading to the last."),
         "levelSpan": ("trend", "The level's highest reading less its lowest."),
@@ -1303,7 +1307,29 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
     it found, with the run's own figures and the one thing that helps, as the page names it. A note that changes
     nothing a person can act on is its row in the checks, never a notice."""
     if p.get("source") == "dac":
-        return PR._notices(table, checks, names, p.get("figures") or [], again, res)
+        out = PR._notices(table, checks, names, p.get("figures") or [], again, res)
+        # the readings the characterisation leaves unjudged, counted from this page's figures (a channel each), never
+        # from the analyzer's check's own count of the readings it held
+        n = sum(2 if c == "LR" else 1 for f in p.get("figures") or [] for c, x in (f.get("per") or {}).items()
+                if (x or {}).get("standing") == "not judged")
+        for x in out:
+            if x.get("cause") == "characterisation" and n:
+                why = x["text"].split(": ", 1)[1] if ": " in x["text"] else ""
+                x.update(count=n, head=f"{n} reading{'s' if n != 1 else ''} not judged",
+                         text=PR._shorten(f"{n} reading{'s' if n != 1 else ''} not judged" + (f": {why}" if why else ".")))
+        for r in table["run"]:
+            # a row of the whole run whose members found different things: what is true of it, never "each cell says
+            # its own" (it has no cells): the analyzer's share by its counts, a record or a part by its evidence
+            if r.get("reason") == NM.SEVERAL and not r.get("whyWords"):
+                by = (r.get("count") or {}).get("by") or {}
+                if r.get("family") == "own" and by:
+                    words = {"a bound": "upper bounds", "between": "within a range"}
+                    said = " and ".join(f"{n} {words.get(w, w)}" for w, n in sorted(by.items(), key=lambda t: -t[1]))
+                    r["whyWords"] = f"Of the readings beside the analyzer's own: {said}."
+                else:
+                    r["whyWords"] = "Its {} did not all find the same: its evidence lists each.".format(
+                        "records" if r.get("family") == "continuity" else "parts")
+        return out
     rows = table["run"] + table["tone"]
     out: List[Dict[str, Any]] = []
 
@@ -1354,3 +1380,156 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
     for r in rows:
         r["notice"] = r["id"] in covered
     return out
+
+
+# == the (i) of each card: two or three sentences about that figure only, written from the code that reads it ===========
+# (the Guide holds each as a topic of its own: app/ui/help.json, kept the same as this list by a test; the hover line is
+# the card's own, above)
+CARD_TOPICS = {
+    "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run kept, "
+                   "which the card's name gives. With an external gain typed it is referred to the device's input; its Detail "
+                   "gives the band, the window and the averages."),
+    "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
+                       "input range, as Check the analyzer kept it. Under 9.5 dB (three times) part of what is read is the "
+                       "analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
+                       "detector and band."),
+    "card_hum": ("Hum", "The mains and its multiples summed, each line read where it stands clear of the noise beside it, "
+                 "and its share of the noise. Each line is a row of Mains hum, line by line, under Every reading."),
+    "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its multiples, where it stands, and "
+                      "how far it stands over the noise round it. Hum at another mains frequency than Mains is set to is "
+                      "said, not read as a line."),
+    "card_noise_weighted": ("Noise through a weighting", "The same noise through another weighting curve, read RMS: A "
+                            "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
+                            "most. It is read from the same blocks as the noise."),
+    "card_noise_nohum": ("Noise without the hum", "The noise with every mains line taken out: the device's own hiss. Where "
+                         "the lines' skirts through the window cover the band, no figure is given."),
+    "card_noise_density": ("Noise density", "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is "
+                           "known from the blocks read. With an external gain typed it is referred to the device's input."),
+    "card_noise_band": ("Noise in a band", "The noise unweighted in a band of its own: the audio band, from 400 Hz up clear "
+                        "of the hum, and as wide as the sample rate reads. It is read from the same blocks as the noise."),
+    "card_oob": ("Above the audio band", "What reaches the input above 20 kHz, as far as the sample rate shows, and its "
+                 "strongest line. A strong line there can be an oscillation, a switching supply or a transmitter."),
+    "card_snr": ("Signal-to-noise", "A reference level less the noise: the level set under SNR against, or the rated "
+                 "output named on the Project page. It is read from the same noise as the card's."),
+    "card_blocks": ("Across the blocks", "The noise read block by block: the loudest block, and how far the blocks spread "
+                    "about their mean. Pops, crackle or a beating hum spread them; steady hiss does not."),
+    "card_offset": ("DC at the analyzer's inputs", "The DC the analyzer's own inputs read. They are AC-coupled, so a "
+                    "device's DC does not show here."),
+    "card_imd": ("Intermodulation", "The products of the two tones against the reference tone, every order read summed as "
+                 "the card's Detail says, in dB and per cent. Each product is a row under Every reading."),
+    "card_imd_orders": ("An order's products", "The products of one order against the reference tone: d2 the first pair "
+                        "beside it, d3 the second. Under the noise, the bound it lies below; not read, why."),
+    "card_imd_higher": ("Higher orders", "The largest of the orders above the third that stands clear of the floor, and which "
+                        "order it is. With none clear, the largest of their bounds."),
+    "card_imd_amfm": ("AM and FM parts", "The sidebands round the high tone split into the part that moves its level (AM) "
+                      "and the part that moves its timing (FM), each against the high tone."),
+    "card_imd_tones": ("The two tones", "Each tone's level as it came back at the analyzer's inputs, the ratio between "
+                       "them as the standard sets it."),
+    "card_imd_level": ("Level, peak as a sine", "The output level given as the sine with the same peak, in watts into the "
+                       "load the run named or else in dBV. A two-tone or multitone signal is set by its peak."),
+    "card_mt": ("Multitone TD+N", "Distortion and noise read in the gaps between the multitone's tones, against the tones. "
+                "Each gap is a row under Every reading."),
+    "card_mt_orders": ("Even and odd orders", "The products alone in the gaps where even orders land, and where odd ones "
+                       "do, the noise taken off. Together they are the distortion of TD+N."),
+    "card_mt_noise": ("Noise with the tones playing", "The noise read between the products while the tones play, against "
+                      "the tones. Above the noise with nothing playing, it is noise that comes with the signal."),
+    "card_mt_xtalk": ("Multitone crosstalk", "The multitone played on one output alone, and the most of it heard on the "
+                      "other channel at any tone, each way."),
+    "card_mt_snr": ("Multitone SNR", "The tones' RMS against the noise with nothing playing; beside it, what a sine of the "
+                    "same peak would give."),
+    "card_mt_flat": ("Response across the tones", "The lowest or highest tone against the tone nearest 1 kHz: how flat the "
+                     "device is over the multitone's band."),
+    "card_npr": ("Noise power ratio", "Pink noise with three notches: the noise beside a notch against what the device "
+                 "fills it with. The worst notch is the card's; each notch is a row under Every reading."),
+    "card_imd_sweep": ("IMD over a sweep", "Intermodulation read at each step of a sweep over level or frequency, the worst "
+                       "and the best of them and where. Each step is a row under Every reading."),
+    "card_imd_at1": ("Output where IMD reaches 1 %", "The device's output level, as the sine with the same peak, at which "
+                     "IMD first rises through 1 %, refined between the steps either side where the sweep did so."),
+    "card_trend_level": ("The level over time", "The level read at each reading: its change from the first to the last, "
+                         "its highest less its lowest, and its largest jump between two readings in a row."),
+    "card_trend_thdn": ("THD+N over time", "THD+N read at each reading against the tone, its highest and lowest and when "
+                        "each was read."),
+    "card_trend_balance": ("Balance", "The right input's level less the left's at each reading, at its largest. It is read "
+                           "from the tone's own level where a tone plays."),
+    "card_trend_freq": ("Frequency over time", "The mean frequency of the largest tone over the readings, and how far it "
+                        "wandered, in parts per million."),
+    "card_trend_dc": ("DC over time", "How far the DC at the analyzer's inputs moved over the readings. The inputs are "
+                      "AC-coupled, so only a change shows."),
+    "card_trend_stats": ("A statistic over the readings", "One figure of a quantity over every reading of the run, each "
+                         "channel's own. Each reading is a row under Every reading."),
+    "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as readings."),
+    "card_trend_points": ("Readings", "How many readings the run kept, over how long, and how far apart."),
+    "card_dac_idle": ("Idle channel noise", "The DAC playing digital zero as dither alone, read through the CCIR-RMS "
+                      "weighting in the band. Beside it the same on codes of exactly zero, where a DAC that mutes reads "
+                      "lower."),
+    "card_dac_mains": ("Mains hum on a DAC's output", "The mains and its multiples on the DAC's output while it plays "
+                       "digital zero, each line a row under Every reading."),
+    "card_dac_own": ("Above the analyzer's own", "How far the idle noise stands above the analyzer's own noise, from its "
+                     "characterisation for these inputs. Under 9.5 dB part of what is read is the analyzer's."),
+    "card_dac_ownnoise": ("The DAC's own noise", "The noise of the DAC's output with the signal's own dither taken out, at "
+                          "digital zero and under a −60 dBFS tone."),
+    "card_dac_diff": ("Difference-frequency distortion", "The products of 18 and 20 kHz near 2 kHz and its neighbours, "
+                      "against the tones. Each product is a row under Every reading."),
+    "card_dac_mod": ("Modulation distortion", "The sidebands of 41 Hz on 7.993 kHz, against the high tone. Each product is "
+                     "a row under Every reading."),
+    "card_dac_pairs": ("A pair's products", "Every product of the pair over the noise, summed against its tones. Each "
+                       "product is a row under Every reading."),
+    "card_dac_multi": ("Multitone on a DAC", "What lies between the multitone's tones against them, and the worst single "
+                       "gap."),
+    "card_dac_phase": ("Phase and delay", "The phase's largest departure from a straight line over the band, and how much "
+                       "the group delay varies across it."),
+    "card_dac_gain": ("Gain stability", "How far the DAC's gain moved over the run, the tone read again and again. Each "
+                      "reading is a row under Every reading."),
+    "card_dac_clock": ("The DAC's clock", "The DAC's sample clock against the analyzer's, in parts per million, how it "
+                       "drifted, and how far the blocks' timing scatters about the fit."),
+}
+# each figure's (i), by its id or the code before a colon
+CARD_TOPIC_OF = {
+    "noise": "card_noise", "rms": "card_noise", "qpOther": "card_noise", "ownMargin": "card_noise_own", "hum": "card_hum",
+    "largestLine": "card_hum_line", "a": "card_noise_weighted", "c": "card_noise_weighted", "unweighted": "card_noise_weighted",
+    "itu468": "card_noise_weighted", "hiss": "card_noise_nohum", "density": "card_noise_density", "band": "card_noise_band",
+    "oob": "card_oob", "snr": "card_snr", "snrRated": "card_snr", "blocksMax": "card_blocks", "blocksSd": "card_blocks",
+    "offset": "card_offset", "imd": "card_imd", "d2": "card_imd_orders", "d3": "card_imd_orders", "higher": "card_imd_higher",
+    "dimSeen": "card_imd", "am": "card_imd_amfm", "fm": "card_imd_amfm", "tone1": "card_imd_tones", "tone2": "card_imd_tones",
+    "level": "card_imd_level", "even": "card_mt_orders", "odd": "card_mt_orders", "noiseWith": "card_mt_noise",
+    "xtalk": "card_mt_xtalk", "flatMin": "card_mt_flat", "flatMax": "card_mt_flat", "npr": "card_npr",
+    "worst": "card_imd_sweep", "best": "card_imd_sweep", "last": "card_imd_sweep", "at1pct": "card_imd_at1", "steps": "steps",
+    "levelDrift": "card_trend_level", "levelSpan": "card_trend_level", "levelJump": "card_trend_level",
+    "thdnMax": "card_trend_thdn", "thdnMin": "card_trend_thdn", "balance": "card_trend_balance", "hz": "card_trend_freq",
+    "dcSpan": "card_trend_dc", "glitches": "card_trend_glitch", "points": "card_trend_points",
+    "idleNoise": "card_dac_idle", "idleNoiseZeroCodes": "card_dac_idle", "zeroCodesBetter": "card_dac_idle",
+    "powerLine": "card_dac_mains", "powerLineReL2": "card_dac_mains", "largestLine#dac": "card_dac_mains",
+    "ownMargin#dac": "card_dac_own", "ownNoise": "card_dac_ownnoise", "ownNoiseModulation": "card_dac_ownnoise",
+    "diffFreq": "card_dac_diff", "iecDiffFreq": "card_dac_diff", "modDist": "card_dac_mod", "modDistAnalyzer": "card_dac_mod",
+    "pairProducts": "card_dac_pairs", "multitoneResidue": "card_dac_multi", "multitoneGapWorst": "card_dac_multi",
+    "phaseLinearity": "card_dac_phase", "groupDelayVariation": "card_dac_phase",
+    "gainStability": "card_dac_gain", "clockPpm": "card_dac_clock", "clockDriftOverTime": "card_dac_clock",
+    "clockSigma": "card_dac_clock", "clockDrift": "card_dac_clock",
+}
+
+
+def card_topic(f: Dict[str, Any], m: str, dac: bool) -> Optional[str]:
+    """A figure's (i): its own topic, by its id, the code before a colon, a statistic of readings over time by its kind."""
+    fid = str(f["id"])
+    if dac and fid.startswith("#"):
+        return CARD_TOPIC_OF.get(fid.lstrip("#") + "#dac")
+    base = re.sub(r"[:#].*$", "", fid)
+    if m == "trend" and ":" in fid and base in ("level", "thdn", "hz", "dc"):
+        return "card_trend_stats"
+    if m == "imd" and fid == "imd" and (f.get("name") or "").startswith("TD+N"):
+        return "card_mt"
+    if m == "imd" and fid == "snr":
+        return "card_mt_snr"
+    return CARD_TOPIC_OF.get(fid) or CARD_TOPIC_OF.get(base)
+
+
+def card_topics() -> Dict[str, Dict[str, Any]]:
+    """Every card topic as app/ui/help.json holds it (a test holds the two the same), titled by its page so the Guide
+    tells it from the page's own topic of the same name."""
+    page = lambda k: ("Noise & hum" if k.startswith(("card_noise", "card_hum", "card_oob", "card_snr", "card_blocks", "card_offset"))
+                      else "Intermodulation" if k.startswith(("card_imd", "card_mt", "card_npr"))
+                      else "Readings over time" if k.startswith("card_trend") else
+                      "Readings over time, DAC" if k in ("card_dac_gain", "card_dac_clock") else
+                      "Intermodulation, DAC" if k in ("card_dac_diff", "card_dac_mod", "card_dac_pairs", "card_dac_multi", "card_dac_phase")
+                      else "Noise & hum, DAC")       # noqa: E731
+    return {k: {"title": f"{page(k)}: {t}", "paras": [p]} for k, (t, p) in CARD_TOPICS.items()}

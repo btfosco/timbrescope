@@ -66,7 +66,7 @@ def test_each_page_presents_in_the_fixed_words_with_no_code_clause_or_file(name)
     bad = [w for w in _words(p) if re.search(r"\b[KX]\d{1,2}\b|\bAES17(?:-\d{4})? \d+\.\d|\(\d+\.\d+(?:\.\d+)?\)|\.wav\b|"
                                               r"\bstab:\d|\bpair:[\w-]|\bt60\b|\bL[12]\b|−0\.0+\b(?![\d.])|\bNone\b|\bnan\b", w)]
     assert bad == [], (name, bad[:6])
-    assert len([f for f in p["figures"] if f["card"]]) <= 8
+    assert len([f for f in p["figures"] if f["card"]]) <= 6          # (two a row at 1280: the checks line on the first screen)
 
 
 @pytest.mark.parametrize("name", ALL)
@@ -614,3 +614,20 @@ def test_a_figure_through_the_user_curve_names_it_and_the_density_is_no_finer_th
                          "atHw": {"100": 150.0, "1000": 87.0, "10000": 9.0}, "inputHw": {"1000": None, "100": None, "10000": None}}
     p = pres("an_noise", r)
     assert _cell(_fig(p, "density:1000"), "L")["text"] == "140" and _cell(_fig(p, "density:10000"), "L")["text"] == "139"
+
+
+def test_each_card_s_i_is_two_or_three_sentences_about_that_figure_and_the_guide_holds_it():
+    for k, v in PP.card_topics().items():
+        assert HELP.get(k) == v, k
+        para = v["paras"][0]
+        n = len(re.findall(r"[.!?](?:\s|$)", para))
+        assert 1 <= n <= 3 and "tile" not in para.lower() and not re.search(r"\(\d+\.\d|\bK\d\b", para), (k, n, para)
+    used = set()
+    for name in ALL:
+        for f in pres(name)["figures"]:
+            used.add(f["topic"])
+            first = HELP[f["topic"]]["paras"][0]
+            assert "tile" not in first.lower() and len(re.findall(r"[.!?](?:\s|$)", first)) <= 3, (name, f["id"], f["topic"])
+    # every topic written is one a figure of these fixtures opens (none written for nothing), but those of a figure no
+    # fixture has (a DIM run, a run by hand, a rated output)
+    assert set(PP.CARD_TOPICS) - used <= {"card_imd_tones"} and not set(PP.CARD_TOPICS) - used - {"card_imd_tones"}, set(PP.CARD_TOPICS) - used

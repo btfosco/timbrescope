@@ -373,7 +373,8 @@
       const ws = ks.map((k) => [k, String((per[k] || {}).where || '').replace(/^(read )?at /, '')]).filter((x) => x[1]);
       const where = new Set(ws.map((x) => x[1])).size > 1 ? ws.map((x) => x[0] + ' ' + x[1]) : ws.slice(0, 1).map((x) => x[1]);
       const st = Array.from(new Set(ks.map((k) => standWords(f, k)).filter(Boolean)));
-      const why = Array.from(new Set(ks.map((k) => (per[k] || {}).why).filter(Boolean)));
+      // (a page of tables: the card's own reason where it gives one, the weaker channel's, never both channels' at length)
+      const why = p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : Array.from(new Set(ks.map((k) => (per[k] || {}).why).filter(Boolean)));
       return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
     });
     // (a column that says nothing on this run is left out: never an empty "Read at" taking the width)
@@ -628,7 +629,7 @@
     const notes = notices.length ? `<div class="notices" role="group" aria-label="Notices">${notices.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
     const missing = gone.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${esc(gone.map((x) => (x.name || x) + (x.why ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', '))}</div>` : '';
     const allOpen = everyOpen(page);
-    const again = live ? `<span class="muted">Live: the readings keep updating</span>` : p.mode.analysis === 'analysed again'
+    const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : p.mode.analysis === 'analysed again'
       ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : ((QA.S.server || {}).analysing || {})[page] === runOf(page) || (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;

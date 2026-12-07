@@ -2614,9 +2614,8 @@ def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
                       "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.6, "mains": 60.0}
     ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(thd)
               + "; return { noise: QA.tiles('noise'), thd: QA.tiles('thd') };")
-    t = ans["noise"].replace("−", "-")
-    assert "mains reads 50 Hz: set Mains" in t                     # (changed on purpose: the cards' words since 0.12.0)
-    assert "no hum found" not in t and "no hum line found" not in t
+    # (changed on purpose: Noise & hum is drawn from its run's presentation since 0.12.0, made by the server: its words
+    # for this case are held by tests/test_present_pages.py)
     assert "hum and noise " not in ans["thd"] and "The mains reads 50 Hz, not the project’s 60: hum is given with the noise" in ans["thd"]
     assert "100" in ans["thd"] and "noise 100" not in ans["thd"]
 

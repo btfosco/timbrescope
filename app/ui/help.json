@@ -4058,6 +4058,282 @@
     "Earlier versions called this check “After-run note”."
    ]
   },
+  "card_noise": {
+   "title": "Noise & hum: Noise",
+   "paras": [
+    "The level at each input with nothing played, in the band, weighting and detector the run kept, which the card's name gives. With an external gain typed it is referred to the device's input; its Detail gives the band, the window and the averages."
+   ]
+  },
+  "card_noise_own": {
+   "title": "Noise & hum: Above the analyzer's own",
+   "paras": [
+    "How far the noise stands above the analyzer's own noise on the same input range, as Check the analyzer kept it. Under 9.5 dB (three times) part of what is read is the analyzer's; a figure is given only where the analyzer's own was read through the same weighting, detector and band."
+   ]
+  },
+  "card_hum": {
+   "title": "Noise & hum: Hum",
+   "paras": [
+    "The mains and its multiples summed, each line read where it stands clear of the noise beside it, and its share of the noise. Each line is a row of Mains hum, line by line, under Every reading."
+   ]
+  },
+  "card_hum_line": {
+   "title": "Noise & hum: Largest mains line",
+   "paras": [
+    "The strongest single line of the mains or its multiples, where it stands, and how far it stands over the noise round it. Hum at another mains frequency than Mains is set to is said, not read as a line."
+   ]
+  },
+  "card_noise_weighted": {
+   "title": "Noise & hum: Noise through a weighting",
+   "paras": [
+    "The same noise through another weighting curve, read RMS: A follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard most. It is read from the same blocks as the noise."
+   ]
+  },
+  "card_noise_nohum": {
+   "title": "Noise & hum: Noise without the hum",
+   "paras": [
+    "The noise with every mains line taken out: the device's own hiss. Where the lines' skirts through the window cover the band, no figure is given."
+   ]
+  },
+  "card_noise_density": {
+   "title": "Noise & hum: Noise density",
+   "paras": [
+    "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is known from the blocks read. With an external gain typed it is referred to the device's input."
+   ]
+  },
+  "card_noise_band": {
+   "title": "Noise & hum: Noise in a band",
+   "paras": [
+    "The noise unweighted in a band of its own: the audio band, from 400 Hz up clear of the hum, and as wide as the sample rate reads. It is read from the same blocks as the noise."
+   ]
+  },
+  "card_oob": {
+   "title": "Noise & hum: Above the audio band",
+   "paras": [
+    "What reaches the input above 20 kHz, as far as the sample rate shows, and its strongest line. A strong line there can be an oscillation, a switching supply or a transmitter."
+   ]
+  },
+  "card_snr": {
+   "title": "Noise & hum: Signal-to-noise",
+   "paras": [
+    "A reference level less the noise: the level set under SNR against, or the rated output named on the Project page. It is read from the same noise as the card's."
+   ]
+  },
+  "card_blocks": {
+   "title": "Noise & hum: Across the blocks",
+   "paras": [
+    "The noise read block by block: the loudest block, and how far the blocks spread about their mean. Pops, crackle or a beating hum spread them; steady hiss does not."
+   ]
+  },
+  "card_offset": {
+   "title": "Noise & hum: DC at the analyzer's inputs",
+   "paras": [
+    "The DC the analyzer's own inputs read. They are AC-coupled, so a device's DC does not show here."
+   ]
+  },
+  "card_imd": {
+   "title": "Intermodulation: Intermodulation",
+   "paras": [
+    "The products of the two tones against the reference tone, every order read summed as the card's Detail says, in dB and per cent. Each product is a row under Every reading."
+   ]
+  },
+  "card_imd_orders": {
+   "title": "Intermodulation: An order's products",
+   "paras": [
+    "The products of one order against the reference tone: d2 the first pair beside it, d3 the second. Under the noise, the bound it lies below; not read, why."
+   ]
+  },
+  "card_imd_higher": {
+   "title": "Intermodulation: Higher orders",
+   "paras": [
+    "The largest of the orders above the third that stands clear of the floor, and which order it is. With none clear, the largest of their bounds."
+   ]
+  },
+  "card_imd_amfm": {
+   "title": "Intermodulation: AM and FM parts",
+   "paras": [
+    "The sidebands round the high tone split into the part that moves its level (AM) and the part that moves its timing (FM), each against the high tone."
+   ]
+  },
+  "card_imd_tones": {
+   "title": "Intermodulation: The two tones",
+   "paras": [
+    "Each tone's level as it came back at the analyzer's inputs, the ratio between them as the standard sets it."
+   ]
+  },
+  "card_imd_level": {
+   "title": "Intermodulation: Level, peak as a sine",
+   "paras": [
+    "The output level given as the sine with the same peak, in watts into the load the run named or else in dBV. A two-tone or multitone signal is set by its peak."
+   ]
+  },
+  "card_mt": {
+   "title": "Intermodulation: Multitone TD+N",
+   "paras": [
+    "Distortion and noise read in the gaps between the multitone's tones, against the tones. Each gap is a row under Every reading."
+   ]
+  },
+  "card_mt_orders": {
+   "title": "Intermodulation: Even and odd orders",
+   "paras": [
+    "The products alone in the gaps where even orders land, and where odd ones do, the noise taken off. Together they are the distortion of TD+N."
+   ]
+  },
+  "card_mt_noise": {
+   "title": "Intermodulation: Noise with the tones playing",
+   "paras": [
+    "The noise read between the products while the tones play, against the tones. Above the noise with nothing playing, it is noise that comes with the signal."
+   ]
+  },
+  "card_mt_xtalk": {
+   "title": "Intermodulation: Multitone crosstalk",
+   "paras": [
+    "The multitone played on one output alone, and the most of it heard on the other channel at any tone, each way."
+   ]
+  },
+  "card_mt_snr": {
+   "title": "Intermodulation: Multitone SNR",
+   "paras": [
+    "The tones' RMS against the noise with nothing playing; beside it, what a sine of the same peak would give."
+   ]
+  },
+  "card_mt_flat": {
+   "title": "Intermodulation: Response across the tones",
+   "paras": [
+    "The lowest or highest tone against the tone nearest 1 kHz: how flat the device is over the multitone's band."
+   ]
+  },
+  "card_npr": {
+   "title": "Intermodulation: Noise power ratio",
+   "paras": [
+    "Pink noise with three notches: the noise beside a notch against what the device fills it with. The worst notch is the card's; each notch is a row under Every reading."
+   ]
+  },
+  "card_imd_sweep": {
+   "title": "Intermodulation: IMD over a sweep",
+   "paras": [
+    "Intermodulation read at each step of a sweep over level or frequency, the worst and the best of them and where. Each step is a row under Every reading."
+   ]
+  },
+  "card_imd_at1": {
+   "title": "Intermodulation: Output where IMD reaches 1 %",
+   "paras": [
+    "The device's output level, as the sine with the same peak, at which IMD first rises through 1 %, refined between the steps either side where the sweep did so."
+   ]
+  },
+  "card_trend_level": {
+   "title": "Readings over time: The level over time",
+   "paras": [
+    "The level read at each reading: its change from the first to the last, its highest less its lowest, and its largest jump between two readings in a row."
+   ]
+  },
+  "card_trend_thdn": {
+   "title": "Readings over time: THD+N over time",
+   "paras": [
+    "THD+N read at each reading against the tone, its highest and lowest and when each was read."
+   ]
+  },
+  "card_trend_balance": {
+   "title": "Readings over time: Balance",
+   "paras": [
+    "The right input's level less the left's at each reading, at its largest. It is read from the tone's own level where a tone plays."
+   ]
+  },
+  "card_trend_freq": {
+   "title": "Readings over time: Frequency over time",
+   "paras": [
+    "The mean frequency of the largest tone over the readings, and how far it wandered, in parts per million."
+   ]
+  },
+  "card_trend_dc": {
+   "title": "Readings over time: DC over time",
+   "paras": [
+    "How far the DC at the analyzer's inputs moved over the readings. The inputs are AC-coupled, so only a change shows."
+   ]
+  },
+  "card_trend_stats": {
+   "title": "Readings over time: A statistic over the readings",
+   "paras": [
+    "One figure of a quantity over every reading of the run, each channel's own. Each reading is a row under Every reading."
+   ]
+  },
+  "card_trend_glitch": {
+   "title": "Readings over time: Glitches",
+   "paras": [
+    "Clicks and dropouts counted in every block read, not only those kept as readings."
+   ]
+  },
+  "card_trend_points": {
+   "title": "Readings over time: Readings",
+   "paras": [
+    "How many readings the run kept, over how long, and how far apart."
+   ]
+  },
+  "card_dac_idle": {
+   "title": "Noise & hum, DAC: Idle channel noise",
+   "paras": [
+    "The DAC playing digital zero as dither alone, read through the CCIR-RMS weighting in the band. Beside it the same on codes of exactly zero, where a DAC that mutes reads lower."
+   ]
+  },
+  "card_dac_mains": {
+   "title": "Noise & hum, DAC: Mains hum on a DAC's output",
+   "paras": [
+    "The mains and its multiples on the DAC's output while it plays digital zero, each line a row under Every reading."
+   ]
+  },
+  "card_dac_own": {
+   "title": "Noise & hum, DAC: Above the analyzer's own",
+   "paras": [
+    "How far the idle noise stands above the analyzer's own noise, from its characterisation for these inputs. Under 9.5 dB part of what is read is the analyzer's."
+   ]
+  },
+  "card_dac_ownnoise": {
+   "title": "Noise & hum, DAC: The DAC's own noise",
+   "paras": [
+    "The noise of the DAC's output with the signal's own dither taken out, at digital zero and under a −60 dBFS tone."
+   ]
+  },
+  "card_dac_diff": {
+   "title": "Intermodulation, DAC: Difference-frequency distortion",
+   "paras": [
+    "The products of 18 and 20 kHz near 2 kHz and its neighbours, against the tones. Each product is a row under Every reading."
+   ]
+  },
+  "card_dac_mod": {
+   "title": "Intermodulation, DAC: Modulation distortion",
+   "paras": [
+    "The sidebands of 41 Hz on 7.993 kHz, against the high tone. Each product is a row under Every reading."
+   ]
+  },
+  "card_dac_pairs": {
+   "title": "Intermodulation, DAC: A pair's products",
+   "paras": [
+    "Every product of the pair over the noise, summed against its tones. Each product is a row under Every reading."
+   ]
+  },
+  "card_dac_multi": {
+   "title": "Intermodulation, DAC: Multitone on a DAC",
+   "paras": [
+    "What lies between the multitone's tones against them, and the worst single gap."
+   ]
+  },
+  "card_dac_phase": {
+   "title": "Intermodulation, DAC: Phase and delay",
+   "paras": [
+    "The phase's largest departure from a straight line over the band, and how much the group delay varies across it."
+   ]
+  },
+  "card_dac_gain": {
+   "title": "Readings over time, DAC: Gain stability",
+   "paras": [
+    "How far the DAC's gain moved over the run, the tone read again and again. Each reading is a row under Every reading."
+   ]
+  },
+  "card_dac_clock": {
+   "title": "Readings over time, DAC: The DAC's clock",
+   "paras": [
+    "The DAC's sample clock against the analyzer's, in parts per million, how it drifted, and how far the blocks' timing scatters about the fit."
+   ]
+  },
   "check_runclip": {
    "hover": "The analyzer's input clipped while the run read.",
    "title": "Input clipped on a reading",

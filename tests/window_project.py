@@ -1,13 +1,15 @@
 """A project with one run of each analogue measurement, on the simulated analyzer, for the tests that read every page
 of the window as it is drawn: a 20 dB amplifier into 8 ohms with some hum, the hookup confirmed, then Noise & hum,
 Frequency response, both stepped sweeps, Square & triangle, Intermodulation, Crosstalk, Output impedance (its load
-swapped half-way, as a person would) and Level & distortion, each run once. Nothing of the person's."""
+swapped half-way, as a person would), Readings over time and Level & distortion, each run once; and a converter whose
+DAC page shows its check, with a run of its Noise & hum, Intermodulation and Readings over time kept beside it.
+Nothing of the person's."""
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
-RUNS = ("noise", "fr", "tvf", "tvl", "wave", "imd", "xtalk", "zout", "thd")
+RUNS = ("noise", "fr", "tvf", "tvl", "wave", "imd", "xtalk", "zout", "trend", "thd")
 
 
 def serve_analogue(tmp: Path):
@@ -29,7 +31,8 @@ def serve_analogue(tmp: Path):
     ctl.patch_settings({"session": {"load": 8}, "thd": {"drive": "Output watts", "outW": 1.0, "range": "Auto"},
                         "zout": {"load2": 4, "pts": "ISO3", "fft": 8192},
                         "tvl": {"drive": "Output watts", "fromW": 0.05, "toW": 10.0, "step": 1.0, "stopAt": 10},
-                        "fr": {"drive": "Output volts", "outV": 2.83, "range": "Auto"}})
+                        "fr": {"drive": "Output volts", "outV": 2.83, "range": "Auto"},
+                        "trend": {"duration": 4.0, "every": 1, "fft": 8192}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
     for m in RUNS:
         job = ctl.run(m)
@@ -66,5 +69,16 @@ def serve_converter(tmp: Path):
             break
         ctl.continue_job(job["id"], by="the test")
     assert ctl.job_info(job["id"])["state"] == "done", ctl.job_info(job["id"])
+    # a converter's Noise & hum, Intermodulation and Readings over time, as a DAC run of each keeps them (the
+    # fixtures beside tests/test_present_pages.py: their recordings are not kept, so nothing is analysed again)
+    import gzip
+    import json
+    from app import engine as E
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    for m in ("noise", "imd", "trend"):
+        with gzip.open(here / f"pages_dc_{m}.json.gz", "rt", encoding="utf-8") as f:
+            r = json.load(f)
+        info = ctl.session.add_run(m, r.get("settings") or ctl.settings, E.Raw(m, 48000, {}), r["results"], r.get("verdict"))
+        ctl.open_run(info["id"])
     ctl.set_view({"page": "dac"})
     return ctl, srv

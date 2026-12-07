@@ -79,7 +79,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
         f["tile"] = ((None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else
                      ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"].lstrip("#"))) if dac else
-                     f.get("topic") if m in TABLED else FIGURE_TILE.get(f["id"]))
+                     f.get("tile", f.get("topic")) if m in TABLED else FIGURE_TILE.get(f["id"]))
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
