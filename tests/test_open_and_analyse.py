@@ -27,14 +27,14 @@ def saved(tmp_path):
     path = Path(c.session.path)
     pj = json.loads((path / "project.json").read_text(encoding="utf-8"))
     ids = {}
-    runs = [("aw_tvf", None), ("dc_tvf", None), ("dx_xtalk", None), ("dc_tvf", "noise")]
+    runs = [("aw_tvf", None), ("dc_tvf", None), ("dx_xtalk", None), ("dc_tvf", "nmod")]
     (path / "runs").mkdir(exist_ok=True)
     for i, (name, as_meas) in enumerate(runs, start=1):
         r = copy.deepcopy(rec(name))
         if as_meas:                             # a digital run of a page not built on its presentation, made by this version
             r["meas"] = as_meas
             r["settings"]["dac"] = dict(c.settings["dac"])
-            r["settings"]["noise"] = dict(c.settings["noise"])
+            r["settings"]["nmod"] = dict(c.settings["nmod"])
             r["appVersion"] = APP_VERSION
         rid = f"r{i:04d}"
         r["id"] = rid
@@ -71,13 +71,14 @@ def test_opening_through_open_run_never_analyses_a_recording(saved, monkeypatch)
 
 
 def test_a_digital_run_whose_reads_changed_is_analysed_on_opening_and_one_whose_limits_changed_is_not(saved, monkeypatch):
-    """The other page's digital run: a limit or the frequency axis is no input to a digital run's readings (opened from
-    its record); its band edge is (analysed again, as before: a path docs/api.md lists)."""
+    """The other page's digital run (a DAC page of its own, not yet built on its presentation; Noise & hum was this
+    page until 0.12.0): a limit or the frequency axis is no input to a digital run's readings (opened from its record);
+    its band edge is (analysed again, as before: a path docs/api.md lists)."""
     from app import engine as E
     c, ids = saved
-    rid = ids["noise"]
+    rid = ids["nmod"]
     calls = []
-    monkeypatch.setitem(E.ANALYSE, "noise", lambda raw, s: calls.append(1) or c.session.run_record(rid)["results"])
+    monkeypatch.setitem(E.ANALYSE, "nmod", lambda raw, s: calls.append(1) or c.session.run_record(rid)["results"])
     monkeypatch.setattr(c.session, "raw", lambda r: object())
     c.patch_settings({"limits": {"on": True}})
     c.open_run(rid)

@@ -600,14 +600,16 @@
       await settled('noise.avg');
       const r = await runOnce('noise');
       await until('its spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
-      // hum and hiss on a tile, and the hum by itself over two cycles of the mains
-      const ht = $('[data-tile="hum_hiss"]');
-      if (!ht || !/hiss/.test(ht.textContent) || r.results.channels.L.hiss === undefined) throw new Error('hum and hiss: ' + (ht && ht.textContent));
-      // [design F4/F5 2, 5]: the window's four costs and the averages in effect beside the readings, each block its own
+      // the hum and the noise without it on cards of their own, and the hum by itself over two cycles of the mains
+      const ht = await until('the hum and the hiss', () => $('#tiles .pc[data-fig="hum"]') && $('#tiles .pc[data-fig="hiss"]'));
+      if (!ht || r.results.channels.L.hiss === undefined) throw new Error('hum and hiss: ' + (ht && ht.textContent));
+      // [design F4/F5 2, 5]: the window's four costs and the averages in effect in the noise's Detail, each block its own
       // capture in a run
-      const av = $('[data-tile="averaging"]'), wc = $('[data-tile="window_costs"]');
-      if (!av || !/0 %: 2 averages, each block its own capture/.test(av.textContent) || !/each block its own capture/.test(QA.graph.model().hint)) throw new Error('the averages in effect: ' + (av && av.textContent) + ' · ' + QA.graph.model().hint);
-      if (!wc || !/side lobe/.test(wc.textContent) || !/noise bandwidth \d/.test(wc.textContent)) throw new Error('the window’s costs: ' + (wc && wc.textContent));
+      await click('#tiles .pc[data-fig="noise"] [data-act="present-detail"]');
+      const av = await until('the noise card’s detail', () => $('#tiles .detail'));
+      if (!/0 %: 2 averages, each block its own capture/.test(av.textContent) || !/each block its own capture/.test(QA.graph.model().hint)) throw new Error('the averages in effect: ' + av.textContent.slice(0, 300) + ' · ' + QA.graph.model().hint);
+      if (!/side lobe/.test(av.textContent) || !/noise bandwidth \d/.test(av.textContent)) throw new Error('the window’s costs: ' + av.textContent.slice(0, 300));
+      await click('#tiles .detail [data-act="present-detail"]');
       await click('[data-set="noise.view"][data-v="Hum"]');
       const hm = await until('the hum graph', () => QA.graph.model() && QA.graph.model().kind === 'hum' && QA.graph.model());
       if (!/two cycles of the mains/.test(hm.hint) || hm.series.length < 1) throw new Error('the hum graph: ' + hm.hint);
@@ -930,7 +932,7 @@
       // a noise reading has no steps to count: its bar runs on the time it is expected to take
       await nav('noise');
       const was = { fft: QA.settings().noise.fft, avg: QA.settings().noise.avg };
-      await until('the run before, on show', () => QA.graph.model() && $('#tiles .tile .tval') && !$('#tiles').classList.contains('stale'));
+      await until('the run before, on show', () => QA.graph.model() && $('#tiles .tval') && !$('#tiles').classList.contains('stale'));
       const run0 = QA.S.results.noise.runId;
       await QA.api('PATCH', '/api/v1/settings', { noise: { fft: 65536, avg: 8 } });           // eleven seconds of listening: long enough to look
       await until('the setting', () => QA.settings().noise.avg === 8);
@@ -1580,7 +1582,7 @@
       await nav('noise');
       await QA.set('noise', 'floors', 'Off');
       await runOnce('noise', 60000);
-      const ownT = await until('the tile: above the analyzer’s own', () => $('[data-tile="baseline"]'));
+      const ownT = await until('the card: above the analyzer’s own', () => $('#tiles .pc[data-fig="ownMargin"]'));
       if (!QA.S.results.noise.own || !QA.S.results.noise.own.close) throw new Error('the loopback against its own baseline: ' + ownT.textContent);
       await click('[data-act="nav"][data-page="recipes"]');
       await until('the recipes again', () => $('.recipe-card'));
@@ -1959,8 +1961,8 @@
       return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
     def('tiles: one hidden, remembered, and all back', async () => {
-      await nav('noise');                                            // (Level & distortion has cards: its own step)
-      // the run on show may still be arriving (its tile against the analyzer's baseline with it): count once it has stood still
+      await nav('fr');                                               // (the pages with cards have their own step)
+      // the run on show may still be arriving: count once it has stood still
       let n0 = -1, since = 0;
       await until('the tiles to stand still', () => { const n = $$('#tiles .tile').length; if (n !== n0) { n0 = n; since = Date.now(); } return n > 0 && Date.now() - since > 800; });
       await click('#tiles [data-act="tiles-edit"]');
@@ -1971,11 +1973,11 @@
       await click('#tiles .tiles-bar [data-act="tiles-edit"]');
       await until('one tile fewer', () => $$('#tiles .tile').length === n0 - 1 && !$('#tiles [data-act="tile-toggle"]') && /1 hidden/.test($('#tiles .tiles-choose').textContent));
       await nav('thd');
-      await nav('noise');
-      // judged by the page's own count of hidden tiles: the number of tiles can move while late results arrive (the tile against the analyzer's own)
+      await nav('fr');
+      // judged by the page's own count of hidden tiles: the number of tiles can move while late results arrive
       await until('the page remembers: 1 hidden', () => /1 hidden/.test(($('#tiles .tiles-choose') || {}).textContent || ''), 4000);
       let kept = null;
-      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.noise; } catch (e) { /* private mode */ }
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.fr; } catch (e) { /* private mode */ }
       await click('#tiles [data-act="tiles-edit"]');
       await click('#tiles [data-act="tiles-all"]');
       await click('#tiles .tiles-bar [data-act="tiles-edit"]');

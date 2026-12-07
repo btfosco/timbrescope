@@ -1755,8 +1755,9 @@
     const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)) }) }) }) }) : res; };
     // overlays of another run and a second pane are not drawn on a DAC run's page: each said so in the legend
     const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
-    if (v !== 'spectrum' && v !== 'kept') {
-      // every view from the run's own series of it (an older run's from its procedures'), the tone's alone where one is chosen
+    if ((v !== 'spectrum' && v !== 'kept') || !((P.viewOf(page) || {}).per)) {
+      // every view from the run's own series of it (an older run's from its procedures'), the tone's alone where one is
+      // chosen; a spectrum the run kept of no one tone, whole
       const M = genericModel(page, only(v), v);
       if (M && st && v === 'density') M.title += ' · ' + st.name;
       return leftOut(M);

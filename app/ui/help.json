@@ -434,13 +434,13 @@
    ]
   },
   "points": {
-   "hover": "How many tones the sweep plays, and where.",
-   "title": "Points",
+   "hover": "How many steps the sweep plays, and at which frequencies.",
+   "title": "Steps",
    "paras": [
-    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (25, 40, 63, 100 Hz and on, 15 tones to 16 kHz). More points, more detail and more time. The 2/3-octave series is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the points; it starts at 25 Hz and ends at 16 kHz, and the readings at its ends are named for those tones. A tone sits on the nearest FFT bin, so an end tone can land beside its nominal frequency (the third-octave series’ 20 Hz tone plays at about 20.5 Hz): a reading named for 20 Hz or 20 kHz is then taken at that tone, and says where.",
-    "Any number per octave and Any number of points take your own figure: 24 per octave for a fine curve, 200 points across a narrow span to follow a resonance.",
-    "Your own list plays exactly the frequencies you type, in the order typed, From and To aside: 20, 50, 100, 1k, 10k, 20k. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put points where a device does something.",
-    "With a DAC as the source, the frequency sweep and crosstalk sweep the band AES17 names, from 20 Hz to the upper band-edge, From and To aside: the 1/3-octave choice plays AES17’s sweep by third octaves and the 2/3-octave choice its sweep by octaves; any other choice plays your points with 20 Hz and the band’s top added where missing (and 997 Hz, the reference, in the frequency sweep)."
+    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (25, 40, 63, 100 Hz and on, 15 tones to 16 kHz). More steps, more detail and more time. The 2/3-octave series is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the steps; it starts at 25 Hz and ends at 16 kHz, and the readings at its ends are named for those tones. A tone sits on the nearest FFT bin, so an end tone can land beside its nominal frequency (the third-octave series’ 20 Hz tone plays at about 20.5 Hz): a reading named for 20 Hz or 20 kHz is then taken at that tone, and says where.",
+    "Any number per octave and Any number of steps take your own figure: 24 per octave for a fine curve, 200 steps across a narrow span to follow a resonance.",
+    "Your own list plays exactly the frequencies you type, in the order typed, From and To aside: 20, 50, 100, 1k, 10k, 20k. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put steps where a device does something.",
+    "With a DAC as the source, the frequency sweep and crosstalk sweep the band AES17 names, from 20 Hz to the upper band-edge, From and To aside: the 1/3-octave choice plays AES17’s sweep by third octaves and the 2/3-octave choice its sweep by octaves; any other choice plays your steps with 20 Hz and the band’s top added where missing (and 997 Hz, the reference, in the frequency sweep)."
    ]
   },
   "spacing": {
@@ -4000,7 +4000,7 @@
    "hover": "An input played to read no signal.",
    "title": "Input heard no signal",
    "paras": [
-    "Shown when an input played to read no signal: its level and gain are not read. Check its cable, then measure again.",
+    "Shown when an input played to read no signal: its readings there are left out, its level and gain among them. Check its cable, then measure again.",
     "Earlier versions called this check “Each input hears”."
    ]
   },
@@ -4056,6 +4056,69 @@
    "paras": [
     "An older run kept its after-run notes without saying which check made them. Its words are shown as they were kept.",
     "Earlier versions called this check “After-run note”."
+   ]
+  },
+  "check_runclip": {
+   "hover": "The analyzer's input clipped while the run read.",
+   "title": "Input clipped on a reading",
+   "paras": [
+    "Shown when the analyzer's input clipped while the run read: what it read then is the input clipping, not the device. Choose a higher Range, dBV and measure again."
+   ]
+  },
+  "check_imdmains": {
+   "hover": "Whether hum or supply ripple falls where a product is read.",
+   "title": "Products clear of the mains",
+   "paras": [
+    "Shown when the low tone, a product or a sideband the IMD reading counts falls on the mains or one of its multiples. Hum or the device's supply ripple there reads as IMD, so the figure may read high. A low tone clear of the mains avoids it; for SMPTE, SMPTE low tone: Off the mains does that."
+   ]
+  },
+  "check_imdbins": {
+   "hover": "Whether the multitone's tones sit on bins of their own.",
+   "title": "Each tone on a bin of its own",
+   "paras": [
+    "The multitone's tones each sit on a bin of their own, an odd number of bins apart. Where the FFT's bins are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a larger FFT size, or a lower rate, spaces them."
+   ]
+  },
+  "check_imdhum": {
+   "hover": "Whether each hum line could be fitted and taken out.",
+   "title": "Hum taken out of the gaps",
+   "paras": [
+    "The hum lines in the multitone's spectrum are fitted and taken out of the gaps between the tones. Shown when a line could not be fitted or taken out: the hum, and the readings that count it, are then not given or are read with it."
+   ]
+  },
+  "check_nprhum": {
+   "hover": "Whether hum or another line fills a notch of the noise.",
+   "title": "Notches clear of hum",
+   "paras": [
+    "Each notch of the noise should hold only what the device adds. Shown when hum or another line fills a notch, so its figure is a bound, or when a notch lies so near the mains' multiples that hum there can't be told from distortion; a larger FFT size separates them."
+   ]
+  },
+  "check_imdorder": {
+   "hover": "Whether each product an order counts was read on its own.",
+   "title": "Every product read apart",
+   "paras": [
+    "An order's figure adds up its products. Shown when a product lies on a tone, a harmonic or another product: it is left out, so that order reads low, or the order is not read for this pair at all."
+   ]
+  },
+  "check_imdgraded": {
+   "hover": "Whether each channel's IMD could be held against the limit.",
+   "title": "Graded against the IMD limit",
+   "paras": [
+    "With limits on, each channel's IMD is held against the limit. Shown when a channel could not be: nothing came back on it, a figure is not given, or what lies under the noise could take it over."
+   ]
+  },
+  "check_imdstop": {
+   "hover": "Whether the IMD level sweep stopped before its last step.",
+   "title": "Level sweep ran to its end",
+   "paras": [
+    "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: the steps it read are kept, and a sweep that ends short of its target output says so here."
+   ]
+  },
+  "check_trendstop": {
+   "hover": "Whether the run was stopped before the time set.",
+   "title": "Ran for the time set",
+   "paras": [
+    "Shown when the run was stopped before the time set. The readings so far are kept and drawn; run it again for the whole time."
    ]
   },
   "check_retake": {

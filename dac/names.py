@@ -323,6 +323,16 @@ _LONE = ("lone", "Lone bands given as bounds", "Sweep bands over the floor with 
 _FLOOR = ("floor", "Crosstalk above the floor", "Whether any crosstalk stood clear of the analyzer's floor.")
 _DRIVE = ("drive", "Level reached at each output", "Whether each output reached the level set at the device.")
 _GRADED = ("graded", "Graded against the limit", "Whether a bound settles the crosstalk limit either way.")
+# Noise & hum, Intermodulation and Readings over time (app.engine.analyse_noise, app.imd.analyse, app.trend.analyse)
+_RUNCLIP = ("runclip", "Input clipped on a reading", "The analyzer's input clipped while the run read.")
+_IMDMAINS = ("imdmains", "Products clear of the mains", "Whether hum or supply ripple falls where a product is read.")
+_IMDBINS = ("imdbins", "Each tone on a bin of its own", "Whether the multitone's tones sit on bins of their own.")
+_IMDHUM = ("imdhum", "Hum taken out of the gaps", "Whether each hum line could be fitted and taken out.")
+_NPRHUM = ("nprhum", "Notches clear of hum", "Whether hum or another line fills a notch of the noise.")
+_IMDORDER = ("imdorder", "Every product read apart", "Whether each product an order counts was read on its own.")
+_IMDGRADED = ("imdgraded", "Graded against the IMD limit", "Whether each channel's IMD could be held against the limit.")
+_IMDSTOP = ("imdstop", "Level sweep ran to its end", "Whether the IMD level sweep stopped before its last step.")
+_TRENDSTOP = ("trendstop", "Ran for the time set", "Whether the run was stopped before the time set.")
 ANALOGUE = {
     "sweep.points_left_out": _RETAKE, "sweep.points_retaken": _RETAKE,           # engine.proof_checks
     "sweep.never_settled": _SETTLE,                                              # engine._sweep_checks
@@ -365,9 +375,57 @@ ANALOGUE = {
     "sweep.left_off_mains": _MAINS, "sweep.louder_other_mains": _MAINS, "xtalk.hum_bounds": _MAINS,
     "outside.rectangle": _LEAK, "outside.window_leaks": _LEAK, "xtalk.unheard": _HEARD, "xtalk.unheard_some": _HEARD,
     "band.reach": _BAND, "input.out_of_band": _OOB, "input.peak": _INPEAK,       # engine.band_check, input checks
+    # (kept without an id by their producers: UNNAMED_CHECKS reads each by its opening words)
+    "run.clipped": _RUNCLIP, "imd.low_on_mains": _IMDMAINS, "imd.product_on_mains": _IMDMAINS,
+    "imd.sidebands_on_mains": _IMDMAINS, "imd.bins_coarse": _IMDBINS, "imd.hum_unread": _IMDHUM, "imd.hum_left": _IMDHUM,
+    "imd.not_given": _IMDHUM, "npr.line_in_notch": _NPRHUM, "npr.near_mains": _NPRHUM, "npr.other_mains": _NPRHUM,
+    "imd.product_shared": _IMDORDER, "imd.product_unread": _IMDORDER, "imd.unheard": _HEARD, "imd.ungraded": _IMDGRADED,
+    "imd.stopped": _IMDSTOP, "imd.short_of_target": _IMDSTOP, "trend.stopped": _TRENDSTOP,
 }
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
 ANALOGUE_UNNAMED = ("note", "Note kept with the run", "Something the run noticed after it ended, in its own words.")
+# the after-run checks of Noise & hum, Intermodulation and Readings over time that their producers keep without an id:
+# each read by the words its producer always opens it with (app.engine.analyse_noise, app.imd.analyse and
+# one_product_checks, app.engine.imd_judged, app.trend.analyse), as the check it is: (pattern, id, reason). Only those
+# pages' checks are read so; one that matches none is a note kept with the run, its words as they are.
+UNNAMED_CHECKS = {
+    "noise": ((re.compile(r"^A line stands at [\d.]+ Hz and none near"), "mains.other", "mains-other"),
+              (re.compile(r"^The input clipped"), "run.clipped", "clipped")),
+    "imd": ((re.compile(r"^The input clipped"), "run.clipped", "clipped"),
+            (re.compile(r"^The low tone \([\d.]+ Hz\) sits on "), "imd.low_on_mains", "low-tone-on-mains"),
+            (re.compile(r" lies on the \w+ multiple of the [\d.]+ Hz mains: a hum or buzz line there reads as "), "imd.product_on_mains",
+             "product-on-mains"),
+            (re.compile(r"^Orders? [\d, and]+ of the sidebands \("), "imd.sidebands_on_mains", "sidebands-on-mains"),
+            (re.compile(r"^Lines stand at [\d.]+ Hz multiples"), "mains.other", "mains-other"),
+            (re.compile(r"^The bins are [\d.]+ Hz wide at this FFT size"), "imd.bins_coarse", "bins-coarse"),
+            (re.compile(r"a hum line lies almost on a bin of its own"), "imd.hum_unread", "hum-unread"),
+            (re.compile(r"a hum line near .+ couldn't be taken out"), "imd.hum_left", "hum-left"),
+            (re.compile(r"^(?:[LR](?: and [LR])?: )?TD\+N isn't given at "), "imd.not_given", "not-given"),
+            (re.compile(r"notch holds a (?:hum )?line"), "npr.line_in_notch", "line-in-notch"),
+            (re.compile(r"notch is \d+ bins, .*hum there can't be told from distortion"), "npr.near_mains", "notch-near-mains"),
+            (re.compile(r"the notches hold hum on [\d.]+ Hz mains"), "npr.other_mains", "mains-other"),
+            (re.compile(r"^d\d+ is read from "), "imd.product_shared", "product-shared"),
+            (re.compile(r"^d\d+ isn't read for this pair"), "imd.product_unread", "product-unread"),
+            (re.compile(r"^IN [LR]: none of the signal played is on this input"), "imd.unheard", "unheard"),
+            (re.compile(r"^[LR]: .*\bso [LR] is not graded\.$", re.S), "imd.ungraded", "ungraded"),
+            (re.compile(r"^the input overloaded on its "), "imd.stopped", "stopped-overload"),
+            (re.compile(r", above the [\d.]+ dB stop, at step \d+$"), "imd.stopped", "stopped-at-limit"),
+            (re.compile(r"^The sweep ends short of the target"), "imd.short_of_target", "short-of-target")),
+    "trend": ((re.compile(r"^The input clipped in \d+ reading"), "run.clipped", "clipped"),
+              (re.compile(r"^Stopped (?:early, .+ into .+|while it waited for the next reading): the readings so far are kept"),
+               "trend.stopped", "trend-stopped")),
+}
+
+
+def unnamed_check(meas: Optional[str], c: Dict[str, Any]) -> tuple:
+    """(id, reason) of a check of these pages kept without an id, read by its opening words; (None, None) for any other."""
+    if c.get("id") or meas not in UNNAMED_CHECKS:
+        return None, None
+    text = str(c.get("text") or "")
+    for rx, cid, reason in UNNAMED_CHECKS[meas]:
+        if rx.search(text):
+            return cid, reason
+    return None, None
 INFO.update({
     "clipped": "Shown when the analyzer's input clipped. Failed: the level, THD, THD+N and SNR are not the device's; "
                "choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the "
@@ -399,8 +457,8 @@ INFO.update({
                  "disagree; look at What's connected on the Project page, then at the cables.",
     "gain": "The device's gain at the tone, as this run read it, said beside the readings. It notes the figure and "
             "claims nothing either way.",
-    "heard": "Shown when an input played to read no signal: its level and gain are not read. Check its cable, then "
-             "measure again.",
+    "heard": "Shown when an input played to read no signal: its readings there are left out, its level and gain among "
+             "them. Check its cable, then measure again.",
     "ratings": "The output reached is held against the ratings of the parts named on the Project page (a load, a "
                "transformer). Failed: it went past one; let the part cool, lower the level or fit a part rated for it. "
                "Inconclusive: the input clipped, so the level reached is not known.",
@@ -462,6 +520,28 @@ INFO.update({
              "output fell short of that level, or went over it, by more than the trim allows.",
     "graded": "A worst figure known only as a bound can straddle the crosstalk limit: under it, it settles a pass; over "
               "it, it settles nothing. Shown when a channel is left ungraded for that.",
+    "runclip": "Shown when the analyzer's input clipped while the run read: what it read then is the input clipping, not "
+               "the device. Choose a higher Range, dBV and measure again.",
+    "imdmains": "Shown when the low tone, a product or a sideband the IMD reading counts falls on the mains or one of its "
+                "multiples. Hum or the device's supply ripple there reads as IMD, so the figure may read high. A low tone "
+                "clear of the mains avoids it; for SMPTE, SMPTE low tone: Off the mains does that.",
+    "imdbins": "The multitone's tones each sit on a bin of their own, an odd number of bins apart. Where the FFT's bins "
+               "are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a "
+               "larger FFT size, or a lower rate, spaces them.",
+    "imdhum": "The hum lines in the multitone's spectrum are fitted and taken out of the gaps between the tones. Shown "
+              "when a line could not be fitted or taken out: the hum, and the readings that count it, are then not given "
+              "or are read with it.",
+    "nprhum": "Each notch of the noise should hold only what the device adds. Shown when hum or another line fills a "
+              "notch, so its figure is a bound, or when a notch lies so near the mains' multiples that hum there can't be "
+              "told from distortion; a larger FFT size separates them.",
+    "imdorder": "An order's figure adds up its products. Shown when a product lies on a tone, a harmonic or another "
+                "product: it is left out, so that order reads low, or the order is not read for this pair at all.",
+    "imdgraded": "With limits on, each channel's IMD is held against the limit. Shown when a channel could not be: "
+                 "nothing came back on it, a figure is not given, or what lies under the noise could take it over.",
+    "imdstop": "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: "
+               "the steps it read are kept, and a sweep that ends short of its target output says so here.",
+    "trendstop": "Shown when the run was stopped before the time set. The readings so far are kept and drawn; run it "
+                 "again for the whole time.",
 })
 HOVER_MAX = 12                                  # words in a hover line (a test holds every one to it)
 
@@ -992,6 +1072,32 @@ REASONS = {
     "channel-gone": _r("failed", "no output", "A channel's output is gone.", "A channel's output is gone."),
     "procedure-failed": _r("failed", "stopped with an error", "A step of the analysis stopped with an error.",
                            "A procedure failed while it ran."),
+    "low-tone-on-mains": _r("inconclusive", "low tone on the mains", "The low tone sits on the mains or a multiple of it.",
+                            "The low tone sits on the mains: hum and ripple read as IMD."),
+    "product-on-mains": _r("inconclusive", "a product on the mains", "A product counted lies on a multiple of the mains.",
+                           "A product counted lies on a multiple of the mains."),
+    "sidebands-on-mains": _r("inconclusive", "sidebands on the mains", "Sidebands counted lie on multiples of the mains.",
+                             "Sidebands counted lie on multiples of the mains."),
+    "bins-coarse": _r("inconclusive", "bins too coarse", "The FFT's bins are too coarse for the tones' spacing.",
+                      "The bins are too coarse to space the lowest tones as planned.", "Raise FFT size, then measure again."),
+    "hum-unread": _r("noted", "hum level not known", "A hum line could not be fitted: its level is not given."),
+    "hum-left": _r("inconclusive", "hum line left in", "A hum line could not be taken out of the gaps.",
+                   "A hum line could not be taken out of the gaps it reaches."),
+    "not-given": _r("inconclusive", "TD+N not given", "TD+N is not given where hum lies on a tone.",
+                    "TD+N is not given at some steps."),
+    "line-in-notch": _r("inconclusive", "a line fills a notch", "A line, not distortion, fills a notch: its figure is a bound.",
+                        "A line fills a notch, so its figure is a bound."),
+    "notch-near-mains": _r("inconclusive", "notch near the mains", "A notch's bins lie near the mains' multiples.",
+                           "Hum in a notch can't be told from distortion.", "Raise FFT size, then measure again."),
+    "product-shared": _r("noted", "a product left out", "A product lies on another line and is left out."),
+    "product-unread": _r("noted", "an order not read", "No product of this order could be read apart."),
+    "ungraded": _r("missing", "not graded", "A channel could not be held against the limit.",
+                   "A channel could not be held against the IMD limit."),
+    "stopped-overload": _r("noted", "stopped at an overload", "The sweep stopped where the input overloaded."),
+    "stopped-at-limit": _r("noted", "stopped at its limit", "The sweep stopped once IMD passed the level set to stop at."),
+    "short-of-target": _r("noted", "ends short of target", "The sweep ends short of the output asked for."),
+    "trend-stopped": _r("missing", "stopped early", "Stopped before the time set: the readings so far are kept.",
+                        "Stopped before the time set.", "Run it again for the whole time."),
     "clipped": _r("failed", "input clipped", "The analyzer's input clipped during the reading.",
                   "The analyzer's input clipped.", "Choose a higher input range and measure again."),
     "over-rating": _r("failed", "over a part's rating", "The output went past a part's rating.",
@@ -1154,7 +1260,7 @@ def describe_unreasoned(word: str) -> Dict[str, Any]:
 
 # the analogue rows that appear only when their fault happened: named by the fault, never "… failed"
 FAULT_NOTES = ("clipped", "thdthdn", "window", "settled", "notch", "leakage", "apart", "tone", "bin", "heard", "mains",
-               "band", "oob", "inpeak")
+               "band", "oob", "inpeak", "runclip")
 
 
 def guards(family: Optional[str]) -> str:

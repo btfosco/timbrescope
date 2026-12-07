@@ -1,0 +1,197 @@
+"""Makes the fixtures of Noise & hum, Intermodulation and Readings over time beside this file, on the simulated
+analyzer, from the program as it stands (run from the repository's root: `python tests/fixtures/present/make_pages_fixtures.py
+<tmp> [an dc dx]`). Each is a run record as a project keeps it, with `own` (how it stands against the analyzer's own, as
+the page reads it), compressed (pages_<store>_<label>.json.gz), the columns of its spectra left out (the page's figures,
+tables and words are what these fixtures test):
+
+  an  a simulated power amplifier (20 dB, 8 ohms, some hum) after "Check the analyzer" kept a baseline in loopback:
+      Noise & hum unweighted RMS, with hum well above the noise, C-weighted, ITU-R 468 quasi-peak; Intermodulation by
+      SMPTE, CCIF, DIN, multitone and noise power ratio, an SMPTE sweep over level and a CCIF sweep over frequency;
+      Readings over time with a tone for 20 s, and one stopped half way through an hour
+  dc  a DAC played from test files by this computer's (simulated) player, PCM 48 kHz 24-bit, the analyzer characterised
+      in full: one run of each page
+  dx  the same DAC with the analyzer characterised by its shorted inputs alone, the noise page set to C weighting and
+      quasi-peak (which a DAC run does not read), and a dropout in one file of each page: in the -60 dBFS tone of the
+      noise run and a pair of the intermodulation run (no check can see either), and in the eleventh reading over time
+      (its stream check fails there)
+
+The fixtures beside this file were made by version 0.11.1, from its tag. Nothing plays a sound: the test files are
+played by the simulated player."""
+from __future__ import annotations
+
+import gzip
+import json
+import subprocess
+import sys
+import threading
+import time
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+import app.dacplayer as DP  # noqa: E402
+
+
+def _refuse(*a, **k):
+    raise RuntimeError("the fixtures play through the simulated player only")
+
+
+DP.AFPLAY = "/usr/bin/false"
+DP.subprocess = types.SimpleNamespace(**{k: getattr(subprocess, k) for k in dir(subprocess) if not k.startswith("__")})
+DP.subprocess.Popen = _refuse
+
+from app.controller import Controller  # noqa: E402
+from app.store import Store  # noqa: E402
+
+STATE = {"drop": None}
+_frames = DP.file_frames
+
+
+def _frames_played(path, container=None):
+    """A test file's codes as the simulated player sends them, with a dropout in the one file named."""
+    f, carrier, rate, bits = _frames(path, container)
+    if STATE["drop"] and STATE["drop"] in Path(path).name:
+        from dac.sim.faults import apply, fault
+        f = apply(f, bits, fault("dropout", at=len(f) // 2, count=480))
+        STATE["drop"] = None
+    return f, carrier, rate, bits
+
+
+DP.file_frames = _frames_played
+
+
+def _through(c, job, stop_after=None):
+    """A job to its end, each stop at the bench answered as a person would; stopped by hand after `stop_after` s."""
+    if stop_after:
+        threading.Thread(target=lambda: (time.sleep(stop_after), c.cancel_job(job["id"])), daemon=True).start()
+    while True:
+        while c.job_info(job["id"])["state"] not in ("waiting", "done", "failed", "cancelled"):
+            time.sleep(0.05)
+        j = c.job_info(job["id"])
+        if j["state"] != "waiting":
+            return j
+        p = j.get("prompt") or {}
+        c.continue_job(job["id"], by="the fixture maker", prompt=p.get("n"), **({"choice": "skip"} if p.get("needs") == "choice" else {}))
+        while c.job_info(job["id"])["state"] == "waiting":
+            time.sleep(0.05)
+
+
+def _strip(v, k=""):
+    if isinstance(v, float):
+        return float(f"{v:.7g}")
+    if isinstance(v, list):
+        return [_strip(x) for x in v]
+    if isinstance(v, dict):
+        return {kk: ([] if kk == "pts" and isinstance(x, list) else _strip(x, kk)) for kk, x in v.items()}
+    return v
+
+
+def _keep(c, store: str, label: str, m: str) -> None:
+    rid = c.current[m]
+    rec = c.session.run_record(rid)
+    rec.pop("raw", None)
+    rec["own"] = c.results(m).get("own")
+    g = (rec.get("results") or {}).get("graph") or {}
+    for k in ("spectrum", "bands", "waveform", "envelope", "mains", "spectrogram", "hum", "residual"):
+        if isinstance(g.get(k), dict):
+            g[k] = {}
+    with gzip.open(HERE / f"pages_{store}_{label}.json.gz", "wt", encoding="utf-8") as f:
+        json.dump(_strip(rec), f, ensure_ascii=False, default=str)
+    print(store, label, rid, flush=True)
+
+
+def _run(c, store, label, m, stop_after=None):
+    j = _through(c, c.run(m), stop_after)
+    assert j["state"] in (("done", "cancelled") if stop_after else ("done",)), j
+    _keep(c, store, label, m)
+
+
+def analogue(tmp: Path, store: str) -> None:
+    from qa403.dut import OutputStage
+    from qa403.fake import FakeAnalyzer
+    stage = OutputStage(r_ohm=1.1, l_h=25e-6, load_ohm=8.0)
+    hum = [(60.0, 3e-5), (180.0, 8e-6), (120.0, 2e-6), (17500.0, 1.5e-6)]
+    made, box = [], {"device": False}
+
+    def factory():
+        f = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=False, crosstalk_db_1k=-95.0,
+                         **(dict(dut_gain_db=20.0, dut_clip_v=12.0, dut_out=stage, hum=list(hum)) if box["device"] else {}))
+        made.append(f)
+        return f
+    c = Controller(Store(tmp / store / "d", config_dir=tmp / store / "c"), demo=True, fake_realtime=False, fake_factory=factory)
+    try:
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.new_project("Analyzer loopback", {"dut": "none"})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
+        assert _through(c, c.run_recipe("analyzer"))["state"] == "done"
+        c.disconnect()
+        box["device"] = True
+        c.new_project("Power amplifier", {"dut": "device", "device": "Power amplifier"})
+        c.connect()
+        c.patch_settings({"session": {"load": 8}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
+        _run(c, store, "noise", "noise")
+        made[-1].hum = [(60.0, 2e-3), (120.0, 4e-4), (180.0, 6e-4), (240.0, 1e-4), (300.0, 2e-4)]
+        _run(c, store, "noise_hum", "noise")
+        made[-1].hum = list(hum)
+        c.patch_settings({"noise": {"weight": "C"}})
+        _run(c, store, "noise_c", "noise")
+        c.patch_settings({"noise": {"weight": "468", "detector": "Quasi-peak"}})
+        _run(c, store, "noise_qp", "noise")
+        c.patch_settings({"noise": {"weight": "None", "detector": "RMS"}})
+        for std in ("SMPTE", "CCIF", "DIN", "Multitone", "NPR"):
+            c.patch_settings({"imd": {"std": std, "mode": "Single"}})
+            _run(c, store, "imd_" + std.lower(), "imd")
+        c.patch_settings({"imd": {"std": "SMPTE", "mode": "Sweep", "from": -30.0, "to": 0.0, "step": 6.0}})
+        _run(c, store, "imd_sweep", "imd")
+        c.patch_settings({"imd": {"std": "CCIF", "mode": "Frequency", "fStart": 4000.0, "fStop": 20000.0, "fPts": "3", "level": -10.0}})
+        _run(c, store, "imd_freq", "imd")
+        c.patch_settings({"trend": {"signal": "Tone", "duration": 20.0, "every": 1, "level": -20.0}})
+        _run(c, store, "trend", "trend")
+        c.patch_settings({"trend": {"duration": 3600.0, "every": 2}})
+        _run(c, store, "trend_stopped", "trend", stop_after=6.0)
+    finally:
+        c.shutdown()
+
+
+def dac(tmp: Path, store: str) -> None:
+    c = Controller(Store(tmp / store / "d", config_dir=tmp / store / "c"), demo=True, fake_realtime=False)
+    try:
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.connect()
+        c.qa.settle_s = 0.0
+        for rate in (48000, 96000, 192000):
+            c.patch_settings({"analyzer": {"rate": rate}})
+            hk = c.characterisation()["hookup"]
+            steps = ["shorted"] if store == "dx" else (["shorted", "loopback", "swap"] if rate == 48000 else ["loopback", "swap"])
+            j = _through(c, c.characterise(by="the fixture maker", confirm={"key": hk["key"], "checks": [True] * len(hk["checks"])},
+                                           steps=steps))
+            assert j["state"] == "done", j
+        c.patch_settings({"analyzer": {"rate": 48000}})
+        c.new_project("DAC, test files", {"dut": "none"})
+        c.patch_settings({"path": {"mode": "Unbalanced"}, "dac": {"source": "Test files", "checks": "Rate, level and continuity", "readS": 0.25},
+                          "trend": {"duration": 8.0, "every": 0}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
+        if store == "dx":
+            c.patch_settings({"noise": {"weight": "C", "detector": "Quasi-peak"}})
+        assert _through(c, c.run("dac"))["state"] == "done"
+        for m in ("noise", "imd", "trend"):
+            STATE["drop"] = {"noise": "t60", "imd": "pair-19-20k", "trend": "stab-10."}.get(m) if store == "dx" else None
+            _run(c, store, m, m)
+            STATE["drop"] = None
+    finally:
+        c.shutdown()
+
+
+def main() -> None:
+    tmp = Path(sys.argv[1])
+    for store in sys.argv[2:] or ["an", "dc", "dx"]:
+        (analogue if store.startswith("a") else dac)(tmp, store)
+
+
+if __name__ == "__main__":
+    main()

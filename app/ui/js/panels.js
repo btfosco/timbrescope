@@ -154,6 +154,8 @@
     },
   };
   // A panel; its title folds it away (the window remembers, page by page).
+  // a DAC run's rows of a panel it uses in part: only those it reads (or its display does), the rest left out
+  const digKeep = (meas, keys, rows) => (QA.isDigital(S) ? rows.filter((h) => keys.some((k) => String(h).indexOf('data-set="' + meas + '.' + k + '"') >= 0)) : rows);
   const panel = (title, topic, rows, chip) => {
     if (cr) {
       const keep = rows.filter(crOwn);
@@ -444,7 +446,7 @@
   const dacState = () => (QA.S.server && QA.S.server.dac) || {};
   const kHz = (r) => String(+(r / 1000).toFixed(r % 1000 ? 1 : 0)) + ' kHz';
   // What of its own page a digital run reads besides the dac group (app/settings.py DAC_GROUP_READS)
-  const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads' };
+  const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads', noise: 'Mains, the hum lines it looks for,' };
   // Where the signal comes from, and the device: the 'Signal from' rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
   const sourceRows = (pg) => {
@@ -718,7 +720,7 @@
       const dFr = QA.drive('fr');
       if (!dFr) gen.push(R.inp('fr', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       if (!noise) gen.push(emphRow('fr', F));
-      if (stepped) gen.push(R.sel('fr', 'ppo', 'Points', ptsOpts, 'points', np + ' tones from ' + QA.hzShort(F.start) + ' to ' + QA.hzShort(F.stop) + '.'), c.dwellRow('fr'));
+      if (stepped) gen.push(R.sel('fr', 'ppo', 'Steps', ptsOpts, 'points', np + ' tones from ' + QA.hzShort(F.start) + ' to ' + QA.hzShort(F.stop) + '.'), c.dwellRow('fr'));
       else if (noise) gen.push(R.seg('fr', 'noise', 'Noise', ['Pink', 'White'], 'fr_noise', F.noise === 'Pink' ? 'Equal energy per octave, like music: the bass well covered.' : 'Equal energy per hertz: the treble well covered, the bass thin.'),
         R.sel('fr', 'nfft', 'Block', [4096, 8192, 16384, 32768, 65536].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + m(c.rate / n, 1) + ' Hz steps' })), 'fr_noise', 'Finer steps follow the bass; ' + m(c.rate / F.nfft, 1) + ' Hz here.'),
         R.seg('fr', 'periodic', 'The noise', ['Periodic', 'Random'], 'fr_noise', per ? 'A new block of noise for each average, played twice and read the second time whole, with no window: exact at every bin, and hum averages out.' : 'Never repeats: read in windowed blocks overlapping by half; its coherence also shows distortion.'),
@@ -770,22 +772,22 @@
           ...(N.input === 'Terminated' ? [R.inp('noise', 'inputOhms', 'Terminated by', 'Ω', 'noise_input')] : [])], ['Off']),
         c.inputPanel('noise', null, true),
         c.bandPanel('noise'),
-        panel('Analysis', 'analysis', [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
+        panel('Analysis', 'analysis', digKeep('noise', ['fft', 'win', 'mains'], [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
           c.winRow('noise', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
           R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
           ...(N.avg > 1 ? [R.seg('noise', 'avgType', 'Averaging', ['Power', 'Exponential'], 'avg', N.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + N.avg + ', older ones fade.' : 'Every block counts the same.')] : []), c.liveRow('noise'),
           R.seg('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', { RMS: 'The power in the band: what every other reading here is.', 'Quasi-peak': 'As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.', Average: 'The rectified mean, as CCIR-ARM (Dolby) asks for: about 1 dB under the RMS on hiss.' }[N.detector]),
           ...(N.detector === 'Quasi-peak' ? [R.seg('noise', 'qpRead', 'Quasi-peak read as', ['Mean', 'Highest'], 'detector', N.qpRead === 'Highest' ? 'The most the meter reached over the record, as some instruments report it: higher, the longer the record.' : 'The meter’s average reading, where a needle settles on steady noise.')] : []),
           R.seg('noise', 'mains', 'Mains', [{ v: 50, label: '50 Hz' }, { v: 60, label: '60 Hz' }], 'mains', 'Hum lines looked for at ' + N.mains + ', ' + 2 * N.mains + ' and ' + 3 * N.mains + ' Hz.'),
-          R.seg('noise', 'floors', 'Floors on other ranges', ['On', 'Off', 'Every range'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions, on +6 and +42 dBV.' : N.floors === 'Every range' ? 'Eight short extra acquisitions, one on each input range.' : 'Only the measurement’s own range.')]),
-        panel('Display', 'display', [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),
+          R.seg('noise', 'floors', 'Floors on other ranges', ['On', 'Off', 'Every range'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions, on +6 and +42 dBV.' : N.floors === 'Every range' ? 'Eight short extra acquisitions, one on each input range.' : 'Only the measurement’s own range.')])),
+        panel('Display', 'display', digKeep('noise', ['fscale'], [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),
           ...(N.view === 'Bands' ? [R.seg('noise', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', N.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + N.rta + ' octave wide.')] : []),
           R.seg('noise', 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', N.fscale === 'Linear' ? 'Each hertz the same width: mains multiples like a comb.' : 'Each octave the same width, as hearing has it.'),
           R.sel('noise', 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram'].filter((v) => v !== N.view), 'panes', 'Another view of the same run, under the graph.'),
           R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? egHint('Noise', N.extGain, ': the device’s equivalent input noise.', false, N.units) : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
           R.seg('noise', 'density', 'Spectrum per root hertz', ['Off', 'On'], 'noise_density', N.density === 'On' ? 'dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.' : 'dBV per bin, as for tones: the floor falls 3 dB each time the FFT size doubles.'),
-          R.seg('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', N.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started. Catches a crackle the average hides.' : 'Off: the average alone.')])];
+          R.seg('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', N.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started. Catches a crackle the average hides.' : 'Off: the average alone.')]))];
     },
     zout(c) {
       const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, dut = S.session.dut === 'device';
@@ -810,7 +812,7 @@
         R.seg('zout', 'openOk', 'A pass with no load', [{ v: false, label: 'Not allowed' }, { v: true, label: 'Allowed: line stages' }], 'zout_open',
           Z.openOk ? 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' : 'A load on both passes: the safe choice for amplifiers.', Z.openOk ? 'warn' : (open ? 'bad' : ''))];
       const sweep = [R.inp('zout', 'start', 'From', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'To', 'Hz', 'fr_range'),
-        R.sel('zout', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones in each pass.'),
+        R.sel('zout', 'pts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones in each pass.'),
         ...c.driveRows('zout')].concat(d ? [] : [R.inp('zout', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1))]);
       const input = Z.side === 'Input', bal = c.w.out === 'balanced';
       const what = R.seg('zout', 'side', 'The impedance of', [{ v: 'Output', label: 'Its output' }, { v: 'Input', label: 'Its input' }], 'zin', input ? 'From a known resistor put in series with the generator, read at the device’s output.' : 'From the change in level between two loads.');
@@ -916,7 +918,7 @@
       const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;
       return [
         panel('Sweep', 'cmrr', [R.inp('cmrr', 'start', 'From', 'Hz', 'fr_range'), R.inp('cmrr', 'stop', 'To', 'Hz', 'fr_range'),
-          R.sel('cmrr', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones, twice: across the legs, then on both together.'),
+          R.sel('cmrr', 'pts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones, twice: across the legs, then on both together.'),
           R.inp('cmrr', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))].concat(c.outRows(X.level)), ['≈ ' + QA.secs(QA.estimate('cmrr')) + ' and your rewiring']),
         panel('Each step', 'stepped', [c.rangeRow('cmrr', X.level), c.dwellRow('cmrr'),
           R.sel('cmrr', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads deeper rejection: the floor falls 3 dB each doubling.')]),
@@ -927,16 +929,17 @@
     },
     trend(c) {
       const X = S.trend, tone = X.signal === 'Tone', lh = c.levelHint(X.level);
-      const per = Math.max(X.every, X.fft / c.rate), n = Math.floor(X.duration / per) + 1;
+      // (a DAC run reads a file of its own at least the DAC page's reading length apart)
+      const per = Math.max(X.every, QA.isDigital(S) ? +(S.dac || {}).readS || 0.25 : X.fft / c.rate), n = Math.floor(X.duration / per) + 1;
       return [
         panel('Signal', 'trend', [R.seg('trend', 'signal', 'Signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Listen only' }], 'trend', tone ? 'A tone plays the whole time, between readings too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
           .concat(tone ? [R.inp('trend', 'freq', 'Frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
-        panel(X.by === 'By hand' ? 'Readings' : 'Time', 'trend_time', [R.seg('trend', 'by', 'A reading', [{ v: 'Time', label: 'By the clock' }, { v: 'By hand', label: 'By hand' }], 'trend_hand', X.by === 'By hand' ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third reading on, ends the run.' : 'Readings at steady intervals, for as long as set.')]
+        panel(X.by === 'By hand' ? 'Readings' : 'Time', 'trend_time', digKeep('trend', ['duration', 'every'], [R.seg('trend', 'by', 'A reading', [{ v: 'Time', label: 'By the clock' }, { v: 'By hand', label: 'By hand' }], 'trend_hand', X.by === 'By hand' ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third reading on, ends the run.' : 'Readings at steady intervals, for as long as set.')]
           .concat(X.by === 'By hand' ? [R.inp('trend', 'what', 'What you step', '', 'trend_hand', X.what ? 'Asked for at each reading. Numbers place the readings on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Run for', 's', 'trend_time', QA.clock(X.duration) + (n > 20000 ? ': more than 20 000 readings, too many.' : ' · about ' + n + ' readings.'), n > 20000 ? 'bad' : '', n > 20000),
-          R.sel('trend', 'every', 'A reading every', [{ v: 0, label: 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
+          R.sel('trend', 'every', 'A reading every', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
           ], [R.sel('trend', 'fft', 'Block', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'One reading is one block: ' + QA.secs(X.fft / c.rate) + '.'),
           c.rangeRow('trend', tone ? X.level : NaN),
-          c.winRow('trend', c.winHint(X.win))])),
+          c.winRow('trend', c.winHint(X.win))]))),
         c.bandPanel('trend'),
         panel('Graph', 'trend_show', [R.sel('trend', 'show', 'Graph shows', tone ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC'], 'trend_show', { Balance: 'The right input’s level less the left’s.', Level: 'The RMS in the band.', 'THD+N': 'Distortion and noise against the tone.', THD: 'The harmonics alone.', Frequency: 'Of the largest tone, to a fraction of a bin.', DC: 'The average voltage at the input.' }[X.show]),
           R.txt('Kept', 'The readings, not the audio: the band, weighting and window belong to the run', 'var(--text-2)', 'trend')]),
@@ -948,7 +951,7 @@
       const rows = [R.seg('maxout', 'mode', 'Measure', [{ v: 'One frequency', label: 'One frequency' }, { v: 'Across frequency', label: 'Across frequency' }, { v: 'Burst', label: 'Burst' }], 'maxout_mode',
         { 'One frequency': 'The most the device gives at one tone.', 'Across frequency': 'The most it gives at each frequency: its power bandwidth.', Burst: 'Steady, then in 20-cycle bursts (after CEA-2006): dynamic headroom.' }[X.mode])]
         .concat(across ? [R.inp('maxout', 'start', 'From', 'Hz', 'fr_range'), R.inp('maxout', 'stop', 'To', 'Hz', 'fr_range'),
-          R.sel('maxout', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' frequencies, a search at each.')]
+          R.sel('maxout', 'pts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' frequencies, a search at each.')]
           : [R.inp('maxout', 'freq', 'Frequency', 'Hz', 'st_freq')])
         .concat([R.seg('maxout', 'metric', 'Maximum is where', ['THD+N', 'THD'], 'maxout_target', X.metric === 'THD' ? 'The harmonics alone: noise doesn’t count.' : 'Harmonics and noise together, the usual.'),
           R.sel('maxout', 'target', 'reaches', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' %  (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target', X.target === 1 ? 'The usual definition of rated power.' : ''),
@@ -970,13 +973,13 @@
       const rows = [R.seg('xtalk', 'method', 'Method', [{ v: 'Stepped', label: 'Stepped tones' }, { v: 'Sweep', label: 'Log sweep' }], 'xtalk_method', swept ? 'One sweep each way: seconds. Its floor rises 3 dB an octave.' : 'A steady tone at each frequency: the same floor across the band.'),
         R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
         swept ? R.sel('xtalk', 'len', 'Sweep length', [65536, 131072, 262144, 524288, 1048576].map((v) => ({ v, label: QA.kpts(v) + ' · ' + QA.secs(v / c.rate) })), 'fr_len', 'Longer reads further down: 3 dB a doubling.')
-          : R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones each way: the left output alone, then the right.'),
+          : R.sel('xtalk', 'pts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones each way: the left output alone, then the right.'),
         ...c.driveRows('xtalk')];
       if (!d) rows.push(R.inp('xtalk', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       if (QA.isDigital(S)) {
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
-          R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points'),
+          R.sel('xtalk', 'pts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points'),
           R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'stepped'),
           R.txt('Channels', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
@@ -1028,7 +1031,7 @@
       }
       if (I.std === 'Multitone' && I.mode === 'Single') rows.push(R.seg('imd', 'mtExtra', 'Crosstalk and SNR', ['On', 'Off'], 'imd_multi', I.mtExtra === 'On' ? 'Three more blocks: each output alone, then nothing playing.' : 'The one block only.'));
       if (I.mode === 'Frequency') rows.push(R.inp('imd', 'fStart', 'From', 'Hz', 'imd_mode'), R.inp('imd', 'fStop', 'To', 'Hz', 'imd_mode'),
-        R.sel('imd', 'fPts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', 'Points whose tones or products leave the band are left out.'),
+        R.sel('imd', 'fPts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', 'Steps whose tones or products leave the band are left out.'),
         R.seg('imd', 'floor', 'Noise-floor trace', ['On', 'Off'], 'imd_mode', I.floor === 'On' ? 'Afterwards the generator goes silent and the noise is read where each point’s products fall.' : 'Skipped.'));
       if (!d && !sweep) rows.push(R.inp('imd', 'level', 'Level at its input, peak as a sine', 'dBV', 'imd_level', lh[0], lh[1], I.level > 0, (v) => m(v, 1)));
       if (!d && sweep) rows.push(R.inp('imd', 'from', 'From, at the device', 'dBV', 'imd_level', '', '', false, (v) => m(v, 1)), R.inp('imd', 'to', 'To, at the device', 'dBV', 'imd_level', top > 0 ? QA.over0() : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1)));
@@ -1037,12 +1040,12 @@
       return [
         panel('Signal', 'imd', rows.concat(c.outRows(d ? NaN : top)), [I.std]),
         c.inputPanel('imd', sig),
-        panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]
+        panel('Analysis', 'analysis', digKeep('imd', ['fft'], [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]
           .concat(periodic || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.sel('imd', 'maxOrder', 'Read up to order', [{ v: 'Standard', label: I.std === 'SMPTE' && !diff ? 'Audio Precision’s: ' + smpteOrder + 'th, to ±750 Hz' : 'The standard’s: ' + (diff || I.std === 'DIN' ? '3rd' : '5th') }].concat(I.std === 'SMPTE' ? [{ v: 'RP 120 (to 400 Hz)', label: 'SMPTE RP 120’s: ' + rp120Order + 'th, to ±400 Hz' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders', 'How far up the products are looked for; each order is reported on its own.')])
           .concat(periodic || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.seg('imd', 'sum', 'An order’s products add as', diff ? ['Voltages', 'Powers'] : ['Voltages', 'Powers', 'AM only (RP120)'], 'imd_sum', I.sum === 'Powers' ? 'Every product as a power: 3 dB lower for an equal pair. QuantAsylum before 1.198, and this app before.' : I.sum === 'AM only (RP120)' ? (diff ? 'AM only (RP120) reads sidebands: difference tones add as powers, 3 dB lower for an equal pair.' : 'Each order’s AM part only, as RP120’s demodulator reads it: the FM part left out. Sidebands only.') : 'An order’s two products as voltages, the orders as powers: modulation depth, as QuantAsylum (1.198 on) and Audio Precision read it.')])
           .concat(diff ? [R.sel('imd', 'ccifRef', 'Difference products against', [{ v: 'Both, RMS', label: 'Both tones, RMS: √(V1² + V2²)' }, { v: 'Both tones', label: 'Both tones, summed: V1 + V2' }, { v: 'One tone', label: 'One tone: V1' }], 'imd_ref', I.ccifRef === 'Both tones' ? 'As Audio Precision’s DFD (IEC 60268) and REW: 3 dB lower than the RMS reference.' : I.ccifRef === 'One tone' ? 'The older practice: 3 dB higher than the RMS reference.' : 'As QuantAsylum’s ITU test: two tones at −3 dBV count as 0 dBV.')] : [])
           .concat(I.std === 'Multitone' ? [R.seg('imd', 'mtHum', 'Hum in TD+N and the noise', ['Included', 'Left out'], 'imd_mthum', I.mtHum === 'Left out' ? 'The mains’ hum lines taken out of TD+N, the noise and the SNR too: for hum from the bench, not the device. Other analyzers’ TD+N holds it.' : 'Counted, as THD+N counts everything but the tone: comparable with other analyzers. TD and the orders never hold it.')] : [])
-          .concat(sweep ? [R.seg('imd', 'dist', 'Distortion in', ['dB', '%'], 'st_dist', I.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : 'dB against the reference tone.')] : [])),
+          .concat(sweep ? [R.seg('imd', 'dist', 'Distortion in', ['dB', '%'], 'st_dist', I.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : 'dB against the reference tone.')] : []))),
       ];
     },
     wave(c) {
@@ -1241,22 +1244,22 @@
     const sig = dr ? dr.targetDbv : top;
     const time = '≈ ' + QA.secs(QA.estimate(kind));
     const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 points' }, { v: '31', label: '31 points' },
-      { v: 'PPO', label: 'Any number per octave…' }, { v: 'N', label: 'Any number of points…' }, { v: 'Custom', label: 'Your own list…' }];
+      { v: 'PPO', label: 'Any number per octave…' }, { v: 'N', label: 'Any number of steps…' }, { v: 'Custom', label: 'Your own list…' }];
     const ownPts = tvf && F.pts === 'Custom';
     const lh = c.levelHint(top);
     const outside = tvf && F.source === 'Outside source';
     const srcRow = R.seg('tvf', 'source', 'The tones come from', ['The analyzer', 'Outside source'], 'st_outside', QA.isDigital(S) ? 'Not used by a DAC run: the DAC plays the tones, from Signal from above.' : outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
     const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad')],
+      R.sel('tvf', 'pts', 'Steps', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
-      F.pts === 'N' ? [R.inp('tvf', 'count', 'Points', '', 'points', 'From 2 to 400.')] : [],
+      F.pts === 'N' ? [R.inp('tvf', 'count', 'Steps', '', 'points', 'From 2 to 400.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
         R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')]) : [];
     const sweepRows = tvf ? [srcRow].concat(ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad'),
+      R.sel('tvf', 'pts', 'Steps', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad'),
       R.seg('tvf', 'emph', 'Generator shaped by', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
-      F.pts === 'N' ? [R.inp('tvf', 'count', 'Points', '', 'points', 'From 2 to 400.')] : [],
+      F.pts === 'N' ? [R.inp('tvf', 'count', 'Steps', '', 'points', 'From 2 to 400.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
       R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')], [
       ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.seg('tvf', 'regulate', 'Hold the output at every step', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? 'At each step the generator is moved until the output is back within 0.1 dB of the target, up to the ceiling: for a device whose gain changes across the band.' : 'The generator stays where the probe at 1 kHz set it: the output follows the device’s response.')] : []).concat(dr ? [R.seg('tvf', 'approach', 'Coming up to the level limit', ['Normal', 'Careful'], 'st_approach', F.approach === 'Careful' ? 'Every move up from the probe’s reading at 1 kHz on, 1 dB at most a reading, and a step near the limit far from every frequency read played under its level first: for an expander, a gate or a limiter. Many more readings.' : 'Each move up sized by the readings so far: for a device whose gain doesn’t change with the level.')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
@@ -1352,6 +1355,10 @@
   // (a stepped sweep's DAC run reads its frequencies alone, of its own page: app.settings.dac_own_reads; its graph is the
   // run's own views, never the page's Graph shows; a panel named by its topic and title where one topic has two)
   const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
+    // (Noise & hum's DAC run reads Mains alone, its display this page's FFT size, window and axis; Intermodulation's reads
+    // nothing of its page, its display its FFT size; Readings over time's reads Run for and A reading every)
+    noise: { noise_gen: 'Generator', input: 'Input', band: 'Band & weighting' }, imd: { imd: 'Signal', input: 'Input' },
+    trend: { trend: 'Signal', band: 'Band & weighting', trend_show: 'Graph' },
     tvf: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },
     tvl: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },
     xtalk: { 'stepped|Each step': 'Each step', 'stepped|Input': 'Input', 'xtalk|The channel listening': 'The channel listening' } };

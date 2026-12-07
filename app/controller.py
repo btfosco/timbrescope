@@ -9828,12 +9828,23 @@ class Controller:
                 fz = self.frozen
                 if fz is None or fz["seq"] <= after:
                     return None
-                return dict(fz["latest"])
+                return self._live_present(fz.get("meas"), dict(fz["latest"]))
             if lv.latest is None or lv.seq <= after:
                 return None
             res = dict(lv.latest)
             res["verdict"] = LM.grade(lv.meas, res, self.settings["limits"], self.settings.get("moreLimits"))
-            return res
+            return self._live_present(lv.meas, res)
+
+    def _live_present(self, meas: Optional[str], res: dict) -> dict:
+        """A live view of a page built on its presentation whose readings are rows of tables (Noise & hum): its
+        presentation beside it (`present`), as a run's is, so the page draws the live view with its cards and tables."""
+        if meas in PR.TABLED and isinstance(res, dict) and "present" not in res:
+            try:
+                res["present"] = PR.present(meas, {"results": res, "verdict": res.get("verdict"), "runId": None},
+                                            "as measured", self.settings.get("limits"))
+            except Exception:                          # (the tiles of the page draw it as before)
+                pass
+        return res
 
     def live_keep(self) -> dict:
         """Keep the live view (its current average) as a run, in the film strip and on show. Once live has stopped, the
@@ -10650,11 +10661,19 @@ class Controller:
                 if measured is not None:
                     out["gradedNow"] = measured["gradedNow"]
                     out["drawnAgain"] = measured["drawnAgain"]
-                if E.is_generic(res) and rid and m not in PR.SWEEPS:       # (a sweep's page draws no tone's spectrum)
+                if E.is_generic(res) and rid and m not in PR.TONELESS:     # (a sweep's page draws no tone's spectrum, nor a log's)
                     disp = self._display(m, rid, res, out["analysis"])
                     if disp:
                         out["display"] = disp
-                out["present"] = PR.present(m, out, out["analysis"], self.settings.get("limits"))
+                got = out
+                if m in PR.TABLED and rid:
+                    # the external gain the run's noise is referred through: its own, as measured; today's, analysed again
+                    try:
+                        snap = self._display_settings(m, rid, out["analysis"]) if measured is not None else self.settings
+                        got = dict(out, extGain=float(((snap or {}).get(m) or {}).get("extGain") or 0.0))
+                    except Exception:                  # (a record without its settings: none)
+                        got = out
+                out["present"] = PR.present(m, got, out["analysis"], self.settings.get("limits"))
             return out
 
     def _as_measured(self, m: str, rid: str) -> Optional[dict]:
@@ -10752,7 +10771,7 @@ class Controller:
                 raise ApiError(400, "bad_stimulus", f"Run {rid} has no level {stimulus!r}"
                                                     + (f": one of {', '.join(x['id'] for x in levels)}." if levels else ": it reads one."))
             return {"id": pick["id"], "name": pick["name"], "sweepLevel": True} if pick else None
-        if not (rid and E.is_generic(res) and m in PR.PAGES and m not in PR.SWEEPS):
+        if not (rid and E.is_generic(res) and m in PR.PAGES and m not in PR.TONELESS):
             if stimulus:
                 raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
             return None

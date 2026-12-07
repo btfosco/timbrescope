@@ -236,21 +236,6 @@ def test_a_level_s_small_figure_is_the_same_level_as_the_large_one(app):
     assert out[3] == ["2.0000", "V", "6.021 dBV"]
 
 
-def test_with_external_gain_the_noise_density_s_large_figure_is_the_input_referred_one(app):
-    """window-12: the large figure was the output's density while the foot said 'Input-referred'."""
-    c, ctl, tmp = app
-    bench(c, ctl, wiring=LOOP, dut_noise=10e-6)
-    c.set(noise={"extGain": 20})
-    c.run("noise", wait=True)
-    r = c.results("noise")
-    d = r["results"]["channels"]["L"]["density"]
-    t = tiles(tmp, c, ctl, "noise", r)["Noise density at 1 kHz"]
-    assert t[1].startswith("Input-referred")
-    from app.readings import density_text            # each figure as finely as it is known (reports2-25)
-    # (changed on purpose: the output's figure carries its unit too)
-    assert t[0][0] == f"L {density_text(d['input']['1000'], d['inputHw']['1000'])} {density_text(d['at']['1000'], d['atHw']['1000'])} at the output", t
-
-
 def test_a_crosstalk_sweep_s_run_line_says_a_sweep_not_tones(app):
     """window-13: 'Run … 59 tones each way' for a log sweep, 59 being the frequencies it is read at."""
     c, ctl, tmp = app
@@ -415,7 +400,8 @@ def test_a_crosstalk_run_line_names_each_direction_s_level_when_they_differ(app)
 def test_external_gain_s_words_say_which_views_it_is_taken_off(app):
     """consistency-04-b7-1/2: with External gain 20 dB the panel said 'the Noise reading and the graph read 20 dB lower',
     while the Waveform and Hum views draw the signal at the analyzer's inputs, and the hum marker's card gave its line at
-    the analyzer's inputs, 20 dB from where its marker sits, without a word."""
+    the analyzer's inputs, 20 dB from where its marker sits, without a word. (Since 0.12.0 the page is drawn from its
+    presentation, whose open marker belongs to the run on show: QA.markerAt says so.)"""
     c, ctl, tmp = app
     bench(c, ctl, wiring=LOOP)
     c.run("noise", wait=True)
@@ -430,7 +416,7 @@ def test_external_gain_s_words_say_which_views_it_is_taken_off(app):
         for ch in "LR":                                     # a hum line clear of the noise, so the spectrum marks it
             res["results"]["channels"][ch]["lines"] = [{"hz": 120.0, "dbv": -100.0, "above": 20.0}]
         return run(tmp, c, ctl, stub + size + "QA.S.server.view.page = 'noise'; QA.S.results.noise = " + json.dumps(res)
-                   + "; QA.S.resultsKey.noise = 'k'; QA.S.ui.mk = 'hum120'; QA.graph.render('noise'); var M = QA.graph.model();"
+                   + "; QA.S.resultsKey.noise = 'k'; QA.S.ui.mk = 'hum120'; QA.markerAt('noise'); QA.graph.render('noise'); var M = QA.graph.model();"
                    " return { hint: M.hint, ov: document.getElementById('plotOverlay').innerHTML, panel: QA.panels('noise') };")
 
     for eg in (0.0, 20.0):

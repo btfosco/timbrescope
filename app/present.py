@@ -26,8 +26,10 @@ from . import limits as LM
 from dac import text as T
 
 V = 2
-PAGES = ("thd", "tvf", "tvl", "xtalk")                  # the pages the window draws from `present`
+PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend")      # the pages the window draws from `present`
 SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
+TABLED = ("noise", "imd", "trend")                       # ... and those whose readings are rows of tables (app.present_pages)
+TONELESS = SWEEPS + ("trend",)                           # a DAC run's page that draws no one tone's spectrum
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
 # a check's word and its sign beside it, never a colour alone: "noted" for an after-run note that explains a figure
@@ -66,15 +68,25 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         out = SW.dac(m, res, got) if dac else SW.analogue(m, res, got)
         if dac:
             out["checks"] = dac_checks_named(res, got, out.get("parts") or [], out["figures"])
+    elif m in TABLED:
+        from . import present_pages as PP
+        out = PP.dac(m, res, got) if dac else PP.analogue(m, res, got)
+        if dac:
+            out["checks"] = dac_checks_named(res, got, out.get("stimuli") or [], out["figures"])
     else:
         out = _dac(res, got) if dac else _analogue(res, got)
     out["appVersion"] = (got or {}).get("appVersion")         # (the version the run was made by, as the store keeps it)
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
-        f["tile"] = (None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"])) if dac else FIGURE_TILE.get(f["id"])
+        f["tile"] = ((None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else
+                     ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"].lstrip("#"))) if dac else
+                     f.get("topic") if m in TABLED else FIGURE_TILE.get(f["id"]))
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
     out["stopped"] = res.get("stopped") or None
+    if m in TABLED and not dac:
+        from . import present_pages as PP
+        out["stopped"] = PP.stopped_words(m, res)
     if out["stopped"] == FLOOR_CANCELLED:             # every step was read: only the floor after them is left out
         out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
@@ -584,8 +596,26 @@ def _analogue_views(res: Dict[str, Any]) -> List[Dict[str, Any]]:
 _LEVEL_WORD = {"ok": "noted", "warn": "cannot tell", "bad": "failed"}
 
 
-def _analogue_check(i: int, c: Dict[str, Any]) -> Dict[str, Any]:
+# what a check of Noise & hum, Intermodulation or Readings over time kept without an id bears on, by the id its words
+# are read as (dac.names.UNNAMED_CHECKS): the figures of its page (app.present_pages) it can move
+UNNAMED_AFFECTS = {"run.clipped": ["*"], "mains.other": ["hum", "largestLine", "hiss", "imd", "npr"],
+                   "imd.low_on_mains": ["imd", "d2", "d3", "higher", "worst", "best", "last"],
+                   "imd.product_on_mains": ["imd", "d2", "d3", "higher", "worst", "best", "last"],
+                   "imd.sidebands_on_mains": ["imd", "d2", "d3", "higher", "worst", "best", "last"],
+                   "imd.bins_coarse": ["imd", "even", "odd"], "imd.hum_unread": ["noiseWith"],
+                   "imd.hum_left": ["imd", "even", "odd", "noiseWith"], "imd.not_given": ["imd", "worst", "best", "at1pct"],
+                   "npr.line_in_notch": ["npr"], "npr.near_mains": ["npr"], "npr.other_mains": ["npr"],
+                   "imd.product_shared": ["imd", "d2", "d3", "higher"], "imd.product_unread": ["d2", "d3", "higher"],
+                   "imd.unheard": ["*"], "imd.ungraded": [], "imd.stopped": [], "imd.short_of_target": [], "trend.stopped": []}
+
+
+def _analogue_check(i: int, c: Dict[str, Any], meas: Optional[str] = None) -> Dict[str, Any]:
     cid = c.get("id")
+    if cid is None:
+        # (a check these pages keep without an id: read by its opening words as the check it is, its record untouched)
+        cid, why = NM.unnamed_check(meas, c)
+        if cid is not None:
+            c = dict(c, reason=c.get("reason") or why, affects=c.get("affects") or UNNAMED_AFFECTS.get(cid, []))
     if cid == "sweep.stopped" and str(c.get("text") or "").startswith("Stopped during the noise floor"):
         c = dict(c, reason="floor-stopped")              # (kept before the floor's stop had a reason of its own)
     verdict = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
@@ -630,8 +660,18 @@ _DAC_PROCS = ("aes17.thdn", "aes17.dynamic_range", "aes17.gain_matching", "aes17
 _DAC_CARDS = ("thdn", "dynamicRange", "enob", "gainMatching", "polarityTwoTone")
 
 
-def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+def page_procedures(page: str) -> tuple:
+    """The procedures whose readings a DAC page shows as its figures: Level & distortion's own list, else the page's
+    procedures (app.dacanalyse) less the checks, whose readings are their evidence."""
+    if page == "thd":
+        return _DAC_PROCS
+    from . import dacanalyse as DA
+    return tuple(p for p in DA.PROCEDURES.get(page) or () if not p.startswith(("checks.", "turnback.", "path.")))
+
+
+def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[str, Any]:
     from . import dacviews as DV
+    procs = page_procedures(page)
     d = res.get("dac") or {}
     record = d.get("record") or {}
     levels = DV._Levels(res)
@@ -642,7 +682,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     by_key: Dict[str, List[Dict[str, Any]]] = {}
     order: List[str] = []
     for p in results:
-        if p.get("procedure") not in _DAC_PROCS:
+        if p.get("procedure") not in procs:
             continue
         for r in p.get("readings") or []:
             k = r.get("key")
@@ -651,8 +691,8 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 order.append(k)
             if not any((x.get("channel") or "") == (r.get("channel") or "") for x in by_key[k]):
                 by_key[k].append(dict(r, procedure=p.get("procedure"), _parts=_part_names((p.get("record") or {}).get("parts"))))
-    headline = list(d.get("headline") or [])
-    cards = [k for k in headline] + [k for k in _DAC_CARDS if k not in headline and k in by_key]
+    headline = list(d.get("headline") or []) if page == "thd" else []
+    cards = [k for k in headline] + [k for k in _DAC_CARDS if k not in headline and k in by_key] if page == "thd" else []
     figures = []
     named0 = {x["id"]: x["name"] for x in stimuli}
     unverified = any((p.get("record") or {}).get("polarityRelativeToUnverifiedInput") for p in results)
@@ -705,7 +745,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                        "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) for x in row] for row in sec.get("rows") or []],
                        "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
     record, shared = hoist_shared(record)
-    return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display")), "figures": figures, "missing": missing,
+    return {"source": "dac", "stimuli": stimuli, "views": _dac_views(res, stimuli, (got or {}).get("display"), page), "figures": figures, "missing": missing,
             "checks": checks, "record": record, "recordShared": shared, "tones": _tones(results, tests, l1, levels, unverified)}
 
 
@@ -974,8 +1014,14 @@ REDUCED = "remainder floor and fitted lines"
 REDUCED_WHY = "the raw capture was not kept: what the run kept is drawn, the floor left after the fitted tones and each tone as a stem"
 
 
-def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Optional[Dict[str, Any]] = None
-               ) -> List[Dict[str, Any]]:
+# the names of the views the other DAC pages keep of their own (app.dacviews), plain and distinct
+PAGE_VIEW_NAMES = {"phase": "Phase less a straight line", "delay": "Group delay", "imd": "Products, pair by pair",
+                   "mtdist": "Multitone, gap by gap", "stability": "Gain over time", "clock-s-ns": "Clock timing over time",
+                   "lowpass": "With and without the low-pass"}
+
+
+def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Optional[Dict[str, Any]] = None,
+               page: str = "thd") -> List[Dict[str, Any]]:
     """The graph's views and, for each, what it holds of each stimulus: "full" where the spectrum can be drawn from
     the raw capture (display, by part: a display product), "reduced" where only what the run kept is there (the
     remainder floor and fitted lines, from its views or, older, its procedures' series), "none" for a stimulus with no
@@ -1006,6 +1052,17 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
             if vid == "spectrum" and kept:                 # what the run kept, always to be drawn under its own name
                 out.append({"id": "kept", "name": "Fitted tones and leftover noise", "trace": "reduced", "stimuli": kept,
                             "per": {s["id"]: ("reduced" if s["id"] in kept else "none") for s in stimuli}, "reduced": REDUCED})
+    if page != "thd":
+        # the other pages' own views, each of the run's series: a spectrum the run kept with no tone's raw capture to
+        # draw is drawn as the run kept it, whole
+        for o in out:
+            if o["id"] == "spectrum" and o["trace"] == "none" and (views.get("spectrum") or {}).get("series"):
+                o.update(trace="reduced", stimuli=None, per=None, reduced=None)
+        for vid, v in views.items():
+            if vid in names or vid in ("spectrum-near", "spectrum-log") or any(o["id"] == vid for o in out):
+                continue
+            out.append({"id": vid, "name": PAGE_VIEW_NAMES.get(vid) or str(v.get("title") or vid).split(":")[0], "trace": "reduced",
+                        "stimuli": None, "per": None, "reduced": None})
     return out
 
 
@@ -1737,6 +1794,9 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
     if out.get("kind") == "sweep":
         from . import present_sweeps as SW
         out["notices"] = SW.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
+    elif out.get("kind") == "tables":
+        from . import present_pages as PP
+        out["notices"] = PP.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
     else:
         out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [], again, res)
     out["flags"] = _flags(out["notices"])
@@ -1765,7 +1825,7 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
                 "text": text(stopped, said, limit)}
     elif failed:
         line = {"level": "bad", "head": f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed", "text": text(said, limit)}
-    elif not rows and out.get("kind") == "sweep" and out.get("source") == "analogue" and not out["notices"]:
+    elif not rows and out.get("kind") in ("sweep", "tables") and out.get("source") == "analogue" and not out["notices"]:
         # an analogue sweep keeps a check only where it found something: none kept is nothing to report, not a warning
         line = {"level": "bad" if limit.startswith("limit FAIL") else "ok", "head": "Nothing to report",
                 "text": text("the after-run checks found nothing to say", limit)}

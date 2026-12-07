@@ -289,24 +289,6 @@
   // External gain is taken off the Level (or Noise) tile and the graph only: every other level on the page stays at the
   // analyzer's inputs, and with a gain typed its tile says so (never two references in one unit, unmarked)
   const atInputs = (S, foot) => (foot && S && isFinite(S.extGain) && S.extGain ? foot + ' · at the analyzer’s inputs' : foot);
-  const humTile = (res, C, S) => {
-    const rows = ['L', 'R'].map((c) => {
-      const x = C ? C[c] : null;
-      if (!x || x.hiss === undefined) return row(c, DASH, 'dBV', '');
-      // bins too coarse to read the multiples apart: hum isn't told from hiss, and the figure beside it is both together
-      if (x.hum === null && x.humCoarse) return row(c, DASH, 'dBV', 'not told apart · hum and hiss ' + m(x.hiss, 1) + ' dBV');
-      // the mains read at the other nominal: the hum at the project's isn't the hum, so none is given
-      if (x.humOther) return row(c, DASH, 'dBV', 'mains reads ' + mainsNominal(x.humOther) + ' Hz: set Mains · hum and hiss ' + m(x.rms, 1) + ' dBV');
-      // the hum lines' skirts through this window cover most of the band (or its bass, where a pink hiss has most of its
-      // power): too little floor left to read the hiss from
-      const hiss = x.hiss === null && x.hissCovered ? 'hiss ' + DASH + ': the hum’s skirts hide the hiss, a window with lower sidelobes reads it' : 'hiss ' + m(x.hiss, 1) + ' dBV';
-      return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + hiss + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join('\u00a0') + '\u00a0p-p' : '')));
-    });
-    const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
-    const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].humCoarse), found = C && ['L', 'R'].some((c) => C[c] && C[c].hum !== null && C[c].hum !== undefined);
-    const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].humOther) || null).find(Boolean) : null;
-    return tile('Hum and hiss', 'hum_hiss', rows, atInputs(S, res ? (other ? 'The mains reads ' + mainsNominal(other) + ' Hz, not the project’s ' + res.mains + ': set Mains under Hum' : kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : ''), { leak: QA.leakSaid(C, (k) => k === 'hiss') });
-  };
   // What lies above the audio band, as far as the sample rate shows
   const oobTile = (res, C, S) => {
     const any = C && (C.L.oob || C.R.oob);
@@ -512,44 +494,6 @@
       }
       return tiles;
     },
-    noise(res, S, v) {
-      const C = res ? res.channels : null;
-      const lr3 = (fn, verdict) => ['L', 'R'].map((c) => { const t = C ? fn(c) : [DASH, '', '']; return row(c, t[0], t[1], t[2], failOf(verdict, c)); });
-      const lr = (fn, unit, subFn) => ['L', 'R'].map((c) => row(c, C ? fn(c) : DASH, unit, C && subFn ? subFn(c) : ''));
-      const ref = isFinite(S.snrRef) ? S.snrRef : 0;
-      const fl = res && res.floors;
-      return [
-        // with a detector chosen, the figure is what that meter reads (quasi-peak for 468, average for ARM), the RMS beside it
-        tile('Noise' + (res ? wtOf(res).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() + (res.qpRead === 'Highest' ? ', highest' : '') : ''), 'noise',
-          lr3((c) => {
-            const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise');
-            const f = QA.fmtLevel(d, S, res, 'noise'), hi = res.qpRead === 'Highest';
-            if (res.detector === 'Quasi-peak' && f[1] === 'dBu' && res.weighting === '468' && res.weightingUser !== true) f[1] = 'dBqps';     // BS.468-4 section 3: its own weighting and meter, re 0.775 V, are dBqps; any other weighting stays dBu, quasi-peak in the title
-            const other = res.detector === 'Quasi-peak' ? (hi ? C[c].detectedMean : C[c].detectedHighest) : null;     // the quasi-peak's other reading beside it
-            return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + (other !== null && other !== undefined ? ' · ' + (hi ? 'mean ' : 'highest ') + m(other, 1) : '') + ' dBV'];
-          }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
-        ownTile(),
-        // the blocks one by one: how the noise spread over the run (pops, crackle, a beating hum spread it; steady hiss doesn't)
-        ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), atInputs(S, 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting' + (C.L.blocks.overlap ? ' · the blocks overlap: about ' + C.L.blocks.independent + ' effective averages for a spectral bin (the band’s noise readings can amount to fewer)' : '')))] : []),
-        tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), atInputs(S, res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : '')),
-        humTile(res, C, S),
-        oobTile(res, C, S),
-        tile('Noise in three bands', 'noise_bands', lr((c) => (C[c].bands ? m(C[c].bands.audio, 1) + ' / ' + m(C[c].bands.noHum, 1) + ' / ' + m(C[c].bands.wide, 1) : DASH), 'dBV'),
-          atInputs(S, res && res.bandsWide ? '20 Hz – 20 kHz / 400 Hz – 20 kHz / 10 Hz – ' + res.bandsWide[1] / 1000 + ' kHz · unweighted' : '')),
-        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : C[c].humOther ? 'mains reads ' + mainsNominal(C[c].humOther) + ' Hz: set Mains' : C[c].humCoarse ? 'bins too coarse: a larger FFT' : 'no hum line found')),
-          atInputs(S, res ? res.mains + ' Hz family · above the noise by ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : '')),
-        tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), atInputs(S, 'Reference set under Display')),
-        ...(res && res.rated ? [tile('SNR against rated output', 'rated', lr((c) => m(res.snrRated[c], 1), 'dB'), res.rated + ' (Project page)')] : []),
-        // with an external gain the large figure is the input-referred one, as the foot and the Noise tile say, and the output's beside it
-        tile('Noise density at 1 kHz', 'noise_density', lr((c) => { const d = C[c].density; if (!d) return DASH; const inp = d.input && d.input['1000'], hw = ok(inp) ? (d.inputHw || {})['1000'] : (d.atHw || {})['1000']; return QA.density(ok(inp) ? inp : d.at['1000'], hw); }, 'nV/√Hz',
-          (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000'], hw = d.atHw || {}; return ok(inp) ? QA.density(d.at['1000'], hw['1000']) + ' nV/√Hz at the output' : QA.density(d.at['100'], hw['100']) + ' nV/√Hz at 100 Hz · ' + QA.density(d.at['10000'], hw['10000']) + ' nV/√Hz at 10 kHz'; }),
-          res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain in External gain, under Display, for its input noise') : '', { leak: QA.leakSaid(C, (k) => /^density:/.test(k)) }),
-        tile('Offset at the inputs', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'The analyzer’s own · a device’s DC doesn’t show (AC-coupled)' : ''),
-        tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', fl || !res ? '' : 'disabled')), fl ? (Object.keys(fl).length > 2 ? 'Every range: ' + Object.keys(fl).sort((a, b) => a - b).map((r) => m(fl[r].L, 0)).join(' ') + ' (left)' : 'Higher ranges, more noise') : 'Off: Floors on other ranges, in the Analysis panel'),
-        costTile(res),
-        avgTile(res, C),
-      ];
-    },
     fr(res, S, v) {
       const C = res ? res.channels : null;
       // the channels whose readings the run gives: those that played, the right input as the reference, and L over R
@@ -734,33 +678,6 @@
         retakeTile(res, 'Hz'),
       ];
     },
-    trend(res, S, v) {
-      const C = res ? res.channels : null;
-      const st = (c, k) => (C && C[c] ? C[c][k] : null);
-      const tone = res ? res.signal === 'Tone' : S.signal === 'Tone';
-      const off = (c) => res && tone && played(res).indexOf(c) < 0;             // a channel the tone didn't play: no tone of its own
-      const two = (k, fn, unit, sub) => ['L', 'R'].map((c) => { const x = st(c, k); return row(c, x ? fn(x) : DASH, x ? unit : '', x && sub ? sub(x) : !x && off(c) ? 'not playing' : ''); });
-      const B = res && res.balance;
-      if (res && res.hand) {
-        const H = res.hand;
-        const tl = [
-          tile('Readings by hand', 'trend_hand', two('level', (x) => m(x.min, 2) + ' to ' + m(x.max, 2), 'dBV', (x) => 'span ' + m(x.span, 2) + ' dB'), res.points + ' readings against ' + H.what.charAt(0).toLowerCase() + H.what.slice(1)),
-          tile('Balance, R−L, at most', 'trend_hand', [row('R−L', B ? sg(B.worst, 2) : DASH, 'dB', B ? 'at ' + B.at : '')], B ? 'first ' + sg(B.first, 2) + ' · last ' + sg(B.last, 2) + ' dB' : ''),
-        ];
-        if (tone) tl.push(tile('THD+N, lowest to highest', 'trend', two('thdn', (x) => m(x.min, 1) + ' / ' + m(x.max, 1), 'dB', (x) => 'last ' + m(x.last, 1)), 'Against the tone'));
-        return tl;
-      }
-      const tiles = [
-        tile('Balance, R−L', 'trend_show', [row('R−L', B ? sg(B.last, 3) : DASH, 'dB', B ? 'first ' + sg(B.first, 3) + ' · at most ' + sg(B.worst, 3) : '')], 'The right input’s level less the left’s'),
-        tile('Level, first to last', 'trend', two('level', (x) => sg(x.drift, 3), 'dB', (x) => m(x.first, 2) + ' → ' + m(x.last, 2) + ' dBV'), res ? res.points + ' readings over ' + QA.clock(res.duration) : 'Run to measure'),
-        tile('Level, span', 'trend', two('level', (x) => m(x.span, 3), 'dB', (x) => 'jump ' + m(x.step, 3) + ' at ' + QA.clock(x.stepAt) + (x.sd !== undefined ? ' · σ ' + m(x.sd, 3) + ' dB' : '')), 'Highest less lowest · the largest jump between two readings · σ: the standard deviation'),
-      ];
-      if (tone) tiles.push(tile('THD+N, lowest to highest', 'trend', two('thdn', (x) => m(x.min, 1) + ' / ' + m(x.max, 1), 'dB', (x) => 'last ' + m(x.last, 1)), 'Against the tone'));
-      // each channel in its own unit (one 1.002 kHz, the other 997 Hz)
-      tiles.push(tile('Frequency', 'trend_show', ['L', 'R'].map((c) => { const x = st(c, 'hz'); if (!x) return row(c, DASH, '', off(c) ? 'not playing' : ''); const k = x.mean >= 1000; return row(c, k ? m(x.mean / 1000, 5) : m(x.mean, 3), k ? 'kHz' : 'Hz', 'span ' + m(x.span / x.mean * 1e6, 1) + ' ppm'); }), 'Of the largest tone · how far it wandered'));
-      tiles.push(tile('DC, span', 'trend_show', two('dc', (x) => m(x.span * 1000, 3), 'mV', (x) => m(x.first * 1000, 3) + ' → ' + m(x.last * 1000, 3)), 'Through AC-coupled inputs: only a change shows'));
-      return tiles;
-    },
     maxout(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), W = res && res.loadOhms;
       // over the target at every level tried: there is no maximum to give, so a dash, the reason beside it
@@ -796,122 +713,6 @@
       }
       tiles.push(tile('Search', 'maxout', [row('LR', res ? String(res.steps.length) : DASH, '', res ? 'levels tried' : '')], res ? 'Up in 3 dB steps, then halving to 0.1 dB · each channel to its own target' + (res.judgedByThdn && res.judgedByThdn.length ? ' · THD+N judged where THD could not be resolved' : '') : ''));
       return tiles;
-    },
-    imd(res, S, v) {
-      const C = res ? res.channels : null, pl = played(res), sweep = res ? res.mode !== 'Single' : S.mode !== 'Single', across = res ? res.mode === 'Frequency' : S.mode === 'Frequency';
-      const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
-        const on = C && C[c] && pl.indexOf(c) >= 0;
-        const p = on ? fn(c) : [DASH, ''];
-        return row(c, p[0], p[1], p[2] !== undefined ? p[2] : on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
-      });
-      const val = (x, floor) => (x === null || x === undefined ? (floor !== null && floor !== undefined ? [lt(floor, 1), 'dB', BELOW + ' · ' + QA.pct(floor)] : [DASH, '', BELOW]) : [m(x, 1), 'dB']);
-      // Multitone TD+N not given (imdNotGiven, a third state beside a figure and below the noise): a dash and why, never
-      // 'below the noise' (imd.not_given_words says it the same way)
-      const notGiven = (code) => (code ? ({ humOnTone: 'a hum line on or beside a tone’s bin', humLeft: 'a hum line left in, the hum left out' }[code] || 'not given') : null);
-      // an NPR sweep's bound: a line standing on its own in any notch a line fills (lineAlone) is called a line, as the
-      // check, the notch's row and the worst-notch tile call it (readings._npr_line_words says it the same way)
-      const lineIn = (c) => ((res && res.steps) || []).some((st) => st[c] && (st[c].notches || []).some((x) => x.nprAtLeast && x.lineAlone)) ? 'a line in a notch' : 'a hum line in a notch';
-      const ngSweep = (x, best) => [DASH, '', 'not given at ' + x.notGivenSteps + (x.notGivenSteps > 1 ? ' steps: ' : ' step: ') + notGiven(x.notGivenWhy) + (!best && ok(x.worstSeen) ? ' · at least ' + m(x.worstSeen, 1) + ' dB' : '')];
-      // an order below the noise: "<" and that order's own bound (orderBounds), one "<" an order
-      const ob = (c, k) => { const b = C && C[c] && C[c].orderBounds; return b && b[k] !== null && b[k] !== undefined ? b[k] : null; };
-      const order = (c, k, x, dp) => (x !== null && x !== undefined ? m(x, dp) : ob(c, k) !== null ? lt(ob(c, k), dp) : '—');
-      const pctOf = (x) => (x === null || x === undefined ? '' : QA.pct(x));
-      // a reading with products under the noise that can add 0.5 dB or more: the seen sum to the most they can make
-      // (imdMax), with how many were under the noise; else the figure, or "<" its bound
-      const isRange = (x) => ok(x.imd) && ok(x.imdMax) && x.imdMax - x.imd >= 0.5;
-      // an input with none of the signal played on it (noSignal): a dash and why, never 'below the noise'
-      const NOSIG_IMD = 'no signal', nosigAll = (c) => C[c].noSignalSteps && !ok(C[c].worst) && !ok(C[c].worstMax) && !ok(C[c].unseenBound) && !C[c].notGivenSteps;
-      const reading = (x) => (x.noSignal ? [DASH, '', NOSIG_IMD] : x.imdNotGiven ? [DASH, '', 'not given: ' + notGiven(x.imdNotGiven)] : isRange(x) ? [m(x.imd, 1) + ' to ' + m(outward(x.imdMax, 1, true), 1), 'dB', (x.productsRead - x.productsSeen) + ' of ' + x.productsRead + ' products under the noise'] : val(x.imd, ok(x.bound) ? x.bound : x.floor));
-      // the third-order products read, as the run lists them (a difference below zero at its positive frequency; one
-      // left out where it lies on a tone, a harmonic or another product)
-      // an order none of whose products is read: by choice (Read up to order under it) or for the pair (each on a tone, a
-      // harmonic or another product, or out of the band). Its dash says so, not 'below the noise', which it was never read against
-      const chosenOut = (k) => res && typeof res.maxOrder === 'number' && res.maxOrder < k;
-      const unreadOrder = (k) => { const ps = ((C && (C.L || C.R)) || {}).products; return chosenOut(k) || (Array.isArray(ps) && !ps.some((x) => x.order === k)); };
-      const orderRow = (c, k, x) => (x !== null && x !== undefined ? [m(x, 1), 'dB'] : unreadOrder(k) ? [DASH, '', chosenOut(k) ? 'not read: up to order ' + res.maxOrder + ' chosen' : 'not read for this pair'] : val(null, ob(c, String(k))));
-      const d3Caption = () => { const ps = ((C && (C.L || C.R)) || {}).products || [], p3 = ps.filter((x) => x.order === 3); return chosenOut(3) ? 'Not read · Read up to order: ' + res.maxOrder : p3.length > 1 ? p3.map((x) => QA.hzShort(x.hz)).join(' and ') : p3.length ? QA.hzShort(p3[0].hz) + ' · one product read' : 'Not read for this pair'; };
-      // how the products were added, from the channel's own key (AM only adds each pair as phasors, not as powers)
-      const sumWords = () => { const k = C && (C.L || C.R) ? (C.L || C.R).summing : null; return k === 'am' ? 'AM only, each pair as a demodulator reads it' : k === 'power' ? 'all added as powers' : k === 'volts' || /voltages/.test(res.summing) ? 'pairs added as voltages' : 'all added as powers'; };
-      if (sweep) {
-        const d = res && res.drive, U = d ? d.unit : null;
-        // where IMD reaches 1 %: refined by halving to 0.1 dB, so three figures in W or V (not four), one decimal in dBV;
-        // where the steps either side can't be joined by a line (one read below the noise), the two levels
-        const sig3 = (x, u) => (x >= 1 ? [QA.plain(x, 3), u] : x >= 0.001 ? [QA.plain(x * 1000, 3), 'm' + u] : [QA.plain(x * 1e6, 3), 'µ' + u]);
-        const lvl = (x, dp) => (U === 'W' && ok(x.watts) ? sig3(x.watts, 'W') : U === 'V' && ok(x.volts) ? sig3(x.volts, 'V') : [m(x.dbv, dp), 'dBV']);
-        const at1pct = (c) => {
-          const x = C[c].levelAt1pct;
-          if (!x) return [DASH, '', C[c].levelAt1pctWhy === 'notGiven' ? 'not read: TD+N not given at a step it may lie at' : C[c].levelAt1pctWhy === 'over' ? 'over 1 % from the first step' : 'not reached in this sweep'];
-          if (x.between) {
-            const dp = m(x.between[0].dbv, 1) === m(x.between[1].dbv, 1) ? 2 : 1, a = lvl(x.between[0], dp), b = lvl(x.between[1], dp);
-            return [(a[1] === b[1] ? a[0] : a.join(' ') + ' ') + '–' + b[0], b[1], 'between these two steps'];
-          }
-          return lvl(x, 1).concat([x.refined ? 'refined to 0.1 dB' : '']);
-        };
-        const top = (c) => (ok(C[c].worstMax) ? C[c].worstMax : C[c].unseenBound);      // the most any step can be
-        return [
-          // NPR: a hum line fills a notch at the worst step: the worst is at most that (worstAtMost)
-          tile('Worst IMD', 'imd_ratio', lr((c) => (nosigAll(c) ? [DASH, '', NOSIG_IMD] : C[c].notGivenSteps ? ngSweep(C[c]) : C[c].worstAtMost && ok(C[c].worst) ? [lt(outward(C[c].worst, 1, true), 1), 'dB', lineIn(c) + ' · ' + QA.pct(C[c].worst)] : val(C[c].worst, top(c))), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : '') + (ok(top(c)) && top(c) - C[c].worst >= 0.5 ? ' · with what is under the noise: < ' + QA.pct(top(c)) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
-          // a figure only where every step read one with nothing that matters under the noise; else under bestUnder
-          tile('Best IMD', 'imd_ratio', lr((c) => (nosigAll(c) ? [DASH, '', NOSIG_IMD] : C[c].notGivenSteps ? ngSweep(C[c], true) : ok(C[c].best) ? [m(C[c].best, 1), 'dB'] : ok(C[c].bestUnder) ? [lt(outward(C[c].bestUnder, 1, true), 1), 'dB', (C[c].bestAtMost ? lineIn(c) + ' · ' : 'some products under the noise · ') + QA.pct(C[c].bestUnder)] : [DASH, '', BELOW]), (c) => pctOf(C[c].best))),
-          ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr(at1pct))]),
-          tile('At the last step', 'imd_ratio', lr((c) => reading(C[c]), (c) => 'd2 ' + order(c, '2', C[c].d2, 1) + ' · d3 ' + order(c, '3', C[c].d3, 1)), res && res.stopped ? 'Stopped early' : ''),
-          retakeTile(res, across ? 'Hz' : 'dBV'),
-        ];
-      }
-      const std = res ? res.std : S.std;
-      const lvTile = () => tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].rms !== undefined && C[c].rms !== null ? 'RMS ' + m(C[c].rms, 1) + ' dBV' : QA.volts(C[c].level))), res && res.crestDb ? 'Crest factor ' + m(res.crestDb, 1) + ' dB as played' + (res.loadOhms ? ' · into ' + res.loadOhms + ' Ω' : '') : '');
-      if (std === 'Multitone') {
-        return [
-          // (not given where a line left lies on or beside a tone's bin, the hum included, or a line is left in, the hum left out)
-          tile('TD+N', 'imd_multi', lr((c) => (C[c].noSignal ? [DASH, '', NOSIG_IMD] : C[c].imdNotGiven ? [DASH, '', notGiven(C[c].imdNotGiven)] : val(C[c].imd)), (c) => pctOf(C[c].imd), v), res ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, ' + QA.hzShort(res.f1) + ' – ' + QA.hzShort(res.f2) + ': the gaps against the tones' + (res.humInTdn === false ? ', hum left out' : res.humInTdn === true ? ', hum included' : '') : 'Run to measure', { verdict: v }),
-          tile('Even and odd orders', 'imd_multi', lr((c) => [(ok(C[c].even) ? m(C[c].even, 1) : DASH) + ' / ' + (ok(C[c].odd) ? m(C[c].odd, 1) : DASH), 'dB']), 'The products alone in each kind of gap, the noise taken off; together they are TD · —: below the noise'),
-          // the noise read while the tones play, in the bins no product reaches: against the noise with nothing playing, it shows noise that comes with the signal
-          ...(res && C && C.L && C.L.noise !== undefined ? [tile('Noise, with the tones playing', 'imd_noise', lr((c) => (C[c].noise === null || C[c].noise === undefined ? [DASH, '', C[c].humLeft && C[c].humLeft.length ? 'a hum line left in' : C[c].hum && C[c].hum.unread ? 'the hum’s level not known' : 'no noise above the floor'] : [m(C[c].noise, 1), 'dB']),
-            (c) => (C[c].noiseDbv !== null && C[c].noiseDbv !== undefined ? m(C[c].noiseDbv, 1) + ' dBV' + (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? ' · silent ' + m(C[c].noiseOff, 1) + ' dBV' : '') : '')
-              + (C[c].humLeft && C[c].humLeft.length ? ' · hum: a line left in' : C[c].hum && C[c].hum.unread ? ' · hum: a line’s level not known' : C[c].hum && C[c].hum.dbv !== null && C[c].hum.dbv !== undefined ? ' · hum ' + m(C[c].hum.dbv, 1) + ' dBV' + (C[c].hum.pm >= 0.1 ? ' ± ' + m(C[c].hum.pm, 1) + ' dB' : '') : '')),
-            'In the odd bins, which no product reaches, ' + (res.humInTdn === true ? 'the hum fitted and counted' : 'the hum left out') + ': against the tones' + (C.L.td !== undefined && C.L.td !== null ? ' · distortion alone ' + m(C.L.td, 1) + ' dB' : ''))] : []),
-          ...(res && res.crosstalk ? [tile('Crosstalk, worst tone', 'imd_multi', [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const x = res.crosstalk[d]; return x.noSignal ? row(lbl, DASH, '', 'no signal on IN ' + d[0]) : x.worst ? (x.worst.bound ? row(lbl, lt(outward(x.worst.db, 1, true), 1), 'dB', 'a bound set at ' + QA.hzShort(x.worst.hz)) : row(lbl, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : (x.floorWorst !== null ? row(lbl, lt(outward(x.floorWorst, 0, true), 0), 'dB', BELOW) : row(lbl, DASH, '', BELOW)); }), 'The multitone on one output alone, each way' + (['LR', 'RL'].some((d) => res.crosstalk[d].worst && res.crosstalk[d].worst.bound) ? ' · <: too near the noise to read closer; no tone leaks more than this' : ''))] : []),
-          ...(res && C && ((C.L && C.L.snr !== undefined) || (C.R && C.R.snr !== undefined)) ? [tile('SNR', 'imd_multi', lr((c) => (C[c].snr === null || C[c].snr === undefined ? [DASH, '', C[c].noSignal ? NOSIG_IMD : undefined] : [m(C[c].snr, 1), 'dB']), (c) => (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].snrSine !== null && C[c].snrSine !== undefined ? ' · as a sine with the same peak ' + m(C[c].snrSine, 1) + ' dB' : '') : '')), 'The tones’ RMS over the noise with nothing playing' + (res.humInTdn === true ? ', its hum counted' : res.humInTdn === false ? ', the hum left out' : '') + '; beside it, the SNR a sine with the same peak would have')] : []),
-          tile('Response across the tones', 'imd_multi', lr((c) => [m(C[c].flatMin, 1) + ' / ' + sg(C[c].flatMax, 1), 'dB']), 'Lowest / highest against the tone nearest 1 kHz; there the gain is ' + (C && (C.L || C.R) ? sg((C.L || C.R).gain1k, 2) + ' dB' : '—')),
-          lvTile(),
-        ];
-      }
-      if (std === 'NPR') {
-        // a notch's figure to the decimals its bins allow (as app/imd.py npr_decimals): 0.1 dB where 1.96 x 4.34 / sqrt(bins)
-        // is under 1 dB, else whole dB; the worst notch's own
-        const nprDp = (bins) => (bins && 1.96 * 4.343 / Math.sqrt(bins) < 1 ? 1 : 0);
-        const worstOf = (c) => (C[c].notches || []).reduce((a, b) => (b.npr !== null && (a === null || b.npr < a.npr) ? b : a), null);
-        return [
-          tile('NPR, worst notch', 'imd_npr', lr((c) => (C[c].npr === null || C[c].npr === undefined ? [DASH, '', C[c].noSignal ? NOSIG_IMD : undefined] : [(C[c].nprAtLeast ? '>' : '') + m(C[c].npr, nprDp((worstOf(c) || {}).bins)), 'dB']), (c) => { const w = (C[c].notches || []).reduce((a, b) => (b.npr !== null && (a === null || b.npr < a.npr) ? b : a), null); return w ? 'at ' + QA.hzShort(w.hz) + (w.nprAtLeast ? (w.lineAlone ? ' · a line in it' : ' · a hum line in it') : '') : ''; }, v), res ? 'Pink noise, three notches · higher is cleaner' : 'Run to measure', { verdict: v }),
-          tile('Each notch', 'imd_npr', lr((c) => [(C[c].notches || []).map((x) => (x.npr === null ? '—' : (x.nprAtLeast ? '>' : '') + m(x.npr, 0))).join(' · '), 'dB']), res && C.L && C.L.notches ? C.L.notches.map((x) => QA.hzShort(x.hz)).join(' · ') + (['L', 'R'].some((c) => C[c] && (C[c].notches || []).some((x) => x.nprAtLeast)) ? (['L', 'R'].some((c) => C[c] && (C[c].notches || []).some((x) => x.nprAtLeast && x.lineAlone)) ? ' · >: a line fills it' : ' · >: a hum line fills it') : '') + (['L', 'R'].some((c) => C[c] && (C[c].notches || []).some((x) => x.humIn && !x.nprAtLeast)) ? ' · hum taken out' : '') : ''),
-          lvTile(),
-        ];
-      }
-      return [
-        tile('IMD', 'imd_ratio', lr((c) => reading(C[c]), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) + (res.offMains ? ', off the ' + res.offMains + ' Hz mains' : '') + (res.reference ? ' · against ' + res.reference : '') + (res.summing ? ' · ' + sumWords() : '') : 'Run to measure', { verdict: v }),
-        ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return C[c].noSignal ? [DASH, '', NOSIG_IMD] : [seen.length + ' of ' + ps.length, '']; }, (c) => { if (C[c].noSignal) return NOSIG_IMD; const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => orderRow(c, 2, C[c].d2), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
-          tile('Third order, d3', 'imd_orders', lr((c) => orderRow(c, 3, C[c].d3), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
-        ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
-          ? [tile('Higher orders', 'imd_orders', lr((c) => {
-            // one figure a channel: the largest order found above the noise (an order under it may be larger still,
-            // and its bound is said beside it); with none found, the least strict of their bounds, rounded outward
-            if (C[c].noSignal) return [DASH, '', NOSIG_IMD];
-            const o = C[c].orders || {}, ks = Object.keys(o).filter((k) => +k > 3), seen = ks.filter((k) => o[k] !== null && o[k] !== undefined);
-            const kb = ks.filter((k) => (o[k] === null || o[k] === undefined) && ob(c, k) !== null), top = kb.length ? Math.max(...kb.map((k) => ob(c, k))) : null;
-            const ltOut = (v) => lt(Math.ceil(v), 0);
-            if (seen.length) { const k = seen.reduce((a, b) => (o[b] > o[a] ? b : a)); return [order(c, k, o[k], 0), 'dB', 'order ' + k + ', the largest found' + (top !== null && top > o[k] ? ' · the others ' + ltOut(top) + ' dB' : '')]; }
-            return top !== null ? [ltOut(top), 'dB', 'all ' + BELOW] : [DASH, '', ks.length ? 'all ' + BELOW : ''];
-          }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ': the largest found · each one clear of the floor is marked on the spectrum')] : []),
-        ...(res && res.kind === 'Sidebands' ? [tile('AM and FM parts', 'imd_amfm', lr((c) => {
-          const s = C[c].amfm;
-          // a part under the noise in its two bins: "<" its bound (amBound, fmBound), never the noise as a figure
-          const part = (x, b) => (ok(x) ? m(x, 1) : ok(b) ? lt(outward(b, 0, true), 0) : '—');
-          if (!s || !s.orders || !Object.keys(s.orders).length) return [DASH, '', 'no sideband clear of the noise'];
-          return [part(s.am, s.amBound) + ' / ' + part(s.fm, s.fmBound), 'dB', 'AM / FM' + (ok(s.am) && ok(s.fm) ? '' : ' · <: ' + BELOW)];
-        }), 'AM: the level moving · FM: the timing moving · against the high tone')] : []),
-        tile('The two tones', 'imd_std', lr((c) => [m(C[c].tone1, 1) + ' / ' + m(C[c].tone2, 1), 'dBV']), res ? QA.hzShort(res.f1) + ' / ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1' : ''),
-        tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].watts !== null && C[c].watts !== undefined ? m(C[c].level, 2) + ' dBV' : QA.volts(C[c].level))), res && res.loadOhms ? 'Into ' + res.loadOhms + ' Ω, the sine with the same peak' : 'The sine with the same peak'),
-      ];
     },
     wave(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), sq = res ? res.shape === 'Square' : S.shape === 'Square';

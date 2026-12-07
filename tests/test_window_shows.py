@@ -126,19 +126,20 @@ def test_a_reading_not_marked_shows_nothing_and_noise_and_hum_flags_its_density(
     r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(make_qa(seed=2, distortion=(1e-4, 3e-5)), s)), s)
     t = tiles_of(app, "thd", r)
     assert t["bad"] == [] and all(x["leak"] is None for x in t["tiles"])
-    # Noise & hum: a tone beside the hum leaks into the density's bins; the density's tile says so, the hum and hiss's not
+    # Noise & hum: a tone beside the hum leaks into the density's bins; the density's cards say so, the hiss's not (its
+    # cards since 0.12.0: their standing)
+    from app import present as PR
     s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 32768, "avg": 2, "mains": 60, "win": "Hann"}})
     r = E.ANALYSE["noise"](E.ACQUIRE["noise"](E.Ctx(make_qa(seed=4, hum=[(60.0, 3e-5), (1000.37, 1e-2)]), s)), s)
     lk = r["channels"]["L"]["leakLimited"]
     keys = [k for k in lk["readings"] if k.startswith("density:")]
     assert keys and "hiss" not in lk["readings"]
-    t = tiles_of(app, "noise", r)
-    assert t["bad"] == [], t["bad"]
-    tiles = by_key(t)
-    dens = tiles["noise_density"]["leak"]
-    assert dens and dens.startswith(LEAK_HEAD) and "through Hann" in dens and _leak_words(lk, keys) in dens, dens
-    assert all(E.reading_name(k) in dens for k in keys)
-    assert tiles["hum_hiss"]["leak"] is None and tiles["noise"]["leak"] is None
+    p = PR.present("noise", {"results": json.loads(_js(r))})
+    figs = {f["id"]: f for f in p["figures"]}
+    for k in keys:
+        x = figs[k]["per"].get("L") or figs[k]["per"]["LR"]
+        assert x["standing"] == "limited by the window" and x["why"] == "a line leaks through the window into it", (k, x)
+    assert all((c or {}).get("standing") != "limited by the window" for c in figs["hiss"]["per"].values())
 
 
 def _planted(res, page, flags):
@@ -155,20 +156,15 @@ def test_the_hiss_s_flag_shows_on_hum_and_hiss_and_the_1_khz_density_s_on_residu
     band = {"leakDbc": -80.0, "floorDbc": -85.0, "per": "band"}
     d1k = {"leakDbc": -120.0, "floorDbc": -121.0, "per": "bin"}
     d100 = {"leakDbc": -110.0, "floorDbc": -125.0, "per": "bin"}
-    # Noise & hum: the hiss on hum and hiss; every density point on the noise density's tile, which shows all three
+    # Noise & hum: the hiss and each density point flagged stand "limited by the window" on their own cards (since
+    # 0.12.0), the 10 kHz density, not flagged, as measured
+    from app import present as PR
     r = _planted(_noise_raw(False), "noise", {"hiss": band, "density:1000": d1k, "density:100": d100})
-    t = tiles_of(app, "noise", r)
-    assert t["bad"] == [], t["bad"]
-    tiles = by_key(t)
-    hh = tiles["hum_hiss"]["leak"]
-    assert hh and hh.startswith(LEAK_HEAD) and tiles["hum_hiss"]["leakTopic"] == "leak_limited", hh
-    for c in "LR":
-        part = next(p for p in hh.split(" · ") if p.startswith(c + ": "))
-        assert part.startswith(c + ": Hiss, through Hann the tone at 60 Hz") and _leak_words({"each": {"hiss": band}}, ["hiss"]) in part, part
-        assert "Density" not in part
-    dens = tiles["noise_density"]["leak"]
-    assert dens and "Density at 1 kHz" in dens and "Density at 100 Hz" in dens and "Hiss" not in dens, dens
-    assert _leak_words({"each": {"density:1000": d1k, "density:100": d100}}, ["density:1000", "density:100"]) in dens
+    figs = {f["id"]: f for f in PR.present("noise", {"results": r})["figures"]}
+    for k in ("hiss", "density:1000", "density:100"):
+        read = [c for c in figs[k]["per"].values() if c.get("value") is not None]
+        assert all(c["standing"] == "limited by the window" for c in read) and (read or k == "density:100"), (k, figs[k]["per"])
+    assert all(c["standing"] == "measured" for c in figs["density:10000"]["per"].values() if c.get("value") is not None)
     # Level & distortion: Residual levels shows the density at 1 kHz alone, so it carries that flag and no other
     raw, s = _outside("Flat top")
     r = _planted(E.ANALYSE["thd"](raw, s), "thd", {"density:1000": d1k, "density:100": d100})
@@ -230,12 +226,10 @@ def test_the_overlap_and_the_averages_in_effect_print_beside_the_result_alike_fo
     r = _noise_raw(live)
     words = readings.averaging_text(r["overlapPct"], r["effectiveAverages"], r["blocksAveraged"])
     assert words.startswith("87.5 %: ") if live else words == "0 %: 4 averages, each block its own capture"
-    t = tiles_of(app, "noise", r)
-    assert t["bad"] == [], t["bad"]
-    av = by_key(t)["averaging"]
-    assert av["info"] == "overlap_figures" and len(av["rows"]) == 1
-    row = av["rows"][0]
-    assert row["val"] == W.sig(r["effectiveAverages"], 3) and row["sub"] == "overlap " + words, row
+    # (since 0.12.0 in the noise card's Detail, as the run kept them)
+    from app import present as PR
+    noise = next(f for f in PR.present("noise", {"results": json.loads(_js(r))})["figures"] if f["id"] == "noise")
+    assert ["Averages", words] in noise["detail"], noise["detail"]
     # and in the line under the graph's title, the same words
     assert ("blocks’ overlap " + words) in hint_of(app, "noise", r)["hint"]
 

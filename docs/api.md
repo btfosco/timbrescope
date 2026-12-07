@@ -2402,7 +2402,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   "Opening a run" under `POST /runs/{id}/open`);
   `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
   `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
-  /api/v1/results/{m}/analysis {mode}` sets it for Level & distortion and the three stepped sweeps (`"as measured"` or
+  /api/v1/results/{m}/analysis {mode}` sets it for Level & distortion, the three stepped sweeps, Noise & hum,
+  Intermodulation and Readings over time (`"as measured"` or
   `"analysed again"`; 400 for a page not built on its presentation).
   `present` is the page's presentation, made from the run as it was kept (app/present.py): `{v (2: `problems` and
   `checkRows` of version 1 are gone, their content in `notices`, `flags` and `checkTable`; `line` and
@@ -2479,6 +2480,29 @@ below say, measurement by measurement, what is in it and which settings shape it
   were). A crosstalk point within three times (9.54 dB) of the analyzer's own loopback curve stands "limited by the
   analyzer"; one given as a bound keeps its bound and takes no standing from the curve. Opening a run: as "Opening a
   run" under `POST /runs/{id}/open` says.
+  Since 0.12.0 Noise & hum, Intermodulation and Readings over time (`noise`, `imd`, `trend`) carry `analysis`,
+  `gradedNow`, `drawnAgain` and `present` too, from either source (app/present_pages.py), are shown as measured when
+  put on show, and `POST /api/v1/results/{noise|imd|trend}/analysis` sets their mode as for `thd`. Their `present` has
+  the same keys, and beside them: `kind: "tables"`; `tables [{id, title, head, top, numeric, rows, note?, empty,
+  allRows?}]`, what the run read as rows (Noise & hum: `lines`, each mains line, and `floors`, the analyzer's own floor
+  range by range where the run read them; Intermodulation: `products`, each product of the pair (a DAC run's, pair by
+  pair), `gaps` (a multitone's), `notches` (noise power ratio) or `steps` (a sweep's); Readings over time: `readings`,
+  one a row), all strings, `top` the names a header splits into columns; a figure's `table` and `rows` (the table it
+  was read in and its rows there), `detail`, `hover`, `topic` and a cell's `where`, as on the sweeps; a DAC run's
+  `stimWord` ("Signal"). The run line's `stopped` says where a run of readings over time was stopped ("stopped at 3:52
+  of 1:00:00: the readings so far are kept"). Their after-run checks that their producers keep without an id (the
+  clipping of an input, the mains under a product, a multitone's hum, a notch's line, a channel not graded, a sweep's
+  stop) are named by the words their producer opens them with (dac/names.py `UNNAMED_CHECKS`): their `id` in
+  `present.checks` is that name's (`imd.low_on_mains:0`), their stored record unchanged. Figures by id: Noise & hum
+  `noise` (named by its weighting and detector), `ownMargin` (how far above the analyzer's own: a dash and "no
+  analyzer figure for …" where the weighting, detector or band has none), `hum`, `largestLine`, `a`, `c`, `hiss`,
+  `density:1000` (and `:100`, `:10000`), `band:audio`, `band:noHum`, `band:wide`, `oob`, `snr`, `offset`, …; a DAC's
+  `idleNoise`, `powerLine`, `#largestLine`, `#ownMargin`, `ownNoise:zero`, …; Intermodulation `imd` (or `npr`, or a
+  sweep's `worst`, `best`, `at1pct`), `d2`, `d3`, `higher`, `level`, …; a DAC's `diffFreq`, `modDist`,
+  `pairProducts:<pair>`, `multitoneResidue`, …; Readings over time `levelDrift`, `levelSpan`, `levelJump`, `thdnMax`,
+  `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
+  `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
+  `present` beside it, so its page draws the live view with the same cards and tables.
   The page's words name a standard without its clause numbers and a record by its stimulus, never its code. An overlay
   on such a page is read as the page reads its run: `GET /runs/{id}/results?analysis=measured` gives a run as it was
   made, and the comparison table follows the same way (`?analysis=measured`).
@@ -4236,7 +4260,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   run's). `run` is refused while a measurement runs or the relock is being measured (409 `busy`): the recipe card's
   step names then open the run with the page's settings and say so; another value is 400 `bad_request`.
   **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
-  (Level & distortion and the three stepped sweeps): it shows what the run stored, as measured (`analysis: "as
+  (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, Intermodulation and Readings over
+  time): it shows what the run stored, as measured (`analysis: "as
   measured"`), whatever changed since; changed analysis settings are then said as "Changed since", not "Applied". A
   digital run of another page is shown from its record where it was made by this version and nothing it reads (its
   page's own reads, the dac group's analysis fields, the mains frequency) has changed. Its recording is analysed on

@@ -456,8 +456,8 @@
     } else sub = 'How the analyzer and the device connect, both channels';
     // the run's worst fault and its reservation, a few words each, under the run (a page drawn from its presentation)
     let fl = QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.measuring(page) ? QA.present.flags(page) : [];
-    // (a stepped sweep's kept flags are all its checks' words: its checks say them, in the page's)
-    if (QA.isMeas(page) && QA.present && QA.present.of(page) && QA.present.of(page).kind !== 'sweep' && !QA.measuring(page) && !fl.length) {
+    // (a stepped sweep's or a page of tables' kept flags are all its checks' words: its checks say them, in the page's)
+    if (QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.present.tabled(QA.present.of(page)) && !QA.measuring(page) && !fl.length) {
       // a flag the run kept that is no check of the page's (channels apart, a level near clipping): its first clause
       const r = QA.S.results[page], run = r && (QA.S.server.runs || []).find((x) => x.id === r.runId);
       const w = run ? QA.flagWords(run.flags)[0] : '';

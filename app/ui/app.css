@@ -988,6 +988,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .dt.every thead th { white-space: normal; }
 .dt.every td.n { width: 1%; }
 .dt.every td.w { min-width: 7em; }
+.dt.every tbody th { white-space: normal; min-width: 11em; }          /* a long reading's name wraps in its own column */
 /* a row's head takes its row's shading, as its cells do */
 .dt tbody tr:nth-child(even) th[scope="row"] { background: var(--panel-2); }
 /* a card's figure and where it was read stay on one line; the cards of a row are as tall as each other */
