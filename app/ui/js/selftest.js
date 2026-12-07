@@ -1583,7 +1583,8 @@
       await nav('noise');
       await QA.set('noise', 'floors', 'Off');
       await runOnce('noise', 60000);
-      const ownT = await until('the card: above the analyzer’s own', () => $('#tiles .pc[data-fig="ownMargin"]'));
+      // (the margin is the noise card's own since 0.12.0's fix round: its standing says the analyzer's share)
+      const ownT = await until('the noise card: its standing against the analyzer’s own', () => { const c = $('#tiles .pc[data-fig="noise"]'); return c && /analyzer/.test(c.textContent) ? c : null; });
       if (!QA.S.results.noise.own || !QA.S.results.noise.own.close) throw new Error('the loopback against its own baseline: ' + ownT.textContent);
       await click('[data-act="nav"][data-page="recipes"]');
       await until('the recipes again', () => $('.recipe-card'));
