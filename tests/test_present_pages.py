@@ -257,8 +257,9 @@ def test_a_failed_stream_check_names_the_reading_whose_record_broke():
     p = pres("dx_trend")
     assert p["line"]["level"] == "bad" and p["flags"][0]["text"] == "A dropout at reading 11"
     t = next(t for t in p["tables"] if t["id"] == "readings")
-    marked = [i for i, row in enumerate(t["rows"]) if row[-1]]
-    assert marked == [10], marked
+    marked = [row[0] for row in t["rows"] if row[-1]]
+    assert marked == ["11"] and t["rows"][10][-1] == "left out of the run's figures; a dropout in its record", t["rows"][10]
+    assert t["rows"][10][1:4] == ["—", "—", "—"] and t["rows"][11][1] != "—"     # (the next reading keeps its own time)
     assert pres("dc_trend")["flags"] == []
 
 

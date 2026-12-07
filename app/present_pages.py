@@ -1032,14 +1032,12 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             f["table"] = "readings"
     if m == "trend":                                  # (its graph opens on the gain over time; no tone's spectrum)
         out["views"] = sorted([v for v in out["views"] if v["id"] not in ("spectrum", "kept")], key=lambda v: v["id"] != "stability")
-        # a reading whose record a failed stream check named: said on its row
-        broke = {a for k in out.get("checks") or [] if k.get("family") == "continuity" and k.get("verdict") == "failed" for a in k.get("at") or []}
-        t = tables[0]
-        if t["rows"]:
-            t["head"].append("Note")
-            t["top"].append(["", 1])
-            for j, r in enumerate(t["rows"]):
-                r.append("a dropout in this reading's record" if any(str(a).split(",")[0].strip() == f"stab:{j}" for a in broke) else "")
+        # a reading whose record a failed stream check named: said on its row (its part's number, never its place)
+        broke = {str(a).split(",")[0].strip() for k in out.get("checks") or [] if k.get("family") == "continuity"
+                 and k.get("verdict") == "failed" for a in k.get("at") or []}
+        for r in tables[0]["rows"]:
+            if f"stab:{int(r[0]) - 1}" in broke:
+                r[-1] = "; ".join(x for x in (r[-1], "a dropout in its record") if x)
     names = {x["id"]: x["name"] for x in out["stimuli"]}
     for f in figs:                                     # (a name that says its signal already: never said twice)
         if f.get("stimulus") and re.split(r",| at ", names.get(f["stimulus"], ""))[0].lower() in f["name"].lower():
@@ -1189,23 +1187,26 @@ def _freq_of(r: Dict[str, Any]) -> float:
 
 
 def _dac_readings(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Each reading of the gain over time a row: when, and each channel's gain against the first reading, as the run's
-    own view keeps them."""
-    v = ((res.get("graph") or {}).get("views") or {}).get("stability") or {}
-    series = {str(s.get("channel") or s.get("key", "")[-1]): s for s in v.get("series") or [] if isinstance(s, dict)}
-    xs = next((list(s.get("x") or []) for s in series.values() if s.get("x")), [])
+    """Each reading of the gain over time a row, by the part it played: when it was read and each channel's level, as the
+    gain-stability procedure's record keeps them; a reading it left out a row of its own saying so."""
+    rec = next(((p.get("record") or {}).get("gainStability") for p in (res.get("dac") or {}).get("results") or []
+                if p.get("procedure") == "aes17more.gain_stability"), None) or {}
+    played = sorted([k for k in ((res.get("dac") or {}).get("record") or {}).get("testLevels") or {} if str(k).startswith("stab:")],
+                    key=lambda k: int(k.split(":")[1]) if k.split(":")[1].isdigit() else 0)
+    parts, times = list(rec.get("parts") or []), list(rec.get("times") or [])
+    lv = {c: list(((rec.get(c) or {}).get("levelsDbv")) or []) for c in "LR"}
     rows = []
-    for i, t in enumerate(xs):
-        r = [clock(t)]
-        for c in "LR":
-            s = series.get(c) or {}
-            y = (s.get("y") or [])
-            r.append(_sg(y[i], 3) if i < len(y) and _ok(y[i]) else DASH)
-        rows.append(r)
-    unit = str((v.get("y") or {}).get("unit") or next((s.get("yUnit") for s in series.values() if s.get("yUnit")), "") or "dB")
-    what = str((v.get("y") or {}).get("label") or "Level")
-    return [{"id": "readings", "title": "The readings, one by one", "head": ["Time", "L", "R"], "top": [["", 1], [f"{what}, {unit}", 2]],
-             "numeric": [1, 2], "rows": rows, "empty": "The run kept no reading of its gain over time."}]
+    for k in played or parts:
+        i = parts.index(k) if k in parts else None
+        n = int(k.split(":")[1]) + 1 if k.split(":")[1].isdigit() else len(rows) + 1
+        if i is None:
+            rows.append([str(n), DASH, DASH, DASH, "left out of the run's figures"])
+            continue
+        rows.append([str(n), clock(times[i]) if i < len(times) else DASH]
+                    + [_sg(lv[c][i], 3) if i < len(lv[c]) and _ok(lv[c][i]) else DASH for c in "LR"] + [""])
+    return [{"id": "readings", "title": "The readings, one by one", "head": ["Reading", "Time", "L", "R", "Note"],
+             "top": [["", 2], ["Level, dBV", 2], ["", 1]], "numeric": [2, 3], "rows": rows,
+             "empty": "The run kept no reading of its level over time."}]
 
 
 # == what each figure's name says on hover (at most twelve words) and the Guide's topic its (i) opens ======================

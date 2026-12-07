@@ -772,7 +772,7 @@
           ...(N.input === 'Terminated' ? [R.inp('noise', 'inputOhms', 'Terminated by', 'Ω', 'noise_input')] : [])], ['Off']),
         c.inputPanel('noise', null, true),
         c.bandPanel('noise'),
-        panel('Analysis', 'analysis', digKeep('noise', ['fft', 'win', 'mains'], [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
+        panel('Analysis', 'analysis', digKeep('noise', ['mains'], [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
           c.winRow('noise', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
           R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
           ...(N.avg > 1 ? [R.seg('noise', 'avgType', 'Averaging', ['Power', 'Exponential'], 'avg', N.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + N.avg + ', older ones fade.' : 'Every block counts the same.')] : []), c.liveRow('noise'),
@@ -1355,9 +1355,9 @@
   // (a stepped sweep's DAC run reads its frequencies alone, of its own page: app.settings.dac_own_reads; its graph is the
   // run's own views, never the page's Graph shows; a panel named by its topic and title where one topic has two)
   const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
-    // (Noise & hum's DAC run reads Mains alone, its display this page's FFT size, window and axis; Intermodulation's reads
-    // nothing of its page, its display its FFT size; Readings over time's reads Run for and A reading every)
-    noise: { noise_gen: 'Generator', input: 'Input', band: 'Band & weighting' }, imd: { imd: 'Signal', input: 'Input' },
+    // (Noise & hum's DAC run reads Mains alone, its graph the run's own; Intermodulation's reads nothing of its page, its
+    // display its FFT size; Readings over time's reads Run for and A reading every)
+    noise: { noise_gen: 'Generator', input: 'Input', band: 'Band & weighting', display: 'Display' }, imd: { imd: 'Signal', input: 'Input' },
     trend: { trend: 'Signal', band: 'Band & weighting', trend_show: 'Graph' },
     tvf: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },
     tvl: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },
