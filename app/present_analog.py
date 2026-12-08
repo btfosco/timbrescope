@@ -65,8 +65,15 @@ def dash(why: str, standing: str = "not measured") -> Dict[str, Any]:
     return PR.cell(None, DASH, why=why, standing=standing)
 
 
+def idle() -> None:
+    """A channel the run did not play: no cell (the run line says which channels played), so a card, a row of Every
+    reading and a table stand by the channel that played, never a dash under the other's name."""
+    return None
+
+
 def _fig(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, order: float, *, detail=None, short: str = "",
          table: Optional[str] = None, rows: Sequence[int] = (), graded: bool = False) -> Dict[str, Any]:
+    per = {k: v for k, v in per.items() if v is not None} or {k: dash("not playing") for k in per}
     f = PR._figure(fid, name, per, card, order, None, graded)
     f["detail"] = [list(d) for d in detail or []]          # [what, said] rows the Detail shows under the figure
     f["table"], f["rows"] = table, sorted(set(rows))       # the table it was read in, and its rows there
@@ -203,7 +210,13 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
                     c.update(standing="clipped", why=PR.CLIPPED_WHY)
             if not f.get("count") and any((c or {}).get("standing") == "clipped" for c in f["per"].values()):
                 f["standing"], f["why"] = "clipped", PR.CLIPPED_WHY
-    out.update(source="analogue", checks=checks, stimuli=[])
+    # a run of one channel: Every reading's figures under that channel's column alone
+    pl = _played(res) if m != "fr" else str(res.get("channelsRead") or _played(res))
+    if m != "imp" and len([c for c in "LR" if c in pl]) == 1 and "columns" not in out:
+        out["columns"] = [[pl.strip()[0], pl.strip()[0]]]
+    # Every reading in its compact form: where each figure was read under it, its standing and reason in one column, so
+    # its table fits the page 1280 wide with no sideways scroll
+    out.update(source="analogue", checks=checks, stimuli=[], compact=True)
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in out["figures"] if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" and not (x or {}).get("word")
         for x in f["per"].values())]
@@ -262,7 +275,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return c in pl and isinstance(C.get(c), dict)
 
     def per(fn, why_off: str = "not playing") -> Dict[str, Dict[str, Any]]:
-        return {c: (fn(c, C[c]) if on(c) else dash("no reading" if c in pl else why_off)) for c in "LR"}
+        return {c: (fn(c, C[c]) if on(c) else dash("no reading") if c in pl else idle()) for c in "LR"}
 
     # -- the loop's margins, where the run read the loop gain: a key the label the loop was read as (L over R)
     LP = res.get("loop") or {}
@@ -400,7 +413,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 elif on(c):
                     out[c] = dash(f"not within it, even at {_hz(ref_hz)}")
                 else:
-                    out[c] = dash("not playing")
+                    out[c] = idle()
             return out
         lim_detail = [["The limit", f"the flatness limit, on the curve as drawn: of the gain at {_hz(ref_hz)}, outward from it"]]
         figs.append(_fig("withinLo", name + ", low end", within(False), False, order3 + 7, detail=lim_detail))
@@ -537,6 +550,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_points_figure(res, len((res.get("graph") or {}).get("L", {}).get("f") or []), order3 + 18))
 
     table = _marks_table(res, pl, riaa, ref_hz)
+    _no_empty_note(table)
     for f in figs:
         if f["id"] in ("flatMin", "flatMax", "gain1k", "lOverR1k", "phase20", "phase20k"):
             f["table"] = "marks"
@@ -547,9 +561,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         # (read against the right input: L is L over R, R the reference itself; said once, over the columns and on the
         # cards of both channels, never on every row)
         out["columns"] = [["L", "L over R"], ["R", "R, the reference"]]
-        for f in figs:
-            if f["card"] and set(f["per"]) & {"L", "R", "LR"}:
-                f["note"] = "L: L over R; R: the reference itself, against the generator"
+        out["pageNote"] = "Read against the right input: L is L over R; R is the reference itself, against the generator."
     return out
 
 
@@ -585,10 +597,11 @@ def _marks_table(res: Dict[str, Any], pl: str, riaa: Optional[str], ref_hz: floa
     rel = res.get("reference") == "Right input" and not res.get("referenceMissing")
     gain_head = "Gain" + (", L over R" if rel else "")
     groups = [(f"Against {riaa}" if riaa else f"Against {_hz(ref_hz)}", "gain", 3), (gain_head, "abs", 3), ("Phase", "phase", 2)]
+    chans = [c for c in "LR" if c in pl] or ["L", "R"]
     head, top, numeric = ["Frequency"], [["", 1]], []
     for g, _, _ in groups:
-        top.append([g, 2])
-        for c in "LR":
+        top.append([g, len(chans)])
+        for c in chans:
             numeric.append(len(head))
             head.append(c)
     head.append("Note")
@@ -601,6 +614,8 @@ def _marks_table(res: Dict[str, Any], pl: str, riaa: Optional[str], ref_hz: floa
         for _, key, dp in groups:
             for c, x in (("L", a), ("R", b)):
                 v = x.get(key)
+                if c not in chans:
+                    continue
                 if c not in pl:
                     row.append(DASH)
                 elif key == "phase":
@@ -639,7 +654,7 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return c in pl and isinstance(C.get(c), dict)
 
     def per(fn):
-        return {c: (fn(c, C[c]) if on(c) else dash("no reading" if c in pl else "not playing")) for c in "LR"}
+        return {c: (fn(c, C[c]) if on(c) else dash("no reading") if c in pl else idle()) for c in "LR"}
 
     def has(key):
         return any(_ok((C.get(c) or {}).get(key)) for c in "LR")
@@ -733,9 +748,18 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     table = _zout_table(res, pl)
     SW._with_missing(table, res, "f", SW._hz_col)
     SW._said_once(table)
+    _no_empty_note(table)
     if table["rows"]:
         figs.append(_points_figure(res, len(zf), 20))
     return {"figures": figs, "steps": table, "kind": "sweep", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
+
+
+def _no_empty_note(t: Dict[str, Any]) -> None:
+    """A table whose notes are all empty has no Note column (it fits the page 1280 wide)."""
+    if t["rows"] and all(not str(r[-1]).strip() for r in t["rows"]) and t["head"][-1] == "Note":
+        t["head"] = t["head"][:-1]
+        t["top"] = t["top"][:-1]
+        t["rows"] = [r[:-1] for r in t["rows"]]
 
 
 def _watts(w: float) -> Tuple[str, str]:
@@ -764,7 +788,7 @@ def _rows_at(f: Sequence[Any], want: Sequence[Any]) -> List[int]:
 
 def _zout_table(res: Dict[str, Any], pl: str) -> Dict[str, Any]:
     """Every tone a row: the impedance each channel read, its phase, the damping factor and the level change between the
-    passes (into a loudspeaker, the response, where one was worked out); the tone's frequency as played."""
+    passes; the tone's frequency as played (the response into a loudspeaker is its graph's view and its figures)."""
     G = res.get("graph") or {}
     f = G.get("f") or []
     inp = res.get("side") == "input"
@@ -774,12 +798,11 @@ def _zout_table(res: Dict[str, Any], pl: str) -> Dict[str, Any]:
     if not inp:
         groups.append(("Damping factor", "df", 2))
     groups.append(("Level change", "change", 3))
-    if not inp and any((G.get(c) or {}).get("spk") for c in "LR"):
-        groups.append(("Into the loudspeaker", "spk", 2))
+    chans = [c for c in "LR" if c in pl] or ["L", "R"]
     head, top, numeric = ["Frequency"], [["", 1]], []
     for g, _, _ in groups:
-        top.append([g, 2])
-        for c in "LR":
+        top.append([g, len(chans)])
+        for c in chans:
             numeric.append(len(head))
             head.append(c)
     head.append("Note")
@@ -789,7 +812,7 @@ def _zout_table(res: Dict[str, Any], pl: str) -> Dict[str, Any]:
     for i, hz in enumerate(f):
         row = [SW._hz_col(hz)]
         for _, key, dp in groups:
-            for c in "LR":
+            for c in chans:
                 arr = (G.get(c) or {}).get(key) or []
                 v = arr[i] if i < len(arr) else None
                 if c not in pl or not _ok(v):
@@ -953,7 +976,7 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return c in pl and isinstance(C.get(c), dict)
 
     def per(fn):
-        return {c: (fn(c, C[c]) if on(c) else dash("no reading" if c in pl else "not playing")) for c in "LR"}
+        return {c: (fn(c, C[c]) if on(c) else dash("no reading") if c in pl else idle()) for c in "LR"}
 
     def hummed(c, hz):
         g = G.get(c) or {}
@@ -1043,6 +1066,7 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     table = _cmrr_table(res, pl, iec)
     SW._with_missing(table, res, "f", SW._hz_col)
     SW._said_once(table)
+    _no_empty_note(table)
     if f:
         figs.append(_points_figure(res, len(f), 20))
     return {"figures": figs, "steps": table, "kind": "sweep", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
@@ -1057,10 +1081,11 @@ def _cmrr_table(res: Dict[str, Any], pl: str, iec: bool) -> Dict[str, Any]:
     groups = [("CMRR", "cmrr"), ("Differential gain", "gainDiff"), ("Common-mode gain", "gainCm")]
     if iec:
         groups = [("CMRR, lower leg", "cmrr"), ("Balanced source", "cmrrBalanced"), ("10 Ω in +", "cmrrPlus"), ("10 Ω in −", "cmrrMinus")]
+    chans = [c for c in "LR" if c in pl] or ["L", "R"]
     head, top, numeric = ["Frequency"], [["", 1]], []
     for g, _ in groups:
-        top.append([g, 2])
-        for c in "LR":
+        top.append([g, len(chans)])
+        for c in chans:
             numeric.append(len(head))
             head.append(c)
     head.append("Note")
@@ -1071,7 +1096,7 @@ def _cmrr_table(res: Dict[str, Any], pl: str, iec: bool) -> Dict[str, Any]:
         row = [SW._hz_col(hz)]
         notes = []
         for g, key in groups:
-            for c in "LR":
+            for c in chans:
                 g_c = G.get(c) or {}
                 arr = g_c.get(key) or []
                 v = arr[i] if i < len(arr) else None

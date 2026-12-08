@@ -2570,10 +2570,14 @@ below say, measurement by measurement, what is in it and which settings shape it
   Impedance are pages of tables (`kind: "tables"`): Frequency response's one table, `marks`, the response at the
   frequencies `fr.marks` names (a row a frequency: against the reference frequency, the gain, the phase, L and R, a note
   where it was read at the nearest point or not read). Output & input impedance and CMRR are stepped (`kind: "sweep"`):
-  `steps` titled "Every tone", a row a tone (|Z|, phase, damping factor, level change and the response into a
-  loudspeaker; CMRR's rejection, a bound "> " where nothing came through or the hum was in it, and the two passes'
+  `steps` titled "Every tone", a row a tone (|Z|, phase, damping factor and level change, a column of notes only
+  where a tone has one; CMRR's rejection, a bound "> " where nothing came through or the hum was in it, and the two passes'
   gains, or with IEC's method the lower leg's, the balanced source's and each leg's). Impedance's figures are of the part
-  on the jig, never of a channel: their `per` key is `Part`, and `present.columns` is `[["Part", "The part"]]`.
+  on the jig, never of a channel: their `per` key is `Part`, and `present.columns` is `[["Part", "The part"]]`; a
+  response read against the right input names its columns `[["L", "L over R"], ["R", "R, the reference"]]` and says so
+  once in `present.pageNote`. `present.compact` (true on these pages) asks for Every reading's compact table: where a
+  figure was read under it, its standing and reason in one column. A run whose input clipped has every figure's
+  standing `clipped` (its value kept, `why` "analyzer input clipped: not the device's figure").
   Frequency response's limit grades two figures alike, the response's lowest and highest: `present.grade.figures`
   names both (`grade.figure` the first, as before). Figures by id: Frequency response `lo3`, `hi3`, `lo1`, `hi1` (a
   corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, `gain1k` or `lOverR1k` and

@@ -1890,6 +1890,7 @@ SEQUENCE = [
     "a name for a run: on its card, in the title, and off again",
     "a note on a run, delete it, Undo, delete, restore from the trash, empty it",
     "more than 60 runs: every one still within reach (the strip, the report, the export)",
+    "Frequency response, Output & input impedance, Impedance and CMRR, each with a run on show: its cards, their hover lines, every reading, and at 1280 and 1440 wide nothing past its box",
     "every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash",
     # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
     "DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum usable level and the output there, every view drawn",
@@ -1929,7 +1930,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 118        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 119        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:

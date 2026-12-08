@@ -109,7 +109,7 @@ def test_each_run_is_drawn_from_its_presentation_with_named_cards_and_checks(nam
         assert f.get("hover") and len(f["hover"].split()) <= 12, (name, f["id"], f.get("hover"))
         assert f.get("topic") in HELP, (name, f["id"], f.get("topic"))
         for c in f["per"].values():
-            assert c["standing"] in PR.STANDINGS or f.get("count"), (name, f["id"], c)
+            assert c["standing"] in PR.STANDINGS or f.get("count") or (c["standing"] is None and c["why"] == "not playing"), (name, f["id"], c)
             if c.get("value") is None and not f.get("count"):
                 assert c["text"] == "—" and c.get("why"), (name, f["id"], c)        # a dash always says why
     for r_ in p["checkTable"]["run"] + p["checkTable"]["tone"]:
@@ -197,7 +197,8 @@ def test_the_right_input_as_the_reference_names_l_over_r_and_leaves_the_referenc
     assert rows(fig(p, "lOverR1k")) == ["L over R 0.0000 dB"] and rows(fig(p, "lOverRMax")) == ["L over R −0.0014 dB"] and not has(p, "gain1k")
     assert detail(fig(p, "lOverRMax"))["Read over"] == "20 Hz to 20 kHz"
     assert p["columns"] == [["L", "L over R"], ["R", "R, the reference"]] and not fig(p, "flatMin")["per"]["L"].get("where")
-    assert fig(p, "flatMin")["note"] == "L: L over R; R: the reference itself, against the generator" and "note" not in fig(p, "phase20")
+    assert p["pageNote"].startswith("Read against the right input: L is L over R") and not any(f.get("note") for f in p["figures"])
+    assert "pageNote" not in pres(rec("fr"))
     r["verdict"] = dict(r["verdict"], within={"L": {"lo": {"hz": 10.5, "beyond": True}, "hi": {"hz": 21900.0, "beyond": True}}})
     w = fig(pres(r, LIMITS_ON), "withinLo")
     assert w["per"]["R"]["why"] == "the reference: not judged" and w["per"]["R"]["standing"] == "not judged"
@@ -222,9 +223,7 @@ def test_with_one_channel_playing_no_channel_match_or_phase_between_them_is_give
     assert rows(fig(p, "match1k")) == ["R−L — needs both channels"]
     one = pres(rec("fr_one"))
     for f in one["figures"]:                                  # (the right channel never given the left's figure)
-        if "R" in f["per"]:
-            assert f["per"]["R"]["text"] == "—" and f["per"]["R"]["why"] == "not playing", f["id"]
-        assert "LR" not in f["per"] or f.get("count"), f["id"]
+        assert "R" not in f["per"] and ("LR" not in f["per"] or f.get("count")), f["id"]
 
 
 def test_the_span_flatness_reads_over_the_corners_reference_and_the_match_s_largest_difference():
@@ -424,7 +423,7 @@ def test_a_cmrr_mark_beside_one_uncounted_tone_says_so_and_a_hummed_one_names_th
     p = pres({"meas": "cmrr", "results": cm})
     assert rows(fig(p, "at1k"))[0] == "L >110 dB [a bound] the leak at one tone beside it is below the noise"
     assert rows(fig(p, "at10k"))[0] == "L >121 dB [below the noise] the leak is below the noise"
-    assert rows(fig(p, "at1k"))[1] == "R — not playing"
+    assert len(rows(fig(p, "at1k"))) == 1 and p["columns"] == [["L", "L"]]                 # (R not played: no cell of it)
     at = {"hz": 50.0, "db": None, "floor": 79.83, "tones": [41.0156, 62.9883], "mixed": True}
     for mark, graph in ((dict(at, hum=True), {"hum": [], "mainsOther": []}), (at, {"hum": [], "mainsOther": [62.9883, 124.5117]})):
         cm = {"meas": "cmrr", "channelsPlayed": "L", "graph": {"L": graph, "R": None}, "checks": [],
@@ -457,10 +456,10 @@ def test_one_channel_is_never_shown_for_the_other_on_any_page():
             if f.get("count"):
                 continue
             assert "LR" not in f["per"], (name, f["id"])
-            if "R" in f["per"]:
-                assert f["per"]["R"]["text"] == "—" and f["per"]["R"]["why"] == "not playing", (name, f["id"])
-        if p.get("steps"):
-            assert all(r_[2] == "—" for r_ in p["steps"]["rows"]), name
+            assert "R" not in f["per"], (name, f["id"])                    # (the channel not played: no cell of it)
+        assert p["columns"] == [["L", "L"]], name
+        for t in (p.get("tables") or []) + ([p["steps"]] if p.get("steps") else []):
+            assert "R" not in t["head"], (name, t["head"])
 
 
 def test_an_older_record_without_the_fields_a_later_version_added_keeps_what_it_has():

@@ -734,6 +734,7 @@ td.stream { text-align: center; }
 .pc-missing.elsewhere b { color: var(--text); }
 .elsewhere-sum { margin-top: 6px; }
 .elsewhere-act { margin-top: 8px; }
+.pc-page-note { font-size: 12.5px; margin: 0 2px 8px; }
 .cards-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: -2px; font-size: 12px; }
 
 /* a figure's standing, in words (colour only repeats what the word says) */

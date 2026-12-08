@@ -23,7 +23,7 @@ from test_present_sweeps_browser import CLICK, MEASURE, ready, serve_sweep  # no
 
 pytestmark = need_browser
 SIZES = ((1280, 800), (1440, 900))
-RUNS = ("fr", "fr_clipped", "zout", "zout_one", "imp_mass", "cmrr_lower")
+RUNS = ("fr", "fr_clipped", "fr_ref", "fr_loop", "zout", "zout_one", "zout_spk", "zout_input", "imp", "imp_mass", "cmrr_lower", "cmrr_iec")
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -61,11 +61,18 @@ def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, t
              {"eval": CLICK % "[data-act=present-checks]"}, {"wait": 400}, {"eval": MEASURE},
              {"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": MEASURE}, {"eval": EVERY},
              {"eval": CLICK % "#tiles .pc [data-act=present-detail]"}, {"wait": 400}, {"eval": MEASURE}]
+    if rec(name)["meas"] in ("zout", "cmrr"):                                        # (and every tone, alone)
+        steps += [{"eval": CLICK % '[data-act=present-detail][data-fig="#steps"]'}, {"wait": 400}, {"eval": MEASURE}, {"eval": EVERY}]
     out = [x for x in _measured(browser, tmp_path, name, size, steps) if isinstance(x, dict)]
-    every = [x for x in out if "everyChars" in x][0]
+    evs = [x for x in out if "everyChars" in x]
+    every = evs[0]
     got = [x for x in out if "everyChars" not in x]
-    assert len(got) == 5
+    assert len(got) == (6 if len(evs) > 1 else 5)
     assert 0 < every["everyChars"] < 15000 and every["rows"] > 5, (name, every)          # (folds closed, the usual run)
+    for e in evs:                                                       # (no table scrolls sideways, at 1280 either)
+        assert e["sideways"] == [], (name, size, e["sideways"])
+    if len(evs) > 1:
+        assert got[5]["steps"] > 0 and got[5]["bad"] == [], (name, got[5]["bad"][:4])
     look = got[1]
     for g in [got[0]] + got[2:]:
         assert g["bad"] == [], (name, size, g["bad"][:5])
@@ -81,7 +88,9 @@ def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, t
 EVERY = r"""
 (function () {
   var d = document.querySelector('#tiles section.detail[aria-label="Every reading"]');
-  return { everyChars: d ? d.innerText.length : 0, rows: d ? d.querySelectorAll('tbody tr').length : 0 };
+  var wide = Array.prototype.filter.call(document.querySelectorAll('#tiles .table-scroll'), function (b) { return b.scrollWidth > b.clientWidth + 1; })
+    .map(function (b) { return (b.getAttribute('data-name') || '') + ' ' + b.scrollWidth + '>' + b.clientWidth; });
+  return { everyChars: d ? d.innerText.length : 0, rows: d ? d.querySelectorAll('tbody tr').length : 0, sideways: wide };
 })()
 """
 

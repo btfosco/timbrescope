@@ -236,7 +236,8 @@
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${escNb(QA.present.named(page, P.public(c.why)))}</span>` : '';
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
-    const badge = f.count || ((p || {}).columns || []).length === 1 ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
+    const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
+    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
     return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
@@ -474,7 +475,7 @@
     return groups.map((g) => figuresTableHtml(page, p, g, way(g[0]) ? ['L→R', 'R→L'] : p.columns ? p.columns.map((c) => c[0]) : ['L', 'R'])).join('');
   };
   const figuresTableHtml = (page, p, figs, cols) => {
-    const compact = P.dacOnly(page);
+    const compact = P.dacOnly(page) || !!p.compact;          // (and a page that asks for it: its table fits 1280 wide)
     // (a card the run read and could give no figure for: said in The figures as the line under the cards says it)
     const noFig = {};
     (p.missing || []).forEach((x) => { if (x.measured === true) noFig[x.id] = x; });
@@ -894,6 +895,8 @@
     const laterNotes = later.length ? `<div class="notices" role="group" aria-label="Notices">${later.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
       + sum + (stale || p.summary ? '' : notes)
+      // (what every card of the page is read against, where it is not each figure's own: said once, above them)
+      + (p.pageNote ? `<div class="pc-page-note muted">${escNb(p.pageNote)}</div>` : '')
       + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
       + (stale ? '' : laterNotes) + detailHtml(page, p, tiles) + (p.summary ? asPlayedHtml(page, p) : checksHtml(page, p));
   };
