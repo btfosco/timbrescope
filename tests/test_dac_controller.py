@@ -547,7 +547,10 @@ def test_measurements_that_play_from_the_analyzer_are_refused_while_a_dac_is_the
         with pytest.raises(ApiError) as e:
             ctl.run(m)
         assert e.value.status == 409 and e.value.code == "dac_source_set", m
-        assert "Where the signal comes from" in e.value.message and ST.TITLES[m] in e.value.message
+        if m == "fr":       # a page not read on a DAC project answers with its own line: why, and where it is read
+            assert e.value.message.startswith("Not read on a DAC project.") and "Stepped frequency sweep" in e.value.message
+        else:
+            assert "Where the signal comes from" in e.value.message and ST.TITLES[m] in e.value.message
     with pytest.raises(ApiError) as e:
         ctl.run_sequence(["fr"])
     assert e.value.code == "dac_source_set"
