@@ -35,6 +35,9 @@ TABLED = ("noise", "imd", "trend") + DAC_ONLY            # ... and those whose r
 #                                                          (the check page's are too, its own adapter's)
 TONELESS = SWEEPS + TABLED + CHECK                       # a DAC run's page that draws no one tone's spectrum (its parts
 #                                                          are no sine kept for display: nothing of its recording read)
+ANALOG2 = ("wave", "maxout", "pop", "gen", "wf")         # analogue-only pages whose readings are rows too (app.present_analog2)
+PAGES += ANALOG2
+TABLED += ANALOG2
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
 # a check's word and its sign beside it, never a colour alone: "noted" for an after-run note that explains a figure
@@ -84,6 +87,11 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         out = SW.dac(m, res, got) if dac else SW.analogue(m, res, got)
         if dac:
             out["checks"] = dac_checks_named(res, got, out.get("parts") or [], out["figures"])
+    elif m in ANALOG2:
+        from . import present_analog2 as A2
+        if dac or not res:
+            return None                             # (an analogue page: a DAC run is none of its; an empty result none)
+        out = A2.analogue(m, res, got)
     elif m in TABLED:
         from . import present_pages as PP
         out = PP.dac(m, res, got) if dac else PP.analogue(m, res, got)
@@ -110,6 +118,8 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if m in TABLED and not dac:
         from . import present_pages as PP
         out["stopped"] = PP.stopped_words(m, res)
+    if m in ANALOG2:
+        out["stopped"] = A2.stopped_words(m, res)
     if out["stopped"] == FLOOR_CANCELLED:             # every step was read: only the floor after them is left out
         out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
@@ -176,8 +186,8 @@ def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[s
         return f"limited by the analyzer's own {of}"
     if standing == "between":                      # (what lies between: the figure's own range, beside it)
         return "within the range given"
-    if standing == "a bound" and bound in ("<", ">", "≥"):
-        return "below what this reading can show" if bound == "<" and noisy else "at most this" if bound == "<" else "at least this"
+    if standing == "a bound" and bound in ("<", ">", "≥", "≤"):
+        return "below what this reading can show" if bound == "<" and noisy else "at most this" if bound in ("<", "≤") else "at least this"
     return str(standing or "")
 
 
@@ -1721,6 +1731,8 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
 
 
 RULE_UNIT = {"thd": "dB", "tvf": "dB", "tvl": "dB", "xtalk": "dB", "imd": "dB", "fr": "dB"}
+RULE_UNIT.update({"wave": "%", "pop": "V", "wf": "%"})
+RULE_SIG = ("pop", "wf")                                 # (a limit given to its own figures, never rounded to a tenth)
 
 
 def rule_words(m: Optional[str], v: Optional[Dict[str, Any]]) -> str:
@@ -1733,7 +1745,13 @@ def rule_words(m: Optional[str], v: Optional[Dict[str, Any]]) -> str:
         return str(v["metric"])
     least = bool(v.get("atLeast"))
     unit = ("dB" if least else "dBV") if m == "noise" else RULE_UNIT.get(str(m), "")
-    return f"{v['metric']}, {'at least' if least else 'at most'} {_m(float(lim), 1)}{(' ' + unit) if unit else ''}"
+    lim_t = _plain_sig(float(lim)) if m in RULE_SIG else _m(float(lim), 1)
+    return f"{v['metric']}, {'at least' if least else 'at most'} {lim_t}{(' ' + unit) if unit else ''}"
+
+
+def _plain_sig(v: float) -> str:
+    from . import words as W
+    return W.sig(v, 6)
 
 
 WEAKEST = ("failed", "cannot tell", "not shown", "noted", "confirmed", "not applicable")
@@ -2147,6 +2165,9 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
     elif out.get("kind") == "sweep":
         from . import present_sweeps as SW
         out["notices"] = SW.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
+    elif out.get("measurement") in ANALOG2:
+        from . import present_analog2 as A2
+        out["notices"] = A2.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
     elif out.get("kind") == "tables":
         from . import present_pages as PP
         out["notices"] = PP.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)

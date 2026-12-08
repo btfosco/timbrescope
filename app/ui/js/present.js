@@ -938,21 +938,34 @@
   // (the Frequency response page: the latest frequency sweep's response, from the DAC block of the state, and one button
   // that opens that page on its Response view)
   P.ANALOGUE_ONLY = ['fr', 'zout', 'imp', 'cmrr'];          // (present.ANALOGUE_ONLY)
+  P.ANALOG2 = ['wave', 'maxout', 'pop', 'gen', 'wf'];       // (present.ANALOG2: analogue runs alone, app.present_analog2)
+  // every page not read on a DAC project: the four above, and three of those (app.present_analog2.ELSEWHERE); Switching
+  // transients and Wow & flutter listen, and are read there
+  P.NOT_ON_DAC = P.ANALOGUE_ONLY.concat(['wave', 'maxout', 'gen']);
+  // where a DAC's nearest reading is made, for the three of present_analog2's: one button to that page
+  const NEAREST = { wave: 'oob', maxout: 'dac', gen: 'thd' };
   const ELSEWHERE = {
     fr: 'A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.',
     zout: 'Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals through the DAC: they are read in a project for an analogue device.',
     imp: 'Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.',
     cmrr: 'Common-mode rejection plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays test signals through the DAC: it is read in a project for an analogue device.',
   };
+  // (and the three of app/present_analog2.py that play from the analyzer's outputs: its ELSEWHERE, word for word)
+  const ELSEWHERE2 = {
+    wave: 'Square & triangle plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays test signals through the DAC: a DAC’s step response and filter are read on Out of band.',
+    maxout: 'Maximum output raises the analyzer’s own tone until the device distorts, while a DAC project plays test signals through the DAC: a DAC’s maximum usable level is read by its check, DAC: device and path.',
+    gen: 'The Signal generator plays from the analyzer’s own outputs, while a DAC project plays test signals through the DAC: a DAC’s own test tones are played and read on Level & distortion.',
+  };
+  Object.keys(ELSEWHERE2).forEach((k) => { ELSEWHERE[k] = ELSEWHERE2[k]; });
   // the page's one line on a converter project, for a control it disables (its hover line): '' elsewhere
   P.elsewhere = (page) => {
     const S = QA.settings && QA.settings();
-    return P.ANALOGUE_ONLY.indexOf(page) >= 0 && S && QA.isDigital(S) ? 'Not read on a DAC project. ' + ELSEWHERE[page] : '';
+    return P.NOT_ON_DAC.indexOf(page) >= 0 && S && QA.isDigital(S) ? 'Not read on a DAC project. ' + ELSEWHERE[page] : '';
   };
   P.converter = (page) => {
     const S = QA.settings && QA.settings();
-    if (P.ANALOGUE_ONLY.indexOf(page) < 0 || !QA.isDigital(S)) return '';
-    let more = '';
+    if (P.NOT_ON_DAC.indexOf(page) < 0 || !QA.isDigital(S)) return '';
+    let more = NEAREST[page] ? `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="nav" data-page="${esc(NEAREST[page])}">Open ${esc(QA.titles[NEAREST[page]] || NEAREST[page])}</button></div>` : '';
     if (page === 'fr') {
       const r = ((QA.S.server || {}).dac || {}).response;
       const ch = (c) => (c === 'LR' ? 'L and R' : c);
@@ -997,5 +1010,20 @@
     const n = rest.length + clock.length + (more.length ? 1 : 0) + (open ? more.length : 0);
     // (one row that scrolls where they are few; where many, they wrap to a second line in sight)
     return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="group" aria-label="Graph">${rest.map(btn).join('')}${fold}${clock.map(btn).join('')}</div>`;
+  };
+
+  // -- Switching transients and Wow & flutter on a DAC project: they listen, and are read there; what each does there,
+  // in one line (the three of app/present_analog2.py that play from the analyzer's outputs are not read there: above)
+  const CONVERTER = {
+    wf: { why: 'Wow & flutter reads the speed of a steady test tone: on a DAC project only a tone you play to the converter reaches the inputs, never the analyzer’s own.',
+      near: 'A converter’s clock is read as jitter on J-test and jitter.', page: 'jtest' },
+    pop: { why: 'Switching transients listens to the inputs: on a DAC project, the converter’s output while you switch it on or off.', near: '', page: '' },
+  };
+  P.converterOf = (page) => (CONVERTER[page] && QA.isDigital && QA.isDigital(QA.settings() || {}) ? CONVERTER[page] : null);
+  P.converterNote = (page) => {
+    const x = P.converterOf(page);
+    if (!x) return '';
+    const btn = x.page ? `<button type="button" class="small-btn" data-act="nav" data-page="${esc(x.page)}">Open ${esc(QA.titles[x.page] || x.page)}</button>` : '';
+    return `<div class="notices conv-note" role="note" data-page="${esc(page)}" style="grid-column: 1 / -1"><div class="notice warn"><span class="nmark" aria-hidden="true">i</span><span class="ntext">${escNb(x.why + (x.near ? ' ' + x.near : ''))}</span><span class="nacts">${btn}</span></div></div>`;
   };
 })();

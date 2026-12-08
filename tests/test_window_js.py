@@ -2043,6 +2043,12 @@ def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f
     for m in ("thd", "gen"):
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
         c.run(m, wait=True)
+        if m == "gen":
+            # (changed on purpose: the generator's page is drawn from its run's presentation since 0.16.0; the same cases)
+            figs = {f["id"]: f for f in c.results("gen")["present"]["figures"]}
+            for fid in ("thd", "made", "thdn", "snr", "thdEven", "thdOdd", "thdGroup", "sinad", "enob"):
+                assert figs[fid]["per"]["R"]["text"] == "—" and figs[fid]["per"]["R"]["why"] == "not playing", (fid, figs[fid]["per"])
+            continue
         ans = run(tmp, c, ctl, "QA.S.results." + m + " = " + json.dumps(c.results(m)) + "; return QA.tiles('" + m + "');")
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
         for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
@@ -2091,25 +2097,6 @@ def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
     assert "Assumes the device adds no delay of its own (half a cycle at 1 kHz is 500 µs)" in pol, pol
 
 
-def test_the_wave_level_tile_says_an_inverted_channel_may_be_half_a_cycle_late(app):
-    """b18-polarity-rows: the headline and the Polarity tile hedge an inverted reading (or a delay of half a cycle), but
-    Square & triangle's 'Level, peak to peak' tile still said a flat '· inverted'. It says the hedge, its foot what half a
-    cycle is at the wave's frequency; a normal channel's line says nothing of it."""
-    c, ctl, tmp = app
-    bench(c, ctl)
-    c.set(wave={"freq": 1000.0})
-    c.run("wave", wait=True)
-    res = c.results("wave")
-    res["results"]["channels"]["L"]["polarity"] = "inverted"
-    res["results"]["channels"]["R"]["polarity"] = "same"
-    ans = run(tmp, c, ctl, "QA.S.results.wave = " + json.dumps(res) + "; return QA.tiles('wave');")
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
-    lvl = text[text.find("Level, peak to peak"):]
-    lvl = lvl[:lvl.find("Gain against the stimulus") + 80]
-    assert "dB · inverted, or half a cycle late" in lvl and lvl.count("inverted") == 1, lvl
-    assert re.search(r"Gain against the stimulus · half a cycle at (999\.8 Hz|1 kHz) is 500 µs", lvl), lvl    # the wave's own, bin-centred
-
-
 def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_doesn_t_measure_it(app):
     """channels2-21: in live mode, both channels playing, the Crosstalk tile said 'Needs both channels playing'."""
     c, ctl, tmp = app
@@ -2126,41 +2113,6 @@ def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_do
     i = text.find("Crosstalk L→R")
     xt = text[i:i + 200]
     assert "Needs both channels playing" not in xt and "L→R — not measured live" in xt and "Not measured live" in xt, xt
-
-
-def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(app):
-    c, ctl, tmp = app
-    bench(c, ctl)
-    ch = {"reached": False, "dbv": -1.0, "volts": 0.891, "watts": 0.0993, "genDbv": -21.0, "gain": 20.0, "at": -50.0,
-          "why": "over the target at every level tried", "hz": 1000.0}
-    res = {"target": 0.1, "metric": "THD+N", "freq": 1000.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
-           "steps": [], "points": [], "checks": [], "mode": "One frequency"}
-    t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
-    assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t
-
-
-def test_the_half_power_tile_marks_each_edge_by_its_end_and_names_its_reference(app):
-    """loads2-24: the tile chose < or > by whether the frequency was under 1 kHz ('low end >2 kHz' for a 2-9 kHz sweep,
-    '<632.8 Hz' for the top of a 100-630 Hz one), and said 'already X dB under at 1 kHz' whatever the reference was."""
-    c, ctl, tmp = app
-    bench(c, ctl)
-
-    def tiles(lo, hi, ref, bw=None):
-        ch = {"reached": True, "dbv": 17.8, "volts": 7.78, "watts": 7.56, "genDbv": -2.0, "gain": 19.8, "hz": ref, "refHz": ref, "bound": "eq",
-              "bandwidth": bw or {"lo": {"hz": lo, "beyond": True}, "hi": {"hz": hi, "beyond": True}}}
-        res = {"target": 1, "metric": "THD+N", "freq": ref, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
-               "steps": [], "points": [], "checks": [], "mode": "Across frequency"}
-        t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).replace("&lt;", "<").replace("&gt;", ">")
-    t = tiles(2003.9, 8988.3, 2003.9)
-    assert "low end <2 kHz" in t and ">8.99" in t and "low end >" not in t, t
-    t = tiles(99.6094, 632.8125, 632.8125)
-    assert ">632.8" in t and "low end <99.6" in t and "<632.8" not in t, t
-    t = tiles(None, None, 632.8125, {"lo": None, "hi": None, "underAtRef": True, "refDbv": 21.2, "atRefDbv": 20.0})
-    assert "already 1.2 dB under at 632.8 Hz" in t and "at 1 kHz" not in t, t
-    # an edge read off a point only at most a figure: no further out, the high one at most (≤), the key says so
-    t = tiles(None, None, 1000.0, {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 7600.0, "beyond": False, "atMost": True}})
-    assert "≤7.6" in t and "≥, ≤:" in t and "?:" not in t, t
 
 
 def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
@@ -2190,61 +2142,6 @@ def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
     assert over and all("W" not in k and "dBV" not in k for k in over), words
     assert "at least that far" not in ans["chip"] and "at most that" in ans["chip"] and "over the target at every level" in ans["chip"], ans["chip"]
     assert ans["faint"] == [2, 2]                                       # the over-at-every-level point isn't drawn
-
-
-def test_the_maximum_output_tile_names_the_rated_voltage_into_another_load(app):
-    """loads2-12: rated 50 W into 8 Ω with 4 Ω connected, the tile read '81.020 W · −0.9 dB on rated' (by power +2.1 dB)
-    and the power bandwidth's foot 'half the rated power': the comparison is of the rating's 20 V, now named."""
-    c, ctl, tmp = app
-    bench(c, ctl)
-    ch = {"reached": True, "dbv": 25.11, "volts": 18.0, "watts": 81.02, "genDbv": -4.6, "gain": 29.7, "hz": 1000.0, "refHz": 1000.0,
-          "bound": "eq", "againstRatedDb": -0.91, "bandwidth": {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 5000.0, "beyond": True}},
-          "ratedBandwidth": {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 5000.0, "beyond": True}}}
-
-    def tiles(by_volts):
-        res = {"target": 1, "metric": "THD+N", "freq": 1000.0, "loadOhms": 4.0 if by_volts else 8.0, "channelsPlayed": "LR",
-               "channels": {"L": dict(ch), "R": dict(ch)}, "steps": [], "points": [], "checks": [], "mode": "Across frequency",
-               "ratedVolts": 20.0, "ratedVoltsText": "20 V", "ratedLoad": 8.0, "ratedByVolts": by_volts}
-        t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).replace("&#39;", "'")
-    t = tiles(True)
-    assert "−0.9 dB on the rated 20 V" in t and "dB on rated " not in t, t
-    assert "falls 3 dB under the rated output's voltage (20 V)" in t and "half the rated power" not in t, t
-    t = tiles(False)
-    assert "−0.9 dB on rated" in t and "on the rated 20 V" not in t and "half the rated power" in t, t
-
-
-def test_the_dynamic_headroom_tile_gives_the_bursts_own_length(app):
-    """The foot said 'what the supply gives for 20 ms' at any frequency: the burst lasts 20 cycles, 200 ms at 100 Hz."""
-    c, ctl, tmp = app
-    bench(c, ctl)
-    ch = {"reached": True, "dbv": 9.2, "volts": 2.9, "watts": 1.05, "genDbv": -10.5, "gain": 19.7, "hz": 100.0,
-          "burst": {"reached": True, "dbv": 9.3, "volts": 2.92, "watts": 1.07, "genDbv": -10.4, "gain": 19.7, "headroomDb": 0.1}}
-    res = {"target": 1, "metric": "THD+N", "freq": 100.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
-           "steps": [], "points": [], "checks": [], "mode": "Burst",
-           "burst": {"hz": 100.0, "cyclesOn": 20, "cyclesPeriod": 500, "downDb": 20.0, "cyclesBefore": 21, "steps": []}}
-    t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
-    assert "what the supply gives for 200 ms" in text and "for 20 ms" not in text, text
-    assert "20 cycles at 100 Hz after 21" in text, text
-
-
-def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app):
-    """The tile said "Two-sigma peak" whatever Peak read as chose, and "flutter 6–200 Hz" under the AES6 split."""
-    import numpy as np
-
-    from app import engine as E
-    from app import flutter as F
-    from app import settings as ST
-    c, ctl, tmp = app
-    t = np.arange(10 * 48000) / 48000
-    x = (0.3 * np.sin(2 * np.pi * 3150 * t + 3150 * 0.001 / 4 * np.sin(2 * np.pi * 4 * t))).astype(np.float32)
-    s = ST.validate_patch(ST.defaults(), {"wf": {"peak": "Highest peak", "split": "Flutter to 100 Hz (AES6)"}})
-    r = F.analyse(E.Raw("wf", 48000, {"L": x, "R": x}, {"carrier": 3150.0, "input_range": 0, "overloaded": False}), s)
-    r.pop("graph")
-    tiles = run(tmp, c, ctl, "QA.S.results.wf = { results: " + json.dumps(r) + " }; QA.S.ui.tilesAll = { wf: true }; return QA.tiles('wf');")
-    assert "Highest peak, weighted / unweighted" in tiles and "Two-sigma" not in tiles
-    assert "flutter 6–100 Hz" in tiles and "6–200" not in tiles
 
 
 def test_the_wow_and_flutter_quote_it_as_hint_follows_the_peak_and_the_average(app):
@@ -3576,30 +3473,6 @@ def test_the_cursor_says_hum_seen_beside_a_harmonic_and_hum_that_can_move_a_coun
     assert "H2 counted, hum under it can move it by up to 1.55 dB" in t[1] and "left out" not in t[1], t
 
 
-def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why(app):
-    """time2-17, time2-18: a burst through a cable showed THD+N '199.55 %' and SNR '-6.0 dB'; noise had its Level tile
-    name 'the strongest line'. The readings against a tone are dashes with the reason, and noise names no line."""
-    c, ctl, tmp = app
-    c.new_project("Window")
-    c.set(analyzer={"settle": 0.1}, gen={"fft": 32768, "duration": 1.0, "avg": 1, "signal": "Burst", "on": 10, "period": 1000, "down": "Silent"})
-    c.connect(demo=True)
-    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
-    c.run("gen", wait=True)
-    burst = c.results("gen")
-    c.set(gen={"signal": "White noise"})
-    c.run("gen", wait=True)
-    noise = c.results("gen")
-    ans = {k: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.gen = " + json.dumps(r) + "; return QA.tiles('gen');")))
-           for k, r in (("burst", burst), ("noise", noise))}
-    t = ans["burst"]
-    assert "not one steady tone" in t and "%" not in t.split("THD+N")[1].split("SNR")[0].replace("Shares of its power", "")
-    # nor do the feet speak of harmonics out of the band or below the noise: a burst's H2 to H10 lie in it
-    assert "No harmonic in the band" not in t and "below the noise" not in t and "Not one steady tone: no harmonics to count" in t, t
-    assert not re.search(r"SNR \S* L −?\d", t) and "nV/√Hz" not in t, t
-    assert "strongest line" not in ans["noise"] and "What came back" in ans["noise"] and "no tone in this signal" in ans["noise"]
-    assert "nV/√Hz" not in ans["noise"]
-
-
 def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is_hardly_squashed(app):
     """A burst played untouched, the quiet tone after it muted 40 dB for 150 ms: the tile reads the return time, not
     'Burst squashed by 0.00 dB'."""
@@ -3673,18 +3546,20 @@ def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_
         c.set(gen={"signal": "White noise", "level": -20.0, "fft": 8192, "duration": 1.0})
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
         c.run("gen", wait=True)
-        ans = run(tmp_path, c, ctl, "QA.S.results.gen = " + json.dumps(c.results("gen")) + "; QA.S.ui.tilesAll = { gen: true }; return QA.tiles('gen');")
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
-        for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
-            i = text.find(" " + name + " L ")
-            assert i >= 0, (name, text)
-            seg = text[i:text.find(" R ", i) + 40]
-            assert seg.count("— no tone in this signal") == 2, (name, seg)
+        # (changed on purpose: the generator's page is drawn from its run's presentation since 0.16.0; the same cases of it)
+        p = c.results("gen")["present"]
+        figs = {f["id"]: f for f in p["figures"]}
+        for fid in ("thd", "thdn", "snr", "thdEven", "thdOdd", "thdGroup", "sinad", "enob"):
+            per = figs[fid]["per"]
+            cells = [per.get("L") or per.get("LR"), per.get("R") or per.get("LR")]
+            assert all(x["text"] == "—" and x["why"] == "no tone in this signal" for x in cells), (fid, per)
+        said = json.dumps(p)
         for words in ("nothing to count in the band", "both below the noise", "no harmonic above the noise", "No harmonic in the band",
                       "the strongest line", "no reading", BELOW_FOOT):
-            assert words not in text, words
-        lv = text[text.find("Level"):text.find(" THD ")]
-        assert lv.count("little of the noise played") == 1 and lv.find("little") > lv.find(" R ") and "no tone in it" in lv, lv
+            assert words not in said, words
+        lv = figs["level"]["per"]
+        assert lv["R"].get("why") == "little of the noise played came back" and not lv["L"].get("why"), lv
+        assert any("no tone in it" in d[1] for d in figs["level"]["detail"])
         # listening, and nothing found: the reason is that, under every tile
         c.set(thd={"wave": "Off: listen only", "fund": "Strongest peak", "fft": 8192, "range": 0, "xtalk": "Off"})
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")

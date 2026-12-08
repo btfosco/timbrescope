@@ -4341,6 +4341,287 @@
     "The DAC's sample clock against the analyzer's, in parts per million, how it drifted, and how far the blocks' timing scatters about the fit."
    ]
   },
+  "check_inverted": {
+   "hover": "Output falls as the stimulus rises: inverted or half a cycle late.",
+   "title": "Output inverted",
+   "paras": [
+    "The output's fundamental is held against the stimulus's: where the output falls as the stimulus rises it is inverted, or a whole half cycle late, which one tone can't tell apart. Each trace is drawn lined up on its own rising edge, so the graph doesn't show it."
+   ]
+  },
+  "check_sqmains": {
+   "hover": "Whether the square's low harmonics sit on multiples of the mains.",
+   "title": "Square's harmonics clear of the mains",
+   "paras": [
+    "A low square's odd harmonics below 1 kHz are held against the multiples of the mains. Where one lies within a bin of a multiple, hum there is reduced by the averaging, not removed, and reads into the tilt; a nearby frequency that misses them is named."
+   ]
+  },
+  "check_edge": {
+   "hover": "How fast the square's own edges rise at this sample rate.",
+   "title": "The stimulus's own edge",
+   "paras": [
+    "The square played is built from its harmonics below 0.45 times the sample rate, so its edges rise in a time set by the rate. A rise time near the stimulus's own is the stimulus's, and the overshoot is the device's answer to that edge, not to a true step."
+   ]
+  },
+  "check_flattop": {
+   "hover": "Whether the output settled on its flat top before the next edge.",
+   "title": "Flat top reached before the next edge",
+   "paras": [
+    "After each edge the output is read until it stays within 1 % of its flat top. Where it has not by the next edge, overshoot and ringing are read, settling only as a bound and tilt not, and a lower square frequency gives it room; a top that rises rather than sags is a bass boost or a slow settling."
+   ]
+  },
+  "check_flatpeaks": {
+   "hover": "Whether the triangle's peaks stay flat longer than the stimulus's.",
+   "title": "Peaks no flatter than the stimulus's",
+   "paras": [
+    "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks reading."
+   ]
+  },
+  "check_lost": {
+   "hover": "Whether blocks were lost while the computer fell behind the stream.",
+   "title": "Every block of the listening kept",
+   "paras": [
+    "While it listens the computer reads the stream block by block; a block it fell behind on is lost, and a pop in it is missed. Listen again with less running on the computer."
+   ]
+  },
+  "check_popfound": {
+   "hover": "Whether anything stood out of the noise while it listened.",
+   "title": "A pop stood out of the noise",
+   "paras": [
+    "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing is given as a pop: switch the device while it listens, or come down a range for a small one."
+   ]
+  },
+  "check_stoppedrun": {
+   "hover": "Whether the run was stopped before the time set.",
+   "title": "Ran for the time set",
+   "paras": [
+    "Shown when the run was stopped before the time set. What was read before the stop is kept, with no verdict where a limit grades it; run it again for the whole of it."
+   ]
+  },
+  "check_wftone": {
+   "hover": "Whether a steady tone near the chosen test tone was heard.",
+   "title": "A steady test tone heard",
+   "paras": [
+    "Wow and flutter is read from a steady tone near the test tone chosen. Failed: no such tone was heard on either input; noted: it was there for part of the recording only, and only that stretch was read."
+   ]
+  },
+  "check_wfcarrier": {
+   "hover": "Whether the tone heard is the one chosen, near its frequency.",
+   "title": "The test tone chosen",
+   "paras": [
+    "The tone heard is held against the test tone chosen: one near the other test tone offered, 4.76 % away, is named rather than taken for a speed error, and one more than 5 % off is said. Set Test tone to the one played."
+   ]
+  },
+  "check_wfcheck": {
+   "hover": "What the analyzer's own added flutter should read back.",
+   "title": "Flutter added as a check",
+   "paras": [
+    "With the analyzer playing its own tone and a flutter of its own added, the reading should come back as the flutter put in. The words say what a check reads, weighted or not, as the statistic chosen."
+   ]
+  },
+  "check_genplayed": {
+   "hover": "Whether the signal played at the frequencies asked, within 1 %.",
+   "title": "Played at the frequencies asked",
+   "paras": [
+    "A burst's cycle is a whole number of frames, and a modulation or a second tone makes whole cycles in the block, so what plays can be off the frequency typed. Shown where it is more than 1 % off."
+   ]
+  },
+  "check_gentone": {
+   "hover": "Whether the signal has one steady tone for THD, THD+N and SNR.",
+   "title": "One steady tone to read against",
+   "paras": [
+    "THD, THD+N, SNR, SINAD and the noise are read against one steady tone. A noise, a file, a burst, two tones or a modulated tone has none, so those readings are left blank and the level, wideband reading, crest factor and spectrum stand."
+   ]
+  },
+  "check_genback": {
+   "hover": "Whether each input heard the noise the generator played.",
+   "title": "The noise played came back",
+   "paras": [
+    "A noise loops once a block, so what came back of it repeats from block to block and the input's own noise doesn't. An input that holds little of it reads its own floor: check its lead and that the device is on."
+   ]
+  },
+  "check_recovery": {
+   "hover": "Whether the device's recovery after a burst could be read.",
+   "title": "Recovery after the burst read",
+   "paras": [
+    "A burst with a quieter tone between is read for how soon the device recovers after it and settles at its start. Shown where that could not be read, where the device had not settled before the next burst, or where a standard's rule was applied to another step than its own."
+   ]
+  },
+  "check_maxgain": {
+   "hover": "Whether the gain fell before the distortion reached the target.",
+   "title": "Gain held up to the target",
+   "paras": [
+    "As the search climbs, the gain at each level is held against its largest so far. Where it fell before the distortion reached the target, the device is compressing or clipping where the distortion can't see it, and the maximum is at most the figure given."
+   ]
+  },
+  "check_maxfloor": {
+   "hover": "Whether THD's floor lay under the target, so its crossing was seen.",
+   "title": "THD seen down to the target",
+   "paras": [
+    "THD is read only as far as its floor allows. Where the floor lay over the target, or a reading over the target lay near it, where THD passed the target isn't known and the figure is a bound; a larger FFT lowers the floor."
+   ]
+  },
+  "check_maxcollapse": {
+   "hover": "Whether the output collapsed: muting, protection or fold-back.",
+   "title": "Output held up as the level rose",
+   "paras": [
+    "Shown where the output fell as the level rose (muting, protection or fold-back). The maximum is then more than the last clean output, how much more isn't known."
+   ]
+  },
+  "check_maxreach": {
+   "hover": "Whether each channel's distortion reached the target before the search stopped.",
+   "title": "Target reached in the search",
+   "paras": [
+    "Shown where a channel's search stopped before its distortion reached the target: at the At most set, at the analyzer's input range or a part's rating. The maximum is then more than the figure given."
+   ]
+  },
+  "check_maxskip": {
+   "hover": "Frequencies whose harmonics lie past what the distortion reading reaches.",
+   "title": "Harmonics within the reading's reach",
+   "paras": [
+    "Across frequency, a frequency whose second harmonic lies past what the distortion reading reaches is left out, and one whose third does is said. A higher sample rate with a wider band reaches them."
+   ]
+  },
+  "check_maxjudge": {
+   "hover": "Where THD could not be resolved, so THD+N judged the search.",
+   "title": "THD resolved at each frequency",
+   "paras": [
+    "Where the tone sits too close to DC for THD to be resolved at this rate, the search was judged by THD+N there. The check names the frequencies where that was so."
+   ]
+  },
+  "check_maxheld": {
+   "hover": "Whether the output held when the level found was played for longer.",
+   "title": "Held at the level found",
+   "paras": [
+    "With Confirm the level found on, the level found is played again for the time held. Noted: the output and the distortion held; otherwise the output fell or the distortion rose, and the maximum is a short-term figure."
+   ]
+  },
+  "check_maxhold": {
+   "hover": "How long each level of the search played before it was read.",
+   "title": "How long each level played",
+   "paras": [
+    "How long each level of the search played before its block was read. A supply that sags or a stage that heats shows less when held longer: Hold each level for sets that."
+   ]
+  },
+  "card_wave_over": {
+   "title": "Square & triangle: Overshoot",
+   "paras": [
+    "How far the output's edge goes past its flat top, against the step between the flat tops, and how far it swings back under it. The stimulus's edge is smoothed so it doesn't ring of its own: a resonance above about 0.15 times the sample rate is barely excited by it."
+   ]
+  },
+  "card_wave_rise": {
+   "title": "Square & triangle: Rise time",
+   "paras": [
+    "The time the rising edge takes from 10 % to 90 % of the step, read on the period averaged over every block; the falling edge's beside it. The stimulus's own edge is given too: a rise time near it is the stimulus's, not the device's."
+   ]
+  },
+  "card_wave_ring": {
+   "title": "Square & triangle: Ringing",
+   "paras": [
+    "The frequency the output rings at over the half period after the rising edge, and the time it takes to stay within 1 % of the flat top. A ring that doesn't die is too little stability margin."
+   ]
+  },
+  "card_wave_tilt": {
+   "title": "Square & triangle: Tilt",
+   "paras": [
+    "How far the flat top sags across the half period, the stimulus's own taken off, and the low-frequency corner that sag points to. A top that rises instead is a bass boost or a slow settling."
+   ]
+  },
+  "card_wave_lin": {
+   "title": "Square & triangle: The triangle's ramps",
+   "paras": [
+    "How far the ramps bend from a straight line, how much of the period the peaks stay flat against the stimulus's own, and the rising ramp's share against the falling one's. Flat peaks beyond the stimulus's are clipping or slew limiting."
+   ]
+  },
+  "card_wave_slew": {
+   "title": "Square & triangle: Slew rate",
+   "paras": [
+    "The fastest slope of the output in volts a microsecond, rising and falling. The stimulus's own is given beside it: an output that only follows the stimulus reads near it."
+   ]
+  },
+  "card_wave_level": {
+   "title": "Square & triangle: Level and gain",
+   "paras": [
+    "The output's peak to peak, and its gain against the stimulus: of the step between the flat tops on a square, of the peak to peak on a triangle. Its polarity is read from the fundamental's phase, so an inversion and a delay of half a cycle read alike."
+   ]
+  },
+  "card_max_out": {
+   "title": "Maximum output: Maximum output",
+   "paras": [
+    "The output where the distortion chosen first reaches the target, in watts into the run's load or in volts, found by a search up in 3 dB steps and then halving to 0.1 dB. Where the search stopped short it is a bound: at most, where the gain fell first; more than, where a limit stopped it."
+   ]
+  },
+  "card_max_input": {
+   "title": "Maximum output: Input for the maximum",
+   "paras": [
+    "The generator's level at the device's input that gave the maximum: the device's sensitivity, and its gain there. It is the level played, never a bound: where the maximum is a bound, it is the level the search stopped at."
+   ]
+  },
+  "card_max_burst": {
+   "title": "Maximum output: Burst output and dynamic headroom",
+   "paras": [
+    "The search again with short bursts after a quieter stretch (after CEA-2006): the most the device gives for the burst's length. Dynamic headroom is the burst's maximum over the steady one, read only where both were reached."
+   ]
+  },
+  "card_max_band": {
+   "title": "Maximum output: Half-power band and power bandwidth",
+   "paras": [
+    "Across frequency the search runs at each frequency; the half-power band runs from where the maximum falls 3 dB under its value at the reference, below it, to where it does above it, and the power bandwidth where it falls to half the rated power. Each edge says where the search could not tell."
+   ]
+  },
+  "card_pop_peak": {
+   "title": "Switching transients: The pop",
+   "paras": [
+    "The largest excursion while it listened, the analyzer's resting level taken off, with its sign and when it came; how long the disturbance lasted, and the same peak through A-weighting as click-and-pop figures are quoted. A peak only where it stands ten times over the quietest stretch."
+   ]
+  },
+  "card_pop_energy": {
+   "title": "Switching transients: Energy into the load",
+   "paras": [
+    "The pop's energy into the load the run named, over the time it lasts: what a loudspeaker has to take. Without a load named it is not read."
+   ]
+  },
+  "card_pop_quiet": {
+   "title": "Switching transients: The quiet round it",
+   "paras": [
+    "The RMS of the quietest quarter second of the recording: what a pop has to stand out of. The analyzer's own resting level there is taken off every reading first."
+   ]
+  },
+  "card_wf_reading": {
+   "title": "Wow & flutter: Wow and flutter",
+   "paras": [
+    "The speed's swing as the standard chosen quotes it, weighted or not, read from the test tone's frequency over the time it was there. The other statistics are given too, and wow (0.5 to 6 Hz) and flutter apart."
+   ]
+  },
+  "card_wf_speed": {
+   "title": "Wow & flutter: Speed error",
+   "paras": [
+    "The tone's mean frequency against the test tone's own: a source that runs fast reads above nought. A tone far off may be the other test tone, which the checks say."
+   ]
+  },
+  "card_wf_line": {
+   "title": "Wow & flutter: A line in the speed",
+   "paras": [
+    "The strongest line in the speed's spectrum, and the next: a line at f Hz is a speed change f times a second, from whatever turns or is made that often. A line is named only where it stands clear of its own floor."
+   ]
+  },
+  "card_gen_level": {
+   "title": "Signal generator: What came back",
+   "paras": [
+    "The level of what came back from the generator's signal: the RMS of everything in the band, in the page's units. Beside it are the wideband level, its crest factor and the peaks; where the signal is not one tone, its strongest line is a level of its own."
+   ]
+  },
+  "card_gen_dist": {
+   "title": "Signal generator: Distortion of what came back",
+   "paras": [
+    "Read as Level & distortion reads a tone, against its fundamental: THD, THD+N and SNR. A signal that is not one steady tone (a burst, two tones, noise) leaves them blank, as they would mean nothing."
+   ]
+  },
+  "card_gen_recovery": {
+   "title": "Signal generator: Recovery from a burst",
+   "paras": [
+    "A burst with a quieter tone between: how soon the device is back within the rule chosen after the burst ends, and how soon it settles after the burst starts. A burst the device does not squash has nothing to time."
+   ]
+  },
   "check_aclip": {
    "hover": "The analyzer's input clipped while the run played.",
    "title": "Input clipped during the run",

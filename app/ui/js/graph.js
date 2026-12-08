@@ -281,7 +281,9 @@
       // Faster) and for a run's, each its own capture (QA.averagingText mirrors readings.averaging_text)
       + (ok(res.effectiveAverages) ? ' · blocks’ overlap ' + QA.averagingText(res.overlapPct, res.effectiveAverages, res.blocksAveraged !== undefined && res.blocksAveraged !== null ? res.blocksAveraged : res.averages, res.overlapRangePct) : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
-    M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+    // (the generator's signal that is not one tone has no harmonics to name: no empty "L · R" for it)
+    M.chip = (QA.isThd(page) && page === 'gen' && res && (res.toneless || res.notOneTone) ? (S.markers === 'On' ? 'Click a marker for its details' : '')
+      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
@@ -1110,8 +1112,10 @@
         ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + QA.vParts(z[c][i]).join(' '), color: chColor(c) }); });
         return { x: tOf(i), parts };
       };
-      M.title = 'The pop';
-      M.hint = 'volts against time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording';
+      // (no pop stood out: the largest peak, named as what it is, never a pop)
+      const popped = ['L', 'R'].some((c) => res && res.channels && res.channels[c] && res.channels[c].found);
+      M.title = popped ? 'The pop' : 'The largest peak';
+      M.hint = 'volts against time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording' + (popped ? '' : ': no pop stood out of the noise');
     }
     if (showLim) {
       [lim, -lim].forEach((v) => M.series.push({ type: 'line', pts: [[M.x.lo, v], [M.x.hi, v]], color: '--danger', width: 1.2, dash: [6, 4] }));
@@ -2505,7 +2509,7 @@
     // a DAC's generic result: its own views, whatever the page's setting offers
     if (gres && QA.present && QA.present.dac(page)) views = QA.present.viewSeg(page);
     else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
-    else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
+    else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && (res ? !!res.recovery : QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent') ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
     else if (page === 'zout') {
@@ -2517,7 +2521,7 @@
     else if (page === 'pop') views = seg('view', ['The pop', 'Whole recording']);
     else if (page === 'wf') views = seg('view', ['Deviation', 'Spectrum']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
-    else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
+    else if (page === 'maxout') views = ((res ? !!res.burst : QA.settings().maxout.mode === 'Burst') ? seg('view', ['Search', 'Burst waveform']) : '');      // (the run on show's views)
     else if (page === 'imd') views = QA.settings().imd.std === 'Multitone' && QA.settings().imd.mode === 'Single' ? seg('view', ['Spectrum', 'Distortion against frequency']) + (S.view === 'Distortion against frequency' ? ' ' + seg('mtRef', ['All the tones', 'Each tone']) : '') : '';
     // (a page only a DAC plays, and its check page, with no DAC result on show: no views to offer, never another page's)
     else if (page === 'xtalk' || page === 'cmrr' || QA.DAC_ONLY.indexOf(page) >= 0) views = '';

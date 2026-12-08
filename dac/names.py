@@ -677,6 +677,144 @@ INFO.update({
     "cmiec": "IEC 60268-3's method puts 10 Ω in series with each leg in turn, as a real source is never quite balanced. "
              "Noted when it was used: the lower rejection of the two is the figure, the balanced-source pass kept beside it in the table.",
 })
+# Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter (app.wave, app.maxout,
+# app.pop, app.gen, app.flutter): their after-run checks are kept without an id, each read by the words its producer
+# always opens it with, as the check it is (each producer's function beside it); the reason each records beside its word
+_INVERTED = ("inverted", "Output inverted", "Output falls as the stimulus rises: inverted or half a cycle late.")
+_SQMAINS = ("sqmains", "Square's harmonics clear of the mains", "Whether the square's low harmonics sit on multiples of the mains.")
+_EDGE = ("edge", "The stimulus's own edge", "How fast the square's own edges rise at this sample rate.")
+_FLATTOP = ("flattop", "Flat top reached before the next edge", "Whether the output settled on its flat top before the next edge.")
+_FLATPEAKS = ("flatpeaks", "Peaks no flatter than the stimulus's", "Whether the triangle's peaks stay flat longer than the stimulus's.")
+_LOST = ("lost", "Every block of the listening kept", "Whether blocks were lost while the computer fell behind the stream.")
+_POPFOUND = ("popfound", "A pop stood out of the noise", "Whether anything stood out of the noise while it listened.")
+_STOPPEDRUN = ("stoppedrun", "Ran for the time set", "Whether the run was stopped before the time set.")
+_WFTONE = ("wftone", "A steady test tone heard", "Whether a steady tone near the chosen test tone was heard.")
+_WFCARRIER = ("wfcarrier", "The test tone chosen", "Whether the tone heard is the one chosen, near its frequency.")
+_WFCHECK = ("wfcheck", "Flutter added as a check", "What the analyzer's own added flutter should read back.")
+_GENPLAYED = ("genplayed", "Played at the frequencies asked", "Whether the signal played at the frequencies asked, within 1 %.")
+_GENTONE = ("gentone", "One steady tone to read against", "Whether the signal has one steady tone for THD, THD+N and SNR.")
+_GENBACK = ("genback", "The noise played came back", "Whether each input heard the noise the generator played.")
+_RECOVERY = ("recovery", "Recovery after the burst read", "Whether the device's recovery after a burst could be read.")
+_MAXGAIN = ("maxgain", "Gain held up to the target", "Whether the gain fell before the distortion reached the target.")
+_MAXFLOOR = ("maxfloor", "THD seen down to the target", "Whether THD's floor lay under the target, so its crossing was seen.")
+_MAXCOLLAPSE = ("maxcollapse", "Output held up as the level rose", "Whether the output collapsed: muting, protection or fold-back.")
+_MAXREACH = ("maxreach", "Target reached in the search", "Whether each channel's distortion reached the target before the search stopped.")
+_MAXSKIP = ("maxskip", "Harmonics within the reading's reach", "Frequencies whose harmonics lie past what the distortion reading reaches.")
+_MAXJUDGE = ("maxjudge", "THD resolved at each frequency", "Where THD could not be resolved, so THD+N judged the search.")
+_MAXHELD = ("maxheld", "Held at the level found", "Whether the output held when the level found was played for longer.")
+_MAXHOLD = ("maxhold", "How long each level played", "How long each level of the search played before it was read.")
+ANALOGUE.update({
+    "wave.unheard": _HEARD, "wave.inverted": _INVERTED, "wave.on_mains": _SQMAINS, "wave.edge": _EDGE,      # app.wave.analyse
+    "wave.unsettled": _FLATTOP, "wave.top_rises": _FLATTOP, "wave.flat_peaks": _FLATPEAKS,
+    "pop.lost": _LOST, "pop.none": _POPFOUND, "run.stopped": _STOPPEDRUN,                                   # app.pop.analyse
+    "wf.no_tone": _WFTONE, "wf.stretch": _WFTONE, "wf.other_tone": _WFCARRIER, "wf.far_off": _WFCARRIER,     # app.flutter.analyse
+    "wf.played": _WFCHECK,
+    "gen.moved": _GENPLAYED, "gen.no_tone": _GENTONE, "gen.not_one_tone": _GENTONE, "gen.little_back": _GENBACK,   # app.gen.analyse
+    "gen.recovery_unread": _RECOVERY, "gen.recovery_unsettled": _RECOVERY, "gen.ansi": _RECOVERY,
+    "maxout.compressed": _MAXGAIN, "maxout.floor": _MAXFLOOR, "maxout.near_floor": _MAXFLOOR,                   # app.maxout.analyse
+    "maxout.collapsed": _MAXCOLLAPSE, "maxout.range": _MAXREACH, "maxout.short": _MAXREACH, "maxout.unheard": _HEARD,
+    "maxout.skipped": _MAXSKIP, "maxout.blind_odd": _MAXSKIP, "maxout.by_thdn": _MAXJUDGE,
+    "maxout.held_fell": _MAXHELD, "maxout.held_metric": _MAXHELD, "maxout.held_ok": _MAXHELD,
+    "maxout.short_term": _MAXHOLD, "maxout.held_each": _MAXHOLD,
+})
+_CLIP = (re.compile(r"^The input clipped"), "run.clipped", "clipped")
+_STOP = (re.compile(r"^Stopped early"), "run.stopped", "listen-stopped")
+UNNAMED_CHECKS.update({
+    "wave": (_CLIP, (re.compile(r"^IN [LR] reads no \w+(?: of its own)?:"), "wave.unheard", "unheard"),
+             (re.compile(r"^IN [LR] is inverted, or delayed by about "), "wave.inverted", "wave-inverted"),
+             (re.compile(r"^The square's harmonics? .+ within a bin of a multiple of the mains"), "wave.on_mains", "square-on-mains"),
+             (re.compile(r"^The stimulus's own edges rise in "), "wave.edge", "stimulus-edge"),
+             (re.compile(r"^IN [LR]: the output was still more than 1 % from its flat top"), "wave.unsettled", "not-settled"),
+             (re.compile(r"^IN [LR]: the flat top rises towards the next edge"), "wave.top_rises", "top-rises"),
+             (re.compile(r"^The (?:left|right) output's peaks are flat for "), "wave.flat_peaks", "peaks-flat")),
+    "pop": ((re.compile(r"^\d+ blocks? of the listening were lost"), "pop.lost", "pop-blocks-lost"), _CLIP,
+            (re.compile(r"^Nothing stood out of the noise"), "pop.none", "no-pop"), _STOP),
+    "wf": (_CLIP, (re.compile(r"^No steady tone near [\d.]+ Hz on either input"), "wf.no_tone", "no-tone"),
+           (re.compile(r"^IN [LR]: the tone was there from "), "wf.stretch", "tone-stretch"),
+           (re.compile(r"^IN [LR]'s tone reads [\d.]+ Hz: the record's tone looks like "), "wf.other_tone", "other-tone"),
+           (re.compile(r"^IN [LR]'s tone is at .+: the speed is far off"), "wf.far_off", "speed-far-off"),
+           (re.compile(r"^The analyzer played [\d.]+ Hz swinging "), "wf.played", "flutter-played"), _STOP),
+    "gen": (_CLIP, (re.compile(r"^The (?:burst's tone|modulation|second tone) plays at "), "gen.moved", "played-moved"),
+            (re.compile(r"^No tone in this signal: "), "gen.no_tone", "no-tone-signal"),
+            (re.compile(r"^(?:A burst|An AM tone|An FM tone|Two tones) (?:is|are) not one steady tone"), "gen.not_one_tone", "not-one-tone"),
+            (re.compile(r"^IN [LR]: little of the noise played came back"), "gen.little_back", "little-back"),
+            (re.compile(r"^The recovery after the burst couldn't be read"), "gen.recovery_unread", "recovery-unread"),
+            (re.compile(r"^The device hadn't settled before the next burst"), "gen.recovery_unsettled", "recovery-unsettled"),
+            (re.compile(r"^ANSI S3\.22's criteria "), "gen.ansi", "ansi-step"), _STOP),
+    "maxout": (_CLIP, (re.compile(r"^IN [LR]: at [\d.]+ Hz the gain had fallen "), "maxout.compressed", "gain-fell"),
+               (re.compile(r"^IN [LR]: at [\d.]+ Hz THD's floor \("), "maxout.floor", "thd-floor"),
+               (re.compile(r"^IN [LR]: at [\d.]+ Hz THD read .+ but its floor there"), "maxout.near_floor", "thd-near-floor"),
+               (re.compile(r"^IN [LR]: above [−\d.-]+ dBV in, the output fell"), "maxout.collapsed", "output-collapsed"),
+               (re.compile(r"^IN [LR]: the analyzer's input clipped above "), "maxout.range", "input-range-short"),
+               (re.compile(r"^IN [LR] didn't reach "), "maxout.short", "target-not-reached"),
+               (re.compile(r"^IN [LR]: no signal at any level tried"), "maxout.unheard", "no-signal-search"),
+               (re.compile(r" left out: the second harmonic lies beyond the reach of "), "maxout.skipped", "freq-left-out"),
+               (re.compile(r" the third harmonic lies beyond the reach of "), "maxout.blind_odd", "third-out-of-reach"),
+               (re.compile(r" THD couldn't be resolved \(the tone sits too close to DC"), "maxout.by_thdn", "judged-by-thdn"),
+               (re.compile(r"^Held .+ the output had fallen "), "maxout.held_fell", "held-fell"),
+               (re.compile(r"^Held .+ read .+ against the .+ found"), "maxout.held_metric", "held-metric"),
+               (re.compile(r"^Confirmed: held "), "maxout.held_ok", "held-ok"),
+               (re.compile(r"^Short-term: each level played about "), "maxout.short_term", "short-term"),
+               (re.compile(r"^Each level was held [\d.]+ s before it was read"), "maxout.held_each", "held-each")),
+})
+INFO.update({
+    "inverted": "The output's fundamental is held against the stimulus's: where the output falls as the stimulus rises it "
+                "is inverted, or a whole half cycle late, which one tone can't tell apart. Each trace is drawn lined up on "
+                "its own rising edge, so the graph doesn't show it.",
+    "sqmains": "A low square's odd harmonics below 1 kHz are held against the multiples of the mains. Where one lies within "
+               "a bin of a multiple, hum there is reduced by the averaging, not removed, and reads into the tilt; a "
+               "nearby frequency that misses them is named.",
+    "edge": "The square played is built from its harmonics below 0.45 times the sample rate, so its edges rise in a time set "
+            "by the rate. A rise time near the stimulus's own is the stimulus's, and the overshoot is the device's answer "
+            "to that edge, not to a true step.",
+    "flattop": "After each edge the output is read until it stays within 1 % of its flat top. Where it has not by the next "
+               "edge, overshoot and ringing are read, settling only as a bound and tilt not, and a lower square frequency "
+               "gives it room; a top that rises rather than sags is a bass boost or a slow settling.",
+    "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
+                 "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks reading.",
+    "lost": "While it listens the computer reads the stream block by block; a block it fell behind on is lost, and a pop in "
+            "it is missed. Listen again with less running on the computer.",
+    "popfound": "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing "
+                "is given as a pop: switch the device while it listens, or come down a range for a small one.",
+    "stoppedrun": "Shown when the run was stopped before the time set. What was read before the stop is kept, with no "
+                  "verdict where a limit grades it; run it again for the whole of it.",
+    "wftone": "Wow and flutter is read from a steady tone near the test tone chosen. Failed: no such tone was heard on "
+              "either input; noted: it was there for part of the recording only, and only that stretch was read.",
+    "wfcarrier": "The tone heard is held against the test tone chosen: one near the other test tone offered, 4.76 % away, "
+                 "is named rather than taken for a speed error, and one more than 5 % off is said. Set Test tone to the "
+                 "one played.",
+    "wfcheck": "With the analyzer playing its own tone and a flutter of its own added, the reading should come back as the "
+               "flutter put in. The words say what a check reads, weighted or not, as the statistic chosen.",
+    "genplayed": "A burst's cycle is a whole number of frames, and a modulation or a second tone makes whole cycles in the "
+                 "block, so what plays can be off the frequency typed. Shown where it is more than 1 % off.",
+    "gentone": "THD, THD+N, SNR, SINAD and the noise are read against one steady tone. A noise, a file, a burst, two tones "
+               "or a modulated tone has none, so those readings are left blank and the level, wideband reading, crest "
+               "factor and spectrum stand.",
+    "genback": "A noise loops once a block, so what came back of it repeats from block to block and the input's own noise "
+               "doesn't. An input that holds little of it reads its own floor: check its lead and that the device is on.",
+    "recovery": "A burst with a quieter tone between is read for how soon the device recovers after it and settles at its "
+                "start. Shown where that could not be read, where the device had not settled before the next burst, or "
+                "where a standard's rule was applied to another step than its own.",
+    "maxgain": "As the search climbs, the gain at each level is held against its largest so far. Where it fell before the "
+               "distortion reached the target, the device is compressing or clipping where the distortion can't see it, "
+               "and the maximum is at most the figure given.",
+    "maxfloor": "THD is read only as far as its floor allows. Where the floor lay over the target, or a reading over the "
+                "target lay near it, where THD passed the target isn't known and the figure is a bound; a larger FFT "
+                "lowers the floor.",
+    "maxcollapse": "Shown where the output fell as the level rose (muting, protection or fold-back). The maximum is then "
+                   "more than the last clean output, how much more isn't known.",
+    "maxreach": "Shown where a channel's search stopped before its distortion reached the target: at the At most set, at "
+                "the analyzer's input range or a part's rating. The maximum is then more than the figure given.",
+    "maxskip": "Across frequency, a frequency whose second harmonic lies past what the distortion reading reaches is left "
+               "out, and one whose third does is said. A higher sample rate with a wider band reaches them.",
+    "maxjudge": "Where the tone sits too close to DC for THD to be resolved at this rate, the search was judged by THD+N "
+                "there. The check names the frequencies where that was so.",
+    "maxheld": "With Confirm the level found on, the level found is played again for the time held. Noted: the output and "
+               "the distortion held; otherwise the output fell or the distortion rose, and the maximum is a short-term "
+               "figure.",
+    "maxhold": "How long each level of the search played before its block was read. A supply that sags or a stage that "
+               "heats shows less when held longer: Hold each level for sets that.",
+})
 HOVER_MAX = 12                                  # words in a hover line (a test holds every one to it)
 
 
@@ -1930,3 +2068,88 @@ def check_said(c: Dict[str, Any]) -> tuple:
         words = cut + ("." if not cut.endswith((".", "…")) else "") + " (shortened: the run's record keeps it whole)"
     head = d["word"] + (f" ({d['cell']})" if d["label"] not in ("confirmed", "failed", "unrecorded", "noted") and d["cell"] else "")
     return plain if fam else str(c.get("name") or "check"), head + (f": {words}" if words else ""), short
+
+
+# the reasons the checks of Square & triangle, Maximum output, Switching transients, the Signal generator and Wow &
+# flutter record beside their word (UNNAMED_CHECKS above names each)
+REASONS.update({
+    "wave-inverted": _r("noted", "inverted, or late", "The output falls where the stimulus rises."),
+    "square-on-mains": _r("inconclusive", "harmonics on the mains", "Low harmonics of the square sit on mains multiples.",
+                          "Hum on those harmonics is reduced by the averaging, not removed, and reads into the tilt.",
+                          "Choose a square frequency off the mains multiples, then measure again."),
+    "stimulus-edge": _r("noted", "the stimulus's edge", "A rise time near the stimulus's own is the stimulus's."),
+    "not-settled": _r("inconclusive", "not settled", "Over 1 % from the flat top when the next edge came.",
+                      "Not settled by the next edge: settling is a bound and tilt is not read.", "A lower square frequency gives it room."),
+    "top-rises": _r("noted", "top rises", "The flat top rises towards the next edge rather than sagging."),
+    "peaks-flat": _r("inconclusive", "flat peaks", "The peaks stay flat longer than the stimulus's.",
+                     "The peaks stay flat longer than the stimulus's: clipping or slew limiting.",
+                     "Lower the level, then measure again."),
+    "pop-blocks-lost": _r("inconclusive", "blocks lost", "Blocks of the listening were lost.", "A pop in a lost block was missed.",
+                          "Listen again with less running on the computer."),
+    "no-pop": _r("inconclusive", "nothing stood out", "Nothing stood out of the noise while it listened.",
+                 "Nothing stood out of the noise while it listened.",
+                 "Switch the device while it listens; a small pop may need a more sensitive range."),
+    "listen-stopped": _r("inconclusive", "stopped early", "Stopped before the time set; what was read is kept.",
+                         "Stopped before the time set: what was read is kept.", "Run it again for the whole of it."),
+    "no-tone": _r("failed", "no steady tone", "No steady tone near the test tone was heard.",
+                  "No steady tone near the test tone was heard on either input.",
+                  "Check the leads and that the test tone plays, then measure again."),
+    "tone-stretch": _r("noted", "only a stretch read", "The tone was there for part of the recording only."),
+    "other-tone": _r("inconclusive", "the other test tone?", "The tone heard looks like the other test tone.",
+                     "The tone heard is near the other test tone, not the one chosen.", "Set Test tone to the one played, then measure again."),
+    "speed-far-off": _r("inconclusive", "speed far off", "The tone is more than 5 % from the test tone.",
+                        "The tone is more than 5 % from the test tone: the speed is far off, or the tone is another.",
+                        "Set Test tone to the tone played, then measure again."),
+    "flutter-played": _r("noted", "a check played", "The analyzer added a flutter of its own, as a check."),
+    "played-moved": _r("inconclusive", "played elsewhere", "A frequency played more than 1 % from the one asked.",
+                       "A frequency played more than 1 % from the one asked.",
+                       "Type a frequency the check's words say plays as typed."),
+    "no-tone-signal": _r("noted", "no tone in it", "No tone in this signal: THD, THD+N and SNR don't apply."),
+    "not-one-tone": _r("noted", "not one steady tone", "Not one steady tone: THD, THD+N and SNR don't apply."),
+    "little-back": _r("inconclusive", "little came back", "Little of the noise played came back on this input.",
+                      "Little of what was played came back: the level is mostly the input's own.",
+                      "Check the lead to that input and that the device is on."),
+    "recovery-unread": _r("inconclusive", "recovery not read", "The recovery after the burst could not be read.",
+                          "The block must hold two burst periods, and the burst must come back.",
+                          "Choose a shorter burst period or a longer block, then measure again."),
+    "recovery-unsettled": _r("inconclusive", "not settled in time", "The device had not settled before the next burst.",
+                             "Not settled before the next burst: recovery, release and compression read short.",
+                             "Lengthen the period between bursts."),
+    "ansi-step": _r("noted", "another step", "ANSI S3.22's criteria applied to another step than its own."),
+    "gain-fell": _r("inconclusive", "gain fell first", "The gain fell before the distortion reached the target.",
+                    "The gain fell before the distortion reached the target: the maximum is at most the figure.",
+                    "Set a lower target, where the gain holds, then measure again."),
+    "thd-floor": _r("inconclusive", "THD's floor too high", "THD's floor lay over the target.",
+                    "THD's floor lay over the target, so where THD passed it isn't known.",
+                    "Choose THD+N under Maximum is where, then measure again."),
+    "thd-near-floor": _r("inconclusive", "THD near its floor", "THD read over the target near its own floor.",
+                         "THD read over the target near its floor, so where it passed the target isn't known.",
+                         "Choose THD+N under Maximum is where, then measure again."),
+    "output-collapsed": _r("inconclusive", "output collapsed", "The output fell as the level rose.",
+                           "The output fell as the level rose: the maximum is more than the last clean output.",
+                           "Set At most below where the output fell, then measure again."),
+    "input-range-short": _r("inconclusive", "input range reached", "The analyzer's input clipped before the target.",
+                            "The analyzer's input clipped before the target: the maximum is more than the figure.",
+                            "Choose a higher Input range, then measure again."),
+    "target-not-reached": _r("inconclusive", "target not reached", "The search stopped before the distortion reached the target.",
+                             "The search stopped before the distortion reached the target: the maximum is more than the figure.",
+                             "Raise what stopped it, as the check names it, then measure again."),
+    "no-signal-search": _r("inconclusive", "no signal", "No signal at any level tried.", "No signal at any level tried on this input.",
+                           "Check the lead to that input, then measure again."),
+    "freq-left-out": _r("inconclusive", "frequencies left out", "Frequencies whose harmonics lie past the reading's reach.",
+                        "Frequencies whose second harmonic lies past the reading's reach were left out.",
+                        "A higher sample rate with a wider band reaches them."),
+    "third-out-of-reach": _r("inconclusive", "third harmonic unseen", "The third harmonic lies past the reading's reach.",
+                             "The third harmonic lies past the reading's reach: symmetrical clipping can't be seen there.",
+                             "A higher sample rate with a wider band reaches it."),
+    "judged-by-thdn": _r("inconclusive", "judged by THD+N", "THD could not be resolved, so THD+N judged the search.",
+                         "THD could not be resolved there, so THD+N judged the search.",
+                         "Read THD+N's figure there, or leave out the lowest frequencies."),
+    "held-fell": _r("inconclusive", "fell when held", "Held longer, the output fell.",
+                    "Held longer, the output fell: the maximum found is a short-term figure.", "Hold each level for longer to rate it."),
+    "held-metric": _r("inconclusive", "distortion rose held", "Held longer, the distortion rose over the target.",
+                      "Held longer, the distortion rose over the target: the held maximum is lower.", "Hold each level for longer to rate it."),
+    "held-ok": _r("noted", "held", "Held longer, the output stayed within the allowance."),
+    "short-term": _r("noted", "short-term", "Each level played under a second, one block of it read."),
+    "held-each": _r("noted", "held first", "Each level was held before it was read."),
+})

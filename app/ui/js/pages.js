@@ -41,7 +41,7 @@
     if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for about ' + QA.secs(QA.genPlays(S.gen).s) + ' (whole blocks), without a break, ' + where;
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
     if (meas === 'wf') return S.wf.source === 'The analyzer' ? S.wf.carrier + ' Hz at ' + m(S.wf.level, 1) + ' dBV' + (+S.wf.depth > 0 ? ', its speed swinging ±' + S.wf.depth + ' % at ' + S.wf.rate + ' Hz' : '') + ' for ' + S.wf.duration + ' s, ' + where
-      : 'nothing: it listens for ' + S.wf.duration + ' s to the test record or tape playing its ' + S.wf.carrier + ' Hz';
+      : 'nothing: it listens for ' + S.wf.duration + ' s to ' + (QA.isDigital(S) ? 'a steady ' + S.wf.carrier + ' Hz tone played to the converter' : 'the test record or tape playing its ' + S.wf.carrier + ' Hz');
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf' && S.tvf.source === 'Outside source') return 'nothing: it listens for up to ' + QA.secs(+S.tvf.listen) + ' to the tones an outside source plays, and records each as a step';
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
@@ -271,7 +271,7 @@
       + meas('trend', 'Readings over time', viaDac ? QA.clock(S.trend.duration) + ' · ' + dacLine : (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ≈ ' + QA.secs(QA.genPlays(S.gen).s))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
-      + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
+      + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : viaDac ? 'A ' + S.wf.carrier + ' Hz tone played to it' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
       + meas('imp', 'Impedance', viaDac ? 'Not read of a DAC' : S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + ' through ' + S.session.rs + ' Ω' : 'A part, through a series resistor'),
       // the measurements only a DAC plays [design 12.4]: the device itself and its path are under Hardware
       S.nmod ? meas('nmod', QA.titles.nmod, QA.choiceWord(S.nmod.what)) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
@@ -347,7 +347,7 @@
     const cur = (st.current || {})[page];
     if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · analysing…');
     const res = r && r.results;
-    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).indexOf(page) >= 0 ? '' : ': Analyse again now reads its recording');
+    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0 ? '' : ': Analyse again now reads its recording');
     // (a page only the analyzer's generator plays, on a converter project: nothing it would play is said)
     if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : 'Not read on a DAC project';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
@@ -450,7 +450,7 @@
       if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Clear the confirmation: the next tone asks again">Clear</button></span>`);
       // (the four pages only the analyzer's generator plays: an empty run's one offer is under its run line, said once;
       // on a converter project no limit applies to them)
-      const four = QA.present && (QA.present.ANALOGUE_ONLY || []).indexOf(page) >= 0;
+      const four = QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0;
       if ((QA.S.results[page] || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Analyse again now</button>`);
       if (!(four && QA.present.elsewhere(page))) notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);

@@ -2110,6 +2110,7 @@
       let n = 0;
       const skipped = [];
       const bad = [];
+      const read2 = [];
       for (const pg of pages) {
         await nav(pg);
         // (a page drawn from its run's presentation with no run on show has no card to read, as the four pages only a
@@ -2119,7 +2120,8 @@
         // the DAC shard, at this narrowest width too)
         const cur = () => (QA.S.server.current || {})[pg];
         await until('its tiles on ' + pg, () => QA.page() === pg && (QA.present && QA.present.of(pg) ? $('#tiles .pc, #tiles .pc-missing')
-          : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && !cur()));
+          : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && !cur())
+          || (QA.page() === pg && ANALOG2_PAGES.indexOf(pg) >= 0 && !cur()));          // (no run of these pages: no card to wait for)
         // (passed over only where no run is on show: a page with its run on show and nothing read fails the step)
         if (!$('#tiles .tile, #tiles .pc')) {
           if (cur()) bad.push(pg + ': run ' + cur() + ' on show, nothing of it read');
@@ -2158,9 +2160,23 @@
         }
         box.style.gridTemplateColumns = '';
         QA.render();
+        // (the analogue-only pages drawn from their run's presentation: never the old tiles beside the cards; and read at
+        // the window's two usual sizes with their checks, a Detail and every reading open)
+        if (ANALOG2_PAGES.indexOf(pg) >= 0) {
+          const p = QA.present.of(pg);
+          if (!p || p.kind !== 'tables' || p.source !== 'analogue') bad.push(pg + ': run ' + cur() + ' on show, not drawn from its presentation');
+          else if ($('#tiles .tile')) bad.push(pg + ': the old tiles drawn beside the cards');
+          else if (!$('#tiles [data-act="tiles-edit"]') || !/Cards…/.test($('#tiles [data-act="tiles-edit"]').textContent)) bad.push(pg + ': no Cards… chooser');
+          else {
+            try { await readAtSizes(pg); read2.push(pg); } catch (e) { bad.push(pg + ': ' + e.message); }
+          }
+        }
       }
+      // (every analogue-only page on this analogue project read, each with the run the sequence made of it: none passed over)
+      if (!QA.isDigital(QA.settings())) ANALOG2_PAGES.filter((pg) => pages.indexOf(pg) >= 0 && read2.indexOf(pg) < 0).forEach((pg) => bad.push(pg + ': not read with a run on show'));
       if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
-      return n + ' tiles on ' + (pages.length - skipped.length) + ' pages' + (skipped.length ? ' (' + skipped.join(', ') + ': no run on show here, read in the DAC shard)' : '');
+      return n + ' tiles on ' + (pages.length - skipped.length) + ' pages' + (skipped.length ? ' (' + skipped.join(', ') + ': no run on show here, read in the DAC shard)' : '')
+        + (read2.length ? '; ' + read2.join(', ') + ' read at 1280 and 1440 wide, open' : '');
     });
     dacSteps(def);
     return list;
@@ -2189,11 +2205,15 @@
   const ANALOGUE_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'];
   // (the DAC check page: its summary open already; a check's evidence, a card's Detail)
   // what each of the check page's controls opens, seen once it is clicked
-  const DAC_OPENS = { '#tiles .cs-summary [data-act="present-check"]': '#tiles .cs-summary .ck-ev',
+  const DAC_OPENS = { '#tiles .cs-summary [data-act="present-check"]': '#tiles .cs-summary .ck-ev', '[data-act="present-checks"]': '#tiles .checks .ck-grid',
     '#tiles .pc [data-act="present-detail"]': '#tiles section.detail[aria-label^="Detail of"]',
     '#tiles [data-act="present-detail"][data-fig="*"]': '#tiles section.detail[aria-label="Every reading"]' };
+  // (Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter: an analogue run's
+  // alone, read by every page's readings with the run the sequence made of each on show, opened as the four's are)
+  const ANALOG2_PAGES = ['wave', 'maxout', 'pop', 'gen', 'wf'];
   const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL,
     fr: ANALOGUE_SEL, zout: ANALOGUE_SEL, imp: ANALOGUE_SEL, cmrr: ANALOGUE_SEL,
+    wave: ANALOGUE_SEL, maxout: ANALOGUE_SEL, pop: ANALOGUE_SEL, gen: ANALOGUE_SEL, wf: ANALOGUE_SEL,
     dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'] };
   const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
   const ANALOGUE_PAGES = ['fr', 'zout', 'imp', 'cmrr'];
@@ -2213,11 +2233,18 @@
         QA.render();
         await frame(); await frame();
         QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', as opened: ' + x));
+        // (the height named too: the analogue-only pages' graph begins in the first screen, under the run's line and cards)
+        const g = $('#graph');
+        if (ANALOG2_PAGES.indexOf(pg) >= 0 && g && !g.classList.contains('hidden')) {
+          let y = 0;
+          for (let e = g; e; e = e.offsetParent) y += e.offsetTop;
+          if (y >= h) bad.push(w + '×' + h + ', as opened: the graph begins ' + Math.round(y) + ' px down, past the first screen');
+        }
         for (const sel of READ_AT_OPEN[pg] || []) {
           const b = $(sel);
           // (the check page's: a control it must have, never passed over when it is missing; and opened, seen so)
-          // (the four pages: the checks bar only where the run kept a check)
-          const must = pg === 'dac' || (ANALOGUE_PAGES.indexOf(pg) >= 0 && !(sel === '[data-act="present-checks"]' && !((QA.present.of(pg) || {}).checks || []).length));
+          // (the four pages and the five of app/present_analog2.py: the checks bar only where the run kept a check)
+          const must = pg === 'dac' || (ANALOGUE_PAGES.concat(ANALOG2_PAGES).indexOf(pg) >= 0 && !(sel === '[data-act="present-checks"]' && !((QA.present.of(pg) || {}).checks || []).length));
           if (!b && must) bad.push(w + '×' + h + ': no ' + sel + ' to open');
           if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
           await frame(); await frame();
@@ -2226,7 +2253,7 @@
           // (and what it opens is there: a control still in place, its content drawn)
           if (must && !b2) bad.push(w + '×' + h + ': ' + sel + ' gone once clicked');
           // (the four pages' Checks bar opened: its rows there, a named check each, never an empty table)
-          const opens = ANALOGUE_PAGES.indexOf(pg) >= 0 ? Object.assign({ '[data-act="present-checks"]': '#tiles .checks th.ck-name' }, DAC_OPENS) : DAC_OPENS;
+          const opens = ANALOGUE_PAGES.concat(ANALOG2_PAGES).indexOf(pg) >= 0 ? Object.assign({ '[data-act="present-checks"]': '#tiles .checks th.ck-name' }, DAC_OPENS) : DAC_OPENS;
           if (must && opens[sel] && !$(opens[sel])) bad.push(w + '×' + h + ': ' + sel + ' opened nothing');
           QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', ' + sel + ' open: ' + x));
         }

@@ -328,7 +328,11 @@
       { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT− to the device, its + and − back to IN+ and IN−' },
       { v: 'Mixed', label: 'Mixed', tip: 'Outputs and inputs wired differently: set each on the Signal path page' }];
     const wiringHint = w.mixed ? 'Outputs ' + w.out + ', inputs ' + w.in + ': set each end on the Signal path page.' : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−; OUT− open.';
-    const wiringRows = () => [R.seg('path', 'mode', 'Wiring, both ends', modeOpts, 'wiring', wiringHint)];
+    // (a page that plays nothing, listening only: the inputs' wiring alone, never the outputs' to the device)
+    const listenHint = w.mixed ? 'Inputs ' + w.in + ': nothing plays from the outputs.' : w.balIn || w.bal ? 'The device’s + and − to IN+ and IN−; nothing plays from the outputs.' : 'The device’s output to IN+, a terminator on IN−; nothing plays from the outputs.';
+    const listenOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'The device’s output to IN+, terminators on IN−' },
+      { v: 'Balanced', label: 'Balanced', tip: 'The device’s + and − to IN+ and IN−' }, modeOpts[2]];
+    const wiringRows = (listen) => [R.seg('path', 'mode', 'Wiring, both ends', listen ? listenOpts : modeOpts, 'wiring', listen ? listenHint : wiringHint)];
     const chanHint = w.outs.length === 2 ? 'Both outputs play; both inputs are measured.' : 'Only the ' + (w.outs[0] === 'L' ? 'left' : 'right') + ' output plays; the other input shows crosstalk.';
     const outRows = (lv, text) => wiringRows().concat([R.seg('path', 'chan', 'Channels that play', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('On the outputs', text || legText(lv), 'var(--text-2)', 'legs')]);
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
@@ -910,9 +914,9 @@
       // the peak as Peak read as reads it (IEC/DIN and Unweighted quote it); NAB and JIS quote the average
       const pk = { '2σ (95th percentile)': 'the two-sigma peak', '2 × standard deviation': 'twice the standard deviation', 'Highest peak': 'the highest peak', 'Quasi-peak meter (IEC 60386 Method 2)': 'the quasi-peak meter’s maximum' }[X.peak] || 'the peak, as Peak read as reads it';
       return [
-        panel('The test tone', 'wf', [R.seg('wf', 'source', 'The tone comes from', ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the reading through cables, or of the bench.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
+        panel('The test tone', 'wf', [R.seg('wf', 'source', 'The tone comes from', QA.isDigital(S) ? ['Outside source'] : ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the reading through cables, or of the bench.' : QA.isDigital(S) ? 'A steady tone you play to the converter, into the inputs. Nothing plays from the analyzer.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
           R.seg('wf', 'carrier', 'Test tone', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf', X.carrier === 3150 ? 'IEC 386 and DIN 45507.' : 'NAB and JIS.'),
-          R.inp('wf', 'duration', 'Listen for', 's', 'wf', 'Ten seconds or more: a platter at 33⅓ turns once in 1.8 s.')]
+          R.inp('wf', 'duration', 'Listen for', 's', 'wf', QA.isDigital(S) ? 'Ten seconds or more.' : 'Ten seconds or more: a platter at 33⅓ turns once in 1.8 s.')]
           .concat(own ? [R.inp('wf', 'level', 'Level at its input', 'dBV', 'gen_level'), R.inp('wf', 'depth', 'Flutter added, peak', '%', 'wf_source', +X.depth > 0 ? 'The tone’s frequency swings ±' + X.depth + ' %: what a check should read back.' : '0: a steady tone, to see the bench’s own.'),
             R.seg('wf', 'rate', 'Flutter added, at', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source', 'The weighting is 0 dB at 4 Hz.')] : [])
           .concat([c.rangeRow('wf')])),
@@ -926,7 +930,7 @@
         panel('Listen', 'pop', [R.inp('pop', 'duration', 'Listen for', 's', 'pop', 'Press Run, then switch the device on or off within this time.'),
           R.seg('pop', 'range', 'Range, dBV: the largest sine before clipping', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
             (pk > 56 ? 'Reads peaks beyond the ±56 V (peak and DC together) the inputs may see.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V.') + ' Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
-          R.txt('Plays', 'Nothing: the outputs stay off', 'var(--text-2)', 'pop')].concat(c.wiringRows())),
+          R.txt('Plays', 'Nothing: the outputs stay off', 'var(--text-2)', 'pop')].concat(c.wiringRows(true))),
         panel('Graph', 'pop_view', [R.seg('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view', X.view === 'The pop' ? '50 ms before the largest peak to 250 ms after, sample by sample.' : 'Everything recorded, as an envelope.'),
           R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       ];
@@ -1364,7 +1368,7 @@
     const unused = QA.isDigital(S) && (dsd && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
     // (a page only the analyzer's generator plays, on a converter project: none of its settings is read there; kept, one
     // line that says so, opened on demand)
-    const notHere = QA.isDigital(S) && ['fr', 'zout', 'imp', 'cmrr'].indexOf(pg) >= 0;
+    const notHere = QA.isDigital(S) && (QA.present && QA.present.NOT_ON_DAC ? QA.present.NOT_ON_DAC : ['fr', 'zout', 'imp', 'cmrr']).indexOf(pg) >= 0;
     if (notHere) {
       const all = own.concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []);
       const titles = all.map((h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : ''; }).filter(Boolean);

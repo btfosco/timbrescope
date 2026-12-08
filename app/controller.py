@@ -7903,6 +7903,10 @@ class Controller:
         if ST.dac_digital(s) and m in PR.ANALOGUE_ONLY:
             from . import present_analog as PA            # (the page's own line: not read on a DAC project, and where instead)
             return "Not read on a DAC project. " + PA.ELSEWHERE[m]
+        if ST.dac_digital(s) and m in PR.ANALOG2:
+            from . import present_analog2 as A2           # (three of these five: the page's own line, as the four's)
+            if m in A2.ELSEWHERE:
+                return "Not read on a DAC project. " + A2.ELSEWHERE[m]
         if ST.dac_digital(s) and E.needs_tone(m, s) and not self._dac_run(m, s):
             return (f"{ST.TITLES.get(m, m)} plays from the analyzer's outputs, which the DAC hookup leaves unconnected: "
                     "choose Analyzer outputs under Where the signal comes from, and confirm that hookup, to run it.")
@@ -10157,6 +10161,8 @@ class Controller:
             mode = analysis or (self._mode_of(meas, rid) if self.current.get(meas) == rid else "as measured")
             if meas in PR.PAGES and mode == "as measured":
                 res = (self._as_measured(meas, rid) or {}).get("results") or rec["results"]
+                if meas in PR.ANALOG2 and not res:     # (a record that kept no results: analysed for the picture, as an overlay is)
+                    res = self.run_results(rid, "now")["results"]
             elif self.current.get(meas) == rid and self._results.get(meas):
                 res = self._results[meas]
             elif meas in PR.PAGES:                     # analysed again, a run not on show: analysed again here
@@ -10695,7 +10701,8 @@ class Controller:
                 self._reanalyse(m)
             res = measured["results"] if measured is not None else self._results[m]
             if rid and m in PR.PAGES and (res is None or ((m in PR.DAC_ONLY or m in PR.CHECK) and not E.is_generic(res))
-                                          or (m in PR.ANALOGUE_ONLY and (not res or E.is_generic(res)))):
+                                          or (m in PR.ANALOGUE_ONLY and (not res or E.is_generic(res)))
+                                          or (m in PR.ANALOG2 and not res)):
                 # (and a page only a DAC plays whose record holds no DAC result, an empty one: no stored result either)
                 # (a record that kept no results: on show as it is, its recording read only by "Analyse again now")
                 return {"measurement": m, "runId": rid, "results": None, "verdict": None, "analysis": "as measured", "noResults": True}
@@ -10737,6 +10744,10 @@ class Controller:
                         got = dict(out, **self._drawn_with(m, snap))
                     except Exception:                  # (a record without its settings: today's units, no gain)
                         got = dict(out, **self._drawn_with(m, {}))
+                    if m in PR.ANALOG2:
+                        # (the generator's level in the page's units, its dBr reference and THD's unit: today's Display)
+                        pg = dict(self.settings.get(m) or {})
+                        got = dict(got, page=pg, dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"), thdUnit=pg.get("thdUnit"))
                 if m in PR.ANALOGUE_ONLY and rid:
                     # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
                     # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)
@@ -10786,14 +10797,14 @@ class Controller:
         want = (self.settings.get(m) or {}).get("fscale")
         # (Noise & hum, Intermodulation and Readings over time: their analysis has no columns-only path, so their stored
         # spectrum stands on the axis it was made for; nothing of the recording is read on opening)
-        if (snap.get(m) or {}).get("fscale") != want and not E.is_generic(res) and m not in PR.TABLED:
+        if (snap.get(m) or {}).get("fscale") != want and not E.is_generic(res) and (m not in PR.TABLED or m == "gen"):
             # the spectrum's columns for today's axis: a display made from THIS run with ITS OWN saved settings (only the
             # axis today's), its readings the stored ones, the columns alone made (nothing read); kept by run and axis
             key = (rid, want)
             sp = self._measured_cache.get(key)
             if sp is None:
                 try:
-                    again = E.ANALYSE[m](self.session.raw(rid), dict(self._display_settings(m, rid, "as measured"), _columns=True))
+                    again = self._columns(m, self.session.raw(rid), dict(self._display_settings(m, rid, "as measured"), _columns=True))
                     sp = ((again or {}).get("graph") or {}).get("spectrum") or False
                 except Exception:                      # the stored columns stand, on the axis they were made for
                     sp = False
@@ -10938,6 +10949,15 @@ class Controller:
             self._bump()
             return self.results(m)
 
+    @staticmethod
+    def _columns(m: str, raw, s: dict) -> dict:
+        """A spectrum's columns alone, nothing read (a zoom, another axis): Level & distortion's analysis, which the
+        Signal generator's runs through with its own settings (app.gen.as_thd)."""
+        if m == "gen":
+            from . import gen as GEN
+            return E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, raw.meta), GEN.as_thd(s))
+        return E.ANALYSE[m](raw, s)
+
     def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None, stimulus: Optional[str] = None,
                       analysis: Optional[str] = None) -> dict:
         """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:
@@ -10975,10 +10995,10 @@ class Controller:
                 raise ApiError(400, "bad_stimulus", f"Run {rid} plays one tone: no stimulus to choose.")
             s = self._display_settings(m, rid, mode) if m in PR.PAGES else self._analysis_settings(m, rid)
             s["_zoom"] = (float(fmin), float(fmax))
-            if m == "thd":
+            if m in ("thd", "gen"):
                 s["_columns"] = True                   # the columns alone: nothing is read for a zoom
             try:
-                res = E.ANALYSE[m](self.session.raw(rid), s)
+                res = self._columns(m, self.session.raw(rid), s) if s.get("_columns") else E.ANALYSE[m](self.session.raw(rid), s)
             except Exception as e:
                 raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
             sp = (res.get("graph") or {}).get("spectrum")
@@ -11048,6 +11068,8 @@ class Controller:
                     got = None                      # (a check kept with no results: answered as the page answers it)
                 if got is not None and m in PR.ANALOGUE_ONLY and not got["results"]:
                     got = None                      # (... and a run of a page only the analyzer plays kept empty)
+                if got is not None and m in PR.ANALOG2 and not got["results"]:
+                    got = None                      # (an empty stored result: answered as the page answers it)
                 if got is not None:
                     return {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
                             "verdict": got["verdict"], "analysis": "as measured"}
