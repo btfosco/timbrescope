@@ -283,7 +283,8 @@ def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
             if r["title"].startswith("Not read on a DAC project."):
                 # (since 0.15.0, the four pages only the analyzer's generator plays, on a converter project: no Run, and
                 # no Until stopped, each disabled with the page's own line as its hover)
-                assert page in ("fr", "zout", "imp", "cmrr") and r["disabled"] is True and r["modeOff"] in (True, None), (name, page, r)
+                # (and since 0.16.0 three more that play from the analyzer's outputs: changed on purpose)
+                assert page in ("fr", "zout", "imp", "cmrr", "wave", "maxout", "gen") and r["disabled"] is True and r["modeOff"] in (True, None), (name, page, r)
                 continue
             if r["mode"] is not None:
                 assert r["mode"] in ("true", "false")

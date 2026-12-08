@@ -486,7 +486,9 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     assert ans["line"].endswith("· analysing…") and "Not run yet" not in ans["line"]
     assert "not run" not in ans["tiles"] and "analysing…" in ans["tiles"]
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'wave'; QA.S.results = {}; return { line: QA.pages.runLine('wave'), tiles: QA.tiles('wave') };")
-    assert ans["line"].startswith("Not run yet") and "not run" in ans["tiles"]                    # no run at all: as before
+    # (changed on purpose: Square & triangle is drawn from its run's presentation since 0.16.0, so with no run at all its
+    # page has no card that could say "not run"; the run line says it, and nothing says it is analysing)
+    assert ans["line"].startswith("Not run yet") and "analysing" not in ans["tiles"]                    # no run at all: as before
     # the app couldn't give the run's results: said so, not "analysing" for as long as that lasts
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results = {}; QA.S.resultsFailed = { thd: QA.S.server.current.thd };"
               " return { line: QA.pages.runLine('thd'), tiles: QA.tiles('thd'), fetching: QA.fetching('thd') };")
