@@ -10686,6 +10686,12 @@ class Controller:
                         got = dict(out, **self._drawn_with(m, snap))
                     except Exception:                  # (a record without its settings: today's units, no gain)
                         got = dict(out, **self._drawn_with(m, {}))
+                if m in PR.CHECK and rid:
+                    # (the check page: the set of path checks the run played, from its own settings, never today's)
+                    try:
+                        got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
+                    except (KeyError, AttributeError):
+                        pass
                 out["present"] = PR.present(m, got, out["analysis"], self.settings.get("limits"))
             return out
 

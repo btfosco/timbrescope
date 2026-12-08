@@ -778,3 +778,13 @@ def test_what_the_run_recorded_as_not_known_is_never_said_not_recorded_and_tempe
     r = _planted()                                       # (an older record that kept neither: said so)
     rows = {a["name"]: a for a in pres(r=r)["asPlayed"]}
     assert rows["Room temperature"]["why"] == "not recorded with the run"
+
+
+def test_the_window_s_route_counts_the_shorter_set_s_checks_apart_from_the_run_s_own_settings(saved):
+    """The controller gives the page the run's own settings: the checks the shorter set did not play are said so there
+    too, never "not checked" (dc_quick and dx_drop were run with Path checks: Rate, level and continuity)."""
+    c, ids = saved
+    for name in ("dc_quick", "dx_drop"):
+        c.open_run(ids[name])
+        line = c.results("dac")["present"]["summary"]["line"]["text"]
+        assert "3 not played with the shorter set of checks" in line and "not checked" not in line, (name, line)
