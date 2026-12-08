@@ -729,6 +729,11 @@ td.stream { text-align: center; }
 /* a card with no figure at all: grouped at the end of the grid as one line, not a card each */
 .pc-missing { grid-column: 1 / -1; font-size: 12px; color: var(--text-3); padding: 0 2px; }
 .pc-missing b { font-weight: 600; color: var(--text-2); }
+/* a page only the analyzer's generator plays, on a converter project: why it is not read there, and where it is */
+.pc-missing.elsewhere { font-size: 13px; color: var(--text-2); padding: 10px 12px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.pc-missing.elsewhere b { color: var(--text); }
+.elsewhere-sum { margin-top: 6px; }
+.elsewhere-act { margin-top: 8px; }
 .cards-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: -2px; font-size: 12px; }
 
 /* a figure's standing, in words (colour only repeats what the word says) */

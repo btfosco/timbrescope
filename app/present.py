@@ -28,7 +28,8 @@ from dac import text as T
 V = 2
 DAC_ONLY = ("nmod", "oob", "lowlevel", "jtest")         # the measurement pages only a DAC plays (not its check page)
 CHECK = ("dac",)                                          # the DAC check page, "DAC: device and path" (app.present_check)
-PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend") + DAC_ONLY + CHECK     # the pages the window draws from `present`
+ANALOGUE_ONLY = ("fr", "zout", "imp", "cmrr")             # pages only the analyzer's generator plays (app.present_analog)
+PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend") + DAC_ONLY + CHECK + ANALOGUE_ONLY     # the pages the window draws from `present`
 SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
 TABLED = ("noise", "imd", "trend") + DAC_ONLY            # ... and those whose readings are rows of tables (app.present_pages)
 #                                                          (the check page's are too, its own adapter's)
@@ -69,7 +70,12 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     dac = bool(res.get("generic") or res.get("dac"))
     if (m in DAC_ONLY or m in CHECK) and not dac:
         return None                                 # (a page only a DAC plays: no presentation of a result that is none)
-    if m in CHECK:
+    if m in ANALOGUE_ONLY and (dac or not res):
+        return None                                 # (a page only the analyzer's generator plays: nothing of a DAC's)
+    if m in ANALOGUE_ONLY:
+        from . import present_analog as PA
+        out = PA.analogue(m, res, got)
+    elif m in CHECK:
         from . import present_check as PC
         out = PC.check(res, got)
         out["checks"] = dac_checks_named(PC.with_paths(res), got, out.get("stimuli") or [], out["figures"], page=m)
@@ -87,12 +93,15 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         out = _dac(res, got) if dac else _analogue(res, got)
     out["appVersion"] = (got or {}).get("appVersion")         # (the version the run was made by, as the store keeps it)
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
-        f["tile"] = ((None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else
+        f["tile"] = (f.get("tile") if m in ANALOGUE_ONLY else (None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else
                      ("dac_" + re.sub(r"[^A-Za-z0-9]", "_", f["id"].lstrip("#"))) if dac else
                      f.get("tile", f.get("topic")) if m in TABLED else FIGURE_TILE.get(f["id"]))
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
+    if m in ANALOGUE_ONLY and not (out["grade"] or {}).get("inForce"):
+        # (where each channel stays inside the limit: said only where the limit's verdict is in force, as it always was)
+        out["figures"] = [f for f in out["figures"] if not f.get("whenGraded")]
     if m == "noise" and (out["grade"] or {}).get("rule") and _ok((got or {}).get("extGain")) and float(got["extGain"]):
         # (with an external gain typed the noise card is the device's input's, but the grade was taken where the
         # analyzer read it: the rule says so)
@@ -1695,7 +1704,7 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
     if fig and not any(f["id"] == fig for f in out.get("figures") or []):
         fig = None
     per = (v.get("ownPerChannel") if "ownPerChannel" in v else (v.get("perChannel") if not rules and not curve else None)) or {}
-    return {"state": state or overall, "own": state, "overall": overall, "metric": v.get("metric"), "figure": fig,
+    out_g = {"state": state or overall, "own": state, "overall": overall, "metric": v.get("metric"), "figure": fig,
             "limit": v.get("limit"), "qualifier": v.get("qualifier"), "rule": rule_words(out.get("measurement"), v),
             "channels": per, "unsure": unsure, "atLeast": bool(v.get("atLeast")),
             # in force as the window shows a verdict: graded with limits on (limits.in_force: an older verdict by the
@@ -1705,6 +1714,10 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
                       for x in v.get("more") or []],
             "curve": None if not v.get("curve") else {"pass": v["curve"].get("pass")},
             "why": " ".join(str(x) for x in unsure.values()) if state == "partial" else ""}
+    if fig and out.get("gradeFigures"):
+        # (a page whose limit grades two figures alike, the response's lowest and highest: the chip on each)
+        out_g["figures"] = [x for x in out["gradeFigures"] if any(f["id"] == x for f in out.get("figures") or [])]
+    return out_g
 
 
 RULE_UNIT = {"thd": "dB", "tvf": "dB", "tvl": "dB", "xtalk": "dB", "imd": "dB", "fr": "dB"}
@@ -2128,7 +2141,10 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
     out["checkTable"] = table
     again = (out.get("source") == "dac" and (out.get("mode") or {}).get("analysis") != "analysed again"
              and NM.predates_reasons(out.get("appVersion")))
-    if out.get("kind") == "sweep":
+    if out.get("measurement") in ANALOGUE_ONLY:
+        from . import present_analog as PA
+        out["notices"] = PA.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"))
+    elif out.get("kind") == "sweep":
         from . import present_sweeps as SW
         out["notices"] = SW.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
     elif out.get("kind") == "tables":

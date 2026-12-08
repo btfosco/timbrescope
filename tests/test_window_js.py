@@ -485,7 +485,7 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results = {}; return { line: QA.pages.runLine('thd'), tiles: QA.tiles('thd') };")
     assert ans["line"].endswith("· analysing…") and "Not run yet" not in ans["line"]
     assert "not run" not in ans["tiles"] and "analysing…" in ans["tiles"]
-    ans = run(tmp, c, ctl, "QA.S.server.view.page = 'fr'; QA.S.results = {}; return { line: QA.pages.runLine('fr'), tiles: QA.tiles('fr') };")
+    ans = run(tmp, c, ctl, "QA.S.server.view.page = 'wave'; QA.S.results = {}; return { line: QA.pages.runLine('wave'), tiles: QA.tiles('wave') };")
     assert ans["line"].startswith("Not run yet") and "not run" in ans["tiles"]                    # no run at all: as before
     # the app couldn't give the run's results: said so, not "analysing" for as long as that lasts
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results = {}; QA.S.resultsFailed = { thd: QA.S.server.current.thd };"
@@ -737,12 +737,13 @@ def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
     c.run("fr", wait=True)
     c.run("thd", wait=True)
     fr, thd = c.results("fr"), c.results("thd")
-    ans = run(tmp, c, ctl, "QA.S.results.fr = " + json.dumps(fr) + "; QA.S.results.thd = " + json.dumps(thd) + "; return { fr: QA.tiles('fr'), thd: QA.tiles('thd') };")
-    assert "Bandwidth, ±1 dB" in ans["fr"] and "Inside the ±1.0 dB limit" in ans["fr"] and "Within ±" not in ans["fr"]
-    assert "on the curve smoothed to 1/24 octave" in ans["fr"]
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return { thd: QA.tiles('thd') };")
+    # (the response's figures from its run's presentation since 0.15.0)
+    names = [f["name"] for f in fr["present"]["figures"]]
+    assert "±1 dB, low end" in names and "Inside the ±1.0 dB limit, low end" in names and not any(n.startswith("Within ±") for n in names)
+    flat = next(f for f in fr["present"]["figures"] if f["id"] == "flatMin")
+    assert dict(flat["detail"])["Smoothed"] == "the curve smoothed to 1/24 octave"
     assert "distortion\u00a0&lt;1\u00a0%" in ans["thd"]                       # a share in the tile never splits from its %
-
-
 def test_the_creator_s_preview_follows_the_default_and_its_level_button_reads_plainly(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -902,15 +903,7 @@ def _zout_res(f, mag, ends=None, z20=None, z20k=None):
 def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
     c, ctl, tmp = app
     bench(c, ctl)
-    f = [25, 40, 63, 100, 1000, 10000, 16000]
-    mag = [0.105, 0.104, 0.103, 0.1, 0.1, 0.15, 0.2]
-    for res in (_zout_res(f, mag), _zout_res(f, mag, ends={"lo": 25, "hi": 16000})):
-        t = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(res) + " }; return QA.tiles('zout');")
-        assert "At 25 Hz / 16 kHz" in t and "At 20 Hz / 20 kHz" not in t
-        assert ">105 / 200<" in t                                              # the ends' readings (mΩ), not dashes
-    # a series that reaches 20 Hz and 20 kHz keeps those names and the app's own readings there
-    t = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(_zout_res([20, 1000, 20000], [0.3, 0.1, 0.4], z20=0.3, z20k=0.4)) + " }; return QA.tiles('zout');")
-    assert "At 20 Hz / 20 kHz" in t
+    # (the output impedance's ends: tests/test_present_analog.py, its page drawn from its run's presentation)
     # crosstalk: the top end as measured, its reading or the bound it is under
     d = {"f": [25, 1000, 16000], "db": [-100.0, -95.0, None], "floor": [-130, -130, -128.0], "bound": [-125, -125, -123.0], "driven": [0, 0, 0],
          "at1k": {"hz": 1000, "db": -95.0, "floor": None}, "at10k": None, "at20k": None, "worst": {"hz": 1000, "db": -95.0, "bound": False}, "counted": 2,
@@ -939,8 +932,9 @@ def test_the_response_into_a_loudspeaker_names_the_reference_it_is_against_in_th
     res = Z.analyse(raw, s)
     assert res["speaker"]["refHz"] < 1000
     ans = _laid(tmp, c, ctl, "zout", {"runId": "r1", "results": res}, {})
-    tiles = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(res) + " }; return QA.tiles('zout');")
-    assert "From highest to lowest, against 501 Hz" in tiles and "against 1 kHz" not in tiles
+    from app import present as PR
+    spk = next(f for f in PR.present("zout", {"results": res})["figures"] if f["id"] == "speaker")
+    assert dict(spk["detail"])["Against"] == "501 Hz" and dict(spk["detail"])["Read"] == "from highest to lowest"
     assert ans["yUnit"] == "dB against 501 Hz"
     # an imported curve from 100 Hz on a sweep from 20 Hz: nothing drawn below it, the faint |Z| line too
     fx = np.geomspace(100.0, 20000.0, 50)
@@ -1045,15 +1039,7 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     assert "L→R −110.4 dB" in ten[0], ten
     assert worst[0].startswith("L→R −110.4 dB"), worst
     assert one[1] == "R→L <−130 dB [below the noise] below the listening input's noise", one   # a noise bound, whole dB
-    cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
-                                                    "at60": None, "at50": None, "at20k": None,
-                                                    "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},
-                                                    "at10k": {"hz": 10000, "db": None, "floor": 121.4, "tones": [5021.5, 12500], "mixed": False}},
-                                              "R": None}}
-    t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
-    assert "At 1 kHz L &gt;110 dB the leak at one tone beside it is below the noise" in t, t
-    assert "At 10 kHz L &gt;121 dB the leak is below the noise" in t, t
+    # (CMRR's marks: tests/test_present_analog.py, its page drawn from its run's presentation since 0.15.0)
 
 
 def test_a_mark_beside_a_tone_made_a_bound_by_hum_says_the_hum_not_below_the_noise(app):
@@ -1062,16 +1048,7 @@ def test_a_mark_beside_a_tone_made_a_bound_by_hum_says_the_hum_not_below_the_noi
     flag or, for a run stored before it, from the graph's lists (crosstalk likewise)."""
     c, ctl, tmp = app
     c.new_project("Hum marks")
-    at = {"hz": 50.0, "db": None, "floor": 79.83, "tones": [41.0156, 62.9883], "mixed": True}
-    for mark, graph in ((dict(at, hum=True), {"hum": [], "mainsOther": []}), (at, {"hum": [], "mainsOther": [62.9883, 124.5117]})):
-        cm = {"channelsPlayed": "L", "graph": {"L": graph, "R": None},
-              "channels": {"L": {"worst": {"db": 62.3, "hz": 12500, "bound": False}, "floorWorst": 121.0, "counted": 2,
-                                 "at50": mark, "at60": mark, "at1k": None, "at10k": None, "at20k": None}, "R": None}}
-        c.set(noise={"mains": 50})
-        t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
-        t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
-        assert "At 50 Hz L &gt;79 dB a bound: the hum at a tone beside it" in t, t
-        assert "below the noise" not in t[t.find("At 50 Hz"):t.find("At 1 kHz")], t
+    # (CMRR's mark: tests/test_present_analog.py, its page drawn from its run's presentation since 0.15.0)
     d = {"f": [950.0, 1000.0, 10000], "db": [-120.0, None, -110.0], "floor": [-140, -140, -140], "bound": [-131.0, -100.4, -131.0],
          "driven": [0, 0, 0], "at10k": None, "at20k": None, "hum": [1000.0], "mainsOther": [],
          "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
@@ -1731,24 +1708,18 @@ def test_the_driver_tiles_show_for_a_resonance_name_the_paired_run_and_stay_away
     c.run("imp", wait=True)
     res = c.results("imp")
     ts = res["results"]["ts"]
-    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');").replace(" ", " ")
-    for label in ("Driver: fs", "Driver: Qts", "Driver: Re and Zmax", "Driver: Vas", "|Z| at 1 kHz"):
-        assert ">" + label + "<" in tiles, label
-    assert "Paired with " + free + ", free air: fs 42 Hz" in tiles and "With 10 g on the cone: the added-mass run" in tiles
-    assert "With 10 g on the cone; the free-air run gives the driver’s own" in tiles                 # its Qts is with the mass on
-    assert ">" + str(float(f"{ts['vas']:.3g}")).rstrip("0").rstrip(".") + "<" in tiles and ">litres<" in tiles and ">mm/N<" in tiles
-    assert not re.search(r"\d[eE][+-]?\d", tiles)                                        # no exponent anywhere
-    # none found where a driver was typed: said, with a dash; nothing typed and no resonance: no Driver tiles at all
-    res["results"]["ts"] = {"found": False, "why": "No |Z| peak with the phase crossing zero beside it between 10.5 Hz and 21.9 kHz."}
-    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
-    assert ">Driver<" in tiles and "not read" in tiles and "no resonance in this range" not in tiles and "No |Z| peak with the phase" in tiles
+    # (the driver's figures from the run's presentation since 0.15.0: tests/test_present_analog.py holds the rest)
+    from app import present as PR
+    P = res["present"]
+    names = [f["name"] for f in P["figures"]]
+    for label in ("Resonance, fs", "Total Q, Qts", "DC resistance, Re", "|Z| at resonance, Zmax", "Equivalent volume, Vas", "|Z| at 1 kHz"):
+        assert label in names, label
+    fig = lambda i: next(f for f in P["figures"] if f["id"] == i)          # noqa: E731
+    assert dict(fig("vas")["detail"])["Paired with"] == free + ", free air: fs 42 Hz" and dict(fig("fs")["detail"])["On the cone"] == "10 g: the added-mass run"
+    assert fig("vas")["per"]["Part"]["text"] == str(float(f"{ts['vas']:.3g}")).rstrip("0").rstrip(".") and fig("vas")["per"]["Part"]["unit"] == "litres"
+    assert fig("cms")["per"]["Part"]["unit"] == "mm/N" and not re.search(r"\d[eE][+-]?\d", json.dumps(P["figures"]))
     res["results"]["ts"] = None
-    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
-    assert "Driver" not in tiles and ">|Z| at 1 kHz<" in tiles
-    # a 600-ohm headphone driver: its Re and Zmax with a prefix, as the Impedance tiles beside them, to 3 figures
-    res["results"]["ts"] = dict(ts, re=600.4, zmax=2403.0, r0=4.0, massG=None, pairedWith=None)
-    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
-    assert ">600<" in tiles and ">2.4<" in tiles and ">kΩ<" in tiles and ">2400<" not in tiles and ">2403<" not in tiles
+    assert not any(f["id"] == "fs" for f in PR.present("imp", {"results": res["results"]})["figures"])
     # the page's Driver panel: the added mass, the cone's area and the DC resistance
     panel = run(tmp, c, ctl, "QA.S.server.view.page = 'imp'; return QA.panels('imp');")
     assert all(f'data-set="imp.{k}"' in panel for k in ("mass", "sd", "re")) and "This is the added-mass run" in panel
@@ -2898,18 +2869,7 @@ def test_a_stepped_run_laid_on_the_graph_with_l_hidden_draws_only_its_r(app):
 def test_impedance_tiles_print_a_negative_r_in_ohms_and_l_or_c_without_exponents(app):
     # a negative R went to the milliohm branch ("-1.894e+4 mΩ"); QA.si rounded 0.9998 µF to "1e+03 nF"
     c, ctl, tmp = app
-    Zc = {"z20": 30.0, "z1k": 18.95, "phase1k": -90.0, "z20k": 2.0, "min": {"hz": 20000.0, "ohm": 2.0}, "max": {"hz": 20.0, "ohm": 30.0},
-          "at1k": {"r": -18.94, "x": -159.2, "lH": None, "cF": 9.998e-07, "xBoundOhm": None}}
-    res = {"meas": "imp", "rs": 1000.0, "part": "cap", "channels": {"Z": Zc}, "ts": None}
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
-    assert "−18.94 Ω" in t and "1 µF" in t and "mΩ" not in t and not re.search(r"\de[+-]?\d", t), t
-    # a reactance within its noise: "<" and its bound, named neither L nor C; a sweep that missed 1 kHz: dashes, and why
-    Zc["at1k"] = {"r": 8.0, "x": 0.0, "lH": None, "cF": None, "xBoundOhm": 1.6e-05}
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
-    assert "&lt;0.01600 mΩ no reactance measurable" in t or "<0.01600 mΩ no reactance measurable" in t, t
-    Zc.update(z1k=None, phase1k=None, at1k=None)
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
-    assert t.count("1 kHz not in the sweep") == 3 and "—°" not in t, t
+    # (the part's figures: tests/test_present_analog.py, its page drawn from its run's presentation since 0.15.0)
     assert run(tmp, c, ctl, "return [QA.si(9.998e-07, 'F'), QA.si(0.9996, 'H'), QA.si(-4.7e-11, 'F'), QA.si(0, 'J')];") == ["1 µF", "1 H", "−47 pF", "0 J"]
 
 
@@ -3912,24 +3872,7 @@ def test_crosstalk_and_cmrr_footnotes_name_the_kind_of_bound_the_rows_show(app):
     q = dict(d, hum=[], at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
     one = SF.figures("xtalk", {"directions": {"LR": d, "RL": q}, "level": -10})["At 1 kHz"][0]
     assert "hum" in one[0] and one[1].endswith("below the listening input's noise"), one          # both kinds, each named
-    ch = {"worst": {"db": 62.3, "hz": 1000.0, "bound": True}, "floorWorst": 121.0, "counted": 2,
-          "at50": None, "at60": None, "at1k": None, "at10k": None, "at20k": None}
-    cm = {"channelsPlayed": "L", "graph": {"L": {"hum": [1000.0], "mainsOther": []}, "R": None}, "channels": {"L": ch, "R": None}}
-    t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
-    low = foot(t, "Lowest")
-    assert "a bound: the hum there" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tile(t, "Lowest"))), t
-    assert "hum" in low and "threshold" not in low and "scatter" not in low, low
-    cm["graph"]["L"]["hum"] = []
-    low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
-    assert "the floor there with the threshold on it" in low and "hum" not in low, low
-    cm["channels"]["L"] = dict(ch, worst={"db": 62.3, "hz": 1000.0, "bound": False})
-    low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
-    assert ">" not in low, low                                                             # a figure: no bound to explain
-
-
-# -- the window selector [design F4/F5 2, 3] and the DAC settings ------------------------------------------------------------
-
-WIN_PAGES = ("thd", "noise", "gen", "trend", "maxout", "tvf", "tvl")
+    # (CMRR's Lowest and the kind of bound it shows: tests/test_present_analog.py since 0.15.0)
 
 
 def _select_options(html_, sel):

@@ -303,7 +303,10 @@ def test_changes_say_when_an_added_mass_run_s_free_air_pairing_moved_since_it_wa
     c.delete_run(free)                                           # the one it was paired with is gone
     c.open_run(loaded)
     assert c.all_changes()["imp"]["extras"] is True
-    assert c.results("imp")["results"]["ts"]["pairedWith"] is None
+    # (since 0.15.0 a run opens as measured, its kept pairing shown: analysed again it pairs as the project stands now)
+    assert c.results("imp")["results"]["ts"]["pairedWith"] == free and c.results("imp")["analysis"] == "as measured"
+    assert c.set_analysis("imp", "analysed again")["results"]["ts"]["pairedWith"] is None
+    c.set_analysis("imp", "as measured")
     c.restore_run(free)
     c.open_run(loaded)
     assert c.all_changes()["imp"]["extras"] is (c.results("imp")["results"]["ts"]["pairedWith"] != free)

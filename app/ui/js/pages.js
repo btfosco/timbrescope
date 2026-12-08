@@ -257,11 +257,11 @@
     fits.sort((a, b) => (b.id === kind) - (a.id === kind) || (b.kind === 'user') - (a.kind === 'user'));
     const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="${esc(r.about || r.name)}">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
     const measList = [
-      meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
+      meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', viaDac ? 'Read in Frequency sweep' : frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
       meas('tvf', 'Stepped frequency sweep', viaDac ? nf + ' frequencies · ' + dacLine : S.tvf.source === 'Outside source' ? 'Outside source · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
       + meas('xtalk', 'Crosstalk sweep', viaDac ? QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop) + ' · ' + dacLine : 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
-      meas('zout', 'Output & input impedance', S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
-      + meas('cmrr', 'Common-mode rejection', 'Two passes · you rewire the input between them')
+      meas('zout', 'Output & input impedance', viaDac ? 'Not read of a DAC' : S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
+      + meas('cmrr', 'Common-mode rejection', viaDac ? 'Not read of a DAC' : 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
       + meas('imd', 'Intermodulation', viaDac ? dacLine : S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
@@ -269,7 +269,7 @@
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ≈ ' + QA.secs(QA.genPlays(S.gen).s))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
-      + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + ' through ' + S.session.rs + ' Ω' : 'A part, through a series resistor'),
+      + meas('imp', 'Impedance', viaDac ? 'Not read of a DAC' : S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + ' through ' + S.session.rs + ' Ω' : 'A part, through a series resistor'),
       // the measurements only a DAC plays [design 12.4]: the device itself and its path are under Hardware
       S.nmod ? meas('nmod', QA.titles.nmod, QA.choiceWord(S.nmod.what)) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
         + meas('jtest', QA.titles.jtest, 'J-test at ' + S.jtest.bits + ' bits · jitter') : '',
@@ -299,6 +299,7 @@
   // The signal's path as the page is set, left to right: what plays, out of where, through what, into where, read how.
   function chainLine(page) {
     const S = QA.settings(), g = S[page] || {}, w = QA.wiring(S.path), ss = S.session;
+    if (QA.present && QA.present.converter && QA.present.converter(page)) return '';     // (not read on a DAC project: no next run to say)
     const arrow = ' → ';
     if (QA.dacRun(page, S)) {
       // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
@@ -344,6 +345,8 @@
     if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · analysing…');
     const res = r && r.results;
     if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results: Analyse again now reads its recording';
+    // (a page only the analyzer's generator plays, on a converter project: nothing it would play is said)
+    if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : 'Not read on a DAC project';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
     const run = (st.runs || []).find((x) => x.id === r.runId) || {};
     const parts = [];
@@ -585,7 +588,8 @@
     if (job && job.state === 'waiting' && job.prompt) out.push(QA.waitBanner(job));
     const chEnd = QA.charEnding();
     if (chEnd) out.push(chEnd);
-    const chWant = QA.present && QA.present.of(page) && QA.present.dac(page) ? '' : QA.charWanted();
+    // (nor on a page only the analyzer's generator plays, on a converter project: its characterisation judges nothing there)
+    const chWant = (QA.present && QA.present.of(page) && QA.present.dac(page)) || (QA.present && QA.present.converter && QA.present.converter(page)) ? '' : QA.charWanted();
     if (chWant) out.push(chWant);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
@@ -1495,7 +1499,7 @@
   // -- the response at the frequencies chosen under Display -------------------------------------------------------------------------
   function marks(page) {
     const r = QA.S.results[page], res = r && r.results;
-    if (page !== 'fr' || !res || !res.channels) return '';
+    if (page !== 'fr' || !res || !res.channels || (QA.present && QA.present.of(page))) return '';
     const L = (res.channels.L && res.channels.L.at) || [], Rr = (res.channels.R && res.channels.R.at) || [];
     const n = Math.max(L.length, Rr.length);
     if (!n) return '';

@@ -341,6 +341,29 @@ _IMDORDER = ("imdorder", "Every product read apart", "Whether each product an or
 _IMDGRADED = ("imdgraded", "Graded against the IMD limit", "Whether each channel's IMD could be held against the limit.")
 _IMDSTOP = ("imdstop", "IMD sweep ran to its end", "Whether the IMD sweep stopped before its last step.")
 _TRENDSTOP = ("trendstop", "Ran to its end", "Whether the run was stopped before its end.")
+# Frequency response, Output & input impedance, Impedance and CMRR (app.engine.analyse_fr and its calibration checks,
+# app.zout, app.imp, app.ts, app.cmrr): their checks are kept without an id, each read by its opening words
+_ACLIP = ("aclip", "Input clipped during the run", "The analyzer's input clipped while the run played.")
+_FRREF = ("frref", "Right input as the reference", "Whether L over R could be formed from the right input.")
+_FRLATE = ("frlate", "Response inside the recording", "Whether the device's response arrived before the recording stopped.")
+_FRPHASE = ("frphase", "Phase followed between tones", "Whether the phase could be followed from one tone to the next.")
+_FRGATE = ("frgate", "Harmonics gated out of the response", "Whether the sweep is long enough to gate its harmonics out.")
+_FRCAL = ("frcal", "Calibration fits the run", "Whether the stored calibration was made as this run was.")
+_FRCORR = ("frcorr", "Correction curve applied", "Whether the correction curve is there and changes the reading.")
+_FRREFHZ = ("frrefhz", "Reference frequency read", "Whether the sweep reached the frequency flatness is read against.")
+_ZRES = ("zres", "Series resistor suits the input", "Whether the level fell a readable amount with the resistor in.")
+_ZSPK = ("zspk", "Loudspeaker curve covers the sweep", "Whether the loudspeaker's curve covers the sweep's tones and 1 kHz.")
+_ZCAP = ("zcap", "Capacitance across the load counted", "Whether a shunt both loads share could read as the output's.")
+_ZSWAP = ("zswap", "Load swapped between the passes", "Whether the level moved the way the second load should move it.")
+_ICAP = ("icap", "Capacitance at the node counted", "Whether a shunt at the jig's node could read as the part.")
+_IFAR = ("ifar", "Part near the resistor's value", "Whether the part's impedance stays near the series resistor's value.")
+_TSRES = ("tsres", "Resonance spans enough steps", "Whether the resonance's peak spans enough of the sweep's frequency steps.")
+_TSIND = ("tsind", "Voice coil's inductance", "Whether the voice coil's inductance skews the Q readings.")
+_TSRE = ("tsre", "DC resistance typed", "Whether the typed DC resistance fits the curve's lowest |Z|.")
+_CMFLOOR = ("cmfloor", "Common-mode tone above the floor", "Whether anything came through clear of the floor.")
+_CMHUM = ("cmhum", "Common-mode tones clear of hum", "Whether hum beside a tone was in its reading.")
+_CMWIRED = ("cmwired", "Input rewired for common mode", "Whether the second pass reads well under the first.")
+_CMIEC = ("cmiec", "IEC's imbalance method", "The 10 Ω imbalance passes, the lower rejection of the two reported.")
 ANALOGUE = {
     "sweep.points_left_out": _RETAKE, "sweep.points_retaken": _RETAKE,           # engine.proof_checks
     "sweep.never_settled": _SETTLE,                                              # engine._sweep_checks
@@ -389,6 +412,14 @@ ANALOGUE = {
     "imd.not_given": _IMDHUM, "npr.line_in_notch": _NPRHUM, "npr.near_mains": _NPRHUM, "npr.other_mains": _NPRHUM,
     "imd.product_shared": _IMDORDER, "imd.product_unread": _IMDORDER, "imd.unheard": _HEARD, "imd.ungraded": _IMDGRADED,
     "imd.stopped": _IMDSTOP, "imd.short_of_target": _IMDSTOP, "trend.stopped": _TRENDSTOP,
+    "fr.clipped": _ACLIP, "fr.clipped_tones": _ACLIP, "zout.clipped": _ACLIP, "imp.clipped": _ACLIP, "cmrr.clipped": _ACLIP,
+    "fr.reference_missing": _FRREF, "fr.late": _FRLATE, "fr.late_averages": _FRLATE, "fr.phase_unfollowed": _FRPHASE,
+    "fr.short_sweep": _FRGATE, "fr.cal_missing": _FRCAL, "fr.cal_other": _FRCAL, "fr.cal_range": _FRCAL,
+    "fr.corr_missing": _FRCORR, "fr.corr_cancels": _FRCORR, "fr.ref_outside": _FRREFHZ, "fr.stopped": _STOPPED,
+    "zin.small_drop": _ZRES, "zin.large_drop": _ZRES, "zout.no_speaker": _ZSPK, "zout.speaker_cover": _ZSPK,
+    "zout.speaker_ref": _ZSPK, "zout.capacitance": _ZCAP, "zout.load_unchanged": _ZSWAP, "zout.loads_reversed": _ZSWAP,
+    "imp.capacitance": _ICAP, "imp.far": _IFAR, "ts.resolution": _TSRES, "ts.inductance": _TSIND, "ts.re_low": _TSRE,
+    "cmrr.nothing_through": _CMFLOOR, "cmrr.hum": _CMHUM, "cmrr.not_rewired": _CMWIRED, "cmrr.iec": _CMIEC,
 }
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
 ANALOGUE_UNNAMED = ("note", "Note kept with the run", "Something the run noticed after it ended, in its own words.")
@@ -420,6 +451,47 @@ UNNAMED_CHECKS = {
             (re.compile(r", above the [\d.]+ dB stop, at step \d+$"), "imd.stopped", "stopped-at-limit"),
             (re.compile(r"^The sweep ends short of the target"), "imd.short_of_target", "short-of-target"),
             (re.compile(r"^cancelled (?:before|during|while) "), "imd.stopped", "stopped-by-hand")),
+    # Frequency response (app.engine.analyse_fr, its calibration's checks, app.engine.loopback_checks keep ids of their own)
+    "fr": ((re.compile(r"^L over R can't be formed"), "fr.reference_missing", "reference-missing"),
+           (re.compile(r"^The input clipped during the sweep"), "fr.clipped", "clipped"),
+           (re.compile(r"^The (?:tone at .+? clipped the input and is|\d+ tones from .+? clipped the input and are) left out"),
+            "fr.clipped_tones", "tones-clipped"),
+           (re.compile(r"^IN [LR](?: and IN [LR])?: the device's delay"), "fr.late", "late-top"),
+           (re.compile(r"^IN [LR](?: and IN [LR])?: a device this late"), "fr.late_averages", "late-averages"),
+           (re.compile(r"the phase turns more than a third of a cycle between"), "fr.phase_unfollowed", "phase-unfollowed"),
+           (re.compile(r"^The sweep lasts .+ too short for the harmonics' echoes"), "fr.short_sweep", "short-sweep"),
+           (re.compile(r"^Calibration is on but none is stored"), "fr.cal_missing", "cal-missing"),
+           (re.compile(r"^The calibration was read on the"), "fr.cal_range", "cal-range"),
+           (re.compile(r"^The calibration(?: covers|'s [LR] channel differs| was made)"), "fr.cal_other", "cal-other"),
+           (re.compile(r"^Correction is on but no curve"), "fr.corr_missing", "corr-missing"),
+           (re.compile(r"^The correction curve, on both inputs, cancels"), "fr.corr_cancels", "corr-cancels"),
+           (re.compile(r"^The (?:sweep stopped before the reference frequency|reference frequency, .+ is outside the sweep)"),
+            "fr.ref_outside", "ref-outside"),
+           (re.compile(r"^The sweep stopped early"), "fr.stopped", "stopped-early")),
+    # Output & input impedance (app.zout)
+    "zout": ((re.compile(r"^The (?:left|right) output fell by only"), "zin.small_drop", "drop-small"),
+             (re.compile(r"^The (?:left|right) output fell by \d+ dB with the resistor in"), "zin.large_drop", "drop-large"),
+             (re.compile(r"^The input clipped"), "zout.clipped", "clipped"),
+             (re.compile(r"Import one \(a file, or an Impedance run of this project\)"), "zout.no_speaker", "speaker-missing"),
+             (re.compile(r"^The imported curve covers"), "zout.speaker_cover", "speaker-cover"),
+             (re.compile(r"^The (?:sweep|imported curve) doesn't reach 1 kHz"), "zout.speaker_ref", "speaker-ref"),
+             (re.compile(r"^IN [LR]: the output impedance reads over"), "zout.capacitance", "cap-untyped"),
+             (re.compile(r"^The (?:left|right) output's level changed by at most"), "zout.load_unchanged", "load-unchanged"),
+             (re.compile(r"^The (?:left|right) output got (?:louder|quieter) with the"), "zout.loads_reversed", "loads-reversed")),
+    # Impedance (app.imp, the driver's readout app.ts)
+    "imp": ((re.compile(r"^The part reads over 5 kΩ at the top of the band"), "imp.capacitance", "cap-untyped-node"),
+            (re.compile(r"^The input clipped"), "imp.clipped", "clipped"),
+            (re.compile(r"^The part reads .+, far from the "), "imp.far", "far-from-rs"),
+            (re.compile(r"^The resonance's peak \(fs ÷ Qms"), "ts.resolution", "peak-narrow"),
+            (re.compile(r"^f1 × f2 ÷ fs² is"), "ts.inductance", "coil-inductance"),
+            (re.compile(r"^The DC resistance typed"), "ts.re_low", "re-low")),
+    # Common-mode rejection (app.cmrr; engine.mains_move_checks keep ids of their own)
+    "cmrr": ((re.compile(r"^The input clipped"), "cmrr.clipped", "clipped"),
+             (re.compile(r"^Nothing came through in the common-mode pass"), "cmrr.nothing_through", "nothing-through"),
+             (re.compile(r"^The listening input hums at multiples of"), "mains.other", "mains-other"),
+             (re.compile(r"^\d+ tones? of the common-mode pass read no more than the hum"), "cmrr.hum", "cm-hum"),
+             (re.compile(r"^The second pass reads about what the first did"), "cmrr.not_rewired", "not-rewired"),
+             (re.compile(r"^IEC 60268-3's method"), "cmrr.iec", "iec-method")),
     "trend": ((re.compile(r"^The input clipped in \d+ reading"), "run.clipped", "clipped"),
               (re.compile(r"^Stopped (?:early, .+ into .+|while it waited for the next reading): the readings so far are kept"),
                "trend.stopped", "trend-stopped")),
@@ -552,6 +624,58 @@ INFO.update({
                "the sweep was stopped by hand, its steps so far kept.",
     "trendstop": "Shown when the run was stopped before its end: before the time set, or, taken by hand, while it "
                  "waited for the next reading. The readings so far are kept and drawn; run it again for the whole of it.",
+    # (Frequency response, Output & input impedance, Impedance and CMRR: each written from the code that makes it)
+    "aclip": "Shown when the analyzer's input clipped while the run played. Failed: what was read then is the input "
+             "clipping, not the device; choose a higher Input range and measure again. On a stepped frequency "
+             "response, tones that clipped while others did not are left out of the curve, and it is inconclusive.",
+    "frref": "With Reference set to Right input, the left input is read over the right. Failed: the right input could "
+             "not serve (it heard nothing, or too little), so the readings are of the left against the generator.",
+    "frlate": "A device slower than the silence after the sweep, or than the noise's blocks allow, has the end of its "
+              "response cut off by the recording. Failed: the curve is left out above the frequency named. "
+              "Inconclusive: fewer of the noise's averages were in the record than asked.",
+    "frphase": "The stepped method follows the phase from tone to tone. Shown where it turns more than a third of a "
+               "cycle between two tones: the group delay beside that step and the phase delay beyond it are left out. "
+               "More tones an octave follow it.",
+    "frgate": "A log sweep's harmonics land ahead of its response and are gated out of it, if the sweep is long enough. "
+              "Shown when it is too short at this rate: a distorting device's harmonics then ripple the low end. A longer "
+              "Length gates them.",
+    "frcal": "With Calibration on, the stored loopback run is taken out of the gain and phase. Shown when none is stored, "
+             "or when it was made at another rate, wiring or input range than this run, or covers less of the band, or "
+             "looks like a curve rather than a path.",
+    "frcorr": "With Correction curve on, the imported curve is taken out of the response. Shown when none is imported, "
+              "or when it is set on both inputs and so cancels in L over R.",
+    "frrefhz": "Flatness, the corners and the limit are read against the gain at the reference frequency. Shown when "
+               "the sweep did not reach it (outside the span, or stopped before it): those have nothing to read against.",
+    "zres": "An input's impedance is read from how far the level falls with the series resistor in. Shown when it fell "
+            "by almost nothing (was it put in, or is the input far above the resistor?) or by a great deal (far "
+            "below it, read near the noise): a resistor nearer the input's impedance reads it better.",
+    "zspk": "The response into a loudspeaker is worked out from this run and the loudspeaker's impedance. Shown when none "
+            "is imported, when its curve covers few or none of the sweep's tones, or when 1 kHz lies outside, so the "
+            "response is read against another frequency.",
+    "zcap": "A capacitance both loads share (the analyzer's input and the cable) reads as part of a high output "
+            "impedance at the top of the band. Shown when the impedance there is over 5 kΩ and none is typed under "
+            "Analysis; typing it takes it out.",
+    "zswap": "The output impedance comes from how much the level moves between the two loads. Shown when it barely "
+             "moved (the load not swapped, or an impedance too small for these loads), or moved the wrong way (the "
+             "loads swapped round, or a cable moved between the passes).",
+    "icap": "A capacitance at the jig's node (the analyzer's input and the cable) reads as part of a part over a few "
+            "kilohms at the top of the band. Shown when none is typed under Analysis; typing it takes it out.",
+    "ifar": "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: "
+            "there the reading is less precise, and a resistor nearer the impedances of interest reads them better.",
+    "tsres": "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and "
+             "Qts may too; where it spans very few, they are not given. A longer Length reads it.",
+    "tsind": "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then "
+             "makes Qes and Qts read a few per cent high, and Qms a little.",
+    "tsre": "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance. Shown when the Re typed is "
+            "well under it: a low Re makes Qes and Qts read low. Check the ohmmeter's reading, its leads taken off.",
+    "cmfloor": "Each common-mode tone counts only where it stands clear of the floor beside it. Noted when none did: the "
+               "rejection is better than this level and FFT size can read, and every figure is a bound.",
+    "cmhum": "A common-mode tone that stands no clearer of the hum beside it than the hum itself reaches is given as a "
+             "bound at its own reading, not as the rejection. Shown with the tones where that happened.",
+    "cmwired": "The second pass drives both legs at once, so a balanced input should put out far less. Shown when it "
+               "read about what the first did: was the input rewired for common mode between the passes?",
+    "cmiec": "IEC 60268-3's method puts 10 Ω in series with each leg in turn, as a real source is never quite balanced. "
+             "Noted when it was used: the lower rejection of the two is the figure, the balanced-source pass kept beside it in the table.",
 })
 HOVER_MAX = 12                                  # words in a hover line (a test holds every one to it)
 
@@ -1110,6 +1234,75 @@ REASONS = {
                           "Run it again for the whole sweep."),
     "trend-stopped": _r("missing", "stopped early", "The readings so far are kept.",
                         "The readings so far are kept.", "Run it again for the whole of it."),
+    # (Frequency response, Output & input impedance, Impedance and CMRR: a warning is inconclusive, as the run stored it)
+    "reference-missing": _r("failed", "no L over R", "The right input could not serve as the reference.",
+                            "The right input could not serve as the reference: the readings are of L against the generator.",
+                            "Set Reference to Generator, or put IN R on the device's input."),
+    "tones-clipped": _r("inconclusive", "tones clipped", "Tones that clipped the input are left out of the curve.",
+                        "Tones that clipped the input are left out of the curve, the flatness and the verdict.",
+                        "Choose a higher Input range, then measure again."),
+    "late-top": _r("failed", "response arrived late", "The device's response outlasted the recording.",
+                   "The top of the response arrived after the recording stopped: the curve is left out there."),
+    "late-averages": _r("inconclusive", "fewer averages", "Fewer of the noise's averages were in the record than asked.",
+                        "A device this late leaves fewer averages in the record than asked."),
+    "phase-unfollowed": _r("inconclusive", "phase not followed", "The phase turns too far between two tones to follow.",
+                           "The phase turns too far between two tones to follow: the delays there are left out.",
+                           "Choose a finer Steps setting, then measure again."),
+    "short-sweep": _r("inconclusive", "sweep too short", "Too short to gate the harmonics out of the response.",
+                      "The sweep is too short to gate its harmonics out: they may ripple the low end.",
+                      "Choose a longer Length, then measure again."),
+    "cal-missing": _r("inconclusive", "no calibration stored", "Calibration is on, but none is stored.",
+                      "Calibration is on, but none is stored: nothing was taken out."),
+    "cal-other": _r("inconclusive", "calibration differs", "The calibration was made otherwise than this run.",
+                    "The calibration was made at another rate, wiring or span than this run, or looks like a curve."),
+    "cal-range": _r("noted", "another input range", "The calibration was read on another input range."),
+    "corr-missing": _r("inconclusive", "no curve imported", "Correction is on, but no curve is imported.",
+                       "Correction is on, but no curve is imported: nothing was taken out."),
+    "corr-cancels": _r("inconclusive", "curve cancels", "The curve, on both inputs, cancels in L over R.",
+                       "The correction curve is on both inputs, so it cancels in L over R."),
+    "ref-outside": _r("inconclusive", "reference not reached", "The sweep did not reach the reference frequency.",
+                      "The sweep did not reach the reference frequency: flatness has nothing to read against."),
+    "stopped-early": _r("inconclusive", "stopped early", "The sweep stopped before its last tone.",
+                        "The sweep stopped before its last tone: what it reached is kept."),
+    "drop-small": _r("inconclusive", "level barely fell", "The level barely fell with the resistor in.",
+                     "The level barely fell with the resistor in: was it in, or is the input far above it?"),
+    "drop-large": _r("inconclusive", "level fell far", "The level fell a great deal with the resistor in.",
+                     "The level fell a great deal with the resistor in: what is left is read near the noise.",
+                     "Use a smaller series resistor, then measure again."),
+    "speaker-missing": _r("inconclusive", "no loudspeaker curve", "No loudspeaker's impedance is imported.",
+                          "No loudspeaker's impedance is imported: nothing is predicted into it."),
+    "speaker-cover": _r("inconclusive", "curve covers part", "The loudspeaker's curve covers only part of the sweep.",
+                        "The loudspeaker's curve covers only part of the sweep's tones."),
+    "speaker-ref": _r("inconclusive", "not against 1 kHz", "The response into it is read against another frequency.",
+                      "1 kHz lies outside, so the response into the loudspeaker is against another frequency."),
+    "cap-untyped": _r("inconclusive", "capacitance not typed", "A shunt both loads share may read as the output's.",
+                      "Over 5 kΩ at the top of the band, with no input or cable capacitance typed.",
+                      "Type the capacitance under Analysis, then analyse again."),
+    "load-unchanged": _r("inconclusive", "level barely moved", "The level barely moved between the two loads.",
+                         "The level barely moved between the loads: not swapped, or too small to read with them.",
+                         "Swap the load between the passes, or use loads further apart."),
+    "loads-reversed": _r("failed", "moved the wrong way", "The level moved the wrong way for the second load.",
+                         "The level moved the wrong way: the loads swapped round, or a cable moved.",
+                         "Check the loads and the cables, then measure again."),
+    "cap-untyped-node": _r("inconclusive", "capacitance not typed", "A shunt at the node may read as the part.",
+                           "Over 5 kΩ at the top of the band, with no capacitance typed for the node.",
+                           "Type the capacitance under Analysis, then analyse again."),
+    "far-from-rs": _r("inconclusive", "far from the resistor", "The part runs far from the series resistor's value.",
+                      "The part runs far from the resistor's value in places: less precise there."),
+    "peak-narrow": _r("inconclusive", "peak spans few steps", "The resonance's peak spans few of the sweep's steps.",
+                      "The resonance's peak spans few of the sweep's steps: Qms and Zmax read low.",
+                      "Choose a longer Length, then measure again."),
+    "coil-inductance": _r("inconclusive", "coil's inductance", "The voice coil's inductance makes Qes and Qts read high.",
+                          "The voice coil's inductance makes Qes and Qts read a little high."),
+    "re-low": _r("inconclusive", "Re typed low", "The DC resistance typed is well under the lowest |Z|.",
+                 "The DC resistance typed is well under the curve's lowest |Z|: Qes and Qts read low."),
+    "nothing-through": _r("noted", "nothing came through", "Nothing came through clear of the floor: every figure a bound."),
+    "cm-hum": _r("inconclusive", "hum in tones", "Hum beside some tones was in their reading.",
+                 "Hum beside some common-mode tones was in their reading: those are bounds."),
+    "not-rewired": _r("inconclusive", "input rewired?", "The second pass read about what the first did.",
+                      "The second pass read about what the first did: was the input rewired for common mode?",
+                      "Rewire the input for common mode between the passes."),
+    "iec-method": _r("noted", "IEC's method", "10 Ω in each leg in turn, the lower rejection reported."),
     "clipped": _r("failed", "input clipped", "The analyzer's input clipped during the reading.",
                   "The analyzer's input clipped.", "Choose a higher input range and measure again."),
     "over-rating": _r("failed", "over a part's rating", "The output went past a part's rating.",

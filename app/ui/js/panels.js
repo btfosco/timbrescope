@@ -1353,6 +1353,14 @@
     const dsd = QA.isDigital(S) && S.dac.format === 'DSD';
     const noDsd = dsd && (pg === 'nmod' || pg === 'jtest');              // (app/dacsource.py refuses DSD on these two)
     const unused = QA.isDigital(S) && (dsd && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
+    // (a page only the analyzer's generator plays, on a converter project: none of its settings is read there; kept, one
+    // line that says so, opened on demand)
+    const notHere = QA.isDigital(S) && ['fr', 'zout', 'imp', 'cmrr'].indexOf(pg) >= 0;
+    if (notHere) {
+      const all = own.concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []);
+      const titles = all.map((h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : ''; }).filter(Boolean);
+      return all.length ? `<details class="panel-unused"><summary>Not used on a DAC project: ${titles.join(', ')}</summary>${all.join('')}</details>` : '';
+    }
     if (noDsd && own.length) {
       // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)
       own = [`<details class="panel-unused"><summary>No DSD form of this page: choose PCM on the DAC page</summary>${own.join('')}</details>`];

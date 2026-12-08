@@ -219,7 +219,7 @@
       const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
       return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not graded: ' + why)}">Not graded</span>` : '';
     }
-    if (!g || !g.inForce || !v || g.figure !== f.id || !g.own) return '';
+    if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
     const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on some channels'] : ['pass', 'PASS'];
     // (the rule it was graded by, said with it: never today's limit row in its place)
     const rule = g.rule ? 'Graded: ' + g.rule : '';
@@ -229,14 +229,14 @@
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
   // a figure that is all zeros carries no sign ("−0.000" is drawn "0.000", as QA.m draws it); any other keeps its own
   const unsigned0 = (t) => String(t).replace(/(^|[\s(<>])[−-](0(?:\.0+)?)(?![\d.])/g, '$1$2');
-  const cellHtml = (page, f) => Object.keys(f.per).map((ch) => {
+  const cellHtml = (page, f, p) => Object.keys(f.per).map((ch) => {
     const c = f.per[ch] || {}, v = unsigned0(String(c.text || '—').replace(/^([<>≥≤])(?=\S)/, '$1 '));
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${escNb(QA.present.named(page, P.public(c.why)))}</span>` : '';
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
-    const badge = f.count ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
+    const badge = f.count || ((p || {}).columns || []).length === 1 ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
     return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
@@ -259,7 +259,7 @@
       ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ' aria-hidden="true"' : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
-      + `<div class="pc-figs">${cellHtml(page, f)}</div>`
+      + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
       + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Graded: ${escNb(p.grade.rule)}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
       + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
@@ -358,6 +358,12 @@
   // -- a stepped sweep: every step a row of one table; a card's detail, its figure channel by channel and the steps it was
   // read at marked in that table; every reading, a row a figure ------------------------------------------------------------
   P.built = { steps: 0 };                            // (the step tables built: a redraw builds only what it shows)
+  // the step table's name and its rows' word as the page names them: a stepped sweep's "Every step", an output impedance's
+  // or a CMRR run's "Every tone" (its title)
+  const stepsTitle = (p) => ((p || {}).steps || {}).title || 'Every step';
+  const stepWord = (p) => (/tone/i.test(stepsTitle(p)) ? 'tone' : 'step');
+  // a column of Every reading by its heading: a channel's letter, or a page's own ("The part")
+  const colName = (p, c) => ((p.columns || []).find((x) => x[0] === c) || [c, c])[1];
   const stepsHtml = (page, p, on) => {
     P.built.steps += 1;
     const t = p.steps || {};
@@ -381,8 +387,8 @@
       const name = [group[i], h].filter(Boolean).join(' '), now = sort && sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none';
       return { attr: ` aria-sort="${now}"`, html: `<button type="button" class="th-sort" data-act="steps-sort" data-page="${esc(page)}" data-col="${i}" title="Sort by ${esc(name || 'this column')}" aria-label="Sort by ${esc(name || 'this column')}">${esc(h)}${now === 'none' ? '' : now === 'descending' ? ' ↓' : ' ↑'}</button>` };
     };
-    const all = (t.allRows || []).length ? `<div class="ck-words steps-all">Every step: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
-    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), 'Every step', t.rows.length > 14 ? 'ev-tall' : '');
+    const all = (t.allRows || []).length ? `<div class="ck-words steps-all">${esc(stepsTitle(p))}: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
+    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '');
   };
   // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played
   const sortedBy = (page, p) => {
@@ -444,7 +450,7 @@
       const rec = p.source === 'dac' && (f.record || []).length ? `<div class="detail-sub">As the run recorded it</div>` + sectionsHtml(page, f.record) : '';
       return facts + (said ? `<div class="ck-say">${said}</div>` : '') + tb + rec;
     }
-    const steps = ((p.steps || {}).rows || []).length ? `<div class="detail-sub">Every step${n ? ', the ' + (n === 1 ? 'step' : 'steps') + ' it was read at marked' : ''}</div>` + stepsHtml(page, p, f.rows) : '';
+    const w = stepWord(p), steps = ((p.steps || {}).rows || []).length ? `<div class="detail-sub">${esc(stepsTitle(p))}${n ? ', the ' + (n === 1 ? w : w + 's') + ' it was read at marked' : ''}</div>` + stepsHtml(page, p, f.rows) : '';
     return facts + (said ? `<div class="ck-say">${said}</div>` : '') + steps;
   };
   // one of a page's tables: a row a line, a product or a reading, in its own box where long; the rows a figure was read
@@ -464,7 +470,8 @@
     // and R→L); never a channel's figure under a direction's heading, nor a row blanked for want of its column
     const way = (f) => Object.keys(f.per || {}).some((k) => k.indexOf('→') >= 0);
     const groups = [figs.filter((f) => !way(f)), figs.filter(way)].filter((g) => g.length);
-    return groups.map((g) => figuresTableHtml(page, p, g, way(g[0]) ? ['L→R', 'R→L'] : ['L', 'R'])).join('');
+    // (a page whose figures are of one thing, not of two channels, the part on the jig: its own column)
+    return groups.map((g) => figuresTableHtml(page, p, g, way(g[0]) ? ['L→R', 'R→L'] : p.columns ? p.columns.map((c) => c[0]) : ['L', 'R'])).join('');
   };
   const figuresTableHtml = (page, p, figs, cols) => {
     const compact = P.dacOnly(page);
@@ -498,15 +505,15 @@
       return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
     });
     if (compact) {
-      return `<table class="dt every compact"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(c)}</th>`).join('')}<th scope="col" class="what">How it stands</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
+      return `<table class="dt every compact"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}<th scope="col" class="what">How it stands</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
     }
     // (a column that says nothing on this run is left out: never an empty "Read at" taking the width)
     const used = [1, 2, 3].map((i) => body.some((r) => String(r[i]).replace(/<[^>]*>/g, '').trim()));
     const heads = ['Read at', 'How it stands', 'Why'];
-    return `<table class="dt every"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(c)}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
+    return `<table class="dt every"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
   };
   const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'Every reading', 'ev-fit')}`
-    + (p.kind === 'tables' ? (p.tables || []).map((t) => `<div class="detail-sub">${esc(t.title)}</div>${rowsHtml(page, t)}`).join('') : `<div class="detail-sub">Every step</div>${stepsHtml(page, p)}`)
+    + (p.kind === 'tables' ? (p.tables || []).map((t) => `<div class="detail-sub">${esc(t.title)}</div>${rowsHtml(page, t)}`).join('') : `<div class="detail-sub">${esc(stepsTitle(p))}</div>${stepsHtml(page, p)}`)
     + (p.source === 'dac' && (p.record || []).length ? `<div class="detail-sub">The other readings, procedure by procedure</div>${sharedHtml(page, p)}${scrollBox(sectionsHtml(page, p.record, p.recordShared), 'The other readings')}` : '');
   P.stepsOpen = (page) => { const o = ui('presentDetail', page); return !!(o && o.run === runOf(page) && o.fig === '#steps'); };
   const everyOpen = P.everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
@@ -514,10 +521,10 @@
     const open = ui('presentDetail', page);
     if (p.kind === 'sweep' && P.stepsOpen(page)) {
       const n = ((p.steps || {}).rows || []).length;
-      return `<section class="detail" aria-label="Every step"><div class="card-head"><b>Every step</b><span class="muted" style="font-size: 12px">${n} ${n === 1 ? 'row' : 'rows'}, ${sortedBy(page, p) || 'in the order of the sweep'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="#steps" aria-label="Close every step">×</button></div>${stepsHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="${esc(stepsTitle(p))}"><div class="card-head"><b>${esc(stepsTitle(p))}</b><span class="muted" style="font-size: 12px">${n} ${n === 1 ? 'row' : 'rows'}, ${sortedBy(page, p) || 'in the order of the sweep'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="#steps" aria-label="Close ${esc(stepsTitle(p).toLowerCase())}">×</button></div>${stepsHtml(page, p)}</section>`;
     }
     if (tabled(p) && everyOpen(page)) {
-      const then = p.kind === 'sweep' ? 'every step' : (p.tables || []).map((t) => t.title.split(',')[0].toLowerCase()).join(', ');
+      const then = p.kind === 'sweep' ? stepsTitle(p).toLowerCase() : (p.tables || []).map((t) => t.title.split(',')[0].toLowerCase()).join(', ');
       return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${everySweepHtml(page, p)}</section>`;
     }
     if (everyOpen(page)) {
@@ -876,7 +883,7 @@
       : ((QA.S.server || {}).analysing || {})[page] === runOf(page) || (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
-    const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the steps' : 'Every step'}</button>` : '';
+    const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
@@ -889,6 +896,31 @@
       + sum + (stale || p.summary ? '' : notes)
       + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
       + (stale ? '' : laterNotes) + detailHtml(page, p, tiles) + (p.summary ? asPlayedHtml(page, p) : checksHtml(page, p));
+  };
+
+  // -- a page only the analyzer's generator plays, on a converter project: why it is not read there, and where it is ----
+  // (the Frequency response page: the latest frequency sweep's response, from the DAC block of the state, and one button
+  // that opens that page on its Response view)
+  P.ANALOGUE_ONLY = ['fr', 'zout', 'imp', 'cmrr'];          // (present.ANALOGUE_ONLY)
+  const ELSEWHERE = {
+    fr: 'A DAC’s frequency response is read with steady stepped tones, on the Frequency sweep page.',
+    zout: 'Output and input impedance play the analyzer’s outputs into an analogue device, which a DAC project has none of: they are read in a project for an analogue device.',
+    imp: 'Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.',
+    cmrr: 'Common-mode rejection plays the analyzer’s outputs into a balanced input, which a DAC has none of: it is read in a project for an analogue device.',
+  };
+  P.converter = (page) => {
+    const S = QA.settings && QA.settings();
+    if (P.ANALOGUE_ONLY.indexOf(page) < 0 || !QA.isDigital(S)) return '';
+    let more = '';
+    if (page === 'fr') {
+      const r = ((QA.S.server || {}).dac || {}).response;
+      const ch = (c) => (c === 'LR' ? 'L and R' : c);
+      const per = r && r.per ? Object.keys(r.per).map((c) => { const x = r.per[c] || {}, t = String(x.text || '—'); return ch(c) + ' ' + t + (x.unit && t !== '—' && t.indexOf(x.unit) < 0 ? (x.unit === '°' ? '' : ' ') + x.unit : '') + (x.where && t !== '—' ? ' ' + x.where : x.why ? ' (' + x.why + ')' : ''); }).join(', ') : '';
+      more = r ? `<div class="elsewhere-sum"><b>Latest sweep, run ${esc(r.runId)}${r.format ? ' (' + esc(r.format) + ')' : ''}:</b> ${escNb((r.name || 'Response') + (per ? ': ' + per : ''))}</div>`
+        : '<div class="elsewhere-sum">No frequency sweep in this project yet.</div>';
+      more += `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="present-sweep">Open the Frequency sweep</button></div>`;
+    }
+    return `<div class="pc-missing elsewhere" data-page="${esc(page)}"><div><b>Not read on a DAC project.</b> ${esc(ELSEWHERE[page])}</div>${more}</div>`;
   };
 
   // -- the graph's stimulus: a selector where the view draws one tone at a time, its name where it has one ---------------

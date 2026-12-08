@@ -680,6 +680,8 @@
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
+  // (on a converter project, the Frequency response page's one button: the Frequency sweep, on its Response view)
+  QA.on('present-sweep', () => { QA.present.choose('tvf', 'response'); setView({ page: 'tvf' }); });
   QA.on('mono', () => { QA.command('mono-toggle'); });
   const stepSettings = async (which) => {
     const r = await call(() => QA.post('/api/v1/settings/' + which, {}));

@@ -8625,7 +8625,45 @@ class Controller:
             if not demo and d.get("source") == "Audio device":
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS
+            # the Frequency response page of a converter project names where a DAC's response is read, with the latest
+            # frequency sweep's [design f, choice 13]
+            out["response"] = self._dac_sweep_response() if digital else None
             return out
+
+    def _dac_sweep_response(self) -> Optional[dict]:
+        """The project's latest frequency sweep of a DAC (the lock held): its run, format and its response's largest
+        departure as that page's card gives it (app.present, from the run's stored results: nothing of its recording is
+        read), {runId, created, format, name, per: {channel: {text, unit, where, why}}}; None where it has none."""
+        sess = self.session
+        if sess is None:
+            return None
+        for info in reversed(sess.runs):
+            if info.get("meas") != "tvf":
+                continue
+            key = (str(getattr(sess, "path", "")), info["id"])
+            if key in self._sweep_said:
+                if self._sweep_said[key] is None:
+                    continue
+                return self._sweep_said[key]
+            try:
+                rec = sess.run_record(info["id"])
+            except (KeyError, OSError, ValueError):
+                continue
+            res = rec.get("results") or {}
+            said = None
+            if E.is_generic(res):
+                pr = PR.present("tvf", {"results": res, "verdict": rec.get("verdict"), "runId": info["id"],
+                                        "created": rec.get("created"), "appVersion": rec.get("appVersion")}) or {}
+                f = next((x for x in pr.get("figures") or [] if x.get("id") == "responseDeparture"), None)
+                said = {"runId": info["id"], "created": info.get("created"), "format": (res.get("dac") or {}).get("format"),
+                        "name": f.get("name") if f else None,
+                        "per": {c: {k: (x or {}).get(k) for k in ("text", "unit", "where", "why")} for c, x in ((f or {}).get("per") or {}).items()}}
+            if len(self._sweep_said) > 64:
+                self._sweep_said.clear()
+            self._sweep_said[key] = said
+            if said is not None:
+                return said
+        return None
 
     @staticmethod
     def _dac_profiles(rate) -> list:
@@ -10477,6 +10515,7 @@ class Controller:
         self._mode_run: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._display_cache = {}
         self._measured_cache = {}
+        self._sweep_said: Dict[tuple, Optional[dict]] = {}     # (project, run): a DAC frequency sweep's response, as its card says it
 
     def _mode_of(self, m: str, rid: Optional[str]) -> str:
         """The page's mode for run `rid` (the lock held): "analysed again" only where it was set for that very run."""
@@ -10644,7 +10683,8 @@ class Controller:
             if measured is None and rid and self._results[m] is None and m not in PR.PAGES:
                 self._reanalyse(m)
             res = measured["results"] if measured is not None else self._results[m]
-            if rid and m in PR.PAGES and (res is None or ((m in PR.DAC_ONLY or m in PR.CHECK) and not E.is_generic(res))):
+            if rid and m in PR.PAGES and (res is None or ((m in PR.DAC_ONLY or m in PR.CHECK) and not E.is_generic(res))
+                                          or (m in PR.ANALOGUE_ONLY and (not res or E.is_generic(res)))):
                 # (and a page only a DAC plays whose record holds no DAC result, an empty one: no stored result either)
                 # (a record that kept no results: on show as it is, its recording read only by "Analyse again now")
                 return {"measurement": m, "runId": rid, "results": None, "verdict": None, "analysis": "as measured", "noResults": True}
@@ -10686,6 +10726,12 @@ class Controller:
                         got = dict(out, **self._drawn_with(m, snap))
                     except Exception:                  # (a record without its settings: today's units, no gain)
                         got = dict(out, **self._drawn_with(m, {}))
+                if m in PR.ANALOGUE_ONLY and rid:
+                    # (the run's own settings beside it, never today's: the mains it was made on names its CMRR there)
+                    try:
+                        got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
+                    except (KeyError, AttributeError):
+                        pass
                 if m in PR.CHECK and rid:
                     # (the check page: the set of path checks the run played, from its own settings, never today's)
                     try:
@@ -10988,6 +11034,8 @@ class Controller:
                 got = self._as_measured(m, rid)
                 if got is not None and m in PR.CHECK and not E.is_generic(got["results"]):
                     got = None                      # (a check kept with no results: answered as the page answers it)
+                if got is not None and m in PR.ANALOGUE_ONLY and not got["results"]:
+                    got = None                      # (... and a run of a page only the analyzer plays kept empty)
                 if got is not None:
                     return {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
                             "verdict": got["verdict"], "analysis": "as measured"}

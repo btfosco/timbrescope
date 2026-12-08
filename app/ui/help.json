@@ -4341,6 +4341,321 @@
     "The DAC's sample clock against the analyzer's, in parts per million, how it drifted, and how far the blocks' timing scatters about the fit."
    ]
   },
+  "check_aclip": {
+   "hover": "The analyzer's input clipped while the run played.",
+   "title": "Input clipped during the run",
+   "paras": [
+    "Shown when the analyzer's input clipped while the run played. Failed: what was read then is the input clipping, not the device; choose a higher Input range and measure again. On a stepped frequency response, tones that clipped while others did not are left out of the curve, and it is inconclusive."
+   ]
+  },
+  "check_frref": {
+   "hover": "Whether L over R could be formed from the right input.",
+   "title": "Right input as the reference",
+   "paras": [
+    "With Reference set to Right input, the left input is read over the right. Failed: the right input could not serve (it heard nothing, or too little), so the readings are of the left against the generator."
+   ]
+  },
+  "check_frlate": {
+   "hover": "Whether the device's response arrived before the recording stopped.",
+   "title": "Response inside the recording",
+   "paras": [
+    "A device slower than the silence after the sweep, or than the noise's blocks allow, has the end of its response cut off by the recording. Failed: the curve is left out above the frequency named. Inconclusive: fewer of the noise's averages were in the record than asked."
+   ]
+  },
+  "check_frphase": {
+   "hover": "Whether the phase could be followed from one tone to the next.",
+   "title": "Phase followed between tones",
+   "paras": [
+    "The stepped method follows the phase from tone to tone. Shown where it turns more than a third of a cycle between two tones: the group delay beside that step and the phase delay beyond it are left out. More tones an octave follow it."
+   ]
+  },
+  "check_frgate": {
+   "hover": "Whether the sweep is long enough to gate its harmonics out.",
+   "title": "Harmonics gated out of the response",
+   "paras": [
+    "A log sweep's harmonics land ahead of its response and are gated out of it, if the sweep is long enough. Shown when it is too short at this rate: a distorting device's harmonics then ripple the low end. A longer Length gates them."
+   ]
+  },
+  "check_frcal": {
+   "hover": "Whether the stored calibration was made as this run was.",
+   "title": "Calibration fits the run",
+   "paras": [
+    "With Calibration on, the stored loopback run is taken out of the gain and phase. Shown when none is stored, or when it was made at another rate, wiring or input range than this run, or covers less of the band, or looks like a curve rather than a path."
+   ]
+  },
+  "check_frcorr": {
+   "hover": "Whether the correction curve is there and changes the reading.",
+   "title": "Correction curve applied",
+   "paras": [
+    "With Correction curve on, the imported curve is taken out of the response. Shown when none is imported, or when it is set on both inputs and so cancels in L over R."
+   ]
+  },
+  "check_frrefhz": {
+   "hover": "Whether the sweep reached the frequency flatness is read against.",
+   "title": "Reference frequency read",
+   "paras": [
+    "Flatness, the corners and the limit are read against the gain at the reference frequency. Shown when the sweep did not reach it (outside the span, or stopped before it): those have nothing to read against."
+   ]
+  },
+  "check_zres": {
+   "hover": "Whether the level fell a readable amount with the resistor in.",
+   "title": "Series resistor suits the input",
+   "paras": [
+    "An input's impedance is read from how far the level falls with the series resistor in. Shown when it fell by almost nothing (was it put in, or is the input far above the resistor?) or by a great deal (far below it, read near the noise): a resistor nearer the input's impedance reads it better."
+   ]
+  },
+  "check_zspk": {
+   "hover": "Whether the loudspeaker's curve covers the sweep's tones and 1 kHz.",
+   "title": "Loudspeaker curve covers the sweep",
+   "paras": [
+    "The response into a loudspeaker is worked out from this run and the loudspeaker's impedance. Shown when none is imported, when its curve covers few or none of the sweep's tones, or when 1 kHz lies outside, so the response is read against another frequency."
+   ]
+  },
+  "check_zcap": {
+   "hover": "Whether a shunt both loads share could read as the output's.",
+   "title": "Capacitance across the load counted",
+   "paras": [
+    "A capacitance both loads share (the analyzer's input and the cable) reads as part of a high output impedance at the top of the band. Shown when the impedance there is over 5 kΩ and none is typed under Analysis; typing it takes it out."
+   ]
+  },
+  "check_zswap": {
+   "hover": "Whether the level moved the way the second load should move it.",
+   "title": "Load swapped between the passes",
+   "paras": [
+    "The output impedance comes from how much the level moves between the two loads. Shown when it barely moved (the load not swapped, or an impedance too small for these loads), or moved the wrong way (the loads swapped round, or a cable moved between the passes)."
+   ]
+  },
+  "check_icap": {
+   "hover": "Whether a shunt at the jig's node could read as the part.",
+   "title": "Capacitance at the node counted",
+   "paras": [
+    "A capacitance at the jig's node (the analyzer's input and the cable) reads as part of a part over a few kilohms at the top of the band. Shown when none is typed under Analysis; typing it takes it out."
+   ]
+  },
+  "check_ifar": {
+   "hover": "Whether the part's impedance stays near the series resistor's value.",
+   "title": "Part near the resistor's value",
+   "paras": [
+    "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: there the reading is less precise, and a resistor nearer the impedances of interest reads them better."
+   ]
+  },
+  "check_tsres": {
+   "hover": "Whether the resonance's peak spans enough of the sweep's frequency steps.",
+   "title": "Resonance spans enough steps",
+   "paras": [
+    "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and Qts may too; where it spans very few, they are not given. A longer Length reads it."
+   ]
+  },
+  "check_tsind": {
+   "hover": "Whether the voice coil's inductance skews the Q readings.",
+   "title": "Voice coil's inductance",
+   "paras": [
+    "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then makes Qes and Qts read a few per cent high, and Qms a little."
+   ]
+  },
+  "check_tsre": {
+   "hover": "Whether the typed DC resistance fits the curve's lowest |Z|.",
+   "title": "DC resistance typed",
+   "paras": [
+    "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance. Shown when the Re typed is well under it: a low Re makes Qes and Qts read low. Check the ohmmeter's reading, its leads taken off."
+   ]
+  },
+  "check_cmfloor": {
+   "hover": "Whether anything came through clear of the floor.",
+   "title": "Common-mode tone above the floor",
+   "paras": [
+    "Each common-mode tone counts only where it stands clear of the floor beside it. Noted when none did: the rejection is better than this level and FFT size can read, and every figure is a bound."
+   ]
+  },
+  "check_cmhum": {
+   "hover": "Whether hum beside a tone was in its reading.",
+   "title": "Common-mode tones clear of hum",
+   "paras": [
+    "A common-mode tone that stands no clearer of the hum beside it than the hum itself reaches is given as a bound at its own reading, not as the rejection. Shown with the tones where that happened."
+   ]
+  },
+  "check_cmwired": {
+   "hover": "Whether the second pass reads well under the first.",
+   "title": "Input rewired for common mode",
+   "paras": [
+    "The second pass drives both legs at once, so a balanced input should put out far less. Shown when it read about what the first did: was the input rewired for common mode between the passes?"
+   ]
+  },
+  "check_cmiec": {
+   "hover": "The 10 Ω imbalance passes, the lower rejection of the two reported.",
+   "title": "IEC's imbalance method",
+   "paras": [
+    "IEC 60268-3's method puts 10 Ω in series with each leg in turn, as a real source is never quite balanced. Noted when it was used: the lower rejection of the two is the figure, the balanced-source pass kept beside it in the table."
+   ]
+  },
+  "card_fr_margins": {
+   "title": "Frequency response: Phase and gain margins",
+   "paras": [
+    "Where the loop gain falls through 0 dB, how far its phase still is from ±180°: the phase margin, read above the band and again below it. Where the phase reaches ±180°, how far under 0 dB the gain is: the gain margin. 45° and 6 dB or more are comfortable; a small margin below the band means motorboating."
+   ]
+  },
+  "card_fr_loop": {
+   "title": "Frequency response: Loop gain",
+   "paras": [
+    "The loop gain at 1 kHz and the feedback it gives, read from the response measured as the loop's own gain (the inversion taken out where the loop inverts). Closest to −1 sums up both margins: over 0.7 is comfortable, under 0.4 rings."
+   ]
+  },
+  "card_fr_gain": {
+   "title": "Frequency response: Gain at 1 kHz",
+   "paras": [
+    "The output over what the generator played, at 1 kHz, the analyzer's own path taken out. With the right input as the reference it is the left input over the right instead."
+   ]
+  },
+  "card_fr_corners": {
+   "title": "Frequency response: Bandwidth corners",
+   "paras": [
+    "Where the response has fallen 3 dB below the passband (its median, or the gain at 1 kHz as Corners against says), read outward from the reference frequency at each end; and where it first strays 1 dB either way. A corner past the sweep's end is a bound: beyond the first or last frequency played."
+   ]
+  },
+  "card_fr_flat": {
+   "title": "Frequency response: Response, lowest and highest",
+   "paras": [
+    "How far the gain moves from its value at the reference frequency, lowest and highest, over the part of 20 Hz to 20 kHz the sweep covers, on the curve as smoothed. With a limit set, these are what it grades."
+   ]
+  },
+  "card_fr_within": {
+   "title": "Frequency response: Inside the limit",
+   "paras": [
+    "The frequencies between which the response stays within the flatness limit of its gain at the reference frequency, read outward from it on the curve as drawn. A bound is past the sweep's end."
+   ]
+  },
+  "card_fr_match": {
+   "title": "Frequency response: Channel match",
+   "paras": [
+    "Right against left from the same sweep: the gain at 1 kHz and the largest difference across the band, with where; and the phase between them, largest and at 10 kHz, what sets the stereo image. Each needs both channels played."
+   ]
+  },
+  "card_fr_phase": {
+   "title": "Frequency response: Phase and group delay",
+   "paras": [
+    "The phase at the band's ends, the analyzer's own delay taken out, and how late 20 Hz arrives from the phase's slope. Where the sweep's points don't reach 20 Hz or 20 kHz, the reading is taken at the nearest point and says where."
+   ]
+  },
+  "card_fr_thd": {
+   "title": "Frequency response: THD from the sweep",
+   "paras": [
+    "A log sweep carries its own harmonics, each landing ahead of the response after deconvolution: H2 to H5 at 1 kHz, added. Where none stands above the sweep's noise the figure is a bound, the sum of what each could hide there."
+   ]
+  },
+  "card_fr_coherence": {
+   "title": "Frequency response: Coherence",
+   "paras": [
+    "With noise as the stimulus, how much of the output is a response to what went in, from 0 to 1: its mean over the band, and its lowest with where. Less than 1 is noise, hum or distortion the stimulus does not explain."
+   ]
+  },
+  "card_fr_step": {
+   "title": "Frequency response: Step response",
+   "paras": [
+    "The response to a step worked out from the log sweep: its rise from 10 % to 90 %, how far it overshoots, any ringing and sag. A flat device reads the figure given beside it here, set by the sweep's own bandwidth."
+   ]
+  },
+  "card_fr_delay": {
+   "title": "Frequency response: Delay, outputs to inputs",
+   "paras": [
+    "The time from the analyzer's outputs back to its inputs as the sweep or noise finds it, where the impulse response peaks; what the device adds beyond the analyzer's own. The stepped method takes the analyzer's own as known and doesn't measure it."
+   ]
+  },
+  "card_fr_averages": {
+   "title": "Frequency response: Averages in effect",
+   "paras": [
+    "The noise method's blocks are averaged; overlapping blocks count for fewer than their number. Each channel's averages in effect, with the overlap."
+   ]
+  },
+  "card_points": {
+   "title": "Stepped runs: Tones",
+   "paras": [
+    "How many tones the stepped run read. A tone whose first reading missed what was asked for is read again after a longer dwell, or left out of the curve and of any grade."
+   ]
+  },
+  "card_zout_z": {
+   "title": "Output impedance: Output impedance",
+   "paras": [
+    "The output's Thevenin impedance, from how far the level falls between the two loads, the analyzer's input across them taken into account. It is given at 1 kHz, at the sweep's lowest and highest tones, and at its largest, with where."
+   ]
+  },
+  "card_zout_df": {
+   "title": "Output impedance: Damping factor",
+   "paras": [
+    "The nominal load over the output impedance at 1 kHz, and its lowest across the sweep. It is worked out from the complex |Z| or from the two levels alone, as the run's Damping factor from says."
+   ]
+  },
+  "card_zout_speaker": {
+   "title": "Output impedance: Into a loudspeaker",
+   "paras": [
+    "The divider this output's impedance makes with the loudspeaker chosen, the output's own response in. The figure is how far the level into it moves across the sweep, highest to lowest, against its value at 1 kHz or the frequency named."
+   ]
+  },
+  "card_zout_rl": {
+   "title": "Output impedance: Series R and L",
+   "paras": [
+    "The output as a resistor in series with an inductor, the best fit to the sweep. R is the median resistance up to 2 kHz, L from the reactance across the whole sweep."
+   ]
+  },
+  "card_zout_change": {
+   "title": "Output impedance: Level change",
+   "paras": [
+    "How much the level moved when the load was swapped, at 1 kHz: what every other figure is worked out from. Hundredths of a dB mean an impedance too small for these loads."
+   ]
+  },
+  "card_zin_z": {
+   "title": "Input impedance: Input impedance",
+   "paras": [
+    "What a source driving the device's input sees, from how far the level falls with the series resistor in. It is given at 1 kHz and at the sweep's ends, falling toward the top as the capacitance across it takes over."
+   ]
+  },
+  "card_zin_rc": {
+   "title": "Input impedance: Input resistance and capacitance",
+   "paras": [
+    "The input as a resistance with a capacitance across it, the best fit to the sweep. The resistance comes from the low frequencies, the capacitance from how the impedance falls."
+   ]
+  },
+  "card_zin_change": {
+   "title": "Input impedance: Level change",
+   "paras": [
+    "How much the level fell with the series resistor in, at 1 kHz. About −6 dB is ideal; a few hundredths, or tens of dB, want a resistor nearer the input's impedance."
+   ]
+  },
+  "card_ts": {
+   "title": "Impedance: A driver's parameters",
+   "paras": [
+    "A driver's parameters, read from the impedance curve where it shows a resonance. The resonance fs is the |Z| peak, where the phase crosses zero; Re is typed or the curve's lowest |Z|; Zmax, r0 = Zmax ÷ Re, f1 and f2 either side of fs give Qms, Qes and Qts."
+   ]
+  },
+  "card_ts_mass": {
+   "title": "Impedance: From the added mass",
+   "paras": [
+    "A run with a mass on the cone, paired with the project's last free-air run before it. Together they give the moving mass, the compliance and, with the cone's area typed, the equivalent volume Vas."
+   ]
+  },
+  "card_imp_z": {
+   "title": "Impedance: Impedance",
+   "paras": [
+    "The part's |Z| through the series resistor, the analyzer's input across it taken off. It is given at 1 kHz with its phase, at 20 Hz and 20 kHz, and at its lowest and highest across the sweep, with where."
+   ]
+  },
+  "card_imp_series": {
+   "title": "Impedance: As a series circuit at 1 kHz",
+   "paras": [
+    "The part at 1 kHz as a resistance in series with an inductance or a capacitance. A reactance within its own noise is named neither: a bound it lies below."
+   ]
+  },
+  "card_cmrr": {
+   "title": "Common-mode rejection: Common-mode rejection",
+   "paras": [
+    "How much less comes out for the same voltage on both legs than across them: the lowest across the sweep, and at the mains, 1 kHz and 10 kHz, read between the tones either side. Where nothing came through clear of the floor, or the hum was in the reading, the figure is a bound."
+   ]
+  },
+  "card_cmrr_counted": {
+   "title": "Common-mode rejection: The common-mode pass",
+   "paras": [
+    "How many tones came through clear of the floor in the common-mode pass; the others are bounds. Beside it, how much lower that pass drives the input than the differential one, which is taken into account."
+   ]
+  },
   "check_dsdlock": {
    "hover": "DoP decoded on every DSD tone, with no moment of hiss.",
    "title": "DSD locks and stays locked",

@@ -72,11 +72,14 @@ def test_a_sweep_short_of_the_band_names_the_span_it_covered_and_no_group_delay_
     assert "20 Hz – 20 kHz" not in R["summary"] and R["summary"].endswith(E._span_words(R["flatSpan"]))
     assert "20 Hz – 20 kHz" not in r["headline"]["text"]
     assert R["channels"]["L"]["gd20us"] is None
-    t = tiles(tmp, c, ctl, "fr", r)
-    assert not t["Flatness"][1].startswith("20 Hz") and " kHz, on the curve" in t["Flatness"][1], t["Flatness"]
-    assert "20 Hz – 20 kHz" not in t["Phase between the channels"][1]
-    gd = t["Group delay at 20 Hz"][0]
-    assert all("0.000" not in x and "—" in x and "the sweep is read from 213.1 Hz" in x for x in gd), gd
+    # (the page's figures from its run's presentation since 0.15.0: the span read over, never the band)
+    P = r["present"]
+    fig = lambda i: next(f for f in P["figures"] if f["id"] == i)          # noqa: E731
+    span = dict(fig("flatMin")["detail"])["Read over"]
+    assert not span.startswith("20 Hz") and span.endswith(" kHz"), span
+    assert "20 Hz to 20 kHz" not in json.dumps(dict(fig("phaseApart")["detail"]))
+    gd = fig("gd20")["per"]
+    assert all(x["text"] == "—" and x["why"] == "the sweep is read from 213.1 Hz" for x in gd.values()), gd
     labels = [row[0] for row in RD.readings_rows("fr", R)]
     assert any(x.startswith("  largest across") for x in labels) and not any("20 Hz – 20 kHz" in x for x in labels)
     # the whole band swept: named as the band, and the group delay read (about 2.74 ms for a 50 Hz first-order high-pass)
@@ -85,8 +88,10 @@ def test_a_sweep_short_of_the_band_names_the_span_it_covered_and_no_group_delay_
     r = c.results("fr")
     R = r["results"]
     assert R["flatSpan"] == [20.0, 20000.0] and R["summary"].endswith("20 Hz – 20 kHz")
-    t = tiles(tmp, c, ctl, "fr", r)
-    assert t["Flatness"][1].startswith("20 Hz – 20 kHz") and t["Group delay at 20 Hz"][0][0].startswith("L 2.7")
+    P = r["present"]
+    fig = lambda i: next(f for f in P["figures"] if f["id"] == i)          # noqa: E731
+    assert dict(fig("flatMin")["detail"])["Read over"] == "20 Hz to 20 kHz"
+    assert next(iter(fig("gd20")["per"].values()))["text"].startswith("2.7")
 
 
 def test_a_harmonic_under_the_noise_has_its_floor_as_a_level_in_the_dbv_column(app):

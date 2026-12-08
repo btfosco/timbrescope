@@ -2099,7 +2099,12 @@
         await until('its tiles on ' + pg, () => QA.page() === pg && (QA.present && QA.present.of(pg) ? $('#tiles .pc, #tiles .pc-missing')
           : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && !cur()));
         // (passed over only where no run is on show: a page with its run on show and nothing read fails the step)
-        if (!$('#tiles .tile, #tiles .pc')) { if (cur()) bad.push(pg + ': run ' + cur() + ' on show, nothing of it read'); else skipped.push(pg); continue; }
+        if (!$('#tiles .tile, #tiles .pc')) {
+          if (cur()) bad.push(pg + ': run ' + cur() + ' on show, nothing of it read');
+          else if (ANALOGUE_PAGES.indexOf(pg) >= 0) bad.push(pg + ': no run on show to read');   // (read with one, always)
+          else skipped.push(pg);
+          continue;
+        }
         const box = $('#tiles');
         box.classList.remove('clamped');                                         // the readings past the first eight too
         box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';               // the least a tile is ever given (app.css)
@@ -2163,8 +2168,11 @@
     '#tiles .pc [data-act="present-detail"]': '#tiles section.detail[aria-label^="Detail of"]',
     '#tiles [data-act="present-detail"][data-fig="*"]': '#tiles section.detail[aria-label="Every reading"]' };
   const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL,
+    fr: OPEN_SEL, zout: OPEN_SEL, imp: OPEN_SEL, cmrr: OPEN_SEL,
     dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'] };
   const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
+  const ANALOGUE_PAGES = ['fr', 'zout', 'imp', 'cmrr'];
+  const ANALOGUE_TITLE = 'Frequency response, Output & input impedance, Impedance and CMRR, each with a run on show: its cards, their hover lines, every reading, and at 1280 and 1440 wide nothing past its box';
   async function readAtSizes(pg) {
     await nav(pg);
     if (!(QA.S.results[pg] && QA.S.results[pg].results)) {
@@ -2270,6 +2278,31 @@
     def(READ_AT_TITLE, async () => {
       const said = [];
       for (const pg of READ_AT_PAGES) said.push(pg + ': ' + await readAtSizes(pg));
+      return said.join(' · ');
+    });
+    // the four pages only the analyzer's generator plays, each with a run on show (CMRR's made here: the sequence makes
+    // none, its rewiring continued as a script continues it): drawn from their run's presentation, never the old tiles;
+    // every card's name with its hover line; Every reading opened, a row for every figure; then at the two sizes
+    def(ANALOGUE_TITLE, async () => {
+      const said = [];
+      for (const pg of ANALOGUE_PAGES) {
+        if (!(QA.S.server.current || {})[pg]) await made(pg);
+        await nav(pg);
+        await until(pg + ' results on show', () => { const r = QA.S.results[pg]; return r && r.results && r.runId === QA.S.server.current[pg]; });
+        await until('its cards and checks on ' + pg, () => QA.page() === pg && $('#tiles .pc') && $('#tiles .checks'));
+        const p = QA.present.of(pg);
+        if (!p || p.source !== 'analogue' || p.measurement !== pg) throw new Error('no presentation of the run on ' + pg);
+        if ($('#tiles .tile') || $('#tiles .headline')) throw new Error('the old tiles or headline drawn on ' + pg);
+        const names = $$('#tiles .pc .pc-name');
+        if (!names.length || names.some((n) => !n.getAttribute('data-tip'))) throw new Error(pg + ': ' + names.length + ' cards, one with no hover line');
+        await click('[data-act="present-detail"][data-fig="*"]');
+        const box = await until('every reading on ' + pg, () => $('#tiles section.detail[aria-label="Every reading"]'));
+        const rows = box.querySelectorAll('table.every tbody tr').length;
+        if (rows !== (p.figures || []).length) throw new Error(pg + ': every reading shows ' + rows + ' rows of ' + (p.figures || []).length + ' figures');
+        await click('[data-act="present-detail"][data-fig="*"]');
+        await until('every reading closed on ' + pg, () => !$('#tiles section.detail[aria-label="Every reading"]'));
+        said.push(pg + ': ' + names.length + ' cards, ' + rows + ' readings, ' + await readAtSizes(pg));
+      }
       return said.join(' · ');
     });
     // the four pages only a DAC plays: drawn from their run's presentation, as every page of a DAC run
@@ -2635,6 +2668,7 @@
       readings: { setup: ['a project, the demo, the hookup, its oldest run and the last the sequence has made of each page by every view, then the runs after it to every page’s readings, Check the analyzer’s and its baseline among them, on show',
                           async () => { await bench(); const n = await sequenceRuns(false, true); return n + ', ' + (await laterRuns()) + ', ' + (await onShowEverywhere()); }], steps: [
         'more than 60 runs: every one still within reach (the strip, the report, the export)',
+        ANALOGUE_TITLE,
         'every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash',
       ] },
       files: { setup: ['a project, the demo, the hookup, a noise reading, then Level & distortion at the sequence’s FFT size on show',

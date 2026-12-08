@@ -81,9 +81,8 @@
     return QA.harmTopOf(S.harm, res.band ? res.band[1] : 20000, QA.rateOf(res), res.fundamentalHz);
   };
 
-  // A row's badge: a channel's in its colour; any other letter plain (chPlain: a page whose R and L are resistance and inductance)
-  let chPlain = false;
-  const ch = (c) => `<span class="ch ${chPlain ? 'n' : c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
+  // A row's badge: a channel's in its colour; any other letter plain
+  const ch = (c) => `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
   // A value of several numbers ("lowest / highest") is set smaller, its note on a line of its own: a pair then stays on one line
   // in the narrowest tile, and what is longer runs on under itself, beside the channel's badge and not under it.
   // How a reading is written. The large figure is a number with its unit, or a dash where there is no reading: never a word standing
@@ -313,43 +312,6 @@
       rule === 'Within 1 dB' ? 'After the burst starts: a compressor’s attack' : 'After the burst starts · ' + rule + ' · release ' + ['L', 'R'].filter((c) => rv.channels[c]).map((c) => m(rv.channels[c].releaseMs, 0)).join(' / ') + ' ms');
   };
   // Noise modulation (Fielder): the band whose noise moved most over the sweep's levels
-  // A stepped sweep's points whose first block didn't hold the tone asked for: taken again, or, failing again, left out of
-  // the curve (results retaken, missing). The words are the server's (app/words.py retake): "1 point retaken, 1 left out".
-  const retakeAt = (x, unit) => (unit === 'dBV' ? (x < 0 ? '−' : '+') + parseFloat(Math.abs(x).toPrecision(4)) + ' dBV' : QA.hzShort(x));   // −20 dBV, as the readings say it
-  const retakeList = (xs) => xs.slice(0, 3).join(', ') + (xs.length > 3 ? ', …' : '');
-  const WAY = { L: 'L→R', R: 'R→L' };                       // crosstalk: the way a point was read, by the output driven
-  const si3 = (v, u) => {                                    // 39.8 mV, 1.25 W: three figures and a prefix, as app/words.py's volts and power
-    const pre = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
-    let i = pre.findIndex((p) => Math.abs(v) >= p[0]);
-    if (i < 0) i = pre.length - 1;
-    let t = parseFloat((v / pre[i][0]).toPrecision(3));
-    if (i > 0 && Math.abs(t) >= 1000) { i -= 1; t = parseFloat((v / pre[i][0]).toPrecision(3)); }
-    return t + ' ' + pre[i][1] + u;
-  };
-  // A point in words (app/words.py retake_points): by frequency, crosstalk's with its way; a level sweep's by its level at the
-  // device, or, set at the output, by the output it aimed at in the drive's unit, as the page's axis reads it
-  const retakeParts = (res, unit) => {
-    if (!res) return null;
-    const d = res.drive || {}, outUnit = unit === 'dBV' && (d.unit === 'V' || d.unit === 'W');
-    const aimed = {};
-    if (outUnit) (res.steps || []).forEach((st) => { if (st && st.dbv !== null && st.dbv !== undefined) aimed[Number(st.dbv).toFixed(4)] = st.target; });
-    const level = (dbv, t) => (outUnit && t !== null && t !== undefined && (d.unit === 'V' ? si3(Math.pow(10, t / 20), 'V') : d.loadOhms ? si3(Math.pow(10, t / 10) / d.loadOhms, 'W') : null)) || retakeAt(dbv, 'dBV');
-    const ways = res.retakenDriven || [];
-    const again = (res.retaken || []).map((x, i) => (unit === 'dBV' ? level(x, aimed[Number(x).toFixed(4)]) : QA.hzShort(x) + (WAY[ways[i]] ? ' ' + WAY[ways[i]] : '')));
-    const out = (res.missing || []).map((x) => (unit === 'dBV' ? level(x.dbv, x.target) : QA.hzShort(x.f) + (WAY[x.driven] ? ' ' + WAY[x.driven] : '')));
-    if (!again.length && !out.length) return null;
-    const pts = (n) => n + ' point' + (n === 1 ? '' : 's');
-    const words = again.length && out.length ? pts(again.length) + ' retaken, ' + out.length + ' left out' : again.length ? pts(again.length) + ' retaken' : pts(out.length) + ' left out';
-    return { again: again, out: out, words: words };
-  };
-  // ... or, where a page has no Steps tile, in a tile of its own, there only when a point was retaken or left out
-  const retakeTile = (res, unit) => {
-    const p = retakeParts(res, unit);
-    if (!p) return '';
-    // each figure named in its own row ("2 retaken", "1 left out"): never a pair under an L R badge, which reads as left / right
-    return tile('Retaken and left out', 'retake', [row('L R', String(p.again.length), 'retaken', retakeList(p.again)), row('L R', String(p.out.length), 'left out', retakeList(p.out))],
-      p.out.length ? 'What is left out isn’t in the curve, nor graded' : 'Each kept from its second take');
-  };
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
@@ -384,37 +346,6 @@
     if (said.length) return ' · ' + (said.length === 2 && said[0][1] !== said[1][1] ? said.map((x) => x[0] + ': ' + x[1]).join('; ') : said[0][1]);
     const wide = ['L', 'R'].map((c) => C[c] && C[c].thdn !== null && C[c].thdn !== undefined ? C[c].notchHz : null).filter((x) => ok(x) && ok(nom) && x > nom * 1.001);
     return wide.length ? ' · notch ±' + QA.plain(Math.max.apply(null, wide), 3) + ' Hz' : '';
-  };
-  // A loudspeaker driver's parameters from an Impedance run (its results' ts, app/ts.py), as the Driver tiles: none for a part
-  // with no resonance when nothing about a driver is typed; where something is, a run with none read says why. Figures to 3
-  // significant figures; Vas, Mms and Cms on an added-mass run, named for the free-air run it is paired with.
-  const tsTiles = (ts) => {
-    if (!ts) return [];
-    const s3 = (v) => (ok(v) ? String(+Number(v).toPrecision(3)) : DASH);
-    // ohms with a prefix, as the Impedance tiles beside them give them (2400 as 2.4 kΩ), to 3 significant figures
-    const ohm3 = (z) => {
-      if (!ok(z)) return [DASH, ''];
-      const r = +Number(z).toPrecision(3);
-      return r >= 1e6 ? [s3(r / 1e6), 'MΩ'] : r >= 1000 ? [s3(r / 1000), 'kΩ'] : r >= 1 ? [s3(r), 'Ω'] : [s3(r * 1000), 'mΩ'];
-    };
-    const one = (label, v, unit, sub) => row(label, v, unit, sub || '');
-    if (!ts.found) return [tile('Driver', 'ts', [one('fs', DASH, '', 'not read')], ts.why || '')];   // why: no resonance, or a refusal
-    const kHz = ts.fs >= 1000, mass = ts.massG ? s3(ts.massG) + ' g' : '';
-    const out = [
-      tile('Driver: fs', 'ts', [one('fs', s3(kHz ? ts.fs / 1000 : ts.fs), kHz ? 'kHz' : 'Hz', 'f1 ' + QA.hzShort(ts.f1) + ' · f2 ' + QA.hzShort(ts.f2))],
-        mass ? 'With ' + mass + ' on the cone: the added-mass run' : 'The resonance as a driver in free air: the |Z| peak, where the phase crosses zero'),
-      tile('Driver: Qts', 'ts', [one('Qts', s3(ts.qts), '', 'Qms ' + s3(ts.qms) + ' / Qes ' + s3(ts.qes))],
-        mass ? 'With ' + mass + ' on the cone; the free-air run gives the driver’s own' : 'Mechanical and electrical damping together'),
-      tile('Driver: Re and Zmax', 'ts', [one('Re', ...ohm3(ts.re), ts.reTyped ? 'as typed' : 'the lowest |Z|'), one('Zmax', ...ohm3(ts.zmax), 'r0 ' + s3(ts.r0))],
-        ts.reTyped ? 'Re as measured with DC, typed' : 'Re: the lowest |Z|, a little above the DC resistance'),
-    ];
-    if (mass) {
-      out.push(ts.pairedWith
-        ? tile('Driver: Vas', 'ts', [one('Vas', s3(ts.vas), 'litres', ok(ts.vas) ? 'Sd ' + s3(ts.sdCm2) + ' cm²' : 'type the cone’s area, Sd'), one('Mms', s3(ts.mms), 'g'), one('Cms', s3(ts.cms), 'mm/N')],
-          'Paired with ' + ts.pairedWith + ', free air: fs ' + QA.hzShort(ts.freeFs))
-        : tile('Driver: Vas', 'ts', [one('Vas', DASH, '', 'not paired with a free-air run')], ts.unpaired || ''));
-    }
-    return out;
   };
 
   const T = {
@@ -494,136 +425,6 @@
       }
       return tiles;
     },
-    fr(res, S, v) {
-      const C = res ? res.channels : null;
-      // the channels whose readings the run gives: those that played, the right input as the reference, and L over R
-      // wherever IN L heard the device, whichever output fed it (a run kept before: those that played)
-      const pl = (res && res.channelsRead) || played(res);
-      const lr = (fn, unit, subFn, verdict) => ['L', 'R'].map((c) => {
-        const on = C && pl.indexOf(c) >= 0;
-        return row(c, on ? fn(c) : DASH, unit, on && subFn ? subFn(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
-      });
-      // what the run read against (a reference that read no signal fell back to the generator, and says so); the setting before a run
-      const rel = res ? res.reference === 'Right input' || !!res.referenceMissing : S.ref === 'Right input';
-      // the pair's match: only where both channels played (R the reference counts as played); an older run's
-      // match made against a silent input is not shown
-      const both2 = res && (rel || (played(res).indexOf('L') >= 0 && played(res).indexOf('R') >= 0));
-      const mt = both2 && res.match ? res.match : null;
-      const tiles = [];
-      const LP = res && res.loop;
-      if (LP && Object.keys(LP).length) {
-        // stability first: the loop's margins on each side of the band
-        const ks = Object.keys(LP), lab = (c) => (LP[c].label !== c ? 'L/R' : c);
-        const okv = (v) => v !== null && v !== undefined && isFinite(v);
-        const hz = (v) => (okv(v) ? QA.hzShort(v) : DASH);
-        const pmRow = (c, k) => {
-          const s = LP[c][k];
-          if (!LP[c].above) return row(lab(c), DASH, '', 'the loop gain never reaches 0 dB');
-          return okv(s.pm) ? row(lab(c), m(s.pm, 0), '°', 'at ' + hz(s.crossHz)) : row(lab(c), DASH, '', 'the crossover is beyond the sweep: still ' + sg(s.endDb, 1) + ' dB at ' + hz(s.endHz));
-        };
-        const gmRow = (c, k) => {
-          const s = LP[c][k];
-          return okv(s.gm) ? row(lab(c), m(s.gm, 1), 'dB', 'at ' + hz(s.gmHz)) : row(lab(c), DASH, '', 'the phase never reaches ' + (k === 'hf' ? '−' : '+') + '180°');
-        };
-        tiles.push(tile('Phase margin, high', 'fr_pm', ks.map((c) => pmRow(c, 'hf')), 'Above the band · 45° or more is comfortable'));
-        tiles.push(tile('Phase margin, low', 'fr_pm', ks.map((c) => pmRow(c, 'lf')), 'Below the band: small means motorboating'));
-        tiles.push(tile('Gain margin, high', 'fr_pm', ks.map((c) => gmRow(c, 'hf')), 'Where the phase reaches −180° · 6 dB or more'));
-        tiles.push(tile('Gain margin, low', 'fr_pm', ks.map((c) => gmRow(c, 'lf')), 'Where it reaches +180°; none is safest'));
-        tiles.push(tile('Loop gain at 1 kHz', 'fr_loop', ks.map((c) => row(lab(c), sg(LP[c].loop1k, 1), 'dB', 'feedback ' + m(LP[c].feedback1k, 1))), (LP[ks[0]].inverted ? 'Read as −T, the inversion taken out' : 'Read as T: a broken loop') + (LP[ks[0]].inversionUnclear ? ' · unclear: the band’s phase sits near ±90°, so the inversion may be read wrong' : '')));
-        tiles.push(tile('Closest to −1', 'fr_closest', ks.map((c) => row(lab(c), m(LP[c].closest.dist, 2), '', hz(LP[c].closest.hz) + ', ' + sg(LP[c].closest.peakingDb, 0) + ' dB')), 'Over 0.7 is comfortable; under 0.4 rings'));
-      }
-      // the part of 20 Hz – 20 kHz the points cover, which the flatness, the match and the coherence are read over (a run from before it was kept: the band)
-      const fb = res && res.flatSpan ? QA.hzShort(res.flatSpan[0]) + ' – ' + QA.hzShort(res.flatSpan[1]) : '20 Hz – 20 kHz';
-      if (rel && res && res.referenceMissing) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', DASH, '', res.referenceMissing)], 'Right input as reference · the readings are against the generator'));
-      else if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(-mt.bandMaxDb, 4) + ' dB, ' + fb : '')], 'Right input as reference'));
-      else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
-      tiles.push(retakeTile(res, 'Hz'));                    // stepped: a point retaken or left out, near the top, since it shapes the curve
-      const cn = (k) => (!k || k.hz === null || k.hz === undefined ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
-      const hiRow = (c, a, b) => {                           // the high corner large, the low one beneath
-        const on = C && pl.indexOf(c) >= 0, K = on ? C[c].corners || {} : {};
-        const hz = K[b] && K[b].hz, big = on && hz ? (K[b].beyond ? '>' : '') + (hz >= 1000 ? m(hz / 1000, hz >= 10000 ? 1 : 2) : m(hz, 0)) : DASH;
-        return row(c, big, on && hz ? (hz >= 1000 ? 'kHz' : 'Hz') : '', on ? 'low end ' + cn(K[a]) : C ? 'not playing' : '');
-      };
-      tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at ' + QA.hzShort(res.refHz || 1000) : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
-      tiles.push(tile('Bandwidth, ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at ' + QA.hzShort(res.refHz || 1000) : 'passband’s median') + ': where the gain first strays 1 dB, either way' : ''));
-      if (res && C && (C.L.sweepThd1k !== undefined || C.R.sweepThd1k !== undefined)) {
-        // none found at 1 kHz: "<" and the floor it would have had to pass, and why
-        const none = (c) => C[c].sweepThd1k === null || C[c].sweepThd1k === undefined, floor = (c) => (C[c].sweepFloor1k === null || C[c].sweepFloor1k === undefined ? null : C[c].sweepFloor1k);
-        const upTo = (c) => (!none(c) && ok(C[c].sweepThdBound1k) && C[c].sweepThdBound1k - C[c].sweepThd1k >= 1 ? 'up to ' + m(C[c].sweepThdBound1k, 1) + ' dB with the harmonics unseen' : '');
-        tiles.push(tile('THD from the sweep', 'fr_harm', lr((c) => (none(c) ? (floor(c) === null ? DASH : lt(floor(c), 0)) : m(C[c].sweepThd1k, 1)), 'dB',
-          (c) => (none(c) ? 'H2 to H5 all below this sweep’s noise' : upTo(c) || (C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' dB at ' + QA.hzShort(C[c].sweepThdMax.hz) : ''))),
-        'At 1 kHz, H2 to H5 · the Harmonics view shows every frequency' + (C && (none('L') || none('R')) ? ' · <: a bound, the sum of what each harmonic could hide under the noise' : '')));
-      }
-      if (res && C && (C.L.cohMean !== undefined || C.R.cohMean !== undefined)) {
-        tiles.push(tile('Coherence', 'fr_coh', lr((c) => m(C[c].cohMean, 3), '', (c) => 'lowest ' + m(C[c].cohMin, 2) + ', at ' + QA.hzShort(C[c].cohMinAt)), 'Mean, ' + fb + ' · 1: the output is all response'));
-      }
-      if (res && res.stepRiseFloorUs !== null && res.stepRiseFloorUs !== undefined) {
-        const rise = (c) => C[c].stepRiseUs !== null && C[c].stepRiseUs !== undefined;
-        tiles.push(tile('Step response', 'fr_step', lr((c) => (rise(c) ? m(C[c].stepRiseUs, 1) : DASH), 'µs',
-          (c) => (rise(c) ? 'overshoot ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings at ' + m(C[c].ringKhz, 1) + ' kHz' : '') + (ok(C[c].stepSagPct) && Math.abs(C[c].stepSagPct) >= 1 ? ' · sags ' + m(C[c].stepSagPct, 1) + ' %' : '') : 'no settled step: the response is far from flat')),
-          'Rise time, 10 % to 90 %' + (QA.riaaCurve(res) ? ', against ' + QA.riaaCurve(res) : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs' + (ok(res.stepOvershootFloorPct) && res.stepOvershootFloorPct >= 0.5 ? ' and ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : '') + ' here' + (res.reference === 'Right input' ? ' · L: L over R' : '')));
-      }
-      const smoothed = res && res.smoothing && res.smoothing !== 'None' ? ', on the curve smoothed to 1/' + res.smoothing + ' octave' : '';
-      tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), fb + smoothed + ': lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000) + (res && res.reference === 'Right input' ? ' · L: L over R; R: the reference itself, against the generator' : ''), { verdict: v }));
-      if (v && v.within) {
-        const W = v.within, e = (k) => (!k ? DASH : (k.beyond ? (k.hz < ((res && res.refHz) || 1000) ? '<' : '>') : '') + QA.hzShort(k.hz));
-        tiles.push(tile('Inside the ±' + m(v.limit, v.limit < 1 ? 2 : 1) + ' dB limit', 'fr_within', ['L', 'R'].map((c) => (W[c] ? row(c, e(W[c].hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(W[c].hi)) ? 'kHz' : 'Hz', 'low end ' + e(W[c].lo)) : row(c, DASH, '', c === 'R' && res && res.reference === 'Right input' ? 'the reference: not judged' : pl.indexOf(c) >= 0 && C ? 'not within it, even at ' + QA.hzShort(res.refHz || 1000) : C ? 'not playing' : ''))), 'The flatness limit, on the curve as drawn: of the gain at ' + QA.hzShort((res && res.refHz) || 1000) + ', outward from it · >, <: beyond the sweep'));
-      }
-      // where the 20 Hz and 20 kHz readings were taken when the points don't reach them (a stepped sweep's end tones)
-      const ra = (C && ((C.L && C.L.readAt) || (C.R && C.R.readAt))) || {};
-      const readNote = (keys) => keys.filter((k) => ra[k]).map((k) => 'read at ' + QA.hzShort(ra[k])).join(', ');
-      const withRead = (foot, keys) => (readNote(keys) ? foot + ' · ' + readNote(keys) : foot);
-      tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), withRead(res && res.reference === 'Right input' ? 'L: L over R · R: the reference, against the generator' + (QA.riaaCurve(res) ? ' · against ' + QA.riaaCurve(res) : '') : QA.riaaCurve(res) ? 'Against ' + QA.riaaCurve(res) + ': the deviation’s phase, delay removed' : 'Against the generator, delay removed', ['20', '20000'])));
-      // no reading (null) is a dash, never null / 1000 = 0 ms; one whose sweep is read from above 20 Hz says so
-      const f0 = (c) => { const gr = res && res.graph && res.graph[c]; return gr && gr.f && gr.f.length ? gr.f[0] : null; };
-      tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => (ok(C[c].gd20us) ? m(C[c].gd20us / 1000, 2) : DASH), 'ms',
-        (c) => (ok(C[c].gd20us) || !(f0(c) > 20) ? '' : 'the sweep is read from ' + QA.hzShort(f0(c)))), withRead('From the phase slope', ['20'])));
-      tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(mt.bandMaxDb, 3) + ' dB, at ' + QA.hzShort(mt.bandMaxAt) : '')], mt ? 'At 1 kHz, and the largest difference across ' + fb : res ? 'Needs both channels' : ''));
-      // the phase between the channels across the band: the largest, where, and at 10 kHz (a stereo spec's "±2° 20 Hz – 20 kHz")
-      if (mt && mt.phaseDevDeg !== undefined && mt.phaseDevDeg !== null) tiles.push(tile('Phase between the channels', 'frmatch_phase', [row('R−L', sg(mt.phaseDevDeg, 2), '°', 'largest, at ' + QA.hzShort(mt.phaseDevAt)),
-        row('R−L', mt.phase10kDeg === null ? DASH : sg(mt.phase10kDeg, 2), mt.phase10kDeg === null ? '' : '°', 'at 10 kHz')], 'Right against left, ' + fb + ': what sets the stereo image'));
-      const stepped = res && res.method === 'Stepped';
-      // the time from the analyzer's outputs back to its inputs, as the sweep found it; the analyzer's own part of it is known, and is what
-      // the phase has taken out; the rest is the device's (the stepped method doesn't measure it; the noise method fits it, as the sweep does)
-      const assumed = stepped;
-      const found = (c) => (!assumed && C[c].fittedDelayFrames !== null && C[c].fittedDelayFrames !== undefined && res.fs ? C[c].fittedDelayFrames / res.fs * 1000 : null);
-      const extra = (c) => C[c].extraDelayUs;
-      tiles.push(tile('Delay, outputs to inputs', 'delay', lr((c) => m(found(c) !== null ? found(c) : C[c].delayMs, 3), 'ms',
-        (c) => (C[c].delayMs === null || C[c].delayMs === undefined ? '' : found(c) === null ? 'the analyzer’s own, not measured' : extra(c) === null || extra(c) === undefined ? '' : Math.abs(extra(c)) < 2 ? 'the device adds none'
-          : 'the device adds ' + (Math.abs(extra(c)) < 1000 ? sg(extra(c), 0) + ' µs' : sg(extra(c) / 1000, 3) + ' ms'))),
-        !res ? '' : assumed ? 'The stepped method takes the analyzer’s own delay as known and doesn’t measure the device’s'
-          : 'Found by the ' + (res.method === 'Noise' ? 'noise' : 'sweep') + ' where the impulse response peaks, from the outputs to the inputs' + (C && C.L.delayMs !== null && C.L.delayMs !== undefined ? ' · ' + m(C.L.delayMs, 3) + ' ms of it is the analyzer’s own, which is what the phase has taken out' : '')));
-      // the noise method's cross-spectrum: Hann blocks overlapping by half (each period its own capture for periodic noise)
-      if (res && C) tiles.push(avgTile(null, C));
-      return tiles;
-    },
-    imp(res) {
-      const Z = res ? res.channels.Z : null;
-      // 4 figures, the prefix by the size (a negative R by its magnitude, the sign kept) and settled after rounding
-      // n: the figures the value holds, where fewer (at1k.rFigures: a capacitor's R is noise)
-      const ohm = (z, n = 4) => {
-        if (z === null || z === undefined || !isFinite(z)) return [DASH, ''];
-        const st = [[1e6, 'MΩ'], [1e3, 'kΩ'], [1, 'Ω'], [1e-3, 'mΩ']];
-        let i = st.findIndex(([k]) => Math.abs(z) >= k);
-        if (i < 0) i = st.length - 1;
-        if (i > 0 && Math.abs(+(z / st[i][0]).toPrecision(n)) >= 1000) i -= 1;
-        return [(z / st[i][0]).toPrecision(n).replace('-', '−'), st[i][1]];
-      };
-      const one = (label, p, sub) => row(label, p[0], p[1], sub || '');
-      const a = Z ? Z.at1k : null;
-      // a reactance within its own noise is named neither L nor C: "<" and the bound it lies below
-      const xb = a && !a.lH && !a.cF && a.xBoundOhm ? ohm(a.xBoundOhm) : null;
-      const off1k = Z && (Z.z1k === null || Z.z1k === undefined) ? '1 kHz not in the sweep' : '';   // nothing is read there: a dash, and why
-      chPlain = true;                                 // R and L here are resistance and inductance, not the right and left channels
-      try {
-        return tsTiles(res && res.ts).concat([
-        tile('|Z| at 1 kHz', 'imp', [one('Z', Z ? ohm(Z.z1k) : [DASH, ''], off1k || (Z ? sg(Z.phase1k, 1) + '°' : ''))], res ? (res.part || 'The part') + ' through ' + res.rs + ' Ω' : 'Run to measure'),
-        tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r, a.rFigures || 4) : [DASH, ''], off1k), one(a && a.cF ? 'C' : xb ? 'X' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : xb ? ['<' + xb[0], xb[1]] : [DASH, '']) : [DASH, ''], off1k || (xb ? 'no reactance measurable' : a && !a.lH && !a.cF && a.xWhy ? 'not read: ' + a.xWhy : ''))], 'R plus a reactance as L or C'),
-        tile('Lowest and highest', 'imp', [one('min', Z ? ohm(Z.min.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.min.hz) : ''), one('max', Z ? ohm(Z.max.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.max.hz) : '')], 'A loudspeaker’s peak is its resonance'),
-        tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
-        ]);
-      } finally { chPlain = false; }
-    },
     gen(res, S, v, all) { return T.thd(res, S, v, all); },
     wf(res, S, v) {
       const C = res ? res.channels : null;
@@ -648,35 +449,6 @@
       if (res && res.loadOhms) tiles.push(tile('Energy', 'pop', two((x) => (x.found && x.energyJ !== null ? QA.si(x.energyJ, 'J').split(' ').concat(['']) : [DASH, '', ''])), 'Into the ' + res.loadOhms + ' Ω load, over the time it lasts'));
       tiles.push(tile('Quietest quarter second', 'pop', two((x) => [m(x.quietDbv, 1), 'dBV', QA.vParts(x.quietRms).join(' ')]), 'What the pop stands out of'));
       return tiles;
-    },
-    cmrr(res, S, v, all) {
-      const C = res ? res.channels : null, pl = played(res);
-      // a rejection to the places it carries (whole dB near the floor); every bound in whole dB, rounded down
-      // (a mark beside a tone made a bound by the hum says so; a run stored before carried no hum, so the graph's lists are looked at)
-      const val = (x, c) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? (x.hum || (x.tones || []).some((t) => hummed(c, t)) ? ['>' + m(outward(x.floor, 0, false), 0), 'dB', 'a bound: the hum at a tone beside it'] : x.mixed ? ['>' + m(outward(x.floor, 0, false), 0), 'dB', MIXED] : ['>' + m(outward(x.floor, 0, false), 0), 'dB', 'the leak is ' + BELOW]) : [m(x.db, ok(x.dp) ? x.dp : 1), 'dB', '']);
-      const rowsAt = (key) => ['L', 'R'].map((c) => { const p = C && C[c] ? val(C[c][key], c) : [DASH, '', C && pl.indexOf(c) < 0 ? 'not playing' : '']; return row(c, p[0], p[1], p[2]); });
-      const mains = all && all.noise ? all.noise.mains : 60;
-      // a tone given as a bound because the input's hum beside it was in its reading (graph hum, mainsOther)
-      const hummed = (c, hz) => { const g = (res && res.graph && res.graph[c]) || {}; return (g.hum || []).concat(g.mainsOther || []).some((h) => Math.abs(h - hz) < 0.01); };
-      // the footnote names each kind of bound the Lowest rows show, and none where they show none
-      const lowFoot = () => {
-        const k = [];
-        ['L', 'R'].forEach((c) => {
-          const x = C && C[c];
-          if (!x) return;
-          const w = x.worst, kind = !w ? 'floor' : !w.bound ? '' : w.nearFloor ? 'near' : w.noneClear ? 'clear' : hummed(c, w.hz) ? 'hum' : 'floor';
-          if (kind && k.indexOf(kind) < 0) k.push(kind);
-        });
-        const say = { floor: 'the floor there with the threshold on it', hum: 'the reading where the hum there was in it', near: 'near the floor, the lowest reading less its scatter', clear: 'where no one tone stands clear, the lowest reading less its scatter' };
-        return k.length ? ' · >: a bound: ' + ['floor', 'hum', 'near', 'clear'].filter((x) => k.indexOf(x) >= 0).map((x) => say[x]).join('; or ') : '';
-      };
-      return [
-        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(outward(x.worst.db, 0, false), 0), 'dB', x.worst.nearFloor ? 'near the floor: ' + (x.worst.counted > 1 ? 'the lowest of ' + x.worst.counted + ' readings, ±2 dB each' : 'one reading, ±2 dB') : x.worst.noneClear ? 'no one tone stands clear: the lowest of ' + x.worst.counted + ' readings, ±' + (ok(x.worst.spread) ? x.worst.spread : 0).toFixed(1) + ' dB each' : 'at ' + QA.hzShort(x.worst.hz) + (hummed(c, x.worst.hz) ? ' · a bound: the hum there' : ' · a bound: nothing came through there')) : row(c, m(x.worst.db, ok(x.worst.dp) ? x.worst.dp : 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(outward(x.floorWorst, 0, false), 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep' + lowFoot() : 'Run to measure'),
-        tile('At ' + mains + ' Hz', 'cmrr', rowsAt(mains === 50 ? 'at50' : 'at60'), 'The mains frequency: what hum on the cable meets'),
-        tile('At 1 kHz', 'cmrr', rowsAt('at1k')),
-        tile('At 10 kHz', 'cmrr', rowsAt('at10k'), res ? 'Electronically balanced inputs fall 6 dB an octave up here' : ''),
-        retakeTile(res, 'Hz'),
-      ];
     },
     maxout(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), W = res && res.loadOhms;
@@ -741,51 +513,6 @@
         tile('Ringing', 'wave_ring', lr((c) => (C[c].ringKhz === null ? [DASH, ''] : [m(C[c].ringKhz, 1), 'kHz']), (c) => (C[c].ringKhz === null ? 'no ringing found' : '') + (C[c].settleUs !== null && C[c].settleUs !== undefined ? (C[c].ringKhz === null ? ' · ' : '') + 'settles in ' + m(C[c].settleUs, 0) + ' µs' : C[c].settleBeyondUs ? (C[c].ringKhz === null ? ' · ' : '') + 'not settled in ' + m(C[c].settleBeyondUs, 0) + ' µs' : '')), res ? 'Over the half period after the rising edge, to within 1 %' : ''),
         tile('Tilt', 'wave_tilt', lr((c) => (C[c].tiltPct === null || C[c].tiltPct === undefined ? [DASH, '', C[c].settled === false ? 'not settled' : 'half period too short'] : [m(C[c].tiltPct, 2), '%']), (c) => (C[c].topRises ? 'the top rises: a boost or slow settling' : C[c].lfCornerHz === null || C[c].lfCornerHz === undefined ? '' : 'corner ≈ ' + m(C[c].lfCornerHz, C[c].lfCornerHz < 10 ? 2 : 1) + ' Hz')), res ? 'The flat tops’ sag: the bass corner shows here' : ''),
         tile('Slew rate', 'wave_slew', lr((c) => [m(C[c].slewVus, 3), 'V/µs'], (c) => 'up ' + m(C[c].slewRiseVus, 3) + ' · down ' + m(C[c].slewFallVus, 3)), st ? 'The fastest slope; the stimulus’s own is ' + m(st.slewVus, 3) + ' V/µs' : ''),
-      ];
-    },
-    zout(res, S) {
-      const C = res ? res.channels : null, pl = played(res);
-      // the curve's two ends as measured: 20 Hz and 20 kHz where the sweep reaches them (the app reads there), else its
-      // first and last tone (an ISO 2/3-octave series runs from 25 Hz to 16 kHz); before a run, the ends it will play
-      const zf = (res && res.graph && res.graph.f) || [], G = (res && res.graph) || {};
-      const plan = res ? zf : QA.stepPoints({ start: S.start, stop: S.stop, pts: S.pts, spacing: 'Log' }, 'tvf');
-      const has = (key) => !!C && ['L', 'R'].some((c) => C[c] && C[c][key] !== null && C[c][key] !== undefined);
-      // (the app names them: ends {lo, hi}, and reads each channel there: zLo, zHi)
-      const E = res && res.ends, ok = (x) => x !== null && x !== undefined;
-      const loHz = E && ok(E.lo) ? E.lo : res ? (has('z20') || !zf.length ? 20 : zf[0]) : plan.length && plan[0] > 20 * 1.05 ? plan[0] : 20;
-      const hiHz = E && ok(E.hi) ? E.hi : res ? (has('z20k') || !zf.length ? 20000 : zf[zf.length - 1]) : plan.length && plan[plan.length - 1] < 20000 / 1.05 ? plan[plan.length - 1] : 20000;
-      const endZ = (c, key, i) => {
-        const named = i < 0 ? C[c].zHi : C[c].zLo;
-        if (E && ok(named)) return named;
-        return ok(C[c][key]) ? C[c][key] : G[c] && G[c].mag && zf.length ? G[c].mag[i < 0 ? zf.length - 1 : i] : null;
-      };
-      const endsTitle = 'At ' + QA.hzShort(loHz) + ' / ' + QA.hzShort(hiHz);
-      const ohm = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1000 ? [(z / 1000).toPrecision(4), 'kΩ'] : z >= 1 ? [z.toPrecision(4), 'Ω'] : [(z * 1000).toPrecision(4), 'mΩ']);
-      const lr = (fn, sub) => ['L', 'R'].map((c) => {
-        const on = C && C[c] && pl.indexOf(c) >= 0;
-        const p = on ? fn(c) : [DASH, ''];
-        return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '');
-      });
-      const loads = res ? res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') : '';
-      if (res && res.side === 'input') {
-        const big = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1e6 ? [(z / 1e6).toPrecision(3), 'MΩ'] : z >= 1000 ? [(z / 1000).toPrecision(3), 'kΩ'] : [z.toPrecision(3), 'Ω']);
-        return [
-          tile('Input impedance at 1 kHz', 'zin', lr((c) => big(C[c].z1k)), 'Through ' + res.rs + ' Ω in series' + (res.rsTotal !== res.rs ? ', each leg' : '')),
-          tile(endsTitle, 'zin', lr((c) => { const a = big(endZ(c, 'z20', 0)), b = big(endZ(c, 'z20k', -1)); return a[1] && a[1] === b[1] ? [a[0] + ' / ' + b[0], a[1]] : [a.join(' ') + ' / ' + b.join(' '), '']; }), 'Falling toward ' + QA.hzShort(hiHz) + ': the capacitance across it'),
-          tile('As a resistance and a capacitance', 'zin', lr((c) => big(C[c].rp), (c) => (C[c].cpPf !== null && C[c].cpPf !== undefined ? m(C[c].cpPf, 0) + ' pF across it' : 'no capacitance to read')), 'The best fit: R with C in parallel'),
-          tile('Level change', 'zin', lr((c) => [sg(C[c].change1k, 2), 'dB']), 'With the resistor in, at 1 kHz: about −6 dB is ideal'),
-          retakeTile(res, 'Hz'),
-        ];
-      }
-      return [
-        tile('Zout at 1 kHz', 'zout_z', lr((c) => ohm(C[c].z1k)), res ? 'From ' + loads : 'Run to measure'),
-        tile(endsTitle, 'zout_z', lr((c) => { const a = ohm(endZ(c, 'z20', 0)), b = ohm(endZ(c, 'z20k', -1)); return a[1] && a[1] === b[1] ? [(+a[0]).toPrecision(3) + ' / ' + (+b[0]).toPrecision(3), a[1]] : [a.join(' ').trim() + ' / ' + b.join(' ').trim(), '']; })),
-        tile('Largest', 'zout_z', lr((c) => ohm(C[c].worst), (c) => 'at ' + QA.hzShort(C[c].worstAt)), res ? 'Across the sweep' : ''),
-        tile('Damping factor at 1 kHz', 'zout_df', lr((c) => [C[c].df1k === null ? DASH : m(C[c].df1k, C[c].df1k < 10 ? 2 : 1), ''], (c) => 'lowest ' + m(C[c].dfMin, 2)), res ? 'Against ' + res.nominal + ' Ω' : ''),
-        res && res.speaker ? tile('Into a loudspeaker', 'zout_spk', lr((c) => [C[c].spk ? m(C[c].spk.span, 2) : DASH, 'dB'], (c) => (C[c].spk ? sg(C[c].spk.max, 2) + ' at ' + QA.hzShort(C[c].spk.maxAt) + ' · ' + sg(C[c].spk.min, 2) + ' at ' + QA.hzShort(C[c].spk.minAt) : '')), 'From highest to lowest, against ' + QA.hzShort(res.speaker.refHz || 1000) + ' · ' + res.speaker.name) : '',
-        tile('Series R and L', 'zout_rl', lr((c) => [ohm(C[c].seriesR).join(' '), ''], (c) => m(C[c].seriesLuH, 1) + ' µH'), res ? 'The best fit: R + j2πfL' : ''),
-        tile('Level change', 'zout_change', lr((c) => [sg(C[c].change1k, 3), 'dB']), res ? 'Load 2 against load 1, at 1 kHz' + (pl.split('').some((c) => C[c] && C[c].watts2 !== null) ? ' · at most ' + QA.wParts(Math.max.apply(null, pl.split('').map((c) => (C[c] && C[c].watts2) || 0))).join(' ') + ' into load 2' : '') : ''),
-        retakeTile(res, 'Hz'),
       ];
     },
   };
@@ -1151,20 +878,22 @@
 
   QA.tiles = (page) => {
     const settings = QA.settings();
-    // (the stepped sweeps, Noise & hum, Intermodulation and Readings over time have no tiles of their own: their page is
-    // its run's presentation; while it is read, not read, or kept without results, a sentence says so, never the run
-    // before's)
+    // (the stepped sweeps, Noise & hum, Intermodulation, Readings over time and the four pages only the analyzer's
+    // generator plays have no tiles of their own: their page is its run's presentation; while it is read, not read, or
+    // kept without results, a sentence says so, never the run before's; on a converter project, those four say first
+    // why they are not read there, and where instead)
     if (!settings) return '';
+    const elsewhere = QA.present && QA.present.converter ? QA.present.converter(page) : '';
     if (!T[page] && !(QA.present && QA.present.of(page))) {
       const box = document.getElementById('tiles');
       if (box) box.classList.remove('present-on', 'clamped', 'stale');
-      return QA.present && QA.isMeas(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.waiting(page) : '';
+      return elsewhere + (QA.present && QA.isMeas(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.waiting(page) : '');
     }
     // a page drawn from its run's presentation: its cards, detail and checks (present.js); every other as before
     const pres = QA.present ? QA.present.page(page) : null;
     const box = document.getElementById('tiles');
     if (box) box.classList.toggle('present-on', pres !== null);
-    if (pres !== null) { if (box) box.classList.remove('clamped', 'stale'); return pres; }
+    if (pres !== null) { if (box) box.classList.remove('clamped', 'stale'); return elsewhere + pres; }
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? { results: live.results, verdict: live.verdict } : QA.S.results[page];
     const res = r ? r.results : null;
@@ -1189,7 +918,7 @@
     const list = (generic ? dacTiles(res, page) : T[page](res, settings[page], vf, settings)).filter(Boolean);
     tileShown = list.length;
     // the rules of thumb in the Guide, an input impedance's own where the run read an input
-    const scaleTopic = 'scale_' + page + (page === 'zout' && res && res.side === 'input' ? '_input' : '');
+    const scaleTopic = 'scale_' + page;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${QA.keepUnits(esc(QA.keptWords(r.headline.text)))}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
