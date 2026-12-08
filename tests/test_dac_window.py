@@ -714,6 +714,10 @@ def test_the_self_test_runs_a_page_once_by_the_button_the_bar_draws_for_it(app):
             live = m in ("thd", "noise") and source == "analyzer"
             assert a["sel"] == '[data-act="run"]', (source, m, a["sel"])
             btn = re.search(r'<button[^>]*data-act="run"[^>]*>', a["bar"])
+            if m == "fr" and source == "DAC":
+                # (since 0.15.0 the response is not read on a DAC project: Run offered disabled, its hover the page's line)
+                assert btn and "disabled" in btn.group(0) and 'title="Not read on a DAC project.' in btn.group(0), (source, m, a["bar"])
+                continue
             assert btn and "disabled" not in btn.group(0), (source, m, a["bar"])
             assert 'data-act="single"' not in a["bar"]
             if live:

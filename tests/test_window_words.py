@@ -280,6 +280,10 @@ def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
         for page, got in pages[name].items():
             r = got["run"]
             assert not {"Single run", "Run repeatedly", "Once", "Repeat"} & set(r["buttons"]), (name, page, r["buttons"])
+            if r["title"].startswith("Not read on a DAC project."):
+                # (since 0.15.0, the four pages only the analyzer's generator plays, on a converter project: no Run)
+                assert page in ("fr", "zout", "imp", "cmrr"), (name, page, r)
+                continue
             if r["mode"] is not None:
                 assert r["mode"] in ("true", "false")
                 want = "Runs once" if r["mode"] == "false" else "Runs "
