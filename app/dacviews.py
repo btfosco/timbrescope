@@ -482,7 +482,7 @@ RECORD_READ = frozenset({
     "dacSettings", "power", "supply", "mainsV", "computer", "clock", "departures", "sentence", "found", "notes",
     "l1Dbfs", "l2V", "l2VByChannel", "sacdV", "dsdOffsetDb", "band", "detector", "notch", "control", "guardHz",
     "parts", "inputBits", "bitsInUse", "emphasis", "temperatureC", "warmUp", "gainDbVfs", "gainDbVfsByChannel",
-    "l1Why", "l2Why"})
+    "l1Why", "l2Why", "dsdRates", "dsdRateFigures"})
 # The record's conditions [AES17 3.7, 4.1, 4.4, 4.5; design errata E11] as the rows word them
 INPUT_BITS_STATED = "as stated"
 INPUT_BITS_TOGGLE = "as the 6.7.3 toggle found it"
@@ -890,7 +890,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         rngs.append(f"{n}: {w}")
     rngs += [f"{n}: " + T.num(_finite(p["range"]), "dBV", signed=True) for n, p in parts.items()
              if _finite(p.get("range")) is not None and n not in sub("ranges")]
-    row("Input ranges", ", ".join(rngs) if rngs else None)
+    row("Input ranges", "; ".join(rngs) if rngs else None)
 
     # each spectrum's points and averages [design 11.1; Heinzel 2002, sections 9, 10]
     for n, e in sub("points").items():
@@ -1083,6 +1083,30 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         w = _flat(nt)
         if w:
             row("Note", w)
+
+    # the project's DSD runs at other rates [design 10.3 S10]: each rate by its name, its figures by theirs, a channel
+    # each (the whole readings stay in the record and the CSV)
+    def by_rate(v: Any) -> Optional[str]:
+        out = []
+        for rate, figs in (v.items() if isinstance(v, dict) else []):
+            hz = _finite(rate)
+            name = (f"DSD{int(round(hz / 44100.0))} ({T.num(hz / 1e6, 'MHz', n=5)})" if hz else str(rate))
+            got = []
+            for k, x in (figs.items() if isinstance(figs, dict) else []):
+                if k == "readings" or not isinstance(x, dict):
+                    continue
+                rd = [r for c in ("L", "R") for r in [(((figs.get("readings") or {}).get(k) or {}).get(c))] if isinstance(r, dict)]
+                unit = next((str(r.get("unit")) for r in rd if r.get("unit")), "V" if k == "sacdV" else "")
+                label = next((str(r.get("label")) for r in rd if r.get("label")), k)
+                each = ", ".join(f"{T.num(_finite(x[c]), unit)} ({c})" for c in ("L", "R") if _finite(x.get(c)) is not None)
+                if each:
+                    got.append(f"{label}: {each}")
+            out.append(f"{name}, " + ("; ".join(got) if got else "no figure"))
+        return "; ".join(out) or None
+    if "dsdRates" in rec:
+        row("Output at 0 dB SA-CD, by DSD rate", by_rate(rec["dsdRates"]))
+    if "dsdRateFigures" in rec:
+        row("Figures at each DSD rate", by_rate(rec["dsdRateFigures"]))
 
     # every other entry, flattened under its own name: nothing the analysis adds is lost; read back from the system
     # shows what is not its sole use

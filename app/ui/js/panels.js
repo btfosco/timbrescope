@@ -586,7 +586,8 @@
   const formatLine = (pg) => {
     const d = S.dac;
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
-      (S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
+      (S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? 'This page has no DSD form: choose PCM on the DAC page to run it.'
+        : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
         : OWN_READS[pg] ? 'A DAC run reads ' + OWN_READS[pg] + ' from this page, and the rest from the DAC page.' : 'A DAC run is read with the DAC page’s settings, not this page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
@@ -1344,13 +1345,20 @@
     // each page a DAC can play [design 12.7]: where its signal comes from, first
     let own = pages[pg](common());
     // (a DSD run of Out of band or Low-level signals plays the DSD set of its own: nothing of the page's Measure is read)
-    const unused = QA.isDigital(S) && (S.dac.format === 'DSD' && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
-    if (unused) {
+    const dsd = QA.isDigital(S) && S.dac.format === 'DSD';
+    const noDsd = dsd && (pg === 'nmod' || pg === 'jtest');              // (app/dacsource.py refuses DSD on these two)
+    const unused = QA.isDigital(S) && (dsd && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
+    if (noDsd && own.length) {
+      // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)
+      own = [`<details class="panel-unused"><summary>No DSD form of this page: choose PCM on the DAC page</summary>${own.join('')}</details>`];
+    } else if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
       const key = (h) => { const tp = (/^<div class="panel[^"]*" data-panel="([^"]*)"/.exec(h) || [])[1], ti = (/<b>([^<]*)<\/b>/.exec(h) || [])[1]; return tp + '|' + ti in unused ? tp + '|' + ti : tp; };
       const off = own.filter((h) => key(h) in unused);
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>Not used by a DAC run: ${esc(off.map((h) => unused[key(h)]).join(', '))}</summary>${off.join('')}</details>`]);
+      // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
+      const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>Not used by a ${dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC'} run: ${off.map(title).join(', ')}</summary>${off.join('')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };

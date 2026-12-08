@@ -2249,6 +2249,8 @@
         await click('#graphHead [data-act="present-stim"][data-v="' + CSS.escape(t) + '"]');
         await until('the tone ' + t, () => { const M = QA.graph.model(); return M && M.kind === 'spectrum' && M.yUnit === 'dBFS' && (QA.present.stim('thd') || {}).id === t; });
       }
+      const more = $('#graphHead [data-act="present-views-more"][aria-expanded="false"]');
+      if (more) { more.click(); await frame(); }                  // (the views folded under More: each drawn too)
       const vs = $$('#graphHead [data-act="present-view"]').map((b) => b.getAttribute('data-v'));
       for (const v of vs) {
         await click('#graphHead [data-act="present-view"][data-v="' + CSS.escape(v) + '"]');
@@ -2271,14 +2273,16 @@
       const names = $$('#tiles .pc .pc-name');
       if (names.some((n) => !n.getAttribute('data-tip'))) throw new Error('a card with no hover line');
       // at the narrowest a card is given, as every page's readings are read
-      const box = $('#tiles');
-      box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';
+      const box = $('#tiles .cards');
+      box.style.gridTemplateColumns = 'repeat(auto-fill, 205px)';            // (the least a card is given: app.css .cards)
       await frame();
       const narrow = QA.unreadable();
       box.style.gridTemplateColumns = '';
       if (narrow.length) throw new Error('at the narrowest card: ' + narrow.slice(0, 4).join(' · '));
       await readAtSizes(page);                                   // and at 1280 and 1440 wide, checks and a Detail open
       if ($('#tiles .tile') || $('#tiles .dac-foot')) throw new Error('the old tiles drawn beside the cards');
+      const more = $('#graphHead [data-act="present-views-more"][aria-expanded="false"]');
+      if (more) { more.click(); await frame(); }                  // (the views folded under More: each drawn too)
       const vs = $$('#graphHead [data-act="present-view"]').map((b) => b.getAttribute('data-v'));
       for (const v of vs) {
         await click('#graphHead [data-act="present-view"][data-v="' + CSS.escape(v) + '"]');

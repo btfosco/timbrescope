@@ -2341,24 +2341,40 @@ def _own_tables(m: str, res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[s
         return []
     rec = next(((p.get("record") or {}).get("noiseModLow") for p in (res.get("dac") or {}).get("results") or []
                 if p.get("procedure") == "aes17more.noise_mod_low"), None) or {}
-    played = sorted({float(v) for c in "LR" for v in ((rec.get(c) or {}).get("levelsPlayedDb") or []) if _ok(v)}, reverse=True)
-    if not played:
+    played = {float(v) for c in "LR" for v in ((rec.get(c) or {}).get("levelsPlayedDb") or []) if _ok(v)}
+    # (every level the run played, as its parts say, the weak ones its timing tones could not time among them)
+    parts = [s for s in out.get("stimuli") or [] if str(s.get("id") or "").startswith("lowmod:")]
+    untimed = {str(a) for k in (res.get("dac") or {}).get("paths") or [] if k.get("name") == "continuity"
+               for a in (k.get("figures") or {}).get("notChecked") or []}
+    by_part = {}
+    for s in parts:
+        try:
+            by_part[float(str(s["id"]).split(":")[1])] = str(s["id"])
+        except ValueError:
+            pass
+    levels = sorted(played | set(by_part), reverse=True)
+    if not levels:
         return []
     rows = []
-    for lv in played:
+    for lv in levels:
         cells, read = [], []
         for c in "LR":
             x = rec.get(c) or {}
             tone = (x.get("toneDbvByLevel") or {}).get(f"{lv:g}")
-            cells.append(_db(tone, 1, signed=True, unit="dBV") if _ok(tone) else DASH)
+            cells.append(T.num(float(tone), "dBV") if _ok(tone) else DASH)
             read.append(any(_ok(y) and abs(float(y) - lv) < 1e-9 for y in x.get("levelsReadDb") or []))
-        note = "" if all(read) else "not read" if not any(read) else "read on " + " and ".join(c for c, k in zip("LR", read) if k) + " only"
+        note = ("" if all(read) else "its timing tones could not be read on this route" if by_part.get(lv) in untimed
+                else "not read" if not any(read) else "read on " + " and ".join(c for c, k in zip("LR", read) if k) + " only")
         rows.append([f"{_m(lv, 0)} dB from the maximum usable level"] + cells + [note[:1].upper() + note[1:]])
-    idle = [_db((rec.get(c) or {}).get("idleDbv"), 1, signed=True, unit="dBV") if _ok((rec.get(c) or {}).get("idleDbv")) else DASH for c in "LR"]
-    rows.append(["Digital zero, the idle noise"] + idle + [""])
-    return [{"id": "levels", "title": "Levels played for the low-level noise modulation", "head": ["Level", "L", "R", "Note"],
-             "top": [["", 1], [f"The {_hz(_nmod_hz())} tone as read", 2], ["", 1]], "numeric": [1, 2], "rows": rows,
-             "empty": "No level was played."}]
+    idle = [T.num(float((rec.get(c) or {})["idleDbv"]), "dBV") if _ok((rec.get(c) or {}).get("idleDbv")) else DASH for c in "LR"]
+    out_t = [{"id": "levels", "title": "Levels played for the low-level noise modulation", "head": ["Level", "L", "R", "Note"],
+              "top": [["", 1], [f"The {_hz(_nmod_hz())} tone as read", 2], ["", 1]], "numeric": [1, 2], "rows": rows,
+              "empty": "No level was played."}]
+    if any(x != DASH for x in idle):
+        # (the idle noise it steps down to: a table of its own, never under the tone as read)
+        out_t.append({"id": "idle", "title": "Idle noise, digital zero", "head": ["Played", "L", "R", "Note"], "numeric": [1, 2],
+                      "rows": [["Digital zero, dither alone"] + idle + ["CCIR-RMS, 20 Hz to the band-edge"]], "empty": ""})
+    return out_t
 
 
 # == what each figure's name says on hover (at most twelve words) and the Guide's topic its (i) opens ======================

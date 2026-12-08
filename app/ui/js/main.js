@@ -1829,6 +1829,7 @@
     QA.present.choose(QA.page(), t.dataset.v);
     QA.S.ui.mk = null; QA.graph.invalidate(); QA.render();
   });
+  QA.on('present-views-more', () => { const pg = QA.page(), u = QA.S.ui.presentViewsMore || (QA.S.ui.presentViewsMore = {}); u[pg] = !u[pg]; QA.render(); });
   QA.on('present-fitted', () => { const pg = QA.page(), u = QA.S.ui.presentFitted || (QA.S.ui.presentFitted = {}); u[pg] = !u[pg]; QA.graph.invalidate(); QA.render(); });
   QA.on('present-mode', async (t) => {
     const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;

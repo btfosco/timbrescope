@@ -45,7 +45,7 @@ LOOK = r"""
   var bar = document.querySelector('#tiles [data-act=tiles-edit]');
   var panels = Array.prototype.map.call(document.querySelectorAll('.panel'), function (p) { return p.textContent; }).join(' ');
   var heads = Array.prototype.map.call(document.querySelectorAll('#tiles .pc .tile-head'), function (h) {
-    var n = h.querySelector('.pc-name'), i = h.querySelector('.info');
+    var n = h.querySelector('.pc-name-end') || h.querySelector('.pc-name'), i = h.querySelector('.info');
     if (!n || !i) return null;
     var a = n.getBoundingClientRect(), b = i.getBoundingClientRect();
     return Math.abs((a.bottom) - (b.bottom)) <= 6 || (b.top >= a.top - 2 && b.bottom <= a.bottom + 2);

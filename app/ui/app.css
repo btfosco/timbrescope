@@ -121,6 +121,8 @@ main > * { flex: 0 0 auto; }
   #app.arr-A main.meas #panels, #app.arr-B main.meas #panels { flex: 0 0 344px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain; padding: 1px 3px 1px 1px; scrollbar-width: thin; }
   #app.arr-A main.meas #panels { order: 2; }
   #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel { flex: 0 0 auto; }
+  /* every panel of the column one width, the column's, whatever its content or fold */
+  #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-A main.meas #panels > *, #app.arr-B main.meas #panels > * { align-self: stretch; box-sizing: border-box; width: 100%; }
 }
 #app.arr-C main.meas #panels { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .panel { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
@@ -285,6 +287,10 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .tile-head { display: flex; align-items: center; gap: 6px; min-height: 22px; }
 .tile-head span { font-size: 12px; line-height: 1.25; color: var(--text-2); font-weight: 500; }
 .tile-head .fv, .tile-head .info { flex: none; }
+/* a card's name and its (i) in one line of text: the (i) after the name's last word, never centred beside two lines */
+.tile-head .pc-namebox { min-width: 0; display: block; }
+.tile-head .pc-namebox .info { display: inline-flex; vertical-align: -5px; margin-left: 2px; }
+.tile-head .pc-namebox .pc-name-end { color: var(--text-2); }
 /* A row of a tile: the channel, the figure and its unit, then a note. The note sits at the right while it fits beside the figure; when it
    doesn't, it drops to a line of its own under it and wraps there. Nothing in a tile is cut off. */
 .trow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 1px; min-width: 0; }
@@ -715,6 +721,11 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 /* -- the presentation of a run (Level & distortion): cards, the detail, the checks, the stimulus ------------------------ */
 /* -- result cards: headline only, fixed shape, never stretched to the row's height ------------------------------- */
 .cards { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; align-items: start; }
+/* four cards: one row where four fit, else two by two, never three and one */
+.cards-box { container-type: inline-size; }
+@container (max-width: 855px) { .cards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 856px) { .cards.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 421px) { .cards.four { grid-template-columns: minmax(0, 1fr); } }
 .pc { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 104px; box-sizing: border-box; }
 .pc.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pc.bad { border-color: var(--danger); }

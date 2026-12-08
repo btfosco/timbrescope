@@ -1183,8 +1183,15 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
             title = str(((views.get(o["id"]) or {}).get("title")) or "")
             base = next((x for x in out if o["id"] != x["id"] and o["id"].startswith(x["id"] + "-")), None)
             if base is not None and ": " in title:
+                # (short, its unit said once: "Spectrum, dBc", "Compression, residual", never "level re the tone (dBc)")
                 what = title.split(": ", 1)[1].split(" against ")[0]
-                o["name"] = base["name"] + ", " + what[:1].lower() + what[1:]
+                unit = re.search(r"\(([^)]+)\)\s*$", what)
+                words = re.sub(r"\s*\([^)]*\)\s*$", "", what)
+                words = re.sub(r"\s+re the [\w ]+$", "", words).strip()
+                short = unit.group(1) if unit and re.match(r"^level\b", words, re.I) else words.split(", ")[-1]
+                o["name"] = base["name"] + ", " + (short[:1].lower() + short[1:] if not re.match(r"^d?B|^[A-Z]{2}", short) else short)
+            # (what the Graph setting lists, and the clock, in the row; the rest folded under More, none lost)
+            o["more"] = o["id"] not in own and o["id"] != "clock"
     return out
 
 

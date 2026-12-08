@@ -10,7 +10,7 @@
 (() => {
   // (a figure and its unit never apart on this page: the two kept on one line by markup, the text as it is)
   const QA = window.QA, esc = QA.esc;
-  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB(?:V|u|c|FS|r|W|qps)?\b|dB SA-CD|[kM]?Hz\b|[mµnp]?V\/√Hz|[mµn]?V\b|[mµnp]?W\b|[mµnp]?s\b|[kM]?Ω|%|bits\b|ppm\/s\b|ppm\b|points\b|p-p\b)/g, '<span class="nw">$1 $2</span>');
+  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB SA-CD|dB FS peak|dB(?:V|u|c|FS|r|W|qps)?\b|LSB(?: RMS)?\b|[kM]?Hz\b|[mµnp]?V\/√Hz|[mµn]?V\b|[mµnp]?W\b|[mµnp]?s\b|[kM]?Ω|%|bits\b|ppm\/s\b|ppm\b|points\b|p-p\b)/g, '<span class="nw">$1 $2</span>');
   const V = 2;
   const CARDS = 8;
   const P = (QA.present = {});
@@ -226,8 +226,14 @@
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
     const words = String(f.name).split(' '), last = words.pop(), info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : '';
-    const inner = (words.length ? QA.keepUnits(esc(words.join(' '))) + ' ' : '') + `<span class="nw">${QA.keepUnits(esc(last))}${info}</span>`;
-    const name = f.hover ? `<span class="pc-name" tabindex="0" data-tip="${esc(f.hover)}">${inner}</span>` : `<span>${inner}</span>`;
+    // (the (i) a button of its own beside the name, never inside the name the keyboard reaches; a word joiner keeps it
+    // on the name's last line)
+    // (the name the keyboard reaches is one element, its hover line on it, the whole name its label; the (i) a button of
+    // its own after it, never inside it; the last word and the (i) held on one line by a span of their own)
+    const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-label="${esc(f.name + ': ' + f.hover)}"` : '';
+    const name = words.length
+      ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ' aria-hidden="true"' : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
+      : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f)}</div>`
       + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Graded: ${escNb(p.grade.rule)}</div>` : '')
@@ -251,7 +257,7 @@
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------
   // (its first column is a row's heading where it names the row: a record, a reading, a channel)
   // a figure: a number with its sign and unit, a bound, or a dash (it stays on one line and is set to the right)
-  const FIG = /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB\S*|V|mV|µV|nV|Hz|kHz|%|bits|ns|ps|µs|ms|s|°|frames?|ppm|ppm\/s|[mµnp]?W|nV\/√Hz))?$/;
+  const FIG = /^[\s<>≥≤−+\-–—\d.,%]*(?:[\d—–][^\s]*)?(?:\s?(?:dB SA-CD|dB FS peak|dB\S*|LSB|V|mV|µV|nV|Hz|kHz|%|bits|ns|ps|µs|ms|s|°|frames?|ppm|ppm\/s|[mµnp]?W|nV\/√Hz))?$/;
   const cellText = (x) => String(x === null || x === undefined ? '' : x);
   P.isFigure = (t) => t.length <= 24 && /\d|^[—–]$/.test(t) && FIG.test(t);
   // each column right-aligned only where every cell of it is a figure (the producer's numeric columns where it names
@@ -279,18 +285,25 @@
   const noteParts = (n) => { const m = /^(.*?\((?:left|right)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
   const sectionsHtml = (page, secs, shared) => (secs || []).map((sec0) => {
     const hd = new Set((shared || []).filter((x) => x.kind === 'departure').map((x) => x.raw)), hc = new Set((shared || []).filter((x) => x.kind === 'clause').map((x) => x.raw));
+    // (a list packed into one cell, "name: value; name: value", as the test levels and input ranges are: a row each)
+    const unpack = (r) => {
+      const parts = String(r[2] || '') === '' && typeof r[1] === 'string' ? r[1].split('; ') : [];
+      if (parts.length < 2 || !parts.every((x) => /^[^:]{1,80}: \S/.test(x))) return [r];
+      return [[r[0], '', '']].concat(parts.map((x) => { const i = x.indexOf(': '); return ['  ' + x.slice(0, i), x.slice(i + 2), '']; }));
+    };
     const sec = Object.assign({}, sec0, {
-      rows: (sec0.rows || []).filter((r) => !(String(r[0]).trim() === 'departs from' && hd.has(String(r[1])))),
+      rows: (sec0.rows || []).filter((r) => !(String(r[0]).trim() === 'departs from' && hd.has(String(r[1])))).reduce((a, r) => a.concat(unpack(r)), []),
       notes: (sec0.notes || []).map((n) => { const [h, cs] = noteParts(String(n)), keep = cs.filter((c) => !hc.has(c)); return keep.length ? (h ? h + ': ' : '') + keep.join('; ') : ''; }).filter(Boolean) });
     const two = (sec.rows || []).filter((r) => !(String(r[2] || '') === '' && r[1]));
     const fig = [1, 2].map((i) => two.length > 0 && two.every((r) => { const t = String(r[i] || '').trim(); return !t || P.isFigure(t); }));
     const c = (i) => (fig[i - 1] ? 'n' : 'w');
     // (a DAC's crosstalk reading is the channel that heard it: its columns named by direction, as the cards and graph)
     const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
-    return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th><th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th></tr></thead><tbody>`
+    const span = (sec.rows || []).length > 0 && (sec.rows || []).every((r) => String(r[2] || '') === '');
+    return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
     + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (P.isFigure(String(r[1]).trim())
       // (one figure of both channels, as the stream's clock: centred across both columns, never under L alone)
-      ? `<td colspan="2" class="w stream" title="One figure for both channels">${escNb(r[1])}</td>`
+      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure for both channels" aria-label="${esc(String(r[1]) + ': one figure for both channels')}">${escNb(r[1])}</span></td>`
       : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
@@ -711,7 +724,7 @@
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
       + (stale ? '' : notes)
-      + `<div class="cards">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div>`
+      + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
       + detailHtml(page, p, tiles) + checksHtml(page, p);
   };
 
@@ -738,7 +751,15 @@
     const p = P.of(page);
     if (!p || p.source !== 'dac') return '';
     const on = P.view(page);
-    // (one row that scrolls where they are few; where many, as on Out of band, they wrap to a second line in sight)
-    return `<div class="seg${(p.views || []).length > 6 ? '' : ' seg-row'}" role="group" aria-label="Graph">${(p.views || []).map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`).join('')}</div>`;
+    const btn = (v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`;
+    // (what the Graph setting lists, then the clock, in one row; the views rarely wanted folded under More, open while
+    // one of them is on show, none lost)
+    const all = p.views || [], more = all.filter((v) => v.more), main = all.filter((v) => !v.more);
+    const open = more.length && (!!ui('presentViewsMore', page) || more.some((v) => v.id === on));
+    const fold = more.length ? `<button type="button" data-act="present-views-more" aria-expanded="${!!open}" title="${open ? 'Fold the other views' : more.length + ' more views of this run'}">More ${open ? '▾' : '▸'}</button>${open ? more.map(btn).join('') : ''}` : '';
+    const clock = main.filter((v) => v.id === 'clock'), rest = main.filter((v) => v.id !== 'clock');
+    const n = rest.length + clock.length + (more.length ? 1 : 0) + (open ? more.length : 0);
+    // (one row that scrolls where they are few; where many, they wrap to a second line in sight)
+    return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="group" aria-label="Graph">${rest.map(btn).join('')}${fold}${clock.map(btn).join('')}</div>`;
   };
 })();
