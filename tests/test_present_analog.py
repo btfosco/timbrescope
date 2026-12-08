@@ -154,6 +154,8 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     assert rows(fig(p, "gain1k")) == ["LR +18.88 dB"]                    # (to two places, as the run's own line and check give it)
     dep = fig(p, "departure")
     assert rows(dep) == ["L −0.644 dB", "R −0.645 dB"] and detail(dep)["Read over"] == "20 Hz to 20 kHz"
+    assert dep["said"]["reason"] == "over 20 Hz to 20 kHz"                        # (the band searched, on its card)
+    assert fig(pres(rec("cmrr_iec")), "worst")["said"]["reason"] == "over 24.9 Hz to 16 kHz; IEC's 10 Ω imbalance"
     assert p["grade"]["figure"] == "departure" and "figures" not in p["grade"]        # (the limit on the reading it judges)
     assert fig(p, "lo3")["per"]["LR"]["text"] == "<10.7 Hz" and fig(p, "lo3")["per"]["LR"]["bound"] == "<"     # 10.62, up
     assert fig(p, "hi3")["per"]["LR"]["text"] == ">21.81 kHz" and fig(p, "hi3")["per"]["LR"]["bound"] == ">"   # 21819, down
@@ -440,7 +442,7 @@ def test_cmrr_gives_its_lowest_and_its_marks_as_its_tiles_did():
     w = fig(low, "worst")
     assert rows(w) == ["L >58 dB [a bound] near the floor: the lowest of 3 readings, ±2 dB each",
                        "R >59 dB [a bound] near the floor: the lowest of 4 readings, ±2 dB each"]
-    assert w["said"]["reason"] == "near the floor, ±2 dB each" and "near the floor" in detail(w)["A bound, “>”"]
+    assert w["said"]["reason"] == "near the floor, ±2 dB each; over 24.9 Hz to 16 kHz" and "near the floor" in detail(w)["A bound, “>”"]
     t = low["steps"]
     assert t["rows"][0][1].startswith("> ") and [g[0] for g in t["top"]][1:4] == ["CMRR", "Differential gain", "Common-mode gain"]
     iec = pres(rec("cmrr_iec"))

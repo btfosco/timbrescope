@@ -418,7 +418,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     detail = [["Read over", span]] + ([["Smoothed", smoothed]] if smoothed else []) + (
         [["L and R", "L is L over R; R is the reference itself, against the generator"]] if res.get("reference") == "Right input" and not res.get("referenceMissing") else [])
     detail = [["Against", against_ref]] + detail
-    figs.append(_fig("departure", f"Largest departure from {_hz(ref_hz)}", per(departure), not LP, order3,
+    figs.append(_fig("departure", f"Largest departure from {_hz(ref_hz)}", per(departure), not LP, order3, short=f"over {span}",
                      detail=detail + [["Signed", "the lowest or the highest, whichever lies further from it; the run keeps no frequency for it"]],
                      graded=True))
     figs.append(_fig("flatMin", f"Response against {_hz(ref_hz)}, lowest", flat("flatMin"), False, order3 + 2, detail=detail))
@@ -1111,7 +1111,7 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
              "no one tone stands clear" if ws and all(w.get("noneClear") for w in ws) else "")
     band = f"{_hz(f[0])} to {_hz(f[-1])}" if f and _ok(f[0]) and _ok(f[-1]) else "the sweep"
     worst_detail[0] = ["Read over", f"{band}: the least the input rejects"]
-    short = "; ".join(x for x in (short, "IEC's 10 Ω imbalance" if iec else "") if x)
+    short = "; ".join(x for x in (short, f"over {band}" if f else "", "IEC's 10 Ω imbalance" if iec else "") if x)
     figs.append(_fig("worst", "CMRR, lowest", per(lowest), True, 1, detail=worst_detail, short=short,
                      table=None, rows=_rows_at(f, [((C.get(c) or {}).get("worst") or {}).get("hz") for c in pl if not ((C.get(c) or {}).get("worst") or {}).get("noneClear") and not ((C.get(c) or {}).get("worst") or {}).get("nearFloor")])))
     mkey = "at50" if mains == 50 else "at60"

@@ -527,15 +527,15 @@
   };
   // a row of Every reading on the four pages only the analyzer's generator plays: its name opens its Detail (as a card's
   // does, by the keyboard too); each figure with where it was read on its line ("−77.6 dB at 722.5 Hz"); a figure of
-  // both channels, a difference or a count, across the columns, centred, with where it lies; each channel's standing
-  // and reason named by its channel where the two differ
+  // both channels, a difference or a count, across the columns, centred, with where it lies (R−L and L over R named by
+  // the row and its Detail, never beside the figure); each channel's standing and reason named by its channel where the two differ
   const analogueRow = (page, p, f, cols, noFig) => {
     const per = f.per || {}, ks = Object.keys(per);
     const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count || f.both || cols.length === 1);
     const at = (c) => { const w = String((c || {}).where || ''); return w && c.value !== null && c.value !== undefined ? ` <span class="ev-at-in">${escNb(w)}</span>` : ''; };
     const fig = (c) => `${escNb(figText(c))}${at(c)}`;
     const cells = one
-      ? `<td class="${cols.length > 1 ? 'stream' : 'n'}" colspan="${cols.length}">${fig(per[ks[0]])}${f.count || ks[0] === 'LR' || cols.length === 1 ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
+      ? `<td class="${cols.length > 1 ? 'stream' : 'n'}" colspan="${cols.length}">${fig(per[ks[0]])}${f.count || ['LR', 'R−L', 'L over R'].indexOf(ks[0]) >= 0 || cols.length === 1 ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
       : cols.map((c) => `<td class="n">${fig(per[c] || per.LR)}</td>`).join('');
     const own = ks.map((k) => {
       const c = per[k] || {}, st = standWords(f, k), w = QA.present.named(page, P.public(c.whyWhole || c.why || ''));
