@@ -1092,7 +1092,19 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
     out.update(source="analogue", kind="tables", checks=checks, stimuli=out.get("stimuli") or [], compact=True)
     pl = _played(res)
     if m in ("wave", "maxout") and len([c for c in "LR" if c in pl]) == 1:
-        out["columns"] = [[pl.strip()[0], pl.strip()[0]]]
+        one = pl.strip()[0]
+        out["columns"] = [[one, one]]
+        # (no cell for the channel that did not play: the run line says which played, never a row of "not playing")
+        for f in out["figures"]:
+            per = f.get("per") or {}
+            if f.get("count") or f.get("both") or set(per) == {"LR"} and f["id"].startswith(("stim:", "blocks", "levels")):
+                continue
+            if "LR" in per:
+                per = {one: per["LR"]}
+            else:
+                per = {c: x for c, x in per.items() if c == one or (x or {}).get("why") != "not playing"}
+            g = PR._figure(f["id"], f["name"], per, f["card"], f["order"], None, f.get("graded"))
+            f.update(per=g["per"], standing=g["standing"], why=g["why"])
     out["missing"] = _missing(out["figures"])
     return out
 

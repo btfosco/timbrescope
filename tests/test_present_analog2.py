@@ -552,6 +552,10 @@ def test_one_channel_played_says_not_playing_on_the_other_and_never_its_figure(n
         if name == "an_gen_left" and f["id"] in ("level", "rmsWide", "crest", "asym", "noiseLevel", "density:1000", "truePeak", "oob"):
             continue                                   # (what the silent input held: as read, as the tiles gave it)
         assert "LR" not in f["per"], (name, f["id"])
+        if name in ("an_wave_left", "an_maxout_left"):
+            # (a square or a search of one channel: no cell for the other, Every reading under its one column)
+            assert "R" not in f["per"] and "L" in f["per"] and p["columns"] == [["L", "L"]], (name, f["id"], f["per"])
+            continue
         assert f["per"]["R"]["text"] == "—" and f["per"]["R"]["why"] in ("not playing",), (name, f["id"], f["per"]["R"])
     if name == "an_wf_left":
         assert r["channels"]["R"]["level"] < -60 and fig(p, "level")["per"]["R"]["text"] == f"{r['channels']['R']['level']:.1f}".replace("-", "−")
