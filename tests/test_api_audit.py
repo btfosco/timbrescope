@@ -266,7 +266,7 @@ ACTIONS = {
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
     "present-mode": "POST /results/thd/analysis", "present-detail": LOOKS, "present-checks": LOOKS, "present-check": LOOKS,
-    "present-card": LOOKS, "present-stim": LOOKS, "present-view": LOOKS, "present-fitted": LOOKS,
+    "present-card": LOOKS, "present-stim": LOOKS, "present-view": LOOKS, "present-views-more": LOOKS, "present-fitted": LOOKS,
     # a cell of the checks by tone (its reason under the table) and a notice's Evidence (the checks opened at its row):
     # the run's presentation already holds both, nothing is asked of the program
     "present-cell": LOOKS, "present-notice": LOOKS,
@@ -290,7 +290,7 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "hookup-why": None, "note-cancel": None, "rs-cancel": None, "step-close": None, "steps-sort": None, "stretch-close": None, "listen-stop": None, "tiles-edit": None,
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None,
             "char-cancel": None, "char-view-close": None, "char-end-close": None,
-            "present-stim": "stimulus", "present-view": "graph-view", "present-fitted": "fitted", "present-detail": None,
+            "present-stim": "stimulus", "present-view": "graph-view", "present-views-more": None, "present-fitted": "fitted", "present-detail": None,
             "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None}
 
 

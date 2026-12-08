@@ -1894,9 +1894,9 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             where = (" at " + places[0]) if len(codes) == 1 and places else f" in {len(codes)} records" if codes else ""
             w, k = touched["withheld"], touched["flagged"]
             touch = ("" if len(codes) != 1 or not (w or k) else
-                     f" {w + k} readings use this record: {w} withheld, {k} kept, noted in Every reading." if w and k else
+                     f" {w + k} readings use this record: {w} withheld, {k} kept; their notes say so." if w and k else
                      f" {w + k} reading{'s use' if w + k != 1 else ' uses'} this record; "
-                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept, noted in Every reading'}.")
+                     f"{'they are' if w + k != 1 else 'it is'} {'withheld' if w else 'kept; their notes say so'}.")
             look = f"if it fails there again, check {src['look']}"
             r["do"] = f"Measure again; {look}: this run does not show which of them it was."
             for k in ms:                           # (each failed member of it: the same first step and the same look)

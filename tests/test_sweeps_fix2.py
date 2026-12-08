@@ -207,7 +207,7 @@ def test_the_picture_s_legend_names_a_direction_without_a_trailing_channel():
 def test_the_checks_line_names_a_failed_check_by_its_fault_and_its_hover_is_true_for_both_layouts():
     p = present("xtalk", rec("dx_xtalk")["results"])
     assert p["checkTable"]["failedNames"] and all(not n.startswith("No dropouts") for n in p["checkTable"]["failedNames"])
-    assert p["checkTable"]["failedNames"][0].startswith("Dropout"), p["checkTable"]["failedNames"]
+    assert p["checkTable"]["failedNames"][0].startswith(("Dropout", "A dropout")), p["checkTable"]["failedNames"]      # (one record: "A dropout")
     js = (JS / "present.js").read_text(encoding="utf-8")
     assert "Each check counted once, by its worst result" in js
 

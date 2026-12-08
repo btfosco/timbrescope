@@ -724,8 +724,9 @@
     };
     const one = (xs) => xs.map((x) => (x.name || x) + (x.why && !/^not measured in this run$/i.test(x.why) ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', ');
     const noFig = gone.filter((x) => x.measured === true), notRun = gone.filter((x) => x.measured !== true);
-    const missing = (noFig.length ? `<div class="pc-missing"><b>Measured, no figure:</b> ${escNb(said(noFig))}</div>` : '')
-      + (notRun.length ? `<div class="pc-missing"><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(notRun) : one(notRun))}</div>` : '');
+    // (one block in the cards' grid, a line each: no gap of the grid between them)
+    const missing = noFig.length || notRun.length ? `<div class="pc-missing">${noFig.length ? `<div><b>Measured, no figure:</b> ${escNb(said(noFig))}</div>` : ''}`
+      + `${notRun.length ? `<div><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(notRun) : one(notRun))}</div>` : ''}</div>` : '';
     const allOpen = everyOpen(page);
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : p.mode.analysis === 'analysed again'
       ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
