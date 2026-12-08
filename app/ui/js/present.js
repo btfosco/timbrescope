@@ -153,6 +153,11 @@
     // (a design or clause number said as what it is, never the number)
     [/\(its characterisation, \d+(?:\.\d+)+, holds no such figure\)/g, '(its characterisation holds no such figure)'],
     [/\b\d+\.\d+\.\d+ allows\b/g, 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
+    // (the standard's L1 and L2 as the page names them: the maximum usable level, and the output there, the full-level output)
+    [/\bMaximum input level \(L1\)/g, 'Maximum usable level'], [/\bMaximum output level \(L2\)/g, 'Output at the maximum usable level'],
+    [/\s*\((?:L1|L2)\)/g, ''],
+    // (the Scarlet Book's annex and a design section after a low-pass: the book named, the section left out)
+    [/\bSB D(?:\.\d+)+/g, 'the Scarlet Book'], [/(low-pass(?: of 30 dB per octave)?) of \d+\.\d+\b/g, '$1'],
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [/\s*\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?\)/g, ''], [/\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?:\s*/g, '('],
     [/(^|[\s(])(?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?'s\b/g, "$1the standard's"],
@@ -162,6 +167,7 @@
     [/\b0 dB re L2\b/g, 'the full-level output'], [/([−-]\d+(?:\.\d+)?) dB re L2\b/g, '$1 dB from the full-level output'],
     [/\bdB re L1\b/g, 'dB from the maximum usable level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
     [/\bre L1\b/g, 'from the maximum usable level'], [/\bre L2\b/g, 'from the full-level output'],
+    [/^L1\b/, 'The maximum usable level'], [/^L2\b/, 'The full-level output'], [/\bL1\b/g, 'the maximum usable level'], [/\bL2\b/g, 'the full-level output'], [/\bthe the\b/g, 'the'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
   // a tile's words as this page prints them, its codes put as the stimuli they were
@@ -307,7 +313,8 @@
     // (a DAC's crosstalk reading is the channel that heard it: its columns named by direction, as the cards and graph)
     const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
     const span = (sec.rows || []).length > 0 && (sec.rows || []).every((r) => String(r[2] || '') === '');
-    return `<table class="dt"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
+    // (a record's table: a reading's name wraps in its column, its figures each on one line: never wider than the page)
+    return `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
     + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (P.isFigure(String(r[1]).trim())
       // (one figure of both channels, as the stream's clock: centred across both columns, never under L alone)
       ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure for both channels" aria-label="${esc(String(r[1]) + ': one figure for both channels')}">${escNb(r[1])}</span></td>`
@@ -775,7 +782,7 @@
     if (sd.words) notes.push(sd.words);
     if (sd.checkedWords) notes.push(sd.checkedWords);
     (sd.restorePending || []).forEach((x) => notes.push('A restore waits: ' + (x.name || x.deviceName || x.deviceId || 'a device') + (x.why ? ', ' + x.why : '') + '.'));
-    return notes.map((t) => `<p class="muted cs-note">${esc(t)}</p>`).join('');
+    return notes.map((t) => `<p class="muted cs-note">${esc(P.plain(P.public(t)))}</p>`).join('');      // (in the page's words: no L1 or L2)
   };
   const dash = (x) => `<span class="dash">— (${esc(P.public(x.why || 'not given'))})</span>`;      // (a reason as the page says it: no clause)
   const asPlayedHtml = (page, p) => {

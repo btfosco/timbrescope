@@ -748,6 +748,9 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
         from . import present_pages as PP
         PP.dac_stimulus_names(stimuli)
         PP.dac_only_names(stimuli, res)
+        if page in CHECK:                              # (and the check's own parts: a bit toggled, the rate-check tone)
+            from . import present_check as PC
+            PC._names(stimuli, res)
     results = d.get("results") or []
     by_key: Dict[str, List[Dict[str, Any]]] = {}
     order: List[str] = []
@@ -989,7 +992,11 @@ SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts 
                  "X25 compression": "Compression against frequency", "X23 repeat": "Repeatability",
                  "S5 ultrasonic": "DSD: noise above the band", "S6 filter": "DSD: the low-pass filter",
                  "S12 lowpass": "DSD: readings with and without the low-pass", "S15 above band": "DSD: what the stream carries above the band",
-                 "S13 whose": "DSD: whose low-level noise", "S14 low level": "DSD: low-level linearity"}
+                 "S13 whose": "DSD: whose low-level noise", "S14 low level": "DSD: low-level linearity",
+                 "S1 reference": "DSD: its output at 0 dB SA-CD", "S9 polarity": "DSD: polarity",
+                 "S10 rates": "DSD: across rates", "S11 lock": "DSD: lock and switching",
+                 "Toggle": "Bits in use, by toggling", "Sublsb": "Tone smaller than one bit",
+                 "Dither": "How the path shortens words"}
 
 
 def _section_title(title: str) -> str:

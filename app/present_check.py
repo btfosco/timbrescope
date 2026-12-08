@@ -109,7 +109,6 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     notices and summary after)."""
     from . import dacviews as DV
     out = PR._dac(res, got, page="dac")
-    _names(out["stimuli"], res)
     by = {f["id"]: f for f in out["figures"]}
     d = res.get("dac") or {}
     rec = d.get("record") or {}
@@ -256,6 +255,8 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     out["figures"] = figs
     out["views"] = _views(out["views"])
     out["tables"] = _mains_table(res)
+    # (the path checks' own section of the record: each is a row of the summary, its words in its evidence)
+    out["record"] = [sec for sec in out.get("record") or [] if not str(sec.get("title")).startswith("Path checks")]
     for f in figs:
         if f["id"] == "powerLine" and out["tables"]:
             f["table"], f["rows"] = "mains", list(range(len(out["tables"][0]["rows"])))

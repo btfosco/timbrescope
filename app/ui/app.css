@@ -1037,3 +1037,6 @@ details.menu:not([open]) > .menu-items { display: none; }
 .cs-played .dash { color: var(--text-3); }
 .cs-moved { color: var(--warn); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .cs-note { margin: 6px 14px 10px; font-size: 12px; line-height: 1.45; }
+
+/* a record's table in Every reading and Detail: a reading's long name wraps, its figures stay whole, never wider than the page */
+.dt.rec { width: 100%; } .dt.rec th[scope="row"] { white-space: normal; overflow-wrap: break-word; } .dt.rec td.n { white-space: nowrap; }

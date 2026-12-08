@@ -508,3 +508,13 @@ def test_the_summary_the_window_draws_is_present_s_own():
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
     assert "summaryTableHtml" in js and "asPlayedHtml" in js and "P.dacSetNow" in js
     assert "'nmod', 'oob', 'lowlevel', 'jtest', 'dac'" in js
+
+
+def test_every_reading_names_each_section_and_signal_as_the_page_does_and_the_path_checks_once():
+    for name in ALL:
+        p = pres(name)
+        titles = [sec["title"] for sec in p["record"]]
+        assert not any(re.search(r"^S\d+ |^K\d|^X\d|^Toggle$|^Sublsb$|\(\d+(?:\.\d+)*\)", t) for t in titles), (name, titles)
+        assert not any(t.startswith("Path checks") for t in titles), name          # (each a row of the summary)
+        labels = [str(r[0]) for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Signal ")]
+        assert labels and not any(re.search(r"Signal (?:toggle|lowbits|sublsb|ratecheck|ladder|lowlevel)", x) for x in labels), (name, labels[:6])
