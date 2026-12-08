@@ -199,7 +199,8 @@ def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readab
     assert "passed" not in page.lower()
     assert page.index("cs-summary") < page.index('class="cards')                  # (the summary first, then the cards)
     for pth in PATHS[1:2]:
-        assert any(pth["detail"].split(":")[0][:30] in r for n, f, r in rows), pth  # (a check with no reason: its own first words)
+        # (a check with no reason: its own first words, the standard's L2 said as what it is on this page)
+        assert any(pth["detail"].split(":")[0][:30].replace("L2", "the full-level output") in r for n, f, r in rows), pth
     by = _cards(page)
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
     assert by["l1Dbfs"][0][1] == DT.num(L1, "dBFS")
