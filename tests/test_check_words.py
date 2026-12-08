@@ -213,7 +213,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     # what was seen in that record, named by its tone and the analyzer input range it was read on
     assert t.startswith("A dropout at 0 dBFS on the +18 dBV range: a splice in the samples"), t      # (one name: 0.11.0)
     assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
-    # the readings that hold that record, counted as "Every reading" counts them: a reading a row, both channels in it
+    # the readings that hold that record, counted as "Every reading" counts them: a reading a channel
     # (changed on purpose: it counted each channel, 36 beside the record's 18)
     assert "36 readings use this record; they are kept; their notes say so." in t, t
     assert "Measure again" in t
