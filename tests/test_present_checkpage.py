@@ -240,12 +240,13 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so_and_the_
     fs = by["#fullScale"]["per"]
     v = 1.99 * 10 ** (0.5 / 20)
     assert fs["L"]["value"] == pytest.approx(v) and fs["L"]["where"] == "from the maximum usable level and the output there: no gain measured"
-    assert by["compressionFs"]["per"]["LR"]["why"] == "not known without the gain and the output at the maximum usable level"
-    r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}, "R": {}}
+    # (the compression only where the run read it: never worked out from the gain and an output at another level)
+    assert "compressionFs" not in by
+    r = _planted(l1Dbfs=-6.0, l2V=1.0, l2VByChannel={"L": 1.0, "R": 1.0})
+    r["results"]["dac"].update(l1Dbfs=-6.0, l2V=1.0)
+    r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}, "R": {"gainDbVfs": 6.02}}
     by = {f["id"]: f for f in pres(r=r)["figures"]}
-    x = by["compressionFs"]["per"]["LR"]
-    assert x["text"] == T.num(20 * math.log10(1.99) - 6.02, "dB", signed=True)
-    assert x["where"] == "the output at the maximum usable level less the gain"
+    assert "compressionFs" not in by and not any("−6.02 dB" == c.get("text") for f in by.values() for c in f["per"].values())
 
 
 def test_a_dsd_check_is_in_db_sa_cd_with_its_output_at_0_db_sa_cd_and_names_no_dbfs():
@@ -441,7 +442,7 @@ def test_a_row_s_word_is_the_one_the_run_stored_its_reason_beside_it():
     p = pres("dc_clean")
     cont = next(x for x in p["summary"]["rows"] if x["family"] == "continuity")
     assert cont["labelWord"] == "inconclusive" and cont["found"] == "no break in 17 of 30 records"
-    assert cont["why"] == "13 of 30 could not show a slip" and "several" not in cont["why"]
+    assert cont["why"] == "10 could not show one frame, 3 none" and "several" not in cont["why"]
     rate = next(x for x in pres("dc_192k")["summary"]["rows"] if x["family"] == "rate")
     assert rate["labelWord"] == "inconclusive" and rate["why"] == "tone past the capture" and rate["do"].startswith("Capture at a higher rate")
     d = pres("dc_dsd")["summary"]["rows"]
@@ -687,7 +688,9 @@ def test_an_output_kept_only_in_channel_readings_keeps_its_cells_bounds_and_stan
     by = {f["id"]: f for f in pres(r=r)["figures"]}
     per = by["l2V"]["per"]
     assert per["L"]["value"] == pytest.approx(2.0, rel=1e-3) and per["L"]["alt"].endswith("dBu")
-    assert per["R"].get("bound") == "<" or per["R"]["standing"] in PR.STANDINGS
+    # (a bound keeps its "<" on its figure and before its dBV and dBu alike)
+    assert per["R"].get("bound") == "<" and per["R"]["text"].startswith("<"), per["R"]
+    assert per["R"]["alt"].startswith("< ") and " · < " in per["R"]["alt"], per["R"]["alt"]
 
 
 def test_a_level_s_own_reason_is_kept_where_the_run_gave_no_general_one():
@@ -745,7 +748,8 @@ def test_each_clock_figure_has_one_value_under_its_name_and_says_what_it_was_fit
     clock = {k: v for k, v in said.items() if re.match(r"(Clock|Timing)", k)}
     assert all(len(v) == 1 for v in clock.values()), clock
     sec = next(s for s in p["record"] if s["title"] == "Clock")
-    assert all(", fitted on " in r[0] for r in sec["rows"]) and len(sec["notes"]) == 1
+    # (each fit on one tone named by it; the drift over the run, a slope across its records, said so)
+    assert all(", fitted on " in r[0] or r[0].endswith("across its records") for r in sec["rows"]) and len(sec["notes"]) == 1
     assert all(not re.match(r"^\d", str(r[1])) for r in sec["rows"] if "ppm" in str(r[1]))      # (signed as the cards are)
     assert any(d[0] == "Fitted on" for d in next(f for f in p["figures"] if f["id"] == "clockPpm")["detail"])
 
@@ -788,3 +792,113 @@ def test_the_window_s_route_counts_the_shorter_set_s_checks_apart_from_the_run_s
         c.open_run(ids[name])
         line = c.results("dac")["present"]["summary"]["line"]["text"]
         assert "3 not played with the shorter set of checks" in line and "not checked" not in line, (name, line)
+
+
+
+# -- the closing patch ----------------------------------------------------------------------------------------------------
+
+def test_the_line_says_what_the_run_gives_for_the_pair_and_each_channel_s_volts_their_level():
+    r = rec("dc_clean")
+    d = r["results"]["dac"]
+    d["l1Dbfs"] = d["record"]["l1Dbfs"] = None                     # (the pair's withheld: R's ladder unread)
+    for p in d["results"]:
+        for x in p.get("readings") or []:
+            if x.get("key") == "l1Dbfs" and x.get("channel") == "R":
+                x["value"], x["reason"] = None, "its ladder was not read"
+            if x.get("key") == "l1Dbfs" and x.get("channel") == "":
+                x["value"] = None
+    line = pres(r=r)["summary"]["line"]["text"]
+    assert "usable to" not in line and "no maximum usable level for both channels" in line, line
+    r = rec("dc_clean")                                            # (unequal maxima: R's volts read at the pair's −1 dBFS)
+    d = r["results"]["dac"]
+    d["l1Dbfs"] = d["record"]["l1Dbfs"] = -1.0
+    for p in d["results"]:
+        for x in p.get("readings") or []:
+            if x.get("key") == "l1Dbfs":
+                x["value"] = {"L": -1.0, "R": 0.0}.get(x.get("channel"), -1.0)
+    p = pres(r=r)
+    cells = next(f for f in p["figures"] if f["id"] == "l1Dbfs")["per"]
+    assert "at −1 dBFS" in cells["R"]["alt"] and "at " not in cells["L"]["alt"].split(" · ")[0], cells
+    assert "usable to −1 dBFS on both channels" in p["summary"]["line"]["text"]
+
+
+def test_a_channel_s_full_scale_never_comes_from_the_other_channel_s_gain_and_one_channel_s_clock_is_its_own():
+    r = _planted(l2VByChannel={"R": 2.0})
+    r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}, "R": {}}
+    fs = next(f for f in pres(r=r)["figures"] if f["id"] == "#fullScale")["per"]
+    assert fs["R"]["where"].startswith("from the maximum usable level") and fs["R"]["value"] == pytest.approx(2.0 * 10 ** (0.5 / 20))
+    r = _planted(l2VByChannel={})
+    r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}}
+    clock = next(f for f in pres(r=r)["figures"] if f["id"] == "clockPpm")["per"]
+    assert list(clock) == ["L"], clock
+
+
+def test_the_lock_row_counts_moments_and_says_a_failed_lock_in_hiss():
+    r = rec("dc_dsd")
+    for p in r["results"]["dac"]["results"]:
+        for k in p.get("checks") or []:
+            if k["name"] == "lock and switching":
+                k["figures"]["channels"]["L"]["bursts"] = [1.25]
+                k["figures"]["channels"]["R"]["bursts"] = [1.26]          # (one moment, on both channels at once)
+    row = next(x for x in pres(r=r)["summary"]["rows"] if x["family"] == "dsdlock")
+    assert row["found"] == "out of lock 1 time on 3 tones", row["found"]
+    for p in r["results"]["dac"]["results"]:
+        for k in p.get("checks") or []:
+            if k["name"] == "lock and switching":
+                k["word"] = "failed"
+                for c in ("L", "R"):
+                    k["figures"]["channels"][c].update(bursts=[], thdnDb=-12.0)
+    row = next(x for x in pres(r=r)["summary"]["rows"] if x["family"] == "dsdlock")
+    assert row["label"] == "failed" and "no moment" not in row["found"] and "hiss" in row["found"], row["found"]
+
+
+def test_the_count_s_classes_a_played_check_missing_its_reading_and_a_procedure_never_built():
+    r = rec("dc_quick")
+    for p in r["results"]["dac"]["results"]:
+        for k in p.get("checks") or []:
+            if k["name"] == "level":                    # (the shorter set plays it: its reading missing is not "not played")
+                k.update(word="not shown", reason="not-measured")
+    r["results"]["checks"] = list(r["results"].get("checks") or []) + [
+        {"id": "not.built", "text": "Not built yet, shown as dashes: one reading", "level": "warn"}]
+    p = pres(r=r)
+    rows = {x["family"]: x for x in p["summary"]["rows"]}
+    assert rows["level"]["reason"] != "not-played" and "3 not played" in p["summary"]["line"]["text"]
+    assert rows["notbuilt"]["labelWord"] != "inconclusive", rows["notbuilt"]
+
+
+def test_the_record_s_words_say_what_the_record_says():
+    cont = next(x for x in pres("dc_clean")["summary"]["rows"] if x["family"] == "continuity")
+    assert cont["why"] == "10 could not show one frame, 3 none", cont["why"]
+    full = next(r_ for r_ in pres("dc_clean")["checkTable"]["run"] if r_["family"] == "continuity")["whyWords"]
+    assert "10 could not show a slip of one frame; 3 could show no slip at all" in full, full
+    sec = next(s_ for s_ in pres("dc_clean")["record"] if s_["title"] == "Clock")
+    over = next(r_ for r_ in sec["rows"] if "over the run" in r_[0])
+    assert "fitted on" not in over[0] and over[0].endswith("across its records")
+    assert NM.REASONS["one-crossed"]["why"] == "One channel's tone arrived on the other channel's input."
+    t = json.dumps(pres("dc_dsd")["record"], ensure_ascii=False)
+    assert "Lock and switching: not shown" not in t and "Lock and switching: not checked" in t
+
+
+def test_a_one_letter_code_is_never_put_into_a_person_s_own_words():
+    r = rec("dc_clean")
+    r["results"]["dac"]["record"].setdefault("answers", {})["shows"] = "n"
+    p = pres(r=r)
+    rows = {a["name"]: a for a in p["asPlayed"]}
+    assert rows["Filter or mode selected"]["run"] == "n"
+    assert PR._by_name("n", {"n": "a low-level tone"}) == "n"
+    assert PR._by_name("2^(n−1)", {"n": "a low-level tone"}) == "2^(n−1)"
+    assert PR._by_name("Signal n", {"n": "a low-level tone"}) == "Signal a low-level tone"
+
+
+def test_a_spectrum_kept_by_its_procedure_alone_keeps_its_view():
+    r = rec("dc_clean")
+    res = r["results"]
+    views = (res.get("graph") or {}).get("views") or {}
+    kept = [dict(s_, view="spectrum") for s_ in (views.get("spectrum") or {}).get("series") or []][:2] or [
+        {"key": "powerLine:L", "label": "L", "view": "spectrum", "x": [60.0, 120.0], "y": [-140.0, -141.0], "role": "measured", "channel": "L", "kind": "line"}]
+    for s_ in kept:
+        s_["key"] = "powerLine:" + str(s_.get("channel") or "L")
+    views.pop("spectrum", None)
+    p0 = next(p for p in res["dac"]["results"] if any(str(x.get("key", "")).startswith("powerLine") for x in p.get("readings") or []))
+    p0["series"] = list(p0.get("series") or []) + kept
+    assert "spectrum" in [v["id"] for v in pres(r=r)["views"]]

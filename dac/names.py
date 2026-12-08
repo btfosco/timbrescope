@@ -1272,7 +1272,7 @@ REASONS = {
                            "The left tone arrived on the right input and the right tone on the left.",
                            "Swap the leads at the DAC's outputs or the analyzer's inputs, then run again."),
     "one-crossed": _r("failed", "one on the other input", "One tone arrived on the other channel's input.",
-                      "One channel's tone arrived on the other channel's input; the other arrived on its own.",
+                      "One channel's tone arrived on the other channel's input.",
                       "Check that channel's lead and any routing or balance setting in the path."),
     "channels-mixed": _r("failed", "tone on both inputs", "A tone sent on one channel arrived on both inputs.",
                          "A tone sent on one channel arrived on both inputs, less than 20 dB apart.",

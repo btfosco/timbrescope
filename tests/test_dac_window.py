@@ -685,13 +685,12 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so(app):
     assert by["#fullScale"][0][1] == DT.num(fs, "V") and by["#fullScale"][0][2][0].startswith(DT.num(20 * math.log10(fs), "dBV", signed=True))
     assert "from the maximum usable level and the output there: no gain measured" in by["#fullScale"][0][2]
     figs = {f["id"]: f for f in p["figures"]}
-    assert figs["compressionFs"]["per"]["LR"]["why"] == "not known without the gain and the output at the maximum usable level"
-    # the gain without the check's own compression reading: the output at L1 less the gain, as [design 9.1] words it
+    # (since the closing patch of 0.14.0 the compression at full scale is shown only where the run read it: never
+    # worked out from a gain and an output read at another level)
+    assert "compressionFs" not in figs
     res["channels"] = {"L": {"gainDbVfs": GAIN}, "R": {}}
     figs = {f["id"]: f for f in _page(c, ctl, tmp, res)[1]["figures"]}
-    # (to the dB step, as dac.text prints it: −0.0429 dB reads −0.043)
-    x = figs["compressionFs"]["per"]["LR"]
-    assert x["text"] == DT.num(20 * math.log10(L2) - GAIN, "dB", signed=True) and x["where"] == "the output at the maximum usable level less the gain"
+    assert "compressionFs" not in figs
 
 
 def test_the_self_test_runs_a_page_once_by_the_button_the_bar_draws_for_it(app):
@@ -762,3 +761,19 @@ def test_an_unbalanced_dac_into_balanced_inputs_has_its_return_on_in_minus(app):
     leads = re.findall(r'<path d="M[\d.]+ [\d.]+ C[^"]*" style="([^"]*)"', svg)
     assert len(leads) == 4 and not any("stroke-dasharray" in s for s in leads)
     assert "each across IN+ and IN−" in html.unescape(ans["hook"])
+
+
+def test_the_window_never_puts_a_one_letter_code_into_a_person_s_words_or_a_formula(app):
+    """The dither check's signal "n": named where the words name a signal ("Signal n"), never a person's own "n" (a
+    filter they named so) nor the n of 2^(n−1)."""
+    c, ctl, tmp = app
+    st = ctl.state()
+    st.setdefault("current", {})["dac"] = "r0009"
+    body = ("QA.S.results.dac = { runId: 'r0009', results: { generic: 'dac' }, present: { v: 2, measurement: 'dac', source: 'dac',"
+            " stimuli: [{ id: 'n', name: 'a low-level tone in 16-bit words, dithered' }] } };"
+            " return { own: QA.present.named('dac', 'n'), formula: QA.present.named('dac', 'against 2^(n−1), half the code range'),"
+            " sig: QA.present.named('dac', 'Signal n') };")
+    ans = window_js(tmp, body, st, c.schema())
+    assert ans["own"] == "n" and ans["formula"] == "against 2^(n−1), half the code range", ans
+    assert ans["sig"] == "Signal a low-level tone in 16-bit words, dithered", ans
+

@@ -230,14 +230,15 @@ def test_the_dac_page_s_volts_sub_text_and_dsd_offset_keep_to_the_step(app):
            "dac": {"route": "Audio device", "device": {"name": "A DAC"}, "format": "PCM 48 kHz 24-bit", "paths": [], "headline": [], "results": [],
                    "record": {"l1Dbfs": -0.5, "l2V": v}, "clock": {}, "sentence": "", "l1Dbfs": -0.5, "l2V": v}}
     t = _check_figs(res, alt=True)
-    assert t["l2V"] == {"LR": ("1 V", sub)}, t["l2V"]
-    assert t["l1Dbfs"]["LR"][0] == "−0.5 dBFS" and t["l1Dbfs"]["LR"][1].startswith("1 V"), t["l1Dbfs"]       # (its volts: the output there)
+    # (a record whose channels block keeps the left alone: a record of that channel, its figures under L)
+    assert t["l2V"] == {"L": ("1 V", sub)}, t["l2V"]
+    assert t["l1Dbfs"]["L"][0] == "−0.5 dBFS" and t["l1Dbfs"]["L"][1].startswith("1 V"), t["l1Dbfs"]       # (its volts: the output there)
     # a DSD run: the offset and the reference output beside it
     res["dac"].update(format="DSD64 (DoP)", record={"l1DbSacd": 0.0000002, "l2V": v, "dsdOffsetDb": -0.0000004, "format": "DSD"}, l1DbSacd=0.0000002)
     t = _check_figs(res, alt=True)
-    assert t["dsdOffsetDb"] == {"LR": ("0.000 dB", "")}, t["dsdOffsetDb"]
-    assert t["#l1sacd"]["LR"][0] == "0.000 dB SA-CD", t["#l1sacd"]
-    assert t["#l2dsd"] == {"LR": ("1 V", sub)}, t["#l2dsd"]
+    assert t["dsdOffsetDb"] == {"L": ("0.000 dB", "")}, t["dsdOffsetDb"]
+    assert t["#l1sacd"]["L"][0] == "0.000 dB SA-CD", t["#l1sacd"]
+    assert t["#l2dsd"] == {"L": ("1 V", sub)}, t["#l2dsd"]
 
 
 def test_the_new_tiles_figures_keep_to_the_step(app):

@@ -549,7 +549,9 @@ def test_a_dac_only_page_whose_view_the_run_lacks_says_so_and_the_dac_checks_are
                    "paths": [{"name": "rate", "word": "confirmed", "detail": ""}, {"name": "dop", "word": "cannot tell", "detail": ""}]}}
     out = {}
     for lab in ("Levels", "Spectrum", "Checks", "Clock"):
-        body = ("QA.S.results.dac = { runId: 'x', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'dac'; QA.S.server.settings.dac.view = "
+        # (the run on show named as the window names it: the check page never draws a run it has let go)
+        body = ("QA.S.results.dac = { runId: 'x', results: " + json.dumps(res) + " }; QA.S.server.current = Object.assign({}, QA.S.server.current, { dac: 'x' });"
+                " QA.S.server.view.page = 'dac'; QA.S.server.settings.dac.view = "
                 + json.dumps(lab) + "; QA.S.ui.dacView = {}; QA.graph.invalidate(); QA.graph.render('dac'); var M = QA.graph.model();"
                 " return { v: QA.graph.dacView('dac'), m: M ? M.dacView : null, empty: document.getElementById('plotEmpty').innerHTML };")
         out[lab] = window(tmp, body, ctl.state(), c.schema())
@@ -559,6 +561,11 @@ def test_a_dac_only_page_whose_view_the_run_lacks_says_so_and_the_dac_checks_are
     for lab in ("Spectrum", "Clock"):
         assert out[lab]["m"] is None and out[lab]["empty"].startswith("Nothing to draw in this view for this run: it draws Levels"), out[lab]
     assert out["Checks"]["m"] is None and out["Checks"]["empty"] == "The path checks: DAC runs at the rate sent, confirmed; DSD arrives whole (DoP), cannot tell."      # the registry's names (changed on purpose), out["Checks"]
+    # the run let go (no run on show), its page's reply still on its way: the graph never draws it
+    body = ("QA.S.results.dac = { runId: 'x', results: " + json.dumps(res) + " }; QA.S.server.current = Object.assign({}, QA.S.server.current, { dac: null });"
+            " QA.S.server.view.page = 'dac'; QA.S.server.settings.dac.view = 'Levels'; QA.S.ui.dacView = {}; QA.graph.invalidate();"
+            " QA.graph.render('dac'); var M = QA.graph.model(); return { m: M ? M.dacView || M.kind || 'drawn' : null };")
+    assert window(tmp, body, ctl.state(), c.schema())["m"] is None
 
 
 # ---- every standing, interval, bound and volts beside a level, as the readings table prints them ---------------------

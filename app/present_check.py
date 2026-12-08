@@ -71,6 +71,15 @@ def _dbv_dbu(v: float, toward: Optional[str] = None) -> str:
             f"{T.num(20 * math.log10(v / math.sqrt(0.6)), 'dBu', signed=True, toward=toward)}")
 
 
+def _bound_alt(x: Dict[str, Any]) -> str:
+    """A volts cell's dBV and dBu, with its bound's "<" or ">" before each where the cell is a bound."""
+    b = x.get("bound") if x.get("bound") in ("<", ">") else ""
+    if not b:
+        return _dbv_dbu(float(x["value"]))
+    toward = T.UP if b == "<" else T.DOWN
+    return " · ".join(f"{b} {w}" for w in _dbv_dbu(float(x["value"]), toward).split(" · "))
+
+
 def _volts(v: float, where: str = "", standing: str = "measured", why: str = "") -> Dict[str, Any]:
     return PR.cell(float(v), W.volts(float(v)), "V", "dac", standing=standing, why=why, alt=_dbv_dbu(float(v)),
                    **({"where": where} if where else {}))
@@ -119,6 +128,10 @@ def run_channels(res: Dict[str, Any]) -> List[str]:
         for k in ("l2VByChannel", "gainDbVfsByChannel"):
             if _ok((rec.get(k) or {}).get(c)):
                 have.add(c)
+    if not have:
+        # (an older record whose readings name no channel: the channels its channels block keeps figures of; one
+        # alone is a record of that channel)
+        have = {c for c in ("L", "R") if any(_ok(v) for v in ((res.get("channels") or {}).get(c) or {}).values())}
     return [c for c in ("L", "R") if c in have] or ["L", "R"]
 
 
@@ -164,11 +177,14 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                   why="under the ladder's lowest step")} if _ok(under) else
                    {"LR": _dash(rec.get("l1Why") or "not found in this check")})
         # (its output there beside it, in volts with dBu, as the old tile had it: each channel's own where kept)
+        # (each channel's output was read at the pair's level, the lower channel's: beside a channel whose own
+        # maximum is higher, it says the level it was read at)
         out_by = {c: v for c, v in (rec.get("l2VByChannel") or {}).items() if _ok(v) and v > 0}
         for c, x in list(per.items()):
             v = out_by.get(c, val("l2V") if c == "LR" or not out_by else None)
             if _ok((x or {}).get("value")) and _ok(v) and float(v) > 0:
-                per[c] = dict(x, alt=f"{W.volts(float(v))} out · {T.num(20 * math.log10(float(v) / math.sqrt(0.6)), 'dBu', signed=True)}")
+                at = (f" at {T.num(float(l1), 'dBFS')}" if _ok(l1) and abs(float(x["value"]) - float(l1)) > 0.005 else "")
+                per[c] = dict(x, alt=f"{W.volts(float(v))} out{at} · {T.num(20 * math.log10(float(v) / math.sqrt(0.6)), 'dBu', signed=True)}")
         detail = [["Against", "a full-scale sine, RMS (dBFS)"]]
         if l1_known and len([c for c in per.values() if _ok((c or {}).get("value"))]) > 1:
             detail.append(["Later runs play to", f"the lower of the two channels, {T.num(l1, 'dBFS')}"])
@@ -180,7 +196,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     per = {} if dsd else _per_reading(by, "l2V")
     if _has_value(per):
         # (the readings as the run kept them, each channel's with its bound and standing; dBV and dBu beside its volts)
-        per = {c: (dict(x, alt=_dbv_dbu(float(x["value"]))) if _ok((x or {}).get("value")) and float(x["value"]) > 0 else x)
+        per = {c: (dict(x, alt=_bound_alt(x)) if _ok((x or {}).get("value")) and float(x["value"]) > 0 else x)
                for c, x in per.items()}
     elif l2_by:
         per = {c: _volts(l2_by[c]) for c in ("L", "R") if c in l2_by}
@@ -201,11 +217,16 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     fs_from = {c: levels.full_scale_from(c) for c in ("L", "R", "")}
     per = {}
     own = [c for c in chs if c in levels.gain_by or c in levels.l2_by]
+
+    def fs_own(c: str) -> Optional[float]:
+        if not c or c in levels.gain_by:
+            return levels.full_scale_v(c)
+        return levels._from_l2(c)                       # (its own output and L1: never the other channel's gain)
     for c in (own or [""]):
-        v = levels.full_scale_v(c)
+        v = fs_own(c)
         if v is not None and v > 0:
             per[c or ("LR" if len(chs) > 1 else chs[0])] = _volts(
-                v, "from the gain at −20 dBFS" if fs_from[c] == DV.FULL_SCALE_FROM_GAIN else
+                v, "from the gain at −20 dBFS" if (not c or c in levels.gain_by) and fs_from[c] == DV.FULL_SCALE_FROM_GAIN else
                 "from the maximum usable level and the output there: no gain measured")
     if not per and dsd:
         # (a DSD check: the PCM full scale its DoP check held the decoded tone against, as that check kept it)
@@ -282,13 +303,8 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                 False, next(order)))
         per = _per_reading(by, "compressionFs") or {c: _fig(chans[c]["compressionFs"], "dB", signed=True)
                                                     for c in ("L", "R") if _ok((chans.get(c) or {}).get("compressionFs"))}
-        if not per:
-            g = levels._gain("")
-            l2v = min(l2_by.values()) if l2_by else l2
-            per = ({"LR": _fig(20 * math.log10(l2v) - g, "dB", signed=True, where="the output at the maximum usable level less the gain")}
-                   if g is not None and _ok(l2v) and l2v > 0 else
-                   {"LR": _dash("not known without the gain and the output at the maximum usable level")})
-        figs.append(_figure("compressionFs", per, False, next(order)))
+        if per:                                         # (only where the run read it: never worked out here)
+            figs.append(_figure("compressionFs", per, False, next(order)))
         for k in ("powerLine", "powerLineReL2"):
             per = _per_reading(by, k)
             if per:
@@ -337,7 +353,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             _clock_section(sec)
         sec["rows"] = [[_rec_words(c) for c in row] for row in sec.get("rows") or []]
         sec["notes"] = [_rec_words(n) for n in sec.get("notes") or []]
-    out["record"] = tidy_record(out["record"])
+    out["record"] = tidy_record(out["record"], {x["id"]: x["name"] for x in out.get("stimuli") or []})
     for f in figs:
         if f["id"] == "powerLine" and out["tables"]:
             f["table"], f["rows"] = "mains", list(range(len(out["tables"][0]["rows"])))
@@ -554,9 +570,17 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
         if not ch:
             return ""
         tones = 1 + len(f.get("lockLookedAt") or [])
-        lost = sum(len(x.get("bursts") or []) for x in ch.values()) + len(f.get("lockLostElsewhere") or [])
-        return (f"no moment out of lock on {tones} tone{'s' if tones != 1 else ''}" if not lost else
-                f"out of lock {lost} time{'s' if lost != 1 else ''} on {tones} tone{'s' if tones != 1 else ''}")
+        on = f"on {tones} tone{'s' if tones != 1 else ''}"
+        # (a burst on both channels at once is one moment out of lock: the moments, by their times, merged within 50 ms)
+        times = sorted(float(t) for x in ch.values() for t in (x.get("bursts") or []) if _ok(t))
+        moments = [t for i, t in enumerate(times) if i == 0 or t - times[i - 1] > 0.05]
+        lost = len(moments) + len(f.get("lockLostElsewhere") or [])
+        if lost:
+            return f"out of lock {lost} time{'s' if lost != 1 else ''} {on}"
+        if row.get("label") == "failed":
+            return f"not locked {on}: the decoded tone sits in hiss" if any(
+                _ok(x.get("thdnDb")) for x in ch.values()) else f"no decoded tone {on}"
+        return f"no moment out of lock {on}"
     return ""
 
 
@@ -587,13 +611,15 @@ def _clock_section(sec: Dict[str, Any]) -> None:
     rows = []
     for r in sec.get("rows") or []:
         name, v = str(r[0]), r[1]
-        if part and name.startswith(("Clock", "Timing")):
+        if part and name.startswith(("Clock", "Timing")) and "over the run" not in name:
             name = f"{name}, fitted on {part}"
+        elif "over the run" in name:
+            name = f"{name}, across its records"
         if isinstance(v, str) and re.match(r"^\d", v) and re.search(r"ppm", v):
             v = "+" + v
         rows.append([name, v] + list(r[2:]))
     sec["rows"] = rows
-    sec["notes"] = ([f"Fitted on {part}, each against the analyzer's clock, of unknown accuracy."] if part else
+    sec["notes"] = ([f"Fitted on {part} (the drift over the run across its records), each against the analyzer's clock, of unknown accuracy."] if part else
                     [n for n in dict.fromkeys(sec.get("notes") or [])][:1])
 
 
@@ -616,7 +642,7 @@ def _listed(v: str) -> Dict[str, str]:
     return out
 
 
-def tidy_record(secs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def tidy_record(secs: List[Dict[str, Any]], names: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
     """Every reading on the check page, readable (nothing lost): the mains lines once (their table; the record's
     power-line section said the same), a row a signal for what the record keeps of each (its description, test level,
     input range, points, level figures and digest) in one table folded closed, last; "(by the method of AES17)" once in
@@ -669,7 +695,7 @@ def tidy_record(secs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 said.append("modulator: " + x["DSD modulator of"])
             if x.get("Note"):
                 said.append(x["Note"])
-            rows.append([sig, " · ".join(w for w in said if w), ""])
+            rows.append([(names or {}).get(sig, sig), " · ".join(w for w in said if w), ""])     # (a signal by its name)
         out.append({"title": "Each signal played", "rows": rows, "notes": [], "whole": True, "fold": True, "family": None})
     return out
 
@@ -696,6 +722,9 @@ def _rec_words(c):
     if m:
         w = NM.LABELS[PR.STORED_LABEL[m.group(1)]][1]
         c = w[:1].upper() + w[1:] + ": " + c[m.end():]
+    m = re.match(r"^([A-Z][^:;.]{2,40}): (confirmed|failed|cannot tell|not shown)\.?$", c)
+    if m:
+        c = f"{m.group(1)}: {NM.LABELS[PR.STORED_LABEL[m.group(2)]][1]}."
     for rx, put in _REC_WORDS:
         c = rx.sub(put, c)
     # (the Scarlet Book's annex cited in a bracket's tail, and a design section owning a figure: left out)
@@ -792,7 +821,14 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
         return xs.get("LR") or _chan_words(xs)
     top = card("#l1sacd") if dsd else card("l1Dbfs")
     out_v = text(card("#l2dsd") if dsd else card("l2V"))
-    if top and any(x.get("bound") in ("<", ">") for x in top.values()):
+    rec = d.get("record") or {}
+    pair = _first(d.get("l1Dbfs"), rec.get("l1Dbfs")) if not dsd else None
+    if not dsd and top and not _ok(pair) and not any(x.get("bound") in ("<", ">") for x in top.values()):
+        # (a channel's maximum with the pair's withheld: the line says only what the run gives for the pair)
+        said.append("no maximum usable level for both channels")
+    elif not dsd and _ok(pair) and len(top) > 1:
+        said.append(f"usable to {T.num(float(pair), 'dBFS')} on both channels" + (f", giving {out_v}" if out_v else ""))
+    elif top and any(x.get("bound") in ("<", ">") for x in top.values()):
         said.append(f"no step of the level ladder usable ({text(top)})")
     elif top:
         said.append(f"usable to {text(top)}" + (f", giving {out_v}" if out_v else ""))

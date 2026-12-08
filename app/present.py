@@ -1189,7 +1189,7 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
             # capture: nothing of its recording is read for it)
             # (an older run's spectrum kept only by its procedure, "jtestSpectrum:L", no part in its key: the same)
             if o["id"] == "spectrum" and (o["trace"] == "none" or page == "noise" or page in DAC_ONLY) and (
-                    (views.get("spectrum") or {}).get("series") or (page in DAC_ONLY and spectrum_keys)):
+                    (views.get("spectrum") or {}).get("series") or ((page in DAC_ONLY or page in CHECK) and spectrum_keys)):
                 o.update(trace="reduced", stimuli=None, per=None, reduced=None)
         if page == "noise" or page in DAC_ONLY:
             out = [o for o in out if o["id"] != "kept"]
@@ -1258,6 +1258,10 @@ def _by_name(text: str, named: Dict[str, str]) -> str:
         if code in WORD_CODES and text.strip() != code and not re.search(r"(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of|line of) $", text[:at]) \
                 and not text[m.end():].startswith(":"):
             return code
+        # (a one-letter code, the dither check's "n": named only where the words name a signal, never a person's own
+        # word or a letter of a formula)
+        if len(code) < 2 and not re.search(r"(?:record of|records of|around|Signal|Points of|Digest of|Level figures of) $", text[:at]):
+            return code
         # (one pass, so a name is never named again; and never inside the words of its own name already there:
         # "digital zero" stays itself, never "digital digital zero")
         for k in [i for i in range(len(name)) if name.startswith(code, i) and i > 0]:
@@ -1288,10 +1292,14 @@ STORED_LABEL = {"confirmed": "confirmed", "failed": "failed", "not shown": "miss
                 "noted": "noted", "not applicable": "none"}
 
 
+# the checks the shorter set of path checks does not play (app.dacsource: the word-length checks, only with "All")
+SHORT_SET_SKIPS = ("wordlength", "sublsb", "dither")
+
+
 def _stored_word(item: Dict[str, Any], word: str) -> None:
     """A check's label put back to the word the run stored (the check page's rule), its reason's words kept beside it."""
     label = STORED_LABEL.get(word)
-    if label is None or item.get("family") in ("limited", "own"):
+    if label is None or item.get("family") in ("limited", "own", "notbuilt"):     # (a standing, or never built: its own)
         return                                      # (a standing, not a check's word: its own label)
     mark, said = NM.LABELS[label]
     item.update(label=label, mark=mark, labelWord=said)
@@ -1308,9 +1316,14 @@ def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Di
         m = re.search(r"in (\d+) of (\d+) records", words)
         if m:
             ok_, of = int(m.group(1)), int(m.group(2))
-            rest = of - ok_
-            cell = f"{rest} of {of} could not show a slip" if rest else "no break shown"
-            why = f"No break in {ok_} of {of} records; {rest} could not show a slip of one frame or more." if rest else ""
+            # (each class as the record counts it: "10 could not show a slip of one frame; 3 could show no slip at all")
+            parts = [x.strip().rstrip(".") for x in words.split(";")[1:]
+                     if re.match(r"\s*\d+ (?:could not show|could show no slip|are not judged)", x)]
+            # (its cell short: "10 could not show one frame, 3 none")
+            short = [re.sub(r" could not show a slip of one frame$", " could not show one frame",
+                            re.sub(r" could show no slip at all$", " none", x)) for x in parts]
+            cell = ", ".join(short) if parts else "no break shown"
+            why = f"No break in {ok_} of {of} records; " + "; ".join(parts) + "." if parts else ""
             return {"cell": cell, "whyWords": why, "do": do}
     counts: Dict[str, int] = {}
     for c in codes:
@@ -1475,7 +1488,7 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
                 # (a path check keeps no reason of its own: the one its own figures say, where they say one; one that
                 # came back with none of the four words: no answer the program knows, never a word given it)
                 reason = "no-word" if k.get("word") not in VERDICTS else NM.path_reason(fam, word, f)
-            if check_page and reason == "not-measured" and short_set:
+            if check_page and reason == "not-measured" and short_set and fam in SHORT_SET_SKIPS:
                 reason = "not-played"                   # (the shorter set of path checks chosen: not played, no fault)
             item.update(_said(NM.describe(fam, word, reason, reasons)))
             if item["label"] == "unrecorded" and recorded:

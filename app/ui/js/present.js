@@ -127,6 +127,9 @@
       const s = ss.find((x) => x.id === id), name = s ? s.name : id, start = at + pre.length;
       // (a part whose code is a word, "floor", "square": named only where the words name a part, never "the floor")
       if (WORD_CODES.indexOf(id) >= 0 && t.trim() !== id && !/(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of|line of) $/.test(t.slice(0, start)) && t.charAt(start + id.length) !== ':') return all;
+      // (a one-letter code, the dither check's "n": named only where the words name a signal, never a person's own word
+      // or a letter of a formula)
+      if (id.length < 2 && !/(?:record of|records of|around|Signal|Points of|Digest of|Level figures of) $/.test(t.slice(0, start))) return all;
       // (the words of its own name before it already there: "digital zero" stays itself)
       for (let k = name.indexOf(id, 1); k > 0; k = name.indexOf(id, k + 1)) if (t.slice(Math.max(0, start - k), start).toLowerCase() === name.slice(0, k).toLowerCase()) return all;
       return pre + name;

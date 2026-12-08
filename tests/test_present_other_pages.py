@@ -34,7 +34,11 @@ def test_every_other_page_s_presentation_is_main_s(page):
             continue
         key = f"{n}|{page}"
         pr = PR.present(page, MK.got_of(r))
-        if key in MAIN and MK.digest(pr) != MAIN[key] and key not in MEANT:
+        if pr is None:
+            continue
+        if key not in MAIN:
+            differ.append(key + ": no baseline")      # (a presentation main gave none of is never passed over)
+        elif MK.digest(pr) != MAIN[key] and key not in MEANT:
             differ.append(key)
     assert differ == [], differ
 

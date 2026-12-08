@@ -41,7 +41,7 @@ MEASURE = r"""
   return { bad: QA.unreadable(), vh: vh, text: document.getElementById('tiles').innerText,
            evOpen: !!q('#tiles .cs-summary .ck-ev'), everyOpen: !!every, everyLen: every ? every.innerText.length : 0,
            foldClosed: every ? Array.prototype.every.call(every.querySelectorAll('details.rec-fold'), function (d) { return !d.open; }) : null,
-           cardOpen: !!q('#tiles .pc-detail, #tiles .pc.open, #tiles section.detail[data-fig]:not([aria-label="Every reading"])'), line: bottom(q('#tiles .cs-line')), head: bottom(q('#tiles .cs-table thead')),
+           cardOpen: !!q('#tiles section.detail[aria-label^="Detail of"]'), line: bottom(q('#tiles .cs-line')), head: bottom(q('#tiles .cs-table thead')),
            firstCard: bottom(cards[0]), names: names, chooser: bar ? bar.textContent.trim() : '', folded: panels,
            order: q('#tiles .cs-summary') && q('#tiles .cards') ? !!(q('#tiles .cs-summary').compareDocumentPosition(q('#tiles .cards')) & 4) : false };
 })()
@@ -80,6 +80,7 @@ def test_the_check_page_opened_and_each_of_its_tables_opened_is_read_whole(brows
     # (each click seen to open what it opens: never passed over)
     assert got[1]["evOpen"], name
     assert got[2]["everyOpen"] and got[2]["foldClosed"], name
+    assert got[3]["cardOpen"] and not got[3]["everyOpen"], name          # (a card's Detail opened in Every reading's place)
     if name == "dc_clean":                    # (Every reading of a clean check, its fold closed: readable, nothing lost)
         assert got[2]["everyLen"] < 15000, got[2]["everyLen"]
     opened = got[0]

@@ -946,11 +946,12 @@
       const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
       // a page drawn from its presentation says a run's summary in its words: no clause number or code
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
-      const noPath = (t) => (page === 'dac' ? String(t).replace(/\s*Path checked for [^.]*\.\s*/, ' ').trim() : t);
+      // (and never its kept list of checks by word, which names fewer checks than its page's table: its line says them)
+      const noPath = (t) => (page === 'dac' ? String(t).replace(/\s*Path checked for [^.]*\.\s*/, ' ').replace(/\s*In this run, [\s\S]*$/, '').trim() : t);
       const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.named(page, QA.present.plain(QA.present.public(x)))))
         // (the check page's words, a run's kept line included; never its old sentence of what the path was checked for,
         // false of a check that read the level and the channels too: its verdicts say what it checked)
-        : page === 'dac' && QA.present ? QA.present.checkPlain(QA.keptWords(x)).replace(/\s*Path checked for [^.]*\.\s*/, ' ').trim() : QA.keptWords(x));
+        : page === 'dac' && QA.present ? noPath(QA.present.checkPlain(QA.keptWords(x))) : QA.keptWords(x));
       // (the DAC check on show: its verdict line, as its page says it; never the stored sentence of what the path was
       // checked for, which its summary table says check by check)
       const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || (pr.results && pr.results.summary) || '') : (r.summary || ''));

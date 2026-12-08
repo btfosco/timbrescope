@@ -1858,6 +1858,8 @@
     const r = live ? live : QA.S.results[page];
     const res = r ? r.results : null;
     if (!res) return null;
+    // (the check page with its run let go, the reply still on its way: never the run let go drawn)
+    if (!live && page === 'dac' && r.runId && !((QA.S.server || {}).current || {})[page]) return null;
     const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
     if (!live && QA.present && QA.present.dac(page)) {
       if (view) return null;                         // a second pane: not drawn beside one tone of a DAC run
