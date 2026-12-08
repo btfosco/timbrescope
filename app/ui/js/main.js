@@ -7,6 +7,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let rev = -1;
   let viewAsked = null;                                       // the page this window last asked for, until a state shows it
+  let viewAskedAt = 0;                                        // when it asked: held three seconds at most, then the states' page wins
   QA.S.log = [];
   QA.S.cal = null;
   QA.S.ui.filmAll = false;
@@ -276,6 +277,7 @@
     const prev = QA.S.server;
     // (a state the server made before this window put another page on show, delivered after it: its view is the one
     // before, never put back over the one asked for; a state made since says the view itself)
+    if (viewAsked && Date.now() - viewAskedAt > 3000) viewAsked = null;   // (another program moved the page since: follow it)
     if (viewAsked && st.view) {
       if (st.view.page === viewAsked) viewAsked = null;
       else if (prev && prev.view) st.view = prev.view;
@@ -670,8 +672,10 @@
   const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
   async function setView(v) {
     viewAsked = v.page === 'project' ? 'session' : v.page;
+    viewAskedAt = Date.now();
     const r = await call(() => QA.put('/api/v1/view', v));
     if (!r) viewAsked = null;                                    // (refused: the states say the page again)
+    else if (viewAsked !== null && typeof r.page === 'string') viewAsked = r.page;   // (the page as the program names it)
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
