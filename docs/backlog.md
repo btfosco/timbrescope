@@ -4,14 +4,16 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 7 December 2026, at version 0.12.0.
+Last updated: 7 December 2026, at version 0.13.0.
 
 ## Next, in this order (decided 4 December)
 
-1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Step 6 is
-   released (0.11.0 and 0.12.0); next is step 7, the four DAC-only pages, then steps 8 to 10 as written.
+1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
+   and 7 are released (0.11.0 to 0.13.0); next is step 8, the DAC check page, then steps 9 and 10 as written.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
-   that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started.
+   that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
+   of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
+   timing tone and cannot be timed, so that part of Noise modulation gives no figure (the page says so).
 
 The owner's word to work down this list in order, at a measured pace, was given on 5 December.
 
@@ -35,6 +37,9 @@ The owner's word to work down this list in order, at a measured pace, was given 
       button's blue under dark words)
 - [x] 0.12.0 Noise & hum, Intermodulation and Readings over time in the same form, which completes step 6; a saved
       run of these pages opens at once; the sweep setting "Points" is "Steps"
+- [x] 0.13.0 The four DAC-only pages (Noise modulation, Out of band, Low-level signals, J-test and jitter) in the
+      same form, which is step 7; a saved run of them opens at once; what was measured with no figure is said apart
+      from what was not measured
 
 ## 1. The plan of record (issue #5), in order
 
@@ -54,7 +59,8 @@ The owner's word to work down this list in order, at a measured pace, was given 
   - [x] 6 the other six shared pages take the same form:
     - [x] Frequency sweep, Level sweep, Crosstalk sweep (0.11.0)
     - [x] Noise & hum, Intermodulation, Readings over time (0.12.0)
-  - [ ] 7 the four DAC-only measurement pages: Noise modulation, Out of band, Low-level signals, J-test and jitter
+  - [x] 7 the four DAC-only measurement pages: Noise modulation, Out of band, Low-level signals, J-test and jitter
+        (0.13.0)
   - [ ] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
         measured (today it can show "analysing…" with "not run" tiles under a finished run); the same verdict words
         as Level & distortion; no internal part names
@@ -103,7 +109,8 @@ The owner's word to work down this list in order, at a measured pace, was given 
     - [ ] the window copies a sweep's incoming points on every update (cost, not a fault)
   - Left from 0.12.0 (Noise & hum, Intermodulation, Readings over time). The first six are as in 0.11.1:
     - [ ] a run reopened with its spectrum zoomed asks for the spectrum again, which reads its recording
-    - [ ] while another run loads or fails to load, the run line, Limits and Other peaks still show the run before
+    - [ ] while another run loads or fails to load, Limits and Other peaks still show the run before (the run
+          line names the run being read since 0.13.0)
     - [ ] a kept live view, and an older run with no load stored, are drawn with today's external gain or load
     - [ ] a by-hand Readings over time run line gives a time that was not kept ("3 readings over 0:03")
     - [ ] the Noise & hum graph's caption names today's mains setting, not the run's
@@ -112,11 +119,26 @@ The owner's word to work down this list in order, at a measured pace, was given 
           and Run history's figure are at the analyzer's inputs (the page says which is which)
     - [ ] Level & distortion: its cards do not follow the Display units, and an axis change reloads the recording
     - [ ] a DAC's "other readings" table: a value the stream has once sits centred under L and R
-    - [ ] small drawing points: a long card name pushes its (i) to a line of its own; the standing word "between"
+    - [x] small drawing points (cured in 0.13.0): a long card name pushes its (i) to a line of its own; the standing word "between"
           says little alone; two cards word one standing differently ("limited by the analyzer's own noise",
           "limited by the analyzer"; 4.6 and 4.55 dB); the settings column's panels have different widths
     - [ ] not seen in a picture or a live session, only in tests: the noise card in dBu, live Noise & hum
     - [ ] a helper that names a limit's channels has no caller left in the program
+  - Left from 0.13.0 (the four DAC-only pages):
+    - [ ] a settings change that touches the analysis analyses an open saved run again while the window waits (as
+          in 0.12.0)
+    - [ ] a DAC run stopped half way is not kept, so these pages never show a part of a run
+    - [ ] before its first run a page in the shared form shows nothing (the old pages showed "not run" tiles)
+    - [ ] a card name's last word carries no hover line of its own (the (i) stands beside the name)
+    - [ ] a table can show four significant figures where two channels are put to one decimal place
+    - [ ] a record's note can say "The analyzer's own figure is not known here" on a run whose analyzer is
+          characterised
+    - [ ] on the simulated analyzer a dropout planted in a Low-level signals or J-test run is not seen by the
+          stream check (not looked into)
+    - [ ] the self-test's step that reads every page's figures has no test of its own that it fails when a page
+          with a run on show is skipped
+    - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
+          as jitter; the DSD pictures were made on the audio-device route
 - [ ] **5. Recipe UX**: Status column with colour states; Enable column, Abort step, dependents unticked with an
       Undo notice; the recipe page opens on start; live status in the left column and the top bar; reset on any new
       run; result headline only; rerun failed or aborted steps; an end summary table; a timed rest with Skip
@@ -135,8 +157,8 @@ The owner's word to work down this list in order, at a measured pace, was given 
 
 - [x] Q12, in part (4 December): the presentation steps (4.6 to 4.10) come first, before anything else.
 - [ ] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
-      Taken until answered: the written order, 7 to 10 (step 6 is released), which puts the DAC-only pages and
-      the DAC check page before the analogue-only pages; items 5 and 6 after step 10.
+      Taken until answered: the written order, 8 to 10 (steps 6 and 7 are released), which puts the DAC check
+      page before the analogue-only pages; items 5 and 6 after step 10.
 - [ ] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise): should
       that read as confirmed to within its bound?
 - [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.

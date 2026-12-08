@@ -3,6 +3,73 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.13.0, 7 December 2026: Noise modulation, Out of band, Low-level signals and J-test and jitter in the shared form
+
+**What changed.** The four pages only a DAC run plays are drawn like the other pages: the run's line, one line of
+flags, a notice only where there is something to do, at most four cards (one row, or two by two), a checks line that
+opens into tables, the graph, and "Every reading". Their tiles are gone.
+
+- Each card is a reading the run stored, named for what it reads, said where it was read and against what: the band,
+  the tone, the line's frequency and its offset from the tone, the range searched or summed. Noise modulation: the
+  loudest band of signal modulation noise against the tone. Out of band: the noise above the band, the image
+  products, the largest image, and the stop band's least attenuation with the range searched and what limited it.
+  Low-level signals: the tone with its waveform error, the staircase's smallest rise and largest step error, the
+  strongest idle line over the noise there. J-test and jitter: the largest line beside the tone and its control's,
+  the sidebands as jitter, and the skirt as jitter, RMS over the offsets summed. A DSD run: the noise above the band
+  in bands named by their frequencies and the DSD filter's 3 dB point; the second and third harmonics at
+  −60 dB SA-CD before their change between modulator profiles.
+- What a page reads band by band, tone by tone or line by line is a table under "Every reading" and in a card's
+  Detail: the signal-modulation bands, every level played, the images tone by tone, compression against frequency,
+  peaks between samples, the staircase step by step, each offset, each idle-tone signal, every J-test line beside
+  the tone with its control's, each sideband pair read as jitter (called jitter or not, and why not), the skirts. A
+  table's row says how its reading stands; both channels of a card or a row are given to the same decimal place.
+- What the run played and could give no figure for is said apart from what it never played ("Measured, no figure",
+  "Not measured in this run"), with one reason said once. On Noise modulation by test files the reason is that the
+  weak tones could not be timed on this route (see below).
+- A saved run of these pages opens as measured, at once: nothing of its recording is read. A run kept with no
+  result, or with an empty one, says so and offers "Analyse again now".
+- The parts these pages play are named by what they are ("20 kHz at −1 dBFS", "the J-test", "9.998 kHz at
+  −5 dBFS"). Design sections and check codes that stood in "Every reading" are said in words.
+- The graph offers the run's own views by short names: those the Graph setting lists first, the rest under "More",
+  "Clock" last. A view clicked on one run is that run's alone and gives way to a Graph chosen in the Display panel.
+- With a DSD format chosen, Noise modulation and J-test and jitter say that the page has no DSD form; Out of band
+  and Low-level signals fold the panels a DSD run does not use.
+- On every page in the shared form: a card's (i) stands beside its name, also where the name is long; a figure that
+  spans both channels says so to the keyboard as well; the settings column's panels are one width; "dB SA-CD",
+  "dB FS peak" and "LSB" stay whole; while another run is being read, the run's line names that run and nothing of
+  the run before is drawn; a check's long words are cut at a word, never inside one.
+- The window asks again, up to five times, for a run whose reply came for a selection since left or could not be
+  read, then says that the run could not be read. A page the window asked for is no longer taken back by an older
+  state of the program.
+
+Found and not cured here, because it is how the run is made and not how it is shown: with source "Test files", the
+tones of low-level noise modulation below −40 dBFS are written without a closing timing tone and cannot be timed, so
+that part of Noise modulation gives no figure on this route. The page says so.
+
+**How far readings move.** Nothing measured moves: every figure is a reading the run stored, with its bound and its
+standing; the stored record and the CSV are unchanged. Said otherwise than before:
+
+- a margin over the analyzer's own, or under the test signal's own, is given to a tenth and rounded toward what it
+  is measured from, each channel its own, the card giving the weaker channel's;
+- two channels of one card read to the same place ("< −91.0 dB" beside "< −91.1 dB"), a bound rounded outward;
+- a notice's count of the readings a faulty record touches, and "Every reading"'s count above its tables, count a
+  reading once for each channel, as "Every reading" marks them (a DSD low-level run's dropout: 33 readings, where
+  it said 18). This holds on every page of a DAC run: Level & distortion's notice said 18 readings where the same
+  page counted 36 readings not judged, and now says 36;
+- a jitter time is given in ps, ns or µs as the report gives it.
+
+**What programs read now.** `nmod`, `oob`, `lowlevel` and `jtest` results carry `analysis`, `gradedNow`,
+`drawnAgain` and `present` (kind "tables"), and `POST /api/v1/results/{nmod|oob|lowlevel|jtest}/analysis` sets their
+mode; their result keys and the stored record are unchanged. A run of them whose stored result is empty answers
+`noResults`, as one with none. `present` carries `judgesOwn` on these pages, `missing[].measured`, `views[].more`,
+and on tables `allRows` (a note every row shares); the names in `present.stimuli` and `present.views` differ as
+above; `recordShared[].count` counts a reading once for each channel. `results.appVersion` falls back to the run's
+own record where the project's list keeps none. The report (PDF) "as shown" takes these pages' stored results, as it
+does for the other seven pages. In the DAC record, "Input ranges" separates its parts with "; "; the DSD rates of a
+project's earlier runs are two rows ("Output at 0 dB SA-CD, by DSD rate", "Figures at each DSD rate"), with each
+bound's sign; a signal's row gives its parameters in words ("(offset 4190000 LSB)") and "undithered" where its notes
+say so; a check's shortened words end at a word with "…".
+
 ## Version 0.12.0, 7 December 2026: Noise & hum, Intermodulation and Readings over time in the shared form
 
 **What changed.** Noise & hum, Intermodulation and Readings over time are drawn like Level & distortion and the
