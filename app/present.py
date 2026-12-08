@@ -74,7 +74,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         return None                                 # (a page only the analyzer's generator plays: nothing of a DAC's)
     if m in ANALOGUE_ONLY:
         from . import present_analog as PA
-        out = PA.analogue(m, res, got)
+        out = PA.analogue(m, res, got, limits)
     elif m in CHECK:
         from . import present_check as PC
         out = PC.check(res, got)

@@ -104,7 +104,7 @@ EVERY = r"""
         return Array.prototype.reduce.call(r.children, function (a, c) { return a + (+c.getAttribute('colspan') || 1); }, 0) !== n; })
         .map(function (r) { return r.textContent.slice(0, 40); }); }) : [];
     return { everyChars: d ? d.innerText.length : 0, rows: d ? d.querySelectorAll('tbody tr').length : 0, sideways: wide,
-             cellsOff: [].concat.apply([], heads), ownLine: d ? d.querySelectorAll('table.dt.every .ev-at').length : 0 };
+             cellsOff: [].concat.apply([], heads), ownLine: d ? Array.prototype.filter.call(d.querySelectorAll('table.dt.every .ev-at-in'), function (x) { var td = x.closest('td'), lh = parseFloat(getComputedStyle(td).lineHeight) || 18; return x.getBoundingClientRect().top - td.getBoundingClientRect().top > lh; }).length + d.querySelectorAll('table.dt.every .ev-at').length : 0 };
 })()
 """
 
@@ -181,8 +181,6 @@ ROW_DETAIL = r"""
     return x.getAttribute('data-fig') === '%s'; });
   if (!b) return { found: false };
   b.focus();
-  b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  b.click();
   return { found: true, focused: document.activeElement === b };
 })()
 """
@@ -198,7 +196,9 @@ DETAIL_OF = r"""
                                           ("zout", "change1k", "at most 153.8 mW"), ("fr_noise", "coherenceMin", "Read over"),
                                           ("cmrr", "counted", "Came through")])
 def test_a_row_of_every_reading_opens_its_figure_s_detail(browser, tmp_path, name, fid, said):
-    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": ROW_DETAIL % fid}, {"wait": 400}, {"eval": DETAIL_OF}]
+    # (focused, then Enter alone, pressed as a person presses it: never a click beside it)
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": ROW_DETAIL % fid},
+             {"key": "Enter", "vk": 13, "text": "\r"}, {"wait": 400}, {"eval": DETAIL_OF}]
     got = [x for x in _measured(browser, tmp_path, name, (1280, 800), steps) if isinstance(x, dict)]
     assert got[0]["found"] and got[0]["focused"], got[0]
     assert got[1]["name"].startswith("Detail of ") and said in got[1]["text"], got[1]
@@ -234,3 +234,51 @@ def test_every_reading_says_where_a_figure_lies_and_each_channel_s_own_standing(
     t = [x for x in _measured(browser, tmp_path, name, (1440, 900), steps) if isinstance(x, str) and x][-1]
     for w in said:
         assert w in t, (name, w, t[:3000])
+
+
+def test_a_loudspeaker_taken_from_an_impedance_run_by_the_window_leaves_the_run_on_show_as_measured(browser, tmp_path):
+    """The window's own route (Your loudspeaker, from the Impedance run): the curve is chosen as Imported, the Output
+    impedance run on show stays as measured, nothing of its recording read, and the panel says the curve is used from
+    "Analyse again now" or the next run, never that the run on show worked it out."""
+    from app import engine as E
+    z, im = rec("zout"), rec("imp")
+    ctl, srv = serve_sweep(tmp_path, z)
+    seen = []
+    try:
+        a = ctl.session.add_run("imp", im["settings"], E.Raw("imp", 48000, {}), im["results"], im.get("verdict"))
+        zid = ctl.current["zout"]
+        ctl.open_run(a["id"])
+        ctl.open_run(zid)
+        ctl.set_view({"page": "zout"})
+        ctl.session.raw = lambda rid: seen.append(rid) or (_ for _ in ()).throw(AssertionError("read"))
+        steps = [{"eval": CLICK % "[data-act=speaker-run]"}, {"wait": 2500},
+                 {"eval": "({ spk: QA.settings().zout.spk, mode: QA.S.results.zout.analysis, said: document.getElementById('panels').textContent })"}]
+        got = [x for x in browser.run(srv.url + "/", 1440, 900, ready("zout"), steps) if isinstance(x, dict)][-1]
+        res = ctl.results("zout")
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert got["spk"] == "Imported" and got["mode"] == "as measured", got
+    assert "Not in the run on show, shown as measured: Analyse again now works it out" in got["said"], got["said"][-600:]
+    assert res["analysis"] == "as measured" and not res["results"].get("speaker") and not seen, (res["analysis"], seen)
+
+
+GRAPH_OF = r"""
+(function () {
+  var M = QA.graph.model() || {};
+  return { today: { ref: QA.settings().fr.ref, method: QA.settings().fr.method }, legend: document.querySelector('#graph') ? document.querySelector('#graph').textContent : '',
+           title: M.title || '', hint: M.hint || '', coherence: !!document.querySelector('#graph [data-set="fr.view"][data-v="Coherence"]') };
+})()
+"""
+
+
+@pytest.mark.parametrize("name", ("fr_ref", "fr_noise"))
+def test_a_saved_response_s_graph_follows_the_run_not_today_s_reference_or_method(browser, tmp_path, name):
+    """A run read against the right input, opened with Generator chosen today, draws L over R, as its figures give it; a
+    noise run opened with the log sweep chosen today still offers its Coherence."""
+    got = [x for x in _measured(browser, tmp_path, name, (1440, 900), [{"wait": 600}, {"eval": GRAPH_OF}]) if isinstance(x, dict)][-1]
+    assert got["today"] == {"ref": "Generator", "method": "Chirp"}, got["today"]          # (today's settings the other way)
+    if name == "fr_ref":
+        assert "IN L over IN R" in got["legend"] and "IN R (" not in got["legend"] and "relative to" not in got["hint"], got
+    else:
+        assert got["coherence"], got

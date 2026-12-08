@@ -111,7 +111,7 @@ COLLECT = r"""
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
                   log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(), alone: QA.unitsAsWritten(true), overflow: QA.cellsOverflow ? QA.cellsOverflow() : ['no check'],
-                  run: (function () { var r = document.querySelector('.bar [data-act=run]'), t = document.querySelector('.bar [data-act=run-mode]'); return { title: r ? r.getAttribute('title') : null, mode: t ? t.getAttribute('aria-pressed') : null, buttons: Array.prototype.map.call(document.querySelectorAll('.bar button'), function (x) { return x.textContent.trim(); }) }; })() };
+                  run: (function () { var r = document.querySelector('.bar [data-act=run]'), t = document.querySelector('.bar [data-act=run-mode]'); return { title: r ? r.getAttribute('title') : null, disabled: r ? r.disabled : null, modeOff: t ? t.disabled : null, mode: t ? t.getAttribute('aria-pressed') : null, buttons: Array.prototype.map.call(document.querySelectorAll('.bar button'), function (x) { return x.textContent.trim(); }) }; })() };
   }
   // fetched in slices, each by a run of its own: the driver's one line of output has a limit
   localStorage.setItem('test-words', JSON.stringify(out));
@@ -281,8 +281,9 @@ def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
             r = got["run"]
             assert not {"Single run", "Run repeatedly", "Once", "Repeat"} & set(r["buttons"]), (name, page, r["buttons"])
             if r["title"].startswith("Not read on a DAC project."):
-                # (since 0.15.0, the four pages only the analyzer's generator plays, on a converter project: no Run)
-                assert page in ("fr", "zout", "imp", "cmrr"), (name, page, r)
+                # (since 0.15.0, the four pages only the analyzer's generator plays, on a converter project: no Run, and
+                # no Until stopped, each disabled with the page's own line as its hover)
+                assert page in ("fr", "zout", "imp", "cmrr") and r["disabled"] is True and r["modeOff"] in (True, None), (name, page, r)
                 continue
             if r["mode"] is not None:
                 assert r["mode"] in ("true", "false")

@@ -188,6 +188,14 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     r2["verdict"] = dict(r2["verdict"], perChannel={"L": False, "R": True}, limit=0.6)
     d = fig(pres(r2, LIMITS_ON), "departure")["per"]
     assert d["L"]["why"] == "over the ±0.6 dB limit" and not d["R"]["why"]
+    # only this page's own limit marks a channel: another limit failing L leaves its departure unmarked; limits off, nothing
+    r3 = graded(rec("fr"))
+    r3["verdict"] = dict(r3["verdict"], perChannel={"L": False, "R": True}, ownPerChannel={"L": True, "R": True}, limit=1.0,
+                         more=[{"reading": "gain1k", "state": "fail", "passes": {"L": False, "R": True}}])
+    assert not any(c["why"] for c in fig(pres(r3, LIMITS_ON), "departure")["per"].values())
+    assert not any(c["why"] for c in fig(pres(r2, {"on": False, "fr": 0.1}), "departure")["per"].values())
+    # read against the right input only L is graded: R, the reference, is not shown under the verdict
+    assert set(fig(pres(graded(rec("fr_ref")), LIMITS_ON), "departure")["per"]) == {"L"}
     # the response at the frequencies named under Read at: a row each, relative, gain and phase
     t = p["tables"][0]
     assert [x[0] for x in t["rows"]] == ["20 Hz", "100 Hz", "1 kHz", "10 kHz", "20 kHz"]
@@ -206,7 +214,7 @@ def test_inside_the_limit_is_said_only_where_the_limit_is_in_force():
 def test_the_right_input_as_the_reference_names_l_over_r_and_leaves_the_reference_unjudged():
     r = graded(rec("fr_ref"))
     p = pres(r, LIMITS_ON)
-    assert rows(fig(p, "lOverR1k")) == ["L over R 0.00 dB"] and rows(fig(p, "lOverRMax"))[0].startswith("L over R 0.00 dB at ") and not has(p, "gain1k")
+    assert rows(fig(p, "lOverR1k")) == ["L over R 0.00 dB"] and rows(fig(p, "lOverRMax"))[0].startswith("L over R −0.0014 dB at ") and not has(p, "gain1k")
     assert fig(p, "lOverR1k")["card"] and rows(fig(p, "match1k")) == ["R−L 0.00 dB"]        # (signed R−L kept, as the old page had it)
     assert detail(fig(p, "phase20"))["Against"].startswith("L: against R, the reference; R: against the generator")
     assert detail(fig(p, "lOverRMax"))["Read over"] == "20 Hz to 20 kHz"
@@ -585,6 +593,41 @@ def test_a_cmrr_mark_inside_the_sweep_whose_tone_was_left_out_is_not_outside_the
     assert "not sorted" in pres(rec("fr"))["tables"][0]["note"]
 
 
+def test_the_closing_patch_s_small_points():
+    """The sweep's THD in per cent in its Detail; a clipped run's delay makes no claim about the device; L over R and the
+    match read against the right input to places enough to show their sign; the moved tone as its row says it."""
+    p = pres(rec("fr"))
+    C = rec("fr")["results"]["channels"]
+    assert detail(fig(p, "sweepThd"))["In per cent"] == f"L {PR._pct(C['L']['sweepThd1k'])}; R {PR._pct(C['R']['sweepThd1k'])}"
+    assert "In per cent" in detail(fig(p, "sweepThdMax"))
+    d = fig(pres(rec("fr_clipped")), "delay")["per"]
+    assert all(c["standing"] == "clipped" and "device" not in c["why"] for c in d.values()), d
+    q = pres(rec("fr_ref"))
+    assert rows(fig(q, "lOverRMax"))[0].startswith("L over R −0.0014 dB at ") and rows(fig(q, "matchMax"))[0].startswith("R−L +0.0014 dB at ")
+    moved = next(k for k in pres(rec("cmrr_iec"))["checks"] if "→" in k["evidence"]["words"])
+    assert moved["evidence"]["words"].endswith("63 Hz → 68.8 Hz") and moved["atNames"] == ["68.8 Hz"], moved["evidence"]["words"]
+
+
+def test_a_start_of_these_pages_on_a_dac_project_answers_with_the_page_s_own_reason(tmp_path):
+    from app.controller import ApiError, Controller
+    from app.store import Store
+    js = (ROOT / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    m = re.search(r"const ELSEWHERE = \{(.*?)\n  \};", js, re.S)
+    assert dict(re.findall(r"(\w+): '([^']*)'", m.group(1))) == PA.ELSEWHERE             # (the window's line, word for word)
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.connect()
+        c.new_project("DAC", {"dut": "none"})
+        c.patch_settings({"path": {"mode": "Unbalanced"}, "dac": {"source": "Test files", "player": "This computer"}})
+        for page in PA.PAGES:
+            with pytest.raises(ApiError) as e:
+                c.run(page)
+            assert ("Not read on a DAC project. " + PA.ELSEWHERE[page]) in str(e.value), (page, str(e.value))
+            assert "Analyzer outputs" not in str(e.value), (page, str(e.value))
+    finally:
+        c.shutdown()
+
+
 def test_a_mains_of_50_hz_names_its_own_mark():
     r = rec("cmrr")
     s = copy.deepcopy(r["settings"])
@@ -799,6 +842,33 @@ def test_an_added_mass_run_s_pairing_reads_no_recording_on_opening_any_page(tmp_
         c.open_run(f["id"])
         c.results("fr")
         c.state()
+        assert calls == {"analyse": 0, "raw": 0}, calls
+    finally:
+        c.shutdown()
+
+
+def test_a_pairing_that_moved_to_an_older_free_air_run_kept_before_its_readout_is_seen_reading_nothing(tmp_path, monkeypatch):
+    """The free-air run an added-mass run was paired with removed: the candidate is now an older free-air run kept before
+    its resonance figures were stored. That the pairing moved is known from its id alone, nothing loaded."""
+    from app import engine as E
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Pairing moved", {"dut": "device"})
+        free, mass = rec("imp"), rec("imp_mass")
+        old = copy.deepcopy(free)
+        old["results"].pop("ts", None)
+        o = c.session.add_run("imp", old["settings"], E.Raw("imp", 48000, {}), old["results"], old.get("verdict"))
+        f = c.session.add_run("imp", free["settings"], E.Raw("imp", 48000, {}), free["results"], free.get("verdict"))
+        mass["results"]["ts"]["pairedWith"] = f["id"]
+        b = c.session.add_run("imp", mass["settings"], E.Raw("imp", 48000, {}), mass["results"], mass.get("verdict"))
+        c.open_run(b["id"])
+        calls = _counting(monkeypatch, c)
+        assert c.all_changes()["imp"]["extras"] is False
+        c.delete_run(f["id"])
+        c.open_run(b["id"])
+        assert c.all_changes()["imp"]["extras"] is True and o["id"] != f["id"]
         assert calls == {"analyse": 0, "raw": 0}, calls
     finally:
         c.shutdown()

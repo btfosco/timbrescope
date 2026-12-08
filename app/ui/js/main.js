@@ -977,13 +977,13 @@
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Impedance curves (*.zma;*.txt;*.csv)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
     const r = await call(() => QA.api('PUT', '/api/v1/speaker', { path: d.path }));
-    if (r) { QA.toast('Your loudspeaker: ' + r.speaker.name + ', ' + r.speaker.points.length + ' points.'); QA.set('zout', 'spk', 'Imported'); }
+    if (r) QA.toast('Your loudspeaker: ' + r.speaker.name + ', ' + r.speaker.points.length + ' points.');     // (chosen as Imported by the import itself)
   });
   QA.on('speaker-run', async () => {
     const rid = QA.S.server.current.imp;
     if (!rid) return;
     const r = await call(() => QA.api('PUT', '/api/v1/speaker', { run: rid }));
-    if (r) { QA.toast('Your loudspeaker: ' + r.speaker.name + ', from Impedance run ' + rid + '.'); QA.set('zout', 'spk', 'Imported'); }
+    if (r) QA.toast('Your loudspeaker: ' + r.speaker.name + ', from Impedance run ' + rid + '.');
   });
   QA.on('speaker-remove', async () => { await call(() => QA.del('/api/v1/speaker')); });
   // The bench's parts: the list is the app's own, for every project

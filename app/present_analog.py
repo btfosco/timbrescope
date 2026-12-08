@@ -25,6 +25,15 @@ DASH = "—"
 MINUS = "−"
 PAGES = ("fr", "zout", "imp", "cmrr")
 TITLES = {"fr": "Frequency response", "zout": "Output & input impedance", "imp": "Impedance", "cmrr": "Common-mode rejection"}
+# why each of these pages is not read on a DAC project, and where instead (the window's ELSEWHERE, word for word)
+ELSEWHERE = {
+    "fr": "A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.",
+    "zout": "Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals "
+            "through the DAC: they are read in a project for an analogue device.",
+    "imp": "Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.",
+    "cmrr": "Common-mode rejection plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays "
+            "test signals through the DAC: it is read in a project for an analogue device.",
+}
 CARDS_MOST = 4                 # (two rows of two at 1280 by 800: the run line, the cards and the top of the graph in sight)
 PART = "Part"                  # the Impedance page's one column: the part on the jig, never a channel
 
@@ -170,8 +179,8 @@ def _points_figure(res: Dict[str, Any], n: int, order: float, what: str = "tones
 
 # == the analogue source =====================================================================================================
 
-def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
-    out = {"fr": _fr, "zout": _zout, "imp": _imp, "cmrr": _cmrr}[m](res, got)
+def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any], limits: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    out = {"fr": _fr, "zout": _zout, "imp": _imp, "cmrr": _cmrr}[m](res, dict(got, _limits=limits))
     for f in out["figures"]:
         hover, topic = help_of(m, f["id"], res.get("side") == "input")
         f.setdefault("hover", hover)
@@ -179,6 +188,7 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         f.setdefault("tile", f["id"])
     SW._merge_shown(out["figures"])
     checks = [PR._analogue_check(i, _plain_check(c), m) for i, c in enumerate(res.get("checks") or [])]
+    _said_like_rows(checks, res)
     for k in checks:                                 # (what a check of these pages kept without an id bears on)
         cid = str(k["id"]).rsplit(":", 1)[0]
         if cid in AFFECTS and not k.get("affects"):
@@ -209,6 +219,8 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
             for c in f["per"].values():
                 if isinstance(c, dict) and c.get("standing") in ("measured", "a bound", "below the noise"):
                     c["standing"] = "clipped"          # (its sign and its reason kept: "<10.7 Hz", beyond the sweep)
+                    if str(c.get("why") or "").startswith("the device adds"):
+                        c["why"] = ""                  # (never a claim about the device under "no figure here is the device's")
             if not f.get("count") and any((c or {}).get("standing") == "clipped" for c in f["per"].values()):
                 f["standing"] = "clipped"
         for k in checks:
@@ -231,6 +243,26 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         for x in f["per"].values())]
     _cards(out["figures"], {x["id"] for x in out["missing"]})
     return out
+
+
+def _said_like_rows(checks: List[Dict[str, Any]], res: Dict[str, Any]) -> None:
+    """A tone a check names as moved ("63 Hz → 68.9 Hz") said as its row says it: the frequency the run kept for it (the
+    check's `at`), rounded as everywhere else ("68.8 Hz"), never the check's own four figures rounded again."""
+    for k, c in zip(checks, res.get("checks") or []):
+        at = [float(x) for x in c.get("at") or [] if _ok(x)]
+        ev = k.get("evidence") or {}
+        words = ev.get("words")
+        if not at or not isinstance(words, str) or " → " not in words:
+            continue
+        it = iter(at)
+
+        def sub(mm):
+            nxt = next(it, None)
+            return f"{mm.group(1)} → {_hz(nxt)}" if nxt is not None else mm.group(0)
+        new = re.sub(r"(\d+(?:\.\d+)? k?Hz) → (\d+(?:\.\d+)? k?Hz)", sub, words)
+        ev["words"] = new
+        if k.get("whyWords") == words:
+            k["whyWords"] = new
 
 
 def _plain_check(c: Dict[str, Any]) -> Dict[str, Any]:
@@ -356,12 +388,12 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("lOverR1k", "L over R at 1 kHz", {"L over R": dash(str(res["referenceMissing"]))}, False, og,
                          detail=[["Read", "the right input as the reference; the readings are against the generator"]]))
     elif rel:
-        c = (PR.cell(-float(mt["at1kDb"]), _sg(-float(mt["at1kDb"]), 2), "dB", "db", standing="measured")
+        c = (PR.cell(-float(mt["at1kDb"]), _sg(-float(mt["at1kDb"]), _rel_dp(mt["at1kDb"])), "dB", "db", standing="measured")
              if mt and _ok(mt.get("at1kDb")) else dash("no reading"))
         figs.append(_fig("lOverR1k", "L over R at 1 kHz", {"L over R": c}, not LP, og,
                          detail=[["Read", "the right input as the reference"]]))
         if mt and _ok(mt.get("bandMaxDb")):
-            figs.append(_fig("lOverRMax", "L over R, largest", {"L over R": PR.cell(-float(mt["bandMaxDb"]), _sg(-float(mt["bandMaxDb"]), 2), "dB", "db",
+            figs.append(_fig("lOverRMax", "L over R, largest", {"L over R": PR.cell(-float(mt["bandMaxDb"]), _sg(-float(mt["bandMaxDb"]), _rel_dp(mt["bandMaxDb"])), "dB", "db",
                                                                                      standing="measured", where="at " + _hz(mt.get("bandMaxAt")) if _ok(mt.get("bandMaxAt")) else "")},
                              False, og + 0.1, detail=[["Read over", span], ["Read", "the right input as the reference"]]))
     else:
@@ -397,8 +429,14 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     against_ref = f"the gain at {_hz(ref_hz)}" + (f", on {riaa}" if riaa else "")
     V = got.get("verdict") if isinstance(got.get("verdict"), dict) else {}
     lim = V.get("limit") if _ok(V.get("limit")) else None
-    pc = V.get("perChannel") if isinstance(V.get("perChannel"), dict) else {}
+    # (the page's own limit alone, as its chip says it: never another limit's channels; nothing marked with limits off)
+    from . import limits as LM
+    now = got.get("_limits")
+    in_force = bool(V) and LM.in_force(V, now) and (now is None or bool(now.get("on", True)))
+    pc = V.get("ownPerChannel") if "ownPerChannel" in V else (V.get("perChannel") if not V.get("more") and not V.get("curve") else None)
+    pc = pc if isinstance(pc, dict) and in_force else {}
     partial = bool(pc) and any(v is False for v in pc.values()) and any(v is True for v in pc.values())
+    rel_ok = res.get("reference") == "Right input" and not res.get("referenceMissing")
 
     def flat(key):
         def cell(c, x):
@@ -418,7 +456,10 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     detail = [["Read over", span]] + ([["Smoothed", smoothed]] if smoothed else []) + (
         [["L and R", "L is L over R; R is the reference itself, against the generator"]] if res.get("reference") == "Right input" and not res.get("referenceMissing") else [])
     detail = [["Against", against_ref]] + detail
-    figs.append(_fig("departure", f"Largest departure from {_hz(ref_hz)}", per(departure), not LP, order3, short=f"over {span}",
+    dep = per(departure)
+    if rel_ok:                                      # (read against the right input only L is graded: R, the reference, is not shown under its verdict)
+        dep = {"L": dep.get("L") or dash("no reading")}
+    figs.append(_fig("departure", f"Largest departure from {_hz(ref_hz)}", dep, not LP, order3, short=f"over {span}",
                      detail=detail + [["Signed", "the lowest or the highest, whichever lies further from it; the run keeps no frequency for it"]],
                      graded=True))
     figs.append(_fig("flatMin", f"Response against {_hz(ref_hz)}, lowest", flat("flatMin"), False, order3 + 2, detail=detail))
@@ -460,10 +501,10 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("match1k", "Channel match at 1 kHz", {"R−L": dash("needs both channels")}, False, mo))
     if mt is not None or both:
         if not (rel and res.get("referenceMissing")):
-            figs.append(_fig("match1k", "Channel match at 1 kHz", {"R−L": PR.cell(mt["at1kDb"], _sg(mt["at1kDb"], 2 if rel else 3), "dB", "db", standing="measured")
+            figs.append(_fig("match1k", "Channel match at 1 kHz", {"R−L": PR.cell(mt["at1kDb"], _sg(mt["at1kDb"], _rel_dp(mt["at1kDb"]) if rel else 3), "dB", "db", standing="measured")
                                                                      if mt and _ok(mt.get("at1kDb")) else dash("needs both channels" if not mt else "no reading")},
                              False, mo, detail=[["Read", "right against left"]]))
-            figs.append(_fig("matchMax", "Channel match, largest", {"R−L": PR.cell(mt["bandMaxDb"], _sg(mt["bandMaxDb"], 2 if rel else 3), "dB", "db", standing="measured",
+            figs.append(_fig("matchMax", "Channel match, largest", {"R−L": PR.cell(mt["bandMaxDb"], _sg(mt["bandMaxDb"], _rel_dp(mt["bandMaxDb"]) if rel else 3), "dB", "db", standing="measured",
                                                                                    where="at " + _hz(mt.get("bandMaxAt")))
                                                                       if mt and _ok(mt.get("bandMaxDb")) else dash("needs both channels" if not mt else "no reading")},
                              False, mo + 0.1, detail=[["Read over", span]]))
@@ -512,16 +553,18 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             bound = x.get("sweepThdBound1k")
             up = (f"up to {_m(bound, 1)} dB with the harmonics unseen" if _ok(bound) and float(bound) - float(v) >= 1 else "")
             return PR.cell(float(v), _m(float(v), 1), "dB", "ratio", standing="measured", alt=PR._pct(v), why=up)
+        pct = "; ".join(f"{c} {PR._pct(C[c]['sweepThd1k'])}" for c in "LR" if on(c) and _ok(C[c].get("sweepThd1k")))
         figs.append(_fig("sweepThd", "THD from the sweep, at 1 kHz", per(thd), False, order3 + 13,
-                         detail=[["Counts", "H2 to H5; the Harmonics view shows every frequency"],
+                         detail=([["In per cent", pct]] if pct else []) + [["Counts", "H2 to H5; the Harmonics view shows every frequency"],
                                  ["A bound", "the sum of what each harmonic could hide under the noise"]]))
         if any(_ok(((C.get(c) or {}).get("sweepThdMax") or {}).get("db")) for c in "LR" if on(c)):
             def thd_max(c, x):
                 w = x.get("sweepThdMax") or {}
                 return (PR.cell(float(w["db"]), _m(w["db"], 1), "dB", "ratio", standing="measured", alt=PR._pct(w["db"]), where="at " + _hz(w.get("hz")))
                         if _ok(w.get("db")) else dash("no reading"))
+            pmx = "; ".join(f"{c} {PR._pct(C[c]['sweepThdMax']['db'])}" for c in "LR" if on(c) and _ok(((C[c].get("sweepThdMax")) or {}).get("db")))
             figs.append(_fig("sweepThdMax", "THD from the sweep, highest", per(thd_max), False, order3 + 13.1,
-                             detail=[["Counts", "H2 to H5, across the sweep"]]))
+                             detail=([["In per cent", pmx]] if pmx else []) + [["Counts", "H2 to H5, across the sweep"]]))
     if any("cohMean" in (C.get(c) or {}) for c in "LR"):
         figs.append(_fig("coherence", "Coherence, mean", per(lambda c, x: PR.cell(x["cohMean"], _m(x["cohMean"], 3), "", "ratio", standing="measured")
                                                      if _ok(x.get("cohMean")) else dash("no reading")),
@@ -599,6 +642,12 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         out["columns"] = [["L", "L over R"], ["R", "R, the reference"]]
         out["pageNote"] = "Read against the right input: L is L over R; R is the reference itself, against the generator."
     return out
+
+
+def _rel_dp(v: Any) -> int:
+    """L over R's places, and the match's read against the right input: two, as the run's own check gives them; four
+    where two would read nought, so its sign shows (−0.0014 dB, never 0.00 dB beside its opposite)."""
+    return 4 if _ok(v) and 0 < abs(float(v)) < 0.005 else 2
 
 
 def _between(a: float, b: float) -> str:

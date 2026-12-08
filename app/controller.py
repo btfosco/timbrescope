@@ -2409,9 +2409,12 @@ class Controller:
         if not isinstance(kept, dict) or "massG" not in kept:
             return False                               # no driver's resonance found: the pairing played no part
         free = self._free_air(rid, read=False)          # (never its recording: asked on every page's results)
-        if free is not None and free.get("unread"):
-            return False                               # (a free-air run kept before its readout: not known without reading it)
         now_id, now_fs = (free or {}).get("id"), (free or {}).get("fs")
+        if free is not None and free.get("unread"):
+            # a free-air run kept before its readout: its fs is not known without reading it, but whether it is the run
+            # paired with is
+            hit = re.search(r"\b[Rr]un (\S+?)[,)]", str(kept.get("unpaired") or ""))
+            return now_id != (kept.get("pairedWith") or (hit.group(1) if hit else None))
         if kept.get("pairedWith"):
             return now_id != kept["pairedWith"] or now_fs is None or round(float(now_fs), 3) != kept.get("freeFs")
         why = str(kept.get("unpaired") or "")
@@ -7897,6 +7900,9 @@ class Controller:
     def _plays_past_dac(self, m: str, s: dict) -> Optional[str]:
         """Why measurement m can't run under settings s that name a DAC as the source, or None: it plays from the
         analyzer's own outputs, which the DAC hookup leaves unconnected [design 12.3], so neither hookup covers it."""
+        if ST.dac_digital(s) and m in PR.ANALOGUE_ONLY:
+            from . import present_analog as PA            # (the page's own line: not read on a DAC project, and where instead)
+            return "Not read on a DAC project. " + PA.ELSEWHERE[m]
         if ST.dac_digital(s) and E.needs_tone(m, s) and not self._dac_run(m, s):
             return (f"{ST.TITLES.get(m, m)} plays from the analyzer's outputs, which the DAC hookup leaves unconnected: "
                     "choose Analyzer outputs under Where the signal comes from, and confirm that hookup, to run it.")
@@ -11516,6 +11522,9 @@ class Controller:
                     self.settings["speaker"] = {"name": (str(name or "Loudspeaker").strip() or "Loudspeaker")[:60], "points": SPK.check_points(points)}
                 except ValueError as e:
                     raise ApiError(400, "bad_curve", str(e))
+                # (a curve imported is the one used: chosen here, with the rest, never by a second change that would
+                # analyse the run on show again; as measured it stays so until "Analyse again now")
+                self.settings.setdefault("zout", {})["spk"] = "Imported"
             rid = self.current["zout"]
             if rid:
                 # a run on show as measured stays so, nothing of its recording read, the change said beside it, until

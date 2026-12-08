@@ -604,10 +604,14 @@
     return out;
   }
 
+  // Frequency response: a run's reference and the views its stimulus offers are the run's, as its figures give them
+  // (an older record without them: today's settings)
+  const frRef = (res, S) => (res && res.reference !== undefined ? res.reference === 'Right input' && !res.referenceMissing : S.ref === 'Right input' && !(res && res.referenceMissing));
+  const frCoh = (res, S) => (res && res.graph ? ['L', 'R'].some((c) => res.graph[c] && res.graph[c].coh) : S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1));
   function frModel(res, S, ovs, page) {
     const g = res.graph;
     const coh = S.view === 'Coherence';
-    const rel = S.ref === 'Right input' && !!g.rel && !coh;          // coherence is each input's own, against the noise
+    const rel = frRef(res, S) && !!g.rel && !coh;          // coherence is each input's own, against the noise
     const key = { Gain: 'gain', Phase: 'phase', 'Group delay': 'gd', 'Phase delay': 'pd', Coherence: 'coh' }[S.view];
     const played = playedOf(res);
     const lines = rel ? [{ c: 'L', d: g.rel, label: 'L/R' }] : ['L', 'R'].filter((c) => played.indexOf(c) >= 0 && g[c] && g[c].f.length).map((c) => ({ c, d: g[c], label: c }));
@@ -1557,7 +1561,7 @@
     const inp = res.side === 'input';
     M.title = { Impedance: inp ? 'Input impedance' : 'Output impedance', 'Damping factor': 'Damping factor', Phase: (inp ? 'Input' : 'Output') + ' impedance, phase', 'R and X': 'Resistance and reactance' }[view];
     M.hint = (logy ? 'log scale' : view === 'Phase' ? (inp ? 'negative: capacitive' : 'positive: inductive') : 'R solid, X dashed') + ' · log frequency' + (view === 'Damping factor' ? ' · against ' + res.nominal + ' Ω' : '');
-    M.chip = inp ? 'direct, then through ' + res.rsTotal + ' Ω in series · ' + f.length + ' tones each · read at the device’s output' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') + ' · ' + f.length + ' tones each';
+    M.chip = inp ? 'direct, then through ' + QA.ohms(res.rs || res.rsTotal) + ' in series' + (res.rs && res.rsTotal && res.rsTotal !== res.rs ? ', each leg' : '') + ' · ' + f.length + ' tones each · read at the device’s output' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') + ' · ' + f.length + ' tones each';
     return M;
   }
 
@@ -1629,7 +1633,7 @@
       return A;
     };
     M.title = loop ? 'Loop gain, Bode' : 'Bode';
-    M.hint = (loop ? 'loop gain in dB (solid, left) and its phase (dashed, right)' : 'gain in dB (solid, left) and phase in degrees (dashed, right)' + (S.norm === '1 kHz' && S.ref !== 'Right input' ? ' · gain relative to ' + QA.hzShort(res.refHz || 1000) : '')) + ' · log frequency';
+    M.hint = (loop ? 'loop gain in dB (solid, left) and its phase (dashed, right)' : 'gain in dB (solid, left) and phase in degrees (dashed, right)' + (S.norm === '1 kHz' && !frRef(res, S) ? ' · gain relative to ' + QA.hzShort(res.refHz || 1000) : '')) + ' · log frequency';
     return M;
   }
 
@@ -1869,9 +1873,7 @@
     }
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
-    // (an overlay as the page shows its run now: never the one made for a mode or a run since left while its new one is on
-    // its way, the key it was made for not the one now loading)
-    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live && !(o.loading && o.key !== o.loading));
+    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     const M = dispatch(page, res, S, ovs, cvId);
     // the views drawn from the signal itself take no External gain off (only the spectrum and Bands do): with one typed, said
     if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no external gain taken off';
@@ -2483,7 +2485,7 @@
     const res = r ? r.results : null;
     const played = playedOf(res);
     const legend = [];
-    const rel = page === 'fr' && S.ref === 'Right input' && !(res && res.referenceMissing);     // a reference that read nothing: no L over R
+    const rel = page === 'fr' && frRef(res, S);     // (the run's own reference; one that read nothing: no L over R)
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
     else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
       const on = chOn(c);
@@ -2505,7 +2507,7 @@
     else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
     else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
     else if (page === 'zout') {
       // (an input's impedance, on show or to come: no damping factor, nothing into a loudspeaker)
       const zr = QA.S.results.zout && QA.S.results.zout.results, input = zr ? zr.side === 'input' : QA.settings().zout.side === 'Input';

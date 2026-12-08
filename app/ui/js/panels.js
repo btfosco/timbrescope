@@ -827,6 +827,15 @@
       const what = R.seg('zout', 'side', 'The impedance of', [{ v: 'Output', label: 'Its output' }, { v: 'Input', label: 'Its input' }], 'zin', input ? 'From a known resistor put in series with the generator, read at the device’s output.' : 'From the change in level between two loads.');
       const series = [what, R.inp('zout', 'rs', 'Series resistor, each leg', 'Ω', 'zin', 'Near the impedance expected, so the output falls by about half. ' + (bal ? 'Balanced: one in each leg, ' + 2 * Z.rs + ' Ω in all.' : 'One in the signal conductor of each channel.')),
         R.txt('How', 'One pass direct, then the app waits, outputs off, while you put the resistors in; then the same pass again', 'var(--text-2)', 'zin')];
+      // (the loudspeaker as the run on show worked it out, or not: a curve chosen or replaced since, the run shown as
+      // measured, is used from "Analyse again now" or the next run, never said to be the run's)
+      const spkSaid = () => {
+        const zr = (QA.S.results.zout || {}).results, ch = ((QA.S.server.changes || {}).zout) || {};
+        const moved = ch.extras || (ch.applied || []).concat(ch.run || []).some((x) => x.group === 'zout' && x.key === 'spk');
+        if (!zr) return 'Worked out from the next run.';
+        return zr.speaker && !moved ? 'Worked out from the run on show: see Into a loudspeaker on the graph.'
+          : 'Not in the run on show, shown as measured: Analyse again now works it out, or the next run.';
+      };
       return [
         input ? panel('Series resistor', 'zin', series, [QA.ohms(Z.rs), 'var(--accent-weak)', 'var(--accent)'])
           : panel('Loads', 'zout_loads', [what].concat(loads), [ld(R1).split(' (')[0] + ' → ' + ld(R2).split(' (')[0], 'var(--accent-weak)', 'var(--accent)']),
@@ -838,7 +847,7 @@
           R.seg('zout', 'rin', 'The analyzer’s input across the load', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin',
             +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' : 'A floating or balanced output across IN+ and IN−.'),
           R.sel('zout', 'spk', 'Response into a loudspeaker', [{ v: 'Off', label: 'Not worked out' }, { v: 'Simulated 8 Ω', label: 'A simulated 8 Ω two-way' }, { v: 'Simulated 4 Ω', label: 'A simulated 4 Ω two-way' }, { v: 'Imported', label: S.speaker ? 'Yours: ' + S.speaker.name : 'Yours (import one)' }], 'zout_spk',
-            Z.spk === 'Off' ? 'From the impedance measured, what this output would do into a loudspeaker’s swinging impedance.' : Z.spk === 'Imported' && !S.speaker ? 'None imported yet: a ZMA text file, or an Impedance run of this project.' : 'Worked out from the run on show: see Into a loudspeaker on the graph.', Z.spk === 'Imported' && !S.speaker ? 'bad' : ''),
+            Z.spk === 'Off' ? 'From the impedance measured, what this output would do into a loudspeaker’s swinging impedance.' : Z.spk === 'Imported' && !S.speaker ? 'None imported yet: a ZMA text file, or an Impedance run of this project.' : spkSaid(), Z.spk === 'Imported' && !S.speaker ? 'bad' : ''),
           `<div class="row"><div class="row-label"><span>Your loudspeaker</span>${QA.infoBtn('zout_spk', QA.topicHover('zout_spk') || 'About your loudspeaker')}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file…</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance run on show (' + QA.S.server.current.imp + ') as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the impedance jig'}">Use a run of the Impedance page</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
           R.sel('zout', 'show', 'Graph shows', Z.side === 'Input' ? ['Impedance', 'Phase', 'R and X'] : ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker'], 'zout_show',
             { 'Into a loudspeaker': 'The response this output gives into the loudspeaker chosen above, against 1 kHz.', Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),

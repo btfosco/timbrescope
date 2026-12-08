@@ -2225,7 +2225,9 @@
           if (must && b2 && b2.getAttribute('aria-expanded') !== 'true') bad.push(w + '×' + h + ': ' + sel + ' did not open');
           // (and what it opens is there: a control still in place, its content drawn)
           if (must && !b2) bad.push(w + '×' + h + ': ' + sel + ' gone once clicked');
-          if (must && DAC_OPENS[sel] && !$(DAC_OPENS[sel])) bad.push(w + '×' + h + ': ' + sel + ' opened nothing');
+          // (the four pages' Checks bar opened: its rows there, a named check each, never an empty table)
+          const opens = ANALOGUE_PAGES.indexOf(pg) >= 0 ? Object.assign({ '[data-act="present-checks"]': '#tiles .checks th.ck-name' }, DAC_OPENS) : DAC_OPENS;
+          if (must && opens[sel] && !$(opens[sel])) bad.push(w + '×' + h + ': ' + sel + ' opened nothing');
           QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', ' + sel + ' open: ' + x));
         }
         for (const sel of (READ_AT_OPEN[pg] || []).slice().reverse()) { const b = $(sel); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); await frame(); }

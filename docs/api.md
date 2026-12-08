@@ -2585,7 +2585,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   `tone.channels`; corners kept before `corners.against` are against what the run's own `fr.bwRef` named.
   Frequency response's limit grades `departure`, the largest departure from the reference frequency (the lowest or
   the highest, whichever lies further, signed; the run keeps no frequency for it): `grade.figure` is `departure`, and
-  where one channel fails and the other passes, the failing channel's cell says "over the ±… dB limit". Figures by id:
+  where one channel fails and the other passes, the failing channel's cell says "over the ±… dB limit" (by this page's own limit alone, `ownPerChannel`, never
+  another limit's; nothing with limits off). Read against the right input only L is graded: `departure` has L alone. Figures by id:
   Frequency response `gain1k` or `lOverR1k` (to two places, as the run's line and its device-gain check), `departure`,
   `lo3`, `hi3`, `lo1`, `hi1` (a corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, and
   `lOverRMax`, `withinLo` and `withinHi` (only with the limit in force), `phase20`, `phase20k`, `gd20`, `match1k`,
@@ -2605,11 +2606,15 @@ below say, measurement by measurement, what is in it and which settings shape it
   "cannot tell" (inconclusive), a failure "failed", a note "noted", as the run stored them; the reasons these pages
   brought have keys of their own (`right-ref-missing`, `fr-stopped-early`, `cm-nothing-through` beside the converter's
   `reference-missing`, `stopped-early`, `nothing-through`), and each that is not confirmed says what to do where there
-  is something to do. A loudspeaker curve imported or cleared, like a setup's response correction, leaves an Output &
+  is something to do. `PUT /api/v1/speaker` with a curve also chooses it (`zout.spk` `Imported`). A loudspeaker curve
+  imported or cleared, like a setup's response correction, leaves an Output &
   input impedance run shown as measured so, nothing of its recording read, until analysed again; whether an added-mass
   Impedance run's pairing has moved is answered without loading any recording. On a converter project these four
   pages offer no Run, Until stopped or Check hookup (each disabled, its hover the page's line), draw no graph and no
-  Limits. Their result keys, their
+  Limits, and a run of one of them asked for there, by the API or a recipe, answers 409 `dac_source_set` with the
+  page's own line ("Not read on a DAC project. …"). A saved Frequency response run's graph draws its own reference and
+  offers the views its stimulus gave (L over R where it was read against the right input; Coherence for a noise run),
+  whatever is chosen today. Their result keys, their
   stored record and what the report and the CSV read are unchanged; the window no longer draws their tiles, the
   headline sentence over them or Frequency response's table under the graph.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
