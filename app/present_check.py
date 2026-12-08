@@ -309,8 +309,12 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         for c in (f.get("per") or {}).values():                # (a figure the run gave no standing has one)
             if isinstance(c, dict) and c.get("value") is not None and not c.get("standing"):
                 c["standing"] = "a bound" if c.get("bound") in ("<", ">") else "measured"
+            if isinstance(c, dict) and c.get("why") and c.get("why") == c.get("standing"):
+                c["why"] = ""                               # (its standing said once: never "not judged: not judged")
         g = PR._figure(f["id"], f["name"], f["per"], f["card"], f["order"])
         f["per"], f["standing"], f["why"] = g["per"], g["standing"], g.get("why") or f.get("why")
+        if f["why"] and f["why"] == f["standing"]:
+            f["why"] = ""                                   # (its standing said once)
         f["record"] = (by.get(f["id"]) or {}).get("record") or []
     figs.sort(key=lambda x: x["order"])
     for f in figs:                                    # (the clock: one figure of both channels, never a channel's)

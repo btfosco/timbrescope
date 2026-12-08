@@ -946,7 +946,8 @@
       const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
       // a page drawn from its presentation says a run's summary in its words: no clause number or code
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
-      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.minus(QA.present.named(page, QA.present.plain(QA.present.public(x))))
+      const noPath = (t) => (page === 'dac' ? String(t).replace(/\s*Path checked for [^.]*\.\s*/, ' ').trim() : t);
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.named(page, QA.present.plain(QA.present.public(x)))))
         // (the check page's words, a run's kept line included; never its old sentence of what the path was checked for,
         // false of a check that read the level and the channels too: its verdicts say what it checked)
         : page === 'dac' && QA.present ? QA.present.checkPlain(QA.keptWords(x)).replace(/\s*Path checked for [^.]*\.\s*/, ' ').trim() : QA.keptWords(x));

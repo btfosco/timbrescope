@@ -763,8 +763,8 @@
     // (what is not a check of this run, under the table: the polarity, the readings limited by the analyzer or signal)
     const notes = (s.notes || []).map((x) => {
       const r = t.run.concat(t.tone).find((y) => y.id === x.id), on = !!(r && opened && opened.run === runOf(page) && opened.id === x.id);
-      const name = tipped(`<b>${esc(x.name)}</b>`, x.hover || '') + (x.topic ? QA.infoBtn(x.topic, 'About ' + x.name) : '');
-      return `<div class="cs-note-row" data-row="${esc(x.id)}"><span class="cs-note-text">${name}: ${escNb(QA.present.named(page, x.text || ''))}</span>${r ? evBtn(x, on) : ''}</div>`
+      const name = tipped(`<b>${esc(x.name)}:</b>`, x.hover || '') + (x.topic ? QA.infoBtn(x.topic, 'About ' + x.name) : '');
+      return `<div class="cs-note-row" data-row="${esc(x.id)}"><span class="cs-note-text">${name} ${escNb(QA.present.named(page, x.text || ''))}</span>${r ? evBtn(x, on) : ''}</div>`
         + (on && r ? `<div class="ck-ev cs-note-ev">${evidenceHtml(page, p, r)}</div>` : '');
     }).join('');
     return `<section class="cs-summary${(s.rows || []).some((x) => x.label === 'failed') ? ' bad' : ''}" aria-label="The check, in short">${line}${table}${notes ? `<div class="cs-notes">${notes}</div>` : ''}${tipsHtml()}</section>`;
