@@ -137,10 +137,11 @@
   const CITED = /\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)(?:[;,] (?:\d+\.\d+(?:\.\d+)*[a-z]?(?: item \d+)?))*\)|\s*\(SB [A-Z](?:\.\d+)*\)/g;
   const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*/g;
   const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
-  const CITED_TAIL = /,\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))/g, NAMED_BY = /(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])/g;
+  const CITED_TAIL = /,\s(?:clauses?\s)?(?:\d+(?:\.\d+)+[a-z]?|SB [A-Z](?:\.\d+)*)(?=\))/g, NAMED_BY = /(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])/g;
+  const SECTION_OWNS = /\b\d+\.\d+(?:\.\d+)?'s (?=\d)/g;        // (present._SECTION_OWNS)
   const PAGE_REF = /\s*\[[A-Z][^\]]*?\bpp?\.\s?\d+[^\]]*\]/g, SECTION_SAYS = /\s*\(\d+\.\d+(?:\.\d+)* (?:reads|item|items|and)\b[^()]*\)/g;
   // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
-  P.public = (t) => String(t).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(PAGE_REF, '').replace(SECTION_SAYS, '').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
+  P.public = (t) => String(t).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(PAGE_REF, '').replace(SECTION_SAYS, '').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(SECTION_OWNS, 'the ').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
   // a reading's label or note in a bench user's words where the record names its method in the program's own terms,
   // and a level relative to L1 said as what L1 is (the record itself keeps its words)
   const PLAIN = [[/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
@@ -452,14 +453,17 @@
     const body = figs.map((f) => {
       const per = f.per || {}, ks = Object.keys(per);
       // (a figure both channels share, LR, under each; one of another kind, R−L or a count, across the two, named)
-      const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count);       // (a count, or words: once, across)
+      // (a count, words, or one figure of both channels that no channel reads apart, the clock's: once, across)
+      const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count || f.both);
       const cells = one ? `<td class="${f.count && ks[0] === 'LR' && !/^\d+$/.test(String(per.LR.text)) ? 'w' : 'n'}" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
         : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}</td>`).join('');
       const ws = ks.map((k) => [k, String((per[k] || {}).where || '').replace(/^(read )?at /, '')]).filter((x) => x[1]);
       const where = new Set(ws.map((x) => x[1])).size > 1 ? ws.map((x) => x[0] + ' ' + x[1]) : ws.slice(0, 1).map((x) => x[1]);
       const st = Array.from(new Set(ks.map((k) => standWords(f, k)).filter(Boolean)));
       // (a page of tables: the card's own reason where it gives one, the weaker channel's, never both channels' at length)
-      const why = p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : Array.from(new Set(ks.map((k) => (per[k] || {}).why).filter(Boolean)));
+      // (each channel's own reason named by its channel where the two differ: never two ranges side by side unnamed)
+      const whys = ks.map((k) => [k, (per[k] || {}).why]).filter((x) => x[1]), differ = new Set(whys.map((x) => x[1])).size > 1;
+      const why = p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : differ ? whys.map((x) => (x[0] === 'LR' ? '' : x[0] + ': ') + x[1]) : Array.from(new Set(whys.map((x) => x[1])));
       if (compact) {
         // (a page only a DAC plays: each channel's place under its own figure, its standing and reason in one column, so
         // the table fits the page's width with no sideways scroll)
@@ -751,9 +755,10 @@
       case 'player': return v(d.source === 'Test files' ? d.player : null, 'not on this route');
       case 'about': return v(sd.device && sd.device.about, '');
       // (what a later run of this DAC and format takes now: the project's last check's, or the level sweep's for DSD)
-      case 'l1now': return v(finite(sd.l1Dbfs) ? QA.dacNum(+sd.l1Dbfs, 'dBFS') + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l1Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
+      // (a PCM level beside a DSD format set now, or the other way: not this format's, said so)
+      case 'l1now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(finite(sd.l1Dbfs) ? QA.dacNum(+sd.l1Dbfs, 'dBFS') + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l1Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'l2now': return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
-      case 'hinow': return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
+      case 'hinow': if (d.format !== 'DSD') return { t: null, why: 'a PCM format is set now' }; return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
       case 'shownRate': case 'volume': case 'shows': return v(d[key], 'not given');
       case 'shownFormat': return v(d.shownFormat === 'Not asked' ? null : d.shownFormat, 'not asked');
       case 'fullScaleV': return v(+d.fullScaleV > 0 ? QA.si(+d.fullScaleV, 'V') : null, 'not given');

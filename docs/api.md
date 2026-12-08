@@ -2542,7 +2542,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   bound "< … dBFS" under the ladder's lowest step, or a dash with its recorded reason), `l2V` (the output there, volts
   with dBV and dBu in `alt`), `#fullScale` (from the gain at −20 dBFS, else from L1 and L2, said in `where`; the maker's
   figure in its `detail`), `clockPpm`, `#drift`, `#sigma`, `gainDbVfs`, `compressionFs` (where not read, the output at L1
-  less the gain), `powerLine`, `powerLineReL2`; a DSD run's `#l1sacd`, `sacdV`, `dsdOffsetDb`, `#l2dsd`, `dsdPolarity`.
+  less the gain), `powerLine`, `powerLineReL2`; a DSD run's `#l1sacd`, `sacdV`, `dsdOffsetDb`, `#l2dsd`, `dsdPolarity`;
+  `figures[].both` marks one figure of both channels that no channel reads apart (the clock's).
   Table `mains` (the mains lines on digital zero by frequency). `present.views`: `clock`, `spectrum` (the mains on
   digital zero), `levels`, `clock-s-ns`, each kept view by what it draws. A path check that keeps no reason of its own
   (read-back, rate, word length, the tone under one bit, how the path shortens words, channels, DoP, de-emphasis) has

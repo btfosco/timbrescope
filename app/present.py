@@ -184,8 +184,10 @@ _CITED = re.compile(r"\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?
 _CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*")
 # a clause number at the end of a bracket ("(it has not been characterised, 7.6)"), and one naming a thing ("the 6.7.3
 # toggle"): left out, the words round it kept
-_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))")
+_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?(?:\d+(?:\.\d+)+[a-z]?|SB [A-Z](?:\.\d+)*)(?=\))")
 _NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])")
+# a design section owning a thing ("read after 9.2's 50 kHz low-pass"): the thing, never its section
+_SECTION_OWNS = re.compile(r"\b\d+\.\d+(?:\.\d+)?'s (?=\d)")
 # what a record keeps to find itself by, never printed: a reading's key beside its label, a header's file name
 _RECORD_KEYS = re.compile(r"(?:(?<=^)|(?<=; ))(?:key|manifest): [^;]*(?:; |$)")
 _KEEP = ("id", "family", "stimulus", "check", "affects", "measurement", "runId", "created", "source", "metric", "figure")
@@ -222,7 +224,7 @@ def public(text: str) -> str:
         text = rx.sub(put, text)
     text = _SECTION_SAYS.sub("", _PAGE_REF.sub("", text))
     t = _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _CITED_TAIL.sub("", _DECIDED.sub("", text))))
-    return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", t)))
+    return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", _SECTION_OWNS.sub("the ", t))))
 
 
 def _public(v: Any, key: str = "") -> Any:

@@ -2509,7 +2509,8 @@
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
     else if (page === 'imd') views = QA.settings().imd.std === 'Multitone' && QA.settings().imd.mode === 'Single' ? seg('view', ['Spectrum', 'Distortion against frequency']) + (S.view === 'Distortion against frequency' ? ' ' + seg('mtRef', ['All the tones', 'Each tone']) : '') : '';
-    else if (page === 'xtalk' || page === 'cmrr') views = '';
+    // (a page only a DAC plays, and its check page, with no DAC result on show: no views to offer, never another page's)
+    else if (page === 'xtalk' || page === 'cmrr' || QA.DAC_ONLY.indexOf(page) >= 0) views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
     else {
       const sch = QA.S.schema && QA.S.schema.groups[page] && QA.S.schema.groups[page].show;

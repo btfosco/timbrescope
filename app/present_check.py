@@ -251,6 +251,8 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         f["per"], f["standing"], f["why"] = g["per"], g["standing"], g.get("why") or f.get("why")
         f["record"] = (by.get(f["id"]) or {}).get("record") or []
     figs.sort(key=lambda x: x["order"])
+    for f in figs:                                    # (the clock: one figure of both channels, never a channel's)
+        f["both"] = f["id"] in ("clockPpm", "#drift", "#sigma")
     out["figures"] = figs
     out["views"] = _views(out["views"])
     out["tables"] = _mains_table(res)
