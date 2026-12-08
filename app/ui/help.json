@@ -1814,11 +1814,11 @@
    ]
   },
   "fr_marks": {
-   "hover": "Frequencies whose gain and phase are listed under the graph.",
+   "hover": "Frequencies whose gain and phase Every reading lists.",
    "title": "Read at your frequencies",
    "paras": [
-    "The gain and phase at the frequencies you list, in the table under the graph: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash. So does one that falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz (a stepped sweep’s top tones, where the analyzer’s converters roll off), unless one of them lies within 5 % of it: then that point is read and named.",
-    "Click a heading to sort the rows by that column."
+    "The gain and phase at the frequencies you list, in Every reading, as the response at your frequencies: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash. So does one that falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz (a stepped sweep’s top tones, where the analyzer’s converters roll off), unless one of them lies within 5 % of it: then that point is read and named.",
+    "The rows keep the order of the list as typed."
    ]
   },
   "fr_gate": {
@@ -4509,13 +4509,13 @@
   "card_fr_corners": {
    "title": "Frequency response: Bandwidth corners",
    "paras": [
-    "Where the response has fallen 3 dB below the passband (its median, or the gain at 1 kHz as Corners against says), read outward from the reference frequency at each end; and where it first strays 1 dB either way. A corner past the sweep's end is a bound: beyond the first or last frequency played."
+    "Where the response has fallen 3 dB below the passband (its median, or the gain at the reference frequency as Corners against says), read outward from the reference frequency at each end; and where it first strays 1 dB either way. A corner past the sweep's end is a bound: beyond the first or last frequency played."
    ]
   },
   "card_fr_flat": {
    "title": "Frequency response: Response, lowest and highest",
    "paras": [
-    "How far the gain moves from its value at the reference frequency, lowest and highest, over the part of 20 Hz to 20 kHz the sweep covers, on the curve as smoothed. With a limit set, these are what it grades."
+    "How far the gain moves from its value at the reference frequency, lowest and highest, over the part of 20 Hz to 20 kHz the run covers, on the curve as drawn. The largest departure is whichever lies further, signed, and is what a limit set on it grades."
    ]
   },
   "card_fr_within": {
@@ -4527,7 +4527,7 @@
   "card_fr_match": {
    "title": "Frequency response: Channel match",
    "paras": [
-    "Right against left from the same sweep: the gain at 1 kHz and the largest difference across the band, with where; and the phase between them, largest and at 10 kHz, what sets the stereo image. Each needs both channels played."
+    "Right against left from the same run: the gain at 1 kHz and the largest difference across the band, with where; and the phase between them, largest and at 10 kHz, what sets the stereo image. Each needs both channels played."
    ]
   },
   "card_fr_phase": {
@@ -4575,7 +4575,7 @@
   "card_zout_z": {
    "title": "Output impedance: Output impedance",
    "paras": [
-    "The output's Thevenin impedance, from how far the level falls between the two loads, the analyzer's input across them taken into account. It is given at 1 kHz, at the sweep's lowest and highest tones, and at its largest, with where."
+    "The output's Thevenin impedance, from how far the level moves between the passes' loads (one may be no load), the analyzer's input across them taken into account. It is given at 1 kHz, at the sweep's lowest and highest tones, and at its largest, with where."
    ]
   },
   "card_zout_df": {

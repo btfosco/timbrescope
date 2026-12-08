@@ -2576,24 +2576,40 @@ below say, measurement by measurement, what is in it and which settings shape it
   on the jig, never of a channel: their `per` key is `Part`, and `present.columns` is `[["Part", "The part"]]`; a
   response read against the right input names its columns `[["L", "L over R"], ["R", "R, the reference"]]` and says so
   once in `present.pageNote`. `present.compact` (true on these pages) asks for Every reading's compact table: where a
-  figure was read under it, its standing and reason in one column. A run whose input clipped has every figure's
-  standing `clipped` (its value kept), `present.pageNote` saying it once. A run of one channel has no cell for the
-  other, and `present.columns` names its one channel.
-  Frequency response's limit grades two figures alike, the response's lowest and highest: `present.grade.figures`
-  names both (`grade.figure` the first, as before). Figures by id: Frequency response `lo3`, `hi3`, `lo1`, `hi1` (a
-  corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, `gain1k` or `lOverR1k` and
+  figure was read beside it, each channel's standing and reason in one column, named by its channel where the two
+  differ; a row's name opens its figure's Detail as a card's does. A run whose input clipped has every measured figure's
+  standing `clipped` (its value, its sign and its reason kept; a value as typed, with no standing, is left as it is),
+  its notice saying once that no figure is the device's. A value the run took as known or as typed (a stepped run's
+  delay, a typed Sd or Re) has no `standing`, its `why` saying which. A run of one channel has no cell for the other,
+  and `present.columns` names its one channel. A run kept before `channelsPlayed` reads its channels from
+  `tone.channels`; corners kept before `corners.against` are against what the run's own `fr.bwRef` named.
+  Frequency response's limit grades `departure`, the largest departure from the reference frequency (the lowest or
+  the highest, whichever lies further, signed; the run keeps no frequency for it): `grade.figure` is `departure`, and
+  where one channel fails and the other passes, the failing channel's cell says "over the ±… dB limit". Figures by id:
+  Frequency response `gain1k` or `lOverR1k` (to two places, as the run's line and its device-gain check), `departure`,
+  `lo3`, `hi3`, `lo1`, `hi1` (a corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, and
   `lOverRMax`, `withinLo` and `withinHi` (only with the limit in force), `phase20`, `phase20k`, `gd20`, `match1k`,
   `matchMax`, `phaseApart`, `phaseApart10k` (`R−L`), `sweepThd`, `sweepThdMax`, `coherence`, `coherenceMin`,
   `stepRise`, `stepOvershoot`, `stepRing`, `stepSag`, `delay`, `averages`, `steps`, and with the loop gain `pmHigh`,
   `gmHigh`, `pmLow`, `gmLow`, `loop1k`, `feedback1k`, `closest`, `peaking` (key `L over R` where the loop was read so);
-  Output impedance `z1k`, `df1k`, `dfMin`, `worst`, `zLo`, `zHi` (named for the tones the sweep began and ended at),
+  Output impedance `z1k`, `df1k`, `dfMin`, `worst`, `zLo`, `zHi` (named for the tones the sweep played first and last,
+  26.4 Hz for the series' 25 Hz, the series' own name in the Detail; with no loudspeaker set `change1k` is the fourth card),
   `speaker`, `speakerMax`, `speakerMin`, `seriesR`, `seriesL`, `change1k`, `steps`, and of an input `z1k`, `rp`, `cp`,
   `zLo`, `zHi`, `change1k`; Impedance `fs`, `f1`, `f2`, `qts`, `qms`, `qes`, `re`, `zmax`, `r0`, `departure`, with an
   added mass `vas`, `mms`, `cms`, `sd`, and `z1k`, `phase1k`, `r1k`, `x1k`, `zMin`, `zMax`, `z20`, `z20k`; CMRR `worst`,
   `atMains` (the mains the run was made on, its own Noise & hum setting), `at1k`, `at10k`, `at20k`, `atOther`,
-  `counted`, `cmDrive`, `steps`. Their checks kept without an id are read by their opening words (dac.names
+  `counted` (named with the number of tones), `cmDrive`. A CMRR mark inside the sweep that a left-out tone kept from
+  being read says so ("not read: a tone beside it was left out"); one a tone lies on is read at that tone. Every tone's
+  frequencies are written as everywhere else ("26.4 Hz", "16 kHz"). Their checks kept without an id are read by their opening words (dac.names
   UNNAMED_CHECKS) as checks of their own, `present.checks[].id` that name's (`zout.load_unchanged:0`), a warning
-  "cannot tell" (inconclusive), a failure "failed", a note "noted", as the run stored them. Their result keys, their
+  "cannot tell" (inconclusive), a failure "failed", a note "noted", as the run stored them; the reasons these pages
+  brought have keys of their own (`right-ref-missing`, `fr-stopped-early`, `cm-nothing-through` beside the converter's
+  `reference-missing`, `stopped-early`, `nothing-through`), and each that is not confirmed says what to do where there
+  is something to do. A loudspeaker curve imported or cleared, like a setup's response correction, leaves an Output &
+  input impedance run shown as measured so, nothing of its recording read, until analysed again; whether an added-mass
+  Impedance run's pairing has moved is answered without loading any recording. On a converter project these four
+  pages offer no Run, Until stopped or Check hookup (each disabled, its hover the page's line), draw no graph and no
+  Limits. Their result keys, their
   stored record and what the report and the CSV read are unchanged; the window no longer draws their tiles, the
   headline sentence over them or Frequency response's table under the graph.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,

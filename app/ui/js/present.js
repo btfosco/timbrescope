@@ -32,13 +32,24 @@
   // read, or kept with no results (its recording read only when asked); '' before any run
   P.waiting = (page) => {
     const st = QA.S.server || {}, cur = (st.current || {})[page], r = QA.S.results[page];
-    if (!cur) return '';
+    if (!cur) return page === 'zout' ? P.planned(page) : '';
     if (r && r.runId === cur && r.noResults) {
       return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} kept no results.</b> Its recording is read only when asked. <button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button></div>`;
     }
     if (QA.unread(page) || ((QA.S.resultsFailed || {})[page] === cur && !(r && r.runId === cur))) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} couldn’t be read.</b> The page asks for it again.</div>`;
     if (!(r && r.runId === cur)) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}">Reading run ${esc(cur)}…</div>`;
     return '';
+  };
+  // before Output & input impedance's first run: the series' ends it will read, as the old page named them (the series'
+  // first and last tone where it starts above 20 Hz or stops below 20 kHz, else 20 Hz and 20 kHz)
+  P.planned = (page) => {
+    const S = QA.settings && QA.settings();
+    if (page !== 'zout' || !S || !S.zout || (P.elsewhere && P.elsewhere(page)) || !QA.stepPoints) return '';
+    let plan = [];
+    try { plan = QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf') || []; } catch (e) { plan = []; }
+    if (!plan.length) return '';
+    const lo = plan[0] > 20 * 1.05 ? plan[0] : 20, hi = plan[plan.length - 1] < 20000 / 1.05 ? plan[plan.length - 1] : 20000;
+    return `<div class="pc-missing pres-wait planned">No run yet. The next run reads ${plan.length} tones, its ends at ${esc(QA.hzShort(lo))} and ${esc(QA.hzShort(hi))}.</div>`;
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
   // a view chosen on the graph: on a page only a DAC plays, a view its Graph setting names is that setting (the one
@@ -257,7 +268,7 @@
     // its own after it, never inside it; the last word and the (i) held on one line by a span of their own)
     const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-label="${esc(f.name + ': ' + f.hover)}"` : '';
     const name = words.length
-      ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ' aria-hidden="true"' : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
+      ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ` aria-hidden="true" data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
@@ -437,7 +448,7 @@
   const standWords = (f, ch) => { const s = f.said || {}, c = (f.per || {})[ch] || {}; return c.standing ? ((s.perWords || {})[ch] || (s.standing === c.standing && s.words) || c.standing) : ''; };
   const sweepFigureHtml = (page, p, f) => {
     const keys = Object.keys(f.per || {});
-    const head = [keys.some((k) => k.indexOf('→') >= 0) ? 'Direction' : 'Channel', 'Figure', 'Read at', 'How it stands', 'Why'];
+    const head = [keys.some((k) => k.indexOf('→') >= 0) ? 'Direction' : keys.length && keys.every((k) => k === 'Part') ? 'Part' : 'Channel', 'Figure', 'Read at', 'How it stands', 'Why'];
     const rows = keys.map((ch) => { const c = f.per[ch] || {}; return [chName(ch), figText(c), c.where ? String(c.where).replace(/^(read )?at /, '') : '', standWords(f, ch), QA.present.named(page, P.public(c.whyWhole || c.why || ''))]; });
     const used = head.map((h, i) => i < 2 || rows.some((r) => r[i]));
     const pick = (r) => r.filter((x, i) => used[i]);
@@ -494,6 +505,7 @@
       // (each channel's own reason named by its channel where the two differ: never two ranges side by side unnamed)
       const whys = ks.map((k) => [k, (per[k] || {}).why]).filter((x) => x[1]), differ = new Set(whys.map((x) => x[1])).size > 1;
       const why = p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : differ ? whys.map((x) => (x[0] === 'LR' ? '' : x[0] + ': ') + x[1]) : Array.from(new Set(whys.map((x) => x[1])));
+      if (compact && p.source === 'analogue') return analogueRow(page, p, f, cols, noFig);
       if (compact) {
         // (a page only a DAC plays: each channel's place under its own figure, its standing and reason in one column, so
         // the table fits the page's width with no sideways scroll)
@@ -512,6 +524,27 @@
     const used = [1, 2, 3].map((i) => body.some((r) => String(r[i]).replace(/<[^>]*>/g, '').trim()));
     const heads = ['Read at', 'How it stands', 'Why'];
     return `<table class="dt every"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
+  };
+  // a row of Every reading on the four pages only the analyzer's generator plays: its name opens its Detail (as a card's
+  // does, by the keyboard too); each figure with where it was read on its line ("−77.6 dB at 722.5 Hz"); a figure of
+  // both channels, a difference or a count, across the columns, centred, with where it lies; each channel's standing
+  // and reason named by its channel where the two differ
+  const analogueRow = (page, p, f, cols, noFig) => {
+    const per = f.per || {}, ks = Object.keys(per);
+    const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count || f.both || cols.length === 1);
+    const at = (c) => { const w = String((c || {}).where || ''); return w && c.value !== null && c.value !== undefined ? ` <span class="ev-at-in">${escNb(w)}</span>` : ''; };
+    const fig = (c) => `${escNb(figText(c))}${at(c)}`;
+    const cells = one
+      ? `<td class="${cols.length > 1 ? 'stream' : 'n'}" colspan="${cols.length}">${fig(per[ks[0]])}${f.count || ks[0] === 'LR' || cols.length === 1 ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
+      : cols.map((c) => `<td class="n">${fig(per[c] || per.LR)}</td>`).join('');
+    const own = ks.map((k) => {
+      const c = per[k] || {}, st = standWords(f, k), w = QA.present.named(page, P.public(c.whyWhole || c.why || ''));
+      return [k, st + (w ? (st ? ': ' : '') + w : '')];
+    }).filter((x) => x[1]);
+    const differ = new Set(own.map((x) => x[1])).size > 1;
+    const said = noFig[f.id] ? NO_FIGURE.toLowerCase() : differ ? own.map((x) => (x[0] === 'LR' ? '' : x[0] + ': ') + x[1]).join('; ') : (own[0] || ['', ''])[1];
+    const name = `<button type="button" class="ev-name" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Detail of ${esc(f.name)}"${f.hover ? ` data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(f.name))}</button>`;
+    return [`<th scope="row" class="what">${name}</th>${cells}`, escNb(said)];
   };
   const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'Every reading', 'ev-fit')}`
     + (p.kind === 'tables' ? (p.tables || []).map((t) => `<div class="detail-sub">${esc(t.title)}</div>${rowsHtml(page, t)}`).join('') : `<div class="detail-sub">${esc(stepsTitle(p))}</div>${stepsHtml(page, p)}`)
@@ -906,10 +939,15 @@
   // that opens that page on its Response view)
   P.ANALOGUE_ONLY = ['fr', 'zout', 'imp', 'cmrr'];          // (present.ANALOGUE_ONLY)
   const ELSEWHERE = {
-    fr: 'A DAC’s frequency response is read with steady stepped tones, on the Frequency sweep page.',
-    zout: 'Output and input impedance play the analyzer’s outputs into an analogue device, which a DAC project has none of: they are read in a project for an analogue device.',
+    fr: 'A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.',
+    zout: 'Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals through the DAC: they are read in a project for an analogue device.',
     imp: 'Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.',
-    cmrr: 'Common-mode rejection plays the analyzer’s outputs into a balanced input, which a DAC has none of: it is read in a project for an analogue device.',
+    cmrr: 'Common-mode rejection plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays test signals through the DAC: it is read in a project for an analogue device.',
+  };
+  // the page's one line on a converter project, for a control it disables (its hover line): '' elsewhere
+  P.elsewhere = (page) => {
+    const S = QA.settings && QA.settings();
+    return P.ANALOGUE_ONLY.indexOf(page) >= 0 && S && QA.isDigital(S) ? 'Not read on a DAC project. ' + ELSEWHERE[page] : '';
   };
   P.converter = (page) => {
     const S = QA.settings && QA.settings();
@@ -918,10 +956,10 @@
     if (page === 'fr') {
       const r = ((QA.S.server || {}).dac || {}).response;
       const ch = (c) => (c === 'LR' ? 'L and R' : c);
-      const per = r && r.per ? Object.keys(r.per).map((c) => { const x = r.per[c] || {}, t = String(x.text || '—'); return ch(c) + ' ' + t + (x.unit && t !== '—' && t.indexOf(x.unit) < 0 ? (x.unit === '°' ? '' : ' ') + x.unit : '') + (x.where && t !== '—' ? ' ' + x.where : x.why ? ' (' + x.why + ')' : ''); }).join(', ') : '';
+      const per = r && r.per ? Object.keys(r.per).map((c) => { const x = r.per[c] || {}, t = unsigned0(String(x.text || '—')); return ch(c) + ' ' + t + (x.unit && t !== '—' && t.indexOf(x.unit) < 0 ? (x.unit === '°' ? '' : ' ') + x.unit : '') + (x.where && t !== '—' ? ' ' + x.where : x.why ? ' (' + x.why + ')' : ''); }).join(', ') : '';
       more = r ? `<div class="elsewhere-sum"><b>Latest sweep, run ${esc(r.runId)}${r.format ? ' (' + esc(r.format) + ')' : ''}:</b> ${escNb((r.name || 'Response') + (per ? ': ' + per : ''))}</div>`
         : '<div class="elsewhere-sum">No frequency sweep in this project yet.</div>';
-      more += `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="present-sweep"${r ? ` data-run="${esc(r.runId)}"` : ''}>Open the Frequency sweep</button></div>`;
+      more += `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="present-sweep"${r ? ` data-run="${esc(r.runId)}"` : ''}>Open the Stepped frequency sweep</button></div>`;
     }
     return `<div class="pc-missing elsewhere" data-page="${esc(page)}"><div><b>Not read on a DAC project.</b> ${esc(ELSEWHERE[page])}</div>${more}</div>`;
   };

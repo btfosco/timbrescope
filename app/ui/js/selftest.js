@@ -2184,13 +2184,16 @@
   // Readings over time, each run once from the DAC where it has no run yet)
   const READ_AT_PAGES = ['thd', 'noise', 'imd', 'trend'];
   const OPEN_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'];
+  // (the four pages only the analyzer's generator plays: their checks where the run kept any, a card's Detail, every
+  // reading; each a control they must have, opened and seen so)
+  const ANALOGUE_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'];
   // (the DAC check page: its summary open already; a check's evidence, a card's Detail)
   // what each of the check page's controls opens, seen once it is clicked
   const DAC_OPENS = { '#tiles .cs-summary [data-act="present-check"]': '#tiles .cs-summary .ck-ev',
     '#tiles .pc [data-act="present-detail"]': '#tiles section.detail[aria-label^="Detail of"]',
     '#tiles [data-act="present-detail"][data-fig="*"]': '#tiles section.detail[aria-label="Every reading"]' };
   const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL,
-    fr: OPEN_SEL, zout: OPEN_SEL, imp: OPEN_SEL, cmrr: OPEN_SEL,
+    fr: ANALOGUE_SEL, zout: ANALOGUE_SEL, imp: ANALOGUE_SEL, cmrr: ANALOGUE_SEL,
     dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'] };
   const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
   const ANALOGUE_PAGES = ['fr', 'zout', 'imp', 'cmrr'];
@@ -2213,14 +2216,16 @@
         for (const sel of READ_AT_OPEN[pg] || []) {
           const b = $(sel);
           // (the check page's: a control it must have, never passed over when it is missing; and opened, seen so)
-          if (!b && pg === 'dac') bad.push(w + '×' + h + ': no ' + sel + ' to open');
+          // (the four pages: the checks bar only where the run kept a check)
+          const must = pg === 'dac' || (ANALOGUE_PAGES.indexOf(pg) >= 0 && !(sel === '[data-act="present-checks"]' && !((QA.present.of(pg) || {}).checks || []).length));
+          if (!b && must) bad.push(w + '×' + h + ': no ' + sel + ' to open');
           if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
           await frame(); await frame();
           const b2 = $(sel);
-          if (pg === 'dac' && b2 && b2.getAttribute('aria-expanded') !== 'true') bad.push(w + '×' + h + ': ' + sel + ' did not open');
+          if (must && b2 && b2.getAttribute('aria-expanded') !== 'true') bad.push(w + '×' + h + ': ' + sel + ' did not open');
           // (and what it opens is there: a control still in place, its content drawn)
-          if (pg === 'dac' && !b2) bad.push(w + '×' + h + ': ' + sel + ' gone once clicked');
-          if (pg === 'dac' && DAC_OPENS[sel] && !$(DAC_OPENS[sel])) bad.push(w + '×' + h + ': ' + sel + ' opened nothing');
+          if (must && !b2) bad.push(w + '×' + h + ': ' + sel + ' gone once clicked');
+          if (must && DAC_OPENS[sel] && !$(DAC_OPENS[sel])) bad.push(w + '×' + h + ': ' + sel + ' opened nothing');
           QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', ' + sel + ' open: ' + x));
         }
         for (const sel of (READ_AT_OPEN[pg] || []).slice().reverse()) { const b = $(sel); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); await frame(); }

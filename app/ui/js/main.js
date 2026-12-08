@@ -620,7 +620,9 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (isMeas) QA.tilesHold($('tiles'), page);                 // live: no tile shrinks between updates, so the graph stays put
     if (page === 'fr' || page === 'thd') loadRefs();
-    if (show('graph', isMeas) && isMeas) QA.graph.render(page);
+    // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
+    const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;
+    if (show('graph', isMeas && !away) && isMeas && !away) QA.graph.render(page);
     const mlHtml = isMeas ? QA.pages.moreLimits(page) : '';
     if (show('moreLimits', !!mlHtml) && mlHtml) QA.setHTML($('moreLimits'), mlHtml);
     const cmpHtml = isMeas ? QA.pages.compare(page) : '';

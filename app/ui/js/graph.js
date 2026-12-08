@@ -658,7 +658,7 @@
     if (showLim) {
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), lim], [Math.min(20000, fhi), lim]], color: '--danger', width: 1.2, dash: [6, 4] });
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), -lim], [Math.min(20000, fhi), -lim]], color: '--danger', width: 1.2, dash: [6, 4] });
-      M.limit = { page: 'fr', x: Math.min(20000, fhi), y: lim, sym: true, text: '±' + m(lim, 2) + ' dB' };
+      M.limit = { page: 'fr', x: Math.min(20000, fhi), y: lim, sym: true, text: '±' + String(+(+lim).toPrecision(3)) + ' dB' };     // (as its card's chip says it: 0.1)
     }
     const fmtV = (v) => (coh ? m(v, 3) : S.view === 'Phase' ? sg(v, 2) + '°' : S.view === 'Group delay' || S.view === 'Phase delay' ? m(v, 1) + ' µs' : sg(v, 3) + ' dB');
     M.cursor = (t) => {
@@ -774,7 +774,7 @@
   }
 
   function loopPlaneModel(res, S) {
-    const isLoop = S.loop === 'On' && !!res.graph.loop;          // else the device's own response, not a loop's gain
+    const isLoop = !!res.graph.loop;          // (the run's own: it read the loop gain where it kept it, whatever today's setting) else the device's own response
     const G = (isLoop ? res.graph.loop : res.graph.plane) || {}, keys = Object.keys(G).filter((c) => (isLoop ? loopVis(res, c) : G[c].label !== c || chOn(c)));
     if (!keys.length) return null;
     const nyq = S.view === 'Nyquist';
@@ -1610,7 +1610,7 @@
 
   // Bode: the gain model with the phase model's traces laid over it, dashed, against a second scale on the right.
   function bodeModel(res, S, ovs, page) {
-    const loop = S.loop === 'On' && res.graph.loop;
+    const loop = res.graph.loop;                                  // (the run's own, as its cards give it)
     const mk = (view) => { const s2 = Object.assign({}, S, { view }); return loop ? loopBodeModel(res, s2) : frModel(res, s2, ovs, page); };
     const M = mk('Gain'), P = mk('Phase');
     if (!M || !P) return M;
@@ -1869,7 +1869,9 @@
     }
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
-    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
+    // (an overlay as the page shows its run now: never the one made for a mode or a run since left while its new one is on
+    // its way, the key it was made for not the one now loading)
+    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live && !(o.loading && o.key !== o.loading));
     const M = dispatch(page, res, S, ovs, cvId);
     // the views drawn from the signal itself take no External gain off (only the spectrum and Bands do): with one typed, said
     if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no external gain taken off';
@@ -2091,9 +2093,9 @@
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
     if (page === 'fr' && S.view === 'Coherence' && !['L', 'R'].some((c) => res.graph[c] && res.graph[c].coh)) return null;
-    if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (S.loop === 'On' ? res.graph.loop : res.graph.plane) ? loopPlaneModel(res, S) : null;
+    if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (res.graph.loop || res.graph.plane) ? loopPlaneModel(res, S) : null;
     if (page === 'fr' && S.view === 'Bode') return own(bodeModel(res, S, ovs, page));
-    if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
+    if (page === 'fr' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
     if (page === 'fr') return own(frModel(res, S, ovs, page));
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
@@ -2483,10 +2485,10 @@
     const legend = [];
     const rel = page === 'fr' && S.ref === 'Right input' && !(res && res.referenceMissing);     // a reference that read nothing: no L over R
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
-    else ['L', 'R'].forEach((c) => {
+    else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
       const on = chOn(c);
-      const note = res && page !== 'noise' && played.indexOf(c) < 0 ? ' (not playing)' : '';
-      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : 'IN ' + c}${note}</button>`);
+      const note = res && page !== 'noise' && page !== 'imp' && played.indexOf(c) < 0 ? ' (not playing)' : '';
+      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : page === 'imp' ? 'The part' : 'IN ' + c}${note}</button>`);
     });
     if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
@@ -2504,7 +2506,11 @@
     else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
-    else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
+    else if (page === 'zout') {
+      // (an input's impedance, on show or to come: no damping factor, nothing into a loudspeaker)
+      const zr = QA.S.results.zout && QA.S.results.zout.results, input = zr ? zr.side === 'input' : QA.settings().zout.side === 'Input';
+      views = seg('show', input ? ['Impedance', 'Phase', 'R and X'] : ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
+    }
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'pop') views = seg('view', ['The pop', 'Whole recording']);
     else if (page === 'wf') views = seg('view', ['Deviation', 'Spectrum']);
@@ -2522,7 +2528,7 @@
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
-    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
+    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + (page === 'fr' ? String(+(+v.limit).toPrecision(3)) : m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1)) : '')
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
         // a step inside the curve's span with no THD+N figure: named, as the Limits line names it
         + (v.curve.ungraded && v.curve.ungraded.length ? ', not graded at ' + v.curve.ungraded.map((h) => QA.hzShort(h)).join(', ') : '') : '');
@@ -2573,6 +2579,9 @@
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
     const gen = QA.S.results[page] && QA.S.results[page].results;
+    // (a run kept with no results on the four pages only the generator plays: nothing to draw in any view, said once
+    // above with its one way on; never "press Run")
+    if (QA.S.results[page] && QA.S.results[page].noResults && ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0) return 'Run ' + QA.S.results[page].runId + ' kept no results: nothing to draw.';
     if (QA.isGeneric(gen)) {
       // the dac page's Checks with no view of that name: the path checks in words, as plots._draw_dac_checks draws them
       const named = (QA.GENERIC_VIEW_MAP[page] || {})[settingView(page, QA.settings()[page])];

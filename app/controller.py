@@ -2408,7 +2408,9 @@ class Controller:
             return False
         if not isinstance(kept, dict) or "massG" not in kept:
             return False                               # no driver's resonance found: the pairing played no part
-        free = self._free_air(rid)
+        free = self._free_air(rid, read=False)          # (never its recording: asked on every page's results)
+        if free is not None and free.get("unread"):
+            return False                               # (a free-air run kept before its readout: not known without reading it)
         now_id, now_fs = (free or {}).get("id"), (free or {}).get("fs")
         if kept.get("pairedWith"):
             return now_id != kept["pairedWith"] or now_fs is None or round(float(now_fs), 3) != kept.get("freeFs")
@@ -10622,11 +10624,12 @@ class Controller:
         out["_tsFree"] = self._free_air(rid)
         return out
 
-    def _free_air(self, before: Optional[str]) -> Optional[dict]:
+    def _free_air(self, before: Optional[str], read: bool = True) -> Optional[dict]:
         """{"id", "fs", "why"} of the free-air run an added-mass run pairs with, or None when the project has no
         Impedance run before `before` made without a mass. fs None where that run gave none: `why` its readout's reason
         where it gave one (a typed Re over the curve's lowest |Z| refuses a run whose resonance is plain), else None (it
-        shows no driver's resonance). A run kept before the readout was there is read again from its recording."""
+        shows no driver's resonance). A run kept before the readout was there is read again from its recording, unless
+        `read` is False: then {"id", "unread": True}, nothing loaded."""
         with self.lock:
             if self.session is None:
                 return None
@@ -10644,6 +10647,8 @@ class Controller:
                     continue
                 res = rec.get("results") or {}
                 ts, why = res.get("ts"), None
+                if "ts" not in res and not read:
+                    return {"id": info["id"], "fs": None, "why": None, "unread": True}
                 if "ts" not in res:
                     try:
                         from . import imp as IMP
@@ -10727,7 +10732,8 @@ class Controller:
                     except Exception:                  # (a record without its settings: today's units, no gain)
                         got = dict(out, **self._drawn_with(m, {}))
                 if m in PR.ANALOGUE_ONLY and rid:
-                    # (the run's own settings beside it, never today's: the mains it was made on names its CMRR there)
+                    # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
+                    # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)
                     try:
                         got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
                     except (KeyError, AttributeError):
@@ -11510,8 +11516,11 @@ class Controller:
                     self.settings["speaker"] = {"name": (str(name or "Loudspeaker").strip() or "Loudspeaker")[:60], "points": SPK.check_points(points)}
                 except ValueError as e:
                     raise ApiError(400, "bad_curve", str(e))
-            if self.current["zout"]:
-                self._reanalyse("zout")
+            rid = self.current["zout"]
+            if rid:
+                # a run on show as measured stays so, nothing of its recording read, the change said beside it, until
+                # "Analyse again now" (as a setup's response correction); one analysed again is worked out again with it
+                self._work_out_again("zout", "speaker", quiet=self._mode_of("zout", rid) != "analysed again")
             self._save_settings()
             self._bump()
             return self.speaker()

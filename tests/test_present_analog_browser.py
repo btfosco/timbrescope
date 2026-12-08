@@ -18,7 +18,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from browser import Browser, need_browser  # noqa: E402
-from test_present_analog import rec  # noqa: E402
+from test_present_analog import pres, rec  # noqa: E402
 from test_present_sweeps_browser import CLICK, MEASURE, ready, serve_sweep  # noqa: E402
 
 pytestmark = need_browser
@@ -43,6 +43,9 @@ def _measured(browser, tmp_path, name, size, steps):
         srv.stop()
 
 
+MEASURE_CK = MEASURE.replace("return { bad:", "return { checkRows: document.querySelectorAll('#tiles .checks th.ck-name').length, bad:")
+
+
 LOOK = r"""
 (function () {
   var bar = document.querySelector('#tiles [data-act=tiles-edit]'), g = document.getElementById('graph');
@@ -58,7 +61,7 @@ LOOK = r"""
 @pytest.mark.parametrize("name", RUNS)
 def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, tmp_path, name, size):
     steps = [{"eval": MEASURE}, {"eval": LOOK},
-             {"eval": CLICK % "[data-act=present-checks]"}, {"wait": 400}, {"eval": MEASURE},
+             {"eval": CLICK % "[data-act=present-checks]"}, {"wait": 400}, {"eval": MEASURE_CK},
              {"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": MEASURE}, {"eval": EVERY},
              {"eval": CLICK % "#tiles .pc [data-act=present-detail]"}, {"wait": 400}, {"eval": MEASURE}]
     if rec(name)["meas"] in ("zout", "cmrr"):                                        # (and every tone, alone)
@@ -83,6 +86,11 @@ def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, t
         assert look["graphTop"] is not None and look["graphTop"] < look["vh"] and look["cardsBottom"] <= look["vh"], (name, look)
     for n in got[2]["names"]:
         assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
+    want = len(pres(rec(name))["checkTable"]["run"])
+    assert got[2]["checkRows"] == want, (name, got[2]["checkRows"], want)       # (every check the run kept, a named row)
+    # Every reading's tables as drawn: each row as many cells as its head, "How it stands" in its own column, a figure and
+    # where it was read on one line, a count across the columns (never under R)
+    assert every["cellsOff"] == [] and every["ownLine"] == 0, (name, size, every["cellsOff"][:3], every["ownLine"])
 
 
 EVERY = r"""
@@ -90,7 +98,13 @@ EVERY = r"""
   var d = document.querySelector('#tiles section.detail[aria-label="Every reading"]');
   var wide = Array.prototype.filter.call(document.querySelectorAll('#tiles .table-scroll'), function (b) { return b.scrollWidth > b.clientWidth + 1; })
     .map(function (b) { return (b.getAttribute('data-name') || '') + ' ' + b.scrollWidth + '>' + b.clientWidth; });
-  return { everyChars: d ? d.innerText.length : 0, rows: d ? d.querySelectorAll('tbody tr').length : 0, sideways: wide };
+  var heads = d ? Array.prototype.map.call(d.querySelectorAll('table.dt.every'), function (t) {
+      var n = Array.prototype.reduce.call(t.querySelectorAll('thead tr:last-child th'), function (a, th) { return a + (+th.getAttribute('colspan') || 1); }, 0);
+      return Array.prototype.filter.call(t.querySelectorAll('tbody tr'), function (r) {
+        return Array.prototype.reduce.call(r.children, function (a, c) { return a + (+c.getAttribute('colspan') || 1); }, 0) !== n; })
+        .map(function (r) { return r.textContent.slice(0, 40); }); }) : [];
+    return { everyChars: d ? d.innerText.length : 0, rows: d ? d.querySelectorAll('tbody tr').length : 0, sideways: wide,
+             cellsOff: [].concat.apply([], heads), ownLine: d ? d.querySelectorAll('table.dt.every .ev-at').length : 0 };
 })()
 """
 
@@ -101,7 +115,11 @@ CONVERTER = r"""
   var panels = document.getElementById('panels'), open = panels.cloneNode(true);
   Array.prototype.forEach.call(open.querySelectorAll('details.panel-unused'), function (x) { x.remove(); });
   return { said: e ? e.textContent : '', button: !!t.querySelector('[data-act=present-sweep]'), nav: nav ? nav.textContent : '',
-           folded: (panels.querySelector('details.panel-unused > summary') || {}).textContent || '', open: open.textContent,
+           folded: (panels.querySelector('details.panel-unused > summary') || {}).textContent || '', open: open.innerHTML,
+           run: (function (b) { return b ? { off: b.disabled, tip: b.title } : null; })(document.querySelector('.bar [data-act="run"]')),
+           check: (function (b) { return b ? { off: b.disabled, tip: b.title } : null; })(document.querySelector('.bar [data-act="check"]')),
+           graph: !document.getElementById('graph').classList.contains('hidden') && document.getElementById('graph').offsetParent !== null,
+           limits: !!document.querySelector('[data-set="limits.on"]'),
            title: document.getElementById('titlebar').textContent, bad: QA.unreadable(), banners: document.getElementById('banners').textContent,
            empty: (document.getElementById('plotEmpty') || {}).textContent || '' };
 })()
@@ -146,10 +164,73 @@ def test_on_a_converter_project_each_page_says_why_it_is_not_read_there_and_wher
     assert g["folded"].startswith("Not used on a DAC project: ") and 'data-set="' not in g["open"], g["folded"]
     assert "Not read on a DAC project" in g["title"] and "Next run" not in g["title"] and "will play" not in g["title"]
     assert "characterised" not in g["banners"]
-    assert g["empty"] == "Not read on a DAC project: see above.", g["empty"]          # (never "Press Run")
+    # Run and Check hookup offered disabled, each with the page's own line as its hover; no graph, no limit
+    assert g["run"]["off"] and g["run"]["tip"].startswith("Not read on a DAC project.") and g["check"]["off"], (g["run"], g["check"])
+    assert not g["graph"] and not g["limits"], (g["graph"], g["limits"])
     if page == "fr":
-        assert g["button"] and "Read in Frequency sweep" in g["nav"]
+        assert g["button"] and "Read in Stepped frequency sweep" in g["nav"]
         assert ("Latest sweep, run r0001" in g["said"] and "Response, largest departure" in g["said"]) if sweep else "No frequency sweep in this project yet." in g["said"]
-        assert got[1] == {"page": "tvf", "view": "response"} or not sweep, got[1]
+        assert got[1]["page"] == "tvf" and (got[1]["view"] == "response" or not sweep), got[1]   # (opens the page, with or without a sweep)
     else:
         assert not g["button"] and "Not read of a DAC" in g["nav"]
+
+
+ROW_DETAIL = r"""
+(function () {
+  var b = Array.prototype.find.call(document.querySelectorAll('#tiles section.detail[aria-label="Every reading"] th .ev-name'), function (x) {
+    return x.getAttribute('data-fig') === '%s'; });
+  if (!b) return { found: false };
+  b.focus();
+  b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  b.click();
+  return { found: true, focused: document.activeElement === b };
+})()
+"""
+DETAIL_OF = r"""
+(function () {
+  var d = document.querySelector('#tiles section.detail[aria-label^="Detail of"]');
+  return { name: d ? d.getAttribute('aria-label') : '', text: d ? d.textContent : '' };
+})()
+"""
+
+
+@pytest.mark.parametrize("name,fid,said", [("fr_loop", "loop1k", "read as −T"), ("fr", "stepRise", "A flat device reads"),
+                                          ("zout", "change1k", "at most 153.8 mW"), ("fr_noise", "coherenceMin", "Read over"),
+                                          ("cmrr", "counted", "Came through")])
+def test_a_row_of_every_reading_opens_its_figure_s_detail(browser, tmp_path, name, fid, said):
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": ROW_DETAIL % fid}, {"wait": 400}, {"eval": DETAIL_OF}]
+    got = [x for x in _measured(browser, tmp_path, name, (1280, 800), steps) if isinstance(x, dict)]
+    assert got[0]["found"] and got[0]["focused"], got[0]
+    assert got[1]["name"].startswith("Detail of ") and said in got[1]["text"], got[1]
+
+
+def test_before_the_impedance_s_first_run_its_planned_ends_are_said(browser, tmp_path):
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    try:
+        ctl.connect()
+        ctl.new_project("Amp", {"dut": "device"})
+        ctl.set_view({"page": "zout"})
+        got = [x for x in browser.run(srv.url + "/", 1280, 800, "QA.page() === 'zout' && !!document.querySelector('#tiles .planned')",
+                                      [{"eval": "(document.querySelector('#tiles .planned') || {}).textContent"}]) if isinstance(x, str)]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert got and got[0] == "No run yet. The next run reads 15 tones, its ends at 25 Hz and 16 kHz.", got
+
+
+EVERY_TEXT = "(function () { var d = document.querySelector('#tiles section.detail[aria-label=\"Every reading\"]'); return d ? d.innerText : ''; })()"
+
+
+@pytest.mark.parametrize("name,said", [("fr_loop", ["Closest to −1\t0.24 at 5 kHz", "Peaking at the closest point\t+12 dB at 5 kHz",
+                                                    "L: measured: the device adds +62 µs; R: measured: the device adds −6 µs"]),
+                                       ("fr", ["Channel match, largest\t+0.002 dB at "]),
+                                       ("cmrr_lower", ["L: at least this: the leak at one tone beside it is below the noise; R: measured"])])
+def test_every_reading_says_where_a_figure_lies_and_each_channel_s_own_standing(browser, tmp_path, name, said):
+    steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": EVERY_TEXT}]
+    t = [x for x in _measured(browser, tmp_path, name, (1440, 900), steps) if isinstance(x, str) and x][-1]
+    for w in said:
+        assert w in t, (name, w, t[:3000])

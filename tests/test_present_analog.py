@@ -109,7 +109,9 @@ def test_each_run_is_drawn_from_its_presentation_with_named_cards_and_checks(nam
         assert f.get("hover") and len(f["hover"].split()) <= 12, (name, f["id"], f.get("hover"))
         assert f.get("topic") in HELP, (name, f["id"], f.get("topic"))
         for c in f["per"].values():
-            assert c["standing"] in PR.STANDINGS or f.get("count") or (c["standing"] is None and c["why"] == "not playing"), (name, f["id"], c)
+            # (a value the run took as known or as typed has no standing: never "measured", its reason says which)
+            assert c["standing"] in PR.STANDINGS or f.get("count") or (c["standing"] is None and c["why"] in (
+                "not playing", "as typed", "the analyzer's own, not measured")), (name, f["id"], c)
             if c.get("value") is None and not f.get("count"):
                 assert c["text"] == "—" and c.get("why"), (name, f["id"], c)        # a dash always says why
     for r_ in p["checkTable"]["run"] + p["checkTable"]["tone"]:
@@ -148,8 +150,11 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     r = graded(rec("fr"))
     p = pres(r, LIMITS_ON)
     C = r["results"]["channels"]
-    assert [f["id"] for f in p["figures"] if f["card"]] == ["lo3", "hi3", "flatMin", "flatMax"]
-    assert rows(fig(p, "gain1k")) == ["LR +18.883 dB"]                                         # sg(gain1k, 3)
+    assert [f["id"] for f in sorted(p["figures"], key=lambda x: x["order"]) if f["card"]] == ["gain1k", "departure", "lo3", "hi3"]
+    assert rows(fig(p, "gain1k")) == ["LR +18.88 dB"]                    # (to two places, as the run's own line and check give it)
+    dep = fig(p, "departure")
+    assert rows(dep) == ["L −0.644 dB", "R −0.645 dB"] and detail(dep)["Read over"] == "20 Hz to 20 kHz"
+    assert p["grade"]["figure"] == "departure" and "figures" not in p["grade"]        # (the limit on the reading it judges)
     assert fig(p, "lo3")["per"]["LR"]["text"] == "<10.7 Hz" and fig(p, "lo3")["per"]["LR"]["bound"] == "<"     # 10.62, up
     assert fig(p, "hi3")["per"]["LR"]["text"] == ">21.81 kHz" and fig(p, "hi3")["per"]["LR"]["bound"] == ">"   # 21819, down
     assert fig(p, "lo1")["per"]["LR"]["text"] == "15.7 Hz" and fig(p, "hi1")["per"]["LR"]["text"] == "20.83 kHz"
@@ -174,12 +179,17 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     assert "where the impulse response peaks" in detail(fig(p, "delay"))["How"]
     # inside the limit, with the limit in force: its band, each end a figure
     lim = fig(p, "withinLo")
-    assert lim["name"] == "Inside the ±0.10 dB limit, low end" and rows(lim) == ["LR 52.3 Hz"] and rows(fig(p, "withinHi")) == ["LR 14.76 kHz"]
-    assert p["grade"]["figures"] == ["flatMin", "flatMax"] and p["grade"]["own"] == "fail"
+    assert lim["name"] == "Inside the ±0.1 dB limit, low end" and rows(lim) == ["LR 52.3 Hz"] and rows(fig(p, "withinHi")) == ["LR 14.76 kHz"]
+    assert p["grade"]["own"] == "fail"
+    # one channel over the limit, the other inside it: the one over says so on the reading that breaks it
+    r2 = graded(rec("fr"))
+    r2["verdict"] = dict(r2["verdict"], perChannel={"L": False, "R": True}, limit=0.6)
+    d = fig(pres(r2, LIMITS_ON), "departure")["per"]
+    assert d["L"]["why"] == "over the ±0.6 dB limit" and not d["R"]["why"]
     # the response at the frequencies named under Read at: a row each, relative, gain and phase
     t = p["tables"][0]
     assert [x[0] for x in t["rows"]] == ["20 Hz", "100 Hz", "1 kHz", "10 kHz", "20 kHz"]
-    assert t["rows"][0][1:7] == ["−0.644 dB", "−0.645 dB", "+18.239 dB", "+18.239 dB", "+21.80°", "+21.80°"]
+    assert t["rows"][0][1:7] == ["−0.644 dB", "−0.645 dB", "+18.24 dB", "+18.24 dB", "+21.80°", "+21.80°"]
     assert t["top"][1][0] == "Against 1 kHz" and "the analyzer's delay removed" in t["note"]
 
 
@@ -194,7 +204,9 @@ def test_inside_the_limit_is_said_only_where_the_limit_is_in_force():
 def test_the_right_input_as_the_reference_names_l_over_r_and_leaves_the_reference_unjudged():
     r = graded(rec("fr_ref"))
     p = pres(r, LIMITS_ON)
-    assert rows(fig(p, "lOverR1k")) == ["L over R 0.0000 dB"] and rows(fig(p, "lOverRMax")) == ["L over R −0.0014 dB"] and not has(p, "gain1k")
+    assert rows(fig(p, "lOverR1k")) == ["L over R 0.00 dB"] and rows(fig(p, "lOverRMax"))[0].startswith("L over R 0.00 dB at ") and not has(p, "gain1k")
+    assert fig(p, "lOverR1k")["card"] and rows(fig(p, "match1k")) == ["R−L 0.00 dB"]        # (signed R−L kept, as the old page had it)
+    assert detail(fig(p, "phase20"))["Against"].startswith("L: against R, the reference; R: against the generator")
     assert detail(fig(p, "lOverRMax"))["Read over"] == "20 Hz to 20 kHz"
     assert p["columns"] == [["L", "L over R"], ["R", "R, the reference"]] and not fig(p, "flatMin")["per"]["L"].get("where")
     assert p["pageNote"].startswith("Read against the right input: L is L over R") and not any(f.get("note") for f in p["figures"])
@@ -285,7 +297,11 @@ def test_the_loop_gain_s_margins_are_the_cards_of_a_loop_run_and_named_for_l_ove
     assert [f["id"] for f in p["figures"] if f["card"]] == ["pmHigh", "gmHigh", "pmLow", "gmLow"]
     assert rows(fig(p, "pmHigh")) == ["L over R 17° at 4.61 kHz"] and rows(fig(p, "gmHigh")) == ["L over R 4.8 dB at 6.05 kHz"]
     assert rows(fig(p, "gmLow")) == ["L over R — the phase never reaches +180°"]
-    assert rows(fig(p, "loop1k")) == ["L over R +16.4 dB"] and rows(fig(p, "feedback1k")) == ["L over R 17.1 dB"]
+    assert rows(fig(p, "loop1k")) == ["L over R +16.41 dB"] and rows(fig(p, "feedback1k")) == ["L over R 17.1 dB"]
+    assert rows(fig(p, "lOverR1k")) == ["L over R +16.41 dB"] and rows(fig(p, "match1k")) == ["R−L −16.41 dB"]   # (one rounding)
+    marks = next(t for t in p["tables"] if t["id"] == "marks")
+    at1k = next(r for r in marks["rows"] if r[0] == "1 kHz")
+    assert "+16.41 dB" in at1k, at1k
     assert detail(fig(p, "loop1k"))["The loop"].startswith("read as −T")
     assert rows(fig(p, "closest")) == ["L over R 0.24 at 5 kHz"] and rows(fig(p, "peaking")) == ["L over R +12 dB at 5 kHz"]
 
@@ -293,14 +309,18 @@ def test_the_loop_gain_s_margins_are_the_cards_of_a_loop_run_and_named_for_l_ove
 def test_a_clipped_response_is_a_failed_check_and_a_notice_with_its_first_step():
     p = pres(rec("fr_clipped"))
     assert p["line"]["level"] == "bad" and p["line"]["head"] == "1 check failed"
-    assert [n["text"] for n in p["notices"]] == ["The input clipped during the sweep. Choose a higher input range and measure again."]
+    assert [n["text"] for n in p["notices"]] == ["The input clipped during the sweep: no figure here is the device's. Choose a higher input range and measure again."]
     row_ = p["checkTable"]["run"][0]
     assert row_["name"] == "Input clipped during the run" and row_["labelWord"] == "failed" and row_["material"]
     assert p["checkTable"]["failedNames"] == ["The input clipped during the sweep"]          # (its fault, never "… failed")
     for f in p["figures"]:                         # (no figure of a clipped run is the device's: each says so, its value kept)
         if not f.get("count"):
             assert all(c["standing"] == "clipped" for c in f["per"].values() if c.get("value") is not None), f["id"]
-    assert p["pageNote"] == "The analyzer's input clipped during this run: no figure here is the device's."
+    assert "pageNote" not in p                                    # (said once, in its notice)
+    gain = next(k for k in p["checks"] if k["id"].startswith("path.gain"))
+    assert gain["evidence"]["words"].startswith("The gain read at 1 kHz") and "device's gain" not in gain["whyWords"] + gain["evidence"]["words"]
+    lo3 = fig(p, "lo3")["per"]["LR"]
+    assert lo3["standing"] == "clipped" and lo3["why"] == "beyond the sweep" and lo3["bound"] == "<"     # (its reason and sign kept)
     assert fig(p, "flatMax")["said"]["standing"] == "clipped"
     clean = pres(rec("fr"))
     assert not any(c["standing"] == "clipped" for f in clean["figures"] for c in f["per"].values())
@@ -309,16 +329,19 @@ def test_a_clipped_response_is_a_failed_check_and_a_notice_with_its_first_step()
 def test_output_impedance_gives_every_figure_its_tiles_gave():
     r = rec("zout")
     p = pres(r)
-    assert [f["id"] for f in p["figures"] if f["card"]] == ["z1k", "df1k", "worst"]
+    assert [f["id"] for f in p["figures"] if f["card"]] == ["z1k", "df1k", "worst", "change1k"]          # (no loudspeaker set)
     assert rows(fig(p, "z1k")) == ["LR 1.103 Ω"] and detail(fig(p, "z1k"))["From"] == "8 Ω then 4 Ω"
+    assert fig(p, "z1k")["said"]["reason"] == "from 8 Ω then 4 Ω" and fig(p, "df1k")["said"]["reason"] == "against 8 Ω"
     assert rows(fig(p, "df1k")) == ["LR 7.26"] and rows(fig(p, "dfMin")) == ["LR 4.01"] and detail(fig(p, "df1k"))["Against"] == "8 Ω"
     assert rows(fig(p, "worst")) == ["LR 1.994 Ω at 16 kHz"]
-    assert fig(p, "zLo")["name"] == "Output impedance at 25 Hz" and fig(p, "zHi")["name"] == "Output impedance at 16 kHz"
+    assert fig(p, "zLo")["name"] == "Output impedance at 26.4 Hz" and fig(p, "zHi")["name"] == "Output impedance at 16 kHz"
+    assert detail(fig(p, "zLo"))["In the series"] == "the tone named 25 Hz"
     assert rows(fig(p, "seriesR")) == ["LR 1.101 Ω"] and rows(fig(p, "seriesL")) == ["LR 14.4 µH"]
     assert rows(fig(p, "change1k")) == ["LR −0.992 dB"] and detail(fig(p, "change1k"))["Into the second load"] == "at most 153.8 mW"
     t = p["steps"]
     assert t["title"] == "Every tone" and len(t["rows"]) == 15 and [g[0] for g in t["top"]][1:5] == ["|Z|", "Phase", "Damping factor", "Level change"]
     assert all(x.endswith(" Ω") or x == "—" for x in t["rows"][0][1:3])
+    assert [r[0] for r in t["rows"]][::7] == ["26.4 Hz", "629.9 Hz", "16 kHz"]           # (as the program writes a frequency)
 
 
 def test_the_ends_are_named_for_the_tones_measured_never_dashes():
@@ -326,10 +349,9 @@ def test_the_ends_are_named_for_the_tones_measured_never_dashes():
     R = r["results"]
     # the series' own ends name them (25 Hz, 16 kHz); where a tone was played elsewhere its Detail says where, as Every tone has it
     named = pres(rec("zout"))
-    assert fig(named, "zLo")["name"] == f"Output impedance at {PA._hz(R['ends']['lo'])}"
-    lo = PA._hz(R["graph"]["f"][0])
-    assert (detail(fig(named, "zLo")).get("Played at") == lo) == (lo != PA._hz(R["ends"]["lo"])), (lo, R["ends"])
-    assert any("Played at" in detail(fig(named, k)) for k in ("zLo", "zHi")), R["ends"]       # (this run: 25 Hz played as 26.4 Hz)
+    # (an end is named for the tone it was read at, as Every tone's row says it; the series' name for it in its Detail)
+    assert fig(named, "zLo")["name"] == f"Output impedance at {PA._hz(R['graph']['f'][0])}" == "Output impedance at 26.4 Hz"
+    assert detail(fig(named, "zLo"))["In the series"] == "the tone named 25 Hz" and "In the series" not in detail(fig(named, "zHi"))
     R.pop("ends")
     for c in "LR":
         R["channels"][c].update(z20=None, z20k=None)
@@ -351,8 +373,11 @@ def test_the_response_into_a_loudspeaker_names_the_frequency_it_is_against():
 def test_an_input_s_impedance_is_its_own_page():
     p = pres(rec("zout_input"))
     assert [f["id"] for f in p["figures"] if f["card"]] == ["z1k", "rp", "cp", "zHi"]
-    assert rows(fig(p, "z1k")) == ["LR 46.2 kΩ"] and fig(p, "z1k")["name"] == "Input impedance at 1 kHz"
-    assert rows(fig(p, "cp")) == ["LR 324 pF"] and rows(fig(p, "change1k")) == ["LR −3.11 dB"]
+    assert rows(fig(p, "z1k")) == ["LR 46.24 kΩ"] and fig(p, "z1k")["name"] == "Input impedance at 1 kHz"
+    assert rows(fig(p, "cp")) == ["LR 324 pF"] and rows(fig(p, "change1k")) == ["LR −3.107 dB"]
+    assert detail(fig(p, "z1k"))["Through"] == "10 kΩ in series, each leg (20 kΩ in all)"
+    one_k = next(r for r in p["steps"]["rows"] if r[0] == "999 Hz" or r[0] == "1 kHz")
+    assert "46.24 kΩ" in one_k and "−3.107 dB" in one_k, one_k                             # (the card's figure, the table's alike)
     assert fig(p, "z1k")["topic"] == "card_zin_z" and "Damping factor" not in json.dumps(p["steps"]["top"])
 
 
@@ -363,7 +388,7 @@ def test_a_run_with_no_load_first_says_so():
 
 def test_impedance_gives_the_driver_s_parameters_and_the_part_s_readings():
     p = pres(rec("imp"))
-    assert [f["id"] for f in p["figures"] if f["card"]] == ["fs", "qts", "re", "z1k"]
+    assert [f["id"] for f in p["figures"] if f["card"]] == ["fs", "qts", "re", "zmax"]          # (free air: its |Z| at resonance)
     assert rows(fig(p, "fs")) == ["Part 42 Hz"] and rows(fig(p, "f1")) == ["Part 28.6 Hz"] and rows(fig(p, "f2")) == ["Part 61.5 Hz"]
     assert rows(fig(p, "re")) == ["Part 5.63 Ω the lowest |Z|"] and rows(fig(p, "r0")) == ["Part 10.9"]
     assert rows(fig(p, "qts")) == ["Part 0.386"] and rows(fig(p, "qms")) == ["Part 4.22"] and rows(fig(p, "qes")) == ["Part 0.425"]
@@ -372,7 +397,8 @@ def test_impedance_gives_the_driver_s_parameters_and_the_part_s_readings():
     m = pres(rec("imp_mass"))
     assert [f["id"] for f in m["figures"] if f["card"]] == ["fs", "qts", "re", "vas"]
     vas = fig(m, "vas")
-    assert rows(vas) == ["Part 19.7 litres"] and rows(fig(m, "sd")) == ["Part 132 cm²"] and detail(vas)["Paired with"] == "r0001, free air: fs 42 Hz"
+    assert rows(vas) == ["Part 19.7 litres"] and rows(fig(m, "sd")) == ["Part 132 cm² as typed"] and detail(vas)["Paired with"] == "r0001, free air: fs 42 Hz"
+    assert fig(m, "sd")["per"]["Part"]["standing"] is None                   # (a typed value is never "measured")
     assert detail(fig(m, "fs"))["On the cone"] == "10 g: the added-mass run"
     assert detail(fig(m, "qts"))["On the cone"] == "10 g; the free-air run gives the driver's own"
     assert rows(fig(m, "cms")) == ["Part 0.798 mm/N"] and not re.search(r"\d[eE][+-]?\d", json.dumps(m["figures"]))
@@ -503,7 +529,58 @@ def test_the_card_count_and_the_steps_count_are_the_rows():
     for name in ("zout", "cmrr", "cmrr_lower", "zout_input"):
         p = pres(rec(name))
         n = len(p["steps"]["rows"])
-        assert fig(p, "steps")["per"]["LR"]["text"] == str(n) == str(len(rec(name)["results"]["graph"]["f"]))
+        assert n == len(rec(name)["results"]["graph"]["f"])
+        if name.startswith("cmrr"):                            # (CMRR's count of tones in the name of what came through)
+            assert not has(p, "steps") and fig(p, "counted")["name"] == f"Tones that came through, of {n}"
+        else:
+            assert fig(p, "steps")["per"]["LR"]["text"] == str(n)
+
+
+def test_an_older_record_s_channels_and_corners_reference_are_honoured():
+    """A run kept before channelsPlayed (tone.channels) and before its corners said what they were against (the run's
+    own Bandwidth setting, bwRef), read as the old page read them."""
+    r = rec("fr")
+    R = r["results"]
+    R.pop("channelsPlayed", None)
+    R.pop("channelsRead", None)
+    R["tone"] = {"channels": "L"}
+    R["channels"]["R"] = None
+    p = pres(r)
+    assert p["columns"] == [["L", "L"]] and set(fig(p, "gain1k")["per"]) == {"L"}
+    r = rec("fr")
+    for c in "LR":
+        r["results"]["channels"][c]["corners"].pop("against", None)
+    s = copy.deepcopy(r["settings"])
+    s["fr"]["bwRef"] = "1 kHz"
+    assert detail(fig(pres(r, settings=s), "lo3"))["Against"] == "the gain at 1 kHz"
+    s["fr"]["bwRef"] = "Median"
+    assert detail(fig(pres(r, settings=s), "lo3"))["Against"] == "the passband's median"
+
+
+def test_a_part_s_impedance_keeps_its_megohms_and_a_typed_re_is_never_measured():
+    r = rec("imp")
+    r["results"]["channels"]["Z"].update(z1k=2.2e6)
+    r["results"]["channels"]["Z"]["min"] = dict(r["results"]["channels"]["Z"]["min"], ohm=1.5e6)
+    r["results"]["ts"] = None
+    p = pres(r)
+    assert rows(fig(p, "z1k")) == ["Part 2.200 MΩ"] and rows(fig(p, "zMin"))[0].startswith("Part 1.500 MΩ")
+    r = rec("imp")
+    r["results"]["ts"] = dict(r["results"]["ts"], reTyped=True, re=5.2)
+    c = fig(pres(r), "re")["per"]["Part"]
+    assert c["standing"] is None and c["why"] == "as typed"
+
+
+def test_a_cmrr_mark_inside_the_sweep_whose_tone_was_left_out_is_not_outside_the_sweep():
+    r = rec("cmrr")
+    r["results"]["channels"]["L"]["at1k"] = None
+    r["results"]["channels"]["L"]["at20k"] = None
+    p = pres(r)
+    assert fig(p, "at1k")["per"]["L"]["why"] == "not read: a tone beside it was left out"
+    assert (fig(p, "at20k")["per"].get("L") or fig(p, "at20k")["per"]["LR"])["why"] == "outside the sweep"                  # (20 kHz: past its 16 kHz top)
+    # a mark a tone lies on is read at that tone, said so; the table of tones read keeps its order, and says it is not sorted
+    at1k = fig(pres(rec("cmrr_iec")), "at1k")["per"]
+    assert all(c["where"] == "at 1 kHz" for c in at1k.values()), at1k
+    assert "not sorted" in pres(rec("fr"))["tables"][0]["note"]
 
 
 def test_a_mains_of_50_hz_names_its_own_mark():
@@ -514,39 +591,97 @@ def test_a_mains_of_50_hz_names_its_own_mark():
     assert fig(p, "atMains")["name"] == "CMRR at 50 Hz" and fig(p, "atOther")["name"] == "CMRR at 60 Hz"
 
 
-def test_each_check_these_pages_keep_without_an_id_is_named_by_its_words():
-    cases = {"fr": ["L over R can't be formed: Reference is Right input, but IN R heard nothing, so the readings are of L against the generator.",
-                    "The input clipped during the sweep: choose a higher input range.",
-                    "The tone at 20 Hz clipped the input and is left out of the flatness, the verdict and the curve: x.",
-                    "IN L: the device's delay, 3 ms, with the analyzer's own, is longer than the silence after the sweep.",
-                    "IN L and IN R: a device this late (3 ms) leaves 5 of the 16 averages in the record: x.",
-                    "IN L: the phase turns more than a third of a cycle between the 10 kHz and 20 kHz tones, x.",
-                    "The sweep lasts 0.68 s at 48 kHz: too short for the harmonics' echoes to be gated out of the response, x.",
-                    "Calibration is on but none is stored: x.", "The calibration was made at 96 kHz, this run at 48 kHz: x.",
-                    "The calibration was read on the +6 dBV input range, this run on +0 dBV: x.",
-                    "Correction is on but no curve is imported.", "The correction curve, on both inputs, cancels in L over R: x.",
-                    "The reference frequency, 1000 Hz, is outside the sweep: flatness has nothing to read against.",
-                    "The sweep stopped early: x."],
-             "zout": ["The left output fell by only 0.010 dB with the resistor in: x.", "The right output fell by 30 dB with the resistor in: x.",
-                      "The input clipped in a pass: choose a higher input range.", "x Import one (a file, or an Impedance run of this project), or y.",
-                      "The imported curve covers 100 Hz to 20 kHz: x.", "The sweep doesn't reach 1 kHz: x.",
-                      "IN L: the output impedance reads over 5 kΩ at the top of the band and x.",
-                      "The left output's level changed by at most 0.0010 dB between the passes: x.",
-                      "The left output got louder with the smaller load: x."],
-             "imp": ["The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node x.",
-                     "The input clipped: choose a higher input range.", "The part reads 5 Ω to 60 kΩ, far from the 100 Ω resistor x.",
-                     "The resonance's peak (fs ÷ Qms, 5 Hz wide) spans only 2 of x.", "f1 × f2 ÷ fs² is 0.900, under x.",
-                     "The DC resistance typed, 4 Ω, is well under x."],
-             "cmrr": ["The input clipped: choose a higher input range.", "Nothing came through in the common-mode pass clear of the floor: x.",
-                      "The listening input hums at multiples of 50 Hz, but Mains is set to 60 Hz. x.",
-                      "2 tones of the common-mode pass read no more than the hum beside them puts there: x.",
-                      "The second pass reads about what the first did: was the input rewired?", "IEC 60268-3's method: x."]}
-    for m, texts in cases.items():
-        for t in texts:
-            cid, why = NM.unnamed_check(m, {"text": t, "level": "warn"})
-            assert cid and why in NM.REASONS, (m, t)
+# Each check these pages keep without an id, as its producer words it (app.engine, app.zout, app.imp, app.ts, app.cmrr), the
+# level it is stored with, and the reason it must be given: every one of the pages' own reasons is reached by one.
+CHECK_CASES = {
+    "fr": [("bad", "L over R can't be formed: Reference is Right input, but IN R heard nothing, so the readings are of L against the generator.", "right-ref-missing"),
+           ("bad", "The input clipped during the sweep: choose a higher input range.", "clipped"),
+           ("warn", "The tone at 20 Hz clipped the input and is left out of the flatness, the verdict and the curve: x.", "tones-clipped"),
+           ("bad", "IN L: the device's delay, 3 ms, with the analyzer's own, is longer than the silence after the sweep.", "late-top"),
+           ("warn", "IN L and IN R: a device this late (3 ms) leaves 5 of the 16 averages in the record: x.", "late-averages"),
+           ("warn", "IN L: the phase turns more than a third of a cycle between the 10 kHz and 20 kHz tones, x.", "phase-unfollowed"),
+           ("warn", "The sweep lasts 0.68 s at 48 kHz: too short for the harmonics' echoes to be gated out of the response, x.", "short-sweep"),
+           ("warn", "Calibration is on but none is stored: measure the path without the device, then store that run as the calibration.", "cal-missing"),
+           ("warn", "The calibration was made at 96 kHz, this run at 48 kHz: x.", "cal-other"),
+           ("ok", "The calibration was read on the +6 dBV input range, this run on +0 dBV: x.", "cal-range"),
+           ("warn", "Correction is on but no curve is imported.", "corr-missing"),
+           ("warn", "The correction curve, on both inputs, cancels in L over R: x.", "corr-cancels"),
+           ("warn", "The reference frequency, 1000 Hz, is outside the sweep: flatness has nothing to read against.", "ref-outside"),
+           ("warn", "The sweep stopped early: stopped by hand.", "fr-stopped-early")],
+    "zout": [("warn", "The left output fell by only 0.010 dB with the resistor in: x.", "drop-small"),
+             ("warn", "The right output fell by 30 dB with the resistor in: x.", "drop-large"),
+             ("bad", "The input clipped in a pass: choose a higher input range.", "clipped"),
+             ("warn", "x Import one (a file, or an Impedance run of this project), or y.", "speaker-missing"),
+             ("warn", "The imported curve covers 100 Hz to 20 kHz: x.", "speaker-cover"),
+             ("warn", "The sweep doesn't reach 1 kHz: x.", "speaker-ref"),
+             ("warn", "IN L: the output impedance reads over 5 kΩ at the top of the band and x.", "cap-untyped"),
+             ("warn", "The left output's level changed by at most 0.0010 dB between the passes: x.", "load-unchanged"),
+             ("bad", "The left output got louder with the smaller load: x.", "loads-reversed")],
+    "imp": [("warn", "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node x.", "cap-untyped-node"),
+            ("bad", "The input clipped: choose a higher input range.", "clipped"),
+            ("warn", "The part reads 5 Ω to 60 kΩ, far from the 100 Ω resistor x.", "far-from-rs"),
+            ("warn", "The resonance's peak (fs ÷ Qms, 5 Hz wide) spans only 2 of x.", "peak-narrow"),
+            ("warn", "f1 × f2 ÷ fs² is 0.900, under x.", "coil-inductance"),
+            ("warn", "The DC resistance typed, 4 Ω, is well under x.", "re-low")],
+    "cmrr": [("bad", "The input clipped: choose a higher input range.", "clipped"),
+             ("ok", "Nothing came through in the common-mode pass clear of the floor: x.", "cm-nothing-through"),
+             ("warn", "The listening input hums at multiples of 50 Hz, but Mains is set to 60 Hz. x.", "mains-other"),
+             ("warn", "2 tones of the common-mode pass read no more than the hum beside them puts there: x.", "cm-hum"),
+             ("warn", "The second pass reads about what the first did: was the input rewired?", "not-rewired"),
+             ("ok", "IEC 60268-3's method: x.", "iec-method")]}
+# the reasons these pages brought (0.15.0), every one written for an analogue run
+OWN_REASONS = ("right-ref-missing", "tones-clipped", "late-top", "late-averages", "phase-unfollowed", "short-sweep", "cal-missing",
+               "cal-other", "cal-range", "corr-missing", "corr-cancels", "ref-outside", "fr-stopped-early", "drop-small", "drop-large",
+               "speaker-missing", "speaker-cover", "speaker-ref", "cap-untyped", "load-unchanged", "loads-reversed",
+               "cap-untyped-node", "far-from-rs", "peak-narrow", "coil-inductance", "re-low", "cm-nothing-through", "cm-hum",
+               "not-rewired", "iec-method")
+# nothing to do: a note, or a reading the part itself makes (the voice coil's inductance)
+NOTHING_TO_DO = ("cal-range", "coil-inductance", "cm-nothing-through", "iec-method")
+
+
+def test_the_reasons_dictionary_writes_no_key_twice():
+    """A key written twice in REASONS keeps only its later entry: an analogue reason once lost to a converter's that way."""
+    import ast
+    tree = ast.parse((ROOT / "dac" / "names.py").read_text(encoding="utf-8"))
+    node = next(n.value for n in ast.walk(tree) if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "REASONS" for t in n.targets))
+    keys = [k.value for k in node.keys]
+    assert len(keys) > 100 and not [k for k in set(keys) if keys.count(k) > 1]
+
+
+def test_each_check_these_pages_keep_without_an_id_is_named_by_its_words_and_given_its_own_reason():
+    reached = set()
+    for m, cases in CHECK_CASES.items():
+        r = rec({"fr": "fr", "zout": "zout", "imp": "imp", "cmrr": "cmrr"}[m])
+        r["results"]["checks"] = [{"level": lv, "text": t} for lv, t, _ in cases]
+        got = {x["evidence"]["words"]: x for x in pres(r)["checks"]}
+        shown = {t: PA._plain_check({"text": t})["text"] for _, t, _ in cases}
+        assert set(shown.values()) <= set(got), sorted(set(shown.values()) - set(got))
+        for lv, t, code in cases:
+            k = got[shown[t]]
+            cid, why = NM.unnamed_check(m, {"text": t, "level": lv})
+            assert why == code and k["reason"] == code, (m, t, why, k["reason"])
             fam = (NM.ANALOGUE.get(cid) or (None,))[0]
             assert fam and NM.topic(fam) in HELP, (m, cid)
+            R = NM.REASONS[code]
+            assert (k["cell"], k["tip"], k["do"]) == (R["cell"], R["tip"], R["do"]), (m, code, k)
+            assert k["labelWord"] == {"bad": "failed", "warn": "inconclusive", "ok": "noted"}[lv], (m, code, k["labelWord"])
+            said = " ".join((k["cell"], k["tip"], k["do"], R["why"]))
+            assert not any(w in said for w in ("DAC", "997", "converter", "rate-check")), (code, said)   # (never a converter's words)
+            reached.add(code)
+    assert set(OWN_REASONS) <= reached, sorted(set(OWN_REASONS) - reached)
+
+
+def test_every_reason_of_these_pages_not_confirmed_says_what_to_do_where_there_is_something():
+    for code in OWN_REASONS:
+        R = NM.REASONS[code]
+        assert len(R["tip"].split()) <= 12 and len(R["cell"]) <= NM.CELL_MAX, code
+        assert bool(R["do"]) == (code not in NOTHING_TO_DO), code
+    r = rec("fr")
+    r["results"]["checks"] = [{"level": "warn", "text": "Calibration is on but none is stored: measure the path without the device, then store that run as the calibration."},
+                              {"level": "bad", "text": "IN L: the device's delay, 3 ms, with the analyzer's own, is longer than the silence after the sweep."}]
+    said = [n["text"] for n in pres(r)["notices"]]
+    assert any(t.endswith("Measure the path without the device, then store that run as the calibration.") for t in said), said
+    assert any(t.endswith("Measure with the Stepped method, which waits for each tone.") for t in said), said
 
 
 def test_a_warning_is_inconclusive_and_a_failure_failed_as_the_run_stored_them():
@@ -565,9 +700,6 @@ def test_a_warning_is_inconclusive_and_a_failure_failed_as_the_run_stored_them()
 def test_every_hover_line_and_check_word_of_these_pages_is_twelve_words_or_fewer():
     for fam in {v[0] for k, v in NM.ANALOGUE.items() if k.split(".")[0] in ("fr", "zout", "zin", "imp", "ts", "cmrr")}:
         assert len(NM.hover(fam).split()) <= 12 and NM.info(fam), fam
-    for code in ("reference-missing", "tones-clipped", "late-top", "load-unchanged", "loads-reversed", "cm-hum", "not-rewired"):
-        r = NM.REASONS[code]
-        assert len(r["tip"].split()) <= 12 and len(r["cell"]) <= NM.CELL_MAX, code
 
 
 # -- rule 2: a saved run opens as measured, its recording never read ----------------------------------------------------------
@@ -643,6 +775,57 @@ def test_opening_a_saved_run_of_these_pages_reads_nothing_of_its_recording(saved
     assert calls == {"analyse": 0, "raw": 0}, calls
 
 
+def test_an_added_mass_run_s_pairing_reads_no_recording_on_opening_any_page(tmp_path, monkeypatch):
+    """The free-air run an added-mass run pairs with, kept before its driver's readout was stored: whether the pairing
+    has moved is asked on every page's results (all_changes), and it must not load that run's recording to answer."""
+    from app import engine as E
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Pairing", {"dut": "device"})
+        free, mass = rec("imp"), rec("imp_mass")
+        free["results"].pop("ts", None)                # (a free-air run from before the readout was kept)
+        a = c.session.add_run("imp", free["settings"], E.Raw("imp", 48000, {}), free["results"], free.get("verdict"))
+        mass["results"]["ts"]["pairedWith"] = a["id"]
+        b = c.session.add_run("imp", mass["settings"], E.Raw("imp", 48000, {}), mass["results"], mass.get("verdict"))
+        f = c.session.add_run("fr", rec("fr")["settings"], E.Raw("fr", 48000, {}), rec("fr")["results"], rec("fr").get("verdict"))
+        calls = _counting(monkeypatch, c)
+        c.open_run(b["id"])
+        c.all_changes()
+        c.results("imp")
+        c.open_run(f["id"])
+        c.results("fr")
+        c.state()
+        assert calls == {"analyse": 0, "raw": 0}, calls
+    finally:
+        c.shutdown()
+
+
+def test_a_loudspeaker_curve_imported_or_cleared_leaves_a_run_as_measured_unread(tmp_path, monkeypatch):
+    """Output & input impedance's run on show as measured: importing a loudspeaker's curve, or clearing it, reads nothing
+    of its recording and shows the stored result, the change said beside it, until "Analyse again now"."""
+    from app import engine as E
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Speaker", {"dut": "device"})
+        z = rec("zout")
+        a = c.session.add_run("zout", z["settings"], E.Raw("zout", 48000, {}), z["results"], z.get("verdict"))
+        c.open_run(a["id"])
+        calls = _counting(monkeypatch, c)
+        c.set_speaker(points=[[20, 8.0, 0.0], [1000, 9.0, 10.0], [20000, 16.0, 40.0]], name="a box")
+        got = c.results("zout")
+        assert got["analysis"] == "as measured" and got["results"] == z["results"] and not got["results"].get("speaker")
+        assert c.all_changes()["zout"]["extras"] is True                   # (the change said beside the run)
+        c.set_speaker(points=None)
+        assert c.results("zout")["analysis"] == "as measured"
+        assert calls == {"analyse": 0, "raw": 0}, calls
+    finally:
+        c.shutdown()
+
+
 def test_the_counting_test_would_catch_a_page_that_reads_its_recording(saved, monkeypatch):
     """The control: Output & input impedance taken off the pages built on their presentation (as it was before this
     version), opening its run reads the recording again, and the count sees it."""
@@ -694,13 +877,14 @@ def test_the_window_says_why_these_pages_are_not_read_on_a_converter_project_in_
     m = re.search(r"const ELSEWHERE = \{(.*?)\n  \};", js, re.S)
     said = dict(re.findall(r"(\w+): '([^']*)'", m.group(1)))
     assert set(said) == set(PA.PAGES)
-    assert said["fr"] == "A DAC’s frequency response is read with steady stepped tones, on the Frequency sweep page."
+    assert said["fr"] == "A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page."
     for page, t in said.items():
         assert t.count(".") == 1 and "DAC" in t, page               # one sentence, said of a DAC, and where it is read
-    assert "data-act=\"present-sweep\"" in js and "Open the Frequency sweep" in js
+        assert "has none" not in t and "none of" not in t, page                 # (what is so, never that a DAC "has none")
+    assert "data-act=\"present-sweep\"" in js and "Open the Stepped frequency sweep" in js
     main = (ROOT / "app" / "ui" / "js" / "main.js").read_text(encoding="utf-8")
     assert "QA.on('present-sweep'" in main and "QA.present.choose('tvf', 'response')" in main
     pages = (ROOT / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
-    assert "viaDac ? 'Read in Frequency sweep'" in pages
+    assert "viaDac ? 'Read in Stepped frequency sweep'" in pages
     panels = (ROOT / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     assert "Not used on a DAC project: " in panels
