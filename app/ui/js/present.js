@@ -211,7 +211,8 @@
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
-    const where = c.where && v !== '—' ? `<span class="tsub">${escNb(c.where)}</span>` : '';
+    // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
+    const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
     const badge = f.count ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
     return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${esc(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
@@ -737,7 +738,7 @@
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
       + (stale ? '' : notes)
-      + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
+      + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
       + detailHtml(page, p, tiles) + checksHtml(page, p);
   };
 

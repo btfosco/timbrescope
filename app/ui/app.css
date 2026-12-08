@@ -1008,6 +1008,9 @@ details.menu:not([open]) > .menu-items { display: none; }
 .dt tbody tr:nth-child(even) th[scope="row"] { background: var(--panel-2); }
 /* a card's figure and where it was read stay on one line; the cards of a row are as tall as each other */
 .pc .trow .tsub { white-space: nowrap; }
+.pc .trow .tsub.wrap { white-space: normal; flex: 1 1 8em; }
+/* a page only a DAC plays: a standing's words wrap in the narrowest card, never past it */
+.cards.dac-only .pc-foot .stand { white-space: normal; flex: 0 1 auto; min-width: 0; }
 .tiles.present-on > .cards { align-items: stretch; }
 .dt.facts { margin: 4px 0 2px; }
 .dt.every td.w { color: var(--text-2); }
