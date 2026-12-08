@@ -176,7 +176,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         # a DSD check: its levels in dB SA-CD; the highest usable level is read by the level sweep (this check plays
         # nothing above 0 dB SA-CD), the output at 0 dB SA-CD and the offset against PCM full scale by the check
         figs.insert(0, _figure("#l1sacd", {"LR": _fig(hi, "dB SA-CD", signed=True) if _ok(hi) else
-                                           _dash("not measured in dB SA-CD by this check")}, True, 0,
+                                           _dash("the level sweep reads it, not this check")}, True, 0,
                                [["Against", "0 dB SA-CD; found by the level sweep, up to +3.10 dB SA-CD"]]))
         per = _per_reading(by, "sacdV")
         if not any(_ok((c or {}).get("value")) for c in per.values()):
@@ -261,7 +261,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if f["id"] == "powerLine" and out["tables"]:
             f["table"], f["rows"] = "mains", list(range(len(out["tables"][0]["rows"])))
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f),
-                       "measured": not re.search(r"by this check|was not played|not asked", PR._one_why(f))}
+                       "measured": not re.search(r"not this check|was not played|not asked", PR._one_why(f))}
                       for f in figs if f["card"] and all((x or {}).get("value") is None for x in f["per"].values())]
     # (whether any reading of the check is of a kind the analyzer's characterisation judges: only then is the next
     # run's characterisation worth a word)

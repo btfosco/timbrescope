@@ -157,6 +157,8 @@
     [/\bMaximum input level \(L1\)/g, 'Maximum usable level'], [/\bMaximum output level \(L2\)/g, 'Output at the maximum usable level'],
     [/\s*\((?:L1|L2)\)/g, ''],
     // (the Scarlet Book's annex and a design section after a low-pass: the book named, the section left out)
+    // (a record's word for a check kept with no reason of its own: its words say why, and the page gives the reason)
+    [/\breason not recorded: /g, ''],
     [/\bSB D(?:\.\d+)+/g, 'the Scarlet Book'], [/(low-pass(?: of 30 dB per octave)?) of \d+\.\d+\b/g, '$1'],
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [/\s*\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?\)/g, ''], [/\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?:\s*/g, '('],
@@ -315,7 +317,7 @@
     const span = (sec.rows || []).length > 0 && (sec.rows || []).every((r) => String(r[2] || '') === '');
     // (a record's table: a reading's name wraps in its column, its figures each on one line: never wider than the page)
     return `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
-    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (P.isFigure(String(r[1]).trim())
+    + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? ((P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
       // (one figure of both channels, as the stream's clock: centred across both columns, never under L alone)
       ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure for both channels" aria-label="${esc(String(r[1]) + ': one figure for both channels')}">${escNb(r[1])}</span></td>`
       : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')

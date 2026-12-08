@@ -246,7 +246,7 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so_and_the_
 def test_a_dsd_check_is_in_db_sa_cd_with_its_output_at_0_db_sa_cd_and_names_no_dbfs():
     p = pres("dc_dsd")
     by = {f["id"]: f for f in p["figures"]}
-    assert by["#l1sacd"]["per"]["LR"]["why"] == "not measured in dB SA-CD by this check"
+    assert by["#l1sacd"]["per"]["LR"]["why"] == "the level sweep reads it, not this check"
     assert {x["text"] for x in by["sacdV"]["per"].values()} == {"1.5 V"} and all(x["alt"].endswith("dBu") for x in by["sacdV"]["per"].values())
     assert {x["text"] for x in by["dsdOffsetDb"]["per"].values()} == {"−6 dB"}
     assert not any("Maximum usable" in w or "maximum usable" in w for w in _text(p))
