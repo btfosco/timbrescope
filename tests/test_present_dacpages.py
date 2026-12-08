@@ -567,3 +567,12 @@ def test_a_dac_only_page_s_views_fold_only_beside_the_setting_s_own():
     assert not any(v["more"] for v in pres("dc_lowlevel_dsd")["views"])
     names = {v["id"]: v["name"] for v in pres("dc_oob")["views"]}
     assert names["spectrum-hz-dbc"] == "Spectrum, dBc" and names["compression-hz-db-re-the-total"] == "Compression, residual"
+
+
+def test_what_was_measured_with_no_figure_is_said_apart_from_what_was_never_played():
+    m = {x["id"]: x for x in pres("dc_oob")["missing"]}
+    assert m["overloadLevel"]["measured"] is False                      # (never played: no room above the level)
+    m = {x["id"]: x for x in pres("dc_jtest")["missing"]}
+    assert m["jitter"]["measured"] is True                              # (read, and no pair passed every check)
+    m = {x["id"]: x for x in pres("dc_nmod")["missing"]}
+    assert {x["why"] for x in m.values()} == {"the weak tones could not be timed on this route"} and all(x["measured"] for x in m.values())

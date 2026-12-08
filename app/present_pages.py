@@ -1474,7 +1474,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # a card's reason that says the run never played its part (else it played it and could give no figure)
-NOT_PLAYED = re.compile(r"within 3 dB of full scale|was played|not measured in this run|not asked")
+NOT_PLAYED = re.compile(r"too near full scale|within 3 dB of full scale|was played|not measured in this run|not asked")
 
 
 _NUM_TEXT = re.compile(r"^([<>]\s)?([+−-]?)(\d+(?:\.(\d+))?)(\s.+)$")
