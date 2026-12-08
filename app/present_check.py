@@ -257,6 +257,11 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     out["tables"] = _mains_table(res)
     # (the path checks' own section of the record: each is a row of the summary, its words in its evidence)
     out["record"] = [sec for sec in out.get("record") or [] if not str(sec.get("title")).startswith("Path checks")]
+    # (and a check's words kept with no reason of its own: the summary gives its reason, its row its words; a design's
+    # code for the measurement that reads switching said as what it is)
+    for sec in out["record"]:
+        sec["rows"] = [[_rec_words(c) for c in row] for row in sec.get("rows") or []]
+        sec["notes"] = [_rec_words(n) for n in sec.get("notes") or []]
     for f in figs:
         if f["id"] == "powerLine" and out["tables"]:
             f["table"], f["rows"] = "mains", list(range(len(out["tables"][0]["rows"])))
@@ -451,6 +456,14 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
         n = len(((ev.get("shown") or {}).get("rows")) or ev.get("rows") or [])
         return f"{n} reading{'s' if n != 1 else ''}, a channel each" if n else ""
     return ""
+
+
+def _rec_words(c):
+    """A record cell in the check page's words: "reason not recorded: " left out (the summary gives the reason), and
+    a design's code for the measurement that reads switching said as "a switching measurement"."""
+    if not isinstance(c, str):
+        return c
+    return re.sub(r"\b[A-Z]\d+'s switching measurement", "a switching measurement", re.sub(r"^reason not recorded: ", "", c))
 
 
 def _why(r: Dict[str, Any]) -> str:

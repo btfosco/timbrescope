@@ -945,7 +945,8 @@
       const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
       // a page drawn from its presentation says a run's summary in its words: no clause number or code
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
-      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.minus(QA.present.named(page, QA.present.plain(QA.present.public(x)))) : QA.keptWords(x));
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.minus(QA.present.named(page, QA.present.plain(QA.present.public(x))))
+        : page === 'dac' && QA.present ? QA.present.checkPlain(QA.keptWords(x)) : QA.keptWords(x));     // (the check page's words, a run's kept line included)
       // (the DAC check on show: its verdict line, as its page says it; never the stored sentence of what the path was
       // checked for, which its summary table says check by check)
       const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || (pr.results && pr.results.summary) || '') : (r.summary || ''));

@@ -518,3 +518,12 @@ def test_every_reading_names_each_section_and_signal_as_the_page_does_and_the_pa
         assert not any(t.startswith("Path checks") for t in titles), name          # (each a row of the summary)
         labels = [str(r[0]) for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Signal ")]
         assert labels and not any(re.search(r"Signal (?:toggle|lowbits|sublsb|ratecheck|ladder|lowlevel)", x) for x in labels), (name, labels[:6])
+
+
+def test_every_reading_keeps_a_checks_words_without_the_missing_reason_or_a_designs_code():
+    for name in ALL:
+        cells = [str(c) for sec in pres(name)["record"] for row in sec["rows"] for c in row] + \
+            [str(n) for sec in pres(name)["record"] for n in sec.get("notes") or []]
+        assert not any(c.startswith("reason not recorded") for c in cells), name
+        assert not any(re.search(r"\b[A-Z]\d+'s switching", c) for c in cells), name
+    assert any("by a switching measurement" in str(c) for sec in pres("dc_dsd")["record"] for row in sec["rows"] for c in row)
