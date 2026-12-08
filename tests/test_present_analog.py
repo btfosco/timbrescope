@@ -299,7 +299,8 @@ def test_a_clipped_response_is_a_failed_check_and_a_notice_with_its_first_step()
     assert p["checkTable"]["failedNames"] == ["The input clipped during the sweep"]          # (its fault, never "… failed")
     for f in p["figures"]:                         # (no figure of a clipped run is the device's: each says so, its value kept)
         if not f.get("count"):
-            assert all(c["standing"] == "clipped" and c["why"] == PR.CLIPPED_WHY for c in f["per"].values() if c.get("value") is not None), f["id"]
+            assert all(c["standing"] == "clipped" for c in f["per"].values() if c.get("value") is not None), f["id"]
+    assert p["pageNote"] == "The analyzer's input clipped during this run: no figure here is the device's."
     assert fig(p, "flatMax")["said"]["standing"] == "clipped"
     clean = pres(rec("fr"))
     assert not any(c["standing"] == "clipped" for f in clean["figures"] for c in f["per"].values())

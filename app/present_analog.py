@@ -207,9 +207,11 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         for f in out["figures"]:
             for c in f["per"].values():
                 if isinstance(c, dict) and c.get("standing") in ("measured", "a bound", "below the noise"):
-                    c.update(standing="clipped", why=PR.CLIPPED_WHY)
+                    c.update(standing="clipped", why="")
             if not f.get("count") and any((c or {}).get("standing") == "clipped" for c in f["per"].values()):
-                f["standing"], f["why"] = "clipped", PR.CLIPPED_WHY
+                f["standing"], f["why"] = "clipped", ""
+        # (said once, above the cards, never on every row)
+        out["pageNote"] = "The analyzer's input clipped during this run: no figure here is the device's."
     # a run of one channel: Every reading's figures under that channel's column alone
     pl = _played(res) if m != "fr" else str(res.get("channelsRead") or _played(res))
     if m != "imp" and len([c for c in "LR" if c in pl]) == 1 and "columns" not in out:
@@ -566,16 +568,11 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _overlap(x: Dict[str, Any]) -> str:
-    """The blocks' overlap beside the averages in effect, as the old tile said it (tiles.js QA.averagingText)."""
-    blocks = int(x["averages"]) if _ok(x.get("averages")) else None
-    rng = x.get("overlapRangePct")
-    of = f", of {blocks} blocks" if blocks else ""
-    if isinstance(rng, (list, tuple)) and len(rng) == 2 and all(_ok(v) for v in rng) and float(rng[1]) > 0:
-        return f"overlap {T.sig(rng[0])}–{T.sig(rng[1])} %" + of
-    p = float(x["overlapPct"]) if _ok(x.get("overlapPct")) else 0.0
-    if p > 0:
-        return f"overlap {T.sig(p)} %" + of
-    return "overlap 0 %" + (", each block its own capture" if blocks and blocks > 1 else "")
+    """The blocks' overlap beside the averages in effect, in the words the readings print (app.readings.averaging_text,
+    as the old tile said them)."""
+    from . import readings as RD
+    return "overlap " + RD.averaging_text(x.get("overlapPct"), x.get("effectiveAverages"), int(x["averages"]) if _ok(x.get("averages")) else x.get("averages"),
+                                          x.get("overlapRangePct"))
 
 
 def _gain_rows(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:

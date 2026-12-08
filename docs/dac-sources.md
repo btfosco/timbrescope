@@ -76,7 +76,7 @@ These are cited 2446 times in the code and 1118 times in the tests.
 
 Some sources have no key and are named in full where they are used: the RIFF WAVE format and
 WAVE_FORMAT_EXTENSIBLE; IEC 61260-1 (band filters); IEC 60908 (the compact disc's emphasis); IEC 61672-1 (the
-A-weighting curve); IEC 60268-2 (the difference-frequency distortion figure); J. F. Kaiser, "Nonrecursive digital
+A-weighting curve); IEC 60268-2 (the difference-frequency distortion figure); IEC 60268-3 (the 10 Ω imbalance of a CMRR test); J. F. Kaiser, "Nonrecursive digital
 filter design using the I0-sinh window function", Proc. IEEE ISCAS, 1974 (the formulas for a Kaiser window's beta
 and a filter's length); Schroeder's low-peak-factor phases (IEEE Trans. Inf. Theory, 1970); the Wilson-Hilferty and
 Satterthwaite approximations for chi-square; SplitMix64 (Steele, Lea and Flood, 2014); and textbook techniques such

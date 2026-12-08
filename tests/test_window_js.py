@@ -3876,6 +3876,11 @@ def test_crosstalk_and_cmrr_footnotes_name_the_kind_of_bound_the_rows_show(app):
     # (CMRR's Lowest and the kind of bound it shows: tests/test_present_analog.py since 0.15.0)
 
 
+# -- the window selector [design F4/F5 2, 3] and the DAC settings ------------------------------------------------------------
+
+WIN_PAGES = ("thd", "noise", "gen", "trend", "maxout", "tvf", "tvl")
+
+
 def _select_options(html_, sel):
     """The option texts of the select data-set=`sel`, in order, unescaped."""
     m = re.search(r'<select data-set="' + re.escape(sel) + r'"[^>]*>(.*?)</select>', html_, re.S)

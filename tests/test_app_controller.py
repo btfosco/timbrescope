@@ -4363,6 +4363,10 @@ def test_a_setup_bringing_a_response_correction_works_the_response_on_show_out_a
     setup["frCorrection"] = {"curve": {"name": "Mic", "points": [[10.0, 6.0], [100000.0, 6.0]]}}
     setup["userWeighting"] = {"name": "Minus 20", "points": [[10.0, -20.0], [100000.0, -20.0]]}
     assert ctl.apply_setup(setup)["changed"] == 0
+    # (since 0.15.0 the response's page is drawn from its run's presentation: a setup's correction leaves it as
+    # measured, never analysed under the lock, until "Analyse again now", as for the other such pages)
+    assert ctl.results("fr")["analysis"] == "as measured" and gain() == pytest.approx(was_fr, abs=1e-9)
+    ctl.set_analysis("fr", "analysed again")
     assert gain() == pytest.approx(was_fr - 6.0, abs=0.05)
     assert ctl.results("fr")["results"]["corrected"]["curve"] == "Mic"
     assert _noise_l(ctl) == pytest.approx(was_noise - 20.0, abs=0.2)

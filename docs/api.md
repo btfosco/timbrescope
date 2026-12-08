@@ -2577,7 +2577,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   response read against the right input names its columns `[["L", "L over R"], ["R", "R, the reference"]]` and says so
   once in `present.pageNote`. `present.compact` (true on these pages) asks for Every reading's compact table: where a
   figure was read under it, its standing and reason in one column. A run whose input clipped has every figure's
-  standing `clipped` (its value kept, `why` "analyzer input clipped: not the device's figure").
+  standing `clipped` (its value kept), `present.pageNote` saying it once. A run of one channel has no cell for the
+  other, and `present.columns` names its one channel.
   Frequency response's limit grades two figures alike, the response's lowest and highest: `present.grade.figures`
   names both (`grade.figure` the first, as before). Figures by id: Frequency response `lo3`, `hi3`, `lo1`, `hi1` (a
   corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, `gain1k` or `lOverR1k` and

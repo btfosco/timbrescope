@@ -265,7 +265,7 @@ ACTIONS = {
     "step-close": LOOKS, "steps-sort": LOOKS, "step-open": "POST /runs/r0001/open", "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "listen": "GET /runs/r0001/residual.wav", "listen-stop": LOOKS, "listen-save": "POST /runs/r0001/residual", "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
-    "present-mode": "POST /results/thd/analysis", "present-detail": LOOKS, "present-checks": LOOKS, "present-check": LOOKS,
+    "present-mode": "POST /results/thd/analysis", "present-sweep": "POST /runs/r0001/open; PUT /view", "present-detail": LOOKS, "present-checks": LOOKS, "present-check": LOOKS,
     "present-card": LOOKS, "present-stim": LOOKS, "present-view": LOOKS, "present-views-more": LOOKS, "present-fitted": LOOKS,
     # a cell of the checks by tone (its reason under the table) and a notice's Evidence (the checks opened at its row):
     # the run's presentation already holds both, nothing is asked of the program

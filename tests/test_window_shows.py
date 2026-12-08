@@ -241,12 +241,12 @@ def test_the_noise_method_s_response_prints_its_overlap_on_each_channel_and_unde
     r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(make_qa(seed=6), s)), s)
     C = r["channels"]
     assert all(C[c].get("effectiveAverages") is not None and C[c]["overlapPct"] == overlap for c in "LR")
-    t = tiles_of(app, "fr", r)
-    assert t["bad"] == [], t["bad"]
-    av = by_key(t)["averaging"]
-    for row in av["rows"]:
-        x = C[row["ch"]]
-        assert row["sub"] == "overlap " + readings.averaging_text(x["overlapPct"], x["effectiveAverages"], x["averages"]), row
+    # (since 0.15.0 in the response's presentation: the averages in effect a figure, its overlap beside it)
+    from app import present as PR
+    av = next(f for f in PR.present("fr", {"results": json.loads(json.dumps(r))})["figures"] if f["id"] == "averages")
+    for ch, cell in av["per"].items():
+        x = C["L" if ch == "LR" else ch]                     # (L and R alike: one cell, LR)
+        assert cell["why"] == "overlap " + readings.averaging_text(x["overlapPct"], x["effectiveAverages"], x["averages"]), (ch, cell)
     assert ("overlap " + readings.averaging_text(C["L"]["overlapPct"], C["L"]["effectiveAverages"], C["L"]["averages"])) in hint_of(app, "fr", r)["chip"]
 
 
