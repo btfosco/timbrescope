@@ -4,12 +4,12 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 7 December 2026, at version 0.13.0.
+Last updated: 8 December 2026, at version 0.14.0.
 
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
-   and 7 are released (0.11.0 to 0.13.0); next is step 8, the DAC check page, then steps 9 and 10 as written.
+   to 8 are released (0.11.0 to 0.14.0); next is step 9, the analogue-only pages, then step 10 as written.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -40,6 +40,8 @@ The owner's word to work down this list in order, at a measured pace, was given 
 - [x] 0.13.0 The four DAC-only pages (Noise modulation, Out of band, Low-level signals, J-test and jitter) in the
       same form, which is step 7; a saved run of them opens at once; what was measured with no figure is said apart
       from what was not measured
+- [x] 0.14.0 The DAC check page ("DAC: device and path") in the same form, which is step 8: its verdict line and
+      summary table first, a row a check with the word the run stored and its reason; a saved check opens at once
 
 ## 1. The plan of record (issue #5), in order
 
@@ -61,17 +63,15 @@ The owner's word to work down this list in order, at a measured pace, was given 
     - [x] Noise & hum, Intermodulation, Readings over time (0.12.0)
   - [x] 7 the four DAC-only measurement pages: Noise modulation, Out of band, Low-level signals, J-test and jitter
         (0.13.0)
-  - [ ] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
-        measured (today it can show "analysing…" with "not run" tiles under a finished run); the same verdict words
-        as Level & distortion; no internal part names
+  - [x] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
+        measured; the same verdict words as Level & distortion; no internal part names (0.14.0)
   - [ ] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR, Square & triangle, Maximum
         output, Pop, Generator, Impedance, Wow & flutter
   - [ ] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
         not yet every prompt, legend and cursor readout)
   - Carried with these steps:
-    - [ ] a saved run opens as measured on every page, at once, and never blocks the window (done on Level &
-          distortion, the three sweeps, 0.11.0, and the three pages of 0.12.0; the DAC check page still takes
-          about half a minute)
+    - [ ] a saved run opens as measured on every page, at once, and never blocks the window (done on the twelve
+          pages in the shared form, the DAC check page in 0.14.0; the analogue-only pages are left)
     - [ ] on a converter project, panels a converter run does not use are folded on every page, and their hints
           are not written for an analogue device (done on the seven pages in the shared form)
     - [x] notices on the sweep pages: one a cause, one line, the rest on demand (0.11.0)
@@ -85,7 +85,7 @@ The owner's word to work down this list in order, at a measured pace, was given 
     - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
     - [ ] at 1280 wide: the graph within the first screen; the step tables and the dropout evidence without
           sideways scrolling
-    - [ ] reason codes for the checks that only other pages show (DAC check page, DSD)
+    - [x] reason codes for the checks that only other pages show (DAC check page, DSD) (0.14.0)
     - [ ] a screen-reader pass
   - Left from 0.11.0 (the three sweep pages):
     - [ ] an earlier DAC sweep ticked to be laid over the graph is not drawn
@@ -139,6 +139,18 @@ The owner's word to work down this list in order, at a measured pace, was given 
           with a run on show is skipped
     - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
           as jitter; the DSD pictures were made on the audio-device route
+  - Left from 0.14.0 (the DAC check page):
+    - [ ] the Graph setting "Checks" draws nothing on the check page and shows the first view (it stays a valid
+          stored value, and the report draws it)
+    - [ ] a DSD check's "Every reading" is still long before its fold (the noise above the band, the rates)
+    - [ ] inside the folded table of signals, a file header's rows read like "drift ppm per: 0 s"
+    - [ ] "Ultrasonic noise, 40 kHz to 100 kHz" is named so on a capture that reads to 86.4 kHz
+    - [ ] the evidence of the readings limited by the analyzer names each row "a reading of this run"
+    - [ ] on a DSD check the two decode rows ("DSD arrives whole", "DSD locks and stays locked") share one reason
+    - [ ] no fixture over the analyzer's range (the run stops at the input limit first) and none at 50 Hz mains
+          (covered by made-up records in the tests only)
+    - [ ] older and partial records (one channel, unequal maximum levels, a bound output) are covered by made-up
+          records in the tests, not by a run
 - [ ] **5. Recipe UX**: Status column with colour states; Enable column, Abort step, dependents unticked with an
       Undo notice; the recipe page opens on start; live status in the left column and the top bar; reset on any new
       run; result headline only; rerun failed or aborted steps; an end summary table; a timed rest with Skip
@@ -157,8 +169,8 @@ The owner's word to work down this list in order, at a measured pace, was given 
 
 - [x] Q12, in part (4 December): the presentation steps (4.6 to 4.10) come first, before anything else.
 - [ ] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
-      Taken until answered: the written order, 8 to 10 (steps 6 and 7 are released), which puts the DAC check
-      page before the analogue-only pages; items 5 and 6 after step 10.
+      Taken until answered: the written order, 9 then 10 (steps 6 to 8 are released); items 5 and 6 after
+      step 10.
 - [ ] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise): should
       that read as confirmed to within its bound?
 - [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.

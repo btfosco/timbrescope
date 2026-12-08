@@ -3,6 +3,73 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.14.0, 8 December 2026: DAC: device and path in the shared form
+
+**What changed.** The page every DAC session starts with is drawn from its run's presentation, as the other eleven
+pages are. Its tiles, the DAC card and the path tiles are gone.
+
+- The page opens with one line saying what the check found and what later runs can take from it, for example: "PCM
+  48 kHz 24-bit, the rate-check tone's image where 48 kHz puts it; usable to 0 dBFS, giving 2 V; at least 20 of 24
+  bits shown in use; left and right in order. 4 of 7 checks confirmed; 3 inconclusive." The line claims no more than
+  the record under it: the image of the rate-check tone shows the rate sent, not the converter's own rate; the bits
+  are "at least" so many where the check found no end; a maximum usable level known only as a bound reads "no step of
+  the level ladder usable"; a maximum usable level is given only where the run gives one for both channels. A failure
+  is named first by its fault ("Channels crossed", "A dropout at 997 Hz at −20 dBFS, left only"), and the rest of
+  the line follows it.
+- The summary table is open from the start, a row a check: what the check found, in figures from its own record, and
+  its result with the reason beside it in a few words. The result is the word the run stored: "inconclusive" stays
+  "inconclusive". The line counts every row, each result apart; checks the shorter set of path checks did not play
+  are counted apart and are no fault of the DAC. Each row's evidence opens under it with "Evidence ▸", from the
+  keyboard too, with what to do where there is something to do.
+- Left and right are judged by the check's own 20 dB rule: ordinary crosstalk is not "both inputs"; "Channels
+  crossed" is said only of channels that are both crossed; mixed channels, or one crossed channel, are named as what
+  they are. Polarity on a PCM check (Level & distortion reads it), and the readings limited by the analyzer or by the
+  test signal, counted by reading and by cause, are said under the table.
+- The cards. PCM: the maximum usable level with its output in volts and dBu, the output there, the full-scale output
+  from the gain, and the clock offset, against the analyzer's clock, of unknown accuracy. DSD: the output at
+  0 dB SA-CD, the DSD-to-PCM offset, the clock offset and the polarity.
+- "The DAC, as this run played it" shows what the run recorded beside what is set now and marks only what has
+  changed; it now holds the room temperature and the de-emphasis. With no run on show it shows who plays the files,
+  the DAC's own description, and what later runs take from the last check, with the run each came from.
+- The graph offers the clock per block, the mains on digital zero, the level ladder and the timing per block.
+- "Every reading": the mains lines once; each clock fit named by what it was fitted on and signed as the cards are;
+  the record's words said as the page says them, with no module names, design sections, book pages or annex numbers;
+  what the record keeps of each signal (description, level, input range, points, digest) in one table, a row a
+  signal, folded and last. On a clean PCM check it is a fifth of its former length.
+- A saved check opens as measured, at once. Before, the page analysed the recording again for about half a minute,
+  said "analysing…" and drew "not run" tiles under a finished run. Now the recording is read only on "Analyse again
+  now". A check kept with an empty result says so and offers "Analyse again now"; letting go of the run on show
+  never leaves its page or its graph up.
+- The history strip's card of a check says its verdict line; the older sentence "Path checked for rate and word
+  length only" is gone from it.
+- On this page the settings column folds what the check does not read (Recipes, the level outside the AES17 set, and
+  the DSD file kind off the test-file route). The card chooser is "Cards…".
+- On every page: a figure keeps its unit on one line in a check's own words, in the DAC's description and on the
+  cards (dB(V/FS), min, °C and frames too); a design section's number before a figure and a book's annex at the end
+  of a bracket are left out of the words.
+
+**How far readings move.** Nothing measured moves: nothing is measured or judged differently, and a run stores what
+0.13.0 stored; the stored record and the CSV are unchanged. Shown otherwise than the old page showed it:
+
+- each channel's maximum usable level, output there and full-scale output, where the tiles gave one figure (the lower
+  of the two, which later runs use); a channel's output is said at the level it was read at;
+- a run of one channel, or an older record that keeps one, shows that channel alone; a channel's full-scale output
+  comes from its own gain or its own output, never the other channel's;
+- the compression at full scale only where the run read it (the old tile worked it out from the gain, which reads
+  wrong where the output was read below full scale);
+- on this page the standard's L1 and L2 are said as "the maximum usable level" and "the full-level output".
+
+**What programs read now.** `GET /api/v1/results/dac` carries `analysis`, `gradedNow`, `drawnAgain` and `present`
+(kind "tables"), and `POST /api/v1/results/dac/analysis` sets its mode; the result keys and the stored record are
+unchanged. A check whose stored result is empty answers `noResults`, and so does its overlay as measured. `present`
+adds `summary` (`line`, `rows` each with `reason` and `do`, `notes`), `asPlayed`, and on the record `whole` and
+`fold`. Figure ids: `l1Dbfs`, `l2V`, `#fullScale`, `clockPpm`, `#drift`, `#sigma`, `gainDbVfs`, `compressionFs`,
+`powerLine`, `powerLineReL2` (PCM); `sacdV`, `dsdOffsetDb`, `dsdPolarity`, `#l1sacd`, `#l2dsd` (DSD); one table,
+`mains`. The reasons the page reads from a path check's own figures are new codes in `dac.names.REASONS`, each with
+what to do. Every other page's presentation of the existing runs is what 0.13.0 gave. The report (PDF) "as shown" of
+a check takes its stored results, as it does for the other pages; the record, the report and the CSV name the DSD
+"lock and switching" check as before.
+
 ## Version 0.13.0, 7 December 2026: Noise modulation, Out of band, Low-level signals and J-test and jitter in the shared form
 
 **What changed.** The four pages only a DAC run plays are drawn like the other pages: the run's line, one line of
