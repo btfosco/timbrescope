@@ -169,6 +169,26 @@ def _cards(html: str):
     return out
 
 
+def _readable(html: str):
+    """What QA.unreadable says of the page, read off its HTML (JavaScriptCore lays nothing out): every card's figure a
+    number, a '<' or '>' bound, or a dash with its reason beside it; no unit after a dash; never a word where a figure
+    belongs; every summary row's result one of the four words."""
+    bad = []
+    for fid, rows in _cards(html).items():
+        for ch, v, subs in rows:
+            if not re.search(r"\d", v):
+                if "—" in v and not subs:
+                    bad.append(f"{fid} {ch}: a dash with no reason beside it")
+                if re.search(r"[A-Za-z]{3,}", v):
+                    bad.append(f"{fid} {ch}: a word where a figure belongs ({v})")
+            elif re.match(r"^—\s*\S", v):
+                bad.append(f"{fid} {ch}: a unit after a dash ({v})")
+    for name, found, said in _summary(html):
+        if not re.match(r"^\W*(confirmed|failed|not checked|inconclusive)\b", said):
+            bad.append(f"{name}: {said!r} is not one of the four words")
+    return bad
+
+
 def _summary(html: str):
     """The summary table's rows: (name, found, result's words)."""
     box = html[html.index('class="cs-summary'):html.index('</table>', html.index('class="cs-summary'))]
@@ -192,15 +212,23 @@ def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readab
     assert ans["errors"] == []
     page = ans["html"]
     rows = _summary(page)
+    assert _readable(page) == [], _readable(page)
     word = lambda r: re.match(r"^\W*(confirmed|failed|not checked|inconclusive)", r).group(1)      # noqa: E731
     assert [(n, word(r)) for n, f, r in rows[:4]] == [
         ("No dropouts", "failed"), ("DAC runs at the rate sent", "confirmed"), ("Output level vs maker and past runs", "not checked"),
         ("Bits in use, by toggling", "inconclusive")], rows
     assert "passed" not in page.lower()
     assert page.index("cs-summary") < page.index('class="cards')                  # (the summary first, then the cards)
-    for pth in PATHS[1:2]:
-        # (a check with no reason: its own first words, the standard's L2 said as what it is on this page)
-        assert any(pth["detail"].split(":")[0][:30].replace("L2", "the full-level output") in r for n, f, r in rows), pth
+    # (each path check that is not confirmed: its reason from its own figures, else its own first words, the standard's
+    # L2 said as what it is on this page; a confirmed one says no why)
+    for pth in PATHS:
+        r = next(r for n, f, r in rows if n == {"rate": "DAC runs at the rate sent", "level": "Output level vs maker and past runs",
+                                               "word length (toggle)": "Bits in use, by toggling", "continuity": "No dropouts"}[pth["name"]])
+        if pth["word"] == "confirmed":
+            assert r.strip().endswith("confirmed"), (pth, r)
+        else:
+            mine = pth["detail"].split(":")[0][:30].replace("L2", "the full-level output")
+            assert mine in r or len(r.split(None, 2)) > 2, (pth, r)
     by = _cards(page)
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
     assert by["l1Dbfs"][0][1] == DT.num(L1, "dBFS")
@@ -228,6 +256,7 @@ def test_the_dac_page_draws_the_run_on_show_and_a_dash_with_its_reason_where_l1_
     assert [n for n, f, r in _summary(ans["html"])] == ["DAC runs at the rate sent"]   # (the run on show's own checks; its polarity said under them)
     assert "Polarity" in ans["html"] and "not read by this check" in ans["html"]
     by = _cards(ans["html"])
+    assert _readable(ans["html"]) == [], _readable(ans["html"])
     assert by["l1Dbfs"] == [("LR", "< −20 dBFS", [])] and "under the ladder's lowest step" in page
     assert "l2V" not in by and "Output at the maximum usable level (not known while the maximum usable level is not)" in page
     assert by["#fullScale"][0][2][0].startswith("+6.02 dBV")                   # from the gain the check read

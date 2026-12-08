@@ -37,7 +37,11 @@ MEASURE = r"""
   var cards = document.querySelectorAll('#tiles .pc');
   var bar = q('#tiles [data-act=tiles-edit]');
   var panels = Array.prototype.map.call(document.querySelectorAll('#panels details.panel-unused > summary'), function (s) { return s.textContent; });
-  return { bad: QA.unreadable(), vh: vh, text: document.getElementById('tiles').innerText, line: bottom(q('#tiles .cs-line')), head: bottom(q('#tiles .cs-table thead')),
+  var every = q('#tiles section.detail[aria-label="Every reading"]');
+  return { bad: QA.unreadable(), vh: vh, text: document.getElementById('tiles').innerText,
+           evOpen: !!q('#tiles .cs-summary .ck-ev'), everyOpen: !!every, everyLen: every ? every.innerText.length : 0,
+           foldClosed: every ? Array.prototype.every.call(every.querySelectorAll('details.rec-fold'), function (d) { return !d.open; }) : null,
+           cardOpen: !!q('#tiles .pc-detail, #tiles .pc.open, #tiles section.detail[data-fig]:not([aria-label="Every reading"])'), line: bottom(q('#tiles .cs-line')), head: bottom(q('#tiles .cs-table thead')),
            firstCard: bottom(cards[0]), names: names, chooser: bar ? bar.textContent.trim() : '', folded: panels,
            order: q('#tiles .cs-summary') && q('#tiles .cards') ? !!(q('#tiles .cs-summary').compareDocumentPosition(q('#tiles .cards')) & 4) : false };
 })()
@@ -73,6 +77,11 @@ def test_the_check_page_opened_and_each_of_its_tables_opened_is_read_whole(brows
         assert g["bad"] == [], (name, size, g["bad"][:5])
         # (the standard's L1 and L2, a book's annex or a design section never in the page's words, Every reading's included)
         assert not __import__("re").search(r"\bL[12]\b|\bSB D\.|\b\d\.\d+'s ", g["text"]), (name, __import__("re").findall(r".{0,40}(?:\bL[12]\b|SB D\.|\d\.\d+'s ).{0,20}", g["text"])[:4])
+    # (each click seen to open what it opens: never passed over)
+    assert got[1]["evOpen"], name
+    assert got[2]["everyOpen"] and got[2]["foldClosed"], name
+    if name == "dc_clean":                    # (Every reading of a clean check, its fold closed: readable, nothing lost)
+        assert got[2]["everyLen"] < 15000, got[2]["everyLen"]
     opened = got[0]
     assert opened["order"], name                                          # the summary first, then the cards
     if size == (1280, 800):

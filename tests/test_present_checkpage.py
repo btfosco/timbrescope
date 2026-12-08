@@ -127,7 +127,7 @@ def test_every_figure_the_old_tiles_gave_is_on_the_page_with_its_unit_and_sign(n
     l2 = rec_.get("l2VByChannel") or {}
     for c, v in l2.items():
         cell = by["l2V"]["per"].get(c) or by["l2V"]["per"]["LR"]
-        assert cell["value"] == pytest.approx(v) and cell["text"] == T.num(v, "V").replace(" V", " V") or cell["text"].startswith(T.sig(v))
+        assert cell["value"] == pytest.approx(v) and cell["text"] == T.num(v, "V"), (c, cell)
         assert cell["alt"] == f"{T.num(20 * math.log10(v), 'dBV', signed=True)} · {_dbu(v)}"
     for c in ("L", "R"):
         g = (res["channels"].get(c) or {}).get("gainDbVfs")
@@ -166,7 +166,9 @@ def test_the_dac_card_and_what_was_said_of_it_are_rows_as_the_run_recorded_them(
     d, rec_ = r["results"]["dac"], r["results"]["dac"]["record"]
     rows = {a["name"]: a for a in pres(name, r)["asPlayed"]}
     assert rows["Signal from"]["run"] == d["route"] and rows["Format"]["run"] == d["format"]
-    assert rows["Device"]["run"] == d["device"]["name"]
+    # (on the test-file route the route is the device: said once; a DAC on the audio-device route by its name)
+    assert ("Device" not in rows) if d["route"] == "Test files" else rows["Device"]["run"] == d["device"]["name"]
+    assert "About it" not in rows or d["route"] != "Test files"
     if d["route"] == "Test files":
         assert rows["Playback device"]["run"] == "No readback on this route"
         assert rows["Format the device reported"]["run"] is None and rows["Format the device reported"]["why"] == "not known on this route"
@@ -634,8 +636,12 @@ def test_every_reading_names_each_section_and_signal_as_the_page_does_and_the_pa
         titles = [sec["title"] for sec in p["record"]]
         assert not any(re.search(r"^S\d+ |^K\d|^X\d|^Toggle$|^Sublsb$|\(\d+(?:\.\d+)*\)", t) for t in titles), (name, titles)
         assert not any(t.startswith("Path checks") for t in titles), name          # (each a row of the summary)
-        labels = [str(r[0]) for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Signal ")]
-        assert labels and not any(re.search(r"Signal (?:toggle|lowbits|sublsb|ratecheck|ladder|lowlevel)", x) for x in labels), (name, labels[:6])
+        # (what the record keeps of each signal: one table folded closed, last, a row a signal by its name)
+        fold = p["record"][-1]
+        assert fold["title"] == "Each signal played" and fold.get("fold") and sum(bool(s_.get("fold")) for s_ in p["record"]) == 1
+        labels = [str(r[0]) for r in fold["rows"]]
+        assert labels and not any(re.search(r"^(?:toggle|lowbits|sublsb|ratecheck|ladder|lowlevel)\b|^n$", x) for x in labels), (name, labels[:6])
+        assert not any(re.match(r"^(?:Signal|Digest of|Level figures of|Points of) ", str(r[0])) for sec in p["record"][:-1] for r in sec["rows"]), name
 
 
 def test_every_reading_keeps_a_checks_words_without_the_missing_reason_or_a_designs_code():
@@ -751,7 +757,7 @@ def test_the_dither_check_s_n_tone_never_replaces_a_letter_of_a_formula():
     t = json.dumps(p["record"], ensure_ascii=False)
     assert "2^(n−1)" in t or "2^(n-1)" in t
     assert not re.search(r"2\^\([a-z ]{3,}|\(a low-level tone in \d+-bit words, dithered bits", t)
-    assert any(str(r[0]).startswith("Signal a low-level tone in 16-bit words, dithered") for s in p["record"] for r in s["rows"])
+    assert any(str(r[0]).startswith("a low-level tone in 16-bit words, dithered") for s in p["record"] for r in s["rows"])
 
 
 # -- M8: a run with no result -----------------------------------------------------------------------------------------
@@ -761,3 +767,14 @@ def test_an_empty_check_s_overlay_as_measured_says_it_kept_no_results(saved):
     got = c.run_results(ids["empty"], "measured")
     assert got.get("noResults") is True and got["results"] is None
     assert c.run_results(ids["dc_clean"], "measured")["results"]["dac"]
+
+
+# -- S2: the DAC as the run played it -------------------------------------------------------------------------------------
+
+def test_what_the_run_recorded_as_not_known_is_never_said_not_recorded_and_temperature_and_de_emphasis_are_rows():
+    rows = {a["name"]: a for a in pres("dc_clean")["asPlayed"]}
+    assert rows["Mains voltage"]["run"] is None and rows["Mains voltage"]["why"] == "not known"     # (recorded as null)
+    assert rows["Room temperature"]["why"] == "not stated" and rows["Its de-emphasis"]["why"] == "not stated"
+    r = _planted()                                       # (an older record that kept neither: said so)
+    rows = {a["name"]: a for a in pres(r=r)["asPlayed"]}
+    assert rows["Room temperature"]["why"] == "not recorded with the run"

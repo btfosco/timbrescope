@@ -2532,24 +2532,30 @@ below say, measurement by measurement, what is in it and which settings shape it
   Since 0.14.0 the DAC check page, "DAC: device and path" (`dac`), is drawn from its run's presentation too
   (app/present_check.py): `GET /api/v1/results/dac` carries `analysis`, `gradedNow`, `drawnAgain` and `present`, the run
   is shown as measured when put on show (its recording read only by `POST /api/v1/results/dac/analysis`), and a run
-  whose stored result is empty answers `noResults`. Its `present` (`kind: "tables"`) adds `summary`: `{line: {level:
-  "ok"|"warn"|"bad", text}, rows: [{id, kind: "check"|"finding", name, family, found, label, mark, labelWord, why, where,
-  hover, topic}]}`, a row each check row of `checkTable` (by its `id`, its evidence there) with what it found in figures
-  from its own record (`found`), then the polarity as a finding (a DSD run's reading; on PCM "not read by this check");
-  and `asPlayed`: `[{key, group: "device"|"said", name, run, why}]`, what the run recorded of the route, device, format,
-  read-back and what was said of the DAC, `run` null with `why` where it recorded none (the window sets what is set now
-  beside each, by `key`). Figures by id: `l1Dbfs` (the maximum usable level, each channel's reading, else the run's, a
-  bound "< … dBFS" under the ladder's lowest step, or a dash with its recorded reason), `l2V` (the output there, volts
-  with dBV and dBu in `alt`), `#fullScale` (from the gain at −20 dBFS, else from L1 and L2, said in `where`; the maker's
-  figure in its `detail`), `clockPpm`, `#drift`, `#sigma`, `gainDbVfs`, `compressionFs` (where not read, the output at L1
-  less the gain), `powerLine`, `powerLineReL2`; a DSD run's `#l1sacd`, `sacdV`, `dsdOffsetDb`, `#l2dsd`, `dsdPolarity`;
-  `figures[].both` marks one figure of both channels that no channel reads apart (the clock's).
-  Table `mains` (the mains lines on digital zero by frequency). `present.views`: `clock`, `spectrum` (the mains on
-  digital zero), `levels`, `clock-s-ns`, each kept view by what it draws. A path check that keeps no reason of its own
-  (read-back, rate, word length, the tone under one bit, how the path shortens words, channels, DoP, de-emphasis) has
-  its `reason` read from its own figures (dac.names.path_reason), on every page that shows it; "lock and switching" (a
-  DSD check's) is the family `dsdlock`; a failed path check is named by its fault in `checkTable.failedNames`, the
-  notices and the flags ("Channels crossed", "Output level differs", …). Its result keys and stored record are
+  whose stored result is empty answers `noResults` (and `GET /api/v1/runs/{id}/results?analysis=measured`, the overlay
+  route, answers it alike). Its `present` (`kind: "tables"`) adds `summary`: `{line: {level: "ok"|"warn"|"bad", text},
+  rows: [{id, kind: "check", name, family, found, label, mark, labelWord, why, do, reason, where, hover, topic}],
+  notes: [{id, name, text, hover, topic, label}]}`: a row each check of this run (a row of `checkTable` by its `id`,
+  its evidence there), its `labelWord` the word the run stored for it (never changed by its reason), what it found in
+  figures from its own record (`found`, never more than the record says), why in a few words and what to do (`do`);
+  `notes` what is no check of this run, under the table: the polarity on PCM ("not read by this check"; a DSD run's is
+  its card) and the readings limited by the analyzer or the test signal, counted. The line counts every row, each word
+  apart, and the checks the shorter set of path checks did not play (`reason: "not-played"`) apart. `asPlayed`:
+  `[{key, group: "device"|"said", name, run, why}]`, what the run recorded of the route, device, format, read-back,
+  room temperature, de-emphasis and what was said of the DAC, `run` null with `why` where it recorded none ("not known"
+  where it recorded a value as not known; "not recorded with the run" where it kept none). Figures by id: `l1Dbfs`, `l2V`
+  (each channel's reading with its bound and standing, else the record's), `#fullScale`, `clockPpm`, `#drift`, `#sigma`
+  (each with "Fitted on" in its `detail`), `gainDbVfs`, `compressionFs`, `powerLine`, `powerLineReL2`, and a PCM
+  record's `dsdOffsetDb` where it keeps one; a DSD run's `sacdV`, `dsdOffsetDb`, `dsdPolarity` (degrees, its word in
+  `where`), `#l1sacd`, `#l2dsd` and, where its run kept them, `gainDbVfs` and `compressionFs`. A run of one channel has
+  its figures under that channel alone. `figures[].both` marks one figure of both channels (the clock's). Table `mains`
+  (the mains lines on digital zero by frequency). `present.record`: the record's sections in the page's words, each
+  cell whole (`whole`), the last, "Each signal played", a row a signal (`fold`: drawn folded closed). `present.views`:
+  `clock`, `spectrum`, `levels`, `clock-s-ns`, and an older check's series kept only by its procedure by its own name.
+  On this page alone, a path check that keeps no reason of its own has its `reason` read from its own figures
+  (dac.names.path_reason), "lock and switching" is named "DSD locks and stays locked", and a failed path check is
+  named by its fault in `checkTable.failedNames` and the notices ("Channels crossed", "Channels mixed", "Right tone on
+  the left input", …); every other page, the record, the report and the CSV say them as 0.13.0 did. Its result keys and stored record are
   unchanged; the window no longer draws its tiles or the DAC card above them.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input

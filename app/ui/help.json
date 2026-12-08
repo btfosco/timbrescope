@@ -3491,7 +3491,7 @@
   "dac_view": {
    "title": "Graph",
    "paras": [
-    "What the DAC page draws: the clock per block (the DAC’s timing against the analyzer’s, block by block, and what the fit leaves), the mains lines on digital zero, or the level ladder (THD+N and the shortfall from the gain, step by step up to the maximum usable level). Its path checks are the summary table above the cards, each with its result and why."
+    "What the DAC page draws: the clock per block (the DAC’s timing against the analyzer’s, block by block, and what the fit leaves); for a PCM check also the mains lines on digital zero and the level ladder (THD+N and the shortfall from the gain, step by step up to the maximum usable level). A DSD check plays neither: its graph is the clock. Its path checks are the summary table above the cards, each with its result and why; the Graph setting’s Checks shows the first view here."
    ]
   },
   "dac_as_played": {

@@ -1044,3 +1044,8 @@ details.menu:not([open]) > .menu-items { display: none; }
 
 /* a record's table in Every reading and Detail: a reading's long name wraps, its figures stay whole, never wider than the page */
 .dt.rec { width: 100%; } .dt.rec th[scope="row"] { white-space: normal; overflow-wrap: break-word; } .dt.rec td.n { white-space: nowrap; }
+
+/* the check page's record: what it keeps of each signal, one table folded closed */
+.rec-fold { margin: 8px 0 4px; } .rec-fold > summary { cursor: pointer; font-weight: 600; font-size: 12px; padding: 4px 0; }
+.row-unused > summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); padding: 6px 0; list-style-position: inside; }
+.row-unused[open] > summary { margin-bottom: 6px; }

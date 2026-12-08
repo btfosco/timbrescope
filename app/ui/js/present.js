@@ -10,7 +10,7 @@
 (() => {
   // (a figure and its unit never apart on this page: the two kept on one line by markup, the text as it is)
   const QA = window.QA, esc = QA.esc;
-  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB SA-CD|dB FS peak|dB(?:V|u|c|FS|r|W|qps)?\b|LSB(?: RMS)?\b|[kM]?Hz\b|[mµnp]?V\/√Hz|[mµn]?V\b|[mµnp]?W\b|[mµnp]?s\b|[kM]?Ω|%|bits\b|ppm\/s\b|ppm\b|points\b|p-p\b)/g, '<span class="nw">$1 $2</span>');
+  const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB SA-CD|dB FS peak|dB\(V\/FS\)|dB(?:V|u|c|FS|r|W|qps)?\b|LSB(?: RMS)?\b|[kM]?Hz\b|[mµnp]?V\/√Hz|[mµn]?V\b|[mµnp]?W\b|[mµnp]?s\b|[kM]?Ω|%|bits\b|ppm\/s\b|ppm\b|points\b|p-p\b|min\b|°C|frames\b)/g, '<span class="nw">$1 $2</span>');
   const V = 2;
   const CARDS = 8;
   const NO_FIGURE = 'Measured, no figure';       // (a card the run read and could give no figure for, said one way everywhere)
@@ -230,11 +230,11 @@
     const c = f.per[ch] || {}, v = unsigned0(String(c.text || '—').replace(/^([<>≥≤])(?=\S)/, '$1 '));
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
-    const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${esc(QA.present.named(page, P.public(c.why)))}</span>` : '';
+    const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${escNb(QA.present.named(page, P.public(c.why)))}</span>` : '';
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
     const badge = f.count ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
-    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${esc(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
+    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
   const cardHtml = (page, p, f, r, editing, off, tiles) => {
@@ -308,6 +308,7 @@
     const hd = new Set((shared || []).filter((x) => x.kind === 'departure').map((x) => x.raw)), hc = new Set((shared || []).filter((x) => x.kind === 'clause').map((x) => x.raw));
     // (a list packed into one cell, "name: value; name: value", as the test levels and input ranges are: a row each)
     const unpack = (r) => {
+      if (sec0.whole) return [r];            // (the check page's: a cell kept whole, never split by its punctuation)
       const parts = String(r[2] || '') === '' && typeof r[1] === 'string' ? r[1].split('; ') : [];
       if (parts.length < 2 || !parts.every((x) => /^[^:]{1,80}: \S/.test(x))) return [r];
       return [[r[0], '', '']].concat(parts.map((x) => { const i = x.indexOf(': '); return ['  ' + x.slice(0, i), x.slice(i + 2), '']; }));
@@ -322,13 +323,15 @@
     const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
     const span = (sec.rows || []).length > 0 && (sec.rows || []).every((r) => String(r[2] || '') === '');
     // (a record's table: a reading's name wraps in its column, its figures each on one line: never wider than the page)
-    return `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
+    const table = `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
     + (sec.rows || []).map((r) => `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? ((P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
       // (one figure of both channels, as the stream's clock: centred across both columns, never under L alone)
       ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure for both channels" aria-label="${esc(String(r[1]) + ': one figure for both channels')}">${escNb(r[1])}</span></td>`
       : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
+    // (what a record keeps of each signal played: one table, folded closed, its rows counted on its fold)
+    return sec.fold ? `<details class="rec-fold"><summary>${esc(sec.title)} <span class="muted num">(${(sec.rows || []).length} signals: description, level, range, points, digest)</span></summary>${table}</details>` : table;
   }).join('');
   // what is said of many readings, once, above them all (present.hoist_shared)
   const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Applies to several readings</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></div>` : '');
@@ -470,7 +473,8 @@
       // (a figure both channels share, LR, under each; one of another kind, R−L or a count, across the two, named)
       // (a count, words, or one figure of both channels that no channel reads apart, the clock's: once, across)
       const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count || f.both);
-      const cells = one ? `<td class="${f.count && ks[0] === 'LR' && !/^\d+$/.test(String(per.LR.text)) ? 'w' : 'n'}" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
+      // (a figure of both channels, the clock's: centred across L and R, never right under R)
+      const cells = one ? `<td class="${f.both ? 'stream' : f.count && ks[0] === 'LR' && !/^\d+$/.test(String(per.LR.text)) ? 'w' : 'n'}" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
         : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}</td>`).join('');
       const ws = ks.map((k) => [k, String((per[k] || {}).where || '').replace(/^(read )?at /, '')]).filter((x) => x[1]);
       const where = new Set(ws.map((x) => x[1])).size > 1 ? ws.map((x) => x[0] + ' ' + x[1]) : ws.slice(0, 1).map((x) => x[1]);
@@ -774,14 +778,14 @@
       case 'source': return v(d.source, 'not given');
       case 'device': return v(sd.device ? sd.device.name : null, digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays');
       case 'format': return v(digital ? QA.dacFormat(d) : null, 'no digital source');
-      case 'held': return v(QA.dacHeldWords ? QA.dacHeldWords(sd) : null, '');
+      case 'held': return v(d.source === 'Test files' ? 'No readback on this route' : QA.dacHeldWords ? QA.dacHeldWords(sd) : null, '');
       case 'reported': { const rb = sd.readback; return v(rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, sd.open ? 'the device answered nothing' : 'no device opened'); }
       case 'player': return v(d.source === 'Test files' ? d.player : null, 'not on this route');
       case 'about': return v(sd.device && sd.device.about, '');
       // (what a later run of this DAC and format takes now: the project's last check's, or the level sweep's for DSD)
       // (a PCM level beside a DSD format set now, or the other way: not this format's, said so)
       case 'l1now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(finite(sd.l1Dbfs) ? QA.dacNum(+sd.l1Dbfs, 'dBFS') + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l1Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
-      case 'l2now': return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
+      case 'l2now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'hinow': if (d.format !== 'DSD') return { t: null, why: 'a PCM format is set now' }; return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
       case 'shownRate': case 'volume': case 'shows': return v(d[key], 'not given');
       case 'shownFormat': return v(d.shownFormat === 'Not asked' ? null : d.shownFormat, 'not asked');
@@ -789,7 +793,12 @@
       case 'output': case 'control': case 'supply': return v(d[key], 'not given');
       case 'mainsV': return v(+d.mainsV > 0 ? QA.sig(+d.mainsV) + ' V' : null, 'not known');
       case 'computer': return v(d.computer === 'Not stated' ? null : d.computer, 'not stated');
-      case 'warmupMin': return v(+d.warmupMin > 0 ? QA.sig(+d.warmupMin) + ' min, as stated' : null, 'not stated');
+      case 'warmupMin': return v(+d.warmupMin > 0 ? QA.sig(+d.warmupMin) + ' min, as stated, not timed' : null, 'not stated');      // (as a run records it)
+      case 'temperatureC': return v(+d.temperatureC > 0 ? QA.sig(+d.temperatureC) + ' °C' : null, 'not stated');
+      case 'emphasis': return v(!d.emphasis || d.emphasis === 'Not stated' ? null : d.emphasis, 'not stated');
+      // (what a later run takes from the project's last check, and which run)
+      case 'gainnow': return v(finite(sd.gainDbVfs) ? QA.dacNum(+sd.gainDbVfs, 'dB(V/FS)', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.runId ? 'not measured in that check' : 'no DAC check yet');
+      case 'clocknow': return v(finite(sd.ppm) ? QA.dacNum(+sd.ppm, 'ppm', true) + ' against the analyzer’s clock' + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.runId ? 'no clock fit in that check' : 'no DAC check yet');
       default: return { t: null, why: '' };
     }
   };
@@ -808,8 +817,8 @@
       const now = setNow(x.key), was = x.run === null || x.run === undefined ? null : String(x.run);
       // (set otherwise now: its figure, never the run it came from)
       const moved = was !== null && now.t !== null && was !== now.t.replace(/, from run \S+$/, '');
-      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played">${esc(now.t)}</span>` : esc(now.t)) : now.why ? dash(now) : '';
-      return `<tr><th scope="row" class="what">${esc(x.name)}</th><td class="w">${was !== null ? esc(was) : dash(x)}</td><td class="w">${nowCell}</td></tr>`;
+      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played" aria-label="${esc(now.t)}: set otherwise now than when the run played">${escNb(now.t)}</span>` : escNb(now.t)) : now.why ? dash(now) : '';
+      return `<tr><th scope="row" class="what">${esc(x.name)}</th><td class="w">${was !== null ? escNb(was) : dash(x)}</td><td class="w">${nowCell}</td></tr>`;
     };
     const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
     return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><b>The DAC, as this run played it</b>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
@@ -818,14 +827,16 @@
   };
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
   P.dacSetNow = () => {
-    const keys = [['device', 'source', 'Signal from'], ['device', 'device', 'Device'], ['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
-      ['device', 'reported', 'Format the device reported'], ['device', ((QA.S.server.settings || {}).dac || {}).format === 'DSD' ? 'hinow' : 'l1now', ((QA.S.server.settings || {}).dac || {}).format === 'DSD' ? 'Highest usable level, for later runs' : 'Maximum usable level, for later runs'],
-      ['device', 'l2now', 'Output there, for later runs'],
+    const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
+    const keys = [['device', 'source', 'Signal from']].concat(files ? [['device', 'player', 'Who plays the files']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
+      [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
+      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Highest usable level, for later runs' : 'Maximum usable level, for later runs'],
+      ['device', 'l2now', 'Output there, for later runs'], ['device', 'gainnow', 'Gain, for later runs'], ['device', 'clocknow', 'Clock offset, as last checked'],
       ['said', 'shownRate', 'The rate its display shows'], ['said', 'shownFormat', 'PCM or DSD, as it shows'],
       ['said', 'volume', 'Its volume setting'], ['said', 'fullScaleV', 'The maker’s full-scale output'], ['said', 'shows', 'Filter or mode selected'],
       ['said', 'output', 'Output used'], ['said', 'control', 'Its volume control'], ['said', 'supply', 'Power supply'], ['said', 'mainsV', 'Mains voltage'],
-      ['said', 'computer', 'The computer'], ['said', 'warmupMin', 'Warm-up']];
-    const tr = (k) => { const now = setNow(k[1]); return `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? esc(now.t) : dash(now)}</td></tr>`; };
+      ['said', 'computer', 'The computer'], ['said', 'warmupMin', 'Warm-up'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'Its de-emphasis']]);
+    const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
     return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><b>The DAC, as set now</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check on show: Run checks the path</span></div>`
       + `<table class="dt cs-played-t"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';

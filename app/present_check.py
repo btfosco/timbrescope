@@ -163,6 +163,12 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                    {"LR": PR.cell(float(under), T.bound("<", float(under), "dBFS"), "dBFS", "dac", bound="<", standing="a bound",
                                   why="under the ladder's lowest step")} if _ok(under) else
                    {"LR": _dash(rec.get("l1Why") or "not found in this check")})
+        # (its output there beside it, in volts with dBu, as the old tile had it: each channel's own where kept)
+        out_by = {c: v for c, v in (rec.get("l2VByChannel") or {}).items() if _ok(v) and v > 0}
+        for c, x in list(per.items()):
+            v = out_by.get(c, val("l2V") if c == "LR" or not out_by else None)
+            if _ok((x or {}).get("value")) and _ok(v) and float(v) > 0:
+                per[c] = dict(x, alt=f"{W.volts(float(v))} out · {T.num(20 * math.log10(float(v) / math.sqrt(0.6)), 'dBu', signed=True)}")
         detail = [["Against", "a full-scale sine, RMS (dBFS)"]]
         if l1_known and len([c for c in per.values() if _ok((c or {}).get("value"))]) > 1:
             detail.append(["Later runs play to", f"the lower of the two channels, {T.num(l1, 'dBFS')}"])
@@ -209,8 +215,9 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if not per:
         per = {"LR": _dash("not known: no PCM gain measured in this check" if dsd else
                            "not known: no gain measured, and the maximum usable level or the output there not known")}
+    said_maker = "fullScaleV" in answers or "fullScaleV" in rec         # (recorded, even as not given)
     detail = [["The maker gives", W.volts(float(maker)) if _ok(maker) and float(maker) > 0 else
-               (NR if maker is None and d else "not given")]]
+               (NR if maker is None and d and not said_maker else "not given")]]
     figs.append(_figure("#fullScale", per, not dsd, next(order), detail))
 
     if dsd:
@@ -244,7 +251,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     fitted = ([["Fitted on", next((x["name"] for x in out["stimuli"] if x["id"] == clock.get("fromPart")), "a record of this run")]]
               if clock.get("fromPart") else [])
     ppm = _first(clock.get("ppm"), ((by.get("clockPpm") or {}).get("per") or {}).get("LR", {}).get("value"))
-    figs.append(_figure("clockPpm", {"LR": _fig(ppm, "ppm", signed=True, where="against the analyzer's clock") if _ok(ppm)
+    figs.append(_figure("clockPpm", {"LR": _fig(ppm, "ppm", signed=True, where="against the analyzer's clock, of unknown accuracy") if _ok(ppm)
                                      else _dash("no clock fit in this check")}, True, next(order),
                         [["Against", str(clock.get("label") or "the analyzer's clock")]] + fitted))
     drift = clock.get("driftPpmPerS")
@@ -322,10 +329,11 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     # (and a check's words kept with no reason of its own: the summary gives its reason, its row its words; a design's
     # code for the measurement that reads switching said as what it is)
     for sec in out["record"]:
-        sec["rows"] = [[_rec_words(c) for c in row] for row in sec.get("rows") or []]
-        sec["notes"] = [_rec_words(n) for n in sec.get("notes") or []]
         if sec.get("title") == "Clock":
             _clock_section(sec)
+        sec["rows"] = [[_rec_words(c) for c in row] for row in sec.get("rows") or []]
+        sec["notes"] = [_rec_words(n) for n in sec.get("notes") or []]
+    out["record"] = tidy_record(out["record"])
     for f in figs:
         if f["id"] == "powerLine" and out["tables"]:
             f["table"], f["rows"] = "mains", list(range(len(out["tables"][0]["rows"])))
@@ -585,12 +593,107 @@ def _clock_section(sec: Dict[str, Any]) -> None:
                     [n for n in dict.fromkeys(sec.get("notes") or [])][:1])
 
 
+# what a record keeps for the program, never a reader's row on this page: the input range's index behind the full-level
+# output, the DSD reference output per channel again (its figures say it), the table of DSD rates as data (its section
+# says it)
+REC_DROP = ("L2Basis range", "Sacd VBy channel", "Dsd rates table")
+# a record's rows of one signal each, folded into one table a row a signal (S1)
+PER_SIGNAL = re.compile(r"^(Signal|Digest of|Level figures of|Points of|DSD modulator of|File header of) (.+)$")
+AES = " (by the method of AES17)"
+
+
+def _listed(v: str) -> Dict[str, str]:
+    """A record's list of one entry per signal, "name: value; name: value", as {name: value}."""
+    out = {}
+    for part in str(v or "").split("; "):
+        name, sep, val = part.partition(": ")
+        if sep:
+            out[name.strip()] = val.strip()
+    return out
+
+
+def tidy_record(secs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every reading on the check page, readable (nothing lost): the mains lines once (their table; the record's
+    power-line section said the same), a row a signal for what the record keeps of each (its description, test level,
+    input range, points, level figures and digest) in one table folded closed, last; "(by the method of AES17)" once in
+    a section's title where each of its readings is so; the program's own keys left out; every cell kept whole (never
+    split into rows by its punctuation)."""
+    out, signals = [], {}
+    for sec in secs:
+        if str(sec.get("title")).startswith("Power-line products"):
+            continue                                    # (the figures and the mains lines' table say it, once)
+        rows, keep = sec.get("rows") or [], []
+        lists = {}
+        for r in rows:
+            name = str(r[0]).strip()
+            m = PER_SIGNAL.match(name)
+            if name in REC_DROP:
+                continue
+            if m:
+                signals.setdefault(m.group(2), {})[m.group(1)] = str(r[1] or "")
+                continue
+            if name in ("Test levels", "Input ranges") and isinstance(r[1], str) and len(_listed(r[1])) > 1:
+                lists[name] = _listed(r[1])
+                continue
+            sig = next((g for g in signals if name == "Note" and str(r[1]).startswith(g + ": ")), None)
+            if sig:                                     # (a note on one signal: with that signal, in the fold)
+                signals[sig]["Note"] = str(r[1])[len(sig) + 2:]
+                continue
+            if name == "Gain":                          # (a gain over 0 dB keeps its plus sign, as its card has it)
+                r = [r[0]] + [("+" + c if isinstance(c, str) and re.match(r"^\d", c) else c) for c in r[1:3]] + list(r[3:])
+            keep.append(list(r))
+        for what, by in lists.items():
+            for sig, v in by.items():
+                signals.setdefault(sig, {})[what] = v
+        named = [r for r in keep if str(r[0]).strip()]
+        title = str(sec.get("title"))
+        if named and all(AES in str(r[0]) for r in named):
+            title += AES
+            keep = [[str(r[0]).replace(AES, "")] + list(r[1:]) for r in keep]
+        notes = list(dict.fromkeys(n.replace(AES, "") for n in sec.get("notes") or []))     # (a note said once)
+        if keep or notes:
+            out.append(dict(sec, title=title, rows=keep, notes=notes, whole=True))
+    if signals:
+        rows = []
+        for sig, x in signals.items():
+            said = [x.get("Signal") or x.get("DSD modulator of") or ""]
+            said += [f"test level {x['Test levels']}" if x.get("Test levels") else "",
+                     f"input range {x['Input ranges']}" if x.get("Input ranges") else "",
+                     x.get("Points of") or "", f"levels: {x['Level figures of']}" if x.get("Level figures of") else "",
+                     ("digest " + re.sub(r"^(sha256:[0-9a-f]{12})[0-9a-f]+", r"\1…", x["Digest of"])) if x.get("Digest of") else ""]
+            if x.get("Signal") and x.get("DSD modulator of"):
+                said.append("modulator: " + x["DSD modulator of"])
+            if x.get("Note"):
+                said.append(x["Note"])
+            rows.append([sig, " · ".join(w for w in said if w), ""])
+        out.append({"title": "Each signal played", "rows": rows, "notes": [], "whole": True, "fold": True, "family": None})
+    return out
+
+
+# a record's words on this page: a check's own word put as the page says it ("rate: cannot tell." is "Inconclusive:"),
+# a design's section, a book's page or an annex left out, the program's names for its modules never printed
+_CHECK_HEAD = re.compile(r"^(?:rate|level|continuity|dop|channels|readback|de-emphasis|lock and switching|word length \([^)]*\)): "
+                         r"(confirmed|failed|cannot tell|not shown)\. ")
+_REC_WORDS = [(re.compile(r", as \d+\.\d+ words "), ": "), (re.compile(r" \(Dunn pp?\.\s?[\d–-]+\)"), ""),
+              (re.compile(r" \(\d+\.\d+, Appendix [A-Z]\)"), ""), (re.compile(r" \(AES17 [a-z]\)"), ""),
+              (re.compile(r"the Scarlet Book's [A-Z]\.\d+(?:\.\d+)*"), "the Scarlet Book's"),
+              (re.compile(r"^SB [A-Z]\.\d+(?:\.\d+)*: "), "the Scarlet Book: "), (re.compile(r"\bfrom part "), "from "),
+              (re.compile(r"\bSub-LSB tone"), "Tone below one bit"), (re.compile(r"\bsub-LSB tone"), "tone below one bit"),
+              (re.compile(r" \(dac\.[a-z_.]+\)"), ""), (re.compile(r"\bnot judged: not judged\b"), "not judged")]
+
+
 def _rec_words(c):
     """A record cell in the check page's words: "reason not recorded: " left out (the summary gives the reason), and
     a design's code for the measurement that reads switching said as "a switching measurement"."""
     if not isinstance(c, str):
         return c
     c = re.sub(r"\b[A-Z]\d+'s switching measurement", "a switching measurement", re.sub(r"^reason not recorded: ", "", c))
+    m = _CHECK_HEAD.match(c)
+    if m:
+        w = NM.LABELS[PR.STORED_LABEL[m.group(1)]][1]
+        c = w[:1].upper() + w[1:] + ": " + c[m.end():]
+    for rx, put in _REC_WORDS:
+        c = rx.sub(put, c)
     # (the Scarlet Book's annex cited in a bracket's tail, and a design section owning a figure: left out)
     c = re.sub(r",\s(?:SB [A-Z](?:\.\d+)*)(?=\))", "", c)
     return re.sub(r"\b\d+\.\d+(?:\.\d+)?'s (?=\d)", "the ", c)
@@ -633,7 +736,10 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
     if not PR.is_dsd(res):                            # (a DSD check reads it: its card says it)
         notes.append({"id": "#polarity", "name": "Polarity", "hover": hover, "topic": "dac_standing", "label": "none",
                       "text": "not read by this check; Level & distortion reads it."})
-    return {"line": _verdict(out, res, rows), "rows": rows, "notes": notes}
+    line = _verdict(out, res, rows)
+    for sec in out.get("record") or []:                # (the record's old path sentence: this run's verdict line, S4)
+        sec["rows"] = [[r[0], line["text"]] + list(r[2:]) if str(r[0]).strip() == "Path" else r for r in sec.get("rows") or []]
+    return {"line": line, "rows": rows, "notes": notes}
 
 
 def _count(rows: List[Dict[str, Any]]) -> str:
@@ -727,19 +833,26 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
                 + (f", {int(rb['width'])} bits" if _ok(rb.get("width")) else "")) if rb and _ok(rb.get("rate")) else None
     play = rec.get("playback") if isinstance(rec.get("playback"), dict) else {}
 
+    kept = set()                                       # (what the run recorded, even as not known: never "not recorded")
+
     def from_run(name: str, keys) -> Dict[str, Any]:
         o = rec.get(name) if isinstance(rec.get(name), dict) else {}
+        kept.update(k for k in keys if k in o or k in rec)
         return {k: (o[k] if k in o else rec.get(k)) for k in keys}
     ans = from_run("answers", ["shownRate", "shownFormat", "volume", "fullScaleV", "shows"])
     ds = from_run("dacSettings", ["output", "control"])
     pw = from_run("power", ["supply", "mainsV", "computer"])
     wu = rec.get("warmUp")
+    temp = rec.get("temperatureC")
+    emph = rec.get("emphasis")
 
     def row(key, group, name, v, why=NR):
         return {"key": key, "group": group, "name": name, "run": v if v not in (None, "") else None,
                 "why": None if v not in (None, "") else why}
-    out = [row("source", "device", "Signal from", route),
-           row("device", "device", "Device", dev.get("name")),
+    out = [row("source", "device", "Signal from", route)]
+    if not (files and str(dev.get("name") or "").lower() == str(route or "").lower()):
+        out.append(row("device", "device", "Device", dev.get("name")))      # (on the test-file route the route is the device)
+    out += [
            row("format", "device", "Format", d.get("format") or (rec.get("format") if isinstance(rec.get("format"), str) and " " in rec.get("format") else None)),
            row("held", "device", "Playback device", held),
            row("reported", "device", "Format the device reported", reported, "not known on this route" if files else NR)]
@@ -758,22 +871,26 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     out.append(row("l2now", "device", "Output there, for later runs",
                    f"{W.volts(float(l2))} · {T.num(20 * math.log10(float(l2) / math.sqrt(0.6)), 'dBu', signed=True)}" if _ok(l2) and float(l2) > 0 else None,
                    rec.get("l2Why") or "not measured"))
-    if dev.get("about"):
+    if dev.get("about") and not files:               # (the test-file route's own words are the program's, not a DAC's)
         out.append(row("about", "device", "About it", dev.get("about")))
-    said = lambda v, dflt: NR if v is None else dflt          # noqa: E731
-    out += [row("shownRate", "said", "The rate its display shows", ans["shownRate"], said(ans["shownRate"], "not given")),
+    said = lambda v, dflt, k=None: dflt if v is not None or (k in kept) else NR      # noqa: E731
+    out += [row("shownRate", "said", "The rate its display shows", ans["shownRate"], said(ans["shownRate"], "not given", "shownRate")),
             row("shownFormat", "said", "PCM or DSD, as it shows", None if ans["shownFormat"] == "Not asked" else ans["shownFormat"],
-                said(ans["shownFormat"], "not asked")),
-            row("volume", "said", "Its volume setting", ans["volume"], said(ans["volume"], "not given")),
+                said(ans["shownFormat"], "not asked", "shownFormat")),
+            row("volume", "said", "Its volume setting", ans["volume"], said(ans["volume"], "not given", "volume")),
             row("fullScaleV", "said", "The maker’s full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
-                said(ans["fullScaleV"], "not given")),
-            row("shows", "said", "Filter or mode selected", ans["shows"], said(ans["shows"], "not given")),
-            row("output", "said", "Output used", ds["output"], said(ds["output"], "not given")),
-            row("control", "said", "Its volume control", ds["control"], said(ds["control"], "not given")),
-            row("supply", "said", "Power supply", pw["supply"], said(pw["supply"], "not given")),
+                said(ans["fullScaleV"], "not given", "fullScaleV")),
+            row("shows", "said", "Filter or mode selected", ans["shows"], said(ans["shows"], "not given", "shows")),
+            row("emphasis", "said", "Its de-emphasis", None if str(emph or "").lower() in ("", "not stated") else emph,
+                "not stated" if "emphasis" in rec else NR),
+            row("output", "said", "Output used", ds["output"], said(ds["output"], "not given", "output")),
+            row("control", "said", "Its volume control", ds["control"], said(ds["control"], "not given", "control")),
+            row("supply", "said", "Power supply", pw["supply"], said(pw["supply"], "not given", "supply")),
             row("mainsV", "said", "Mains voltage", f"{T.sig(float(pw['mainsV']))} V" if _ok(pw["mainsV"]) and float(pw["mainsV"]) > 0 else None,
-                said(pw["mainsV"], "not known")),
-            row("computer", "said", "The computer", None if pw["computer"] == "Not stated" else pw["computer"], said(pw["computer"], "not stated")),
+                said(pw["mainsV"], "not known", "mainsV")),
+            row("computer", "said", "The computer", None if pw["computer"] == "Not stated" else pw["computer"], said(pw["computer"], "not stated", "computer")),
+            row("temperatureC", "said", "Room temperature", f"{T.sig(float(temp))} °C" if _ok(temp) and float(temp) > 0 else None,
+                "not stated" if "temperatureC" in rec else NR),
             row("warmupMin", "said", "Warm-up", (f"{T.sig(float(wu['statedMin']))} min, " + ("timed by the program" if wu.get("timed") else "as stated, not timed"))
                 if isinstance(wu, dict) and _ok(wu.get("statedMin")) and float(wu["statedMin"]) > 0 else None,
                 "not stated" if isinstance(wu, dict) else NR)]

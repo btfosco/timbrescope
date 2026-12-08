@@ -559,13 +559,18 @@
       rows.push(R.sel('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
         'By DoP at ' + kHz(dop(d.dsdRate)) + ' PCM frames.'),
       R.seg('dac', 'transport', 'DSD carried as', choicesOf('dac', 'transport'), 'dac_transport'),
-      R.seg('dac', 'dsdFile', 'DSD test files as', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', d.source === 'Test files' ? (d.dsdFile === 'DSDIFF' ? 'DSDIFF (.dff) files.' : 'DSF (.dsf) files.') : 'For test files written for a player.'),
+      ...(page === 'dac' && d.source !== 'Test files' ? [] : [R.seg('dac', 'dsdFile', 'DSD test files as', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', d.source === 'Test files' ? (d.dsdFile === 'DSDIFF' ? 'DSDIFF (.dff) files.' : 'DSF (.dsf) files.') : 'For test files written for a player.')]),
       R.seg('dac', 'profile', 'DSD modulator', choicesOf('dac', 'profile'), 'dac_profile', profileHint()),
       R.seg('dac', 'modDither', 'Modulator dither', choicesOf('dac', 'modDither'), 'dac_profile'));
     }
     const lw = levelWords(+d.level);
-    rows.push(R.inp('dac', 'seed', 'Seed', '', 'dac_seed', 'The same seed makes the same codes: a run can be made again exactly.'),
-      R.inp('dac', 'level', 'Level, outside the AES17 set', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad'));
+    rows.push(R.inp('dac', 'seed', 'Seed', '', 'dac_seed', 'The same seed makes the same codes: a run can be made again exactly.'));
+    // (the DAC check page: what the check does not read, kept, folded under one line that says so: the level the other
+    // pages play outside the AES17 set, and DSD's file kind off the test-file route)
+    const level = R.inp('dac', 'level', 'Level, outside the AES17 set', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
+    const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD test files as', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
+    if (unread.length) rows.push(`<details class="row-unused"><summary>Not read by the check: ${unread.length > 1 ? 'Level, outside the AES17 set; DSD test files as' : 'Level, outside the AES17 set'}</summary>${unread.join('')}</details>`);
+    else rows.push(level);
     return rows;
   };
   // How it is captured and read: the capture rate (384 kHz greyed out until the app allows it

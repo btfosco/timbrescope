@@ -2159,7 +2159,7 @@
   const OPEN_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'];
   // (the DAC check page: its summary open already; a check's evidence, a card's Detail)
   const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL,
-    dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]'] };
+    dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'] };
   const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
   async function readAtSizes(pg) {
     await nav(pg);
@@ -2178,8 +2178,12 @@
         QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', as opened: ' + x));
         for (const sel of READ_AT_OPEN[pg] || []) {
           const b = $(sel);
+          // (the check page's: a control it must have, never passed over when it is missing; and opened, seen so)
+          if (!b && pg === 'dac') bad.push(w + '×' + h + ': no ' + sel + ' to open');
           if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
           await frame(); await frame();
+          const b2 = $(sel);
+          if (pg === 'dac' && b2 && b2.getAttribute('aria-expanded') !== 'true') bad.push(w + '×' + h + ': ' + sel + ' did not open');
           QA.unreadable().forEach((x) => bad.push(w + '×' + h + ', ' + sel + ' open: ' + x));
         }
         for (const sel of (READ_AT_OPEN[pg] || []).slice().reverse()) { const b = $(sel); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); await frame(); }

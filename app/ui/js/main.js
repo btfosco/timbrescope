@@ -407,7 +407,8 @@
       QA.S.results[page] = r.results || (r.noResults && r.runId) ? r : null;
       QA.S.resultsKey[page] = key;
       delete failed[page];
-      if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; QA.render(); } }).catch(() => {});
+      // (the readings' names, for the limits: the check page draws nothing of them, so it is not drawn again for them)
+      if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; if (page !== 'dac') QA.render(); } }).catch(() => {});
     } catch (e) {
       QA.report('results', e); failed[page] = cur;      // the page says the run couldn't be read, and asks again shortly
       askAgain(page, cur, failed);
