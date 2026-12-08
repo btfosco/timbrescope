@@ -156,7 +156,7 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     assert detail(fig(p, "lo3"))["Against"] == "the passband's median"
     lo = fig(p, "flatMin")
     assert lo["name"] == "Response against 1 kHz, lowest" and fig(p, "flatMax")["name"] == "Response against 1 kHz, highest"
-    assert [c["text"] for c in lo["per"].values()] == ["−0.644", "−0.645"] and not lo["per"]["L"]["where"]
+    assert [c["text"] for c in lo["per"].values()] == ["−0.644", "−0.645"] and not lo["per"]["L"].get("where")
     assert detail(lo) == {"Against": "the gain at 1 kHz", "Read over": "20 Hz to 20 kHz", "Smoothed": "the curve smoothed to 1/24 octave"}
     assert fig(p, "flatMax")["per"]["LR"]["text"] == "0.000"                                     # (+0.000 at three places: no sign)
     assert rows(fig(p, "phase20")) == ["LR +21.80°"] and rows(fig(p, "phase20k")) == ["LR −21.52°"]
@@ -196,7 +196,8 @@ def test_the_right_input_as_the_reference_names_l_over_r_and_leaves_the_referenc
     p = pres(r, LIMITS_ON)
     assert rows(fig(p, "lOverR1k")) == ["L over R 0.0000 dB"] and rows(fig(p, "lOverRMax")) == ["L over R −0.0014 dB"] and not has(p, "gain1k")
     assert detail(fig(p, "lOverRMax"))["Read over"] == "20 Hz to 20 kHz"
-    assert fig(p, "flatMin")["per"]["L"]["where"] == "L over R" and fig(p, "flatMin")["per"]["R"]["where"].startswith("the reference")
+    assert p["columns"] == [["L", "L over R"], ["R", "R, the reference"]] and not fig(p, "flatMin")["per"]["L"].get("where")
+    assert fig(p, "flatMin")["note"] == "L: L over R; R: the reference itself, against the generator" and "note" not in fig(p, "phase20")
     r["verdict"] = dict(r["verdict"], within={"L": {"lo": {"hz": 10.5, "beyond": True}, "hi": {"hz": 21900.0, "beyond": True}}})
     w = fig(pres(r, LIMITS_ON), "withinLo")
     assert w["per"]["R"]["why"] == "the reference: not judged" and w["per"]["R"]["standing"] == "not judged"
@@ -296,6 +297,13 @@ def test_a_clipped_response_is_a_failed_check_and_a_notice_with_its_first_step()
     assert [n["text"] for n in p["notices"]] == ["The input clipped during the sweep. Choose a higher input range and measure again."]
     row_ = p["checkTable"]["run"][0]
     assert row_["name"] == "Input clipped during the run" and row_["labelWord"] == "failed" and row_["material"]
+    assert p["checkTable"]["failedNames"] == ["The input clipped during the sweep"]          # (its fault, never "… failed")
+    for f in p["figures"]:                         # (no figure of a clipped run is the device's: each says so, its value kept)
+        if not f.get("count"):
+            assert all(c["standing"] == "clipped" and c["why"] == PR.CLIPPED_WHY for c in f["per"].values() if c.get("value") is not None), f["id"]
+    assert fig(p, "flatMax")["said"]["standing"] == "clipped"
+    clean = pres(rec("fr"))
+    assert not any(c["standing"] == "clipped" for f in clean["figures"] for c in f["per"].values())
 
 
 def test_output_impedance_gives_every_figure_its_tiles_gave():

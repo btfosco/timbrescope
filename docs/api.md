@@ -477,7 +477,11 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   run gives it: the check plays nothing above 0 dB SA-CD, so it comes from the latest DSD level sweep, `tvl`, for the
   device and format in force) with `l1DbSacdRunId` (the run it is from),
   `dsdOffsetDb`, `ppm` and `driftPpmPerS`, and `profiles`: each DSD modulator profile's own figures at `dac.dsdRate`,
-  `[{choice, name, highestDbSacd, snrDb}]` (`snrDb` the signal to noise in 20 kHz at 0 dB SA-CD).
+  `[{choice, name, highestDbSacd, snrDb}]` (`snrDb` the signal to noise in 20 kHz at 0 dB SA-CD). Since 0.15.0,
+  `response`: on a project whose source is a DAC (`dac.source` a digital one), the project's latest frequency sweep of a
+  DAC, as its card gives it, `{runId, created, format, name, per: {channel: {text, unit, where, why}}}` (the response's
+  largest departure, from the run's stored result: nothing of its recording read), null where there is none or the
+  source is the analyzer's outputs; the Frequency response page of such a project names it.
 - The `dac` settings group (and `nmod`, `oob`, `lowlevel`, `jtest`) holds what a DAC measurement plays, captures and records;
   `GET /api/v1/schema` lists them. `dac.capture` `384000` is refused with a 400 while 384 kHz capture is greyed out, and
   `dac.formats` is checked as it is set: each entry a rate and word length (`48k/24`) or a DSD rate (`DSD64`), a 400 naming
@@ -2557,6 +2561,36 @@ below say, measurement by measurement, what is in it and which settings shape it
   named by its fault in `checkTable.failedNames` and the notices ("Channels crossed", "Channels mixed", "Right tone on
   the left input", …); every other page, the record, the report and the CSV say them as 0.13.0 did. Its result keys and stored record are
   unchanged; the window no longer draws its tiles or the DAC card above them.
+  Since 0.15.0 the four pages only the analyzer's generator plays, Frequency response, Output & input impedance,
+  Impedance and CMRR (`fr`, `zout`, `imp`, `cmrr`), are drawn from their run's presentation (app/present_analog.py):
+  `GET /api/v1/results/{fr|zout|imp|cmrr}` carries `analysis`, `gradedNow`, `drawnAgain` and `present`, a run is shown as
+  measured when put on show (its recording read only by `POST /api/v1/results/{page}/analysis`; an added-mass Impedance
+  run so keeps the free-air run it was paired with, `changes.imp.extras` saying when that pairing has moved), and a run
+  whose stored result is empty answers `noResults`, the overlay route `?analysis=measured` alike. Frequency response and
+  Impedance are pages of tables (`kind: "tables"`): Frequency response's one table, `marks`, the response at the
+  frequencies `fr.marks` names (a row a frequency: against the reference frequency, the gain, the phase, L and R, a note
+  where it was read at the nearest point or not read). Output & input impedance and CMRR are stepped (`kind: "sweep"`):
+  `steps` titled "Every tone", a row a tone (|Z|, phase, damping factor, level change and the response into a
+  loudspeaker; CMRR's rejection, a bound "> " where nothing came through or the hum was in it, and the two passes'
+  gains, or with IEC's method the lower leg's, the balanced source's and each leg's). Impedance's figures are of the part
+  on the jig, never of a channel: their `per` key is `Part`, and `present.columns` is `[["Part", "The part"]]`.
+  Frequency response's limit grades two figures alike, the response's lowest and highest: `present.grade.figures`
+  names both (`grade.figure` the first, as before). Figures by id: Frequency response `lo3`, `hi3`, `lo1`, `hi1` (a
+  corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, `gain1k` or `lOverR1k` and
+  `lOverRMax`, `withinLo` and `withinHi` (only with the limit in force), `phase20`, `phase20k`, `gd20`, `match1k`,
+  `matchMax`, `phaseApart`, `phaseApart10k` (`R−L`), `sweepThd`, `sweepThdMax`, `coherence`, `coherenceMin`,
+  `stepRise`, `stepOvershoot`, `stepRing`, `stepSag`, `delay`, `averages`, `steps`, and with the loop gain `pmHigh`,
+  `gmHigh`, `pmLow`, `gmLow`, `loop1k`, `feedback1k`, `closest`, `peaking` (key `L over R` where the loop was read so);
+  Output impedance `z1k`, `df1k`, `dfMin`, `worst`, `zLo`, `zHi` (named for the tones the sweep began and ended at),
+  `speaker`, `speakerMax`, `speakerMin`, `seriesR`, `seriesL`, `change1k`, `steps`, and of an input `z1k`, `rp`, `cp`,
+  `zLo`, `zHi`, `change1k`; Impedance `fs`, `f1`, `f2`, `qts`, `qms`, `qes`, `re`, `zmax`, `r0`, `departure`, with an
+  added mass `vas`, `mms`, `cms`, `sd`, and `z1k`, `phase1k`, `r1k`, `x1k`, `zMin`, `zMax`, `z20`, `z20k`; CMRR `worst`,
+  `atMains` (the mains the run was made on, its own Noise & hum setting), `at1k`, `at10k`, `at20k`, `atOther`,
+  `counted`, `cmDrive`, `steps`. Their checks kept without an id are read by their opening words (dac.names
+  UNNAMED_CHECKS) as checks of their own, `present.checks[].id` that name's (`zout.load_unchanged:0`), a warning
+  "cannot tell" (inconclusive), a failure "failed", a note "noted", as the run stored them. Their result keys, their
+  stored record and what the report and the CSV read are unchanged; the window no longer draws their tiles, the
+  headline sentence over them or Frequency response's table under the graph.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same
@@ -4335,7 +4369,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   holds no results, on a page not built on its presentation; Level & distortion's spectrum drawn again for a changed
   frequency axis (its readings the stored ones). Since 0.14.0 every page a digital run can be on is built on its
   presentation (the DAC check page last), so no digital run is analysed on opening. Noise & hum, Intermodulation and
-  Readings over time (and since 0.13.0 the four pages only a DAC plays, since 0.14.0 the DAC check) read nothing of a
+  Readings over time (and since 0.13.0 the four pages only a DAC plays, since 0.14.0 the DAC check, since 0.15.0
+  Frequency response, Output & input impedance, Impedance and CMRR) read nothing of a
   recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
   where an older run kept no axis (`drawnAgain` false), a DAC's Intermodulation draws no tone's spectrum from its
   capture, and a run of any page built on its presentation whose record holds no results is shown as that, `results`

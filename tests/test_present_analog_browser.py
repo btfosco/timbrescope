@@ -59,10 +59,13 @@ LOOK = r"""
 def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, tmp_path, name, size):
     steps = [{"eval": MEASURE}, {"eval": LOOK},
              {"eval": CLICK % "[data-act=present-checks]"}, {"wait": 400}, {"eval": MEASURE},
-             {"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": MEASURE},
+             {"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": MEASURE}, {"eval": EVERY},
              {"eval": CLICK % "#tiles .pc [data-act=present-detail]"}, {"wait": 400}, {"eval": MEASURE}]
-    got = [x for x in _measured(browser, tmp_path, name, size, steps) if isinstance(x, dict)]
+    out = [x for x in _measured(browser, tmp_path, name, size, steps) if isinstance(x, dict)]
+    every = [x for x in out if "everyChars" in x][0]
+    got = [x for x in out if "everyChars" not in x]
     assert len(got) == 5
+    assert 0 < every["everyChars"] < 15000 and every["rows"] > 5, (name, every)          # (folds closed, the usual run)
     look = got[1]
     for g in [got[0]] + got[2:]:
         assert g["bad"] == [], (name, size, g["bad"][:5])
@@ -73,6 +76,14 @@ def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, t
         assert look["graphTop"] is not None and look["graphTop"] < look["vh"] and look["cardsBottom"] <= look["vh"], (name, look)
     for n in got[2]["names"]:
         assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
+
+
+EVERY = r"""
+(function () {
+  var d = document.querySelector('#tiles section.detail[aria-label="Every reading"]');
+  return { everyChars: d ? d.innerText.length : 0, rows: d ? d.querySelectorAll('tbody tr').length : 0 };
+})()
+"""
 
 
 CONVERTER = r"""

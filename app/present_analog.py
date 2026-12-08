@@ -190,6 +190,19 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         k["bears"] = [f["id"] for f in out["figures"] if not f.get("count") and ("*" in aff or f["id"] in aff or f.get("quantity") in aff)]
         k["material"] = k["verdict"] == "failed" or (k["label"] not in ("noted", "confirmed", "none") and (
             any(f["card"] for f in out["figures"] if f["id"] in k["bears"]) or bool(k.get("do"))))
+    for k in checks:                                 # a failed check by its fault, never "… failed"
+        cid = str(k["id"]).rsplit(":", 1)[0]
+        if k["verdict"] == "failed" and cid in NOTICE_HEAD:
+            k["fault"] = NOTICE_HEAD[cid]
+    if any(str(k["id"]).rsplit(":", 1)[0] in CLIPPED_RUN and k["verdict"] == "failed" for k in checks):
+        # the analyzer's input clipped while the run read: no figure of it is the device's, each said so (its value kept,
+        # as the page always gave it, its standing the clipping's)
+        for f in out["figures"]:
+            for c in f["per"].values():
+                if isinstance(c, dict) and c.get("standing") in ("measured", "a bound", "below the noise"):
+                    c.update(standing="clipped", why=PR.CLIPPED_WHY)
+            if not f.get("count") and any((c or {}).get("standing") == "clipped" for c in f["per"].values()):
+                f["standing"], f["why"] = "clipped", PR.CLIPPED_WHY
     out.update(source="analogue", checks=checks, stimuli=[])
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in out["figures"] if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" and not (x or {}).get("word")
@@ -250,12 +263,6 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def per(fn, why_off: str = "not playing") -> Dict[str, Dict[str, Any]]:
         return {c: (fn(c, C[c]) if on(c) else dash("no reading" if c in pl else why_off)) for c in "LR"}
-
-    # what L and R are read against: L over R with the right input as the reference, R the reference itself
-    def of(c: str) -> str:
-        if res.get("reference") == "Right input" and not res.get("referenceMissing"):
-            return "L over R" if c == "L" else "the reference, against the generator"
-        return "against " + riaa if riaa else "against the generator"
 
     # -- the loop's margins, where the run read the loop gain: a key the label the loop was read as (L over R)
     LP = res.get("loop") or {}
@@ -342,7 +349,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 return dash("no reading")
             b = (">" if key.startswith("hi") else "<") if k.get("beyond") else None
             return PR.cell(float(k["hz"]), (b or "") + _hz(k["hz"], b), "", "hz", bound=b,
-                           standing="a bound" if b else "measured", why="beyond the sweep" if b else "", where=of(c) if rel else "")
+                           standing="a bound" if b else "measured", why="beyond the sweep" if b else "")
         return per(cell)
     against = (f"the gain at {_hz((((C.get('L') or C.get('R') or {}).get('corners')) or {}).get('refHz') or ref_hz)}"
                if any(((C.get(c) or {}).get("corners") or {}).get("against") == "1 kHz" for c in "LR") else "the passband's median")
@@ -361,7 +368,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             v = x.get(key)
             if not _ok(v):
                 return dash("no reading")
-            return PR.cell(float(v), _sg(float(v), fdp), "dB", "db", standing="measured", where=of(c) if rel else "")
+            return PR.cell(float(v), _sg(float(v), fdp), "dB", "db", standing="measured")
         return per(cell)
     detail = [["Read over", span]] + ([["Smoothed", smoothed]] if smoothed else []) + (
         [["L and R", "L is L over R; R is the reference itself, against the generator"]] if res.get("reference") == "Right input" and not res.get("referenceMissing") else [])
@@ -429,7 +436,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         def cell(c, x):
             if not _ok(x.get(key)):
                 return dash("no reading")
-            where = ", ".join(w for w in (read_at(c, rkey), of(c) if rel else "") if w)
+            where = read_at(c, rkey)
             return PR.cell(x[key], _sg(x[key], 2) + "°", "°", "deg", standing="measured", where=where)
         return per(cell)
     ph_against = ("against " + riaa + ": the deviation's phase, delay removed") if riaa else "against the generator, the analyzer's delay removed"
@@ -497,7 +504,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if any(_ok((C.get(c) or {}).get("ringKhz")) and (C.get(c) or {}).get("ringKhz") for c in "LR"):
                 figs.append(_fig("stepRing", "Step response, rings at", step_part("ringKhz", "kHz", 1, lambda v: v > 0), False, order3 + 15.2, detail=step_detail))
             if any(_ok((C.get(c) or {}).get("stepSagPct")) and abs(float(C[c]["stepSagPct"])) >= 1 for c in "LR" if C.get(c)):
-                figs.append(_fig("stepSag", "Step response, sag", step_part("stepSagPct", "%", 1, lambda v: abs(v) >= 1), False, order3 + 15.3, detail=step_detail))
+                figs.append(_fig("stepSag", "Step response, sag", step_part("stepSagPct", "%", 1, lambda v: True), False, order3 + 15.3, detail=step_detail))
 
     # -- the delay from the outputs back to the inputs, as the sweep found it
     stepped = res.get("method") == "Stepped"
@@ -521,7 +528,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     # -- the noise method's averaging: each channel's blocks, their overlap and the averages in effect
     if any(_ok((C.get(c) or {}).get("effectiveAverages")) for c in "LR"):
         figs.append(_fig("averages", "Averages in effect", per(lambda c, x: PR.cell(x["effectiveAverages"], T.sig(x["effectiveAverages"]), "", "count", standing="measured",
-                                                                                   where=_overlap(x))
+                                                                                   why=_overlap(x))
                                                                if _ok(x.get("effectiveAverages")) else dash("no reading")),
                          False, order3 + 17, detail=[["Read", "blocks' overlap, and the averages in effect: overlapping blocks count for fewer"]]))
     if stepped and _ok(res.get("tonesPlayed")):
@@ -529,22 +536,34 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     elif res.get("retaken") or res.get("missing"):
         figs.append(_points_figure(res, len((res.get("graph") or {}).get("L", {}).get("f") or []), order3 + 18))
 
-    table = _marks_table(res, pl, of, riaa, ref_hz)
+    table = _marks_table(res, pl, riaa, ref_hz)
     for f in figs:
         if f["id"] in ("flatMin", "flatMax", "gain1k", "lOverR1k", "phase20", "phase20k"):
             f["table"] = "marks"
     _gain_rows(figs, table)
     out = {"figures": figs, "kind": "tables", "tables": [table] if table["rows"] else [], "gradeFigures": ["flatMin", "flatMax"],
            "gradeFigure": "flatMin"}
+    if res.get("reference") == "Right input" and not res.get("referenceMissing"):
+        # (read against the right input: L is L over R, R the reference itself; said once, over the columns and on the
+        # cards of both channels, never on every row)
+        out["columns"] = [["L", "L over R"], ["R", "R, the reference"]]
+        for f in figs:
+            if f["card"] and set(f["per"]) & {"L", "R", "LR"}:
+                f["note"] = "L: L over R; R: the reference itself, against the generator"
     return out
 
 
 def _overlap(x: Dict[str, Any]) -> str:
-    """The blocks' overlap beside the averages in effect (tiles.js QA.averagingText, in short)."""
-    p = x.get("overlapPct")
-    if not _ok(p):
-        return ""
-    return f"overlap {_m(p, 0)} %" + (f" of {int(x['averages'])} blocks" if _ok(x.get("averages")) else "")
+    """The blocks' overlap beside the averages in effect, as the old tile said it (tiles.js QA.averagingText)."""
+    blocks = int(x["averages"]) if _ok(x.get("averages")) else None
+    rng = x.get("overlapRangePct")
+    of = f", of {blocks} blocks" if blocks else ""
+    if isinstance(rng, (list, tuple)) and len(rng) == 2 and all(_ok(v) for v in rng) and float(rng[1]) > 0:
+        return f"overlap {T.sig(rng[0])}–{T.sig(rng[1])} %" + of
+    p = float(x["overlapPct"]) if _ok(x.get("overlapPct")) else 0.0
+    if p > 0:
+        return f"overlap {T.sig(p)} %" + of
+    return "overlap 0 %" + (", each block its own capture" if blocks and blocks > 1 else "")
 
 
 def _gain_rows(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:
@@ -555,7 +574,7 @@ def _gain_rows(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:
             f["rows"] = [i for i, hz in enumerate(table.get("axis") or []) if _ok(hz) and abs(float(hz) - want[f["id"]]) < 1e-6]
 
 
-def _marks_table(res: Dict[str, Any], pl: str, of, riaa: Optional[str], ref_hz: float) -> Dict[str, Any]:
+def _marks_table(res: Dict[str, Any], pl: str, riaa: Optional[str], ref_hz: float) -> Dict[str, Any]:
     """The response at the frequencies the Display panel's "Read at" names (the old table under the graph): a row a
     frequency, against the reference frequency's gain, as it stands against the generator, and its phase; a frequency
     read at the point nearest it, or not read where the points either side are too far apart, said in its row."""
@@ -816,7 +835,7 @@ def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             figs.append(_fig("fs", "Resonance, fs", one(PR.cell(ts["fs"], s3(float(ts["fs"]) / 1000 if kHz else ts["fs"]), "kHz" if kHz else "Hz", "hz",
                                                                standing="measured")),
                              True, 1, detail=[["Read as", str(how.get("fs") or "")], ["f1 and f2", str(how.get("f1f2") or "")]]
-                             + ([["On the cone", f"{T.sig(mass)} g: the added-mass run"]] if _ok(mass) and mass else [])))
+                             + ([["On the cone", f"{T.sig(mass)} g: the added-mass run"]] if _ok(mass) and mass else [["Read", "as a driver in free air"]])))
             for k, nm, o in (("f1", "f1, below fs", 1.1), ("f2", "f2, above fs", 1.2)):
                 figs.append(_fig(k, nm, one(PR.cell(ts[k], _hz(ts[k]).split(" ")[0], _hz(ts[k]).split(" ")[1], "hz", standing="measured")
                                             if _ok(ts.get(k)) else dash("no reading")), False, 8 + o, detail=[["Read as", str(how.get("f1f2") or "")]]))
@@ -852,7 +871,8 @@ def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                     figs.append(_fig("cms", "Compliance, Cms", one(PR.cell(ts["cms"], s3(ts["cms"]), "mm/N", "mmn", standing="measured") if _ok(ts.get("cms")) else dash("no reading")),
                                      False, 7, detail=[["Paired with", f"{ts['pairedWith']}, free air"]]))
                 else:
-                    figs.append(_fig("vas", "Equivalent volume, Vas", one(dash(str(ts.get("unpaired") or "not paired with a free-air run"))), True, 4))
+                    figs.append(_fig("vas", "Equivalent volume, Vas", one(dash("not paired with a free-air run")), True, 4,
+                                     detail=[["Why", str(ts["unpaired"])]] if ts.get("unpaired") else []))
             if _ok(ts.get("departure")):
                 figs.append(_fig("departure", "f1 × f2 ÷ fs²", one(PR.cell(ts["departure"], _m(ts["departure"], 3), "", "ratio", standing="measured")),
                                  False, 8, detail=[["An inductance-free driver", "gives 1"]]))
@@ -1285,6 +1305,11 @@ AFFECTS = {"fr.clipped": ["*"], "zout.clipped": ["*"], "imp.clipped": ["*"], "cm
            "ts.resolution": ["qts", "zmax"], "ts.inductance": ["qts"], "ts.re_low": ["qts", "re"],
            "cmrr.hum": ["worst", "atMains", "at1k", "at10k", "at20k", "atOther"], "cmrr.not_rewired": ["*"],
            "cmrr.nothing_through": [], "cmrr.iec": []}
+
+
+# the checks that say the analyzer's input clipped for the whole run (a stepped response's tones that clipped are left
+# out of its curve: its other figures stand)
+CLIPPED_RUN = ("fr.clipped", "zout.clipped", "imp.clipped", "cmrr.clipped")
 
 
 # == notices: one a cause, most severe first, each the fault found, the run's own figures, the one thing that helps ======

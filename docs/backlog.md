@@ -9,7 +9,8 @@ Last updated: 8 December 2026, at version 0.14.0.
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
-   to 8 are released (0.11.0 to 0.14.0); next is step 9, the analogue-only pages, then step 10 as written.
+   to 8 are released (0.11.0 to 0.14.0); step 9's first half, four of the analogue-only pages, is built for 0.15.0;
+   next its second half, then step 10 as written.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -65,15 +66,16 @@ The owner's word to work down this list in order, at a measured pace, was given 
         (0.13.0)
   - [x] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
         measured; the same verdict words as Level & distortion; no internal part names (0.14.0)
-  - [ ] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR, Square & triangle, Maximum
-        output, Pop, Generator, Impedance, Wow & flutter
+  - [ ] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR and Impedance (0.15.0);
+        left: Square & triangle, Maximum output, Pop, Generator, Wow & flutter
   - [ ] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
         not yet every prompt, legend and cursor readout)
   - Carried with these steps:
     - [ ] a saved run opens as measured on every page, at once, and never blocks the window (done on the twelve
-          pages in the shared form, the DAC check page in 0.14.0; the analogue-only pages are left)
+          pages in the shared form, the DAC check page in 0.14.0, four analogue-only pages in 0.15.0; five are left)
     - [ ] on a converter project, panels a converter run does not use are folded on every page, and their hints
-          are not written for an analogue device (done on the seven pages in the shared form)
+          are not written for an analogue device (done on the seven pages in the shared form; in 0.15.0 the four
+          analogue-only pages fold every panel there and say where their reading is made instead)
     - [x] notices on the sweep pages: one a cause, one line, the rest on demand (0.11.0)
     - [ ] one name for the card chooser ("Cards…" on the pages in the shared form, "Tiles…" on the others)
     - [x] the sweep setting "Points" given a plain name: "Steps", as the pages call a sweep's rows (0.12.0)
