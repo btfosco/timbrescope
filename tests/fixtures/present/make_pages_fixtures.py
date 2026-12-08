@@ -27,7 +27,15 @@ and in DSD64, and pages_dx_*: the analyzer not characterised, a dropout in one f
 0.12.0, from its tag, on the simulated analyzer in the same way (a DAC from test files played by this computer's
 simulated player; the DSD runs on the simulated DSD converter's audio-device route, which plays DSD, after a DAC check
 kept for it in the project as tests/test_dac_window_pages.py keeps one, its own check failing its continuity on the
-simulator), each run's series points left out. Nothing plays a sound: the test files are played by the simulated player."""
+simulator), each run's series points left out. Nothing plays a sound: the test files are played by the simulated player.
+
+The fixtures of the DAC check page (check_dc_*, check_dx_*) were made by version 0.13.0, from its tag, on the simulated
+analyzer in the same way: dc with the analyzer characterised (a check at PCM 48 kHz 24-bit with every path check and the
+maker's full scale given; one with "Rate, level and continuity"; one at 44.1 kHz and one at 192 kHz; a DSD64 check on the
+simulated DSD converter's audio-device route), dx with none (a clean check; a dropout in the first file it plays; every
+file played with its channels swapped; every file with its right channel inverted), each run's long series and its
+header left out. A DAC whose output passes the analyzer's input limit is stopped before anything is kept, so none is
+among them."""
 from __future__ import annotations
 
 import gzip

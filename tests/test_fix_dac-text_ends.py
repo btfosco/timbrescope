@@ -69,8 +69,7 @@ pytest.importorskip("matplotlib")
 if sys.platform != "darwin" or not shutil.which("osascript"):
     pytest.skip("the window's scripts are run in JavaScriptCore through osascript (macOS)", allow_module_level=True)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_dac_window import app, _plant, _tiles, _rows, BODY_DAC  # noqa: E402,F401
-from test_window_js import window_js  # noqa: E402
+from test_dac_window import app, _plant, _page, _cards  # noqa: E402,F401
 
 
 def test_l1_under_the_ladder_s_lowest_step_is_a_bound_rounded_up(app):
@@ -78,8 +77,7 @@ def test_l1_under_the_ladder_s_lowest_step_is_a_bound_rounded_up(app):
     res = _plant(c, ctl)
     res["dac"]["record"].update(l1Dbfs=None, l1UnderDbfs=-20.06, l2V=None, l2VByChannel={})
     res["dac"].update(l1Dbfs=None, l2V=None)
-    body = "QA.S.results.dac = { runId: 'r0009', results: " + json.dumps(res) + " };" + BODY_DAC
-    ans = window_js(tmp, body, ctl.state(), c.schema())
+    ans, p = _page(c, ctl, tmp, res)
     assert ans["errors"] == []
-    by = {key: _rows(t) for key, label, t in _tiles(ans["extra"])}
-    assert by["dac_l1"] == [("<−20", "dBFS", "under the ladder’s lowest step")]
+    assert _cards(ans["html"])["l1Dbfs"] == [("LR", "< −20 dBFS", [])]           # (−20.06 rounded up: it holds)
+    assert "under the ladder's lowest step" in __import__("html").unescape(ans["html"])

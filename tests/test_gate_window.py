@@ -1,7 +1,7 @@
 """What the window prints and asks for, run in JavaScriptCore as tests/test_window_js.py runs the window:
 
 1. No DAC figure is printed finer than its unit's step (specification 11): the step table the scripts hold is dac.text.STEPS,
-   and every figure of a DAC result (tiles, a standing's interval, the clock line, the DAC page, the graph's read-out
+   and every figure of a DAC result (tiles, a standing's interval, the clock, the DAC page's presentation, the graph's read-out
    and ticks) and of the new tiles (leakage, averaging, a window's costs) reads as the server prints it.
 2. The hookup sheet opens before an analogue run that only listens, as it always has, and before a DAC run.
 3. While idle the window asks GET /windows only for what is shown: the chosen window's costs; the others once the
@@ -56,6 +56,18 @@ def js(app, body, ui=None):
 
 # ---- 1. figures to their unit's step ------------------------------------------------------------------------------------
 
+def _check_figs(res, alt=False):
+    """The DAC check page's figures for `res` (its presentation), {id: text, or (text, alt) a channel each}."""
+    from app import present as PR
+    p = PR.present("dac", {"results": res, "runId": "r1", "appVersion": "0.14.0"})
+    out = {}
+    for f in p["figures"]:
+        cells = f["per"]
+        out[f["id"]] = ({c: (x["text"], x.get("alt") or "") for c, x in cells.items()} if alt else
+                        next(iter(cells.values()))["text"] if len(cells) == 1 else {c: x["text"] for c, x in cells.items()})
+    return out
+
+
 UNITS = ["", "dB", "dBc", "dBFS", "dBV", "dBu", "dB SA-CD", "dBV/√Hz", "ppm", "ppm/s", "%", "°", "°C", "V", "ns", "Hz", "bins", " dB "]
 
 
@@ -83,26 +95,32 @@ def test_a_dac_figure_under_its_unit_s_step_reads_as_the_report_prints_it(app):
     assert rows[("response:20", "")]["sub"] == "limited by the test signal; at most 0.001 dB, perhaps nothing"
     assert rows[("phase", "")]["val"] == "0.000" and rows[("drift", "")]["val"] == "0.0000" and rows[("thdn", "")]["val"] == "−0.0005"
     assert rows[("level", "L")]["val"] == "−20"
-    # the clock line under the tiles: the offset to 0.0001 ppm, nought with no sign; the scatter in the unit that reads
-    # best, as the record's "Timing scatter (sigma)" row prints it (0.000356 ns as 0.356 ps)
-    foot = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; return __tilesRead('thd').foot;", ctl.state(), c.schema())
+    # the clock: the offset to 0.0001 ppm, nought with no sign; the scatter in the unit that reads best, as the record's
+    # "Timing scatter (sigma)" row prints it (0.000356 ns as 0.356 ps); since 0.14.0 the DAC check page's cards
     assert DV._time_words(0.000356) == "0.356 ps"
-    assert "clock 0.0000 ppm, σ 0.356 ps" in foot and "+0.0000" not in foot and " ns" not in foot, foot
+    figs = _check_figs(res)
+    assert figs["clockPpm"] == "0.0000 ppm" and figs["#sigma"] == "0.356 ps"
     assert T.num(0.0000123, "ppm", signed=True) == "0.0000 ppm"
     res["dac"]["clock"] = {"ppm": -47.123}
-    foot = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; return __tilesRead('thd').foot;", ctl.state(), c.schema())
-    assert "clock −47.1 ppm" in foot
+    assert _check_figs(res)["clockPpm"] == "−47.1 ppm"
     res["dac"]["clock"] = {"ppm": 3.21}
-    foot = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; return __tilesRead('thd').foot;", ctl.state(), c.schema())
-    assert "clock +3.21 ppm" in foot
+    assert _check_figs(res)["clockPpm"] == "+3.21 ppm"
+
 
 
 def test_the_clock_scatter_reads_in_the_unit_the_record_prints_it_in(app):
-    """QA.dacTime (the clock line's scatter) and app.dacviews._time_words alike: ps under 1 ns, ns, µs from 1000 ns,
-    nought as 0 ns; and the clock gate's own note (dac.clock.blocks) writes a scatter under 1 ns in ps too."""
+    """The check page's clock timing scatter and app.dacviews._time_words alike (since 0.14.0 the card is the
+    presentation's, its text the record's): ps under 1 ns, ns, µs from 1000 ns, nought as 0 ns; and the clock gate's own
+    note (dac.clock.blocks) writes a scatter under 1 ns in ps too."""
     from dac.clock import blocks as B
     vals = [0.000356, 0.00274, -0.00427, 0.5, 0.999, 1.0, 3.21, 999.4, 1000.0, 1534.0, 0.0]
-    got = js(app, "return " + json.dumps(vals) + ".map(QA.dacTime);")
+    res = {"generic": "dac", "summary": "", "checks": [], "channels": {}, "graph": {"views": {}},
+           "dac": {"route": "Audio device", "device": {"name": "A DAC"}, "format": "PCM 48 kHz 24-bit", "paths": [], "results": [],
+                   "record": {}, "clock": {}}}
+    got = []
+    for v in vals:
+        res["dac"]["clock"] = {"ppm": 1.0, "sigmaNs": v}
+        got.append(_check_figs(res)["#sigma"])
     assert got == [DV._time_words(v).replace("-", "−") for v in vals], got
     assert got[0] == "0.356 ps" and got[3] == "500 ps" and got[6] == "3.21 ns" and got[9] == "1.53 µs" and got[10] == "0 ns"
     assert B._t(2.74e-12) == DV._time_words(0.00274) == "2.74 ps"
@@ -189,37 +207,21 @@ def test_each_tick_s_label_names_its_own_value_at_the_unit_s_step(app):
 
 
 def test_the_dac_page_s_cards_keep_to_the_step(app):
-    """The DAC page's own cards (compression at full scale, clock, the DSD offset) as dac.text prints them."""
-    c, ctl, tmp = app
-    c.set(dac={"source": "Audio device"})
+    """The DAC page's own figures (compression at full scale, the clock and its drift, the full-scale output) as dac.text
+    prints them (since 0.14.0 its run's presentation)."""
     res = {"generic": "dac", "summary": "", "checks": [], "channels": {"L": {"gainDbVfs": 6.02, "compressionFs": -1.94e-6}}, "graph": {"views": {}},
            "dac": {"route": "Audio device", "device": {"name": "A DAC"}, "format": "PCM 48 kHz 24-bit", "paths": [], "headline": [], "results": [],
                    "record": {"l1Dbfs": -0.5, "l2V": 1.99, "dsdOffsetDb": -0.0000004}, "clock": {"ppm": 0.00003, "driftPpmPerS": -0.000012},
                    "sentence": "", "l1Dbfs": -0.5, "l2V": 1.99}}
-    ex = html.unescape(window(tmp, "QA.S.results.dac = { runId: 'r1', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'dac'; return QA.pages.extra('dac');",
-                              ctl.state(), c.schema()))
-    vals = re.findall(r'<span class="tval[^"]*">(.*?)</span><span class="tunit">(.*?)</span>', ex)
-    assert ("0.000", "dB") in vals and ("0.0000", "ppm") in vals and ("0.0000", "ppm/s") in vals, vals
-    assert not any(re.search(r"\.\d{4,}", v) and u.startswith("dB") for v, u in vals), vals
-    assert ("+6.02", "dBV") in vals
-
-
-def _dac_tiles(app, res):
-    """The DAC page's tiles as drawn for `res`: {tile key: [(figure, unit, sub-text), ...]}, unescaped."""
-    c, ctl, tmp = app
-    ex = html.unescape(window(tmp, "QA.S.results.dac = { runId: 'r1', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'dac'; return QA.pages.extra('dac');",
-                              ctl.state(), c.schema()))
-    out = {}
-    for key, body in re.findall(r'<div class="tile[^"]*" data-tile="([^"]+)">(.*?)(?=<div class="tile[ "]|</section>)', ex, re.S):
-        out[key] = re.findall(r'<span class="tval num">(.*?)</span>(?:<span class="tunit">(.*?)</span>)?(?:<span class="tsub num">(.*?)</span>)?', body)
-    return out
+    figs = _check_figs(res)
+    assert figs["compressionFs"] == "0.000 dB" and figs["clockPpm"] == "0.0000 ppm" and figs["#drift"] == "0.0000 ppm/s", figs
+    assert next(iter(_check_figs(res, alt=True)["#fullScale"].values()))[1].startswith("+6.02 dBV")
+    assert not any(re.search(r"\.\d{4,} dB", str(v)) for v in figs.values()), figs
 
 
 def test_the_dac_page_s_volts_sub_text_and_dsd_offset_keep_to_the_step(app):
     """The dBV and dBu beside an output in volts, and a DSD run's DSD-to-PCM offset, under the dB's step: each as
     dac.text prints it (an output a hair over 1 V reads 0.000 dBV, the offset −4e-7 dB reads 0.000 dB)."""
-    c, ctl, tmp = app
-    c.set(dac={"source": "Audio device"})
     v = 10 ** (3e-7 / 20)                                         # 1 V and a little: +3e-7 dBV
     dbv, dbu = 20 * math.log10(v), 20 * math.log10(v / math.sqrt(0.6))
     sub = T.num(dbv, "dBV", signed=True) + " · " + T.num(dbu, "dBu", signed=True)
@@ -227,15 +229,15 @@ def test_the_dac_page_s_volts_sub_text_and_dsd_offset_keep_to_the_step(app):
     res = {"generic": "dac", "summary": "", "checks": [], "channels": {"L": {"gainDbVfs": 0.0000003}}, "graph": {"views": {}},
            "dac": {"route": "Audio device", "device": {"name": "A DAC"}, "format": "PCM 48 kHz 24-bit", "paths": [], "headline": [], "results": [],
                    "record": {"l1Dbfs": -0.5, "l2V": v}, "clock": {}, "sentence": "", "l1Dbfs": -0.5, "l2V": v}}
-    t = _dac_tiles(app, res)
-    assert t["dac_l2"] == [("1", "V", sub)], t["dac_l2"]
-    assert t["dac_l1"][0][2] == "1 V · " + T.num(dbu, "dBu", signed=True) + " out", t["dac_l1"]
+    t = _check_figs(res, alt=True)
+    assert t["l2V"] == {"LR": ("1 V", sub)}, t["l2V"]
+    assert t["l1Dbfs"]["LR"][0] == "−0.5 dBFS" and t["l1Dbfs"]["LR"][1].startswith("1 V"), t["l1Dbfs"]       # (its volts: the output there)
     # a DSD run: the offset and the reference output beside it
     res["dac"].update(format="DSD64 (DoP)", record={"l1DbSacd": 0.0000002, "l2V": v, "dsdOffsetDb": -0.0000004, "format": "DSD"}, l1DbSacd=0.0000002)
-    t = _dac_tiles(app, res)
-    assert t["dac_dsd"] == [("0.000", "dB", "0 dB SA-CD against PCM full scale")], t["dac_dsd"]
-    assert t["dac_l1"][0][:2] == ("0.000", "dB SA-CD"), t["dac_l1"]
-    assert t["dac_l2"] == [("1", "V", sub)], t["dac_l2"]
+    t = _check_figs(res, alt=True)
+    assert t["dsdOffsetDb"] == {"LR": ("0.000 dB", "")}, t["dsdOffsetDb"]
+    assert t["#l1sacd"]["LR"][0] == "0.000 dB SA-CD", t["#l1sacd"]
+    assert t["#l2dsd"] == {"LR": ("1 V", sub)}, t["#l2dsd"]
 
 
 def test_the_new_tiles_figures_keep_to_the_step(app):
@@ -244,12 +246,13 @@ def test_the_new_tiles_figures_keep_to_the_step(app):
     c, ctl, tmp = app
     costs = {"window": "flattop", "n": 4096, "mainLobeBins": 10.0, "enbwBins": 3.77, "betweenBinsDb": -0.009778, "highestSideLobeDb": -93.0256}
     ans = js(app, "var r = QA.windowCostsSaid({ windowCosts: " + json.dumps(costs) + ", window: 'Flat top' });"
-                  " return { r: r, avg: QA.averagingText(0.00003, 2.43, 8), dac: QA.dacAveragingWords({ remainderBlocks: 4, remainderPoints: 8192, overlapPct: 0.00002, effectiveAverages: 3.1 }),"
+                  " return { r: r, avg: QA.averagingText(0.00003, 2.43, 8),"
                   " leak: QA.leakSaid({ L: { leakLimited: { window: 'Hann', toneHz: 1000, readings: ['thdn'], each: { thdn: { leakDbc: -150.00004, floorDbc: -0.00004, per: 'bin' } } } } }, function () { return true; }) };")
     assert "worst error between bins −0.01 dB" in ans["r"]["rest"] and ans["r"]["side"] == "−93", ans["r"]
     assert ans["avg"].startswith("0.0000 %: 2.43 averages in effect"), ans["avg"]
-    assert ans["dac"] == "4 blocks of 8192 points, overlap 0.0000 %, 3.1 effective averages" == DV._averaging_words(
-        {"remainderBlocks": 4, "remainderPoints": 8192, "overlapPct": 0.00002, "effectiveAverages": 3.1})
+    # (a DAC run's averaging is said by its record in Every reading, as app.dacviews words it: since 0.14.0 never again in the window's own words)
+    assert DV._averaging_words({"remainderBlocks": 4, "remainderPoints": 8192, "overlapPct": 0.00002, "effectiveAverages": 3.1}) == \
+        "4 blocks of 8192 points, overlap 0.0000 %, 3.1 effective averages"
     assert "leaks up to −150 dBc a bin" in ans["leak"] and "the floor there 0.000 dBc a bin" in ans["leak"], ans["leak"]
 
 

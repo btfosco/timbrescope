@@ -51,7 +51,8 @@
     u[page] = { run: runOf(page), v, set: ((QA.settings() || {})[page] || {}).view };
     if (lab) QA.set(page, 'view', lab);
   };
-  P.dacOnly = (page) => ['nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0;          // (present.DAC_ONLY)
+  // (present.DAC_ONLY, and the DAC check page beside them: a view chosen of its run alone, its readings compact)
+  P.dacOnly = (page) => ['nmod', 'oob', 'lowlevel', 'jtest', 'dac'].indexOf(page) >= 0;
   const ui = (k, page) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); return page === undefined ? u : u[page]; };
   // a page whose readings are rows of tables: the stepped sweeps (their steps), Noise & hum, Intermodulation and Readings
   // over time (their lines, products and readings); its cards' detail and every reading are its own, never a tile's
@@ -111,7 +112,7 @@
   // the stimulus, the fitted tones
   P.key = (page) => { const p = P.of(page); if (!p) return ''; const s = P.stim(page); return [runOf(page), p.mode.analysis, P.view(page) || '', s ? s.id : '', P.fitted(page) ? 'f' : ''].join('|'); };
   // a saved label or key with each part's code put as the stimulus it played (the cursor, a legend)
-  const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc'];     // (present.WORD_CODES)
+  const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc', 'left', 'right'];     // (present.WORD_CODES)
   P.named = (page, text) => {
     const p = P.of(page);
     let t = String(text || '');
@@ -542,7 +543,8 @@
   };
 
   // -- the checks: one summary line; opened, the whole run's checks as a table and the tone-by-tone checks as a matrix ----
-  P.checksOpen = (page) => !!ui('presentChecks', page);
+  // (the DAC check page's checks are its summary table, always open)
+  P.checksOpen = (page) => !!ui('presentChecks', page) || !!(P.of(page) || {}).summary;
   const LCLASS = { confirmed: 'v-confirmed', failed: 'v-failed', missing: 'v-notshown', unusable: 'v-notshown', inconclusive: 'v-cannot', limited: 'v-limited', signal: 'v-limited', noted: 'v-noted', unrecorded: 'v-na', none: 'v-na' };
   // a hover line: shown beside the pointer and on keyboard focus (one shared box, set where it fits), and read by a
   // screen reader from its own words (aria-describedby); never anything a person needs to act
@@ -614,9 +616,10 @@
     const more = (tb.more || []).map((m) => (m ? QA.present.named(page, P.plain(P.public(m))) : m));
     // an opened check's evidence in a box of its own: sideways when the column is narrower than it, and down above eight rows
     const table = rows.length ? scrollBox(tableHtml(tb.head, rows, 'ev', tb.numeric, more, tb.tips, tb.top), r.name + ': evidence', 'ev-box' + (rows.length > 8 ? ' ev-tall' : '')) : '';
-    const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${esc(QA.present.named(page, P.public(w)))}</div>`).join('');
+    // (a figure and its unit kept on one line in a check's own words too)
+    const words = [].concat(ev.words || []).filter(Boolean).map((w) => `<div class="ck-words">${escNb(QA.present.named(page, P.public(w)))}</div>`).join('');
     const stored = [].concat(ev.stored || []).filter(Boolean);
-    const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${esc(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
+    const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${escNb(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
     const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter((k) => k && !k.quiet)
       .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { compared: '' }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords, do: k.do === x.do ? '' : k.do }))}</div>`).join('');
     const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
@@ -711,6 +714,94 @@
     return p ? (p.flags || []).map((x) => ({ level: x.level, mark: x.mark, text: QA.present.named(page, x.text) })) : [];
   };
 
+  // -- the DAC check page: its verdict line and summary table first, open; "The DAC, as this run played it" after the cards ---
+  // (present.summary: a row a check, what it found, how it stands and why, its evidence under it; or a finding)
+  const SUM_MARK = { measured: '·' };
+  const summaryTableHtml = (page, p) => {
+    const s = p.summary || { rows: [] }, t = p.checkTable || { run: [], tone: [] }, opened = ui('presentCheck', page);
+    const L = s.line || {};
+    const mark = L.level === 'bad' ? '✗' : L.level === 'warn' ? '!' : '✓';
+    const line = `<div class="cs-line ${L.level === 'bad' ? 'bad' : L.level === 'warn' ? 'warn' : 'ok'}"><span class="nmark" aria-hidden="true">${mark}</span><span class="cs-text">${escNb(QA.present.named(page, L.text || ''))}</span></div>`;
+    tips = []; tipN = 0;
+    const body = (s.rows || []).map((x) => {
+      const r = t.run.concat(t.tone).find((y) => y.id === x.id), on = !!(r && opened && opened.run === runOf(page) && opened.id === x.id);
+      const head = rowHead({ name: x.name, hover: x.hover, topic: x.topic });
+      const res = `<span class="vw ${LCLASS[x.label] || 'v-na'}"><i aria-hidden="true">${esc(x.mark || SUM_MARK[x.label] || '')}</i>${esc(x.labelWord)}</span>`;
+      // (its result and why in one cell, the why after the word; where it fell short, the notice and its evidence say)
+      const why = x.why || '';
+      const whyTip = r && x.label !== 'confirmed' ? (r.tip || '') : '';
+      const btn = r ? `<button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(x.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(x.name)}" title="Its evidence">${on ? '▾' : '▸'}</button>` : '';
+      return `<tr class="${on ? 'ck-open' : ''}${x.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(x.id)}">${head}<td class="w cs-found">${escNb(QA.present.named(page, x.found || '—'))}</td><td class="w cs-res">${res}${why ? ' ' + tipped(`<span class="vw-more">${escNb(QA.present.named(page, why))}</span>`, whyTip) : ''}</td><td class="n">${btn}</td></tr>`
+        + (on && r ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, r)}</td></tr>` : '');
+    }).join('');
+    const table = `<table class="dt ck-run cs-table"><colgroup><col class="c-check"><col class="c-found"><col class="c-result"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">Check</th><th scope="col" class="what">Found</th><th scope="col" class="what">Result, and why</th><th scope="col" class="n"><span class="sr">Evidence</span></th></tr></thead><tbody>${body}</tbody></table>`;
+    return `<section class="cs-summary${(s.rows || []).some((x) => x.label === 'failed') ? ' bad' : ''}" aria-label="The check, in short">${line}${table}${tipsHtml()}</section>`;
+  };
+  // the DAC as set now, beside what the run recorded, by each row's key (GET /state's dac block and the dac settings)
+  const setNow = (key) => {
+    const st = QA.S.server || {}, S = st.settings || {}, d = S.dac || {}, sd = st.dac || {}, digital = QA.isDigital ? QA.isDigital(S) : true;
+    const v = (x, why) => (x === null || x === undefined || x === '' ? { t: null, why } : { t: String(x) });
+    const finite = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
+    switch (key) {
+      case 'source': return v(d.source, 'not given');
+      case 'device': return v(sd.device ? sd.device.name : null, digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays');
+      case 'format': return v(digital ? QA.dacFormat(d) : null, 'no digital source');
+      case 'held': return v(QA.dacHeldWords ? QA.dacHeldWords(sd) : null, '');
+      case 'reported': { const rb = sd.readback; return v(rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, sd.open ? 'the device answered nothing' : 'no device opened'); }
+      case 'player': return v(d.source === 'Test files' ? d.player : null, 'not on this route');
+      case 'about': return v(sd.device && sd.device.about, '');
+      // (what a later run of this DAC and format takes now: the project's last check's, or the level sweep's for DSD)
+      case 'l1now': return v(finite(sd.l1Dbfs) ? QA.dacNum(+sd.l1Dbfs, 'dBFS') + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l1Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
+      case 'l2now': return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
+      case 'hinow': return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
+      case 'shownRate': case 'volume': case 'shows': return v(d[key], 'not given');
+      case 'shownFormat': return v(d.shownFormat === 'Not asked' ? null : d.shownFormat, 'not asked');
+      case 'fullScaleV': return v(+d.fullScaleV > 0 ? QA.si(+d.fullScaleV, 'V') : null, 'not given');
+      case 'output': case 'control': case 'supply': return v(d[key], 'not given');
+      case 'mainsV': return v(+d.mainsV > 0 ? QA.sig(+d.mainsV) + ' V' : null, 'not known');
+      case 'computer': return v(d.computer === 'Not stated' ? null : d.computer, 'not stated');
+      case 'warmupMin': return v(+d.warmupMin > 0 ? QA.sig(+d.warmupMin) + ' min, as stated' : null, 'not stated');
+      default: return { t: null, why: '' };
+    }
+  };
+  // what the state says of the DAC beside the run: the device's own words, a check not made as set now, a restore waiting
+  const setNowNotes = () => {
+    const sd = (QA.S.server || {}).dac || {}, notes = [];
+    if (sd.words) notes.push(sd.words);
+    if (sd.checkedWords) notes.push(sd.checkedWords);
+    (sd.restorePending || []).forEach((x) => notes.push('A restore waits: ' + (x.name || x.deviceName || x.deviceId || 'a device') + (x.why ? ', ' + x.why : '') + '.'));
+    return notes.map((t) => `<p class="muted cs-note">${esc(t)}</p>`).join('');
+  };
+  const dash = (x) => `<span class="dash">— (${esc(P.public(x.why || 'not given'))})</span>`;      // (a reason as the page says it: no clause)
+  const asPlayedHtml = (page, p) => {
+    const rows = p.asPlayed || [], run = runOf(page);
+    const tr = (x) => {
+      const now = setNow(x.key), was = x.run === null || x.run === undefined ? null : String(x.run);
+      // (set otherwise now: its figure, never the run it came from)
+      const moved = was !== null && now.t !== null && was !== now.t.replace(/, from run \S+$/, '');
+      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played">${esc(now.t)}</span>` : esc(now.t)) : now.why ? dash(now) : '';
+      return `<tr><th scope="row" class="what">${esc(x.name)}</th><td class="w">${was !== null ? esc(was) : dash(x)}</td><td class="w">${nowCell}</td></tr>`;
+    };
+    const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
+    return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><b>The DAC, as this run played it</b>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
+      + `<table class="dt cs-played-t"><thead><tr><th scope="col" class="what">What</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
+      + setNowNotes() + '</section>';
+  };
+  // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
+  P.dacSetNow = () => {
+    const keys = [['device', 'source', 'Signal from'], ['device', 'device', 'Device'], ['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
+      ['device', 'reported', 'Format the device reported'], ['device', ((QA.S.server.settings || {}).dac || {}).format === 'DSD' ? 'hinow' : 'l1now', ((QA.S.server.settings || {}).dac || {}).format === 'DSD' ? 'Highest usable level, for later runs' : 'Maximum usable level, for later runs'],
+      ['device', 'l2now', 'Output there, for later runs'],
+      ['said', 'shownRate', 'The rate its display shows'], ['said', 'shownFormat', 'PCM or DSD, as it shows'],
+      ['said', 'volume', 'Its volume setting'], ['said', 'fullScaleV', 'The maker’s full-scale output'], ['said', 'shows', 'Filter or mode selected'],
+      ['said', 'output', 'Output used'], ['said', 'control', 'Its volume control'], ['said', 'supply', 'Power supply'], ['said', 'mainsV', 'Mains voltage'],
+      ['said', 'computer', 'The computer'], ['said', 'warmupMin', 'Warm-up']];
+    const tr = (k) => { const now = setNow(k[1]); return `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? esc(now.t) : dash(now)}</td></tr>`; };
+    const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
+    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><b>The DAC, as set now</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check on show: Run checks the path</span></div>`
+      + `<table class="dt cs-played-t"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
+  };
+
   // -- the page ------------------------------------------------------------------------------------------------------------
   P.page = (page) => {
     const p = P.of(page);
@@ -744,10 +835,17 @@
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the steps' : 'Every step'}</button>` : '';
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
+    // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
+    // played it after the cards)
+    // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to
+    // do under the row; the others, the next run's, below the first screen's cards)
+    const sum = p.summary ? summaryTableHtml(page, p) : '';
+    const later = p.summary ? notices.filter((x) => x.cause !== 'failed') : [];
+    const laterNotes = later.length ? `<div class="notices" role="group" aria-label="Notices">${later.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
-      + (stale ? '' : notes)
+      + sum + (stale || p.summary ? '' : notes)
       + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
-      + detailHtml(page, p, tiles) + checksHtml(page, p);
+      + (stale ? '' : laterNotes) + detailHtml(page, p, tiles) + (p.summary ? asPlayedHtml(page, p) : checksHtml(page, p));
   };
 
   // -- the graph's stimulus: a selector where the view draws one tone at a time, its name where it has one ---------------

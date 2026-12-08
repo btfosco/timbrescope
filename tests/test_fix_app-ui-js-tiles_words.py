@@ -46,12 +46,16 @@ def _peaks(ch, standing):
 
 
 def test_a_bound_says_so_once_with_or_without_its_standing(app):
-    c, ctl, tmp = app
-    c.set(dac={"source": "Audio device"})
-    t = _dac_tiles(app, _res([], [_peaks("L", True), _peaks("R", False)]))
-    rows = t["peaks_products"]
-    assert [r[0] for r in rows] == ["< −120", "< −120"], rows
-    assert [r[2] for r in rows] == ["a bound", "a bound"], rows
+    """(The peaks test's products were a tile of their own beside the headline until 0.14.0; Out of band draws them in
+    its peaks table, from its run's presentation.) Both channels' bound reads "<" once in its cell, with the sign alone
+    or with the standing "bound" too, and what "<" means is said once, under the table."""
+    from app import present as PR
+    res = _res([], [_peaks("L", True), _peaks("R", False)])
+    res["dac"]["results"][0]["procedure"] = "spectra.x12_peaks"
+    t = next(x for x in PR.present("oob", {"results": res, "runId": "r1", "appVersion": "0.14.0"})["tables"] if x["id"] == "peaks")
+    row = t["rows"][0]
+    assert row[3:5] == ["< −120 dBc", "< −120 dBc"], row
+    assert "a bound" not in " ".join(row) and "<: at most this" in t["note"] and t["note"].count("at most") == 1, t["note"]
 
 
 @pytest.mark.parametrize("deg", [0.0, 180.0, -179.0, 3.0])

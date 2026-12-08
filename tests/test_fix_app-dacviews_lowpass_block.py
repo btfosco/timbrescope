@@ -6,6 +6,7 @@ words, once (not again as the K1 or K5 check's own block), and never as a raw na
 A half-second record at 192 kHz (96000 samples): default block 16384, low-pass block 32768. Simulated data only; no
 analyzer, no DAC, no audio device."""
 import json
+from pathlib import Path
 import os
 import re
 from types import SimpleNamespace
@@ -74,17 +75,17 @@ def test_the_report_s_points_row_says_the_low_pass_block_once_in_words():
     assert "low-pass" not in row2 and "lowpass" not in row2.lower(), row2
 
 
-def test_the_window_s_averaging_line_says_the_low_pass_block_once_in_words(tmp_path):
-    from test_window_js import window_js       # skips off macOS
+def test_the_check_page_s_every_reading_says_the_low_pass_block_once_in_words():
+    """(Since 0.14.0 the DAC check page is its run's presentation: the averaging is said by its record, in Every reading,
+    in app.dacviews' words; the window no longer words it.)"""
+    from app import present as PR
     points = _points()
     e = points["t1"]
-    ans = window_js(tmp_path, "QA.S.results.dac = { results: " + json.dumps(_res(points)) + " };"
-                    " return { html: QA.tiles('dac'), words: QA.dacAveragingWords(" + json.dumps(e["lowpassBlock"]) + ") };",
-                    {"settings": {"dac": {}}, "view": {"page": "dac"}}, {})
-    foot = re.search(r'dac-averaging"><span class="muted">(.*?)</span>', ans["html"])
-    assert foot, ans["html"][-2000:]
-    foot = foot.group(1).replace("&amp;", "&")
-    assert ans["words"] == V._averaging_words(e["lowpassBlock"])
-    assert "through the 20 Hz low-pass: " + ans["words"] + " (t1)" in foot, foot
-    assert foot.count("32768 points") == 1, foot
-    assert "Modulation distortion (clause 6.3.6) in longer blocks" in foot, foot
+    p = PR.present("dac", {"results": _res(points), "runId": "r1", "appVersion": "0.14.0"})
+    cells = [str(x) for sec in p["record"] for row in sec["rows"] for x in row[1:]]
+    lp = "remainder through the 20 Hz low-pass: " + V._averaging_words(e["lowpassBlock"])
+    said = [c for c in cells if lp in c]
+    assert len(said) == 1 and said[0].count("32768 points") == 1, cells
+    assert "in longer blocks: " + V._averaging_words(e["ownBlocks"][0]) in said[0]
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "tiles.js").read_text(encoding="utf-8")
+    assert "QA.dacAveragingWords" not in js and "dac-averaging" not in js

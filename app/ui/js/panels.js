@@ -1358,7 +1358,8 @@
       const off = own.filter((h) => key(h) in unused);
       // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>Not used by a ${dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC'} run: ${off.map(title).join(', ')}</summary>${off.join('')}</details>`]);
+      // (the DAC check page: what the check itself does not read, said of the check)
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>${pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run'}: ${off.map(title).join(', ')}</summary>${off.join('')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
@@ -1370,7 +1371,8 @@
   // run's own views, never the page's Graph shows; a panel named by its topic and title where one topic has two)
   // a DSD run of these two pages plays a fixed set (app/dacsource.py _dsd_plans): the page's own choices unread
   const DSD_UNUSED = { oob: { oob_what: 'Measure' }, lowlevel: { lowlevel_what: 'Measure', lowlevel_offsets: 'Offsets', lowlevel_tone_at: 'The tone’s frequency' } };
-  const DAC_UNUSED = { thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
+  // (the DAC check reads every panel of its page but Recipes: the formats a recipe repeats over, which a recipe reads)
+  const DAC_UNUSED = { dac: { dac_formats: 'Recipes' }, thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
     // (Noise & hum's DAC run reads Mains alone, its graph the run's own; Intermodulation's reads nothing of its page, its
     // graph no spectrum of its own; Readings over time's reads Run for and A reading every)
     noise: { noise_gen: 'Generator', input: 'Input', band: 'Band & weighting', display: 'Display' }, imd: { imd: 'Signal', input: 'Input', analysis: 'Analysis' },

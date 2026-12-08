@@ -1,0 +1,510 @@
+"""The DAC check page ("DAC: device and path") drawn from its run's presentation (app/present_check.py): its verdict
+line and summary table first (a row a check, what it found, how it stands and why; the polarity a finding), its cards
+(the maximum usable level, the output there, the full-scale output, the clock; a DSD check's own), "The DAC, as this
+run played it", its views and every reading; nothing the old page said lost (each tile's figure, bound, sign and unit,
+each path check's word, the DAC card and what was said of it); a saved run opened without its recording read; and
+every sentence true of each run that can show it (a clean check, one whose stream broke, the analyzer not
+characterised, channels swapped, a channel inverted, 44.1 and 192 kHz, DSD, a run of an earlier version, a bound).
+The fixtures are checks saved by 0.13.0 on the simulated analyzer, a DAC from test files played by this computer (the
+DSD check on the simulated DSD converter's audio-device route)."""
+from __future__ import annotations
+
+import copy
+import gzip
+import json
+import math
+import re
+from pathlib import Path
+
+import pytest
+
+from app import present as PR
+from app import present_check as PC
+from dac import names as NM
+from dac import text as T
+
+HERE = Path(__file__).resolve().parent / "fixtures" / "present"
+HELP = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+PCM = ("dc_clean", "dc_quick", "dc_44k", "dc_192k", "dx_nochar", "dx_drop", "dx_swap", "dx_invert")
+ALL = PCM + ("dc_dsd",)
+WORDS = {"confirmed", "failed", "not checked", "inconclusive", "limited by the analyzer", "limited by the test signal",
+         "noted", "reason not recorded", "does not apply", "measured", "not read here"}
+
+
+def rec(name: str) -> dict:
+    with gzip.open(HERE / f"check_{name}.json.gz", "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def pres(name: str = "", r: dict = None) -> dict:
+    r = r or rec(name)
+    return PR.present("dac", {"results": r["results"], "verdict": r.get("verdict"), "runId": r.get("id") or "r0001",
+                              "created": r.get("created"), "appVersion": r.get("appVersion")})
+
+
+def _text(p: dict) -> list:
+    out = [p["summary"]["line"]["text"]] + [n["text"] for n in p["notices"]] + [f["text"] for f in p["flags"]]
+    for x in p["summary"]["rows"]:
+        out += [x["name"], x["found"], x["labelWord"], x["why"], x["where"], x["hover"]]
+    for f in p["figures"]:
+        out += [f["name"], f.get("hover") or ""] + [str((c or {}).get(k) or "") for c in f["per"].values()
+                                                    for k in ("text", "why", "where", "alt")]
+        out += [str(d[1]) for d in f.get("detail") or []]
+    for a in p["asPlayed"]:
+        out += [a["name"], str(a["run"] or ""), str(a["why"] or "")]
+    for t in p["tables"]:
+        out += [t["title"]] + [str(c) for row in t["rows"] for c in row]
+    out += [s["name"] for s in p["stimuli"]] + [v["name"] for v in p["views"]]
+    return [w for w in out if w]
+
+
+def test_the_fixtures_are_there_and_were_saved_by_the_version_before():
+    for n in ALL:
+        assert rec(n)["meas"] == "dac" and rec(n)["appVersion"] == "0.13.0", n
+    assert "dac" in PR.PAGES and "dac" in PR.TONELESS
+
+
+# -- what the page is --------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ALL)
+def test_the_page_presents_its_summary_first_in_its_own_words(name):
+    p = pres(name)
+    assert p["kind"] == "tables" and p["source"] == "dac" and p["measurement"] == "dac"
+    s = p["summary"]
+    assert s["line"]["level"] in ("ok", "warn", "bad") and s["line"]["text"].endswith(".")
+    rows = s["rows"]
+    ids = [x["id"] for x in rows]
+    t = p["checkTable"]
+    assert [r["id"] for r in t["run"] + t["tone"]] == [x for x in ids if not x.startswith("#")]   # (a row a check, in its order)
+    for x in rows:
+        assert x["labelWord"] in WORDS, x
+        assert x["hover"] and len(x["hover"].split()) <= NM.HOVER_MAX, x
+        assert x["topic"] in HELP, x
+        assert x["label"] == "confirmed" or x["kind"] == "finding" or x["why"], x            # (a reason for every other word)
+    bad = [w for w in _text(p) if re.search(r"\b[KXS]\d{1,2}\b|\bAES17(?:-\d{4})? \d+\.\d|\(\d+\.\d+(?:\.\d+)?\)|\.wav\b|"
+                                             r"\b(?:toggle|ladder|lowbits|sublsb|ratecheck):[\w.-]|\bL[12]\b|\bNone\b|\bnan\b|"
+                                             r"digital zero, \w|−0\.0+\b(?![\d.])|reason not recorded|A check of this run", w)]
+    assert bad == [], (name, bad[:6])
+    cards = [f for f in p["figures"] if f["card"]]
+    assert 1 <= len(cards) <= 4 and len({f["name"] for f in p["figures"]}) == len(p["figures"])
+    for f in p["figures"]:
+        assert f["hover"] and len(f["hover"].split()) <= 12 and f["topic"] in HELP, f["id"]
+        for c in f["per"].values():
+            assert c.get("standing") in PR.STANDINGS + (None,), (f["id"], c)
+            assert c["value"] is not None or c.get("why"), (f["id"], c)                       # (a dash with its reason)
+    assert [v["id"] for v in p["views"]][:1] == ["clock"] and len({v["name"] for v in p["views"]}) == len(p["views"])
+
+
+def test_the_cards_are_what_a_bench_user_wants_first():
+    pcm = [f["id"] for f in pres("dc_clean")["figures"] if f["card"]]
+    assert pcm == ["l1Dbfs", "l2V", "#fullScale", "clockPpm"]
+    dsd = [f["id"] for f in pres("dc_dsd")["figures"] if f["card"]]
+    assert dsd == ["#l1sacd", "sacdV", "dsdOffsetDb", "clockPpm"]
+
+
+# -- rule 1: nothing the old page said is lost ---------------------------------------------------------------------------
+
+def _dbu(v):
+    return T.num(20 * math.log10(v / math.sqrt(0.6)), "dBu", signed=True)
+
+
+@pytest.mark.parametrize("name", PCM)
+def test_every_figure_the_old_tiles_gave_is_on_the_page_with_its_unit_and_sign(name):
+    """The old page's tiles: L1 in dBFS with its volts; L2 in volts with dBV and dBu (each channel where both were
+    read); the full-scale output in dBV with its volts and dBu, from the gain; the compression at full scale; the clock
+    offset and its drift; the gain; each as the record held it."""
+    r = rec(name)
+    res, d = r["results"], r["results"]["dac"]
+    p = pres(name, r)
+    by = {f["id"]: f for f in p["figures"]}
+    rec_ = d["record"]
+    if d.get("l1Dbfs") is not None:
+        cells = [c for c in by["l1Dbfs"]["per"].values()]
+        assert T.num(d["l1Dbfs"], "dBFS") in [c["text"] for c in cells]     # (the lower of the two: the old tile's one)
+    l2 = rec_.get("l2VByChannel") or {}
+    for c, v in l2.items():
+        cell = by["l2V"]["per"].get(c) or by["l2V"]["per"]["LR"]
+        assert cell["value"] == pytest.approx(v) and cell["text"] == T.num(v, "V").replace(" V", " V") or cell["text"].startswith(T.sig(v))
+        assert cell["alt"] == f"{T.num(20 * math.log10(v), 'dBV', signed=True)} · {_dbu(v)}"
+    for c in ("L", "R"):
+        g = (res["channels"].get(c) or {}).get("gainDbVfs")
+        if g is None:
+            continue
+        fs = by["#fullScale"]["per"].get(c) or by["#fullScale"]["per"]["LR"]
+        assert fs["value"] == pytest.approx(10 ** (g / 20)) and fs["alt"].startswith(T.num(g, "dBV", signed=True))
+        assert fs["where"] == "from the gain at −20 dBFS"
+        cp = (res["channels"].get(c) or {}).get("compressionFs")
+        x = by["compressionFs"]["per"].get(c) or by["compressionFs"]["per"]["LR"]
+        assert x["text"] == T.num(cp, "dB", signed=True)
+        gx = by["gainDbVfs"]["per"].get(c) or by["gainDbVfs"]["per"]["LR"]
+        assert gx["value"] == pytest.approx(g)
+    ck = d["clock"]
+    assert by["clockPpm"]["per"]["LR"]["text"] == T.num(ck["ppm"], "ppm", signed=True)
+    assert by["#drift"]["per"]["LR"]["text"] == T.num(ck["driftPpmPerS"], "ppm/s", signed=True)
+    maker = (rec_.get("answers") or {}).get("fullScaleV")
+    assert ["The maker gives", "2 V" if maker == 2.0 else "not given"] in by["#fullScale"]["detail"]
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_every_path_check_the_old_page_showed_is_a_row_with_its_word(name):
+    r = rec(name)
+    p = pres(name, r)
+    rows = {x["name"]: x for x in p["summary"]["rows"]}
+    said = {"confirmed": "confirmed", "failed": "failed", "not shown": ("not checked", "inconclusive"),
+            "cannot tell": ("inconclusive", "not checked", "limited by the analyzer")}
+    for c in r["results"]["dac"].get("paths") or []:
+        name_ = NM.FAMILIES[NM.CHECKS[c["name"]]][0]
+        assert name_ in rows, (c["name"], list(rows))
+        assert rows[name_]["labelWord"] in said[c["word"]], (c["name"], rows[name_]["labelWord"], c["word"])
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_the_dac_card_and_what_was_said_of_it_are_rows_as_the_run_recorded_them(name):
+    r = rec(name)
+    d, rec_ = r["results"]["dac"], r["results"]["dac"]["record"]
+    rows = {a["name"]: a for a in pres(name, r)["asPlayed"]}
+    assert rows["Signal from"]["run"] == d["route"] and rows["Format"]["run"] == d["format"]
+    assert rows["Device"]["run"] == d["device"]["name"]
+    if d["route"] == "Test files":
+        assert rows["Playback device"]["run"] == "No readback on this route"
+        assert rows["Format the device reported"]["run"] is None and rows["Format the device reported"]["why"] == "not known on this route"
+        assert rows["Who plays the files"]["run"] == "This computer"
+    ans = rec_["answers"]
+    assert rows["The rate its display shows"]["run"] == (ans["shownRate"] or None)
+    assert rows["Its volume setting"]["run"] is None and rows["Its volume setting"]["why"] == "not given"
+    assert rows["Power supply"]["run"] == rec_["power"]["supply"]
+    assert rows["Warm-up"]["run"] == "5 min, as stated, not timed"
+    for a in rows.values():
+        assert (a["run"] is None) != (a["why"] is None), a
+
+
+def _planted(**rec_kw):
+    """A check kept the way the old tests planted one: no procedures, its figures in the record and the channels."""
+    return {"id": "r0009", "meas": "dac", "appVersion": "0.13.0", "results": {
+        "generic": "dac", "summary": "", "checks": [], "graph": {"views": {}},
+        "channels": {"L": {"gainDbVfs": 6.02, "compressionFs": -0.04}, "R": {"gainDbVfs": 6.0}},
+        "dac": {"route": "Audio device", "device": {"id": "sim-sharp-filter", "name": "Sharp-filter DAC", "transport": "usb"},
+                "format": "PCM 48 kHz 24-bit",
+                "paths": [{"name": "rate", "word": "confirmed", "detail": "997 Hz read at 997 Hz"}],
+                "record": dict({"l1Dbfs": -0.5, "l2V": 1.99, "l2VByChannel": {"L": 1.99, "R": 2.0},
+                                "answers": {"shownRate": "48.0 kHz", "shownFormat": "PCM", "volume": "0 dB", "fullScaleV": 2.0,
+                                            "shows": "Sharp filter, firmware 1.2"},
+                                "dacSettings": {"output": "Unbalanced", "control": "No volume control"},
+                                "power": {"supply": "Its own mains supply", "mainsV": 230.0, "computer": "On battery"}}, **rec_kw),
+                "clock": {"ppm": -47.1, "driftPpmPerS": -0.0031, "sigmaNs": 2.0},
+                "sentence": "", "l1Dbfs": -0.5, "l2V": 1.99}}}
+
+
+def test_an_older_record_s_figures_come_from_its_record_and_channels_as_the_old_tiles_had_them():
+    p = pres(r=_planted())
+    by = {f["id"]: f for f in p["figures"]}
+    assert by["l1Dbfs"]["per"]["LR"]["text"] == "−0.5 dBFS"
+    assert {c: x["text"] for c, x in by["l2V"]["per"].items()} == {"L": "1.99 V", "R": "2 V"}
+    fs = by["#fullScale"]["per"]
+    assert fs["L"]["value"] == pytest.approx(10 ** (6.02 / 20)) and fs["L"]["alt"].startswith("+6.02 dBV")
+    assert by["compressionFs"]["per"]["L"]["text"] == "−0.04 dB" and "R" not in by["compressionFs"]["per"]
+    assert by["clockPpm"]["per"]["LR"]["text"] == "−47.1 ppm" and by["#drift"]["per"]["LR"]["text"] == "−0.0031 ppm/s"
+    rows = {a["name"]: a["run"] for a in p["asPlayed"]}
+    assert rows["Mains voltage"] == "230 V" and rows["The computer"] == "On battery" and rows["Filter or mode selected"] == "Sharp filter, firmware 1.2"
+
+
+def test_a_maximum_usable_level_known_only_as_a_bound_reads_as_one_and_the_output_says_why_it_is_not_known():
+    r = _planted(l1Dbfs=None, l1UnderDbfs=-20.0, l2V=None, l2VByChannel={})
+    r["results"]["dac"].update(l1Dbfs=None, l2V=None)
+    p = pres(r=r)
+    by = {f["id"]: f for f in p["figures"]}
+    l1 = by["l1Dbfs"]["per"]["LR"]
+    assert l1["text"] == "< −20 dBFS" and l1["bound"] == "<" and l1["why"] == "under the ladder's lowest step"
+    assert by["l2V"]["per"]["LR"]["why"] == "not known while the maximum usable level is not"
+    assert "usable to < −20 dBFS" in p["summary"]["line"]["text"]
+
+
+def test_a_level_the_clock_s_gate_took_away_says_the_check_s_own_reason():
+    r = _planted(l1Dbfs=None, l2V=None, l2VByChannel={}, l1Why="the clock could not be timed on this record",
+                 l2Why="not known: its record was withheld")
+    r["results"]["dac"].update(l1Dbfs=None, l2V=None)
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    assert by["l1Dbfs"]["per"]["LR"]["why"] == "the clock could not be timed on this record"
+    assert by["l2V"]["per"]["LR"]["why"] == "not known: its record was withheld"
+
+
+def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so_and_the_compression_from_them():
+    r = _planted()
+    r["results"]["channels"] = {"L": {}, "R": {}}
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    fs = by["#fullScale"]["per"]
+    v = 1.99 * 10 ** (0.5 / 20)
+    assert fs["L"]["value"] == pytest.approx(v) and fs["L"]["where"] == "from the maximum usable level and the output there: no gain measured"
+    assert by["compressionFs"]["per"]["LR"]["why"] == "not known without the gain and the output at the maximum usable level"
+    r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}, "R": {}}
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    x = by["compressionFs"]["per"]["LR"]
+    assert x["text"] == T.num(20 * math.log10(1.99) - 6.02, "dB", signed=True)
+    assert x["where"] == "the output at the maximum usable level less the gain"
+
+
+def test_a_dsd_check_is_in_db_sa_cd_with_its_output_at_0_db_sa_cd_and_names_no_dbfs():
+    p = pres("dc_dsd")
+    by = {f["id"]: f for f in p["figures"]}
+    assert by["#l1sacd"]["per"]["LR"]["why"] == "not measured in dB SA-CD by this check"
+    assert {x["text"] for x in by["sacdV"]["per"].values()} == {"1.5 V"} and all(x["alt"].endswith("dBu") for x in by["sacdV"]["per"].values())
+    assert {x["text"] for x in by["dsdOffsetDb"]["per"].values()} == {"−6 dB"}
+    assert not any("Maximum usable" in w or "maximum usable" in w for w in _text(p))
+    assert not any(f["per"] and any("dBFS" in str((c or {}).get("text")) for c in f["per"].values()) for f in p["figures"])
+    # a planted DSD check: its highest level, and the output at 0 dB SA-CD from the offset and the full scale
+    r = _planted(format="DSD", l1Dbfs=None, l2V=1.4, l2VByChannel={}, l1DbSacd=2.5, dsdOffsetDb=-6.02)
+    r["results"]["dac"].update(format="DSD64 (2.8224 MHz) over DoP", l1Dbfs=None, l2V=1.4)
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    assert by["#l1sacd"]["per"]["LR"]["text"] == "+2.5 dB SA-CD" and by["#l2dsd"]["per"]["LR"]["text"] == "1.4 V"
+    v = by["sacdV"]["per"]["LR"]
+    assert v["value"] == pytest.approx(10 ** (6.02 / 20) * 10 ** (-6.02 / 20)) and v["where"] == "from the DSD-to-PCM offset and the output at full scale"
+
+
+# -- rule 2: opening a saved run reads nothing of its recording ----------------------------------------------------------
+
+@pytest.fixture
+def saved(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    c.new_project("Saved checks", {"dut": "none"})
+    path = Path(c.session.path)
+    pj = json.loads((path / "project.json").read_text(encoding="utf-8"))
+    ids = {}
+    (path / "runs").mkdir(exist_ok=True)
+    names = list(ALL) + ["none", "empty", "old"]
+    for i, name in enumerate(names, start=1):
+        r = copy.deepcopy(rec(name if name in ALL else "dc_clean"))
+        rid = f"r{i:04d}"
+        r["id"] = rid
+        if name == "none":
+            r["results"] = None
+        if name == "empty":
+            r["results"] = {}
+        if name == "old":
+            r["appVersion"] = "0.8.0"
+        (path / "runs" / f"{rid}.json").write_text(json.dumps(r), encoding="utf-8")
+        pj["runs"].append({"id": rid, "meas": "dac", "created": r["created"], "summary": "", "verdict": None,
+                           "appVersion": r.get("appVersion")})
+        ids[name] = rid
+    pj["runCount"] = len(names)
+    (path / "project.json").write_text(json.dumps(pj), encoding="utf-8")
+    c.close_project()
+    c.open_project(str(path))
+    yield c, ids
+    c.shutdown()
+
+
+def test_opening_a_saved_check_reads_nothing_of_its_recording(saved, monkeypatch):
+    """Each check opened, asked for again, its overlay as measured, another view chosen, opened once more: the analysis
+    and the loading of the recording are counted, and neither is called. A run kept with no results, or an empty one,
+    says so and offers to analyse it."""
+    from app import dacanalyse as DA
+    from app import engine as E
+    c, ids = saved
+    calls = {"analyse": 0, "raw": 0}
+
+    def count(k):
+        def f(*a, **kw):
+            calls[k] += 1
+            raise AssertionError(f"{k} called on opening")
+        return f
+    monkeypatch.setattr(DA, "analyse", count("analyse"))
+    for m in list(E.ANALYSE):
+        monkeypatch.setitem(E.ANALYSE, m, count("analyse"))
+    monkeypatch.setattr(type(c.session), "raw", lambda self, rid: count("raw")())
+    for name, rid in ids.items():
+        if name in ("none", "empty"):
+            continue
+        got = c.open_run(rid)
+        assert got["runId"] == rid and got["analysis"] == "as measured" and got["present"]["mode"]["runId"] == rid, name
+        assert got["results"] == c.session.run_record(rid)["results"], name
+        assert c.results("dac")["present"]["summary"]["rows"], name
+        c.run_results(rid, "measured")
+        for v in ("Levels", "Spectrum", "Clock", "Checks"):
+            c.patch_settings({"dac": {"view": v}})
+            assert c.results("dac")["runId"] == rid
+    for name in ("none", "empty"):
+        got = c.open_run(ids[name])
+        assert got.get("noResults") and got["results"] is None and got["runId"] == ids[name] and "present" not in got
+    assert calls == {"analyse": 0, "raw": 0}, calls
+
+
+def test_the_counting_test_would_catch_a_check_page_that_reads_its_recording(saved, monkeypatch):
+    """The control: the check page taken off the pages built on their presentation (as it was before this version),
+    opening its run reads the recording again, and the count sees it."""
+    from app import dacanalyse as DA
+    c, ids = saved
+    monkeypatch.setattr(PR, "PAGES", tuple(x for x in PR.PAGES if x != "dac"))
+    monkeypatch.setattr(c, "_stored_as_read", lambda m, rid: None)
+    seen = []
+    monkeypatch.setattr(type(c.session), "raw", lambda self, rid: seen.append(rid) or (_ for _ in ()).throw(AssertionError("read")))
+    monkeypatch.setattr(DA, "analyse", lambda *a, **k: seen.append("analyse"))
+    try:
+        c.open_run(ids["dc_clean"])
+    except Exception:
+        pass
+    assert seen, "opening the check page read nothing: the counting test could not catch it"
+
+
+# -- rule 3: no sentence false for some run --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ("dc_clean", "dc_quick", "dc_44k", "dc_192k", "dx_nochar", "dx_invert", "dc_dsd"))
+def test_a_check_with_nothing_failed_claims_no_failure(name):
+    p = pres(name)
+    assert p["summary"]["line"]["level"] != "bad" and not any(f["level"] == "bad" for f in p["flags"])
+    assert "failed" not in p["summary"]["line"]["text"] and not any(x["label"] == "failed" for x in p["summary"]["rows"])
+
+
+@pytest.mark.parametrize("name,fault", (("dx_drop", "A dropout"), ("dx_swap", "Channels crossed")))
+def test_a_failed_check_is_named_by_its_fault_and_counted_alike_everywhere(name, fault):
+    p = pres(name)
+    t = p["checkTable"]
+    failed = [x for x in p["summary"]["rows"] if x["label"] == "failed"]
+    assert len(failed) == 1 == t["failedCount"] == t["counts"]["failed"] == len([n for n in p["notices"] if n["level"] == "bad"])
+    assert p["summary"]["line"]["level"] == "bad" and p["summary"]["line"]["text"].startswith(fault)
+    assert p["flags"][0]["text"].startswith(fault) and p["notices"][0]["text"].startswith(fault)
+    assert "failed" not in p["flags"][0]["text"]
+
+
+def test_two_failed_checks_are_two_everywhere():
+    r = rec("dx_swap")
+    drop = rec("dx_drop")
+    r["results"]["dac"]["results"] = [p for p in r["results"]["dac"]["results"] if p["procedure"] != "path.continuity"] + \
+        [p for p in drop["results"]["dac"]["results"] if p["procedure"] == "path.continuity"]
+    p = pres(r=r)
+    failed = [x for x in p["summary"]["rows"] if x["label"] == "failed"]
+    assert len(failed) == 2 == p["checkTable"]["failedCount"] == len([n for n in p["notices"] if n["level"] == "bad"])
+    line = p["summary"]["line"]["text"]
+    assert line.startswith("Channels crossed. A dropout at")
+
+
+def test_the_count_of_checks_not_confirmed_is_the_rows_that_say_so():
+    for name in ALL:
+        p = pres(name)
+        checks = [x for x in p["summary"]["rows"] if x["kind"] == "check"]
+        short = [x for x in checks if x["label"] not in ("confirmed", "failed", "noted", "none")]
+        m = re.search(r"Not confirmed: (\d+) of (\d+) checks", p["summary"]["line"]["text"])
+        if short and not any(x["label"] == "failed" for x in checks):
+            assert m and int(m.group(1)) == len(short) and int(m.group(2)) == len(checks), name
+        else:
+            assert not m, name
+
+
+def test_a_dac_that_inverts_a_channel_is_never_called_non_inverting_on_pcm():
+    for name in PCM:
+        p = pres(name)
+        assert not any("inverting" in w for w in _text(p)), name
+        pol = next(x for x in p["summary"]["rows"] if x["id"] == "#polarity")
+        assert pol["found"] == "not read by this check" and pol["why"] == "Level & distortion reads it"
+    pol = next(x for x in pres("dc_dsd")["summary"]["rows"] if x["id"] == "#polarity")
+    assert pol["found"] == "non-inverting" and pol["labelWord"] == "measured"
+
+
+def test_channels_left_and_right_are_each_said_where_they_arrived():
+    rows = {x["family"]: x for x in pres("dx_swap")["summary"]["rows"] if x["kind"] == "check"}
+    assert rows["channels"]["found"] == "each tone on the other input"
+    assert rows["channels"]["why"] == "tone on the other input"
+    rows = {x["family"]: x for x in pres("dc_clean")["summary"]["rows"] if x["kind"] == "check"}
+    assert rows["channels"]["found"] == "each tone on its own input"
+
+
+def test_the_rate_is_the_run_s_own_at_44_1_and_192_khz():
+    for name, fmt in (("dc_44k", "PCM 44.1 kHz 24-bit"), ("dc_192k", "PCM 192 kHz 24-bit"), ("dc_clean", "PCM 48 kHz 24-bit")):
+        p = pres(name)
+        assert fmt in p["summary"]["line"]["text"]
+        rate = next(x for x in p["summary"]["rows"] if x["family"] == "rate")
+        tone = rec(name)["results"]["dac"]["results"]
+        hz = next(k["figures"]["toneHz"] for x in tone for k in x.get("checks") or [] if k["name"] == "rate")
+        assert f"tone {__import__('app.words', fromlist=['hz']).hz(hz, 4)}" in rate["found"], (name, rate["found"])
+
+
+def test_a_check_saved_before_reasons_were_kept_says_so_and_a_path_check_s_reason_is_read_from_its_figures():
+    r = rec("dc_clean")
+    r["appVersion"] = "0.8.0"
+    p = pres(r=r)
+    rows = {x["family"]: x for x in p["summary"]["rows"] if x["kind"] == "check"}
+    assert rows["wordlength"]["why"] == "a shorter word could fit"           # (from its figures, whatever version)
+    assert rows["sublsb"]["why"] == "clean, not proof alone"
+
+
+def test_every_check_this_page_shows_that_is_not_confirmed_has_a_reason_of_its_own():
+    for name in ALL:
+        for x in pres(name)["summary"]["rows"]:
+            if x["kind"] == "check" and x["label"] not in ("confirmed", "noted", "none"):
+                assert x["why"] and x["why"] != "not recorded" and "Its own words" not in x["why"], (name, x)
+
+
+def test_the_mains_lines_are_named_by_the_mains_the_run_recorded():
+    r = rec("dc_clean")
+    t = pres(r=r)["tables"][0]
+    assert [row[0] for row in t["rows"]] == ["60 Hz", "120 Hz", "180 Hz", "240 Hz", "300 Hz"]
+    r["results"]["dac"]["record"]["power"]["mainsHz"] = 50.0
+    t = pres(r=r)["tables"][0]
+    assert [row[0] for row in t["rows"]] == ["50 Hz", "100 Hz", "150 Hz", "200 Hz", "250 Hz"]
+
+
+def test_the_analyzer_not_characterised_leaves_the_mains_not_judged_and_says_nothing_of_another_standing():
+    p = pres("dx_nochar")
+    by = {f["id"]: f for f in p["figures"]}
+    assert {x["standing"] for x in by["powerLine"]["per"].values()} == {"not judged"}
+    assert p["judgesOwn"] is True                     # (the window's notice of the next run's characterisation may show)
+    p = pres("dc_dsd")
+    assert p["judgesOwn"] is True
+
+
+# -- names, hover lines and (i) ---------------------------------------------------------------------------------------------
+
+def test_every_reason_and_family_this_page_brings_is_named_with_a_hover_line_and_an_i():
+    fams = {x["family"] for n in ALL for x in pres(n)["summary"]["rows"] if x["kind"] == "check"}
+    assert NM.family("lock and switching")[0] == "dsdlock"
+    for fam in fams:
+        assert fam in NM.FAMILIES and NM.topic(fam) in HELP and HELP[NM.topic(fam)]["hover"] == NM.hover(fam), fam
+        assert len(NM.hover(fam).split()) <= NM.HOVER_MAX, fam
+    for code in ("no-readback", "resampled", "nothing-through", "image-ambiguous", "image-later", "rate-tone-missing", "no-image",
+                 "bits-unproven", "dithered-word-fits", "bits-short", "clean-not-proof", "lowest-bits-changed", "faint-harmonics",
+                 "level-unsure", "tone-unseen", "dither-floor", "rounds-words", "several-rules", "no-rule-fits", "signals-unread",
+                 "channels-crossed", "channels-mixed", "no-lock", "tone-past-reach", "no-word", "decode-unproven", "deemph-applied", "deemph-unclear",
+                 "few-points", "no-lowpass-run", "readback-differs"):
+        x = NM.REASONS[code]
+        assert len(x["cell"]) <= NM.CELL_MAX and len(x["tip"].split()) <= NM.HOVER_MAX and len(x["why"]) <= NM.WHY_MAX, code
+        assert not re.search(r"\d+\.\d+\.\d+|\bK\d\b|\bL[12]\b", x["cell"] + x["tip"] + x["why"]), code
+
+
+def test_a_path_check_s_reason_is_its_producer_s_branch_read_from_its_figures():
+    R = NM.path_reason
+    assert R("readback", "not shown", {"route": "files"}) == "no-readback"
+    assert R("rate", "failed", {"elsewhereHz": 26000.0}) == "resampled"
+    assert R("rate", "failed", {"toneSeen": False, "referenceSeen": False}) == "nothing-through"
+    assert R("rate", "cannot tell", {"laterImageHz": 72000.0}) == "image-later"
+    assert R("rate", "cannot tell", {"channels": {"L": {"usbLineHz": 24000.0}}}) == "image-ambiguous"
+    assert R("rate", "cannot tell", {"toneSeen": False, "referenceSeen": True}) == "rate-tone-missing"
+    assert R("rate", "not shown", {"toneSeen": True, "imageSeen": False}) == "no-image"
+    assert R("wordlength", "not shown", {"bitsInUse": None}) == "not-measured"
+    assert R("wordlength", "cannot tell", {"channels": {"L": {"ditheredFrom": 21}}}) == "dithered-word-fits"
+    assert R("wordlength", "cannot tell", {"channels": {"L": {"ditheredFrom": None}}}) == "bits-unproven"
+    assert R("sublsb", "cannot tell", {"way": "clean"}) == "clean-not-proof"
+    assert R("sublsb", "failed", {"way": "gone"}) == "lowest-bits-changed"
+    assert R("dither", "failed", {"rule": "floor"}) == "rounds-words"
+    assert R("channels", "failed", {"left": {"ownSeen": True, "otherSeen": True}}) == "channels-mixed"
+    assert R("channels", "failed", {"left": {"ownSeen": False, "otherSeen": True}}) == "channels-crossed"
+    assert R("dop", "not shown", {}) == "decode-unproven" and R("dsdlock", "failed", {}) == "no-lock"
+    assert R("deemphasis", "failed", {}) == "deemph-applied"
+    assert R("rate", "confirmed", {}) is None and R("own", "cannot tell", {}) is None
+
+
+def test_the_old_builders_of_this_page_are_gone():
+    root = Path(__file__).resolve().parents[1] / "app" / "ui" / "js"
+    pages = root.joinpath("pages.js").read_text(encoding="utf-8")
+    tiles = root.joinpath("tiles.js").read_text(encoding="utf-8")
+    for gone in ("const dTile", "const dRow", "QA.dacWordTile", "function dacPage", "QA.pathSentence"):
+        assert gone not in pages, gone
+    for gone in ("T.dac =", "QA.DAC_HEADS", "const dacFoot", "const dacPilotRows", "const dacMoreTiles", "pathsWords"):
+        assert gone not in tiles, gone
+    assert "dacSetNow" in pages and "QA.dacHeldWords" in pages
+
+
+def test_the_summary_the_window_draws_is_present_s_own():
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    assert "summaryTableHtml" in js and "asPlayedHtml" in js and "P.dacSetNow" in js
+    assert "'nmod', 'oob', 'lowlevel', 'jtest', 'dac'" in js

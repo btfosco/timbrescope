@@ -90,6 +90,9 @@ COLLECT = r"""
     var page = pages[k], b = document.querySelector('#nav [data-act=nav][data-page="' + page + '"]');
     b.click();
     for (var i = 0; i < 60 && QA.page() !== page; i++) await sleep(100);
+    // (a page drawn from its run's presentation: its run on show fetched, never the words said while it is read)
+    var cur = function () { return ((QA.S.server || {}).current || {})[page]; };
+    for (var j = 0; j < 80 && cur() && !(QA.S.results[page] && QA.S.results[page].runId === cur()); j++) await sleep(100);
     await sleep(700);
     QA.renderNow();
     var texts = [], attrs = [];
@@ -116,8 +119,8 @@ COLLECT = r"""
 })()
 """
 SLICE = 40000
-# the converter's page ready: the DAC page drawn with its run (it has no Level & distortion run to wait for)
-READY_DAC = "!!(window.QA && QA.S && QA.S.server && QA.page && QA.page() === 'dac' && document.querySelector('.dac-card'))"
+# the converter's page ready: the DAC page drawn with its run, its summary first (it has no Level & distortion run to wait for)
+READY_DAC = "!!(window.QA && QA.S && QA.S.server && QA.page && QA.page() === 'dac' && document.querySelector('#tiles .cs-summary'))"
 
 # what the window may never show: a design document's section, a book's page, a standard's clause
 REFERENCES = [
@@ -163,9 +166,12 @@ def test_every_page_is_collected(pages):
     for name in ("a", "e"):
         assert {"thd", "session", "analyzer", "signal", "recipes"} <= set(pages[name]), sorted(pages[name])
         assert sum(len(got["texts"]) for got in pages[name].values()) > 500
-    # the converter's DAC page as it shows a run: its path checks and the sentence of what the path was checked for
-    dac = " ".join(pages["d"]["dac"]["texts"])
-    assert "As run" in dac and "Path checked for" in dac, dac[:600]
+    # the converter's DAC page as it shows a run: its summary of the path checks first, and its cards; the run's card in the
+    # strip says its verdict line, never the stored sentence of what the path was checked for
+    # (since 0.14.0 no sentence of what the path was checked for: each check is a row of the summary)
+    # (read from what the page shows: its words are given once, under the first page that shows them)
+    dac = pages["d"]["dac"]["visible"]
+    assert "Maximum usable level" in dac and "Output level vs maker and past runs" in dac and "Path checked for" not in dac, dac[-2500:]
     # the program's own word for the tones that time a record is not shown: they are its timing tones
     pil = sorted({f"{n}/{p}: {t[:120]}" for n in ("a", "d") for p, got in pages[n].items() for t in got["texts"] if re.search(r"\bpilots?\b", t)})
     assert not pil, pil

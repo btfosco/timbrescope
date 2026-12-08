@@ -10,6 +10,7 @@ words of a path check [design 6; design 0, rule 2], every reading a number, a bo
 [design T19], full scale from the gain at -20 dBFS and the compression at full scale [design 9.1; Dunn AN-5 p.96],
 dBu against 0.775 V (the square root of 0.6), and DSD levels in dB SA-CD [design 9.2; SA-CD Part 2 D.2]."""
 import html
+import html as html_
 import json
 import math
 import re
@@ -132,41 +133,87 @@ BODY_DAC = """
            title: QA.pages.titlebar(), panels: QA.panels('dac') };"""
 
 
-def test_the_dac_page_draws_the_state_s_dac_block_with_the_four_words_and_readable_levels(app):
+def _present(res, rid="r0009"):
+    """The page's results as the controller gives them for a run on show (its presentation, as measured)."""
+    from app import APP_VERSION
+    from app import present as PR
+    got = {"measurement": "dac", "runId": rid, "results": res, "analysis": "as measured", "appVersion": APP_VERSION}
+    got["present"] = PR.present("dac", got)
+    return got
+
+
+def _page(c, ctl, tmp, res, rid="r0009", state=None):
+    """The DAC page with that run on show, as the window draws it: its HTML (the summary, cards, the DAC as played),
+    the section above it, and the presentation."""
+    got = _present(res, rid)
+    st = state or ctl.state()
+    st.setdefault("current", {})["dac"] = rid
+    body = ("QA.S.results.dac = " + json.dumps(got) + "; QA.S.server.view.page = 'dac'; QA.errors.length = 0;"
+            " return { html: QA.present.page('dac'), extra: QA.pages.extra('dac'), errors: QA.errors.slice() };")
+    ans = window_js(tmp, body, st, c.schema())
+    return ans, got["present"]
+
+
+def _cards(html: str):
+    """Each card of the page by its figure's id: its rows, (channel, figure, the words beside it)."""
+    out = {}
+    for part in re.split(r'(?=<div class="pc[ "])', html)[1:]:
+        fid = re.search(r'data-fig="([^"]*)"', part).group(1)
+        rows = []
+        for row in re.findall(r'<div class="trow">(.*?)</div>', part):
+            ch = re.search(r'<span class="ch [^"]*">(.*?)</span>', row)
+            val = re.search(r'<span class="tval[^"]*">(.*?)</span>', row)
+            subs = [html_.unescape(x) for x in re.findall(r'<span class="tsub[^"]*">(.*?)</span>', row)]
+            rows.append((ch.group(1) if ch else "", html_.unescape(val.group(1)) if val else "", subs))
+        out[fid] = rows
+    return out
+
+
+def _summary(html: str):
+    """The summary table's rows: (name, found, result's words)."""
+    box = html[html.index('class="cs-summary'):html.index('</table>', html.index('class="cs-summary'))]
+    rows = []
+    for tr in re.findall(r'<tr class="[^"]*" data-row="[^"]*">(.*?)</tr>', box):
+        name = html_.unescape(re.sub(r"<[^>]+>", "", re.search(r"<th[^>]*>(.*?)</th>", tr).group(1))).strip()
+        cells = [html_.unescape(re.sub(r"<[^>]+>", "", c)).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", tr)]
+        rows.append((name, cells[0], cells[1]))
+    return rows
+
+
+def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readable_levels(app):
+    """(Since 0.14.0 the page is its run's presentation: tests/test_present_checkpage.py holds what it says of every
+    fixture.) A planted check on show: each path check a row of the summary under its registry name, its word in the
+    page's (one of confirmed, not checked, inconclusive, failed), nothing "passed"; L1 in dBFS; L2 a channel each in volts
+    with dBV and dBu; the full-scale output from the gain, with its volts and dBu; the clock offset; the device, format
+    and what was said of the DAC as the run recorded them."""
     c, ctl, tmp = app
-    _plant(c, ctl)
-    st = ctl.state()
-    assert [p["word"] for p in st["dac"]["checks"]] == [p["word"] for p in PATHS] and st["dac"]["l1Dbfs"] == L1
-    ans = window_js(tmp, BODY_DAC, st, c.schema())
-    assert ans["errors"] == []                     # (QA.unreadable reads no layout under JavaScriptCore: _readable does)
-    ex = ans["extra"]
-    tiles = _tiles(ex)
-    words = [(label, _rows(t)[0][0]) for key, label, t in tiles if key == "dac_path"]
-    # the path checks as word tiles: exactly the four words, in the checks' order, each with what was seen
-    # each path check under the name the checks' registry gives it, as on every page (changed on purpose)
-    assert words == [("DAC runs at the rate sent", "confirmed"), ("Output level vs maker and past runs", "not shown"), ("Bits in use, by toggling", "cannot tell"), ("No dropouts", "failed")]
-    assert sorted({w for _, w in words}) == sorted(WORDS) and "passed" not in ex.lower()
-    for p in PATHS:
-        assert html.escape(p["detail"], quote=False).replace("'", "&#39;") in ex or p["detail"] in html.unescape(ex)
-    assert 'dac-word w-failed' in ex and 'dac-word w-confirmed' in ex
-    assert _readable(ex) == []
-    # L1 in dBFS with the volts it makes (L2: the output at L1) and dBu beside; L2 in volts with dBV and dBu
-    by = {key: _rows(t) for key, label, t in tiles}
+    res = _plant(c, ctl)
+    ans, p = _page(c, ctl, tmp, res)
+    assert ans["errors"] == []
+    page = ans["html"]
+    rows = _summary(page)
+    word = lambda r: re.match(r"^\W*(confirmed|failed|not checked|inconclusive)", r).group(1)      # noqa: E731
+    assert [(n, word(r)) for n, f, r in rows[:4]] == [
+        ("No dropouts", "failed"), ("DAC runs at the rate sent", "confirmed"), ("Output level vs maker and past runs", "not checked"),
+        ("Bits in use, by toggling", "inconclusive")], rows
+    assert "passed" not in page.lower()
+    assert page.index("cs-summary") < page.index('class="cards')                  # (the summary first, then the cards)
+    for pth in PATHS[1:2]:
+        assert any(pth["detail"].split(":")[0][:30] in r for n, f, r in rows), pth  # (a check with no reason: its own first words)
+    by = _cards(page)
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
-    assert by["dac_l1"] == [(DT.sig(L1), "dBFS", f"{DT.sig(L2)} V · {dbu(L2)} dBu out")]
-    assert by["dac_l2"] == [(DT.sig(L2), "V", f"{DT.sig(20 * math.log10(L2), signed=True)} dBV · {dbu(L2)} dBu")]
-    # full scale from the gain the check measured [design 9.1], not L2 raised by L1, which here is 0.46 dB higher; the
-    # compression at full scale beside it
+    assert by["l1Dbfs"][0][1] == DT.num(L1, "dBFS")
+    assert by["l2V"] == [("L", "1.99 V", [f"{DT.sig(20 * math.log10(L2), signed=True)} dBV · {dbu(L2)} dBu"]),
+                         ("R", "2 V", [f"+6.02 dBV · {dbu(2.0)} dBu"])]
     fs = 10 ** (GAIN / 20)
-    assert abs(20 * math.log10(L2 * 10 ** (-L1 / 20)) - GAIN) > 0.3
-    assert by["dac_fs"] == [(DT.sig(GAIN, signed=True), "dBV", f"{DT.sig(fs)} V · {dbu(fs)} dBu"), (DT.sig(COMP, signed=True), "dB", "compression at full scale")]
-    assert "From the gain at −20 dBFS" in html.unescape(ex)
-    assert by["dac_clock"] == [("−47.1", "ppm", "its clock against the analyzer’s"), ("−0.0031", "ppm/s", "drift over the check")]
-    assert by["dac_dsd"] == [("−6.02", "dB", "0 dB SA-CD against PCM full scale")]
-    # the device and format as set, and the sentence of the check
-    assert "Sharp-filter DAC" in ex and "PCM 48 kHz 24-bit" in ex and "The path is exact as far as these checks can show." in ex
-    # what the person says [design 6.3] and the DAC as described, as typed now: nothing typed is a dash with why
-    assert "The rate its display shows" in ex and "— (not given)" in ex and "— (not asked)" in ex
+    assert by["#fullScale"][0] == ("L", DT.num(fs, "V"), [f"{DT.sig(GAIN, signed=True)} dBV · {dbu(fs)} dBu", "from the gain at −20 dBFS"])
+    assert by["clockPpm"][0][1] == "−47.1 ppm"
+    figs = {f["id"]: f for f in p["figures"]}
+    assert figs["compressionFs"]["per"]["L"]["text"] == DT.num(COMP, "dB", signed=True)
+    assert figs["#drift"]["per"]["LR"]["text"] == "−0.0031 ppm/s"
+    assert "Sharp-filter DAC" in page and "PCM 48 kHz 24-bit" in page and "48.0 kHz" in page
+    assert "The rate its display shows" in page and "On battery" in page and "230 V" in page
+    assert ans["extra"] == ""                                                         # (nothing above the run on show)
 
 
 def test_the_dac_page_draws_the_run_on_show_and_a_dash_with_its_reason_where_l1_is_only_a_bound(app):
@@ -174,28 +221,25 @@ def test_the_dac_page_draws_the_run_on_show_and_a_dash_with_its_reason_where_l1_
     res = _plant(c, ctl)
     res["dac"]["record"].update(l1Dbfs=None, l1UnderDbfs=-20.0, l2V=None, l2VByChannel={})
     res["dac"].update(l1Dbfs=None, l2V=None, paths=PATHS[:1])
-    st = ctl.state()
-    body = "QA.S.results.dac = { runId: 'r0009', results: " + json.dumps(res) + " };" + BODY_DAC
-    ans = window_js(tmp, body, st, c.schema())
-    ex = ans["extra"]
-    assert ans["errors"] == [] and _readable(ex) == []
-    by = {key: _rows(t) for key, label, t in _tiles(ex)}
-    assert by["dac_path"] == [("confirmed", "", "")]                    # the run on show's own checks, not the state's
-    assert by["dac_l1"] == [("<−20", "dBFS", "under the ladder’s lowest step")]
-    assert by["dac_l2"] == [("—", "", "not known while L1 is not")]
-    assert by["dac_fs"][0][:2] == ("+6.02", "dBV")                     # from the gain the check read
-    assert "As run r0009 played it" in ex and "48.0 kHz" in ex and "On battery" in ex and "230 V" in ex
+    ans, p = _page(c, ctl, tmp, res)
+    assert ans["errors"] == []
+    page = html.unescape(ans["html"])
+    assert [n for n, f, r in _summary(ans["html"])] == ["DAC runs at the rate sent", "Polarity"]   # (the run on show's own checks)
+    by = _cards(ans["html"])
+    assert by["l1Dbfs"] == [("LR", "< −20 dBFS", [])] and "under the ladder's lowest step" in page
+    assert "l2V" not in by and "Output at the maximum usable level (not known while the maximum usable level is not)" in page
+    assert by["#fullScale"][0][2][0].startswith("+6.02 dBV")                   # from the gain the check read
+    assert "As run r0009 played it" in page and "48.0 kHz" in page and "On battery" in page and "230 V" in page
 
 
-def test_with_no_check_every_reading_is_a_dash_saying_so(app):
+def test_with_no_check_on_show_the_page_says_the_dac_as_set_now_and_why_nothing_is_known(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Test files"})
     ans = window_js(tmp, BODY_DAC, ctl.state(), c.schema())
-    ex = ans["extra"]
-    assert ans["errors"] == [] and _readable(ex) == []
-    rows = [r for key, label, t in _tiles(ex) for r in _rows(t)]
-    assert rows and all(v == "—" and s for v, u, s in rows), rows
-    assert any("no DAC check" in s or "not checked" in s for v, u, s in rows)
+    ex = html.unescape(ans["extra"])
+    assert ans["errors"] == [] and ans["unreadable"] == []
+    assert "The DAC, as set now" in ex and "no DAC check on show" in ex
+    assert "Maximum usable level, for later runs" in ex and "— (not checked as set up now)" in ex
     assert "Not checked" in ex                                         # the state's words: run the DAC check
 
 
@@ -517,40 +561,34 @@ def test_the_dsd_modulator_s_profiles_are_shown_with_their_own_figures(app):
 
 def test_a_dsd_check_is_shown_in_db_sacd_with_its_output_at_0_db_sacd(app):
     """[design 9.2, 12.7]: for a DSD format the highest usable level is in dB SA-CD, and the output at 0 dB SA-CD (the
-    DSD reference output) has its own tile, in volts with dBV and dBu; nothing is labelled dBFS or L1."""
+    DSD reference output) has its own card, in volts with dBV and dBu; nothing is labelled dBFS or L1."""
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "device": "sim-dsd", "format": "DSD"})
     res = _generic()
     with ctl.lock:
-        dev, fmt = ctl._dac_ident(ctl.settings)          # the device and format words the check is kept under
+        dev, fmt = ctl._dac_ident(ctl.settings)
     assert fmt.startswith("DSD64")
     res["dac"].update(device={"id": dev, "name": "DSD-capable DAC", "transport": "usb"}, format=fmt, l1Dbfs=None, l2V=1.4,
                       l1DbSacd=2.5, sacdV=1.0)
     res["dac"]["record"].update(format="DSD", l1Dbfs=None, l2V=1.4, l2VByChannel={}, l1DbSacd=2.5, sacdV=1.0)
-    with ctl.lock:
-        ctl.session.add_run("dac", ctl.settings, E.Raw("dac", 192000, {}), res, None)
-    st = ctl.state()
-    assert st["dac"]["l1DbSacd"] == 2.5 and st["dac"]["sacdV"] == 1.0
-    body = BODY_DAC + "\n"
-    ans = window_js(tmp, body, st, c.schema())
-    ex = ans["extra"]
-    assert ans["errors"] == [] and _readable(ex) == []
-    tiles = _tiles(ex)
-    labels = {key: label for key, label, t in tiles}
-    by = {key: _rows(t) for key, label, t in tiles}
+    ans, p = _page(c, ctl, tmp, res)
+    assert ans["errors"] == []
+    by = _cards(ans["html"])
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
-    assert labels["dac_l1"] == "Highest usable level" and by["dac_l1"] == [("+2.5", "dB SA-CD", f"{DT.sig(1.4)} V · {dbu(1.4)} dBu out")]
-    assert labels["dac_sacd"] == "Output at 0 dB SA-CD" and by["dac_sacd"] == [("1", "V", f"0 dBV · {dbu(1.0)} dBu")]
-    assert "Maximum input level (L1)" not in ex and "dBFS: RMS" not in ex and "Its output at the highest usable level" in ex
+    assert by["#l1sacd"] == [("LR", "+2.5 dB SA-CD", [])]
+    assert by["sacdV"] == [("LR", "1 V", [f"0 dBV · {dbu(1.0)} dBu"])]
+    page = html.unescape(ans["html"])
+    assert "Maximum usable level" not in page and "dBFS: RMS" not in page
+    assert next(f for f in p["figures"] if f["id"] == "#l2dsd")["per"]["LR"]["text"] == "1.4 V"   # its output at the highest level
     # no sacdV: the output at 0 dB SA-CD from the DSD-to-PCM offset and the output at full scale, and said so
-    body = "delete QA.S.server.dac.sacdV;" + BODY_DAC
-    ex = html.unescape(window_js(tmp, body, st, c.schema())["extra"])
-    by = {key: _rows(t) for key, label, t in _tiles(ex)}
+    res["dac"].pop("sacdV")
+    res["dac"]["record"].pop("sacdV")
+    by = _cards(_page(c, ctl, tmp, res)[0]["html"])
     v = 10 ** (GAIN / 20) * 10 ** (-6.02 / 20)
-    assert by["dac_sacd"][0][:2] == tuple(QA_si_split(v)) and "From the DSD-to-PCM offset and the output at full scale" in ex
-    # a PCM page has no such tile
+    assert by["sacdV"][0][1] == DT.num(v, "V") and "from the DSD-to-PCM offset and the output at full scale" in by["sacdV"][0][2]
+    # a PCM page has no such card
     c.set(dac={"format": "PCM", "device": DEVICE})
-    assert 'data-tile="dac_sacd"' not in window_js(tmp, BODY_DAC, ctl.state(), c.schema())["extra"]
+    assert 'data-fig="sacdV"' not in _page(c, ctl, tmp, _generic())[0]["html"]
 
 
 def test_a_dsd_highest_usable_level_comes_from_the_level_sweep_for_this_device_and_format(app):
@@ -585,9 +623,9 @@ def test_a_dsd_highest_usable_level_comes_from_the_level_sweep_for_this_device_a
     keep("tvl", dev, fmt, None)                                                # only a bound: null in the record
     st = ctl.state()["dac"]
     assert st["l1DbSacd"] == 2.4 and st["l1DbSacdRunId"] == sweep
-    ex = window_js(tmp, BODY_DAC, ctl.state(), c.schema())["extra"]
-    by = {key: _rows(t) for key, label, t in _tiles(ex)}
-    assert by["dac_l1"][0][:2] == ("+2.4", "dB SA-CD"), by["dac_l1"]
+    # (the page, the check on show: what a later run takes now beside the run's own, the sweep's highest level)
+    page = html.unescape(_page(c, ctl, tmp, chk, rid="r0001")[0]["html"])
+    assert "Highest usable level, for later runs" in page and f"+2.4 dB SA-CD, from run {sweep}" in page
     # a check that carries its own figure is taken first
     chk["dac"]["record"]["l1DbSacd"] = 3.1
     rid = keep("dac", dev, fmt, None, chk)
@@ -610,19 +648,19 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so(app):
     c, ctl, tmp = app
     res = _plant(c, ctl)
     res["channels"] = {"L": {}, "R": {}}
-    body = "QA.S.results.dac = { runId: 'r0009', results: " + json.dumps(res) + " };" + BODY_DAC
-    ex = window_js(tmp, body, ctl.state(), c.schema())["extra"]
-    by = {key: _rows(t) for key, label, t in _tiles(ex)}
+    ans, p = _page(c, ctl, tmp, res)
+    by = _cards(ans["html"])
     fs = L2 * 10 ** (-L1 / 20)
-    assert by["dac_fs"][0][:2] == (DT.sig(20 * math.log10(fs), signed=True), "dBV")
-    assert by["dac_fs"][1] == ("—", "", "compression: not known without the gain and L2")
-    assert "From the maximum input and output levels (L1, L2): no gain measured" in html.unescape(ex)
-    # the gain without the check's own compression reading: L2 less the gain, as [design 9.1] words it
+    assert by["#fullScale"][0][1] == DT.num(fs, "V") and by["#fullScale"][0][2][0].startswith(DT.num(20 * math.log10(fs), "dBV", signed=True))
+    assert "from the maximum usable level and the output there: no gain measured" in by["#fullScale"][0][2]
+    figs = {f["id"]: f for f in p["figures"]}
+    assert figs["compressionFs"]["per"]["LR"]["why"] == "not known without the gain and the output at the maximum usable level"
+    # the gain without the check's own compression reading: the output at L1 less the gain, as [design 9.1] words it
     res["channels"] = {"L": {"gainDbVfs": GAIN}, "R": {}}
-    body = "QA.S.results.dac = { runId: 'r0009', results: " + json.dumps(res) + " };" + BODY_DAC
-    by = {key: _rows(t) for key, label, t in _tiles(window_js(tmp, body, ctl.state(), c.schema())["extra"])}
+    figs = {f["id"]: f for f in _page(c, ctl, tmp, res)[1]["figures"]}
     # (to the dB step, as dac.text prints it: −0.0429 dB reads −0.043)
-    assert by["dac_fs"][1] == (DT.sig(20 * math.log10(L2) - GAIN, signed=True, step=DT.step_for("dB")), "dB", "L2 less the gain")
+    x = figs["compressionFs"]["per"]["LR"]
+    assert x["text"] == DT.num(20 * math.log10(L2) - GAIN, "dB", signed=True) and x["where"] == "the output at the maximum usable level less the gain"
 
 
 def test_the_self_test_runs_a_page_once_by_the_button_the_bar_draws_for_it(app):

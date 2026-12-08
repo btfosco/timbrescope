@@ -2527,9 +2527,29 @@ below say, measurement by measurement, what is in it and which settings shape it
   `present.judgesOwn` says whether any reading of the page is of a kind its characterisation judges; a table's
   `allRows` holds a note every row shares, its rows' notes then empty. A run of these pages whose stored result is
   empty answers `noResults`, as one kept with none. Their result keys, their stored record and what the report and
-  the CSV read are unchanged; the window no longer draws them with the tiles (`QA.DAC_HEADS` keeps the DAC check
-  page's alone). On every page built on its presentation, a result's `appVersion` is the run's own record's where the
+  the CSV read are unchanged; the window no longer draws them with the tiles. On every page built on its presentation, a result's `appVersion` is the run's own record's where the
   project's list of runs keeps none (it was null there, which read as a run made before reasons were recorded).
+  Since 0.14.0 the DAC check page, "DAC: device and path" (`dac`), is drawn from its run's presentation too
+  (app/present_check.py): `GET /api/v1/results/dac` carries `analysis`, `gradedNow`, `drawnAgain` and `present`, the run
+  is shown as measured when put on show (its recording read only by `POST /api/v1/results/dac/analysis`), and a run
+  whose stored result is empty answers `noResults`. Its `present` (`kind: "tables"`) adds `summary`: `{line: {level:
+  "ok"|"warn"|"bad", text}, rows: [{id, kind: "check"|"finding", name, family, found, label, mark, labelWord, why, where,
+  hover, topic}]}`, a row each check row of `checkTable` (by its `id`, its evidence there) with what it found in figures
+  from its own record (`found`), then the polarity as a finding (a DSD run's reading; on PCM "not read by this check");
+  and `asPlayed`: `[{key, group: "device"|"said", name, run, why}]`, what the run recorded of the route, device, format,
+  read-back and what was said of the DAC, `run` null with `why` where it recorded none (the window sets what is set now
+  beside each, by `key`). Figures by id: `l1Dbfs` (the maximum usable level, each channel's reading, else the run's, a
+  bound "< … dBFS" under the ladder's lowest step, or a dash with its recorded reason), `l2V` (the output there, volts
+  with dBV and dBu in `alt`), `#fullScale` (from the gain at −20 dBFS, else from L1 and L2, said in `where`; the maker's
+  figure in its `detail`), `clockPpm`, `#drift`, `#sigma`, `gainDbVfs`, `compressionFs` (where not read, the output at L1
+  less the gain), `powerLine`, `powerLineReL2`; a DSD run's `#l1sacd`, `sacdV`, `dsdOffsetDb`, `#l2dsd`, `dsdPolarity`.
+  Table `mains` (the mains lines on digital zero by frequency). `present.views`: `clock`, `spectrum` (the mains on
+  digital zero), `levels`, `clock-s-ns`, each kept view by what it draws. A path check that keeps no reason of its own
+  (read-back, rate, word length, the tone under one bit, how the path shortens words, channels, DoP, de-emphasis) has
+  its `reason` read from its own figures (dac.names.path_reason), on every page that shows it; "lock and switching" (a
+  DSD check's) is the family `dsdlock`; a failed path check is named by its fault in `checkTable.failedNames`, the
+  notices and the flags ("Channels crossed", "Output level differs", …). Its result keys and stored record are
+  unchanged; the window no longer draws its tiles or the DAC card above them.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same
@@ -4306,8 +4326,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   opening, as before, under the lock, only where that cannot hold: an analogue run of a page not built on its
   presentation; a digital run of such a page made by an earlier version, or whose reads changed; a run whose record
   holds no results, on a page not built on its presentation; Level & distortion's spectrum drawn again for a changed
-  frequency axis (its readings the stored ones). Noise & hum, Intermodulation and Readings over time (and since 0.13.0
-  the four pages only a DAC plays) read nothing of a recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
+  frequency axis (its readings the stored ones). Since 0.14.0 every page a digital run can be on is built on its
+  presentation (the DAC check page last), so no digital run is analysed on opening. Noise & hum, Intermodulation and
+  Readings over time (and since 0.13.0 the four pages only a DAC plays, since 0.14.0 the DAC check) read nothing of a
+  recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
   where an older run kept no axis (`drawnAgain` false), a DAC's Intermodulation draws no tone's spectrum from its
   capture, and a run of any page built on its presentation whose record holds no results is shown as that, `results`
   null and `noResults` true, its recording read only by "Analyse again now"; so is an overlay of one asked

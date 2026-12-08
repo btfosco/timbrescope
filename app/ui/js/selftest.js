@@ -2097,7 +2097,7 @@
         // the DAC shard, at this narrowest width too)
         const cur = () => (QA.S.server.current || {})[pg];
         await until('its tiles on ' + pg, () => QA.page() === pg && (QA.present && QA.present.of(pg) ? $('#tiles .pc, #tiles .pc-missing')
-          : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && pg !== 'dac' && !cur()));
+          : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && !cur()));
         // (passed over only where no run is on show: a page with its run on show and nothing read fails the step)
         if (!$('#tiles .tile, #tiles .pc')) { if (cur()) bad.push(pg + ': run ' + cur() + ' on show, nothing of it read'); else skipped.push(pg); continue; }
         const box = $('#tiles');
@@ -2157,7 +2157,9 @@
   // Readings over time, each run once from the DAC where it has no run yet)
   const READ_AT_PAGES = ['thd', 'noise', 'imd', 'trend'];
   const OPEN_SEL = ['[data-act="present-checks"]', '#tiles .pc [data-act="present-detail"]'];
-  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL };
+  // (the DAC check page: its summary open already; a check's evidence, a card's Detail)
+  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL,
+    dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]'] };
   const READ_AT_TITLE = 'Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box';
   async function readAtSizes(pg) {
     await nav(pg);
@@ -2198,27 +2200,6 @@
     if (!QA.isGeneric(r.results)) throw new Error('not a DAC’s result: ' + Object.keys(r.results).join(', '));
     return r;
   }
-  // Every tile of the result, the first eight and the rest: readable, a tile for each headline reading, the path checks
-  // each one of the four words, the record's essentials under them; and how many figures carry a standing in words
-  async function dacTilesRead(r) {
-    await until('its tiles', () => $('#tiles .tile') && $('#tiles .dac-foot'));
-    const box = $('#tiles');
-    box.classList.remove('clamped');
-    await frame();
-    const bad = QA.unreadable(), d = r.results.dac;
-    // each check's word is its tile's first figure; the rows under it, the pilots around a part, are words too
-    const words = $$('#tiles .tile[data-tile^="dac_path_words"]').map((t) => t.querySelector('.tval').textContent.trim());
-    const pilots = $$('#tiles .tile[data-tile^="dac_path_words"]').map((t) => Array.prototype.slice.call(t.querySelectorAll('.tval'), 1).map((e) => e.textContent.trim())).reduce((a, b) => a.concat(b), []);
-    const heads = $$('#tiles .tile[data-tile^="dac_"]').filter((t) => !/^dac_path_words/.test(t.getAttribute('data-tile'))).length;
-    const STAND = /\b(verified|between|at most|a bound|limited by the analyzer|limited by the test signal|not judged)\b/;
-    const judged = $$('#tiles .tile[data-tile^="dac_"] .tsub').filter((e) => STAND.test(e.textContent)).length;
-    QA.render();
-    if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
-    if (words.length !== (d.paths || []).length || words.some((w) => QA.DAC_PATH_WORDS.indexOf(w) < 0)) throw new Error('the path checks read ' + words.join(', ') + ' for ' + (d.paths || []).length + ' checks');
-    if (pilots.some((w) => QA.DAC_PATH_WORDS.indexOf(w) < 0)) throw new Error('the pilots read ' + pilots.join(', '));
-    if (heads !== (d.headline || []).length) throw new Error(heads + ' headline tiles for ' + (d.headline || []).length + ' headline readings');
-    return { heads, words, judged, pilots };
-  }
   // Each view of the result, chosen in the graph's head in turn: drawn, or said to have nothing to draw
   async function dacViewsDrawn() {
     const vs = $$('#graphHead [data-act="dac-view"]').map((b) => b.getAttribute('data-v'));
@@ -2229,13 +2210,28 @@
     return vs;
   }
   function dacSteps(def) {
-    def('DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts', async () => {
-      const r = await dacRun('dac');
-      const t = await dacTilesRead(r);
-      const l1 = $('#tiles .tile[data-tile="dac_l1Dbfs"]');
-      if (!l1 || !/\d/.test(l1.querySelector('.tval').textContent) || !/V\b/.test(l1.querySelector('.tsub').textContent)) throw new Error('L1 without its volts: ' + (l1 ? l1.textContent : 'no tile'));
-      const vs = await dacViewsDrawn();
-      return t.words.length + ' path checks (' + t.words.join(', ') + '); ' + vs.length + ' views';
+    def('DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum usable level and the output there, every view drawn', async () => {
+      await dacRun('dac');
+      const t = await presentRead('dac');
+      const p = t.p, sum = $('#tiles .cs-summary'), cards = $('#tiles .cards');
+      if (!p.summary || !sum) throw new Error('no summary of the check');
+      // (first on the page: the verdict line and the table, before the cards)
+      if (!(sum.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING)) throw new Error('the summary is not above the cards');
+      const line = ($('#tiles .cs-line .cs-text') || {}).textContent || '';
+      if (!/\S/.test(line)) throw new Error('no verdict line');
+      const rows = $$('#tiles .cs-summary tbody tr[data-row]');
+      const ids = rows.map((x) => x.getAttribute('data-row')), checks = p.checkTable.run.concat(p.checkTable.tone);
+      if (checks.some((k) => ids.indexOf(k.id) < 0)) throw new Error('a check not in the summary: ' + checks.filter((k) => ids.indexOf(k.id) < 0).map((k) => k.name).join(', '));
+      const WORDS = ['confirmed', 'failed', 'not checked', 'inconclusive', 'limited by the analyzer', 'limited by the test signal', 'noted', 'reason not recorded', 'does not apply', 'measured', 'not read here'];
+      const words = rows.map((x) => ((x.querySelector('.vw') || {}).textContent || '').replace(/^[^a-z]+/, '').trim());
+      if (words.some((w) => WORDS.indexOf(w) < 0)) throw new Error('a row whose result is no word of the list: ' + words.join(', '));
+      if (rows.some((x) => !x.querySelector('th[data-tip]'))) throw new Error('a row with no hover line on its name');
+      const l1 = $('#tiles .pc[data-fig="l1Dbfs"]'), l2 = $('#tiles .pc[data-fig="l2V"]');
+      if (!l1 || !/\d/.test(l1.querySelector('.tval').textContent)) throw new Error('no maximum usable level: ' + (l1 ? l1.textContent : 'no card'));
+      if (!l2 || !/\bV\b/.test(l2.textContent)) throw new Error('no output at the maximum usable level in volts: ' + (l2 ? l2.textContent : 'no card'));
+      const played = $('#tiles .cs-played');
+      if (!played || !/As run/.test(played.textContent)) throw new Error('no DAC as the run played it');
+      return rows.length + ' rows (' + words.join(', ') + '); ' + t.cards + ' cards; ' + t.vs.length + ' views';
     });
     def('Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn', async () => {
       const r = await dacRun('thd');
@@ -2267,7 +2263,7 @@
     });
     // the four pages only a DAC plays: drawn from their run's presentation, as every page of a DAC run
     const presentRead = async (page) => {
-      await until('its cards and checks', () => ($('#tiles .pc') || $('#tiles .pc-missing')) && $('#tiles .checks'));
+      await until('its cards and checks', () => ($('#tiles .pc') || $('#tiles .pc-missing')) && ($('#tiles .checks') || $('#tiles .cs-summary')));
       const bad = QA.unreadable(), p = QA.present.of(page);
       if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
       if (!p || p.kind !== 'tables' || p.source !== 'dac') throw new Error('no presentation of a DAC run on ' + page);
@@ -2678,7 +2674,7 @@
       // Level & distortion in one shard, the DAC's four pages of its own in another, after a check of their own
       dac: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed',
                      async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
-        'DAC: device and path, checked on a simulated DAC through its hookup sheet: the path checks in their four words, L1 and L2 with their volts',
+        'DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum usable level and the output there, every view drawn',
         'Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn',
         READ_AT_TITLE,
       ] },

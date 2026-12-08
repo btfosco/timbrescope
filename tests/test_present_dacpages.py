@@ -385,11 +385,11 @@ def test_the_counting_test_would_catch_a_page_that_reads_its_recording(saved, mo
 
 # -- the old drawing is gone for these pages ---------------------------------------------------------------------------------
 
-def test_the_old_tiles_of_these_pages_are_gone_and_the_dac_check_page_keeps_its_own():
+def test_the_old_tiles_of_these_pages_are_gone_and_the_dac_check_page_s_too():
     root = Path(__file__).resolve().parents[1] / "app" / "ui" / "js"
     tl = root.joinpath("tiles.js").read_text(encoding="utf-8")
     assert "QA.DAC_ONLY.forEach((p) => { T[p] = (res) => dacTiles(res, p); });" not in tl
-    assert "T.dac = (res) => dacTiles(res, 'dac');" in tl
+    assert "T.dac = (res) => dacTiles(res, 'dac');" not in tl          # (since 0.14.0: tests/test_present_checkpage.py)
     assert set(PR.DAC_ONLY) <= set(PR.PAGES) and set(PR.DAC_ONLY) <= set(PR.TABLED)
 
 

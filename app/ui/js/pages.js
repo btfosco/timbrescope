@@ -946,14 +946,16 @@
       // a page drawn from its presentation says a run's summary in its words: no clause number or code
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
       const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? QA.minus(QA.present.named(page, QA.present.public(x))) : QA.keptWords(x));
-      const summary = words(pr ? ((pr.results && pr.results.summary) || '') : (r.summary || ''));
+      // (the DAC check on show: its verdict line, as its page says it; never the stored sentence of what the path was
+      // checked for, which its summary table says check by check)
+      const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || (pr.results && pr.results.summary) || '') : (r.summary || ''));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
       // counts; every other run's as it was kept)
       // (a DAC's Noise & hum, Intermodulation or Readings over time, and the four pages only a DAC plays: the page's
       // flags, as such a run keeps them now)
-      const pf = pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+      const pf = pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest', 'dac'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
       const fl = (x) => (x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
@@ -986,33 +988,7 @@
   }
 
   // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
-  // -- the DAC page [design 12.7]: the DAC as set up, from GET /state's dac block and the dac run on show ------------------
-  // The path checks by name, as a person reads them (dac.model.PATH_CHECKS)
-  const topicOr = (want, have) => (QA.S.help.topics[want] ? want : have);      // a guide topic once it is written, else its neighbour
-  // A tile drawn as the readings' tiles are (app.css .tile): a head, rows of a figure, its unit and the note beside it
-  const dTile = (key, label, topic, rows, foot, cls) => `<div class="tile${cls ? ' ' + cls : ''}" data-tile="${esc(key)}"><div class="tile-head"><span>${QA.titleInfo(label, QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span></div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}</div>`;
-  // a figure, a '<' or '>' bound, or a dash, never a dash without its reason, and no unit after one (QA.unreadable's rules)
-  const dRow = (c, value, unit, sub) => {
-    const fig = /\d/.test(String(value));
-    if (!fig && !sub) sub = 'no reading';
-    return `<div class="trow">${c ? `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>` : ''}<span class="tval num">${esc(value)}</span>${fig && unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
-  };
-  // a DAC's figures to their unit's step (dac.text.STEPS; tiles.js QA.dacFig), as the report prints them
-  const voltsWords = (v) => QA.si(v, 'V') + ' · ' + QA.dacNum(QA.dbuOf(v), 'dBu', true);
-  // A path check as a word tile: one of the four words of [design 6], exactly (dac.model.WORDS), what was seen under it
-  // What the path was checked for, as this run's checks read: a part the route's sentence names stays only where a check
-  // of it reached a result (confirmed or failed); the rest are said as not shown
-  QA.pathSentence = (sentence, checks) => {
-    const s = String(sentence || ''); if (!checks || !checks.length) return s;
-    const parts = [['rate', (n) => n === 'rate'], ['word length', (n) => /^word length/.test(n)], ['level', (n) => n === 'level'], ['continuity', (n) => n === 'continuity']];
-    const named = parts.filter(([w]) => new RegExp('\\b' + w + '\\b').test(s));
-    if (!named.length) return s;
-    const got = (f) => checks.some((c) => f(String(c.name || '')) && (c.word === 'confirmed' || c.word === 'failed'));
-    const yes = named.filter(([, f]) => got(f)).map(([w]) => w), no = named.filter(([, f]) => !got(f)).map(([w]) => w);
-    if (!no.length) return s;
-    const list = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
-    return (yes.length ? 'Path checked for ' + list(yes) + (/ only\.$/.test(s) ? ' only' : '') + '; ' : 'No check of the path reached a result: ') + list(no) + ' not shown.';
-  };
+  // -- the DAC page: its run is drawn from its presentation (present.js); with none on show, the DAC as set now --------------
   // The device held now: since when, and whether for this program alone as its read-back says; with no read-back, what is
   // known is that it was opened for this program alone, as the program always asks
   QA.dacHeldWords = (sd) => {
@@ -1021,138 +997,6 @@
     return 'Open' + (sd.heldSince ? ' since ' + QA.timeOfDay(sd.heldSince) : '') + (sole === true ? ', for this program alone' : sole === false ? ', not exclusively'
       : ', opened for this program alone; no readback to confirm it');
   };
-  QA.dacWordTile = (p) => {
-    const word = QA.DAC_WORDS.indexOf(p.word) >= 0 ? p.word : null;
-    const pc = QA.pathCheck(p.name), T = pc.topic && (QA.S.help.topics || {})[pc.topic];
-    const name = pc.name;
-    const row = word ? `<div class="trow"><span class="tval tword">${esc(word)}</span></div>` : dRow('', '—', '', 'no word given');
-    const detail = QA.present && QA.present.plain ? QA.present.plain(String(p.detail || '')) : p.detail || '';
-    return dTile('dac_path', name, T ? pc.topic : topicOr('dac_path_words', 'dac_checks'), [row], detail, 'dac-word w-' + (word || 'none').replace(/ /g, '-'));
-  };
-  function dacPage() {
-    const st = QA.S.server, S = st.settings, sd = st.dac || {}, d = S.dac || {};
-    const r = QA.S.results.dac, res = r && QA.isGeneric(r.results) ? r.results : null, D = res ? res.dac || {} : null, rec = D ? D.record || {} : {};
-    // the run on show speaks for itself, a null in it included (L1 only a bound); without one, the project's last DAC check
-    const val = (k) => { if (D) { const x = D[k] !== undefined && D[k] !== null ? D[k] : rec[k]; return x === undefined ? null : x; } return sd[k] === undefined ? null : sd[k]; };
-    const runId = D ? r.runId : sd.runId;
-    const checked = !!D || !!sd.checkedAt;
-    const notYet = sd.checkedWords ? 'not checked as set up now' : 'no DAC check yet';     // checkedWords says why: another device, format, output, analyzer or player
-    const parts = [];
-    const kv = (rows) => `<div class="kv num">${rows.map((x) => `<div><span class="muted2">${esc(x[0])}</span><span>${esc(x[1] === null || x[1] === undefined || x[1] === '' ? '— (' + (x[2] || 'not given') + ')' : x[1])}</span></div>`).join('')}</div>`;
-
-    // the device and format: as the run on show played them, else as set now
-    const digital = QA.isDigital(S), dev = D ? D.device || rec.device || null : sd.device;
-    // the run on show's route, maker's figure and warm-up as it recorded them [design 11.1, 7.4], never the settings
-    // changed since; one it did not record is not known
-    const NR = 'not recorded with the run';
-    const route = D ? D.route || rec.route || null : d.source;
-    // the read-back and sole use held: the run's as its record keeps them [design 11.1]; a run on the test files route
-    // held no device (app.dacviews' words)
-    const rb = D ? (rec.readback && typeof rec.readback === 'object' ? rec.readback : null) : sd.readback;
-    const filesRun = D && /^test files/i.test(String(route || ''));
-    const held = D ? (rb ? 'Open while it played' + (rb.soleUse === true ? ', for this program alone' : rb.soleUse === false ? ', not exclusively' : '') : filesRun ? 'No readback on this route' : null)
-      : QA.dacHeldWords(sd);
-    const head = [['Signal from', route, D ? NR : 'not given'], ['Device', dev ? dev.name : null, D ? NR : digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays: choose an audio device or test files'],
-      ['Format', D ? D.format : digital ? QA.dacFormat(d) : null, 'no digital source'],
-      ['Playback device', held, D ? NR : ''],
-      ['Format the device reported', rb ? QA.sig(+rb.rate, 6) + ' Hz, ' + (rb.physical || 'format not named') + (rb.width ? ', ' + rb.width + ' bits' : '') : null, D ? (filesRun ? 'not known on this route' : NR) : sd.open ? 'the device answered nothing' : 'no device opened']];
-    if (dev && dev.about) head.push(['About it', dev.about]);
-    const notes = [];
-    if (sd.words) notes.push(sd.words);
-    if (sd.checkedWords) notes.push(sd.checkedWords);
-    (sd.restorePending || []).forEach((p) => notes.push('A restore waits: ' + (p.name || p.deviceName || p.deviceId || 'a device') + (p.why ? ', ' + p.why : '') + '.'));
-    const sentence = D ? QA.pathSentence(D.sentence, D.paths) : QA.pathSentence(sd.sentence, sd.checks);
-    parts.push(`<section class="card dac-card"><div class="card-head"><b>The DAC</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">${esc(D ? 'As run ' + runId + ' played it' : checked ? 'As set now; the checks are run ' + (runId || '') + '’s' : 'As set now')}</span></div>`
-      + kv(head) + (sentence ? `<p class="dac-sentence">${esc(sentence)}</p>` : '') + notes.map((t) => `<p class="muted dac-note">${esc(t)}</p>`).join('') + '</section>');
-
-    // the path checks: the four words, each with what was seen [design 6]
-    const checks = (D ? D.paths : sd.checks) || [];
-    const words = checks.length ? checks.map(QA.dacWordTile).join('')
-      : `<div class="tile" data-tile="dac_paths_none"><div class="tile-head"><span>Path checks</span>${QA.infoBtn('dac_checks', 'About the path checks')}</div>${dRow('', '—', '', notYet + ': Run checks the path')}</div>`;
-    parts.push(`<section class="dac-group"><div class="dac-group-head"><b>The path</b><span class="muted">Each check ends in one of four words: confirmed, not shown, cannot tell, failed</span></div><div class="tiles dac-tiles">${words}</div></section>`);
-
-    // L1 and L2 [AES17 6.2.1, 6.2.6], the full-scale output and the compression there, the clock and the DSD levels
-    // [design 9.1, 9.2, 8]. A DSD format's levels are in dB SA-CD [design 9.2, 12.7; SA-CD Part 2 D.2]: the format of
-    // the run on show, else the one set now.
-    const dsd = D ? /^DSD/.test(String(D.format || '')) || rec.format === 'DSD' : d.format === 'DSD';
-    const num = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
-    // a level the clock's gate or a break in the stream turned into a dash: the reason the check recorded with it, the
-    // run on show's record, else the state's dac block (l1Why, l2Why; app.dacanalyse._levels_dashed) [design 8.4, 7.3]
-    const levelWhy = (k) => (D ? rec[k] : sd[k]) || null;
-    const l1 = dsd ? null : val('l1Dbfs'), hi = dsd ? val('l1DbSacd') : null, l2 = val('l2V'), under = D && !dsd ? rec.l1UnderDbfs : null, by = (D ? rec.l2VByChannel : null) || {};
-    const l1Row = dsd ? (num(hi) ? dRow('', QA.dacFig(hi, 'dB SA-CD', true), 'dB SA-CD', l2 > 0 ? voltsWords(l2) + ' out' : 'L2 not measured')
-      : dRow('', '—', '', checked ? 'not measured in dB SA-CD in this check' : notYet))
-      : l1 !== null ? dRow('', QA.dacFig(l1, 'dBFS'), 'dBFS', l2 > 0 ? voltsWords(l2) + ' out' : 'L2 not measured')
-        : under !== null && under !== undefined ? dRow('', '<' + QA.dacFig(under, 'dBFS', false, 'up'), 'dBFS', 'under the ladder’s lowest step')
-          : dRow('', '—', '', levelWhy('l1Why') || (checked ? 'not found in this check' : notYet));
-    // volts in the tile's own figure and unit (1.99 V, 12.3 mV), dBV and dBu beside
-    const vRow = (c, v) => { const t = QA.si(v, 'V').split(' '); return dRow(c, t[0], t[1], QA.dacNum(20 * Math.log10(v), 'dBV', true) + ' · ' + QA.dacNum(QA.dbuOf(v), 'dBu', true)); };
-    const l1Known = dsd ? num(hi) : l1 !== null;
-    // a level the clock's gate or a break in the stream turned into a dash: the reason the check recorded with it
-    // ("l1Why", "l2Why"; app.dacanalyse._levels_dashed) [design 8.4, 7.3]
-    const l2Rows = Object.keys(by).length > 1 ? ['L', 'R'].filter((c) => by[c] > 0).map((c) => vRow(c, by[c]))
-      : [l2 > 0 ? vRow('', l2) : dRow('', '—', '', levelWhy('l2Why') ? levelWhy('l2Why') : !checked ? notYet : !l1Known ? (dsd ? 'not known while the highest level is not' : 'not known while L1 is not') : 'not measured')];
-    // the gain (dB(V/FS): the −20 dBFS tone's output scaled up 20 dB) and the compression at full scale as the check
-    // read them: the run's own channels (the left, else the right), else as the state has them [design 9.1]
-    const chOf = (k) => ['L', 'R'].map((c) => ((res.channels || {})[c] || {})[k]).find(num);
-    const gain = res ? chOf('gainDbVfs') : num(sd.gainDbVfs) ? sd.gainDbVfs : undefined;
-    const comp = res ? chOf('compressionFs') : num(sd.compressionFs) ? sd.compressionFs : undefined;
-    // the output at full scale from the gain; L2 raised by L1 only where no gain was measured, and said so [design 9.1]
-    const fs = QA.dacFullScale(gain, l1, l2);
-    const fsRow = fs ? dRow('', QA.dacFig(20 * Math.log10(fs.v), 'dBV', true), 'dBV', voltsWords(fs.v))
-      : dRow('', '—', '', checked ? 'not known: no gain measured, and the maximum input or output level not known' : notYet);
-    // [design 9.1]: L2 less the gain is the compression at full scale; the check's own reading at the 0 dBFS step first
-    const compRow = num(comp) ? dRow('', QA.dacFig(comp, 'dB', true), 'dB', 'compression at full scale')
-      : num(gain) && l2 > 0 ? dRow('', QA.dacFig(20 * Math.log10(l2) - gain, 'dB', true), 'dB', 'L2 less the gain')
-        : dRow('', '—', '', checked ? 'compression: not known without the gain and L2' : notYet);
-    // what the person says [design 6.3] and the DAC's settings as described: on a run on show, its record's entry (or
-    // the record's own key, as app.dacviews reads them), undefined where it recorded neither; else as set now
-    const fromRun = (name, keys) => {
-      const o = rec[name] && typeof rec[name] === 'object' ? rec[name] : {}, out = {};
-      keys.forEach((k) => { out[k] = k in o ? o[k] : rec[k]; });
-      return out;
-    };
-    const why = (v, dflt) => (D && v === undefined ? NR : dflt);
-    const ans = D ? fromRun('answers', ['shownRate', 'shownFormat', 'volume', 'fullScaleV', 'shows']) : { shownRate: d.shownRate, shownFormat: d.shownFormat, volume: d.volume, fullScaleV: d.fullScaleV, shows: d.shows };
-    const fsMaker = ans.fullScaleV;
-    const fsFoot = (fs ? (fs.from === 'gain' ? 'From the gain at −20 dBFS' : 'From the maximum input and output levels (L1, L2): no gain measured') + ' · ' : '')
-      + (fsMaker > 0 ? 'The maker gives ' + QA.si(+fsMaker, 'V') : 'The maker’s figure: ' + why(fsMaker, 'not given'));
-    // the DSD reference output, at 0 dB SA-CD [design 9.2]: as the check measured it, else from the offset and the full
-    // scale
-    const off = val('dsdOffsetDb'), sacd = val('sacdV');
-    const sacdV = sacd > 0 ? sacd : num(off) && fs ? fs.v * Math.pow(10, off / 20) : null;
-    const sacdRow = sacdV ? vRow('', sacdV) : dRow('', '—', '', checked ? 'not measured in this check' : notYet);
-    const clock = D ? D.clock || {} : { ppm: sd.ppm, driftPpmPerS: sd.driftPpmPerS };
-    const ppmRow = clock.ppm !== null && clock.ppm !== undefined && isFinite(clock.ppm) ? dRow('', QA.dacFig(clock.ppm, 'ppm', true), 'ppm', 'its clock against the analyzer’s') : dRow('', '—', '', checked ? 'no clock fit in this check' : notYet);
-    const driftRow = clock.driftPpmPerS !== null && clock.driftPpmPerS !== undefined && isFinite(clock.driftPpmPerS) ? dRow('', QA.dacFig(clock.driftPpmPerS, 'ppm/s', true), 'ppm/s', 'drift over the check') : dRow('', '—', '', checked ? 'no clock fit in this check' : notYet);
-    const offRow = num(off) ? dRow('', QA.dacFig(off, 'dB', true), 'dB', '0 dB SA-CD against PCM full scale')
-      : dRow('', '—', '', dsd ? (checked ? 'not measured in this check' : notYet) : 'a DSD check measures it');
-    parts.push(`<section class="dac-group"><div class="dac-group-head"><b>Levels and clock</b></div><div class="tiles dac-tiles">`
-      + (dsd ? dTile('dac_l1', 'Highest usable level', topicOr('db_sacd', 'dac_level'), [l1Row], 'dB SA-CD: against 0 dB SA-CD, found as L1 is, up to +3.10')
-        : dTile('dac_l1', 'Maximum input level (L1)', topicOr('max_input_level', 'dac_level'), [l1Row], 'dBFS: RMS against a full-scale sine'))
-      + dTile('dac_l2', 'Maximum output level (L2)', topicOr('max_input_level', 'dac_level'), l2Rows, dsd ? 'Its output at the highest usable level' : 'Its output at the maximum input level (L1)')
-      + (dsd ? dTile('dac_sacd', 'Output at 0 dB SA-CD', topicOr('db_sacd', 'dac_level'), [sacdRow], sacd > 0 || !sacdV ? 'The DSD reference output, 1 kHz' : 'From the DSD-to-PCM offset and the output at full scale') : '')
-      + dTile('dac_fs', 'Output at full scale', 'dac_full_scale', [fsRow, compRow], fsFoot)
-      + dTile('dac_clock', 'Clock offset', 'dac_gate', [ppmRow, driftRow], '')
-      + dTile('dac_dsd', 'DSD-to-PCM offset', topicOr('db_sacd', 'dac_format'), [offRow], '')
-      + '</div></section>');
-
-    // (the answers are read above, for the full-scale tile's footer)
-    const ds = D ? fromRun('dacSettings', ['output', 'control']) : { output: d.output, control: d.control };
-    const pw = D ? fromRun('power', ['supply', 'mainsV', 'computer']) : { supply: d.supply, mainsV: d.mainsV, computer: d.computer };
-    const answers = [['The rate its display shows', ans.shownRate, why(ans.shownRate)], ['PCM or DSD, as it shows', ans.shownFormat === 'Not asked' ? null : ans.shownFormat, why(ans.shownFormat, 'not asked')],
-      ['Its volume setting', ans.volume, why(ans.volume)], ['The maker’s full-scale output', +ans.fullScaleV > 0 ? QA.si(+ans.fullScaleV, 'V') : null, why(ans.fullScaleV)], ['Filter or mode selected', ans.shows, why(ans.shows)]];
-    // the warm-up as the run recorded it: as stated, or timed by the program (app.dacviews' words) [design 7.4]
-    const wu = D ? rec.warmUp : { statedMin: d.warmupMin, timed: false };
-    const warmRow = wu && typeof wu === 'object'
-      ? ['Warm-up', +wu.statedMin > 0 ? QA.sig(+wu.statedMin) + ' min' + (D ? ', ' + (wu.timed ? 'timed by the program' : 'as stated, not timed') : '') : null, 'not stated']
-      : ['Warm-up', null, NR];
-    const described = [['Output used', ds.output, why(ds.output)], ['Its volume control', ds.control, why(ds.control)], ['Power supply', pw.supply, why(pw.supply)], ['Mains voltage', +pw.mainsV > 0 ? QA.sig(+pw.mainsV) + ' V' : null, why(pw.mainsV, 'not known')],
-      ['The computer', pw.computer === 'Not stated' ? null : pw.computer, why(pw.computer, 'not stated')], warmRow];
-    parts.push(`<section class="card dac-card"><div class="card-head"><b>What you say of it</b>${QA.infoBtn('dac_answers', 'About your answers')}<span class="muted" style="font-size: 12px">${esc(D ? 'As run ' + runId + ' recorded them' : 'As typed in the panels; recorded with every run')}</span></div>${kv(answers)}${kv(described)}</section>`);
-    return parts.join('');
-  }
-
   function extra(page) {
     const st = QA.S.server;
     if (page === 'analyzer') {
@@ -1166,7 +1010,9 @@
       // Scripts and the API: one section, among the panels above (its address, the projects folder, the version)
       return parts.join('');
     }
-    if (page === 'dac') return dacPage();
+    // (the DAC check page: its run on show is its presentation, the DAC as it played beside what is set now; with no run
+    // on show, the DAC as set now)
+    if (page === 'dac') return (QA.S.server.current || {}).dac ? '' : QA.present.dacSetNow();
     if (page === 'session') {
       const log = (QA.S.log || []).slice(-40).reverse();
       // the log's words as kept (the interface reads them), with the hookup's state in the pill's own word; an entry

@@ -252,7 +252,7 @@ def test_the_noise_method_s_response_prints_its_overlap_on_each_channel_and_unde
 
 def test_the_window_s_words_for_the_figures_are_the_analysis_s(app):
     """The window prints what app/readings.py and app/engine.py print: the averaging words, the reading names in the
-    leakage message, the windows' names, and the DAC record's averaging words and procedure titles."""
+    leakage message and the windows' names."""
     c, ctl, tmp = app
     cases = [(87.5, 2.4332, 8), (0.0, 4.0, 4), (0.0, 1.0, 1), (50.0, 9.5238, 18), (None, 3.0, 3), (75.0, 1.0, 2), (0.0, 2.7, 4)]
     pts = [{"remainderBlocks": 10, "remainderPoints": 32768, "overlapPct": 50.0, "effectiveAverages": 9.5238},
@@ -262,13 +262,15 @@ def test_the_window_s_words_for_the_figures_are_the_analysis_s(app):
     names = ["thdn", "hiss", "density:100", "density:1000", "density:10000", "H3"]
     ans = window(tmp, "return { avg: " + json.dumps(cases) + ".map(function (x) { return QA.averagingText(x[0], x[1], x[2]); }),"
                  " names: " + json.dumps(names) + ".map(QA.leakName), titles: QA.WIN_TITLE,"
-                 " pts: " + json.dumps(pts) + ".map(QA.dacAveragingWords), procs: " + json.dumps(procs) + ".map(QA.dacProcedureTitle) };",
+                 " gone: [typeof QA.dacAveragingWords, typeof QA.dacProcedureTitle] };",
                  ctl.state(), c.schema())
     assert ans["avg"] == [readings.averaging_text(*x) for x in cases]
     assert ans["names"] == [E.reading_name(k) for k in names]
     assert ans["titles"] == {v: k for k, v in ST.WINDOW_KEYS.items()}
-    assert ans["pts"] == [DV._averaging_words(e) for e in pts]
-    assert ans["procs"] == [DV._procedure_title(p) for p in procs]
+    # (a DAC record's averaging words and procedure titles: since 0.14.0 said by the record itself, in app.dacviews' words,
+    # on every DAC page's Every reading; the window words neither)
+    assert ans["gone"] == ["undefined", "undefined"]
+    assert [DV._averaging_words(e) for e in pts][1] == "1 block of 8192 points, 1 effective average" and DV._procedure_title(procs[2])
 
 
 # ---- 3. the window's four costs where the result names its window ----------------------------------------------------

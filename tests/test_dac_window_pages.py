@@ -302,21 +302,30 @@ def assert_drawn_readably(res, ans):
 
 # ---- the DAC check: its page's tiles and views -----------------------------------------------------------------------
 
-def test_the_dac_check_s_tiles_say_the_path_in_four_words_and_l1_with_its_volts(app):
+def test_the_dac_check_is_drawn_from_its_presentation_summary_first_and_l1_with_its_volts(app):
+    """(Since 0.14.0 the check page is its run's presentation: tests/test_present_checkpage.py holds what it says.) A
+    check run through and drawn whole: no tile of the old drawing, its summary a row a check, nothing unreadable, every
+    card named with its hover line, every view drawn or said to have nothing to draw; L1 in dBFS, a channel each, with
+    the volts the output makes there; L2 in volts."""
     c, ctl, tmp = app
     run_through(c, "dac")
-    res, ans = drawn(tmp, c, ctl, "dac")
-    assert res["generic"] == "dac" and res["dac"]["paths"]
-    assert_drawn_readably(res, ans)
-    tiles = {t["key"]: t for t in ans["tiles"]["tiles"]}
-    l1 = tiles["dac_l1Dbfs"]
+    got, ans = presented(tmp, c, ctl, "dac")
+    res, p = got["results"], got["present"]
+    assert res["generic"] == "dac" and res["dac"]["paths"] and p["kind"] == "tables" and got["analysis"] == "as measured"
+    assert ans["errors"] == [] and ans["read"]["bad"] == [] and ans["read"]["tiles"] == 0, (ans["read"]["bad"], ans["errors"])
+    assert ans["read"]["cards"] > 0 and all(tip for _, tip in ans["read"]["names"]), ans["read"]["names"]
+    html_ = ans["read"]["html"]
+    assert 'class="cs-summary' in html_ and html_.index("cs-summary") < html_.index('class="cards')
+    for k in p["checkTable"]["run"]:
+        assert f'data-row="{k["id"]}"' in html_, k["name"]
+    for v, drawn_ in ans["views"].items():
+        assert drawn_["model"] or drawn_["empty"].startswith("Nothing to draw"), (v, drawn_)
+    by = {f["id"]: f for f in p["figures"]}
     # L1 in dBFS with its volts beside it [design 12.7, 9.1]: the simulated DAC gives 2 V at full scale, and L1 is full
     # scale
-    assert [r["val"] for r in l1["rows"]] == ["0", "0"] and all(r["unit"] == "dBFS" for r in l1["rows"])
-    assert all(re.match(r"(1\.99|2) V\b", r["sub"]) for r in l1["rows"]), l1
-    assert "By the method of AES17" in l1["foot"] and "6.2.1" not in l1["foot"]       # the standard named, its clause in the Guide and the report (changed on purpose)
-    l2 = tiles["dac_l2V"]
-    assert all(r["unit"] == "V" and r["val"] in ("2", "2.00") for r in l2["rows"]), l2
+    assert {x["text"] for x in by["l1Dbfs"]["per"].values()} == {"0 dBFS"}
+    assert all(re.match(r"(1\.99|2) V\b", x["alt"]) for x in by["l1Dbfs"]["per"].values()), by["l1Dbfs"]["per"]
+    assert all(x["text"] in ("2 V", "1.99 V") for x in by["l2V"]["per"].values()), by["l2V"]["per"]
 
 
 # ---- a DAC-capable page played from the DAC --------------------------------------------------------------------------
@@ -414,36 +423,34 @@ def test_the_four_new_pages_draw_their_results_readably_with_every_view(app):
 
 # ---- what nothing in the demo makes: a planted fault, and pages with no run ------------------------------------------
 
-def test_a_path_check_without_one_of_the_four_words_is_a_dash_that_says_so_and_the_readability_check_bites(app):
-    """A check that came back with a word not of the four ("passed") is never printed as it came: a dash with its reason.
-    And the stand-in page is read for real: a tile with a unit after a dash, or a dash with no reason, is caught."""
+def test_a_path_check_without_one_of_the_four_words_says_so_and_the_readability_check_bites(app):
+    """A check that came back with a word not of the four ("passed") is never printed as it came: its row says it came
+    back with no word (since 0.14.0 the check page's summary). And the stand-in page is read for real: a tile with a unit
+    after a dash, or a dash with no reason, is caught."""
+    from app import present as PR
     res = {"generic": "dac", "summary": "", "checks": [], "channels": {"L": {"thdn": None}, "R": {"thdn": None}}, "graph": {"views": {}},
            "dac": {"route": "Audio device", "device": {"name": "A DAC"}, "format": "PCM 48 kHz 24-bit", "headline": ["thdn"], "clock": {},
                    "sentence": "", "pathsWords": "", "paths": [{"name": "rate", "word": "passed", "detail": "made up"}],
                    "results": [{"procedure": "aes17.thdn", "readings": [{"key": "thdn", "label": "THD+N", "value": None, "unit": "dB", "channel": "",
                                                                           "bound": None, "reason": "no tone stood clear", "standing": None}]}]}}
+    p = PR.present("dac", {"results": res, "runId": "r1", "appVersion": "0.14.0"})
+    row = next(x for x in p["summary"]["rows"] if x["name"] == "DAC runs at the rate sent")
+    assert row["labelWord"] == "inconclusive" and row["why"] == "came back with no word" and "passed" not in json.dumps(p)
     c, ctl, tmp = app
-    ans = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; var t = __tilesRead('thd');"
-                 " __lay('<div class=\"tile\" data-tile=\"x\"><div class=\"trow\"><span class=\"tval\">—</span><span class=\"tunit\">dB</span></div></div>');"
-                 " return { t: t, planted: QA.unreadable() };", ctl.state(), c.schema())
-    path = next(x for x in ans["t"]["tiles"] if x["key"].startswith("dac_path_words"))
-    assert path["rows"][0]["val"] == "—" and "four words" in path["rows"][0]["sub"] and "passed" not in json.dumps(path)
-    thdn = next(x for x in ans["t"]["tiles"] if x["key"] == "dac_thdn")
-    assert thdn["rows"][0]["val"] == "—" and thdn["rows"][0]["sub"] == "no tone stood clear" == thdn["rows"][0]["title"]
-    assert ans["t"]["bad"] == []
+    ans = window(tmp, " __lay('<div class=\"tile\" data-tile=\"x\"><div class=\"trow\"><span class=\"tval\">—</span><span class=\"tunit\">dB</span></div></div>');"
+                 " return { planted: QA.unreadable() };", ctl.state(), c.schema())
     assert "a unit after a dash (x): “— dB”" in ans["planted"] and "a dash with no reason beside it (x)" in ans["planted"]
 
 
-def test_a_dac_page_with_no_run_shows_its_headline_tiles_as_dashes_that_say_not_run(app):
+def test_a_dac_page_with_no_run_shows_no_tile_and_the_check_page_the_dac_as_set_now(app):
     c, ctl, tmp = app
-    ans = window(tmp, "var out = {}; QA.DAC_ONLY.forEach(function (p) { out[p] = __tilesRead(p); }); return out;", ctl.state(), c.schema())
-    tiles = ans["dac"]["tiles"]
-    assert tiles and ans["dac"]["bad"] == []
-    assert all(r["val"] == "—" and r["sub"] == "not run" == r["title"] for t in tiles for r in t["rows"])
-    # (since 0.13.0 the four other pages are drawn from a run's presentation: before a run they show no card, as every
-    # page so drawn; the line under the title says what the next run plays)
-    for m in ("nmod", "oob", "lowlevel", "jtest"):
+    ans = window(tmp, "var out = {}; QA.DAC_ONLY.forEach(function (p) { out[p] = __tilesRead(p); }); out.extra = QA.pages.extra('dac'); return out;", ctl.state(), c.schema())
+    # (since 0.13.0 the four other pages, since 0.14.0 the check page too, are drawn from a run's presentation: before a
+    # run they show no card, as every page so drawn; the line under the title says what the next run plays, and the
+    # check page says the DAC as set now)
+    for m in ("dac", "nmod", "oob", "lowlevel", "jtest"):
         assert ans[m]["tiles"] == [] and ans[m]["bad"] == [], m
+    assert "The DAC, as set now" in ans["extra"]
     # a figure as dac.text prints it: three significant figures, no exponent, the minus sign, no trailing zeros
     # with exact ties (1.125, 12.25, 100.5, 0.3125, 1235, 1225: the even digit, as Python's round) and near ones (2.675 is
     # below its tie in binary, 9.995 too); and never finer than its unit's step (dac.text.STEPS, step_for), so a
@@ -460,9 +467,6 @@ def test_a_dac_page_with_no_run_shows_its_headline_tiles_as_dashes_that_say_not_
         step = T.step_for(u)
         assert got == [[T.sig(v, step=step), T.sig(v, signed=True, step=step), T.num(v, u)] for v in vals], u
     assert figs[units.index("dB")][vals.index(-2.337e-6)][2] == "0.000 dB"
-    # the tiles before a run are the headline readings app.dacanalyse gives (lowlevel and jtest have none: one stands in)
-    heads = window(tmp, "return QA.DAC_HEADS;", ctl.state(), c.schema())
-    assert list(heads) == ["dac"] and [k for k, _ in heads["dac"]] == list(DA.HEADLINES["dac"])
 
 
 # ---- the view on show is the one the report and a PNG draw [design 12.7] ---------------------------------------------
@@ -630,9 +634,10 @@ def test_dsd_levels_take_their_volts_from_the_dop_check_s_offsets_alone(app):
     rows = {(k, ch): row for k, ch, row in _tiles_against_cells(c, ctl, tmp, res)}
     # L: 2 V lowered 6 dB is 1.00 V at 0 dB SA-CD, −10 dB under it 317 mV; R: 3 dB, 1.42 V, then 448 mV
     assert rows[("dsd", "L")]["sub"] == "317 mV · verified" and rows[("dsd", "R")]["sub"] == "448 mV · verified"
-    # the path check tile is named by the format's own name
-    tiles = window(tmp, "QA.S.results.thd = { results: " + json.dumps(res) + " }; return __tilesRead('thd');", ctl.state(), c.schema())["tiles"]
-    assert [t["head"] for t in tiles if t["key"] == "dac_path_words"] == ["DSD arrives whole (DoP)"]
+    # the path check is named by the format's own name (since 0.14.0 a row of the check page's summary)
+    from app import present as PR
+    p = PR.present("dac", {"results": res, "runId": "r1", "appVersion": "0.14.0"})
+    assert [x["name"] for x in p["summary"]["rows"] if x["kind"] == "check"] == ["DSD arrives whole (DoP)"]
 
 
 def test_a_headline_figure_with_no_reading_takes_its_unit_from_one_or_is_a_dash_with_its_title(app):

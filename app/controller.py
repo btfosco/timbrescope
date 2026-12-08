@@ -10644,7 +10644,7 @@ class Controller:
             if measured is None and rid and self._results[m] is None and m not in PR.PAGES:
                 self._reanalyse(m)
             res = measured["results"] if measured is not None else self._results[m]
-            if rid and m in PR.PAGES and (res is None or (m in PR.DAC_ONLY and not E.is_generic(res))):
+            if rid and m in PR.PAGES and (res is None or ((m in PR.DAC_ONLY or m in PR.CHECK) and not E.is_generic(res))):
                 # (and a page only a DAC plays whose record holds no DAC result, an empty one: no stored result either)
                 # (a record that kept no results: on show as it is, its recording read only by "Analyse again now")
                 return {"measurement": m, "runId": rid, "results": None, "verdict": None, "analysis": "as measured", "noResults": True}

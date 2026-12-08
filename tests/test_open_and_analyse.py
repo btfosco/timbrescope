@@ -70,11 +70,10 @@ def test_opening_through_open_run_never_analyses_a_recording(saved, monkeypatch)
             assert got["analysis"] == "as measured", name
 
 
-def test_a_digital_run_whose_reads_changed_is_analysed_on_opening_and_one_whose_limits_changed_is_not(saved, monkeypatch):
-    """The other page's digital run (the DAC check's page, not yet built on its presentation; Noise modulation was this
-    page until 0.13.0, Noise & hum until 0.12.0): a limit or the frequency axis is no input to a digital run's readings
-    (opened from its record); its band edge is (analysed again, as before: a path docs/api.md lists). Noise modulation,
-    built on its presentation since 0.13.0, opens as measured whatever changed, its recording never read on opening."""
+def test_a_digital_run_opens_as_measured_whatever_changed_its_recording_never_read_on_opening(saved, monkeypatch):
+    """The DAC check's page, built on its presentation since 0.14.0 (Noise modulation since 0.13.0, Noise & hum since
+    0.12.0): a limit, or its band edge, changed since the run: it opens as measured, its recording never read on opening
+    (the path docs/api.md lists for a digital run analysed again on opening has no page left)."""
     from app import engine as E
     c, ids = saved
     rid = ids["dac"]
@@ -83,13 +82,13 @@ def test_a_digital_run_whose_reads_changed_is_analysed_on_opening_and_one_whose_
     monkeypatch.setitem(E.ANALYSE, "nmod", lambda raw, s: calls.append("nmod") or c.session.run_record(ids["nmod"])["results"])
     monkeypatch.setattr(c.session, "raw", lambda r: object())
     c.patch_settings({"limits": {"on": True}})
-    c.open_run(rid)
-    assert calls == []
+    got = c.open_run(rid)
+    assert calls == [] and got["analysis"] == "as measured" and got["present"]["measurement"] == "dac"
     c.settings["dac"]["bandEdge"] = float(c.settings["dac"]["bandEdge"]) - 2000.0
-    c.open_run(rid)
-    assert calls == [1]
+    got = c.open_run(rid)
+    assert calls == [] and got["analysis"] == "as measured"
     got = c.open_run(ids["nmod"])
-    assert calls == [1] and got["analysis"] == "as measured" and got["present"]["measurement"] == "nmod"
+    assert calls == [] and got["analysis"] == "as measured" and got["present"]["measurement"] == "nmod"
 
 
 def test_analyse_again_now_always_analyses_with_the_lock_free_and_says_so_only_when_it_did(saved, monkeypatch):

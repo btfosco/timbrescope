@@ -62,7 +62,7 @@ CHECKS = {
     "readback": "readback", "rate": "rate", "level": "level", "word length (toggle)": "wordlength",
     "word length (sub-LSB tone)": "sublsb", "word length (dither)": "dither", "continuity": "continuity",
     "channels": "channels", "dop": "dop", "de-emphasis": "deemphasis", "bit for bit": "bitforbit",
-    "staircase monotonic": "staircase", "DSD profile check": "dsdprofile",
+    "staircase monotonic": "staircase", "DSD profile check": "dsdprofile", "lock and switching": "dsdlock",
 }
 # the run's own checks, by the id they are kept under, and the family each is a member of (a slip in the stream is
 # continuity's own evidence: one check, never two rows)
@@ -176,6 +176,8 @@ FAMILIES = {
              "run"),
     # app.dacanalyse._checks (not.built)
     "notbuilt": ("Readings not made yet", "Readings this version of the program does not make yet.", "run"),
+    # dac.meas.dsd.s11_lock (the DoP check again, on the run's DSD tones, as dac.pathcheck._dop makes it)
+    "dsdlock": ("DSD locks and stays locked", "DoP decoded on every DSD tone, with no moment of hiss.", "run"),
     # app.dacanalyse (part.unreadable, part.left)
     "parts": ("Every test signal analysed", "Whether each signal played was heard and analysed.", "run"),
 }
@@ -263,6 +265,9 @@ INFO = {
             "enough on that record. The readings it holds back are counted here.",
     "notbuilt": "Some readings of this measurement are not made by this version of the program. They are shown as "
                 "dashes and named here; nothing else of the run depends on them.",
+    "dsdlock": "The DoP check made again on the run's DSD tones: each decoded tone at its level, its noise held against "
+               "the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone "
+               "was not decoded, or lost lock; otherwise it says what could not be shown.",
     "parts": "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out "
              "of the run; one that could not be matched or analysed is named. Measure again to read them.",
 }
@@ -1190,7 +1195,142 @@ REASONS = {
                       "The right output missed the level set at the device."),
     "bound-straddles-limit": _r("inconclusive", "bound across the limit", "A bound over the limit settles no grade either way.",
                                 "A bound over the limit settles no grade either way."),
+    # the path checks' (dac.pathcheck), which keep no reason of their own: read from their own figures (path_reason)
+    "no-readback": _r("missing", "no read-back here", "Test files have no read-back: nothing reports what played.",
+                      "On the test-file route nothing reports the rate, format or volume that played."),
+    "readback-differs": _r("failed", "device reports otherwise", "The device reports another rate, format or volume than sent.",
+                           "The device's read-back differs from what was sent."),
+    "resampled": _r("failed", "path resampled", "The tone's image sits where another rate puts it.",
+                    "The rate-check tone's image sits where a converter at another rate puts it."),
+    "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
+                          "Neither the rate-check tone nor the 997 Hz reference came through."),
+    "image-ambiguous": _r("inconclusive", "a line near the image", "A line where another rate's image falls stands over the noise.",
+                          "Beside the image, a line stands where a resampled path's image would fall."),
+    "tone-past-reach": _r("missing", "past the capture's reach", "The rate-check tone lies above what this capture rate reads.",
+                          "The rate-check tone lies past what this capture rate reads, so its image can't be seen."),
+    "image-later": _r("inconclusive", "only a later image", "No first image, but one near a multiple of the rate.",
+                      "The first image is missing and one near a multiple of the rate stands out."),
+    "rate-tone-missing": _r("inconclusive", "rate-check tone missing", "The rate-check tone did not come through, so no image shows.",
+                            "The rate-check tone did not come through, so where its image falls can't be seen."),
+    "no-image": _r("missing", "no image seen", "The tone came through but no image of it was seen.",
+                   "The rate-check tone came through but no image of it was seen."),
+    "bits-unproven": _r("inconclusive", "later bits not shown", "The toggles past the bits shown could not be told in use.",
+                        "The toggles past the bits shown could not be told in use."),
+    "dithered-word-fits": _r("inconclusive", "a shorter word could fit", "A shorter word with dither would read the same.",
+                             "A path that dithers to a shorter word reads the same past the bits shown."),
+    "bits-short": _r("failed", "fewer bits in use", "Fewer bits move the output than the word sent.",
+                     "Fewer bits move the output than the word sent."),
+    "clean-not-proof": _r("inconclusive", "clean, not proof alone", "A clean tone also passes a path dithering to fewer bits.",
+                          "A clean tone below one bit also passes a path that dithers to a shorter word."),
+    "lowest-bits-changed": _r("failed", "lowest bits changed", "The tone below one bit came out gone, squared, distorted or moved.",
+                              "The tone below one bit came out gone, squared, distorted or at another level."),
+    "faint-harmonics": _r("inconclusive", "harmonics barely seen", "The tone's harmonics stand just over the noise.",
+                          "The tone below one bit came through with harmonics just over the noise."),
+    "level-unsure": _r("inconclusive", "level off, within noise", "The tone's level is off by less than the noise moves it.",
+                       "The tone below one bit came out off its level by less than the noise could move it."),
+    "tone-unseen": _r("inconclusive", "tone under the noise", "The tone sent could not be seen over the noise.",
+                      "The tone sent could not be seen over the noise."),
+    "dither-floor": _r("inconclusive", "noise of a dithered word", "Idle noise at a 16-bit dithered word's level: path or DAC?",
+                       "The idle noise sits at a 16-bit dithered word's level: the path's dither, or the DAC's own noise."),
+    "rounds-words": _r("failed", "path shortens words", "The low-level tones match one rule that shortens words.",
+                       "The low-level tones match one rule by which a path shortens words."),
+    "several-rules": _r("inconclusive", "more than one rule fits", "The low-level tones agree with more than one rule.",
+                        "The low-level tones agree with more than one way of shortening words."),
+    "no-rule-fits": _r("inconclusive", "no rule fits", "The low-level tones agree with no rule, nor show none.",
+                       "The low-level tones agree with no way of shortening words, nor show none."),
+    "signals-unread": _r("missing", "a signal not read", "Some of the low-level signals could not be read.",
+                         "Some of the low-level signals could not be read."),
+    "channels-crossed": _r("failed", "tone on the other input", "A tone sent on one channel arrived on the other.",
+                           "A tone sent on one channel arrived on the other input."),
+    "channels-mixed": _r("failed", "tone on both inputs", "A tone sent on one channel arrived on both inputs.",
+                         "A tone sent on one channel arrived on both inputs."),
+    "no-lock": _r("failed", "not locked to DoP", "A DSD tone was not decoded, or lost lock for a moment.",
+                  "A DSD tone was not decoded, or lost lock for a moment."),
+    "decode-unproven": _r("missing", "decode not proven whole", "Decoded tone not shown to match the stream as sent.",
+                          "The decoded tone could not be held against the stream as sent."),
+    "deemph-applied": _r("failed", "de-emphasis applied", "The response follows CD de-emphasis: something in the path applies it.",
+                         "The response follows 50/15 µs de-emphasis."),
+    "deemph-unclear": _r("inconclusive", "follows no known curve", "The response is neither flat nor CD de-emphasis.",
+                         "The response is neither flat nor 50/15 µs de-emphasis."),
+    "few-points": _r("missing", "no point where it shows", "No point of the response lies where de-emphasis shows.",
+                     "No point of the response lies where de-emphasis would show."),
+    "no-word": _r("inconclusive", "came back with no word", "The check came back without one of its four words.",
+                  "The check came back without one of its four words: no answer the program knows."),
+    "no-lowpass-run": _r("missing", "no low-pass comparison", "No reading was made through a low-pass in this run.",
+                         "No reading was made through a low-pass in this run."),
 }
+
+
+def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
+    """Why a path check that keeps no reason of its own (dac.pathcheck: the read-back, rate, word length, channels,
+    DoP and de-emphasis checks) is not confirmed, read from its own figures, each the branch of its producer that
+    made the word (a code of REASONS); None where its figures do not say (its own words, in its evidence, say why)."""
+    if word in ("confirmed", "noted", "not applicable") or not isinstance(f, dict):
+        return None
+    chans = [x for x in (f.get("channels") or {}).values() if isinstance(x, dict)] if isinstance(f.get("channels"), dict) else []
+    every = [f] + chans
+
+    def has(k: str) -> bool:
+        return any(x.get(k) not in (None, [], {}) for x in every)
+    if family == "readback":
+        return "no-readback" if f.get("route") == "files" else "readback-differs" if word == "failed" else None
+    if family == "rate":
+        if word == "failed":
+            return ("resampled" if has("elsewhereHz") or has("displacedHz") else
+                    "nothing-through" if any(x.get("toneSeen") is False and x.get("referenceSeen") is False for x in every) else None)
+        if f.get("beyondReach"):
+            return "tone-past-reach"
+        if word == "cannot tell":
+            return ("image-later" if has("laterImageHz") else
+                    "image-ambiguous" if has("displaced") or has("usbLineHz") or has("elsewhereHz") else
+                    "rate-tone-missing" if any(x.get("toneSeen") is False for x in every) else None)
+        return "no-image" if word == "not shown" and any(x.get("imageSeen") is False for x in every) else None
+    if family == "wordlength":
+        if word == "not shown" and set(f) == {"bitsInUse"}:
+            return "not-measured"
+        if word == "failed":
+            return "bits-short"
+        if word == "cannot tell":
+            return "dithered-word-fits" if any(x.get("ditheredFrom") is not None for x in chans) else "bits-unproven"
+        return None
+    if family == "sublsb":
+        ways = {str(x.get("way")) for x in every if x.get("way")}
+        if word == "failed":
+            return "lowest-bits-changed"
+        if word == "cannot tell":
+            for way, code in (("faint harmonics", "faint-harmonics"), ("level unsure", "level-unsure"),
+                              ("reduced with dither", "dither-floor"), ("clean", "clean-not-proof")):
+                if way in ways:
+                    return code
+            return "tone-unseen" if ways else None
+        return None
+    if family == "dither":
+        if word == "failed":
+            return "rounds-words"
+        if word == "cannot tell":
+            seen = f.get("seen") if isinstance(f.get("seen"), dict) else {}
+            if any(x.get("ditherFloor") for x in every):
+                return "dither-floor"
+            if not set(seen) >= {"harmonics", "shift", "offset", "plain", "sublsb"}:
+                return "signals-unread"
+            return "several-rules" if len(f.get("matches") or []) > 1 else "no-rule-fits"
+        return None
+    if family == "channels":
+        sides = [f.get(s) for s in ("left", "right") if isinstance(f.get(s), dict)]
+        if word == "failed":
+            return "channels-mixed" if any(x.get("ownSeen") and x.get("otherSeen") for x in sides) else "channels-crossed"
+        if word == "cannot tell":
+            return "tone-unseen"
+        return "not-measured" if word == "not shown" else None
+    if family in ("dop", "dsdlock"):
+        return "no-lock" if word == "failed" else "decode-unproven"
+    if family == "deemphasis":
+        return {"failed": "deemph-applied", "cannot tell": "deemph-unclear", "not shown": "few-points"}.get(word)
+    if family == "lowpass" and word == "not shown" and not f:
+        return "no-lowpass-run"
+    return None
+
+
 # the hover line of a label said without a reason of its own
 LABEL_TIPS = {"confirmed": "The check found what it should.", "failed": "The check found a fault.",
               "noted": "Noted after the run; it claims nothing either way.",

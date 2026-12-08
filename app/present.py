@@ -27,10 +27,12 @@ from dac import text as T
 
 V = 2
 DAC_ONLY = ("nmod", "oob", "lowlevel", "jtest")         # the measurement pages only a DAC plays (not its check page)
-PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend") + DAC_ONLY      # the pages the window draws from `present`
+CHECK = ("dac",)                                          # the DAC check page, "DAC: device and path" (app.present_check)
+PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend") + DAC_ONLY + CHECK     # the pages the window draws from `present`
 SWEEPS = ("tvf", "tvl", "xtalk")                         # ... of which the stepped sweeps (app.present_sweeps)
 TABLED = ("noise", "imd", "trend") + DAC_ONLY            # ... and those whose readings are rows of tables (app.present_pages)
-TONELESS = SWEEPS + TABLED                               # a DAC run's page that draws no one tone's spectrum (its parts
+#                                                          (the check page's are too, its own adapter's)
+TONELESS = SWEEPS + TABLED + CHECK                       # a DAC run's page that draws no one tone's spectrum (its parts
 #                                                          are no sine kept for display: nothing of its recording read)
 STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "limited by the analyzer",
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
@@ -39,6 +41,11 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
 VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "i", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
+# the path checks' faults (dac.pathcheck), each true of every branch that fails the check
+PATH_FAULTS = {"channels": "Channels crossed", "level": "Output level differs", "wordlength": "Fewer bits in use",
+               "sublsb": "Lowest bits changed", "dither": "Path shortens words", "rate": "Rate check failed",
+               "dop": "DoP not locked", "dsdlock": "DoP not locked", "deemphasis": "De-emphasis applied",
+               "readback": "Device reports otherwise"}
 FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
@@ -65,9 +72,13 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if m not in PAGES or not isinstance(res, dict):
         return None
     dac = bool(res.get("generic") or res.get("dac"))
-    if m in DAC_ONLY and not dac:
+    if (m in DAC_ONLY or m in CHECK) and not dac:
         return None                                 # (a page only a DAC plays: no presentation of a result that is none)
-    if m in SWEEPS:
+    if m in CHECK:
+        from . import present_check as PC
+        out = PC.check(res, got)
+        out["checks"] = dac_checks_named(PC.with_paths(res), got, out.get("stimuli") or [], out["figures"])
+    elif m in SWEEPS:
         from . import present_sweeps as SW
         out = SW.dac(m, res, got) if dac else SW.analogue(m, res, got)
         if dac:
@@ -98,6 +109,9 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if out["stopped"] == FLOOR_CANCELLED:             # every step was read: only the floor after them is left out
         out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
+    if m in CHECK:                                    # (the check page's verdict line and summary table, first on it)
+        from . import present_check as PC
+        out["summary"] = PC.summary(out, res)
     own = next((k for k in out.get("checks") or [] if k.get("family") == "own"), None)
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
     for f in out.get("figures") or []:
@@ -713,7 +727,7 @@ def page_procedures(page: str, res: Optional[Dict[str, Any]] = None) -> tuple:
         return _DAC_PROCS
     from . import dacanalyse as DA
     dsd = is_dsd(res)
-    if dsd and page in DAC_ONLY and f"{page}/dsd" in DA.PROCEDURES:
+    if dsd and (page in DAC_ONLY or page in CHECK) and f"{page}/dsd" in DA.PROCEDURES:
         page = f"{page}/dsd"
     return tuple(p for p in DA.PROCEDURES.get(page) or () if not p.startswith(("checks.", "turnback.", "path.")))
 
@@ -727,7 +741,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
     tests = record.get("testLevels") or {}
     l1 = d.get("l1Dbfs")
     stimuli = _dac_stimuli(tests, l1, record)
-    if page in DAC_ONLY:
+    if page in DAC_ONLY or page in CHECK:
         # (a page only a DAC plays: its parts named by what each is before anything of the record is named by them)
         from . import present_pages as PP
         PP.dac_stimulus_names(stimuli)
@@ -747,7 +761,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
                 by_key[k].append(dict(r, procedure=p.get("procedure"), _parts=_part_names((p.get("record") or {}).get("parts"))))
     headline = list(d.get("headline") or []) if page == "thd" else []
     cards = [k for k in headline] + [k for k in _DAC_CARDS if k not in headline and k in by_key] if page == "thd" else []
-    if page in DAC_ONLY:
+    if page in DAC_ONLY or page in CHECK:
         # (an older record's headline reading kept only in channels: a figure, from them, as its old tile gave it)
         order += [k for k in d.get("headline") or [] if k not in by_key and k not in order
                   and any(_ok(((res.get("channels") or {}).get(c) or {}).get(k)) for c in "LR")]
@@ -1221,7 +1235,7 @@ def _one_why(f: Dict[str, Any]) -> str:
     return "; ".join(f"{c}: {w}" for c, w in ws if w)
 
 
-WORD_CODES = ("floor", "square", "slow", "wide", "impulse", "staircase", "trunc")
+WORD_CODES = ("floor", "square", "slow", "wide", "impulse", "staircase", "trunc", "left", "right")
 
 
 def _by_name(text: str, named: Dict[str, str]) -> str:
@@ -1358,7 +1372,10 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict
                     any("held from" in str(w) for w in list(r.get("notes") or []) + [((r.get("standing") or {}).get("text") or "")])
                     for r in p.get("readings") or [] if f"{r.get('key')}|{r.get('channel') or ''}" in short)
                 item["heldUnder"] = min(held) if held and held_all else None
-            item.update(_said(NM.describe(fam, word, k.get("reason"), reasons)))
+            # (a path check keeps no reason of its own: the one its own figures say, where they say one)
+            # (and one that came back with none of the four words: no answer the program knows, never a word given it)
+            item.update(_said(NM.describe(fam, word, k.get("reason") or ("no-word" if k.get("word") not in VERDICTS else
+                                                                          NM.path_reason(fam, word, f)), reasons)))
             if item["label"] == "unrecorded" and recorded:
                 item.update(_said(NM.describe_unreasoned(word)))
             item.update(_family_said(fam, item, f))
@@ -1742,7 +1759,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         return len({str(a).replace(MINUS, "-") for a in r.get("at") or []}) <= 1
     failed = [(("A dropout" if one_record(r) else FAULT_NAMES[r["family"]])
                + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
-               if r["family"] in FAULT_NAMES else r["name"] + " failed" + (r["where"] or ""))
+               if r["family"] in FAULT_NAMES else (PATH_FAULTS.get(r["family"]) or r["name"] + " failed") + (r["where"] or ""))
               for r in rows_run + rows_tone if r["label"] == "failed"]
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [r["name"] for r in rows_run + rows_tone if r["label"] == "noted"]
@@ -1924,10 +1941,14 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
                         "rows": [r["id"]], "action": None})
             continue
         # a row that exists only because the fault happened (an analogue note on a fault) is named by the fault
-        head = r["name"] + (r["where"] or "") if r["family"] in NM.FAULT_NOTES else f"{r['name']} failed{r['where'] or ''}"
+        head = (r["name"] + (r["where"] or "") if r["family"] in NM.FAULT_NOTES else
+                PATH_FAULTS[r["family"]] + (r["where"] or "") if r["family"] in PATH_FAULTS else f"{r['name']} failed{r['where'] or ''}")
         n = clipped if r["family"] == "clipped" else 0
         shown = f"{n} reading{'s are' if n != 1 else ' is'} not the device's." if n else ""
-        text = " ".join(x for x in ((head + ":" if shown else head + "."), shown, r["do"]) if x)
+        # (a path check's fault, then what its reason says was found)
+        found = str(r.get("whyWords") or "") if r["family"] in PATH_FAULTS and not shown else ""
+        text = " ".join(x for x in ((head + ":" if shown or found else head + "."), shown,
+                                    (found[:1].lower() + found[1:]) if found else "", r["do"]) if x)
         out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text),
                     "head": head, "rows": [r["id"]], "action": None})
     own = next((k for k in checks if k.get("family") == "own"), None)
