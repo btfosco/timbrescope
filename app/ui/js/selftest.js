@@ -1959,29 +1959,31 @@
       return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
     def('tiles: one hidden, remembered, and all back', async () => {
-      await nav('wave');                                             // (the pages with cards have their own step)
+      // (since 0.16.0 every measurement page with a run is drawn from its presentation: Square & triangle's card chooser,
+      // Cards…, hides a card, the page remembers it, and it comes back)
+      await nav('wave');
       if (!QA.S.server.current.wave) await runOnce('wave');
-      // the run on show may still be arriving: count once it has stood still
       let n0 = -1, since = 0;
-      await until('the tiles to stand still', () => { const n = $$('#tiles .tile').length; if (n !== n0) { n0 = n; since = Date.now(); } return n > 0 && Date.now() - since > 800; });
+      await until('the cards to stand still', () => { const n = $$('#tiles .pc').length; if (n !== n0) { n0 = n; since = Date.now(); } return n > 1 && Date.now() - since > 800; });
+      const bar = () => (($('#tiles .cards-bar') || {}).textContent || '');
       await click('#tiles [data-act="tiles-edit"]');
-      await until('every tile with its button', () => $$('#tiles [data-act="tile-toggle"]').length === n0 && $('#tiles .tiles-bar'));
-      const key = $$('#tiles [data-act="tile-toggle"]')[1].dataset.key;
-      await click('#tiles [data-act="tile-toggle"][data-key="' + key + '"]');
-      await until('marked hidden', () => $('#tiles .tile.off') && !$('#tiles [data-act="tiles-all"]').disabled);
-      await click('#tiles .tiles-bar [data-act="tiles-edit"]');
-      await until('one tile fewer', () => $$('#tiles .tile').length === n0 - 1 && !$('#tiles [data-act="tile-toggle"]') && /1 hidden/.test($('#tiles .tiles-choose').textContent));
+      await until('every card with its button', () => $$('#tiles [data-act="present-card"]').length >= n0);
+      const fig = $$('#tiles [data-act="present-card"]')[1].dataset.fig, sel = '#tiles [data-act="present-card"][data-fig="' + CSS.escape(fig) + '"]';
+      await click(sel);
+      await until('marked hidden', () => $(sel) && $(sel).getAttribute('aria-pressed') === 'false');
+      await click('#tiles [data-act="tiles-edit"]');
+      await until('one card fewer', () => !$('#tiles .pc[data-fig="' + CSS.escape(fig) + '"]') && !$('#tiles [data-act="present-card"]') && /1 hidden/.test(bar()));
       await nav('thd');
       await nav('wave');
-      // judged by the page's own count of hidden tiles: the number of tiles can move while late results arrive
-      await until('the page remembers: 1 hidden', () => /1 hidden/.test(($('#tiles .tiles-choose') || {}).textContent || ''), 4000);
+      await until('the page remembers: 1 hidden', () => /1 hidden/.test(bar()), 4000);
       let kept = null;
-      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.wave; } catch (e) { /* private mode */ }
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).cardsOff.wave; } catch (e) { /* private mode */ }
       await click('#tiles [data-act="tiles-edit"]');
-      await click('#tiles [data-act="tiles-all"]');
-      await click('#tiles .tiles-bar [data-act="tiles-edit"]');
-      await until('all back', () => !/hidden/.test(($('#tiles .tiles-choose') || {}).textContent || '') && $$('#tiles .tile').length >= n0 - 1);
-      return key + ' hidden and back' + (kept ? ', kept as ' + kept.join() : '');
+      await until('its button', () => $(sel));
+      await click(sel);
+      await click('#tiles [data-act="tiles-edit"]');
+      await until('all back', () => $('#tiles .pc[data-fig="' + CSS.escape(fig) + '"]') && !/hidden/.test(bar()));
+      return fig + ' hidden and back' + (kept ? ', kept as ' + kept.join() : '');
     });
     def('the steps table sorted by a heading, and back', async () => {
       await nav('tvf');
