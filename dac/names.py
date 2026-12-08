@@ -1305,7 +1305,7 @@ REASONS = {
                          "Measure again with a low-pass between the DAC and the analyzer."),
     "not-played": _r("missing", "not played with this set", "The shorter set of path checks does not play this check.",
                      "The shorter set of path checks was chosen: this check was not played. Not a fault of the DAC.",
-                     "Choose Path checks: All to play it."),
+                     "Set Path checks to All to play what the shorter set leaves out."),
 }
 
 
