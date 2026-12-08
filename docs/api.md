@@ -2512,16 +2512,21 @@ below say, measurement by measurement, what is in it and which settings shape it
   reading's own notes or label give) and a figure's `table` and `rows`: Noise modulation `sigModNoise`, `noiseModLow`,
   `noiseModLowExpected`, tables `sigbands`, `lowbands` and `levels` (the levels played, from the procedure's record);
   Out of band `oobNoise`, `images`, `wideImage`, `stopAtten:1`, `passEdge`, `overloadLevel`, …, tables `images`,
-  `compression`, `peaks`; Low-level signals `lowtoneDbfs`, `lowtoneShape`, `staircaseSmallestStep`, `offsetToneSpread`,
-  `idleSpectrum:slow`, `truncWorst`, …, tables `staircase`, `offsets`, `idle`; J-test and jitter `jtest`,
+  `compression`, `peaks`; Low-level signals `lowtoneDbfs`, `staircaseSmallestStep`, `staircaseWorstError`,
+  `idleSpectrum:slow`, `truncWorst`, `offsetToneSpread`, …, tables `staircase`, `offsets`, `idle`; J-test and jitter `jtest`,
   `jtestControl`, `jitter`, `jitterSkirt:hi:<hz>`, …, tables `lines` (each line beside the tone, its offset from the
   tone, the J-test's and its control's level) and `skirts`, `pairs`; a DSD run of Out of band `ultra20to50k`,
-  `ultra40to100k`, `ultraReach`, `dsdFilterCut` (table `dsdfilter`), of Low-level signals `whose:h2`, `whose:h3`
-  (tables `whose`, `harmonics`, `harmonics3`). A table's cell reads as its card does; a time is in ps, ns or µs as the
+  `ultra40to100k`, `ultraReach`, `dsdFilterCut` (table `dsdfilter`), of Low-level signals `h2:-60`, `h3:-60`, `whose:h2`, `whose:h3`
+  (tables `whose`, `harmonics`, `harmonics3`); Noise modulation's levels table lists every level played, and the idle
+  noise is a table of its own (`idle`). A table's cell reads as its card does; a time is in ps, ns or µs as the
   report gives it. Every other reading is in `present.record`, procedure by procedure, as before. A stimulus is named
   by what it is ("20 kHz at −1 dBFS", "the J-test", "the tone on +0.5 of full scale"), where the name had said
   "digital zero" of a part with no level of its own. `present.views` lists the page's own views first, in the order of
-  its Graph setting, a view with nothing kept left out. Their result keys, their stored record and what the report and
+  its Graph setting, a view with nothing kept left out, Clock last; `views[].more` marks a view the window folds under
+  More. `present.missing[].measured` tells a card the run played and could give no figure for from one it never played;
+  `present.judgesOwn` says whether any reading of the page is of a kind its characterisation judges; a table's
+  `allRows` holds a note every row shares, its rows' notes then empty. A run of these pages whose stored result is
+  empty answers `noResults`, as one kept with none. Their result keys, their stored record and what the report and
   the CSV read are unchanged; the window no longer draws them with the tiles (`QA.DAC_HEADS` keeps the DAC check
   page's alone). On every page built on its presentation, a result's `appVersion` is the run's own record's where the
   project's list of runs keeps none (it was null there, which read as a run made before reasons were recorded).

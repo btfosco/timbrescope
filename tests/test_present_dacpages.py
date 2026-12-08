@@ -110,7 +110,7 @@ def test_the_cards_are_what_each_page_reads():
                                  "Sidebands as jitter, the largest", "Skirt as jitter, RMS, the high tone"]
     assert shown["dc_oob_dsd"] == ["Noise above the band, 20 kHz to 50 kHz", "Noise above the band, 40 kHz to 86.4 kHz",
                                    "Noise above the band, 20 kHz to 86.4 kHz", "The DSD filter's 3 dB point"]
-    assert shown["dc_lowlevel_dsd"] == ["Harmonic 2 at −60 dB SA-CD", "Harmonic 3 at −60 dB SA-CD",
+    assert shown["dc_lowlevel_dsd"] == ["Harmonic 2, the lowest level", "Harmonic 3, the lowest level",
                                         "Harmonic 2, its change between modulator profiles", "Harmonic 3, its change between modulator profiles"]
     assert all(len(s) <= 4 for s in shown.values())
     card = lambda n, i: next(f for f in every[n]["figures"] if f["id"] == i)            # noqa: E731
@@ -556,3 +556,14 @@ def test_the_signal_modulation_tone_is_named_by_its_frequency_at_half_the_band_e
     s = next(x for x in p["stimuli"] if x["id"] == "sigmod")
     assert s["name"] == "9.998 kHz at −5 dBFS", s["name"]
     assert "band's top" not in json.dumps(p, ensure_ascii=False) and "band's top" not in json.dumps(HELP["card_nmod_sig"])
+
+
+def test_a_dac_only_page_s_views_fold_only_beside_the_setting_s_own():
+    for name in CLEAN + DSD:
+        vs = pres(name)["views"]
+        assert vs[-1]["id"] == "clock" or not any(v["id"] == "clock" for v in vs), (name, [v["id"] for v in vs])
+        if any(v["more"] for v in vs):
+            assert any(not v["more"] and v["id"] != "clock" for v in vs), name
+    assert not any(v["more"] for v in pres("dc_lowlevel_dsd")["views"])
+    names = {v["id"]: v["name"] for v in pres("dc_oob")["views"]}
+    assert names["spectrum-hz-dbc"] == "Spectrum, dBc" and names["compression-hz-db-re-the-total"] == "Compression, residual"

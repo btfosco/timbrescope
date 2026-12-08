@@ -439,6 +439,7 @@
     return groups.map((g) => figuresTableHtml(page, p, g, way(g[0]) ? ['L→R', 'R→L'] : ['L', 'R'])).join('');
   };
   const figuresTableHtml = (page, p, figs, cols) => {
+    const compact = P.dacOnly(page);
     const body = figs.map((f) => {
       const per = f.per || {}, ks = Object.keys(per);
       // (a figure both channels share, LR, under each; one of another kind, R−L or a count, across the two, named)
@@ -450,8 +451,19 @@
       const st = Array.from(new Set(ks.map((k) => standWords(f, k)).filter(Boolean)));
       // (a page of tables: the card's own reason where it gives one, the weaker channel's, never both channels' at length)
       const why = p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : Array.from(new Set(ks.map((k) => (per[k] || {}).why).filter(Boolean)));
+      if (compact) {
+        // (a page only a DAC plays: each channel's place under its own figure, its standing and reason in one column, so
+        // the table fits the page's width with no sideways scroll)
+        const at = (c) => { const w = String(((per[c] || per.LR) || {}).where || '').replace(/^(read )?at /, ''); return w ? `<div class="ev-at">${escNb(w)}</div>` : ''; };
+        const cc = one ? cells : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}${at(c)}</td>`).join('');
+        const said = st.join('; ') + (why.length ? (st.length ? ': ' : '') + QA.present.named(page, P.public(why.join('; '))) : '');
+        return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cc}`, escNb(said)];
+      }
       return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
     });
+    if (compact) {
+      return `<table class="dt every compact"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(c)}</th>`).join('')}<th scope="col" class="what">How it stands</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
+    }
     // (a column that says nothing on this run is left out: never an empty "Read at" taking the width)
     const used = [1, 2, 3].map((i) => body.some((r) => String(r[i]).replace(/<[^>]*>/g, '').trim()));
     const heads = ['Read at', 'How it stands', 'Why'];

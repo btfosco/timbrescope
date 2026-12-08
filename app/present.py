@@ -187,7 +187,9 @@ _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 
 # a design section or a check's code where the words name a thing: said as the thing (the record itself keeps them)
-_SECTION_WORDS = ((re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"), "The comparison through a low-pass is required for DSD"),
+_SECTION_WORDS = ((re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"),
+                   "The comparison through a low-pass is required for DSD"),
+                  (re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"), "The comparison through a low-pass is required for DSD"),
                   (re.compile(r"\bthe gate of \d+(?:\.\d+)+ does not apply"), "the clock's gate does not apply"),
                   (re.compile(r"\(\d+(?:\.\d+)+ does not measure its response"), "(the characterisation does not measure its response"),
                   (re.compile(r"\b\d+(?:\.\d+)+ does not measure its response"), "the characterisation does not measure its response"),
@@ -900,7 +902,9 @@ def hoist_shared(record: List[Dict[str, Any]]) -> tuple:
             head, body = _note_parts(str(n))
             for c in body:
                 clauses.setdefault(c, set()).add(re.sub(r" \((?:left|right)\)$", "", head) or n)
-    shared = ([{"text": "Departs from " + t, "raw": t, "kind": "departure", "count": len(k)}
+    # (a departure said as a sentence of its own, the low-pass comparison DSD requires: never "Departs from" before it)
+    shared = ([{"text": t if t.startswith("The comparison through a low-pass") else "Departs from " + t, "raw": t,
+                "kind": "departure", "count": len(k)}
                for t, k in deps.items() if len(k) >= HOIST_MIN]
               + [{"text": _plain_list(t if re.match(r"^dB", t) else t[:1].upper() + t[1:]), "raw": t, "kind": "clause",
                   "count": len(k)} for t, k in clauses.items()
@@ -1192,6 +1196,9 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
                 o["name"] = base["name"] + ", " + (short[:1].lower() + short[1:] if not re.match(r"^d?B|^[A-Z]{2}", short) else short)
             # (what the Graph setting lists, and the clock, in the row; the rest folded under More, none lost)
             o["more"] = o["id"] not in own and o["id"] != "clock"
+        if not any(o["id"] in own for o in out):
+            for o in out:                              # (a run whose views are none of the setting's, a DSD run's: all in the row)
+                o["more"] = False
     return out
 
 

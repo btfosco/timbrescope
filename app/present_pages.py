@@ -1231,7 +1231,7 @@ DAC_NAMES = {
     "ultra20to50kSent": "The stream's own, 20 to 50 kHz", "ultra40to100kSent": "The stream's own, 40 to 100 kHz",
     "ultraReachSent": "The stream's own, 20 kHz to the capture's reach", "whose:h2": "Harmonic 2, its change between modulator profiles",
     "whose:h3": "Harmonic 3, its change between modulator profiles", "whoseOffsets": "Across small DC offsets",
-    "h2:-60": "Harmonic 2 at −60 dB SA-CD", "h3:-60": "Harmonic 3 at −60 dB SA-CD",
+    "h2:-60": "Harmonic 2, the lowest level", "h3:-60": "Harmonic 3, the lowest level",
     "jitter": "Sidebands as jitter, the largest", "jitterSkirt:hi:*": "Skirt as jitter, RMS, the high tone",
     "jitterSkirt:mid:*": "Skirt as jitter, RMS, the middle tone",
 }
@@ -2136,7 +2136,8 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
             for x in per.values():                       # (said as it is, on a run characterised or not)
                 if isinstance(x, dict) and x.get("standing") == "not judged":
                     x["why"] = NEVER_JUDGED_WHY
-                    x["whyWhole"] = "Not judged: " + NEVER_JUDGED_WHY + "; its characterisation has none to set beside it."
+                    x["whyWhole"] = ("Not judged: the analyzer's characterisation holds no figure of its own for this reading, "
+                                     "so there is nothing to set beside it.")
             if any(isinstance(x, dict) and x.get("standing") == "not judged" for x in per.values()):
                 f["why"] = NEVER_JUDGED_WHY
         if re.fullmatch(r"h[23]:-?\d+", f["id"]) and "h2" in by_id:
@@ -2196,7 +2197,7 @@ def _against(r: Dict[str, Any]) -> str:
 
 # the figures a DAC-only page never judges against the analyzer's own: its characterisation holds no figure for them
 NEVER_JUDGED = ("sigModNoise", "oobNoise", "oobNoiseReL2")
-NEVER_JUDGED_WHY = "the analyzer holds no figure of its own for this reading"
+NEVER_JUDGED_WHY = "nothing of the analyzer's own to judge by"
 
 
 def _card_where(fid: str, r: Dict[str, Any], rs: Dict[str, Dict[str, Any]], res: Dict[str, Any], c: str) -> str:
@@ -2207,8 +2208,7 @@ def _card_where(fid: str, r: Dict[str, Any], rs: Dict[str, Dict[str, Any]], res:
     if base == "sigModNoise":
         return "against the tone"
     if base == "wideImage":
-        m = re.search(r"the (\d+(?:\.\d+)?) Hz tone", notes)
-        return f"against the {_hz_name(float(m.group(1)))} tone" if m else "against the tone"
+        return "against the tone"                        # (its tone named beside the card's name)
     if base == "stopAtten":
         m = re.search(r"from (\d+(?:\.\d+)?) kHz to (\d+(?:\.\d+)?) kHz", notes)
         return (f"searched {_hz_name(float(m.group(1)) * 1000)} to {_hz_name(float(m.group(2)) * 1000)}" if m else "") + \
