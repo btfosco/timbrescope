@@ -1483,7 +1483,9 @@ def check_said(c: Dict[str, Any]) -> tuple:
         words = (f"{len(f.get('checked') or [])} of {len(parts)} records could show a slip of one frame, and none was "
                  f"flagged; {len(f.get('notChecked') or []) + len(f.get('notTimed') or [])} could not.")
     elif len(words) > SHORT_WORDS and c.get("word") != "failed":
-        cut = words[:SHORT_WORDS].rsplit(". ", 1)[0]
-        words = cut + ("." if not cut.endswith(".") else "") + " (shortened: the run's record keeps it whole)"
+        # (cut at a sentence's end, else at a word's with an ellipsis: never inside a word)
+        head = words[:SHORT_WORDS]
+        cut = head.rsplit(". ", 1)[0] if ". " in head else head.rsplit(" ", 1)[0].rstrip(",;:") + "…"
+        words = cut + ("." if not cut.endswith((".", "…")) else "") + " (shortened: the run's record keeps it whole)"
     head = d["word"] + (f" ({d['cell']})" if d["label"] not in ("confirmed", "failed", "unrecorded", "noted") and d["cell"] else "")
     return plain if fam else str(c.get("name") or "check"), head + (f": {words}" if words else ""), short

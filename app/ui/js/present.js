@@ -13,6 +13,7 @@
   const escNb = (t) => esc(t === null || t === undefined ? '' : t).replace(/([^\s<>;(]*\d) (dB SA-CD|dB FS peak|dB(?:V|u|c|FS|r|W|qps)?\b|LSB(?: RMS)?\b|[kM]?Hz\b|[mµnp]?V\/√Hz|[mµn]?V\b|[mµnp]?W\b|[mµnp]?s\b|[kM]?Ω|%|bits\b|ppm\/s\b|ppm\b|points\b|p-p\b)/g, '<span class="nw">$1 $2</span>');
   const V = 2;
   const CARDS = 8;
+  const NO_FIGURE = 'Measured, no figure';       // (a card the run read and could give no figure for, said one way everywhere)
   const P = (QA.present = {});
 
   // the presentation of the run on show, where this page is drawn from one
@@ -84,7 +85,10 @@
     const ids = (p.views || []).map((v) => v.id);
     // (a page only a DAC plays opens on the view its Graph setting names, as its picture and report draw it)
     const set = ((QA.DAC_VIEW_MAP || {})[page] || {})[((QA.settings() || {})[page] || {}).view];
-    const chosen = ui('presentView', page);
+    let chosen = ui('presentView', page);
+    // (a Graph chosen in the Display panel since the view was clicked ends that choice for good: the panel's later
+    // choices never bring it back)
+    if (P.dacOnly(page) && chosen && typeof chosen === 'object' && chosen.set !== ((QA.settings() || {})[page] || {}).view) { ui('presentView')[page] = null; chosen = null; }
     // (a page only a DAC plays: a view chosen of the run on show alone, else its Graph setting's; never the view chosen
     // of another run)
     // (and while the Graph setting stays what it was then: a Graph chosen in the Display panel since is the view)
@@ -441,6 +445,9 @@
   };
   const figuresTableHtml = (page, p, figs, cols) => {
     const compact = P.dacOnly(page);
+    // (a card the run read and could give no figure for: said in The figures as the line under the cards says it)
+    const noFig = {};
+    (p.missing || []).forEach((x) => { if (x.measured === true) noFig[x.id] = x; });
     const body = figs.map((f) => {
       const per = f.per || {}, ks = Object.keys(per);
       // (a figure both channels share, LR, under each; one of another kind, R−L or a count, across the two, named)
@@ -457,7 +464,8 @@
         // the table fits the page's width with no sideways scroll)
         const at = (c) => { const w = String(((per[c] || per.LR) || {}).where || '').replace(/^(read )?at /, ''); return w ? `<div class="ev-at">${escNb(w)}</div>` : ''; };
         const cc = one ? cells : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}${at(c)}</td>`).join('');
-        const said = st.join('; ') + (why.length ? (st.length ? ': ' : '') + QA.present.named(page, P.public(why.join('; '))) : '');
+        const st1 = noFig[f.id] ? [NO_FIGURE.toLowerCase()] : st;
+        const said = st1.join('; ') + (why.length ? (st1.length ? ': ' : '') + QA.present.named(page, P.public(why.join('; '))) : '');
         return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cc}`, escNb(said)];
       }
       return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
@@ -726,7 +734,7 @@
     const one = (xs) => xs.map((x) => (x.name || x) + (x.why && !/^not measured in this run$/i.test(x.why) ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', ');
     const noFig = gone.filter((x) => x.measured === true), notRun = gone.filter((x) => x.measured !== true);
     // (one block in the cards' grid, a line each: no gap of the grid between them)
-    const missing = noFig.length || notRun.length ? `<div class="pc-missing">${noFig.length ? `<div><b>Measured, no figure:</b> ${escNb(said(noFig))}</div>` : ''}`
+    const missing = noFig.length || notRun.length ? `<div class="pc-missing">${noFig.length ? `<div><b>${NO_FIGURE}:</b> ${escNb(said(noFig))}</div>` : ''}`
       + `${notRun.length ? `<div><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(notRun) : one(notRun))}</div>` : ''}</div>` : '';
     const allOpen = everyOpen(page);
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : p.mode.analysis === 'analysed again'

@@ -190,6 +190,8 @@ _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 _SECTION_WORDS = ((re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"),
                    "The comparison through a low-pass is required for DSD"),
                   (re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"), "The comparison through a low-pass is required for DSD"),
+                  (re.compile(r"\bK3 for DSD: not shown \(no low-pass comparison in this run\)"),
+                   "The comparison through a low-pass, required for DSD, was not made in this run"),
                   (re.compile(r"\bthe gate of \d+(?:\.\d+)+ does not apply"), "the clock's gate does not apply"),
                   (re.compile(r"\(\d+(?:\.\d+)+ does not measure its response"), "(the characterisation does not measure its response"),
                   (re.compile(r"\b\d+(?:\.\d+)+ does not measure its response"), "the characterisation does not measure its response"),
@@ -766,8 +768,9 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
                 elif unit is None:
                     per[c] = cell(None, "—", why="the result gave this figure without its unit", standing="not measured")
                 else:
+                    # (a DAC reading's cell, its unit in its text once, as the channel's own reading has it)
                     per[c] = cell(float(v), (f"{b} " if b in ("<", ">") else "") + T.num(float(v), unit, toward=T.TOWARD.get(b)), unit,
-                                  bound=b if b in ("<", ">") else None, standing="a bound" if b in ("<", ">") else None,
+                                  kind="dac", bound=b if b in ("<", ">") else None, standing="a bound" if b in ("<", ">") else None,
                                   why="a bound" if b in ("<", ">") else "")
         else:
             for r in rs:
@@ -784,8 +787,9 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
                 elif not unit:
                     per[c] = cell(None, "—", why="the result gave this figure without its unit", standing="not measured")
                 else:
+                    # (a DAC reading's cell, its unit in its text once, as the channel's own reading has it)
                     per[c] = cell(float(v), (f"{b} " if b in ("<", ">") else "") + T.num(float(v), unit, toward=T.TOWARD.get(b)), unit,
-                                  bound=b if b in ("<", ">") else None, standing="a bound" if b in ("<", ">") else None,
+                                  kind="dac", bound=b if b in ("<", ">") else None, standing="a bound" if b in ("<", ">") else None,
                                   why="a bound" if b in ("<", ">") else "")
         stim = _dac_stimulus_of(rs[0] if rs else {"key": k}, tests, l1)
         if stim is None and k.startswith("repeat:"):            # a repeat: the stimulus of the figure it repeats
@@ -887,7 +891,7 @@ _FIGURED = re.compile(r"[−-]\d|\d+(?:\.\d+)? ?k?Hz\b|\d+\.\d+ ?dB")
 def hoist_shared(record: List[Dict[str, Any]]) -> tuple:
     """What "Every reading" says once, above its tables: a departure from the standard repeated reading after reading,
     and a clause of the readings' notes repeated note after note, each with the number of readings it is said of (a
-    reading with four notes is one). The record itself is returned as it was: the window leaves these out where it
+    reading a channel; a reading with four notes is one). The record itself is returned as it was: the window leaves these out where it
     draws them ([records unchanged], [{text, raw, kind, count}])."""
     deps: Dict[str, set] = {}
     clauses: Dict[str, set] = {}
@@ -901,7 +905,9 @@ def hoist_shared(record: List[Dict[str, Any]]) -> tuple:
         for n in sec.get("notes") or []:
             head, body = _note_parts(str(n))
             for c in body:
-                clauses.setdefault(c, set()).add(re.sub(r" \((?:left|right)\)$", "", head) or n)
+                # (a reading a channel, as Every reading marks them and the notices count them: "(left)" and "(right)"
+                # two readings; one reading's several notes one)
+                clauses.setdefault(c, set()).add((si, head or n))
     # (a departure said as a sentence of its own, the low-pass comparison DSD requires: never "Departs from" before it)
     shared = ([{"text": t if t.startswith("The comparison through a low-pass") else "Departs from " + t, "raw": t,
                 "kind": "departure", "count": len(k)}
@@ -1134,12 +1140,15 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
     shown = ((display or {}).get("spectrum")) or {}
     names = {"spectrum": "Spectrum", "density": "Density", "checks": "Checks", "methods": "Methods", "clock": "Clock"}
     out = []
+    spectrum_keys: List[str] = []
     for vid, name in names.items():
         own = [vid] + (["spectrum-near", "spectrum-log"] if vid == "spectrum" else [])
         keys = [s.get("key") or "" for v in own for s in (views.get(v) or {}).get("series") or []]
         if not keys:
             keys = [s.get("key") or "" for p in procs for s in p.get("series") or [] if s.get("view") in own]
         kept = [s["id"] for s in stimuli if any(f":{s['id']}:" in k or k.endswith(f":{s['id']}") for k in keys)]
+        if vid == "spectrum":
+            spectrum_keys = keys
         per_stim = vid in ("spectrum", "density")
         if per_stim:
             per = {s["id"]: ("full" if vid == "spectrum" and shown.get(s["id"]) else "reduced" if s["id"] in kept else "none")
@@ -1162,7 +1171,9 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
             # place, a tone being the least of what it plays)
             # (and a page only a DAC plays: its spectrum is its procedure's own, drawn as the run kept it, never one tone's
             # capture: nothing of its recording is read for it)
-            if o["id"] == "spectrum" and (o["trace"] == "none" or page == "noise" or page in DAC_ONLY) and (views.get("spectrum") or {}).get("series"):
+            # (an older run's spectrum kept only by its procedure, "jtestSpectrum:L", no part in its key: the same)
+            if o["id"] == "spectrum" and (o["trace"] == "none" or page == "noise" or page in DAC_ONLY) and (
+                    (views.get("spectrum") or {}).get("series") or (page in DAC_ONLY and spectrum_keys)):
                 o.update(trace="reduced", stimuli=None, per=None, reduced=None)
         if page == "noise" or page in DAC_ONLY:
             out = [o for o in out if o["id"] != "kept"]
@@ -1828,7 +1839,7 @@ def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, 
     held, flagged = set(), set()
     for p in ((res or {}).get("dac") or {}).get("results") or []:
         for r in p.get("readings") or []:
-            row = (str(p.get("procedure")), str(r.get("key")))
+            row = (str(p.get("procedure")), str(r.get("key")), str(r.get("channel") or ""))
             if str(r.get("reason") or "").startswith("withheld") and uses(r.get("reason")):
                 held.add(row)
             elif r.get("value") is not None and any(GLITCH_NOTE in str(n) and uses(n) for n in r.get("notes") or []):

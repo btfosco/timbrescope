@@ -2098,7 +2098,8 @@
         const cur = () => (QA.S.server.current || {})[pg];
         await until('its tiles on ' + pg, () => QA.page() === pg && (QA.present && QA.present.of(pg) ? $('#tiles .pc, #tiles .pc-missing')
           : !cur() || (QA.S.results[pg] && QA.S.results[pg].runId === cur()) ? $('#tiles .tile, #tiles .pc') : null) || (QA.page() === pg && QA.DAC_ONLY.indexOf(pg) >= 0 && pg !== 'dac' && !cur()));
-        if (!$('#tiles .tile, #tiles .pc')) { skipped.push(pg); continue; }
+        // (passed over only where no run is on show: a page with its run on show and nothing read fails the step)
+        if (!$('#tiles .tile, #tiles .pc')) { if (cur()) bad.push(pg + ': run ' + cur() + ' on show, nothing of it read'); else skipped.push(pg); continue; }
         const box = $('#tiles');
         box.classList.remove('clamped');                                         // the readings past the first eight too
         box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';               // the least a tile is ever given (app.css)

@@ -1849,13 +1849,6 @@
     return sel;
   };
 
-  // a page only a DAC plays whose fetched result is another run's than the one on show (the new one still read, or
-  // unreadable): nothing of the run before is drawn, its view buttons neither
-  const staleDac = (page, r) => {
-    const cur = ((QA.S.server || {}).current || {})[page];
-    return ['nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 && !!r && !!cur && !!r.runId && r.runId !== cur;
-  };
-
   function model0(page, view, cvId) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
@@ -1865,7 +1858,6 @@
     const r = live ? live : QA.S.results[page];
     const res = r ? r.results : null;
     if (!res) return null;
-    if (!live && staleDac(page, r)) return null;      // (another run being read, or not readable: never the run before drawn as it)
     const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
     if (!live && QA.present && QA.present.dac(page)) {
       if (view) return null;                         // a second pane: not drawn beside one tone of a DAC run
@@ -2502,7 +2494,7 @@
       legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${off ? ' (not drawn here: ' + esc(off.why) + ')' : ''}${loaded ? '' : ' …'} ✕</button>`);
     });
     let views = '';
-    const gres = res && QA.isGeneric(res) && !(r && !live && staleDac(page, r)) ? res : null;
+    const gres = res && QA.isGeneric(res) ? res : null;
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     // a DAC's generic result: its own views, whatever the page's setting offers
     if (gres && QA.present && QA.present.dac(page)) views = QA.present.viewSeg(page);

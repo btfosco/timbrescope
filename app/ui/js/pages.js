@@ -338,6 +338,10 @@
         + (L && L.of ? ' · ' + L.averaged + ' of ' + L.of + ' averaged' : '');
     }
     const r = QA.S.results[page];
+    // (another run on show than the one these results are of, while it is read or once it could not be: that run, never
+    // the run before's number, format or flags)
+    const cur = (st.current || {})[page];
+    if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · analysing…');
     const res = r && r.results;
     if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results: Analyse again now reads its recording';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);

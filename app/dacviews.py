@@ -699,7 +699,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         e = e if isinstance(e, dict) else {}
         desc = _first(e.get("description"), e.get("kind"))
         notes = [str(x) for x in (e.get("notes") or ())]
-        row(f"Signal {n}", "; ".join(x for x in (str(desc or ""), " ".join(notes)) if x) or None)
+        row(f"Signal {n}", "; ".join(x for x in (_signal_words(str(desc or ""), notes), " ".join(notes)) if x) or None)
         if e.get("digest") or e.get("digestAsMade"):
             dg, made = e.get("digest"), e.get("digestAsMade")
             if dg and made and dg != made:
@@ -1098,7 +1098,11 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
                 rd = [r for c in ("L", "R") for r in [(((figs.get("readings") or {}).get(k) or {}).get(c))] if isinstance(r, dict)]
                 unit = next((str(r.get("unit")) for r in rd if r.get("unit")), "V" if k == "sacdV" else "")
                 label = next((str(r.get("label")) for r in rd if r.get("label")), k)
-                each = ", ".join(f"{T.num(_finite(x[c]), unit)} ({c})" for c in ("L", "R") if _finite(x.get(c)) is not None)
+                # (a bound with its sign, rounded outward, as the reading stored it)
+                bound = {c: str((((figs.get("readings") or {}).get(k) or {}).get(c) or {}).get("bound") or "") for c in ("L", "R")}
+                each = ", ".join((f"{bound[c]} " if bound[c] in ("<", ">") else "")
+                                 + f"{T.num(_finite(x[c]), unit, toward=T.TOWARD.get(bound[c]))} ({c})"
+                                 for c in ("L", "R") if _finite(x.get(c)) is not None)
                 if each:
                     got.append(f"{label}: {each}")
             out.append(f"{name}, " + ("; ".join(got) if got else "no figure"))
@@ -1123,6 +1127,23 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         if w:
             rows.append([_words(_key_name(k, top=True)), _words(w), ""])
     return rows
+
+
+# a signal's parameters as its stored description names them in code ("(offset_lsb 4190000)"), said in words
+_PARAM_WORDS = {"offset_lsb": lambda v: f"offset {v} LSB", "record_s": lambda v: f"record {v} s",
+                "under_tone": lambda v: "under a tone" if v == "True" else "alone"}
+
+
+def _signal_words(desc: str, notes: Sequence[str]) -> str:
+    """A signal's stored description as the record prints it: its parameters in words, never their code names; and a
+    signal its notes say is undithered whatever the spec asks never said to carry the spec's dither."""
+    def one(m: "re.Match") -> str:
+        k, v = m.group(1), m.group(2).strip()
+        return "(" + (_PARAM_WORDS[k](v) if k in _PARAM_WORDS else f"{k.replace('_', ' ')} {v}") + ")"
+    desc = re.sub(r"\(([a-z]+(?:_[a-z]+)+) ([^()]*)\)", one, desc)
+    if any(str(x).startswith("Undithered whatever the spec asks") for x in notes):
+        desc = desc.replace(", TPDF dither,", ", undithered,")
+    return desc
 
 
 def _notes_of(readings: Iterable[dict]) -> List[str]:

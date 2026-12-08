@@ -4270,3 +4270,43 @@ def test_a_check_s_words_kept_by_an_earlier_run_lose_their_section_number_and_pi
     c, ctl, tmp = app
     got = run(tmp, c, ctl, "return [QA.present.plain(\"The low-level signals of 6.2's third way: not measured in this run.\"), QA.present.plain('timed by the pilots around them; the second pilot lands')];")
     assert got == ["The low-level signals of the dither check: not measured in this run.", "timed by the timing tones around them; the second timing tone lands"], got
+
+
+def test_a_results_reply_for_another_run_is_asked_again_a_few_times_then_said_unreadable_and_an_old_page_never_returns(app):
+    """A reply for another run than the one on show is asked again with the limit a failed request has (five times,
+    later each time), then the page says the run could not be read: never at once and without end. And a state that
+    still shows the page before, delivered after this window asked for another, never puts the page before back; a
+    state that shows the page asked for ends that, and the next state's page is the page."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A DAC")
+    st = ctl.state()
+    ans = window_js_async(tmp, """
+      var timers = [], gets = 0;
+      setTimeout = function (f, ms) { timers.push(f); return timers.length; };
+      QA.render = function () {};
+      QA.report = function () {};
+      QA.S.server.view = { page: 'oob' }; QA.S.server.current = QA.S.server.current || {}; QA.S.server.current.oob = 'r0001';
+      QA.get = function (p) { if (p === '/api/v1/results/oob') { gets += 1; return Promise.resolve({ runId: 'r0002', results: { generic: 'dac' } }); } return new Promise(function () {}); };
+      QA.syncResults('oob');
+      for (var i = 0; i < 20; i++) { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); var t = timers.shift(); if (t) t(); }
+      for (var j = 0; j < 10; j++) await Promise.resolve();
+      var asked = gets, failed = (QA.S.resultsFailed || {}).oob, left = timers.length;
+      // a page asked for, and states that still show the page before
+      QA.put = function (p, v) { return Promise.resolve({ page: v.page }); };
+      var s0 = JSON.parse(JSON.stringify(QA.S.server)); s0.view = { page: 'thd' }; s0.rev = 10;
+      QA.applyState(s0);
+      var nav = QA.actions['nav']({ dataset: { page: 'imd' } });
+      var late = JSON.parse(JSON.stringify(s0)); late.rev = 11;
+      QA.applyState(late);
+      var during = QA.S.server.view.page;
+      await nav;
+      var late2 = JSON.parse(JSON.stringify(s0)); late2.rev = 12;
+      QA.applyState(late2);
+      var after = QA.S.server.view.page;
+      var shows = JSON.parse(JSON.stringify(s0)); shows.rev = 13; shows.view = { page: 'imd' };
+      QA.applyState(shows);
+      var other = JSON.parse(JSON.stringify(s0)); other.rev = 14; other.view = { page: 'noise' };
+      QA.applyState(other);
+      done({ asked: asked, failed: failed, left: left, during: during, after: after, then: QA.S.server.view.page });""", st, c.schema())
+    assert ans["asked"] == 6 and ans["failed"] == "r0001" and ans["left"] == 0, ans
+    assert ans["during"] == "thd" and ans["after"] == "imd" and ans["then"] == "noise", ans

@@ -13,6 +13,7 @@ the four words of a path check [design 6]; the standings in words [design 11.2];
 [design 9.1] or, for DSD, from 0 dB SA-CD and the DSD-to-PCM offset [design 9.2]; the products of the peaks test
 read as the change from the lower copy [design 10.2 X12; design errata E14]. The rest is the program's own window
 [design 12.7]; the expected volts and words are worked here from the readings given."""
+import html
 import json
 import re
 
@@ -776,10 +777,50 @@ def test_a_view_chosen_on_one_run_is_never_the_next_run_s_and_the_run_before_is_
           " QA.present.choose('nmod', other); var c1 = QA.present.view('nmod');"
           " var lab = Object.keys(map).filter(function (k) { return map[k] !== set0; })[0]; QA.S.server.settings.nmod.view = lab;"
           " var d = QA.present.view('nmod'); QA.S.server.settings.nmod.view = Object.keys(map).filter(function (k) { return map[k] === set0; })[0];"
+          # (the panel's choice back to the setting the click was made under: the clicked view never comes back)
+          " var e = QA.present.view('nmod');"
           " QA.S.server.current.nmod = 'r0003'; QA.graph.invalidate(); QA.graph.render('nmod'); var M = QA.graph.model('nmod');"
-          " return { other: other, set0: set0, a: a, b: b, c: c1, d: d, want: map[lab], model: !!M,"
+          " var line = QA.pages.runLine('nmod');"
+          " return { other: other, set0: set0, a: a, b: b, c: c1, d: d, e: e, line: line, want: map[lab], model: !!M,"
           " head: document.getElementById('graphHead').innerHTML, errors: QA.errors };")
     ans = window(tmp, js, ctl.state(), c.schema())
     assert ans["other"] and ans["errors"] == [], ans
     assert ans["a"] == ans["other"] and ans["b"] == ans["set0"] and ans["c"] == ans["other"] and ans["d"] == ans["want"], ans
+    assert ans["e"] == ans["set0"], ans
+    # (while run r0003 is read, the run line names it, never the run before's number)
+    assert ans["line"].startswith("Run r0003 · analysing") and "r0002" not in ans["line"], ans["line"]
     assert not ans["model"] and 'data-act="present-view"' not in ans["head"] and 'data-act="dac-view"' not in ans["head"], ans
+
+
+def test_a_reading_kept_only_in_channels_reads_its_unit_once_on_the_card_and_in_detail(app):
+    """An older record's channel figure, kept in channels and its bound in channelBounds, converted to ps as the other
+    channel's: "< 9.6 ps", never "< 9.6 ps ns"."""
+    import test_present_dacpages as TP
+    c, ctl, tmp = app
+    r = TP.rec("dc_jtest")
+    d = r["results"]["dac"]
+    key = next(x["key"] for p in d["results"] for x in p["readings"] if x["key"].startswith("jitterSkirt:hi:") and x["key"].count(":") == 2)
+    p = next(q for q in d["results"] if any(x["key"] == key for x in q["readings"]))
+    old = next(x for x in p["readings"] if x["key"] == key and x["channel"] == "R")
+    p["readings"] = [x for x in p["readings"] if not (x["key"] == key and x["channel"] == "R")]
+    r["results"]["channels"].setdefault("R", {})[key] = old["value"]
+    d.setdefault("channelBounds", {}).setdefault("R", {})[key] = "<"
+    got = {"runId": "r0001", "results": r["results"], "present": TP.pres("dc_jtest", r), "analysis": "as measured"}
+    js = ("QA.S.results.jtest = " + json.dumps(got) + "; QA.S.server.view.page = 'jtest'; QA.S.server.current.jtest = 'r0001';"
+          " QA.S.ui.presentDetail = { jtest: { run: 'r0001', fig: " + json.dumps(key) + " } };"
+          " return { html: QA.tiles('jtest') };")
+    ans = window(tmp, js, ctl.state(), c.schema())
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", ans["html"])))
+    assert "ps ns" not in text and re.search(r"< 9\.6 ps", text), re.findall(r".{40}ps ns.{10}", text)[:4]
+
+
+def test_a_card_measured_with_no_figure_is_said_one_way_above_the_cards_and_in_the_figures(app):
+    import test_present_dacpages as TP
+    c, ctl, tmp = app
+    got = {"runId": "r0001", "results": TP.rec("dc_jtest")["results"], "present": TP.pres("dc_jtest"), "analysis": "as measured"}
+    js = ("QA.S.results.jtest = " + json.dumps(got) + "; QA.S.server.view.page = 'jtest'; QA.S.server.current.jtest = 'r0001';"
+          " QA.S.ui.presentDetail = { jtest: { run: 'r0001', fig: '*' } }; return { html: QA.tiles('jtest') };")
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", window(tmp, js, ctl.state(), c.schema())["html"])))
+    assert "Measured, no figure: Sidebands as jitter, the largest" in text, text[:400]
+    row = re.search(r"Sidebands as jitter, the largest — — ([^.]*?)(?: Skirt| $)", text)
+    assert row and row.group(1).startswith("measured, no figure") and "not measured" not in row.group(1), row and row.group(1)

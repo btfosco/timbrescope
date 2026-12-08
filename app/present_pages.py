@@ -2060,6 +2060,7 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
             reads.setdefault(str(r.get("key")), {}).setdefault(str(r.get("channel") or "LR"), r)
     by_id = {t["id"]: t for t in tables}
     judged = judges_own(res)
+    bands: Dict[str, str] = {}
     for f in figs:
         rs = reads.get(f["id"]) or {}
         tid, fam = CARD_TABLE.get(f["id"], CARD_TABLE.get(f["id"].split(":")[0], (None, None)))
@@ -2153,10 +2154,14 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
             if any(isinstance(x, dict) and x.get("why") == "its characterisation holds no figure for this one" for x in per.values()):
                 f["why"] = "its characterisation holds no figure for this one"
         if f["id"].startswith("ultra"):
-            # (a band of the stream's noise by its frequencies as read, cut at the capture's reach: never "its lower part")
+            # (a band of the stream's noise by its frequencies as read, cut at the capture's reach: never "its lower part";
+            # the stream's own as sent through the same band, named by its output reading's band)
             band = {str((x or {}).get("where") or "") for x in per.values()} - {""}
+            if f["id"].endswith("Sent") and not band and f["id"][:-4] in bands:
+                band = {bands[f["id"][:-4]]}
             if len(band) == 1:
-                f["name"] = ("The stream's own, " if f["id"].endswith("Sent") else "Noise above the band, ") + band.pop()
+                bands[f["id"]] = b1 = band.pop()
+                f["name"] = ("The stream's own, " if f["id"].endswith("Sent") else "Noise above the band, ") + b1
                 for x in per.values():
                     if isinstance(x, dict):
                         x.pop("where", None)

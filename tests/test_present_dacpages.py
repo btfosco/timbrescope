@@ -529,7 +529,9 @@ def test_a_merged_card_says_only_what_holds_for_both_channels():
 def test_a_dropout_counts_its_records_and_its_readings_whatever_the_minus_sign():
     p = pres("dc_lowlevel_dsd")
     n = p["notices"][0]["text"]
-    assert n.startswith("A dropout at 1 kHz at −30 dB SA-CD") and re.search(r"\b\d+ readings use this record; they are withheld", n), n
+    # (each channel's reading as Every reading marks it: 19, 2 and 12 withheld across three procedures)
+    assert n.startswith("A dropout at 1 kHz at −30 dB SA-CD") and "33 readings use this record; they are withheld" in n, n
+    assert "24 readings use this record; they are kept" in pres("dx_nmod_drop2")["notices"][0]["text"]
     assert p["checkTable"]["failedNames"] == ["A dropout at 1 kHz at −30 dB SA-CD"]
 
 
@@ -576,3 +578,39 @@ def test_what_was_measured_with_no_figure_is_said_apart_from_what_was_never_play
     assert m["jitter"]["measured"] is True                              # (read, and no pair passed every check)
     m = {x["id"]: x for x in pres("dc_nmod")["missing"]}
     assert {x["why"] for x in m.values()} == {"the weak tones could not be timed on this route"} and all(x["measured"] for x in m.values())
+
+
+# -- the closing patch ---------------------------------------------------------------------------------------------------
+
+def test_an_older_j_test_record_s_spectrum_kept_only_by_its_procedure_keeps_its_view():
+    r = rec("dc_jtest")
+    r["results"]["graph"]["views"].pop("spectrum", None)
+    assert [s["key"] for q in r["results"]["dac"]["results"] for s in q.get("series") or [] if s.get("view") == "spectrum"] \
+        == ["jtestSpectrum:L", "jtestSpectrum:R"]
+    assert "spectrum" in [v["id"] for v in pres("dc_jtest", r)["views"]]
+
+
+def test_a_dsd_rate_row_keeps_a_stored_bound_s_sign():
+    r = rec("dc_oob_dsd")
+    figs = r["results"]["dac"]["record"]["dsdRateFigures"]
+    rate = next(iter(figs))
+    for c in "LR":
+        figs[rate]["readings"]["ultra40to100k"][c]["bound"] = ">"
+    row = next(x for s in pres("dc_oob_dsd", r)["record"] for x in s["rows"] if x[0] == "Figures at each DSD rate")
+    assert "> −37.8 dB SA-CD (L), > −37.7 dB SA-CD (R)" in row[1], row
+
+
+def test_the_stream_s_own_is_named_by_the_band_it_was_read_over():
+    names = {f["id"]: f["name"] for f in pres("dc_oob_dsd")["figures"]}
+    assert names["ultra40to100kSent"] == "The stream's own, 40 kHz to 86.4 kHz", names
+    assert names["ultraReachSent"] == "The stream's own, 20 kHz to 86.4 kHz", names
+
+
+def test_every_reading_s_words_are_whole_with_no_code_name_and_no_dither_an_undithered_signal_never_had():
+    s = json.dumps(pres("dc_oob_dsd")["record"], ensure_ascii=False)
+    assert "jitter a." not in s and "for DSD: not shown" not in s and "was not made in this run" in s
+    rows = [x for sec in pres("dc_lowlevel")["record"] for x in sec["rows"] if str(x[0]).startswith("Signal ")]
+    said = json.dumps(rows, ensure_ascii=False)
+    assert not re.search(r"\b[a-z]+_[a-z_]+\b", said), re.findall(r".{20}\b[a-z]+_[a-z_]+\b.{10}", said)
+    assert all(", TPDF dither," not in x[1] for x in rows if "Undithered whatever the spec asks" in x[1]), rows
+    assert any("(offset 4190000 LSB)" in x[1] for x in rows) and any("(record 8 s)" in x[1] for x in rows)

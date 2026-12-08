@@ -215,7 +215,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
     assert not re.search(r"\b(Samples lost|Dropout found|the player)\b", t), t
     # the readings that hold that record, counted as "Every reading" counts them: a reading a row, both channels in it
     # (changed on purpose: it counted each channel, 36 beside the record's 18)
-    assert "18 readings use this record; they are kept; their notes say so." in t, t
+    assert "36 readings use this record; they are kept; their notes say so." in t, t
     assert "Measure again" in t
     r = next(r for r in p["checkTable"]["run"] if r["label"] == "failed")
     assert "does not show which of them" in r["do"] and "cable" in r["do"]
@@ -233,7 +233,7 @@ def test_a_failed_stream_says_what_was_found_where_what_it_touches_and_the_first
 
 def test_the_readings_a_failed_record_touches_are_counted_for_that_record_and_both_kinds_said():
     p = PR._touched(ux("a")["results"], ["t0 one range up"])
-    assert p == {"withheld": 0, "flagged": 18}                     # a reading a row, as Every reading counts (on purpose)
+    assert p == {"withheld": 0, "flagged": 36}                     # a reading a channel, as Every reading marks and counts them
     assert PR._touched(ux("a")["results"], ["t1"]) == {"withheld": 0, "flagged": 0}
 
 
@@ -412,7 +412,7 @@ def test_one_capture_named_two_ways_is_one_record_and_records_that_differ_leave_
     n3 = next(x for x in PR.present("thd", dict(got, results=res3))["notices"] if x["level"] == "bad")
     assert n3["text"].startswith("Dropouts in 2 records."), n3["text"]
     assert PR.present("thd", got)["notices"][0]["text"].startswith(
-        "A dropout at 0 dBFS on the +18 dBV range: a splice in the samples. 18 readings use this record; they are kept; their notes say so.")
+        "A dropout at 0 dBFS on the +18 dBV range: a splice in the samples. 36 readings use this record; they are kept; their notes say so.")
 
 
 def test_the_two_ranges_cell_says_what_is_true_beside_its_table_and_thresholds_are_about():

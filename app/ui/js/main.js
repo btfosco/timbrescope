@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let rev = -1;
-  let viewRev = null;                                         // the state's rev when this window last put a page on show
+  let viewAsked = null;                                       // the page this window last asked for, until a state shows it
   QA.S.log = [];
   QA.S.cal = null;
   QA.S.ui.filmAll = false;
@@ -271,11 +271,15 @@
     };
   };
 
+  QA.applyState = (st) => onState(st);                          // (for the window's tests: a state as the long poll brings it)
   function onState(st) {
     const prev = QA.S.server;
     // (a state the server made before this window put another page on show, delivered after it: its view is the one
     // before, never put back over the one asked for; a state made since says the view itself)
-    if (prev && prev.view && st.view && viewRev !== null && typeof st.rev === 'number' && st.rev <= viewRev && st.view.page !== prev.view.page) st.view = prev.view;
+    if (viewAsked && st.view) {
+      if (st.view.page === viewAsked) viewAsked = null;
+      else if (prev && prev.view) st.view = prev.view;
+    }
     QA.S.server = st;
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
     rev = st.rev;
@@ -391,8 +395,10 @@
       // a reply for a selection since left (another run, another mode, a setting changed meanwhile) is dropped
       if (resultsKey(QA.S.server, page) !== key || (r.runId && r.runId !== QA.S.server.current[page])) {
         if (inflight[page] === key) delete inflight[page];
-        // (the selection moved while it was asked: the page on show asks again now, never waits for the next state)
-        if (QA.S.server.view && QA.S.server.view.page === page) syncResults(page);
+        // (the selection moved while it was asked, or the reply is another run's: asked again, as a failed request is,
+        // a few times; then the page says the run could not be read)
+        askAgain(page, cur, failed);
+        QA.render();
         return;
       }
       // (a run that kept no results stays what is on show: the page says so and offers its recording to be read)
@@ -402,14 +408,22 @@
       if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; QA.render(); } }).catch(() => {});
     } catch (e) {
       QA.report('results', e); failed[page] = cur;      // the page says the run couldn't be read, and asks again shortly
-      const n = (retries[page] = (retries[page] || 0) + 1);
-      if (n <= 5) setTimeout(() => { if (QA.S.server && QA.S.server.view && QA.S.server.view.page === page && QA.S.resultsKey[page] !== resultsKey(QA.S.server, page)) syncResults(page); }, 500 * n);
+      askAgain(page, cur, failed);
     }
     if (QA.S.resultsKey[page] === key) retries[page] = 0;
     if (inflight[page] === key) delete inflight[page];
     QA.render();
   }
   const retries = {};
+  // one limit for asking again, whatever the reason: five times, a little later each time, while the page is on show
+  // and its results are not yet the selection's; past it, the page says the run could not be read
+  const askAgain = (page, cur, failed) => {
+    const n = (retries[page] = (retries[page] || 0) + 1);
+    if (n > 5) { failed[page] = cur; return; }
+    setTimeout(() => { if (QA.S.server && QA.S.server.view && QA.S.server.view.page === page && QA.S.resultsKey[page] !== resultsKey(QA.S.server, page)) syncResults(page); }, 500 * n);
+  };
+  QA.askAgainLimit = 5;
+  QA.syncResults = (page) => syncResults(page);                 // (for the window's tests: a page's results asked for)
 
   // A zoomed spectrum: the stretch on show, fetched at full resolution (once per run and box).
   const zoomBusy = {};
@@ -655,8 +669,9 @@
   // -- actions -----------------------------------------------------------------------------------------------------------------
   const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
   async function setView(v) {
-    viewRev = rev;
+    viewAsked = v.page === 'project' ? 'session' : v.page;
     const r = await call(() => QA.put('/api/v1/view', v));
+    if (!r) viewAsked = null;                                    // (refused: the states say the page again)
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
