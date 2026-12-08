@@ -295,33 +295,44 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         inv = (LP[keys[0]] or {})
         read_as = ("read as −T, the inversion taken out" if inv.get("inverted") else "read as T: a broken loop") + (
             "; unclear: the band's phase sits near ±90°, so the inversion may be read wrong" if inv.get("inversionUnclear") else "")
-        figs.append(_fig("loop1k", "Loop gain at 1 kHz", {lab(c): (PR.cell(LP[c]["loop1k"], _sg(LP[c]["loop1k"], 1), "dB", "db", standing="measured",
-                                                                            where=f"feedback {_m(LP[c]['feedback1k'], 1)} dB" if _ok(LP[c].get("feedback1k")) else "")
+        figs.append(_fig("loop1k", "Loop gain at 1 kHz", {lab(c): (PR.cell(LP[c]["loop1k"], _sg(LP[c]["loop1k"], 1), "dB", "db", standing="measured")
                                                                     if _ok((LP[c] or {}).get("loop1k")) else dash("no reading")) for c in keys},
                          False, 5, detail=[["The loop", read_as]]))
+        figs.append(_fig("feedback1k", "Feedback at 1 kHz", {lab(c): (PR.cell(LP[c]["feedback1k"], _m(LP[c]["feedback1k"], 1), "dB", "db", standing="measured")
+                                                                     if _ok((LP[c] or {}).get("feedback1k")) else dash("no reading")) for c in keys},
+                         False, 5.1, detail=[["The loop", read_as]]))
         figs.append(_fig("closest", "Closest to −1", {lab(c): (PR.cell(LP[c]["closest"]["dist"], _m(LP[c]["closest"]["dist"], 2), "", "ratio", standing="measured",
-                                                                       where=f"at {_hz(LP[c]['closest'].get('hz'))}, peaking {_sg(LP[c]['closest'].get('peakingDb'), 0)} dB")
+                                                                       where=f"at {_hz(LP[c]['closest'].get('hz'))}")
                                                                if _ok(((LP[c] or {}).get("closest") or {}).get("dist")) else dash("no reading")) for c in keys},
                          False, 6, detail=[["Comfortable", "over 0.7; under 0.4 rings"]]))
+        figs.append(_fig("peaking", "Peaking at the closest point", {lab(c): (PR.cell(LP[c]["closest"]["peakingDb"], _sg(LP[c]["closest"]["peakingDb"], 0), "dB", "db",
+                                                                                      standing="measured", where=f"at {_hz(LP[c]['closest'].get('hz'))}")
+                                                                              if _ok(((LP[c] or {}).get("closest") or {}).get("peakingDb")) else dash("no reading")) for c in keys},
+                         False, 6.1))
         order = 6.0
 
     # -- the gain, or L over R: what the response is read against
     mt = res.get("match") if isinstance(res.get("match"), dict) else None
     both = rel or ("L" in _played(res) and "R" in _played(res))
     mt = mt if both else None                       # (an older run's match against a silent input: not shown)
+    order3 = order + 1 if not LP else order + 20
+    og = order3 + 6
     if rel and res.get("referenceMissing"):
-        figs.append(_fig("lOverR1k", "L over R at 1 kHz", {"L over R": dash(str(res["referenceMissing"]))}, False, order + 10,
+        figs.append(_fig("lOverR1k", "L over R at 1 kHz", {"L over R": dash(str(res["referenceMissing"]))}, False, og,
                          detail=[["Read", "the right input as the reference; the readings are against the generator"]]))
     elif rel:
-        c = (PR.cell(-float(mt["at1kDb"]), _sg(-float(mt["at1kDb"]), 4), "dB", "db", standing="measured",
-                     where=f"largest {_sg(-float(mt['bandMaxDb']), 4)} dB, {span}" if _ok(mt.get("bandMaxDb")) else "")
+        c = (PR.cell(-float(mt["at1kDb"]), _sg(-float(mt["at1kDb"]), 4), "dB", "db", standing="measured")
              if mt and _ok(mt.get("at1kDb")) else dash("no reading"))
-        figs.append(_fig("lOverR1k", "L over R at 1 kHz", {"L over R": c}, False, order + 10,
+        figs.append(_fig("lOverR1k", "L over R at 1 kHz", {"L over R": c}, False, og,
                          detail=[["Read", "the right input as the reference"]]))
+        if mt and _ok(mt.get("bandMaxDb")):
+            figs.append(_fig("lOverRMax", "L over R, largest", {"L over R": PR.cell(-float(mt["bandMaxDb"]), _sg(-float(mt["bandMaxDb"]), 4), "dB", "db",
+                                                                                     standing="measured")},
+                             False, og + 0.1, detail=[["Read over", span], ["Read", "the right input as the reference"]]))
     else:
         figs.append(_fig("gain1k", "Gain at 1 kHz", per(lambda c, x: PR.cell(x["gain1k"], _sg(x["gain1k"], 3), "dB", "db", standing="measured")
                                                        if _ok(x.get("gain1k")) else dash("no reading")),
-                         False, order + 10, detail=[["Against", f"the generator at {_m(res.get('level'), 1)} dBV" if _ok(res.get("level")) else "the generator"]]))
+                         False, og, detail=[["Against", f"the generator at {_m(res.get('level'), 1)} dBV" if _ok(res.get("level")) else "the generator"]]))
 
     # -- the corners: where the response falls 3 dB (1 dB) from the passband, outward from the reference
     def corner(key):
@@ -335,28 +346,28 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return per(cell)
     against = (f"the gain at {_hz((((C.get('L') or C.get('R') or {}).get('corners')) or {}).get('refHz') or ref_hz)}"
                if any(((C.get(c) or {}).get("corners") or {}).get("against") == "1 kHz" for c in "LR") else "the passband's median")
-    order3 = order + 1 if not LP else order + 20
     figs.append(_fig("lo3", "−3 dB, low end", corner("lo3"), not LP, order3, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
     figs.append(_fig("hi3", "−3 dB, high end", corner("hi3"), not LP, order3 + 1, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
-    figs.append(_fig("lo1", "±1 dB, low end", corner("lo1"), False, order3 + 8, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
-    figs.append(_fig("hi1", "±1 dB, high end", corner("hi1"), False, order3 + 9, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
+    figs.append(_fig("lo1", "±1 dB, low end", corner("lo1"), False, order3 + 4, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
+    figs.append(_fig("hi1", "±1 dB, high end", corner("hi1"), False, order3 + 5, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
 
     # -- flatness, lowest and highest, against the reference frequency: graded by the page's limit
     smoothed = f"the curve smoothed to 1/{res['smoothing']} octave" if res.get("smoothing") and res.get("smoothing") != "None" else ""
     fdp = 1 if any(_ok(v) and abs(float(v)) >= 1 for c in "LR" if on(c) for v in (C[c].get("flatMin"), C[c].get("flatMax"))) else 3
-    against_ref = f"against {_hz(ref_hz)}" + (f", on {riaa}" if riaa else "")
+    against_ref = f"the gain at {_hz(ref_hz)}" + (f", on {riaa}" if riaa else "")
 
     def flat(key):
         def cell(c, x):
             v = x.get(key)
             if not _ok(v):
                 return dash("no reading")
-            return PR.cell(float(v), _sg(float(v), fdp), "dB", "db", standing="measured", where=(of(c) + ", " if rel else "") + against_ref)
+            return PR.cell(float(v), _sg(float(v), fdp), "dB", "db", standing="measured", where=of(c) if rel else "")
         return per(cell)
     detail = [["Read over", span]] + ([["Smoothed", smoothed]] if smoothed else []) + (
         [["L and R", "L is L over R; R is the reference itself, against the generator"]] if res.get("reference") == "Right input" and not res.get("referenceMissing") else [])
-    figs.append(_fig("flatMin", "Response, lowest", flat("flatMin"), not LP, order3 + 2, detail=detail, graded=True))
-    figs.append(_fig("flatMax", "Response, highest", flat("flatMax"), not LP, order3 + 3, detail=detail, graded=True))
+    detail = [["Against", against_ref]] + detail
+    figs.append(_fig("flatMin", f"Response against {_hz(ref_hz)}, lowest", flat("flatMin"), not LP, order3 + 2, detail=detail, graded=True))
+    figs.append(_fig("flatMax", f"Response against {_hz(ref_hz)}, highest", flat("flatMax"), not LP, order3 + 3, detail=detail, graded=True))
 
     # -- inside the limit, where a limit was set and graded: the band each channel stays within it
     v = got.get("verdict") if isinstance(got.get("verdict"), dict) else None
@@ -385,11 +396,11 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                     out[c] = dash("not playing")
             return out
         lim_detail = [["The limit", f"the flatness limit, on the curve as drawn: of the gain at {_hz(ref_hz)}, outward from it"]]
-        figs.append(_fig("withinLo", name + ", low end", within(False), False, order3 + 4, detail=lim_detail))
-        figs.append(_fig("withinHi", name + ", high end", within(True), False, order3 + 5, detail=lim_detail))
+        figs.append(_fig("withinLo", name + ", low end", within(False), False, order3 + 7, detail=lim_detail))
+        figs.append(_fig("withinHi", name + ", high end", within(True), False, order3 + 8, detail=lim_detail))
         figs[-1]["whenGraded"] = figs[-2]["whenGraded"] = True
 
-    mo = order3 + 6
+    mo = order3 + 12
     if not both and not rel:
         figs.append(_fig("match1k", "Channel match at 1 kHz", {"R−L": dash("needs both channels")}, False, mo))
     if mt is not None or both:
@@ -422,15 +433,15 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return PR.cell(x[key], _sg(x[key], 2) + "°", "°", "deg", standing="measured", where=where)
         return per(cell)
     ph_against = ("against " + riaa + ": the deviation's phase, delay removed") if riaa else "against the generator, the analyzer's delay removed"
-    figs.append(_fig("phase20", "Phase at 20 Hz", phase("phase20", "20"), False, order3 + 10, detail=[["Against", ph_against]]))
-    figs.append(_fig("phase20k", "Phase at 20 kHz", phase("phase20k", "20000"), False, order3 + 11, detail=[["Against", ph_against]]))
+    figs.append(_fig("phase20", "Phase at 20 Hz", phase("phase20", "20"), False, order3 + 9, detail=[["Against", ph_against]]))
+    figs.append(_fig("phase20k", "Phase at 20 kHz", phase("phase20k", "20000"), False, order3 + 10, detail=[["Against", ph_against]]))
 
     def gd(c, x):
         if _ok(x.get("gd20us")):
             return PR.cell(float(x["gd20us"]) / 1000, _m(float(x["gd20us"]) / 1000, 2), "ms", "ms", standing="measured", where=read_at(c, "20"))
         f0 = ((res.get("graph") or {}).get(c) or {}).get("f") or []
         return dash(f"the sweep is read from {_hz(f0[0])}" if f0 and _ok(f0[0]) and float(f0[0]) > 20 else "no reading")
-    figs.append(_fig("gd20", "Group delay at 20 Hz", per(gd), False, order3 + 12, detail=[["From", "the phase's slope"]]))
+    figs.append(_fig("gd20", "Group delay at 20 Hz", per(gd), False, order3 + 11, detail=[["From", "the phase's slope"]]))
 
     # -- the harmonics the log sweep carries, at 1 kHz
     if any((C.get(c) or {}).get("sweepThd1k") is not None or "sweepThd1k" in (C.get(c) or {}) for c in "LR" if on(c)):
@@ -443,30 +454,50 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 return dash("no reading")
             bound = x.get("sweepThdBound1k")
             up = (f"up to {_m(bound, 1)} dB with the harmonics unseen" if _ok(bound) and float(bound) - float(v) >= 1 else "")
-            worst = x.get("sweepThdMax") or {}
-            where = (f"worst {_m(worst['db'], 1)} dB at {_hz(worst.get('hz'))}" if not up and _ok(worst.get("db")) else "")
-            return PR.cell(float(v), _m(float(v), 1), "dB", "ratio", standing="measured", alt=PR._pct(v), why=up, where=where)
+            return PR.cell(float(v), _m(float(v), 1), "dB", "ratio", standing="measured", alt=PR._pct(v), why=up)
         figs.append(_fig("sweepThd", "THD from the sweep, at 1 kHz", per(thd), False, order3 + 13,
                          detail=[["Counts", "H2 to H5; the Harmonics view shows every frequency"],
                                  ["A bound", "the sum of what each harmonic could hide under the noise"]]))
+        if any(_ok(((C.get(c) or {}).get("sweepThdMax") or {}).get("db")) for c in "LR" if on(c)):
+            def thd_max(c, x):
+                w = x.get("sweepThdMax") or {}
+                return (PR.cell(float(w["db"]), _m(w["db"], 1), "dB", "ratio", standing="measured", alt=PR._pct(w["db"]), where="at " + _hz(w.get("hz")))
+                        if _ok(w.get("db")) else dash("no reading"))
+            figs.append(_fig("sweepThdMax", "THD from the sweep, highest", per(thd_max), False, order3 + 13.1,
+                             detail=[["Counts", "H2 to H5, across the sweep"]]))
     if any("cohMean" in (C.get(c) or {}) for c in "LR"):
-        figs.append(_fig("coherence", "Coherence, mean", per(lambda c, x: PR.cell(x["cohMean"], _m(x["cohMean"], 3), "", "ratio", standing="measured",
-                                                                              where=f"lowest {_m(x['cohMin'], 2)}, at {_hz(x.get('cohMinAt'))}" if _ok(x.get("cohMin")) else "")
+        figs.append(_fig("coherence", "Coherence, mean", per(lambda c, x: PR.cell(x["cohMean"], _m(x["cohMean"], 3), "", "ratio", standing="measured")
                                                      if _ok(x.get("cohMean")) else dash("no reading")),
                          False, order3 + 14, detail=[["Read over", span], ["1", "the output is all response"]]))
+        figs.append(_fig("coherenceMin", "Coherence, lowest", per(lambda c, x: PR.cell(x["cohMin"], _m(x["cohMin"], 2), "", "ratio", standing="measured",
+                                                                                   where="at " + _hz(x.get("cohMinAt")))
+                                                          if _ok(x.get("cohMin")) else dash("no reading")),
+                         False, order3 + 14.1, detail=[["Read over", span]]))
     if _ok(res.get("stepRiseFloorUs")):
         def rise(c, x):
             if not _ok(x.get("stepRiseUs")):
                 return dash("no settled step: the response is far from flat")
-            bits = [f"overshoot {_m(x['stepOvershootPct'], 1)} %" if _ok(x.get("stepOvershootPct")) else "",
-                    f"rings at {_m(x['ringKhz'], 1)} kHz" if _ok(x.get("ringKhz")) and x.get("ringKhz") else "",
-                    f"sags {_m(x['stepSagPct'], 1)} %" if _ok(x.get("stepSagPct")) and abs(float(x["stepSagPct"])) >= 1 else ""]
-            return PR.cell(x["stepRiseUs"], _m(x["stepRiseUs"], 1), "µs", "us", standing="measured", where=" · ".join(b for b in bits if b))
+            return PR.cell(x["stepRiseUs"], _m(x["stepRiseUs"], 1), "µs", "us", standing="measured")
         flat_dev = f"{_m(res['stepRiseFloorUs'], 1)} µs" + (f" and {_m(res['stepOvershootFloorPct'], 1)} % overshoot"
                                                           if _ok(res.get("stepOvershootFloorPct")) and float(res["stepOvershootFloorPct"]) >= 0.5 else "")
-        figs.append(_fig("stepRise", "Step response, rise time", per(rise), False, order3 + 15,
-                         detail=[["Read", "10 % to 90 %" + (f", against {riaa}" if riaa else "")], ["A flat device reads", flat_dev + " here"]]
-                         + ([["L", "L over R"]] if res.get("reference") == "Right input" else [])))
+        step_detail = [["Read", "10 % to 90 %" + (f", against {riaa}" if riaa else "")], ["A flat device reads", flat_dev + " here"]] + (
+            [["L", "L over R"]] if res.get("reference") == "Right input" else [])
+        figs.append(_fig("stepRise", "Step response, rise time", per(rise), False, order3 + 15, detail=step_detail))
+
+        def step_part(key, unit, dp, keep):
+            def cell(c, x):
+                if not _ok(x.get("stepRiseUs")):
+                    return dash("no settled step: the response is far from flat")
+                v = x.get(key)
+                return PR.cell(float(v), _m(v, dp), unit, "pct", standing="measured") if _ok(v) and keep(float(v)) else dash(
+                    "no ringing found" if key == "ringKhz" else "under 1 %" if key == "stepSagPct" else "no reading")
+            return per(cell)
+        if any(_ok((C.get(c) or {}).get("stepRiseUs")) for c in "LR"):
+            figs.append(_fig("stepOvershoot", "Step response, overshoot", step_part("stepOvershootPct", "%", 1, lambda v: True), False, order3 + 15.1, detail=step_detail))
+            if any(_ok((C.get(c) or {}).get("ringKhz")) and (C.get(c) or {}).get("ringKhz") for c in "LR"):
+                figs.append(_fig("stepRing", "Step response, rings at", step_part("ringKhz", "kHz", 1, lambda v: v > 0), False, order3 + 15.2, detail=step_detail))
+            if any(_ok((C.get(c) or {}).get("stepSagPct")) and abs(float(C[c]["stepSagPct"])) >= 1 for c in "LR" if C.get(c)):
+                figs.append(_fig("stepSag", "Step response, sag", step_part("stepSagPct", "%", 1, lambda v: abs(v) >= 1), False, order3 + 15.3, detail=step_detail))
 
     # -- the delay from the outputs back to the inputs, as the sweep found it
     stepped = res.get("method") == "Stepped"
@@ -480,7 +511,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         extra = x.get("extraDelayUs")
         where = ("the analyzer's own, not measured" if found is None else "" if not _ok(extra) else "the device adds none" if abs(float(extra)) < 2
                  else "the device adds " + (f"{_sg(extra, 0)} µs" if abs(float(extra)) < 1000 else f"{_sg(float(extra) / 1000, 3)} ms"))
-        return PR.cell(float(v), _m(float(v), 3), "ms", "ms", standing="measured", where=where)
+        return PR.cell(float(v), _m(float(v), 3), "ms", "ms", standing="measured", why=where)
     dl = C.get("L") or C.get("R") or {}
     how = ("the stepped method takes the analyzer's own delay as known and doesn't measure the device's" if stepped else
            f"found by the {'noise' if res.get('method') == 'Noise' else 'sweep'} where the impulse response peaks, from the outputs to the inputs"
@@ -634,13 +665,15 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             v = x.get("df1k")
             if not _ok(v):
                 return dash("no reading")
-            return PR.cell(float(v), _m(float(v), ddp), "", "ratio", standing="measured",
-                           where=f"lowest {_m(x['dfMin'], mdp)}" if _ok(x.get("dfMin")) else "")
+            return PR.cell(float(v), _m(float(v), ddp), "", "ratio", standing="measured")
         form = {"complex": "the complex |Z|", "scalar": "the two levels alone, the scalar form"}
         forms = {form.get(str((C.get(c) or {}).get("dfForm")), "") for c in pl if on(c)}
         figs.append(_fig("df1k", "Damping factor at 1 kHz", per(df), True, 2,
                          detail=[["Against", f"{T.sig(nom)} Ω" if _ok(nom) else "the nominal load"]]
                          + ([["From", next(iter(forms))]] if len(forms) == 1 and "" not in forms else [])))
+        figs.append(_fig("dfMin", "Damping factor, lowest", per(lambda c, x: PR.cell(x["dfMin"], _m(x["dfMin"], mdp), "", "ratio", standing="measured")
+                                                                if _ok(x.get("dfMin")) else dash("no reading")), False, 4.5,
+                         detail=[["Read over", "the sweep"], ["Against", f"{T.sig(nom)} Ω" if _ok(nom) else "the nominal load"]]))
         figs.append(_fig("worst", "Output impedance, largest", per(lambda c, x: _ohm_cell(x.get("worst"), where="at " + _hz(x.get("worstAt")))),
                          True, 3, detail=[["Read over", "the sweep"]], table="steps", rows=_rows_at(zf, [(C.get(c) or {}).get("worstAt") for c in pl])))
         figs.append(_fig("zLo", f"Output impedance at {_hz(lo_hz)}", per(lambda c, x: _ohm_cell(end(c, "z20", 0))), False, 5,
@@ -655,10 +688,19 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 s = x.get("spk") if isinstance(x.get("spk"), dict) else None
                 if not s or not _ok(s.get("span")):
                     return dash("no reading")
-                return PR.cell(float(s["span"]), _m(s["span"], 2), "dB", "db", standing="measured",
-                               where=f"{_sg(s['max'], 2)} dB at {_hz(s.get('maxAt'))} · {_sg(s['min'], 2)} dB at {_hz(s.get('minAt'))}")
-            figs.append(_fig("speaker", "Into a loudspeaker, span", per(sp), True, 2.5,
-                             detail=[["Against", f"{_hz(ref)}"], ["The loudspeaker", str(spk.get("name") or "")], ["Read", "from highest to lowest"]]))
+                return PR.cell(float(s["span"]), _m(s["span"], 2), "dB", "db", standing="measured")
+            spk_detail = [["Against", f"{_hz(ref)}"], ["The loudspeaker", str(spk.get("name") or "")], ["Read", "from highest to lowest"]]
+            figs.append(_fig("speaker", "Into a loudspeaker, span", per(sp), True, 2.5, detail=spk_detail))
+
+            def sp_end(key):
+                def cell(c, x):
+                    s_ = x.get("spk") if isinstance(x.get("spk"), dict) else None
+                    if not s_ or not _ok(s_.get(key)):
+                        return dash("no reading")
+                    return PR.cell(float(s_[key]), _sg(s_[key], 2), "dB", "db", standing="measured", where="at " + _hz(s_.get(key + "At")))
+                return per(cell)
+            figs.append(_fig("speakerMax", "Into a loudspeaker, highest", sp_end("max"), False, 8.1, detail=spk_detail))
+            figs.append(_fig("speakerMin", "Into a loudspeaker, lowest", sp_end("min"), False, 8.2, detail=spk_detail))
         figs.append(_fig("seriesR", "Series resistance", per(lambda c, x: _ohm_cell(x.get("seriesR"))), False, 7,
                          detail=[["Read as", "the best fit: R + j2πfL"]]))
         figs.append(_fig("seriesL", "Series inductance", per(lambda c, x: PR.cell(x["seriesLuH"], _m(x["seriesLuH"], 1), "µH", "uh", standing="measured")
@@ -772,27 +814,37 @@ def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             kHz = _ok(ts.get("fs")) and float(ts["fs"]) >= 1000
             s3 = lambda v: T.sig(v, 3) if _ok(v) else DASH          # noqa: E731
             figs.append(_fig("fs", "Resonance, fs", one(PR.cell(ts["fs"], s3(float(ts["fs"]) / 1000 if kHz else ts["fs"]), "kHz" if kHz else "Hz", "hz",
-                                                               standing="measured", where=f"f1 {_hz(ts.get('f1'))} · f2 {_hz(ts.get('f2'))}")),
+                                                               standing="measured")),
                              True, 1, detail=[["Read as", str(how.get("fs") or "")], ["f1 and f2", str(how.get("f1f2") or "")]]
                              + ([["On the cone", f"{T.sig(mass)} g: the added-mass run"]] if _ok(mass) and mass else [])))
-            figs.append(_fig("qts", "Total Q, Qts", one(PR.cell(ts["qts"], s3(ts["qts"]), "", "ratio", standing="measured",
-                                                                  where=f"Qms {s3(ts.get('qms'))} · Qes {s3(ts.get('qes'))}")
+            for k, nm, o in (("f1", "f1, below fs", 1.1), ("f2", "f2, above fs", 1.2)):
+                figs.append(_fig(k, nm, one(PR.cell(ts[k], _hz(ts[k]).split(" ")[0], _hz(ts[k]).split(" ")[1], "hz", standing="measured")
+                                            if _ok(ts.get(k)) else dash("no reading")), False, 8 + o, detail=[["Read as", str(how.get("f1f2") or "")]]))
+            for k, nm, o in (("qms", "Mechanical Q, Qms", 1.3), ("qes", "Electrical Q, Qes", 1.4)):
+                figs.append(_fig(k, nm, one(PR.cell(ts[k], s3(ts[k]), "", "ratio", standing="measured")
+                                            if _ok(ts.get(k)) else dash("not given: the peak spans too few of the sweep's steps")),
+                                 False, 8 + o, detail=[["Read as", str(how.get(k) or "")]]))
+            figs.append(_fig("qts", "Total Q, Qts", one(PR.cell(ts["qts"], s3(ts["qts"]), "", "ratio", standing="measured")
                                                           if _ok(ts.get("qts")) else dash("not given: the peak spans too few of the sweep's steps")),
                              True, 2, detail=[["Read as", str(how.get("qts") or "")], ["Qms", str(how.get("qms") or "")], ["Qes", str(how.get("qes") or "")]]
                              + ([["On the cone", f"{T.sig(mass)} g; the free-air run gives the driver's own"]] if _ok(mass) and mass else [])))
             t, u = _ohm3(ts.get("re"))
             figs.append(_fig("re", "DC resistance, Re", one(PR.cell(ts["re"], t, u, "ohm", standing="measured",
-                                                                       where="as typed" if ts.get("reTyped") else "the lowest |Z|")
+                                                                       why="as typed" if ts.get("reTyped") else "the lowest |Z|")
                                                                if _ok(ts.get("re")) else dash("no reading")),
                              True, 3, detail=[["Read as", str(how.get("re") or "")]]))
             t, u = _ohm3(ts.get("zmax"))
-            figs.append(_fig("zmax", "|Z| at resonance, Zmax", one(PR.cell(ts["zmax"], t, u, "ohm", standing="measured", where=f"r0 {s3(ts.get('r0'))}")
+            figs.append(_fig("r0", "Zmax over Re, r0", one(PR.cell(ts["r0"], s3(ts["r0"]), "", "ratio", standing="measured") if _ok(ts.get("r0")) else dash("no reading")),
+                             False, 9.5, detail=[["Read as", str(how.get("r0") or "")]]))
+            figs.append(_fig("zmax", "|Z| at resonance, Zmax", one(PR.cell(ts["zmax"], t, u, "ohm", standing="measured")
                                                                     if _ok(ts.get("zmax")) else dash("not given: the peak spans too few of the sweep's steps")),
                              False, 5, detail=[["Read as", str(how.get("zmax") or "")], ["r0", str(how.get("r0") or "")]]))
             if _ok(mass) and mass:
                 if ts.get("pairedWith"):
-                    figs.append(_fig("vas", "Equivalent volume, Vas", one(PR.cell(ts["vas"], s3(ts["vas"]), "litres", "litres", standing="measured",
-                                                                                   where=f"Sd {s3(ts.get('sdCm2'))} cm²")
+                    if _ok(ts.get("sdCm2")):
+                        figs.append(_fig("sd", "Cone area, Sd, as typed", one(PR.cell(ts["sdCm2"], s3(ts["sdCm2"]), "cm²", "cm2", standing="measured")),
+                                         False, 7.5))
+                    figs.append(_fig("vas", "Equivalent volume, Vas", one(PR.cell(ts["vas"], s3(ts["vas"]), "litres", "litres", standing="measured")
                                                                            if _ok(ts.get("vas")) else dash("type the cone's area, Sd")),
                                      True, 4, detail=[["Paired with", f"{ts['pairedWith']}, free air: fs {_hz(ts.get('freeFs'))}"]]))
                     figs.append(_fig("mms", "Moving mass, Mms", one(PR.cell(ts["mms"], s3(ts["mms"]), "g", "g", standing="measured") if _ok(ts.get("mms")) else dash("no reading")),
@@ -806,8 +858,11 @@ def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                  False, 8, detail=[["An inductance-free driver", "gives 1"]]))
     order = 10.0 if ts is not None and ts.get("found") else 1.0
     figs.append(_fig("z1k", "|Z| at 1 kHz", one(dash("1 kHz not in the sweep") if off1k or Z is None else
-                                                _ohm_cell(Z.get("z1k"), where=f"phase {_sg(Z['phase1k'], 1)}°" if _ok(Z.get("phase1k")) else "")),
+                                                _ohm_cell(Z.get("z1k"))),
                      True, order, detail=[["Through", through]]))
+    figs.append(_fig("phase1k", "Phase at 1 kHz", one(dash("1 kHz not in the sweep") if off1k or Z is None or not _ok(Z.get("phase1k")) else
+                                                      PR.cell(Z["phase1k"], _sg(Z["phase1k"], 1) + "°", "°", "deg", standing="measured")),
+                     False, order + 0.5, detail=[["Through", through]]))
     a = (Z or {}).get("at1k") if isinstance((Z or {}).get("at1k"), dict) else None
     if a is not None or Z is not None:
         figs.append(_fig("r1k", "Series resistance at 1 kHz", one(dash("1 kHz not in the sweep") if a is None else
@@ -958,7 +1013,7 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_fig("atOther", f"CMRR at {'60' if other == 'at60' else '50'} Hz", at(other), False, 6,
                      detail=[["Read", "between the tones either side"], ["Method", method]]))
     figs.append(_fig("counted", "Tones that came through", per(lambda c, x: PR.cell(x.get("counted"), str(int(x["counted"])), "", "count", standing="measured",
-                                                                                     where=f"of {len(f)}")
+                                                                                     why=f"of {len(f)} tones")
                                                               if _ok(x.get("counted")) else dash("no reading")), False, 7,
                      detail=[["Came through", "clear of the floor in the common-mode pass; the rest are bounds"]]))
     if _ok(res.get("cmDriveDb")):
@@ -1072,6 +1127,24 @@ HELP_INPUT = {
     "change1k": ("How much the level fell with the resistor in, at 1 kHz.", "card_zin_change"),
 }
 HELP.update({
+    "f1": ("Where |Z| has fallen to √r0 × Re below the resonance.", "card_ts"),
+    "f2": ("Where |Z| has fallen to √r0 × Re above the resonance.", "card_ts"),
+    "qms": ("The driver's mechanical damping, Qms.", "card_ts"),
+    "qes": ("The driver's electrical damping, Qes.", "card_ts"),
+    "r0": ("Zmax over Re, from which the Qs are read.", "card_ts"),
+    "sd": ("The cone's area, as typed, for Vas.", "card_ts_mass"),
+    "phase1k": ("The part's phase at 1 kHz.", "card_imp_z"),
+    "dfMin": ("The damping factor's lowest across the sweep.", "card_zout_df"),
+    "speakerMax": ("The response into the loudspeaker at its highest, and where.", "card_zout_speaker"),
+    "speakerMin": ("The response into the loudspeaker at its lowest, and where.", "card_zout_speaker"),
+    "feedback1k": ("The feedback the loop gives at 1 kHz.", "card_fr_loop"),
+    "peaking": ("How far the response peaks where the loop comes closest to −1.", "card_fr_loop"),
+    "lOverRMax": ("The left input over the right, at its largest across the band.", "card_fr_gain"),
+    "sweepThdMax": ("The sweep's own H2 to H5 at their highest, and where.", "card_fr_thd"),
+    "coherenceMin": ("The coherence at its lowest, and where.", "card_fr_coherence"),
+    "stepOvershoot": ("How far the step response overshoots.", "card_fr_step"),
+    "stepRing": ("The frequency the step response rings at.", "card_fr_step"),
+    "stepSag": ("How far the step response's top sags.", "card_fr_step"),
     "fs": ("The driver's resonance: the |Z| peak, where the phase crosses zero.", "card_ts"),
     "qts": ("The driver's total damping, mechanical and electrical together.", "card_ts"),
     "re": ("The driver's DC resistance: typed, or the curve's lowest |Z|.", "card_ts"),

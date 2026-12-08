@@ -155,8 +155,9 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     assert fig(p, "lo1")["per"]["LR"]["text"] == "15.7 Hz" and fig(p, "hi1")["per"]["LR"]["text"] == "20.83 kHz"
     assert detail(fig(p, "lo3"))["Against"] == "the passband's median"
     lo = fig(p, "flatMin")
-    assert [c["text"] for c in lo["per"].values()] == ["−0.644", "−0.645"] and lo["per"]["L"]["where"] == "against 1 kHz"
-    assert detail(lo) == {"Read over": "20 Hz to 20 kHz", "Smoothed": "the curve smoothed to 1/24 octave"}
+    assert lo["name"] == "Response against 1 kHz, lowest" and fig(p, "flatMax")["name"] == "Response against 1 kHz, highest"
+    assert [c["text"] for c in lo["per"].values()] == ["−0.644", "−0.645"] and not lo["per"]["L"]["where"]
+    assert detail(lo) == {"Against": "the gain at 1 kHz", "Read over": "20 Hz to 20 kHz", "Smoothed": "the curve smoothed to 1/24 octave"}
     assert fig(p, "flatMax")["per"]["LR"]["text"] == "0.000"                                     # (+0.000 at three places: no sign)
     assert rows(fig(p, "phase20")) == ["LR +21.80°"] and rows(fig(p, "phase20k")) == ["LR −21.52°"]
     assert rows(fig(p, "gd20")) == ["LR 2.75 ms"]
@@ -164,10 +165,12 @@ def test_frequency_response_gives_every_figure_its_tiles_gave_with_its_bound_and
     assert rows(fig(p, "match1k")) == ["R−L 0.000 dB"] and rows(fig(p, "matchMax")) == [f"R−L +0.002 dB at {PA._hz(mt['bandMaxAt'])}"]
     assert rows(fig(p, "phaseApart")) == [f"R−L −0.02° at {PA._hz(mt['phaseDevAt'])}"] and fig(p, "phaseApart10k")["per"]["R−L"]["text"] == "0.00°"
     thd = fig(p, "sweepThd")
-    assert thd["per"]["L"]["text"] == f"{C['L']['sweepThd1k']:.1f}".replace("-", "−") and thd["per"]["L"]["where"].startswith("worst −77.6 dB at")
-    assert rows(fig(p, "stepRise"))[0].startswith("LR 51.2 µs overshoot 0.2 % · sags 9.5 %")
+    assert thd["per"]["L"]["text"] == f"{C['L']['sweepThd1k']:.1f}".replace("-", "−") and not thd["per"]["L"].get("where")
+    assert rows(fig(p, "sweepThdMax")) == [f"L −77.6 dB at {PA._hz(C['L']['sweepThdMax']['hz'])}", f"R −77.6 dB at {PA._hz(C['R']['sweepThdMax']['hz'])}"]
+    assert rows(fig(p, "stepRise")) == ["LR 51.2 µs"] and rows(fig(p, "stepOvershoot")) == ["LR 0.2 %"] and rows(fig(p, "stepSag")) == ["LR 9.5 %"]
+    assert not has(p, "stepRing")                                   # (no ringing found: none given, as the old tile said none)
     assert detail(fig(p, "stepRise"))["A flat device reads"] == "51.1 µs here"
-    assert rows(fig(p, "delay")) == ["LR 0.966 ms the device adds none"]
+    assert rows(fig(p, "delay")) == ["LR 0.966 ms the device adds none"] and not fig(p, "delay")["per"]["LR"].get("where")
     assert "where the impulse response peaks" in detail(fig(p, "delay"))["How"]
     # inside the limit, with the limit in force: its band, each end a figure
     lim = fig(p, "withinLo")
@@ -191,8 +194,9 @@ def test_inside_the_limit_is_said_only_where_the_limit_is_in_force():
 def test_the_right_input_as_the_reference_names_l_over_r_and_leaves_the_reference_unjudged():
     r = graded(rec("fr_ref"))
     p = pres(r, LIMITS_ON)
-    assert rows(fig(p, "lOverR1k")) == ["L over R 0.0000 dB largest −0.0014 dB, 20 Hz to 20 kHz"] and not has(p, "gain1k")
-    assert fig(p, "flatMin")["per"]["L"]["where"].startswith("L over R") and fig(p, "flatMin")["per"]["R"]["where"].startswith("the reference")
+    assert rows(fig(p, "lOverR1k")) == ["L over R 0.0000 dB"] and rows(fig(p, "lOverRMax")) == ["L over R −0.0014 dB"] and not has(p, "gain1k")
+    assert detail(fig(p, "lOverRMax"))["Read over"] == "20 Hz to 20 kHz"
+    assert fig(p, "flatMin")["per"]["L"]["where"] == "L over R" and fig(p, "flatMin")["per"]["R"]["where"].startswith("the reference")
     r["verdict"] = dict(r["verdict"], within={"L": {"lo": {"hz": 10.5, "beyond": True}, "hi": {"hz": 21900.0, "beyond": True}}})
     w = fig(pres(r, LIMITS_ON), "withinLo")
     assert w["per"]["R"]["why"] == "the reference: not judged" and w["per"]["R"]["standing"] == "not judged"
@@ -234,7 +238,7 @@ def test_the_span_flatness_reads_over_the_corners_reference_and_the_match_s_larg
     p = pres(r)
     assert rows(fig(p, "matchMax")) == ["R−L −0.500 dB at 20 Hz"]
     assert detail(fig(p, "flatMin"))["Read over"] == "21.4 Hz to 18.89 kHz"
-    assert detail(fig(p, "lo3"))["Against"] == "the gain at 100 Hz" and fig(p, "flatMin")["per"]["L"]["where"] == "against 100 Hz"
+    assert detail(fig(p, "lo3"))["Against"] == "the gain at 100 Hz" and fig(p, "flatMin")["name"] == "Response against 100 Hz, lowest"
 
 
 def test_against_the_riaa_curve_the_phase_is_the_deviation_s_and_the_noise_method_measures_the_delay():
@@ -272,7 +276,7 @@ def test_a_stepped_response_counts_its_tones_and_names_where_an_end_was_read():
 
 def test_the_noise_method_gives_its_coherence_and_averages():
     p = pres(rec("fr_noise"))
-    assert rows(fig(p, "coherence"))[0].startswith("LR 1.000 lowest 1.00, at")
+    assert rows(fig(p, "coherence")) == ["LR 1.000"] and rows(fig(p, "coherenceMin"))[0].startswith("LR 1.00 at ")
     assert rows(fig(p, "averages"))[0].startswith("LR 16 overlap 0 %")
 
 
@@ -281,8 +285,9 @@ def test_the_loop_gain_s_margins_are_the_cards_of_a_loop_run_and_named_for_l_ove
     assert [f["id"] for f in p["figures"] if f["card"]] == ["pmHigh", "gmHigh", "pmLow", "gmLow"]
     assert rows(fig(p, "pmHigh")) == ["L over R 17° at 4.61 kHz"] and rows(fig(p, "gmHigh")) == ["L over R 4.8 dB at 6.05 kHz"]
     assert rows(fig(p, "gmLow")) == ["L over R — the phase never reaches +180°"]
-    assert rows(fig(p, "loop1k")) == ["L over R +16.4 dB feedback 17.1 dB"] and detail(fig(p, "loop1k"))["The loop"].startswith("read as −T")
-    assert rows(fig(p, "closest")) == ["L over R 0.24 at 5 kHz, peaking +12 dB"]
+    assert rows(fig(p, "loop1k")) == ["L over R +16.4 dB"] and rows(fig(p, "feedback1k")) == ["L over R 17.1 dB"]
+    assert detail(fig(p, "loop1k"))["The loop"].startswith("read as −T")
+    assert rows(fig(p, "closest")) == ["L over R 0.24 at 5 kHz"] and rows(fig(p, "peaking")) == ["L over R +12 dB at 5 kHz"]
 
 
 def test_a_clipped_response_is_a_failed_check_and_a_notice_with_its_first_step():
@@ -298,7 +303,7 @@ def test_output_impedance_gives_every_figure_its_tiles_gave():
     p = pres(r)
     assert [f["id"] for f in p["figures"] if f["card"]] == ["z1k", "df1k", "worst"]
     assert rows(fig(p, "z1k")) == ["LR 1.103 Ω"] and detail(fig(p, "z1k"))["From"] == "8 Ω then 4 Ω"
-    assert rows(fig(p, "df1k")) == ["LR 7.26 lowest 4.01"] and detail(fig(p, "df1k"))["Against"] == "8 Ω"
+    assert rows(fig(p, "df1k")) == ["LR 7.26"] and rows(fig(p, "dfMin")) == ["LR 4.01"] and detail(fig(p, "df1k"))["Against"] == "8 Ω"
     assert rows(fig(p, "worst")) == ["LR 1.994 Ω at 16 kHz"]
     assert fig(p, "zLo")["name"] == "Output impedance at 25 Hz" and fig(p, "zHi")["name"] == "Output impedance at 16 kHz"
     assert rows(fig(p, "seriesR")) == ["LR 1.101 Ω"] and rows(fig(p, "seriesL")) == ["LR 14.4 µH"]
@@ -323,7 +328,7 @@ def test_the_response_into_a_loudspeaker_names_the_frequency_it_is_against():
     p = pres(rec("zout_spk"))
     f = fig(p, "speaker")
     assert f["card"] and detail(f)["Against"] == "1 kHz" and detail(f)["The loudspeaker"].startswith("a simulated 8 Ω")
-    assert re.match(r"LR \d\.\d\d dB \+0\.33 dB at .+ · −0\.49 dB at .+", rows(f)[0]), rows(f)
+    assert rows(f) == ["LR 0.82 dB"] and rows(fig(p, "speakerMax"))[0].startswith("LR +0.33 dB at ") and rows(fig(p, "speakerMin"))[0].startswith("LR −0.49 dB at ")
     r = rec("zout_spk")
     r["results"]["speaker"]["refHz"] = 501.0
     assert detail(fig(pres(r), "speaker"))["Against"] == "501 Hz"
@@ -345,13 +350,15 @@ def test_a_run_with_no_load_first_says_so():
 def test_impedance_gives_the_driver_s_parameters_and_the_part_s_readings():
     p = pres(rec("imp"))
     assert [f["id"] for f in p["figures"] if f["card"]] == ["fs", "qts", "re", "z1k"]
-    assert rows(fig(p, "fs")) == ["Part 42 Hz f1 28.6 Hz · f2 61.5 Hz"] and rows(fig(p, "re")) == ["Part 5.63 Ω the lowest |Z|"]
-    assert rows(fig(p, "qts")) == ["Part 0.386 Qms 4.22 · Qes 0.425"] and p["columns"] == [["Part", "The part"]]
+    assert rows(fig(p, "fs")) == ["Part 42 Hz"] and rows(fig(p, "f1")) == ["Part 28.6 Hz"] and rows(fig(p, "f2")) == ["Part 61.5 Hz"]
+    assert rows(fig(p, "re")) == ["Part 5.63 Ω the lowest |Z|"] and rows(fig(p, "r0")) == ["Part 10.9"]
+    assert rows(fig(p, "qts")) == ["Part 0.386"] and rows(fig(p, "qms")) == ["Part 4.22"] and rows(fig(p, "qes")) == ["Part 0.425"]
+    assert p["columns"] == [["Part", "The part"]] and rows(fig(p, "phase1k")) == ["Part +22.0°"]
     assert rows(fig(p, "zMin"))[0].startswith("Part 5.6") and rows(fig(p, "x1k")) == ["Part 361 µH"]
     m = pres(rec("imp_mass"))
     assert [f["id"] for f in m["figures"] if f["card"]] == ["fs", "qts", "re", "vas"]
     vas = fig(m, "vas")
-    assert rows(vas) == ["Part 19.7 litres Sd 132 cm²"] and detail(vas)["Paired with"] == "r0001, free air: fs 42 Hz"
+    assert rows(vas) == ["Part 19.7 litres"] and rows(fig(m, "sd")) == ["Part 132 cm²"] and detail(vas)["Paired with"] == "r0001, free air: fs 42 Hz"
     assert detail(fig(m, "fs"))["On the cone"] == "10 g: the added-mass run"
     assert detail(fig(m, "qts"))["On the cone"] == "10 g; the free-air run gives the driver's own"
     assert rows(fig(m, "cms")) == ["Part 0.798 mm/N"] and not re.search(r"\d[eE][+-]?\d", json.dumps(m["figures"]))
@@ -456,7 +463,7 @@ def test_an_older_record_without_the_fields_a_later_version_added_keeps_what_it_
             R["channels"][c].pop(k, None)
     R.pop("ends")
     p = pres(r)
-    assert rows(fig(p, "z1k")) == ["LR 1.103 Ω"] and rows(fig(p, "df1k")) == ["LR 7.26 lowest 4.01"]
+    assert rows(fig(p, "z1k")) == ["LR 1.103 Ω"] and rows(fig(p, "df1k")) == ["LR 7.26"] and rows(fig(p, "dfMin")) == ["LR 4.01"]
     assert "From" not in detail(fig(p, "df1k"))                     # (a record that kept no form: none said)
     f = rec("fr")
     for c in "LR":

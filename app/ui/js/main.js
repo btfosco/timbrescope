@@ -681,7 +681,13 @@
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
   // (on a converter project, the Frequency response page's one button: the Frequency sweep, on its Response view)
-  QA.on('present-sweep', () => { QA.present.choose('tvf', 'response'); setView({ page: 'tvf' }); });
+  // (the run whose response it summed up put on show there, where it is not already: never another run's response)
+  QA.on('present-sweep', async (t) => {
+    const id = t.dataset.run, cur = ((QA.S.server || {}).current || {}).tvf;
+    if (id && id !== cur) await call(() => QA.post('/api/v1/runs/' + id + '/open', {}));
+    QA.present.choose('tvf', 'response');
+    setView({ page: 'tvf' });
+  });
   QA.on('mono', () => { QA.command('mono-toggle'); });
   const stepSettings = async (which) => {
     const r = await call(() => QA.post('/api/v1/settings/' + which, {}));

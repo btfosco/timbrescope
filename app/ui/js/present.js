@@ -918,7 +918,7 @@
       const per = r && r.per ? Object.keys(r.per).map((c) => { const x = r.per[c] || {}, t = String(x.text || '—'); return ch(c) + ' ' + t + (x.unit && t !== '—' && t.indexOf(x.unit) < 0 ? (x.unit === '°' ? '' : ' ') + x.unit : '') + (x.where && t !== '—' ? ' ' + x.where : x.why ? ' (' + x.why + ')' : ''); }).join(', ') : '';
       more = r ? `<div class="elsewhere-sum"><b>Latest sweep, run ${esc(r.runId)}${r.format ? ' (' + esc(r.format) + ')' : ''}:</b> ${escNb((r.name || 'Response') + (per ? ': ' + per : ''))}</div>`
         : '<div class="elsewhere-sum">No frequency sweep in this project yet.</div>';
-      more += `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="present-sweep">Open the Frequency sweep</button></div>`;
+      more += `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="present-sweep"${r ? ` data-run="${esc(r.runId)}"` : ''}>Open the Frequency sweep</button></div>`;
     }
     return `<div class="pc-missing elsewhere" data-page="${esc(page)}"><div><b>Not read on a DAC project.</b> ${esc(ELSEWHERE[page])}</div>${more}</div>`;
   };
