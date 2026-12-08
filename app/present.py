@@ -41,11 +41,6 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
 VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "i", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
-# the path checks' faults (dac.pathcheck), each true of every branch that fails the check
-PATH_FAULTS = {"channels": "Channels crossed", "level": "Output level differs", "wordlength": "Fewer bits in use",
-               "sublsb": "Lowest bits changed", "dither": "Path shortens words", "rate": "Rate check failed",
-               "dop": "DoP not locked", "dsdlock": "DoP not locked", "deemphasis": "De-emphasis applied",
-               "readback": "Device reports otherwise"}
 FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
@@ -77,7 +72,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if m in CHECK:
         from . import present_check as PC
         out = PC.check(res, got)
-        out["checks"] = dac_checks_named(PC.with_paths(res), got, out.get("stimuli") or [], out["figures"])
+        out["checks"] = dac_checks_named(PC.with_paths(res), got, out.get("stimuli") or [], out["figures"], page=m)
     elif m in SWEEPS:
         from . import present_sweeps as SW
         out = SW.dac(m, res, got) if dac else SW.analogue(m, res, got)
@@ -111,7 +106,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     out["line"] = _line(out, res)
     if m in CHECK:                                    # (the check page's verdict line and summary table, first on it)
         from . import present_check as PC
-        out["summary"] = PC.summary(out, res)
+        out["summary"] = PC.summary(out, res, got)
     own = next((k for k in out.get("checks") or [] if k.get("family") == "own"), None)
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
     for f in out.get("figures") or []:
@@ -184,10 +179,8 @@ _CITED = re.compile(r"\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?
 _CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*")
 # a clause number at the end of a bracket ("(it has not been characterised, 7.6)"), and one naming a thing ("the 6.7.3
 # toggle"): left out, the words round it kept
-_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?(?:\d+(?:\.\d+)+[a-z]?|SB [A-Z](?:\.\d+)*)(?=\))")
+_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))")
 _NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])")
-# a design section owning a thing ("read after 9.2's 50 kHz low-pass"): the thing, never its section
-_SECTION_OWNS = re.compile(r"\b\d+\.\d+(?:\.\d+)?'s (?=\d)")
 # what a record keeps to find itself by, never printed: a reading's key beside its label, a header's file name
 _RECORD_KEYS = re.compile(r"(?:(?<=^)|(?<=; ))(?:key|manifest): [^;]*(?:; |$)")
 _KEEP = ("id", "family", "stimulus", "check", "affects", "measurement", "runId", "created", "source", "metric", "figure")
@@ -224,7 +217,7 @@ def public(text: str) -> str:
         text = rx.sub(put, text)
     text = _SECTION_SAYS.sub("", _PAGE_REF.sub("", text))
     t = _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _CITED_TAIL.sub("", _DECIDED.sub("", text))))
-    return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", _SECTION_OWNS.sub("the ", t))))
+    return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", t)))
 
 
 def _public(v: Any, key: str = "") -> Any:
@@ -855,14 +848,14 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
 
 
 def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dict[str, Any]],
-                     figures: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                     figures: List[Dict[str, Any]], page: Optional[str] = None) -> List[Dict[str, Any]]:
     """A DAC run's checks as a page shows them (_dac_checks), each with the figures on its page it bears on, whether it
     is material, and its records and evidence named by the stimuli the page names (stimuli: {id, name}, a part each)."""
     from . import dacviews as DV
     d = res.get("dac") or {}
     record = d.get("record") or {}
     results = d.get("results") or []
-    checks = _dac_checks(res, (got or {}).get("appVersion"))
+    checks = _dac_checks(res, (got or {}).get("appVersion"), page=page, short_set=short_set(got))
     shown = {f["id"]: f.get("stimulus") for f in figures if f["card"]}
     names = {x["id"]: x["name"] for x in stimuli}
     for k in checks:
@@ -1201,7 +1194,8 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
         if page == "noise" or page in DAC_ONLY:
             out = [o for o in out if o["id"] != "kept"]
         kept_only = {str(s.get("view")): {"title": str(s.get("view"))} for p in procs for s in p.get("series") or []
-                     if s.get("view") and str(s.get("view")) not in views} if page in DAC_ONLY else {}
+                     if s.get("view") and str(s.get("view")) not in views} if page in DAC_ONLY or page in CHECK else {}
+        # (the check page too: an older check's series kept only by its procedure has a view to select it)
         for vid, v in list(views.items()) + list(kept_only.items()):
             if vid in names or vid in ("spectrum-near", "spectrum-log") or any(o["id"] == vid for o in out):
                 continue
@@ -1244,7 +1238,7 @@ def _one_why(f: Dict[str, Any]) -> str:
     return "; ".join(f"{c}: {w}" for c, w in ws if w)
 
 
-WORD_CODES = ("floor", "square", "slow", "wide", "impulse", "staircase", "trunc", "left", "right")
+WORD_CODES = ("floor", "square", "slow", "wide", "impulse", "staircase", "trunc", "left", "right", "n")   # ("n": the dither check's N + 1 tone, a letter of its formulas too)
 
 
 def _by_name(text: str, named: Dict[str, str]) -> str:
@@ -1282,7 +1276,97 @@ def _figure_key(key: str) -> str:
 
 
 
-def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict[str, Any]]:
+def short_set(got: Optional[Dict[str, Any]]) -> bool:
+    """Whether the run chose the shorter set of path checks (its settings, "Path checks": "Rate, level and continuity")."""
+    st = (got or {}).get("settings") if isinstance((got or {}).get("settings"), dict) else {}
+    return str(((st.get("dac") or {}) if isinstance(st.get("dac"), dict) else {}).get("checks") or "") == "Rate, level and continuity"
+
+
+# the word a run stored for a check, as the window says it: on the check page the row's word is this one, whatever its
+# reason (a reason explains the word, never changes it)
+STORED_LABEL = {"confirmed": "confirmed", "failed": "failed", "not shown": "missing", "cannot tell": "inconclusive",
+                "noted": "noted", "not applicable": "none"}
+
+
+def _stored_word(item: Dict[str, Any], word: str) -> None:
+    """A check's label put back to the word the run stored (the check page's rule), its reason's words kept beside it."""
+    label = STORED_LABEL.get(word)
+    if label is None or item.get("family") in ("limited", "own"):
+        return                                      # (a standing, not a check's word: its own label)
+    mark, said = NM.LABELS[label]
+    item.update(label=label, mark=mark, labelWord=said)
+
+
+def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Dict[str, str]:
+    """A check whose members fell short for different reasons, said as counts (never "several reasons"): continuity by
+    its records ("no break in 17 of 30 records; 13 could not show one"); another by its members' reasons, each counted;
+    what to do, its members' first."""
+    codes = [c for v in (reasons or {}).values() for c in NM._codes(v) if c in NM.REASONS]
+    do = next((NM.REASONS[c]["do"] for c in sorted(set(codes), key=lambda c: NM.LABEL_ORDER.index(NM.REASONS[c]["label"]))
+               if NM.REASONS[c]["do"]), "")
+    if fam == "continuity":
+        m = re.search(r"in (\d+) of (\d+) records", words)
+        if m:
+            ok_, of = int(m.group(1)), int(m.group(2))
+            rest = of - ok_
+            cell = f"{rest} of {of} could not show a slip" if rest else "no break shown"
+            why = f"No break in {ok_} of {of} records; {rest} could not show a slip of one frame or more." if rest else ""
+            return {"cell": cell, "whyWords": why, "do": do}
+    counts: Dict[str, int] = {}
+    for c in codes:
+        counts[NM.REASONS[c]["cell"]] = counts.get(NM.REASONS[c]["cell"], 0) + 1
+    said = "; ".join(f"{w} ({n})" for w, n in counts.items())
+    return {"cell": said if len(said) <= 40 else f"{len(codes)} reasons, each in its evidence", "whyWords": said + "." if said else "",
+            "do": do}
+
+
+# a failed path check's fault, on the check page (the other pages name it as they did): true of every branch that fails
+# it; the channels' by where each tone arrived
+PATH_FAULTS = {"level": "Output level differs", "wordlength": "Fewer bits in use", "sublsb": "Lowest bits changed",
+               "dither": "Path shortens words", "rate": "Rate check failed", "dop": "DoP not locked",
+               "dsdlock": "DoP not locked", "deemphasis": "De-emphasis applied", "readback": "Device reports otherwise"}
+
+
+def _fault(fam: Optional[str], reason: Optional[str], f: Dict[str, Any]) -> Optional[str]:
+    if fam == "channels":
+        if reason == "channels-mixed":
+            return "Channels mixed"
+        if reason == "channels-crossed":
+            return "Channels crossed"
+        sides = NM.channel_sides(f)
+        side = next((x for x, w in sides.items() if w == "other"), None)
+        return (f"{side.capitalize()} tone on the {'right' if side == 'left' else 'left'} input" if side else
+                "Left and right not in order")
+    if fam == "rate" and reason == "resampled":
+        return "Path resampled"
+    if fam == "rate" and reason == "reference-missing":
+        return "997 Hz reference missing"
+    return PATH_FAULTS.get(fam)
+
+
+def _pilots_kept(f: Dict[str, Any], shown: Dict[str, Any]) -> None:
+    """On the check page, a record whose flags or doubts are its row keeps its timing tones' own word and finding too
+    (the old page's pilot rows): beside the row's whole finding."""
+    parts = NM._parts_of(f)
+    for i, row in enumerate(shown.get("rows") or []):
+        x = parts.get(row[0]) if isinstance(parts.get(row[0]), dict) else None
+        pl = (x or {}).get("pilots") if isinstance((x or {}).get("pilots"), dict) else None
+        if not pl or not ((x or {}).get("flags") or (x or {}).get("doubts")):
+            continue
+        word = pl.get("word") if pl.get("word") in NM.PILOT_WORDS else "no word the program knows"
+        text = str(pl.get("text") or "").strip()
+        for w in NM.PILOT_WORDS:
+            if text.lower().startswith(w + ": "):
+                text = text[len(w) + 2:]
+        said = f"the timing tones around it: {NM.LABELS[STORED_LABEL[word]][1] if word in STORED_LABEL else word}" + (f", {text}" if text else "")
+        more = shown.setdefault("more", [None] * len(shown["rows"]))
+        if text and text[:40] in str(more[i] or row[5] or ""):
+            continue                                    # (its row is already the timing tones' own finding)
+        more[i] = "; ".join(x for x in ((more[i] or row[5]), said) if x)
+
+
+def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Optional[str] = None,
+                short_set: bool = False) -> List[Dict[str, Any]]:
     """Every check the producer made, once: each procedure's own (a path check is not listed again from the run's
     list of paths), with its word, reason and scope as the producer gave them, what the window says of it
     (dac.names.describe), its evidence as rows where the run kept them; then every check of the run's own list that
@@ -1301,6 +1385,7 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict
     out = []
     seen = set()
     recorded = not NM.predates_reasons(version)
+    check_page = page in CHECK                     # (the check page's own names, reasons and words: no other page's)
     copies = set()                                 # the run's list repeats each procedure's check in these words
     for p in d.get("results") or []:
         for k in p.get("checks") or []:
@@ -1315,6 +1400,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict
             seen.add(once)
             ev = k.get("evidence") or {}
             fam, plain = (ev.get("family"), ev.get("name")) if ev and ev.get("family") else NM.family(name)
+            if check_page and fam is None and n in NM.CHECK_PAGE_FAMILIES:
+                fam = NM.CHECK_PAGE_FAMILIES[n]        # (a check the registry keeps unnamed, named on this page)
             plain = NM.FAMILIES[fam][0] if fam in NM.FAMILIES else plain       # (its name now, never the one kept)
             word = k.get("word") if k.get("word") in VERDICTS else "cannot tell"
             part = ev.get("part") if ev else None
@@ -1341,6 +1428,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict
             if fam == "continuity":
                 rows = {"head": NM.CONTINUITY_HEAD, "rows": NM.continuity_rows(f, reasons)}
                 shown = NM.continuity_shown(f, reasons)
+                if check_page:
+                    _pilots_kept(f, shown)
             elif fam == "own":
                 why = lambda key: ", ".join(NM.REASONS[c]["cell"] for c in NM._codes(reasons.get(key)) if c in NM.REASONS)   # noqa: E731
                 short = [(key, r) for key, r in NM.own_rows(f) if (f.get("standings") or {}).get(key) != "verified"]
@@ -1381,12 +1470,22 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict
                     any("held from" in str(w) for w in list(r.get("notes") or []) + [((r.get("standing") or {}).get("text") or "")])
                     for r in p.get("readings") or [] if f"{r.get('key')}|{r.get('channel') or ''}" in short)
                 item["heldUnder"] = min(held) if held and held_all else None
-            # (a path check keeps no reason of its own: the one its own figures say, where they say one)
-            # (and one that came back with none of the four words: no answer the program knows, never a word given it)
-            item.update(_said(NM.describe(fam, word, k.get("reason") or ("no-word" if k.get("word") not in VERDICTS else
-                                                                          NM.path_reason(fam, word, f)), reasons)))
+            reason = k.get("reason")
+            if check_page and not reason:
+                # (a path check keeps no reason of its own: the one its own figures say, where they say one; one that
+                # came back with none of the four words: no answer the program knows, never a word given it)
+                reason = "no-word" if k.get("word") not in VERDICTS else NM.path_reason(fam, word, f)
+            if check_page and reason == "not-measured" and short_set:
+                reason = "not-played"                   # (the shorter set of path checks chosen: not played, no fault)
+            item.update(_said(NM.describe(fam, word, reason, reasons)))
             if item["label"] == "unrecorded" and recorded:
                 item.update(_said(NM.describe_unreasoned(word)))
+            if check_page:
+                _stored_word(item, word)
+                if reason == NM.SEVERAL:
+                    item.update(_several_said(fam, str(k.get("detail") or ""), reasons))
+                if word == "failed" and _fault(fam, reason, f):
+                    item["fault"] = _fault(fam, reason, f)
             item.update(_family_said(fam, item, f))
             if fam == "continuity" and word == "failed":
                 # where it failed: the records the producer flagged, by name (a part's code is put as its tone below)
@@ -1432,6 +1531,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None) -> List[Dict
                 "severity": c.get("level") or word, "why": "", "kept": True, "reasons": {}, "count": None,
                 "evidence": dict(_evidence(rows, text), **({"shown": shown} if cid == "reading.limited" else {}))}
         item.update(_said(NM.describe(fam, word, reason)))
+        if check_page:
+            _stored_word(item, word)
         if cap:
             item["at"] = [cap.group(1).replace(", ", " ")]
         out.append(item)
@@ -1706,6 +1807,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         ms = [every[i] for i in r["members"]]
         w = _worst_of(ms)
         r.update({k: w.get(k, "") for k in ("label", "mark", "labelWord", "cell", "tip", "whyWords", "do", "reason", "verdict")})
+        if w.get("fault"):                          # (the check page's name of a failed path check's fault)
+            r["fault"] = w["fault"]
         if any(m.get("compared") for m in ms):
             r["compared"] = next(m["compared"] for m in ms if m.get("compared"))
         r["symbol"] = VERDICTS[r["verdict"]]
@@ -1768,7 +1871,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         return len({str(a).replace(MINUS, "-") for a in r.get("at") or []}) <= 1
     failed = [(("A dropout" if one_record(r) else FAULT_NAMES[r["family"]])
                + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
-               if r["family"] in FAULT_NAMES else (PATH_FAULTS.get(r["family"]) or r["name"] + " failed") + (r["where"] or ""))
+               if r["family"] in FAULT_NAMES else (r.get("fault") or r["name"] + " failed") + (r["where"] or ""))
               for r in rows_run + rows_tone if r["label"] == "failed"]
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [r["name"] for r in rows_run + rows_tone if r["label"] == "noted"]
@@ -1951,11 +2054,11 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             continue
         # a row that exists only because the fault happened (an analogue note on a fault) is named by the fault
         head = (r["name"] + (r["where"] or "") if r["family"] in NM.FAULT_NOTES else
-                PATH_FAULTS[r["family"]] + (r["where"] or "") if r["family"] in PATH_FAULTS else f"{r['name']} failed{r['where'] or ''}")
+                r["fault"] + (r["where"] or "") if r.get("fault") else f"{r['name']} failed{r['where'] or ''}")
         n = clipped if r["family"] == "clipped" else 0
         shown = f"{n} reading{'s are' if n != 1 else ' is'} not the device's." if n else ""
         # (a path check's fault, then what its reason says was found)
-        found = str(r.get("whyWords") or "") if r["family"] in PATH_FAULTS and not shown else ""
+        found = str(r.get("whyWords") or "") if r.get("fault") and not shown else ""
         text = " ".join(x for x in ((head + ":" if shown or found else head + "."), shown,
                                     (found[:1].lower() + found[1:]) if found else "", r["do"]) if x)
         out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text),

@@ -24,6 +24,7 @@
     // (only the run on show's: while another run's are fetched, or could not be, the run before is never drawn as it)
     const cur = ((QA.S.server || {}).current || {})[page];
     if (r && cur && r.runId && r.runId !== cur) return null;
+    if (page === 'dac' && r && r.runId && !cur) return null;      // (the check page with its run let go: never the former run's page)
     const p = r && r.present;
     return p && p.v === V && p.measurement === page ? p : null;
   };
@@ -112,7 +113,7 @@
   // the stimulus, the fitted tones
   P.key = (page) => { const p = P.of(page); if (!p) return ''; const s = P.stim(page); return [runOf(page), p.mode.analysis, P.view(page) || '', s ? s.id : '', P.fitted(page) ? 'f' : ''].join('|'); };
   // a saved label or key with each part's code put as the stimulus it played (the cursor, a legend)
-  const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc', 'left', 'right'];     // (present.WORD_CODES)
+  const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc', 'left', 'right', 'n'];     // (present.WORD_CODES)
   P.named = (page, text) => {
     const p = P.of(page);
     let t = page === 'dac' ? P.checkPlain(String(text || '')) : String(text || '');
@@ -735,6 +736,8 @@
   // -- the DAC check page: its verdict line and summary table first, open; "The DAC, as this run played it" after the cards ---
   // (present.summary: a row a check, what it found, how it stands and why, its evidence under it; or a finding)
   const SUM_MARK = { measured: '·' };
+  // a row's evidence opener: a labelled control, as a card's Detail is, reached and opened by the keyboard
+  const evBtn = (x, on) => `<button type="button" class="link ck-ev-btn" data-act="present-check" data-id="${esc(x.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(x.name)}">${on ? 'Evidence ▾' : 'Evidence ▸'}</button>`;
   const summaryTableHtml = (page, p) => {
     const s = p.summary || { rows: [] }, t = p.checkTable || { run: [], tone: [] }, opened = ui('presentCheck', page);
     const L = s.line || {};
@@ -748,12 +751,19 @@
       // (its result and why in one cell, the why after the word; where it fell short, the notice and its evidence say)
       const why = x.why || '';
       const whyTip = r && x.label !== 'confirmed' ? (r.tip || '') : '';
-      const btn = r ? `<button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(x.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(x.name)}" title="Its evidence">${on ? '▾' : '▸'}</button>` : '';
+      const btn = r ? evBtn(x, on) : '';
       return `<tr class="${on ? 'ck-open' : ''}${x.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(x.id)}">${head}<td class="w cs-found">${escNb(QA.present.named(page, x.found || '—'))}</td><td class="w cs-res">${res}${why ? ' ' + tipped(`<span class="vw-more">${escNb(QA.present.named(page, why))}</span>`, whyTip) : ''}</td><td class="n">${btn}</td></tr>`
         + (on && r ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, r)}</td></tr>` : '');
     }).join('');
-    const table = `<table class="dt ck-run cs-table"><colgroup><col class="c-check"><col class="c-found"><col class="c-result"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">Check</th><th scope="col" class="what">Found</th><th scope="col" class="what">Result, and why</th><th scope="col" class="n"><span class="sr">Evidence</span></th></tr></thead><tbody>${body}</tbody></table>`;
-    return `<section class="cs-summary${(s.rows || []).some((x) => x.label === 'failed') ? ' bad' : ''}" aria-label="The check, in short">${line}${table}${tipsHtml()}</section>`;
+    const table = `<table class="dt ck-run cs-table"><colgroup><col class="c-check"><col class="c-found"><col class="c-result"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">Check</th><th scope="col" class="what">Found</th><th scope="col" class="what">Result, and why</th><th scope="col" class="n">Evidence</th></tr></thead><tbody>${body}</tbody></table>`;
+    // (what is not a check of this run, under the table: the polarity, the readings limited by the analyzer or signal)
+    const notes = (s.notes || []).map((x) => {
+      const r = t.run.concat(t.tone).find((y) => y.id === x.id), on = !!(r && opened && opened.run === runOf(page) && opened.id === x.id);
+      const name = tipped(`<b>${esc(x.name)}</b>`, x.hover || '') + (x.topic ? QA.infoBtn(x.topic, 'About ' + x.name) : '');
+      return `<div class="cs-note-row" data-row="${esc(x.id)}"><span class="cs-note-text">${name}: ${escNb(QA.present.named(page, x.text || ''))}</span>${r ? evBtn(x, on) : ''}</div>`
+        + (on && r ? `<div class="ck-ev cs-note-ev">${evidenceHtml(page, p, r)}</div>` : '');
+    }).join('');
+    return `<section class="cs-summary${(s.rows || []).some((x) => x.label === 'failed') ? ' bad' : ''}" aria-label="The check, in short">${line}${table}${notes ? `<div class="cs-notes">${notes}</div>` : ''}${tipsHtml()}</section>`;
   };
   // the DAC as set now, beside what the run recorded, by each row's key (GET /state's dac block and the dac settings)
   const setNow = (key) => {

@@ -62,8 +62,11 @@ CHECKS = {
     "readback": "readback", "rate": "rate", "level": "level", "word length (toggle)": "wordlength",
     "word length (sub-LSB tone)": "sublsb", "word length (dither)": "dither", "continuity": "continuity",
     "channels": "channels", "dop": "dop", "de-emphasis": "deemphasis", "bit for bit": "bitforbit",
-    "staircase monotonic": "staircase", "DSD profile check": "dsdprofile", "lock and switching": "dsdlock",
+    "staircase monotonic": "staircase", "DSD profile check": "dsdprofile",
 }
+# the check page's own name for a check the registry keeps as main named it (the record, the report and the CSV say it
+# as before; only "DAC: device and path" names it, app.present._dac_checks)
+CHECK_PAGE_FAMILIES = {"lock and switching": "dsdlock"}
 # the run's own checks, by the id they are kept under, and the family each is a member of (a slip in the stream is
 # continuity's own evidence: one check, never two rows)
 # the reason each of the run's own checks stands for, where a run kept before reasons were recorded holds its id alone
@@ -1195,76 +1198,149 @@ REASONS = {
                       "The right output missed the level set at the device."),
     "bound-straddles-limit": _r("inconclusive", "bound across the limit", "A bound over the limit settles no grade either way.",
                                 "A bound over the limit settles no grade either way."),
-    # the path checks' (dac.pathcheck), which keep no reason of their own: read from their own figures (path_reason)
+    # the path checks' (dac.pathcheck), which keep no reason of their own: read from their own figures (path_reason),
+    # on the check page only; each with what to do where there is something to do
     "no-readback": _r("missing", "no read-back here", "Test files have no read-back: nothing reports what played.",
-                      "On the test-file route nothing reports the rate, format or volume that played."),
+                      "On the test-file route nothing reports the rate, format or volume that played.",
+                      "Use the audio-device route to have the device report what it plays."),
     "readback-differs": _r("failed", "device reports otherwise", "The device reports another rate, format or volume than sent.",
-                           "The device's read-back differs from what was sent."),
+                           "The device's read-back differs from what was sent.",
+                           "Set the device to the rate, format and volume sent, then run again."),
     "resampled": _r("failed", "path resampled", "The tone's image sits where another rate puts it.",
-                    "The rate-check tone's image sits where a converter at another rate puts it."),
+                    "The rate-check tone's image sits where a converter at another rate puts it.",
+                    "Turn off resampling in the player or system mixer, then run again."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
-                          "Neither the rate-check tone nor the 997 Hz reference came through."),
+                          "Neither the rate-check tone nor the 997 Hz reference came through.",
+                          "Check the DAC is chosen, unmuted and wired to the analyzer's inputs."),
+    "reference-missing": _r("failed", "997 Hz reference missing", "The 997 Hz reference did not come through.",
+                            "The 997 Hz reference tone did not come through.",
+                            "Check the DAC is chosen, unmuted and wired to the analyzer's inputs."),
     "image-ambiguous": _r("inconclusive", "a line near the image", "A line where another rate's image falls stands over the noise.",
-                          "Beside the image, a line stands where a resampled path's image would fall."),
-    "tone-past-reach": _r("missing", "past the capture's reach", "The rate-check tone lies above what this capture rate reads.",
-                          "The rate-check tone lies past what this capture rate reads, so its image can't be seen."),
+                          "Beside the image, a line stands where a resampled path's image would fall.",
+                          "Run again; a line that stays may be the computer's own (a USB line)."),
+    "tone-past-reach": _r("missing", "tone past the capture", "The rate-check tone lies above what this capture rate reads.",
+                          "The rate-check tone lies past what this capture rate reads, so its image can't be seen.",
+                          "Capture at a higher rate, 384 kHz where allowed, to read the tone and its image."),
+    "image-past-reach": _r("missing", "image past the capture", "The tone's image lies above what this capture rate reads.",
+                           "The rate-check tone is read, but its image lies past what this capture rate reads.",
+                           "Capture at a higher rate, 384 kHz where allowed, to read the image."),
     "image-later": _r("inconclusive", "only a later image", "No first image, but one near a multiple of the rate.",
-                      "The first image is missing and one near a multiple of the rate stands out."),
+                      "The first image is missing and one near a multiple of the rate stands out.",
+                      "Capture at a higher rate to read the first image."),
     "rate-tone-missing": _r("inconclusive", "rate-check tone missing", "The rate-check tone did not come through, so no image shows.",
-                            "The rate-check tone did not come through, so where its image falls can't be seen."),
+                            "The rate-check tone did not come through, so where its image falls can't be seen.",
+                            "Check the player sends the full band at this rate, then run again."),
     "no-image": _r("missing", "no image seen", "The tone came through but no image of it was seen.",
-                   "The rate-check tone came through but no image of it was seen."),
+                   "The rate-check tone came through but no image of it was seen: the DAC's filter may remove it."),
     "bits-unproven": _r("inconclusive", "later bits not shown", "The toggles past the bits shown could not be told in use.",
-                        "The toggles past the bits shown could not be told in use."),
+                        "The toggles past the bits shown could not be told in use: the DAC's own noise hides them."),
     "dithered-word-fits": _r("inconclusive", "a shorter word could fit", "A shorter word with dither would read the same.",
                              "A path that dithers to a shorter word reads the same past the bits shown."),
     "bits-short": _r("failed", "fewer bits in use", "Fewer bits move the output than the word sent.",
-                     "Fewer bits move the output than the word sent."),
+                     "Fewer bits move the output than the word sent.",
+                     "Check the player, mixer and device format for a shorter word."),
     "clean-not-proof": _r("inconclusive", "clean, not proof alone", "A clean tone also passes a path dithering to fewer bits.",
                           "A clean tone below one bit also passes a path that dithers to a shorter word."),
     "lowest-bits-changed": _r("failed", "lowest bits changed", "The tone below one bit came out gone, squared, distorted or moved.",
-                              "The tone below one bit came out gone, squared, distorted or at another level."),
+                              "The tone below one bit came out gone, squared, distorted or at another level.",
+                              "Check for a volume control, resampling or a 16-bit format in the path."),
     "faint-harmonics": _r("inconclusive", "harmonics barely seen", "The tone's harmonics stand just over the noise.",
-                          "The tone below one bit came through with harmonics just over the noise."),
+                          "The tone below one bit came through with harmonics just over the noise.",
+                          "Run again with longer readings to lower the noise."),
     "level-unsure": _r("inconclusive", "level off, within noise", "The tone's level is off by less than the noise moves it.",
-                       "The tone below one bit came out off its level by less than the noise could move it."),
+                       "The tone below one bit came out off its level by less than the noise could move it.",
+                       "Run again with longer readings to lower the noise."),
     "tone-unseen": _r("inconclusive", "tone under the noise", "The tone sent could not be seen over the noise.",
-                      "The tone sent could not be seen over the noise."),
+                      "The tone sent could not be seen over the noise.",
+                      "Run again with longer readings to lower the noise."),
     "dither-floor": _r("inconclusive", "noise of a dithered word", "Idle noise at a 16-bit dithered word's level: path or DAC?",
                        "The idle noise sits at a 16-bit dithered word's level: the path's dither, or the DAC's own noise."),
     "rounds-words": _r("failed", "path shortens words", "The low-level tones match one rule that shortens words.",
-                       "The low-level tones match one rule by which a path shortens words."),
+                       "The low-level tones match one rule by which a path shortens words.",
+                       "Check the player and system for a shorter word format or a volume control."),
     "several-rules": _r("inconclusive", "more than one rule fits", "The low-level tones agree with more than one rule.",
                         "The low-level tones agree with more than one way of shortening words."),
     "no-rule-fits": _r("inconclusive", "no rule fits", "The low-level tones agree with no rule, nor show none.",
-                       "The low-level tones agree with no way of shortening words, nor show none."),
+                       "The low-level tones agree with no way of shortening words, nor show none.",
+                       "Check the path for processing (an equaliser, a volume control), then run again."),
     "signals-unread": _r("missing", "a signal not read", "Some of the low-level signals could not be read.",
-                         "Some of the low-level signals could not be read."),
-    "channels-crossed": _r("failed", "tone on the other input", "A tone sent on one channel arrived on the other.",
-                           "A tone sent on one channel arrived on the other input."),
+                         "Some of the low-level signals could not be read.", "Run again."),
+    "no-room": _r("missing", "no room in the word", "This word has no room below its last bit to test.",
+                  "The test needs a tone one bit finer than the word; this stream's word has no room for it.",
+                  "Run the check with 24-bit words to test the path's rounding."),
+    "channels-crossed": _r("failed", "each on the other input", "Each tone arrived on the other channel's input.",
+                           "The left tone arrived on the right input and the right tone on the left.",
+                           "Swap the leads at the DAC's outputs or the analyzer's inputs, then run again."),
+    "one-crossed": _r("failed", "one on the other input", "One tone arrived on the other channel's input.",
+                      "One channel's tone arrived on the other channel's input; the other arrived on its own.",
+                      "Check that channel's lead and any routing or balance setting in the path."),
     "channels-mixed": _r("failed", "tone on both inputs", "A tone sent on one channel arrived on both inputs.",
-                         "A tone sent on one channel arrived on both inputs."),
+                         "A tone sent on one channel arrived on both inputs, less than 20 dB apart.",
+                         "Check for a mono switch, a balance or crossfeed setting in the path."),
     "no-lock": _r("failed", "not locked to DoP", "A DSD tone was not decoded, or lost lock for a moment.",
-                  "A DSD tone was not decoded, or lost lock for a moment."),
-    "decode-unproven": _r("missing", "decode not proven whole", "Decoded tone not shown to match the stream as sent.",
-                          "The decoded tone could not be held against the stream as sent."),
+                  "A DSD tone was not decoded, or lost lock for a moment.",
+                  "Play DoP untouched: no volume, mixing or resampling in the path."),
+    "decode-unproven": _r("missing", "noise over the stream's", "The decoded noise stands over the stream's own: cause not shown.",
+                          "The decoded tone's noise and distortion stand over the stream's own; whose they are is not shown."),
+    "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",
+                        "The decoded tone is at neither level a DSD-to-PCM offset gives: 0 or about −6 dB.",
+                        "Check the DAC's DSD volume or gain setting, then run again."),
+    "dop-level-unknown": _r("missing", "expected level not known", "No full-scale output here, so its expected level is unknown.",
+                            "The decoded tone matched the stream, but with no full-scale output its level is not known.",
+                            "Run the PCM check of this DAC first, so its full-scale output is known."),
     "deemph-applied": _r("failed", "de-emphasis applied", "The response follows CD de-emphasis: something in the path applies it.",
-                         "The response follows 50/15 µs de-emphasis."),
+                         "The response follows 50/15 µs de-emphasis.",
+                         "Turn off de-emphasis in the player or the DAC, then run again."),
     "deemph-unclear": _r("inconclusive", "follows no known curve", "The response is neither flat nor CD de-emphasis.",
-                         "The response is neither flat nor 50/15 µs de-emphasis."),
+                         "The response is neither flat nor 50/15 µs de-emphasis.",
+                         "Check the path for an equaliser or a filter setting."),
     "few-points": _r("missing", "no point where it shows", "No point of the response lies where de-emphasis shows.",
-                     "No point of the response lies where de-emphasis would show."),
+                     "No point of the response lies where de-emphasis would show.",
+                     "Run the full set of path checks."),
     "no-word": _r("inconclusive", "came back with no word", "The check came back without one of its four words.",
-                  "The check came back without one of its four words: no answer the program knows."),
+                  "The check came back without one of its four words: no answer the program knows.",
+                  "Run again; if it stays, keep the run and report it."),
     "no-lowpass-run": _r("missing", "no low-pass comparison", "No reading was made through a low-pass in this run.",
-                         "No reading was made through a low-pass in this run."),
+                         "No reading was made through a low-pass in this run.",
+                         "Measure again with a low-pass between the DAC and the analyzer."),
+    "not-played": _r("missing", "not played with this set", "The shorter set of path checks does not play this check.",
+                     "The shorter set of path checks was chosen: this check was not played. Not a fault of the DAC.",
+                     "Choose Path checks: All to play it."),
 }
+
+
+def channel_sides(f: Any) -> Dict[str, str]:
+    """Where each channel's tone arrived, by the channels check's own rule (dac.pathcheck._channels: a tone on its own
+    input stands CHANNEL_APART_DB over the other, or alone): {"left"|"right": "own" | "other" | "both" | "unseen"}."""
+    import math as _m
+    from dac.pathcheck import CHANNEL_APART_DB
+    out = {}
+    for side in ("left", "right"):
+        x = f.get(side) if isinstance(f, dict) and isinstance(f.get(side), dict) else None
+        if x is None:
+            continue
+        so, sx = bool(x.get("ownSeen")), bool(x.get("otherSeen"))
+        apart = x.get("apartDb")
+        if not isinstance(apart, (int, float)):
+            own, other = x.get("ownV"), x.get("otherV")          # (an older record: from the two amplitudes)
+            apart = (20 * _m.log10(own / other) if isinstance(own, (int, float)) and isinstance(other, (int, float))
+                     and own > 0 and other > 0 else None)
+        if so and (not sx or (apart is not None and apart >= CHANNEL_APART_DB)):
+            out[side] = "own"
+        elif sx and (not so or (apart is not None and -apart >= CHANNEL_APART_DB)):
+            out[side] = "other"
+        elif so and sx:
+            out[side] = "both"
+        else:
+            out[side] = "unseen"
+    return out
 
 
 def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     """Why a path check that keeps no reason of its own (dac.pathcheck: the read-back, rate, word length, channels,
     DoP and de-emphasis checks) is not confirmed, read from its own figures, each the branch of its producer that
-    made the word (a code of REASONS); None where its figures do not say (its own words, in its evidence, say why)."""
+    made the word (a code of REASONS); None where its figures do not say (its own words, in its evidence, say why).
+    The check page's alone (app.present._dac_checks): the word stays the one the run stored."""
     if word in ("confirmed", "noted", "not applicable") or not isinstance(f, dict):
         return None
     chans = [x for x in (f.get("channels") or {}).values() if isinstance(x, dict)] if isinstance(f.get("channels"), dict) else []
@@ -1275,11 +1351,16 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     if family == "readback":
         return "no-readback" if f.get("route") == "files" else "readback-differs" if word == "failed" else None
     if family == "rate":
+        if f.get("beyondReach"):
+            if f.get("referenceSeen") is False:
+                return "reference-missing"
+            tone, reach = f.get("toneHz"), f.get("reachHz")
+            past_tone = isinstance(tone, (int, float)) and isinstance(reach, (int, float)) and tone >= reach
+            return "tone-past-reach" if past_tone or not isinstance(reach, (int, float)) else "image-past-reach"
         if word == "failed":
             return ("resampled" if has("elsewhereHz") or has("displacedHz") else
-                    "nothing-through" if any(x.get("toneSeen") is False and x.get("referenceSeen") is False for x in every) else None)
-        if f.get("beyondReach"):
-            return "tone-past-reach"
+                    "nothing-through" if any(x.get("toneSeen") is False and x.get("referenceSeen") is False for x in every) else
+                    "reference-missing" if any(x.get("referenceSeen") is False for x in every) else None)
         if word == "cannot tell":
             return ("image-later" if has("laterImageHz") else
                     "image-ambiguous" if has("displaced") or has("usbLineHz") or has("elsewhereHz") else
@@ -1307,23 +1388,36 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     if family == "dither":
         if word == "failed":
             return "rounds-words"
-        if word == "cannot tell":
+        if word in ("cannot tell", "not shown"):
             seen = f.get("seen") if isinstance(f.get("seen"), dict) else {}
             if any(x.get("ditherFloor") for x in every):
                 return "dither-floor"
+            if f.get("noRoom"):
+                return "no-room"
             if not set(seen) >= {"harmonics", "shift", "offset", "plain", "sublsb"}:
                 return "signals-unread"
             return "several-rules" if len(f.get("matches") or []) > 1 else "no-rule-fits"
         return None
     if family == "channels":
-        sides = [f.get(s) for s in ("left", "right") if isinstance(f.get(s), dict)]
+        sides = channel_sides(f)
         if word == "failed":
-            return "channels-mixed" if any(x.get("ownSeen") and x.get("otherSeen") for x in sides) else "channels-crossed"
+            if "both" in sides.values():
+                return "channels-mixed"
+            return "channels-crossed" if list(sides.values()).count("other") == 2 else "one-crossed"
         if word == "cannot tell":
             return "tone-unseen"
         return "not-measured" if word == "not shown" else None
     if family in ("dop", "dsdlock"):
-        return "no-lock" if word == "failed" else "decode-unproven"
+        if word == "failed":
+            return "no-lock"
+        if word == "cannot tell":
+            return "dop-level-off"
+        # (not shown: the noise over the stream's own, or matched with no full-scale output to place the tone)
+        from dac.pathcheck import DOP_MATCH_DB
+        near = lambda x, a, b: (isinstance(x.get(a), (int, float)) and isinstance(x.get(b), (int, float))   # noqa: E731
+                                and abs(float(x[a]) - float(x[b])) <= DOP_MATCH_DB)
+        matched = [x for x in chans if near(x, "thdnDb", "ownThdnDb") and near(x, "noiseDb", "ownNoiseDb")]
+        return "dop-level-unknown" if chans and len(matched) == len(chans) else "decode-unproven"
     if family == "deemphasis":
         return {"failed": "deemph-applied", "cannot tell": "deemph-unclear", "not shown": "few-points"}.get(word)
     if family == "lowpass" and word == "not shown" and not f:

@@ -38,7 +38,7 @@ def rec(name: str) -> dict:
 
 def pres(name: str = "", r: dict = None) -> dict:
     r = r or rec(name)
-    return PR.present("dac", {"results": r["results"], "verdict": r.get("verdict"), "runId": r.get("id") or "r0001",
+    return PR.present("dac", {"results": r["results"], "verdict": r.get("verdict"), "runId": r.get("id") or "r0001", "settings": r.get("settings"),
                               "created": r.get("created"), "appVersion": r.get("appVersion")})
 
 
@@ -75,12 +75,14 @@ def test_the_page_presents_its_summary_first_in_its_own_words(name):
     rows = s["rows"]
     ids = [x["id"] for x in rows]
     t = p["checkTable"]
-    assert [r["id"] for r in t["run"] + t["tone"]] == [x for x in ids if not x.startswith("#")]   # (a row a check, in its order)
+    # (a row a check of this run, in its order; the readings limited by the analyzer or signal said under the table)
+    assert [r["id"] for r in t["run"] + t["tone"] if r["family"] != "limited"] == ids
+    assert all(x["kind"] == "check" for x in rows) and {n["id"] for n in s["notes"]} <= {"#polarity"} | {r["id"] for r in t["run"]}
     for x in rows:
         assert x["labelWord"] in WORDS, x
         assert x["hover"] and len(x["hover"].split()) <= NM.HOVER_MAX, x
         assert x["topic"] in HELP, x
-        assert x["label"] == "confirmed" or x["kind"] == "finding" or x["why"], x            # (a reason for every other word)
+        assert x["label"] == "confirmed" or x["why"], x                                    # (a reason for every other word)
     bad = [w for w in _text(p) if re.search(r"\b[KXS]\d{1,2}\b|\bAES17(?:-\d{4})? \d+\.\d|\(\d+\.\d+(?:\.\d+)?\)|\.wav\b|"
                                              r"\b(?:toggle|ladder|lowbits|sublsb|ratecheck):[\w.-]|\bL[12]\b|\bNone\b|\bnan\b|"
                                              r"digital zero, \w|−0\.0+\b(?![\d.])|reason not recorded|A check of this run", w)]
@@ -98,8 +100,9 @@ def test_the_page_presents_its_summary_first_in_its_own_words(name):
 def test_the_cards_are_what_a_bench_user_wants_first():
     pcm = [f["id"] for f in pres("dc_clean")["figures"] if f["card"]]
     assert pcm == ["l1Dbfs", "l2V", "#fullScale", "clockPpm"]
+    # (a DSD check: four readings it makes; its highest usable level, the level sweep's, in Every reading)
     dsd = [f["id"] for f in pres("dc_dsd")["figures"] if f["card"]]
-    assert dsd == ["#l1sacd", "sacdV", "dsdOffsetDb", "clockPpm"]
+    assert dsd == ["sacdV", "dsdOffsetDb", "clockPpm", "dsdPolarity"]
 
 
 # -- rule 1: nothing the old page said is lost ---------------------------------------------------------------------------
@@ -150,12 +153,11 @@ def test_every_path_check_the_old_page_showed_is_a_row_with_its_word(name):
     r = rec(name)
     p = pres(name, r)
     rows = {x["name"]: x for x in p["summary"]["rows"]}
-    said = {"confirmed": "confirmed", "failed": "failed", "not shown": ("not checked", "inconclusive"),
-            "cannot tell": ("inconclusive", "not checked", "limited by the analyzer")}
+    said = {"confirmed": "confirmed", "failed": "failed", "not shown": "not checked", "cannot tell": "inconclusive"}
     for c in r["results"]["dac"].get("paths") or []:
         name_ = NM.FAMILIES[NM.CHECKS[c["name"]]][0]
         assert name_ in rows, (c["name"], list(rows))
-        assert rows[name_]["labelWord"] in said[c["word"]], (c["name"], rows[name_]["labelWord"], c["word"])
+        assert rows[name_]["labelWord"] == said[c["word"]], (c["name"], rows[name_]["labelWord"], c["word"])
 
 
 @pytest.mark.parametrize("name", ALL)
@@ -216,7 +218,8 @@ def test_a_maximum_usable_level_known_only_as_a_bound_reads_as_one_and_the_outpu
     l1 = by["l1Dbfs"]["per"]["LR"]
     assert l1["text"] == "< −20 dBFS" and l1["bound"] == "<" and l1["why"] == "under the ladder's lowest step"
     assert by["l2V"]["per"]["LR"]["why"] == "not known while the maximum usable level is not"
-    assert "usable to < −20 dBFS" in p["summary"]["line"]["text"]
+    line = p["summary"]["line"]["text"]
+    assert "usable to" not in line and "no step of the level ladder usable (< −20 dBFS)" in line
 
 
 def test_a_level_the_clock_s_gate_took_away_says_the_check_s_own_reason():
@@ -379,32 +382,138 @@ def test_two_failed_checks_are_two_everywhere():
     assert line.startswith("Channels crossed. A dropout at")
 
 
-def test_the_count_of_checks_not_confirmed_is_the_rows_that_say_so():
+def test_the_count_is_every_row_of_the_table_each_word_apart():
+    """M9: the line counts every row of the table, by word, and the checks the shorter set did not play apart."""
     for name in ALL:
         p = pres(name)
-        checks = [x for x in p["summary"]["rows"] if x["kind"] == "check"]
-        short = [x for x in checks if x["label"] not in ("confirmed", "failed", "noted", "none")]
-        m = re.search(r"Not confirmed: (\d+) of (\d+) checks", p["summary"]["line"]["text"])
-        if short and not any(x["label"] == "failed" for x in checks):
-            assert m and int(m.group(1)) == len(short) and int(m.group(2)) == len(checks), name
-        else:
-            assert not m, name
+        rows = p["summary"]["rows"]
+        line = p["summary"]["line"]["text"]
+        m = re.search(r"(\d+) of (\d+) checks confirmed", line)
+        assert m and int(m.group(2)) == len(rows) and int(m.group(1)) == sum(x["label"] == "confirmed" for x in rows), (name, line)
+        for word in ("failed", "inconclusive", "not checked"):
+            n = sum(x["labelWord"] == word and x.get("reason") != "not-played" for x in rows)
+            assert (f"; {n} {word}" in line) == bool(n), (name, word, line)
+        skipped = sum(x.get("reason") == "not-played" for x in rows)
+        assert (f"{skipped} not played with the shorter set of checks" in line) == bool(skipped), (name, line)
+    quick = pres("dc_quick")
+    assert [x["why"] for x in quick["summary"]["rows"] if x.get("reason") == "not-played"] == ["not played with this set"] * 3
+    assert quick["summary"]["line"]["level"] == "warn"           # (its continuity is inconclusive; the three skipped no fault)
 
 
-def test_a_dac_that_inverts_a_channel_is_never_called_non_inverting_on_pcm():
+def test_a_failure_keeps_the_count_and_the_other_clauses():
+    line = pres("dx_swap")["summary"]["line"]["text"]
+    assert line.startswith("Channels crossed. ") and "at least 20 of 24 bits shown in use" in line and "3 inconclusive" in line
+    line = pres("dx_drop")["summary"]["line"]["text"]
+    assert "left and right in order" in line and "1 failed" in line
+
+
+def test_a_run_with_no_check_gets_no_tick():
+    r = rec("dc_clean")
+    r["results"]["dac"]["results"] = [p for p in r["results"]["dac"]["results"] if not p["procedure"].startswith("path.")]
+    r["results"]["dac"]["paths"] = []
+    r["results"]["checks"] = []
+    p = pres(r=r)
+    assert p["summary"]["rows"] == [] and p["summary"]["line"]["level"] == "warn"
+    assert p["summary"]["line"]["text"].endswith("No check of the path in this run.")
+
+
+def test_polarity_and_the_limited_readings_are_said_under_the_table():
     for name in PCM:
         p = pres(name)
         assert not any("inverting" in w for w in _text(p)), name
-        pol = next(x for x in p["summary"]["rows"] if x["id"] == "#polarity")
-        assert pol["found"] == "not read by this check" and pol["why"] == "Level & distortion reads it"
-    pol = next(x for x in pres("dc_dsd")["summary"]["rows"] if x["id"] == "#polarity")
-    assert pol["found"] == "non-inverting" and pol["labelWord"] == "measured"
+        pol = next(x for x in p["summary"]["notes"] if x["id"] == "#polarity")
+        assert pol["text"] == "not read by this check; Level & distortion reads it."
+    p = pres("dc_dsd")
+    assert not any(n["id"] == "#polarity" for n in p["summary"]["notes"])        # (its card says it)
+    pol = next(f for f in p["figures"] if f["id"] == "dsdPolarity")
+    assert pol["card"] and {x["where"] for x in pol["per"].values()} == {"non-inverting, on a DSD tone"}
+    assert all(re.match(r"^[−-]?\d", x["text"]) for x in pol["per"].values())        # (a figure on its card, its word beside)
+    lim = next(n for n in p["summary"]["notes"] if n["name"].startswith("Readings limited"))
+    # (seven channel figures of four readings, five by the analyzer and two by the signal: never "a channel each")
+    assert lim["text"] == "4 readings (7 channel figures) limited: 5 by the analyzer, 2 by the test signal."
+
+
+# -- M1, M2, M3: the stored word, no claim past the record, left and right by the check's own rule ------------------------
+
+def test_a_row_s_word_is_the_one_the_run_stored_its_reason_beside_it():
+    p = pres("dc_clean")
+    cont = next(x for x in p["summary"]["rows"] if x["family"] == "continuity")
+    assert cont["labelWord"] == "inconclusive" and cont["found"] == "no break in 17 of 30 records"
+    assert cont["why"] == "13 of 30 could not show a slip" and "several" not in cont["why"]
+    rate = next(x for x in pres("dc_192k")["summary"]["rows"] if x["family"] == "rate")
+    assert rate["labelWord"] == "inconclusive" and rate["why"] == "tone past the capture" and rate["do"].startswith("Capture at a higher rate")
+    d = pres("dc_dsd")["summary"]["rows"]
+    assert {x["family"]: x["labelWord"] for x in d}["dop"] == "not checked"          # (its stored "not shown")
+    for name in ALL:
+        for x in pres(name)["summary"]["rows"]:
+            if x["label"] != "confirmed":
+                assert x["why"] and "several" not in x["why"], (name, x)
+
+
+@pytest.mark.parametrize("word,label", (("cannot tell", "inconclusive"), ("not shown", "not checked"), ("failed", "failed")))
+def test_a_reason_never_changes_the_word(word, label):
+    r = rec("dc_clean")
+    for p in r["results"]["dac"]["results"]:
+        for k in p.get("checks") or []:
+            if k["name"] == "rate":
+                k["word"] = word
+                k["figures"] = dict(k["figures"], beyondReach=True, reachHz=20000.0)
+    row = next(x for x in pres(r=r)["summary"]["rows"] if x["family"] == "rate")
+    assert row["labelWord"] == label, row
+
+
+def test_the_line_and_found_claim_no_more_than_the_record():
+    line = pres("dc_clean")["summary"]["line"]["text"]
+    assert "at the rate sent" not in line and "the rate-check tone's image where 48 kHz puts it" in line
+    assert "at least 20 of 24 bits shown in use" in line
+    line = pres("dc_192k")["summary"]["line"]["text"]
+    assert "image" not in line and "at least 19 of 24 bits" in line
+    rows = {x["family"]: x for x in pres("dc_clean")["summary"]["rows"]}
+    assert rows["dither"]["found"] == "no rounding to 16 bits shown"
+    r = rec("dc_192k")                                 # (only the image past the capture's reach: never the tone)
+    for p in r["results"]["dac"]["results"]:
+        for k in p.get("checks") or []:
+            if k["name"] == "rate":
+                k["figures"] = dict(k["figures"], toneHz=80000.0, reachHz=86400.0)
+    row = next(x for x in pres(r=r)["summary"]["rows"] if x["family"] == "rate")
+    assert row["found"].startswith("tone 80 kHz; its image past the capture's reach") and row["why"] == "image past the capture"
+
+
+def _channels(left, right, word):
+    r = rec("dc_clean")
+    for p in r["results"]["dac"]["results"]:
+        for k in p.get("checks") or []:
+            if k["name"] == "channels":
+                k["word"], k["figures"] = word, {"left": left, "right": right}
+    p = pres(r=r)
+    return next(x for x in p["summary"]["rows"] if x["family"] == "channels"), p
+
+
+def test_left_and_right_by_the_check_s_own_20_db():
+    own = lambda apart: {"ownV": 0.28, "otherV": 0.28 / 10 ** (apart / 20), "apartDb": apart, "ownSeen": True, "otherSeen": True}  # noqa: E731
+    other = lambda apart: {"ownV": 0.28 / 10 ** (apart / 20), "otherV": 0.28, "apartDb": -apart, "ownSeen": True, "otherSeen": True}  # noqa: E731
+    row, _ = _channels(own(60), own(55), "confirmed")              # (ordinary crosstalk over the noise: its own input)
+    assert row["found"] == "each tone on its own input" and row["labelWord"] == "confirmed"
+    row, p = _channels(own(60), other(40), "failed")               # (one channel crossed beside a good one: not "mixed")
+    assert row["found"] == "left tone on its own input, right tone on the other input" and row["why"] == "one on the other input"
+    assert p["summary"]["line"]["text"].startswith("Right tone on the left input. ")
+    row, p = _channels(other(50), other(50), "failed")
+    assert row["found"] == "each tone on the other input" and p["summary"]["line"]["text"].startswith("Channels crossed. ")
+    row, p = _channels(own(60), own(6), "failed")                  # (6 dB apart: both inputs, mixed, said so)
+    assert row["found"] == "left tone on its own input, right tone on both inputs, 6 dB apart" and row["why"] == "tone on both inputs"
+    assert p["summary"]["line"]["text"].startswith("Channels mixed. ")
+
+
+def test_the_two_dsd_rows_each_say_what_their_check_found():
+    rows = {x["family"]: x for x in pres("dc_dsd")["summary"]["rows"]}
+    assert rows["dop"]["found"] == "decoded THD+N L −93.6 dB, R −93.7 dB; the stream's own −102 dB"
+    assert rows["dsdlock"]["found"] == "no moment out of lock on 3 tones"
 
 
 def test_channels_left_and_right_are_each_said_where_they_arrived():
     rows = {x["family"]: x for x in pres("dx_swap")["summary"]["rows"] if x["kind"] == "check"}
     assert rows["channels"]["found"] == "each tone on the other input"
-    assert rows["channels"]["why"] == "tone on the other input"
+    assert rows["channels"]["why"] == "each on the other input"
     rows = {x["family"]: x for x in pres("dc_clean")["summary"]["rows"] if x["kind"] == "check"}
     assert rows["channels"]["found"] == "each tone on its own input"
 
@@ -457,7 +566,8 @@ def test_the_analyzer_not_characterised_leaves_the_mains_not_judged_and_says_not
 
 def test_every_reason_and_family_this_page_brings_is_named_with_a_hover_line_and_an_i():
     fams = {x["family"] for n in ALL for x in pres(n)["summary"]["rows"] if x["kind"] == "check"}
-    assert NM.family("lock and switching")[0] == "dsdlock"
+    # (the registry, the record, the report and the CSV keep main's name; only this page names it)
+    assert NM.family("lock and switching")[0] is None and NM.CHECK_PAGE_FAMILIES["lock and switching"] == "dsdlock"
     for fam in fams:
         assert fam in NM.FAMILIES and NM.topic(fam) in HELP and HELP[NM.topic(fam)]["hover"] == NM.hover(fam), fam
         assert len(NM.hover(fam).split()) <= NM.HOVER_MAX, fam
@@ -465,7 +575,8 @@ def test_every_reason_and_family_this_page_brings_is_named_with_a_hover_line_and
                  "bits-unproven", "dithered-word-fits", "bits-short", "clean-not-proof", "lowest-bits-changed", "faint-harmonics",
                  "level-unsure", "tone-unseen", "dither-floor", "rounds-words", "several-rules", "no-rule-fits", "signals-unread",
                  "channels-crossed", "channels-mixed", "no-lock", "tone-past-reach", "no-word", "decode-unproven", "deemph-applied", "deemph-unclear",
-                 "few-points", "no-lowpass-run", "readback-differs"):
+                 "few-points", "no-lowpass-run", "readback-differs", "reference-missing", "image-past-reach", "one-crossed",
+                 "dop-level-off", "dop-level-unknown", "no-room", "not-played"):
         x = NM.REASONS[code]
         assert len(x["cell"]) <= NM.CELL_MAX and len(x["tip"].split()) <= NM.HOVER_MAX and len(x["why"]) <= NM.WHY_MAX, code
         assert not re.search(r"\d+\.\d+\.\d+|\bK\d\b|\bL[12]\b", x["cell"] + x["tip"] + x["why"]), code
@@ -486,9 +597,16 @@ def test_a_path_check_s_reason_is_its_producer_s_branch_read_from_its_figures():
     assert R("sublsb", "cannot tell", {"way": "clean"}) == "clean-not-proof"
     assert R("sublsb", "failed", {"way": "gone"}) == "lowest-bits-changed"
     assert R("dither", "failed", {"rule": "floor"}) == "rounds-words"
-    assert R("channels", "failed", {"left": {"ownSeen": True, "otherSeen": True}}) == "channels-mixed"
-    assert R("channels", "failed", {"left": {"ownSeen": False, "otherSeen": True}}) == "channels-crossed"
+    assert R("channels", "failed", {"left": {"ownSeen": True, "otherSeen": True, "apartDb": 6.0}}) == "channels-mixed"
+    assert R("channels", "failed", {"left": {"ownSeen": False, "otherSeen": True}}) == "one-crossed"
+    assert R("channels", "failed", {"left": {"ownSeen": False, "otherSeen": True}, "right": {"ownSeen": False, "otherSeen": True}}) == "channels-crossed"
+    assert R("rate", "cannot tell", {"beyondReach": True, "toneHz": 95000.0, "reachHz": 86400.0}) == "tone-past-reach"
+    assert R("rate", "cannot tell", {"beyondReach": True, "toneHz": 80000.0, "reachHz": 86400.0}) == "image-past-reach"
+    assert R("rate", "failed", {"beyondReach": True, "referenceSeen": False}) == "reference-missing"
+    assert R("dither", "cannot tell", {"noRoom": True, "seen": {}}) == "no-room"
     assert R("dop", "not shown", {}) == "decode-unproven" and R("dsdlock", "failed", {}) == "no-lock"
+    assert R("dop", "cannot tell", {}) == "dop-level-off"
+    assert R("dop", "not shown", {"channels": {"L": {"thdnDb": -100.0, "ownThdnDb": -100.2, "noiseDb": -101.0, "ownNoiseDb": -101.1}}}) == "dop-level-unknown"
     assert R("deemphasis", "failed", {}) == "deemph-applied"
     assert R("rate", "confirmed", {}) is None and R("own", "cannot tell", {}) is None
 
@@ -527,3 +645,119 @@ def test_every_reading_keeps_a_checks_words_without_the_missing_reason_or_a_desi
         assert not any(c.startswith("reason not recorded") for c in cells), name
         assert not any(re.search(r"\b[A-Z]\d+'s switching", c) for c in cells), name
     assert any("by a switching measurement" in str(c) for sec in pres("dc_dsd")["record"] for row in sec["rows"] for c in row)
+
+
+# -- M4: one channel, and older records ----------------------------------------------------------------------------------
+
+def _left_only():
+    """The clean check as a run of the left channel alone: every right-channel reading and figure taken away."""
+    r = rec("dc_clean")
+    d = r["results"]["dac"]
+    for p in d["results"]:
+        p["readings"] = [x for x in p.get("readings") or [] if x.get("channel") != "R"]
+    r["results"]["channels"] = {"L": r["results"]["channels"]["L"]}
+    for k in ("l2VByChannel", "gainDbVfsByChannel"):
+        if isinstance(d["record"].get(k), dict):
+            d["record"][k] = {c: v for c, v in d["record"][k].items() if c == "L"}
+    return r
+
+
+def test_a_left_only_run_shows_no_right_figure_and_no_lr():
+    p = pres(r=_left_only())
+    for f in p["figures"]:
+        assert "R" not in f["per"] and "LR" not in f["per"], (f["id"], list(f["per"]))
+    fs = next(f for f in p["figures"] if f["id"] == "#fullScale")
+    assert list(fs["per"]) == ["L"] and fs["per"]["L"]["value"] > 0
+
+
+def test_an_output_kept_only_in_channel_readings_keeps_its_cells_bounds_and_standings():
+    r = rec("dc_clean")
+    d = r["results"]["dac"]
+    d["record"]["l2VByChannel"], d["record"]["l2V"], d["l2V"] = {}, None, None
+    for p in d["results"]:
+        for x in p.get("readings") or []:
+            if x.get("key") == "l2V" and x.get("channel") == "R":
+                x["bound"] = "<"
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    per = by["l2V"]["per"]
+    assert per["L"]["value"] == pytest.approx(2.0, rel=1e-3) and per["L"]["alt"].endswith("dBu")
+    assert per["R"].get("bound") == "<" or per["R"]["standing"] in PR.STANDINGS
+
+
+def test_a_level_s_own_reason_is_kept_where_the_run_gave_no_general_one():
+    r = rec("dc_clean")
+    d = r["results"]["dac"]
+    d["l1Dbfs"] = d["record"]["l1Dbfs"] = None
+    d["record"].pop("l1Why", None)
+    d["record"].pop("l1UnderDbfs", None)
+    for p in d["results"]:
+        for x in p.get("readings") or []:
+            if x.get("key") == "l1Dbfs":
+                x["value"], x["reason"] = None, "its record was withheld by the clock's gate"
+                x["standing"] = None
+    cells = next(f for f in pres(r=r)["figures"] if f["id"] == "l1Dbfs")["per"]
+    assert any("withheld by the clock's gate" in str(c.get("why")) for c in cells.values()), cells
+
+
+def test_a_record_only_clock_a_pcm_offset_a_dsd_compression_and_a_gain_s_sign():
+    r = _planted(dsdOffsetDb=-6.02, clock={"ppm": 3.5, "driftPpmPerS": 0.001, "sigmaNs": 0.004, "fromPart": None,
+                                           "label": "relative to the analyzer's clock, of unknown accuracy"})
+    r["results"]["dac"].pop("clock")
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    assert by["clockPpm"]["per"]["LR"]["text"] == "+3.5 ppm"                  # (the record's own clock)
+    assert by["dsdOffsetDb"]["per"]["LR"]["text"] == "−6.02 dB"               # (a PCM record that keeps the offset)
+    assert by["gainDbVfs"]["per"]["L"]["text"] == "+6.02 dB(V/FS)"            # (a gain over 0 dB keeps its sign)
+    r = _planted(format="DSD", l1Dbfs=None, l2V=1.4, l2VByChannel={}, l1DbSacd=2.5, dsdOffsetDb=-6.02)
+    r["results"]["dac"].update(format="DSD64 (2.8224 MHz) over DoP", l1Dbfs=None, l2V=1.4)
+    by = {f["id"]: f for f in pres(r=r)["figures"]}
+    assert by["compressionFs"]["per"]["L"]["text"] == "−0.04 dB"              # (a DSD check's compression, as the old tile had it)
+
+
+def test_a_record_s_timing_tones_keep_their_own_word_beside_its_flags():
+    p = pres("dx_drop")
+    k = next(x for x in p["checkTable"]["run"] if x["family"] == "continuity")
+    ev = k["evidence"]["shown"]
+    i = next(i for i, row in enumerate(ev["rows"]) if row[3].endswith("failed"))
+    assert "the timing tones around it: inconclusive" in ev["more"][i]
+    assert all(m is None or m.count("the timing tones around it") <= 1 for m in ev["more"])
+
+
+# -- M5: one name, one value ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ("dc_clean", "dx_drop", "dc_dsd"))
+def test_each_clock_figure_has_one_value_under_its_name_and_says_what_it_was_fitted_on(name):
+    p = pres(name)
+    said = {}
+    for f in p["figures"]:
+        for c in f["per"].values():
+            if c.get("value") is not None:
+                said.setdefault(f["name"], set()).add(c["text"])
+    for sec in p["record"]:
+        for row in sec["rows"]:
+            if row[1] and not str(row[1]).startswith("—"):
+                said.setdefault(str(row[0]).strip(), set()).add(str(row[1]))
+    clock = {k: v for k, v in said.items() if re.match(r"(Clock|Timing)", k)}
+    assert all(len(v) == 1 for v in clock.values()), clock
+    sec = next(s for s in p["record"] if s["title"] == "Clock")
+    assert all(", fitted on " in r[0] for r in sec["rows"]) and len(sec["notes"]) == 1
+    assert all(not re.match(r"^\d", str(r[1])) for r in sec["rows"] if "ppm" in str(r[1]))      # (signed as the cards are)
+    assert any(d[0] == "Fitted on" for d in next(f for f in p["figures"] if f["id"] == "clockPpm")["detail"])
+
+
+# -- M7: a signal's code never put into running text ------------------------------------------------------------------
+
+def test_the_dither_check_s_n_tone_never_replaces_a_letter_of_a_formula():
+    p = pres("dc_clean")
+    t = json.dumps(p["record"], ensure_ascii=False)
+    assert "2^(n−1)" in t or "2^(n-1)" in t
+    assert not re.search(r"2\^\([a-z ]{3,}|\(a low-level tone in \d+-bit words, dithered bits", t)
+    assert any(str(r[0]).startswith("Signal a low-level tone in 16-bit words, dithered") for s in p["record"] for r in s["rows"])
+
+
+# -- M8: a run with no result -----------------------------------------------------------------------------------------
+
+def test_an_empty_check_s_overlay_as_measured_says_it_kept_no_results(saved):
+    c, ids = saved
+    got = c.run_results(ids["empty"], "measured")
+    assert got.get("noResults") is True and got["results"] is None
+    assert c.run_results(ids["dc_clean"], "measured")["results"]["dac"]

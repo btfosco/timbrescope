@@ -1,0 +1,48 @@
+"""0.14.0 moved the DAC check page onto the shared presentation and changed no other page: every one of the other
+eleven pages' presentations of every existing fixture is the one main (0.13.0) gave, hash for hash
+(tests/fixtures/present/make_main_presentations.py made the table from main's source). A difference meant on another
+page is listed in MEANT with what it is, and said in the changes; there is none."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent / "fixtures" / "present"
+sys.path.insert(0, str(HERE))
+
+import make_main_presentations as MK  # noqa: E402
+
+from app import present as PR  # noqa: E402
+
+MAIN = json.loads((HERE / "main_presentations.json").read_text(encoding="utf-8"))
+MEANT: dict = {}                                     # "<fixture>|<page>": what differs from main, and why it is meant
+
+
+def test_the_table_covers_every_fixture_and_page_main_drew():
+    keys = {f"{n}|{m}" for n, r in MK.fixtures() for m in MK.pages_of(r)}
+    assert set(MAIN) <= keys and len(MAIN) > 400
+
+
+@pytest.mark.parametrize("page", MK.PAGES)
+def test_every_other_page_s_presentation_is_main_s(page):
+    differ = []
+    for n, r in MK.fixtures():
+        if page not in MK.pages_of(r):
+            continue
+        key = f"{n}|{page}"
+        pr = PR.present(page, MK.got_of(r))
+        if key in MAIN and MK.digest(pr) != MAIN[key] and key not in MEANT:
+            differ.append(key)
+    assert differ == [], differ
+
+
+def test_the_test_sees_a_change_to_another_page():
+    """The control: one word of the Level & distortion page changed, and the hash no longer matches."""
+    n, r = next((n, r) for n, r in MK.fixtures() if (r.get("results") or {}).get("dac"))
+    pr = PR.present("thd", MK.got_of(r))
+    assert MK.digest(pr) == MAIN[f"{n}|thd"]
+    pr["line"] = dict(pr.get("line") or {}, text="changed")
+    assert MK.digest(pr) != MAIN[f"{n}|thd"]

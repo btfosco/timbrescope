@@ -459,7 +459,8 @@
       sub = n + ' recipes: built in for each kind of device, and your own' + (k ? ' · ' + k + (all.whole ? '' : ' or more') + ' recipe run' + (k === 1 ? '' : 's') + ' kept here' + at(last && (last.finished || last.started)) : '');
     } else sub = 'How the analyzer and the device connect, both channels';
     // the run's worst fault and its reservation, a few words each, under the run (a page drawn from its presentation)
-    let fl = QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.measuring(page) ? QA.present.flags(page) : [];
+    // (the check page says its failures and reservations once, in its verdict line at the top of the page)
+    let fl = QA.isMeas(page) && page !== 'dac' && QA.present && QA.present.of(page) && !QA.measuring(page) ? QA.present.flags(page) : [];
     // (a stepped sweep's or a page of tables' kept flags are all its checks' words: its checks say them, in the page's)
     if (QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.present.tabled(QA.present.of(page)) && !QA.measuring(page) && !fl.length) {
       // a flag the run kept that is no check of the page's (channels apart, a level near clipping): its first clause
@@ -956,8 +957,12 @@
       // counts; every other run's as it was kept)
       // (a DAC's Noise & hum, Intermodulation or Readings over time, and the four pages only a DAC plays: the page's
       // flags, as such a run keeps them now)
-      const pf = pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest', 'dac'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
-      const fl = (x) => (x === r && pf ? pf : x.flags || []);
+      const line = page === 'dac' && pr && pr.present && pr.present.summary ? pr.present.summary.line || {} : null;
+      // (the check on show: its mark as its verdict line stands, a failure or a reservation, in that line's words)
+      const pf = line ? (line.level === 'bad' || line.level === 'warn' ? [{ level: line.level, text: line.text }] : [])
+        : pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+      // (a check on show that kept no results: no mark of a result it does not show)
+      const fl = (x) => (x === r && pr && pr.noResults && page === 'dac' ? [] : x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
       // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
@@ -971,8 +976,8 @@
       // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
       const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.wiring || '');
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
-        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(QA.flagWords(fl(r)).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${esc((on ? 'On show' : 'Put this run on show') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' ? ' tabindex="0"' : ''} title="${esc(QA.flagWords(fl(r)).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;

@@ -225,7 +225,8 @@ def test_the_dac_page_draws_the_run_on_show_and_a_dash_with_its_reason_where_l1_
     ans, p = _page(c, ctl, tmp, res)
     assert ans["errors"] == []
     page = html.unescape(ans["html"])
-    assert [n for n, f, r in _summary(ans["html"])] == ["DAC runs at the rate sent", "Polarity"]   # (the run on show's own checks)
+    assert [n for n, f, r in _summary(ans["html"])] == ["DAC runs at the rate sent"]   # (the run on show's own checks; its polarity said under them)
+    assert "Polarity" in ans["html"] and "not read by this check" in ans["html"]
     by = _cards(ans["html"])
     assert by["l1Dbfs"] == [("LR", "< −20 dBFS", [])] and "under the ladder's lowest step" in page
     assert "l2V" not in by and "Output at the maximum usable level (not known while the maximum usable level is not)" in page

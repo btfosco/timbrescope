@@ -10980,6 +10980,8 @@ class Controller:
             m = rec["meas"]
             if analysis == "measured":
                 got = self._as_measured(m, rid)
+                if got is not None and m in PR.CHECK and not E.is_generic(got["results"]):
+                    got = None                      # (a check kept with no results: answered as the page answers it)
                 if got is not None:
                     return {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
                             "verdict": got["verdict"], "analysis": "as measured"}
