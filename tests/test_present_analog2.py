@@ -854,7 +854,7 @@ def test_a_standing_is_true_of_its_own_reading_and_clipping_is_added_to_it():
     p = pres("an_wave_clip")
     for c in cells(fig(p, "settle")).values():                        # (a bound keeps its bound and reason, the clipping beside)
         if c["value"] is not None and c.get("bound") == ">":
-            assert c["standing"] == "a bound" and c["why"].startswith("not settled before the next edge") and "clipped" in c["why"]
+            assert c["standing"] == "clipped" and c["why"] == "not settled before the next edge" and c["text"].startswith("> ")
     assert "settling and tilt are not read" not in json.dumps(p)
     p = pres("an_wf_clip")
     assert all(c["standing"] == "measured" for c in fig(p, "seconds")["per"].values() if c["value"] is not None)
@@ -950,6 +950,35 @@ def test_a_saved_run_s_report_and_picture_are_as_the_window_shows_it(saved):
     import datetime
     again = REPORT._as_now(c, [rec_], datetime.datetime(2026, 12, 8, 9, 0))
     assert again == [] and rec_["_mode"] == "as measured" and rec_["results"] == c.session.run_record(rid)["results"]
+
+
+def test_the_limit_s_fail_stands_on_the_channel_that_fails_it_by_the_page_s_own_limit():
+    r = rec("an_pop_found")
+    r["results"]["channels"]["R"]["peakV"] = -0.5
+    r["verdict"] = dict(r["verdict"], ownPerChannel={"L": False, "R": True}, perChannel={"L": False, "R": False})
+    p = pres("x", r)
+    pk = fig(p, "peak")["per"]
+    assert pk["L"]["why"] == "over the 1 V limit" and not pk["R"]["why"]
+    p = pres("x", r, limits={"on": False})                           # (nothing marked with the limits off)
+    assert not fig(p, "peak")["per"]["L"]["why"]
+    r["verdict"].pop("ownPerChannel")
+    r["verdict"]["more"] = [{"metric": "another"}]                    # (another limit's channels: never this page's)
+    assert not fig(pres("x", r), "peak")["per"]["L"]["why"]
+
+
+@pytest.mark.parametrize("name", FULL)
+def test_every_reading_takes_the_compact_form_and_every_second_form_is_in_a_detail(name):
+    p = pres(name)
+    assert p["compact"] is True and p["source"] == "analogue"
+    for f in p["figures"]:
+        alts = [x.get("alt") for x in f["per"].values() if (x or {}).get("alt")]
+        if alts:
+            beside = dict(f["detail"]).get("Beside it") or ""
+            assert all(a in beside for a in alts), (name, f["id"], beside)
+    if name in ("an_wave_left", "an_maxout_left"):
+        assert p["columns"] == [["L", "L"]]
+    else:
+        assert "columns" not in p or name.endswith(("_left", "_one"))
 
 
 # -- a converter project: what each page does there, in one line, and its settings folded ----------------------------------

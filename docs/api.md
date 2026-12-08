@@ -2618,31 +2618,39 @@ below say, measurement by measurement, what is in it and which settings shape it
   stored record and what the report and the CSV read are unchanged; the window no longer draws their tiles, the
   headline sentence over them or Frequency response's table under the graph.
   Since 0.16.0 Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter (`wave`,
-  `maxout`, `pop`, `gen`, `wf`; analogue runs alone) are drawn from their run's presentation too (app/present_analog2.py):
-  `GET /api/v1/results/{wave|maxout|pop|gen|wf}` carries `analysis`, `gradedNow`, `drawnAgain` and `present`, the run is
-  shown as measured when put on show (nothing of its recording read; `POST /api/v1/results/{…}/analysis` sets the mode as
-  for `thd`), and a run whose stored result is empty answers `noResults`, as one kept with none (so does
-  `GET /api/v1/runs/{id}/results?analysis=measured`). Their `present` is an analogue run's of the pages of tables
-  (`kind: "tables"`), each figure a reading the run stored to the decimals the page's tiles gave it, with its bound in
-  every unit it is given in, a cell's `where` and a figure's `detail`, `hover`, `topic` and `tile` (the tile key it had,
-  by which a card is still chosen). Figures by id: Square & triangle `overshoot`, `rise`, `ring`, `tilt` (a square's
+  `maxout`, `pop`, `gen`, `wf`; analogue runs alone) are drawn from their run's presentation too (app/present_analog2.py),
+  in the same form as the four above: `GET /api/v1/results/{wave|maxout|pop|gen|wf}` carries `analysis`, `gradedNow`,
+  `drawnAgain` and `present`, the run is shown as measured when put on show (nothing of its recording read; the
+  Signal generator's spectrum on another frequency axis, or zoomed by `GET /api/v1/results/gen/spectrum`, is drawn from
+  its columns alone, nothing of it analysed again, as Level & distortion's), and a run whose stored result is empty
+  answers `noResults` (no presentation is built from it; so does `GET /api/v1/runs/{id}/results?analysis=measured`, and
+  its picture is analysed for the picture, as an overlay's). Their `present` is of the pages of tables (`kind:
+  "tables"`, `compact: true`, `columns` for a square or a search of one channel), each figure a reading the run stored
+  to the decimals the page's tiles gave it, with its bound in every unit it is given in ("≤" at most is the bound `≤`),
+  a level in dBV signed ("+8.909"), a zero unsigned, each second form (`alt`) also in the figure's Detail ("Beside it").
+  Figures by id: Square & triangle `overshoot`, `rise`, `tilt` and `slew`, or `ring` where ringing was found (a square's
   cards), `linearity`, `flat`, `slew`, `symmetry` (a triangle's), `vpp`, `gain`, `polarity`, `settle`, `undershoot`,
-  `fall`, `corner`, `slewRise`, `slewFall`, `stim:riseUs`, `stim:slewVus`, `stim:flatPct` (the stimulus's own, one figure
-  of both channels), `blocks`; Maximum output `max` ("≤" at most where the gain fell first or THD's floor hid the target,
-  ">" more than where a limit stopped the search), `input`, `rated`, `gainMax`, `burst`, `headroom`, `halfPower`,
-  `powerBw`, `levels`, tables `steps` (each level the search played) or `points` (across frequency, the maximum at
-  each frequency); Switching transients `peak`, `aPeak`, `width`, `energy` (with a load named), `quiet`, `truePeak`,
-  `rest`, `listened`; Wow & flutter `reading` (named by the standard quoted), `unweighted`, `speed`, `line`, `line2`,
-  `w:weightedPeak`, `w:weightedRms`, `w:weightedAvg`, `w:unweightedRms`, `w:wowRms`, `w:flutterRms`, `w:driftRms`,
-  `carrier`, `level`, `seconds`; the Signal generator Level & distortion's (`level`, `thd`, `thdn`, `snr`, `sinad`, …)
-  less the gain, match and crosstalk a tone of its own would give, and `made`, `oob`, `truePeak`, `window`, `averages`,
-  `recovery` and `attack` (a burst with a quieter tone between). Their after-run checks, kept without an id, are named
-  by the words their producers open them with (dac/names.py `UNNAMED_CHECKS`: `wave.unheard`, `maxout.short`,
-  `pop.none`, `wf.no_tone`, `gen.not_one_tone`, `run.stopped`, …), each in the word the run stored (ok noted, warn
-  inconclusive, bad failed) with its reason; their result keys, their stored record and what the report and the CSV
-  read are unchanged, and the window no longer draws them with the tiles. On a converter project (a digital source) the
-  window says on each of these pages, in one line, what it does there and where a converter's nearest reading is made
-  (Square & triangle, Maximum output and the Signal generator are refused there, their panels folded).
+  `fall`, `corner`, `slewRise`, `slewFall`, `stim:riseUs`, `stim:slewVus`, `stim:flatPct`, `blocks`; Maximum output
+  `max` ("≤" where the gain fell first or THD's floor hid the target, ">" where a limit stopped the search), `input`
+  (the level played there, never a bound), `rated`, `gainMax`, `burst`, `headroom`, `halfPower` (the half-power band's
+  high end, its low end beside it), `halfPowerLo`, `powerBw` (a card only where it differs), `powerBwLo`, `levels` (the
+  burst's levels counted too), tables `steps` or `points`; Switching transients `peak`, `aPeak`, `width`, `energy`
+  (with a load named), `quiet`, `truePeak`, `rest`, `listened` (with no pop: the peak the limit graded, "below the noise",
+  the quiet and how long it listened the cards); Wow & flutter `reading` (named by the standard quoted), `unweighted` (the
+  peak the other way: unweighted, or weighted where Unweighted is quoted), `speed`, `line`, `line2`, `w:*`, `carrier`,
+  `level`, `seconds`; the Signal generator Level & distortion's (`level` in the page's Units with its dBr reference
+  and External gain, `thd` and `thdn` in its unit, …) less the gain, match and crosstalk, and `made`, `oob`, `truePeak`,
+  `window`, `averages`, `recovery`, `attack`; a clipped run's figures keep their values, the clipping added to each
+  standing. Where one channel fails the page's own limit and the other passes (`ownPerChannel`, the verdict in force),
+  the failing channel's cell says "over the … limit". Their after-run checks, kept without an id, are named by the words
+  their producers open them with (dac/names.py `UNNAMED_CHECKS`: `wave.unheard`, `maxout.short`, `pop.none`,
+  `wf.no_tone`, …), each in the word the run stored with its reason; the reasons they brought have keys of their own
+  (`pop-blocks-lost` beside a sweep's `blocks-lost`). On a DAC project Square & triangle, Maximum output and the
+  Signal generator are pages not read there, as the four above (no Run, Until stopped or Check hookup, no graph, no
+  Limits, a 409 `dac_source_set` with the page's own line, "Not read on a DAC project. …", and a button to where a DAC's
+  nearest reading is made); Switching transients and Wow & flutter listen and are read there, each saying so in one
+  line. Their result keys and stored record are unchanged; the report's "as shown" and a page's picture take their
+  stored result as measured.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same

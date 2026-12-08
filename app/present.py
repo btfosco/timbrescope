@@ -91,7 +91,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         from . import present_analog2 as A2
         if dac or not res:
             return None                             # (an analogue page: a DAC run is none of its; an empty result none)
-        out = A2.analogue(m, res, got)
+        out = A2.analogue(m, res, dict(got or {}, _limits=limits))
     elif m in TABLED:
         from . import present_pages as PP
         out = PP.dac(m, res, got) if dac else PP.analogue(m, res, got)

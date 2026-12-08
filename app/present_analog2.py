@@ -21,7 +21,6 @@ from . import words as W
 DASH = "—"
 MINUS = "−"
 PAGES = ("wave", "maxout", "pop", "gen", "wf")
-CLIPPED = "analyzer input clipped: not the device's figure"
 # why three of these pages are not read on a DAC project, and where a DAC's nearest reading is (the window's ELSEWHERE2,
 # word for word); Switching transients and Wow & flutter listen, and are read there
 ELSEWHERE = {
@@ -52,16 +51,17 @@ def dash(why: str, standing: str = "not measured") -> Dict[str, Any]:
     return PR.cell(None, DASH, why=why, standing=standing)
 
 
-def _clip(cl: Dict[str, Any], why: str = CLIPPED) -> Dict[str, Any]:
-    """The analyzer's input clipped while this was read: added to the figure's standing, never put in its place. A
-    figure read plainly is "clipped", and why; a bound, or a figure with a standing of its own, keeps it and its reason,
-    the clipping said beside them; a dash keeps its own reason (not playing, not seen at the rate)."""
+def _clip(cl: Dict[str, Any], why: str = "") -> Dict[str, Any]:
+    """The analyzer's input clipped while this was read (as the four pages of app.present_analog say it): a figure read,
+    a bound or one under the noise has the standing "clipped", its value, its sign and its own reason kept ("not settled
+    before the next edge"), the clipping said once, in the run's notice; a dash keeps its own reason (not playing, not
+    seen at the rate). `why`: what the clipping does to this figure, where it says more ("the peak is larger")."""
     if cl.get("value") is None:
         return cl
-    if cl.get("standing") in (None, "measured"):
-        cl.update(standing="clipped", why="; ".join(x for x in (cl.get("why"), why) if x))
-    else:
-        cl["why"] = "; ".join(x for x in (cl.get("why"), "the input clipped") if x)
+    if cl.get("standing") in (None, "measured", "a bound", "below the noise"):
+        cl["standing"] = "clipped"
+    if why:
+        cl["why"] = "; ".join(x for x in (cl.get("why"), why) if x)
     return cl
 
 
@@ -527,7 +527,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     rng = (f"+{int(res['inputRange'])}" if int(res["inputRange"]) else "0") + " dBV" if _ok(res.get("inputRange")) else ""
     listened = [["Listened", (f"{_m(res['duration'], 1)} s" if _ok(res.get("duration")) else DASH) + (f" on the {rng} input range" if rng else "")]]
 
-    def per(fn, need_found: bool = True, clip_why: str = CLIPPED, quiet_too: bool = False):
+    def per(fn, need_found: bool = True, clip_why: str = "", quiet_too: bool = False):
         # need_found: a figure only a pop has (how long it lasts, its energy): a dash where none stood out. Otherwise
         # the figure as read, a channel with no pop "below the noise" (under ten times its quietest quarter second)
         out = {}
@@ -550,7 +550,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         t, u = _signed_v(float(x["peakV"]))
         return PR.cell(float(x["peakV"]), t, u, "volts", standing="measured", where=f"{_m(x['atS'], 2)} s in" if _ok(x.get("atS")) else "")
     none = not any(isinstance(C.get(c), dict) and C[c].get("found") for c in "LR")
-    figs.append(_fig("peak", "Largest peak", per(peak, need_found=False, clip_why="the input clipped: the peak is larger"), True, 1, graded=True,
+    figs.append(_fig("peak", "Largest peak", per(peak, need_found=False, clip_why="the peak is larger"), True, 1, graded=True,
                      detail=listened + [["Read", "the largest sample, the analyzer's resting level taken off; its sign is the way it went"]]))
 
     def apk(x, c):
@@ -825,7 +825,7 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                     dp = len(cl["text"].split(".")[1]) if "." in cl["text"] else 0
                     low = PR._outward(float(shown), dp, False)
                     cl.update(text="> " + (_sg(low, dp) if cl["unit"] in ("dBV", "dBu", "dBr") else _m(low, dp)), bound=">", standing="clipped",
-                              why="at least: " + CLIPPED, alt=("> " + cl["alt"]) if cl.get("alt") else "")
+                              why="at least what it read", alt=("> " + cl["alt"]) if cl.get("alt") else "")
                 per[c] = cl
             f["per"] = PR._merge(per)
             for c in "LR":
@@ -1079,9 +1079,50 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         if k["verdict"] == "failed" and k.get("family") in FAULTS:
             k["fault"] = FAULTS[k["family"]]               # (a failed check named by what it found, never "… failed")
     out.pop("checks0", None)
-    out.update(source="analogue", kind="tables", checks=checks, stimuli=out.get("stimuli") or [])
+    _fail_on_channel(m, out, got)
+    for f in out["figures"]:
+        # (each second form a figure has, said in its Detail, which a row of Every reading opens: none out of reach)
+        alts = [(c, str((x or {}).get("alt") or "")) for c, x in (f.get("per") or {}).items() if (x or {}).get("alt")]
+        if alts and not any(d[0] == "Beside it" for d in f.get("detail") or []):
+            pre = len(f["per"]) > 1
+            f["detail"] = list(f.get("detail") or []) + [["Beside it", " · ".join((f"{c}: " if pre and c in ("L", "R") else "") + a for c, a in alts)]]
+    # Every reading in its compact form, as the four pages only the analyzer's generator plays have it (present.js
+    # analogueRow): each figure with where it lies on its line, its standing and reason in one column, its name opening
+    # its Detail; a run of one channel under that channel's column alone, where the other holds nothing
+    out.update(source="analogue", kind="tables", checks=checks, stimuli=out.get("stimuli") or [], compact=True)
+    pl = _played(res)
+    if m in ("wave", "maxout") and len([c for c in "LR" if c in pl]) == 1:
+        out["columns"] = [[pl.strip()[0], pl.strip()[0]]]
     out["missing"] = _missing(out["figures"])
     return out
+
+
+def _fail_on_channel(m: str, out: Dict[str, Any], got: Dict[str, Any]) -> None:
+    """The limit's FAIL on the reading and the channel that fail it (by the page's own limit alone, ownPerChannel, never
+    another's; nothing marked with the limits off or the verdict not in force): where one channel fails and the other
+    passes, the failing channel's cell says so."""
+    from . import limits as LM
+    V = got.get("verdict") if isinstance(got.get("verdict"), dict) else {}
+    fid = out.get("gradeFigure")
+    if not V or not fid or not _ok(V.get("limit")):
+        return
+    now = got.get("_limits")
+    if not (LM.in_force(V, now) and (now is None or bool(now.get("on", True)))):
+        return
+    pc = V.get("ownPerChannel") if "ownPerChannel" in V else (V.get("perChannel") if not V.get("more") and not V.get("curve") else None)
+    if not isinstance(pc, dict) or not (any(v is False for v in pc.values()) and any(v is True for v in pc.values())):
+        return
+    f = next((x for x in out["figures"] if x["id"] == fid), None)
+    if f is None:
+        return
+    unit = PR.RULE_UNIT.get(m, "")
+    lim = (PR._plain_sig(float(V["limit"])) if m in PR.RULE_SIG else _m(float(V["limit"]), 1)) + (f" {unit}" if unit else "")
+    per = {"L": dict(f["per"]["LR"]), "R": dict(f["per"]["LR"])} if "LR" in f["per"] else dict(f["per"])
+    for c, ok_ in pc.items():
+        if ok_ is False and c in per and (per[c] or {}).get("value") is not None:
+            per[c]["why"] = "; ".join(x for x in (f"over the {lim} limit", per[c].get("why")) if x)
+    g = PR._figure(f["id"], f["name"], per, f["card"], f["order"], None, f.get("graded"))
+    f.update(per=g["per"], standing=g["standing"], why=g["why"])
 
 
 def stopped_words(m: str, res: Dict[str, Any]) -> Optional[str]:

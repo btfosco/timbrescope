@@ -2587,7 +2587,9 @@
     const gen = QA.S.results[page] && QA.S.results[page].results;
     // (a run kept with no results on the four pages only the generator plays: nothing to draw in any view, said once
     // above with its one way on; never "press Run")
-    if (QA.S.results[page] && QA.S.results[page].noResults && ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0) return 'Run ' + QA.S.results[page].runId + ' kept no results: nothing to draw.';
+    // (and on the five of app/present_analog2.py: the same, said once above)
+    const five = ['wave', 'maxout', 'pop', 'gen', 'wf'].indexOf(page) >= 0;
+    if (QA.S.results[page] && QA.S.results[page].noResults && (['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 || five)) return 'Run ' + QA.S.results[page].runId + ' kept no results: nothing to draw.';
     if (QA.isGeneric(gen)) {
       // the dac page's Checks with no view of that name: the path checks in words, as plots._draw_dac_checks draws them
       const named = (QA.GENERIC_VIEW_MAP[page] || {})[settingView(page, QA.settings()[page])];
@@ -2632,6 +2634,8 @@
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     // (a run kept with no results: nothing to draw until its recording is read, never a new run asked for)
     if ((QA.S.results[page] || {}).noResults) return 'Run ' + QA.S.results[page].runId + ' kept no results: Analyse again now reads its recording.';
+    // (a finished run of the five of app/present_analog2.py that drew nothing here: said of the run, never "press Run")
+    if (five && QA.S.results[page] && QA.S.results[page].results) return page === 'wf' && !['L', 'R'].some((c) => (QA.S.results.wf.results.channels || {})[c]) ? 'No test tone was heard in run ' + QA.S.results[page].runId + ': nothing to draw.' : 'Run ' + QA.S.results[page].runId + ' has nothing to draw in this view.';
     return 'This view has nothing to show for the run on show. Press Run.';
   }
 
