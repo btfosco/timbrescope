@@ -102,7 +102,8 @@ CONVERTER = r"""
   Array.prototype.forEach.call(open.querySelectorAll('details.panel-unused'), function (x) { x.remove(); });
   return { said: e ? e.textContent : '', button: !!t.querySelector('[data-act=present-sweep]'), nav: nav ? nav.textContent : '',
            folded: (panels.querySelector('details.panel-unused > summary') || {}).textContent || '', open: open.textContent,
-           title: document.getElementById('titlebar').textContent, bad: QA.unreadable(), banners: document.getElementById('banners').textContent };
+           title: document.getElementById('titlebar').textContent, bad: QA.unreadable(), banners: document.getElementById('banners').textContent,
+           empty: (document.getElementById('plotEmpty') || {}).textContent || '' };
 })()
 """
 
@@ -145,6 +146,7 @@ def test_on_a_converter_project_each_page_says_why_it_is_not_read_there_and_wher
     assert g["folded"].startswith("Not used on a DAC project: ") and 'data-set="' not in g["open"], g["folded"]
     assert "Not read on a DAC project" in g["title"] and "Next run" not in g["title"] and "will play" not in g["title"]
     assert "characterised" not in g["banners"]
+    assert g["empty"] == "Not read on a DAC project: see above.", g["empty"]          # (never "Press Run")
     if page == "fr":
         assert g["button"] and "Read in Frequency sweep" in g["nav"]
         assert ("Latest sweep, run r0001" in g["said"] and "Response, largest departure" in g["said"]) if sweep else "No frequency sweep in this project yet." in g["said"]

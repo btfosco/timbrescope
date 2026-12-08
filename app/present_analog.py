@@ -567,6 +567,16 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _between(a: float, b: float) -> str:
+    """Two tones a reading lies between, short enough for a narrow column: "6.3–10 kHz", "630 Hz–1.26 kHz"."""
+    x, y = _hz(a), _hz(b)
+    if x.endswith(" kHz") and y.endswith(" kHz"):
+        return x[:-4] + "–" + y
+    if x.endswith(" Hz") and y.endswith(" Hz") and not x.endswith("kHz"):
+        return x[:-3] + "–" + y
+    return x + "–" + y
+
+
 def _overlap(x: Dict[str, Any]) -> str:
     """The blocks' overlap beside the averages in effect, in the words the readings print (app.readings.averaging_text,
     as the old tile said them)."""
@@ -666,6 +676,11 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return C[c][key]
         mag = (G.get(c) or {}).get("mag") or []
         return mag[i] if mag and zf and _ok(mag[i]) else None
+
+    def played(i, named):
+        """[["Played at", the tone as played]] where the series names it otherwise (25 Hz played as 26.4 Hz), so the
+        name and the row of Every tone it points at each say which."""
+        return [["Played at", _hz(zf[i])]] if zf and _ok(zf[i]) and _hz(zf[i]) != _hz(named) else []
     loads = [x for x in res.get("loads") or []]
     loads_said = " then ".join(f"{T.sig(x)} Ω" if _ok(x) and x > 0 else "no load" for x in loads)
     if inp:
@@ -679,9 +694,9 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                              if _ok(x.get("cpPf")) else dash("no capacitance to read")), True, 3,
                          detail=[["Read as", "the best fit: a resistance with a capacitance in parallel"]]))
         figs.append(_fig("zLo", f"Input impedance at {_hz(lo_hz)}", per(lambda c, x: _ohm_cell(end(c, "z20", 0), 3, True)), False, 5,
-                         table="steps", rows=[0] if zf else []))
+                         detail=played(0, lo_hz), table="steps", rows=[0] if zf else []))
         figs.append(_fig("zHi", f"Input impedance at {_hz(hi_hz)}", per(lambda c, x: _ohm_cell(end(c, "z20k", -1), 3, True)), True, 4,
-                         detail=[["Falling toward", f"{_hz(hi_hz)}: the capacitance across it"]], table="steps", rows=[len(zf) - 1] if zf else []))
+                         detail=played(-1, hi_hz) + [["Falling toward", f"{_hz(hi_hz)}: the capacitance across it"]], table="steps", rows=[len(zf) - 1] if zf else []))
         figs.append(_fig("change1k", "Level change at 1 kHz", per(lambda c, x: PR.cell(x["change1k"], _sg(x["change1k"], 2), "dB", "db", standing="measured")
                                                                    if _ok(x.get("change1k")) else dash("no reading")), False, 6,
                          detail=[["Read", "with the resistor in, at 1 kHz: about −6 dB is ideal"]]))
@@ -708,9 +723,9 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("worst", "Output impedance, largest", per(lambda c, x: _ohm_cell(x.get("worst"), where="at " + _hz(x.get("worstAt")))),
                          True, 3, detail=[["Read over", "the sweep"]], table="steps", rows=_rows_at(zf, [(C.get(c) or {}).get("worstAt") for c in pl])))
         figs.append(_fig("zLo", f"Output impedance at {_hz(lo_hz)}", per(lambda c, x: _ohm_cell(end(c, "z20", 0))), False, 5,
-                         table="steps", rows=[0] if zf else []))
+                         detail=played(0, lo_hz), table="steps", rows=[0] if zf else []))
         figs.append(_fig("zHi", f"Output impedance at {_hz(hi_hz)}", per(lambda c, x: _ohm_cell(end(c, "z20k", -1))), False, 6,
-                         table="steps", rows=[len(zf) - 1] if zf else []))
+                         detail=played(-1, hi_hz), table="steps", rows=[len(zf) - 1] if zf else []))
         spk = res.get("speaker") if isinstance(res.get("speaker"), dict) else None
         if spk:
             ref = spk.get("refHz") or 1000
@@ -986,7 +1001,7 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         w = x.get("worst") if isinstance(x.get("worst"), dict) else None
         if w is None:
             if _ok(x.get("floorWorst")):
-                return PR.cell(float(x["floorWorst"]), more(x["floorWorst"]), "dB", "db", bound=">", standing="below the noise",
+                return PR.cell(float(x["floorWorst"]), more(x["floorWorst"]), "dB", "db", bound=">", standing="a bound",
                                why="the leak is below the noise")
             return dash("no reading")
         if w.get("bound"):
@@ -998,7 +1013,7 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 why = f"no one tone stands clear: the lowest of {w.get('counted')} readings, ±{float(w.get('spread') or 0):.1f} dB each"
                 return PR.cell(float(w["db"]), more(w["db"]), "dB", "db", bound=">", standing="a bound", why=why)
             hum = hummed(c, w.get("hz"))
-            return PR.cell(float(w["db"]), more(w["db"]), "dB", "db", bound=">", standing="a bound" if hum else "below the noise",
+            return PR.cell(float(w["db"]), more(w["db"]), "dB", "db", bound=">", standing="a bound",
                            why="a bound: the hum there" if hum else "nothing came through there", where="at " + _hz(w.get("hz")))
         dp = int(w["dp"]) if _ok(w.get("dp")) else 1
         return PR.cell(float(w["db"]), _m(w["db"], dp), "dB", "db", standing="measured", where="at " + _hz(w.get("hz")))
@@ -1016,11 +1031,11 @@ def _cmrr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 if a.get("mixed"):
                     return PR.cell(float(a["floor"]), more(a["floor"]), "dB", "db", bound=">", standing="a bound",
                                    why="the leak at one tone beside it is below the noise")
-                return PR.cell(float(a["floor"]), more(a["floor"]), "dB", "db", bound=">", standing="below the noise", why="the leak is below the noise")
+                return PR.cell(float(a["floor"]), more(a["floor"]), "dB", "db", bound=">", standing="a bound", why="the leak is below the noise")
             dp = int(a["dp"]) if _ok(a.get("dp")) else 1
             tones = [t for t in a.get("tones") or [] if _ok(t)]
             return PR.cell(float(a["db"]), _m(a["db"], dp), "dB", "db", standing="measured",
-                           where=("between " + " and ".join(_hz(t) for t in tones)) if len(tones) == 2 else "")
+                           where=_between(*tones) if len(tones) == 2 else "")
         return per(cell)
     mains = _mains_of(got, res)
     method = ("IEC 60268-3's: 10 Ω in series with each leg in turn, the lower rejection of the two" if iec else "a balanced source")

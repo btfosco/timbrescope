@@ -324,6 +324,12 @@ def test_output_impedance_gives_every_figure_its_tiles_gave():
 def test_the_ends_are_named_for_the_tones_measured_never_dashes():
     r = rec("zout")
     R = r["results"]
+    # the series' own ends name them (25 Hz, 16 kHz); where a tone was played elsewhere its Detail says where, as Every tone has it
+    named = pres(rec("zout"))
+    assert fig(named, "zLo")["name"] == f"Output impedance at {PA._hz(R['ends']['lo'])}"
+    lo = PA._hz(R["graph"]["f"][0])
+    assert (detail(fig(named, "zLo")).get("Played at") == lo) == (lo != PA._hz(R["ends"]["lo"])), (lo, R["ends"])
+    assert any("Played at" in detail(fig(named, k)) for k in ("zLo", "zHi")), R["ends"]       # (this run: 25 Hz played as 26.4 Hz)
     R.pop("ends")
     for c in "LR":
         R["channels"][c].update(z20=None, z20k=None)
@@ -423,7 +429,7 @@ def test_a_cmrr_mark_beside_one_uncounted_tone_says_so_and_a_hummed_one_names_th
                              "at10k": {"hz": 10000, "db": None, "floor": 121.4, "tones": [5021.5, 12500], "mixed": False}}, "R": None}}
     p = pres({"meas": "cmrr", "results": cm})
     assert rows(fig(p, "at1k"))[0] == "L >110 dB [a bound] the leak at one tone beside it is below the noise"
-    assert rows(fig(p, "at10k"))[0] == "L >121 dB [below the noise] the leak is below the noise"
+    assert rows(fig(p, "at10k"))[0] == "L >121 dB [a bound] the leak is below the noise"
     assert len(rows(fig(p, "at1k"))) == 1 and p["columns"] == [["L", "L"]]                 # (R not played: no cell of it)
     at = {"hz": 50.0, "db": None, "floor": 79.83, "tones": [41.0156, 62.9883], "mixed": True}
     for mark, graph in ((dict(at, hum=True), {"hum": [], "mainsOther": []}), (at, {"hum": [], "mainsOther": [62.9883, 124.5117]})):
@@ -443,7 +449,7 @@ def test_cmrr_s_lowest_names_the_kind_of_bound_its_rows_show_and_none_for_a_figu
     assert "hum" in detail(w)["A bound, “>”"] and "threshold" not in detail(w)["A bound, “>”"]
     cm["graph"]["L"]["hum"] = []
     w = fig(pres({"meas": "cmrr", "results": cm}), "worst")
-    assert rows(w)[0] == "L >62 dB at 1 kHz [below the noise] nothing came through there"
+    assert rows(w)[0] == "L >62 dB at 1 kHz [a bound] nothing came through there"
     assert detail(w)["A bound, “>”"] == "the floor there with the threshold on it"
     cm["channels"]["L"] = dict(ch, worst={"db": 62.3, "hz": 1000.0, "bound": False})
     w = fig(pres({"meas": "cmrr", "results": cm}), "worst")
