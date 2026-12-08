@@ -4,13 +4,13 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 8 December 2026, at version 0.14.0.
+Last updated: 8 December 2026, at version 0.15.0.
 
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
-   to 8 are released (0.11.0 to 0.14.0); step 9's first half, four of the analogue-only pages, is built for 0.15.0;
-   next its second half, then step 10 as written.
+   to 8 are released (0.11.0 to 0.14.0), and step 9's first half, four of the analogue-only pages (0.15.0); next
+   its second half (0.16.0), then step 10 as written.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -43,6 +43,9 @@ The owner's word to work down this list in order, at a measured pace, was given 
       from what was not measured
 - [x] 0.14.0 The DAC check page ("DAC: device and path") in the same form, which is step 8: its verdict line and
       summary table first, a row a check with the word the run stored and its reason; a saved check opens at once
+- [x] 0.15.0 Frequency response, Output & input impedance, Impedance and CMRR in the same form, the first half of
+      step 9: their cards, checks with reasons, "Every reading" with a Detail on every row; a saved run of them
+      opens as measured; on a DAC project each says why it is not read there and where it is
 
 ## 1. The plan of record (issue #5), in order
 
@@ -141,6 +144,17 @@ The owner's word to work down this list in order, at a measured pace, was given 
           with a run on show is skipped
     - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
           as jitter; the DSD pictures were made on the audio-device route
+  - Left from 0.15.0 (Frequency response, Output & input impedance, Impedance, CMRR):
+    - [ ] a run's line in the history strip is the summary the run stored: it rounds as before ("1.1 Ω" beside the
+          card's 1.103 Ω), does not mark IEC's method, and Frequency response's does not say the largest departure
+    - [ ] "Largest departure from 1 kHz" gives the band searched but not the frequency it lies at (the run keeps
+          none)
+    - [ ] the table of the response at the typed frequencies cannot be sorted (it says so)
+    - [ ] the run line says "15 tones from 20 Hz to 20 kHz" over tones played from 26.4 Hz to 16 kHz
+    - [ ] with IEC's method a pass that read nothing says "nothing through": the run keeps no floor for each pass,
+          so no bound can be given
+    - [ ] an overlay being fetched again stays drawn with its earlier analysis until the new one arrives (every
+          page, as before)
   - Left from 0.14.0 (the DAC check page):
     - [ ] the Graph setting "Checks" draws nothing on the check page and shows the first view (it stays a valid
           stored value, and the report draws it)

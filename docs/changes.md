@@ -3,6 +3,84 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.15.0, 8 December 2026: Frequency response, Output & input impedance, Impedance and CMRR in the shared form
+
+**What changed.** Frequency response, Output & input impedance, Impedance and Common-mode rejection, four of the pages only the
+analyzer's generator plays, are drawn from their run's presentation, as the twelve pages before them: the run's line,
+one line of flags, a notice only where there is something to do, up to four cards, the checks line that opens into a
+table, the graph, and "Every reading" with a row a figure.
+
+- Frequency response: the cards are the gain at 1 kHz (or L over R, read against the right input), the largest
+  departure from the reference frequency, signed, and the −3 dB points at each end (with the loop gain on: the phase
+  and gain margins above and below the band). The limit's PASS or FAIL stands on the departure, the reading it judges;
+  where one channel fails and the other passes, the failing one says so. Every other figure the old tiles gave is a
+  row of Every reading, one figure to a row: the response's lowest and highest, the ±1 dB points, where the response
+  stays inside the limit (with the limit in force), the phase at 20 Hz and 20 kHz, the group delay at 20 Hz, the
+  channel match and the phase between the channels (read against the right input too), the sweep's own THD at 1 kHz
+  and its highest, the coherence and its lowest, the step response's rise, overshoot, ringing and sag, the delay, the
+  averages in effect, the tones a stepped run read. The table under the graph, the response at your frequencies, is
+  in Every reading now, in the order the frequencies were typed. The gain at 1 kHz is given to two places, as the run's
+  own line and check give it.
+- Output & input impedance: the cards are the output impedance at 1 kHz (from the two loads, said on it), the damping
+  factor at 1 kHz (against the nominal load, said on it), the output impedance at its largest, and the level change at
+  1 kHz, or into a loudspeaker the response's span (an input's: its impedance at 1 kHz, its resistance, the capacitance
+  across it, its impedance at the sweep's top). The ends are named for the tones played ("at 26.4 Hz" for the series'
+  25 Hz). A table a row a tone: |Z|, phase, damping factor and level change, its frequencies written as everywhere else
+  ("16 kHz"). An input's graph offers no damping factor and nothing into a loudspeaker.
+- Impedance: a driver's resonance, Qts, DC resistance and, in free air, its |Z| at resonance (with an added mass, Vas);
+  a part with no resonance its |Z| at 1 kHz, its series resistance and reactance there, and its lowest |Z|, in MΩ where
+  it reaches them. Each figure is the part's, never a channel's: no channel named in its run line, Detail or graph. A
+  value typed (Re, Sd) says so and is never "measured". A resonance not found holds no card's place.
+- CMRR: the lowest (with the band searched, and IEC's 10 Ω imbalance said on it where used), and at the mains, 1 kHz and
+  10 kHz, as before; a table a row a tone with the two passes' gains (with IEC's method, each leg's and the balanced
+  source's). The mains named is the one the run was made on, its analysis's too. A mark a left-out tone kept from being
+  read says so, never "outside the sweep".
+- Each check these pages keep is named, with a hover line, an (i) written from the code that makes it, a reason of its
+  own for every result not confirmed and, where there is one, what to do: "Input clipped during the run", "Load
+  swapped between the passes", "Input rewired for common mode", "Right input as the reference", and others. A notice
+  says what was found and the first thing to do.
+- Every reading: a row's name opens its figure's Detail, as a card's does, by the keyboard too; each figure with where it
+  lies on its line ("0.24 at 5 kHz"); each channel's standing and reason named by its channel where the two differ.
+- A run whose input clipped says so once, in its notice, and every measured figure stands as "clipped", its sign and
+  reason kept: none is the device's. A run of one channel shows that channel alone, never a dash under the other's
+  name. Read against the right input, the page says once that L is L over R and R the reference.
+- A saved run of these pages opens as measured, at once: nothing of its recording is read until "Analyse again now". A
+  run kept with an empty result says so once and offers that. An added-mass Impedance run keeps the free-air run it was
+  paired with, and the changed-since note says when that pairing has moved, read without loading any recording. A
+  setup bringing a response correction, and a loudspeaker curve imported or cleared, leave the run on show as
+  measured, the change said beside it, until "Analyse again now" (before, each was worked out again at once), as for
+  the other pages drawn from their presentation; the panel says the new curve is used from then, or the next run. A
+  saved response's graph is drawn as the run was read: its loop gain, its reference (L over R), and the Coherence of a
+  noise run, whatever is chosen today.
+- On a DAC project each of the four pages says in one line why it is not read there and
+  where it is. Frequency response names the Stepped frequency sweep, gives the latest sweep's response and opens that
+  sweep on its Response view; the list says "Read in Stepped frequency sweep" under it, "Not read of a DAC" under the
+  other three. Run, Until stopped and Check hookup are disabled there, the page's line their hover, and a run asked for
+  by a recipe or a program is refused with that line; no graph and no Limits
+  are offered; their settings are folded under one line, and the analyzer's characterisation banner is not
+  shown.
+- The headline sentence and "Typical figures" leave these pages (the run strip, the report and the Guide keep them).
+
+**How far readings move.** No reading, bound, standing, verdict or grade moves: every figure is the run's stored reading. Some are printed as the
+old tiles did not: a corner past the sweep's end is rounded away from what it bounds ("<10.7 Hz" and ">21.81 kHz",
+where the old page printed "<10.6 Hz" and ">21.8 kHz"); a reading that shared a cell with another ("−0.644 / +0.000",
+"7.26, lowest 4.01", "fs, f1 · f2") is now a figure of its own; one reading is printed one way on its page (the gain at
+1 kHz +18.88 dB on its card, its check and its table; an input's impedance 46.24 kΩ on its card and in Every tone).
+
+**What programs read now.** `GET /api/v1/results/{fr|zout|imp|cmrr}` carries `analysis`, `gradedNow`, `drawnAgain` and `present`; a run of these
+pages whose stored result is empty answers `noResults`, the overlay route `?analysis=measured` alike. `present` for
+these pages: Frequency response and Impedance `kind: "tables"` (Frequency response's table `marks`), Output & input
+impedance and CMRR `kind: "sweep"` (`steps`, "Every tone"); Impedance's figures keyed `Part`, with `present.columns`;
+Frequency response's limit on `departure`. Their checks kept without an id carry ids of their own in
+`present.checks`, and their reasons keys of their own (`right-ref-missing`, `fr-stopped-early`, `cm-nothing-through`).
+The state's `dac` block adds `response`, the latest DAC frequency sweep's response on a DAC project. Results,
+stored records and the CSV's figures are unchanged; the API's `headline` is still given. A report "as shown", and the
+name of a picture exported, now follow these pages' runs as the window shows them: their stored result, as measured,
+unless "Analyse again now" was asked, as for the other pages drawn from their presentation. A new Impedance run's
+wiring in the runs list names no channel.
+`PUT /api/v1/speaker` with a curve now also chooses it (`zout.spk` becomes `Imported`), where the window made that
+a second change. A start of one of these four pages on a DAC project answers 409 with the page's own line.
+
 ## Version 0.14.0, 8 December 2026: DAC: device and path in the shared form
 
 **What changed.** The page every DAC session starts with is drawn from its run's presentation, as the other eleven
