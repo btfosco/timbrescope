@@ -631,16 +631,12 @@
       }
       await click('#graph [data-set="fr.view"][data-v="Gain"]');
       await until('gain again', () => QA.graph.model() && QA.graph.model().title === 'Gain');
-      // THD from the sweep: a figure in dB; and where the sweep found none, "<" and the floor it was below, with the reason beside it
-      const ht = () => $('[data-tile="fr_harm"]');
-      await until('THD from the sweep, in dB', () => ht() && /dB/.test(ht().textContent));
-      const chs = QA.S.results.fr.results.channels, kept = [chs.L.sweepThd1k, chs.L.sweepFloor1k];
-      chs.L.sweepThd1k = null; chs.L.sweepFloor1k = -80.4;
-      QA.render();
-      await until('none found: below the floor there, and why', () => ht() && /<\s*[−-]80\s*dB/.test(ht().textContent) && /below this sweep’s noise/.test(ht().textContent) && /a bound, the sum of what each harmonic could hide under the noise/.test(ht().textContent));
-      chs.L.sweepThd1k = kept[0]; chs.L.sweepFloor1k = kept[1];
-      QA.render();
-      return r.results.summary + ' · none found reads "< −80 dB, below this sweep’s noise"';
+      // THD from the sweep: a row of Every reading, in dB (since 0.15.0 the page is its run's presentation; none found,
+      // "<" and the floor with why, is tests/test_present_analog.py's)
+      if (!$('#tiles section.detail[aria-label="Every reading"]')) await click('#tiles [data-act="present-detail"][data-fig="*"]');
+      const row = await until('THD from the sweep, in dB', () => $$('#tiles section.detail[aria-label="Every reading"] tbody tr').find((e) => /^THD from the sweep, at 1 kHz/.test(e.textContent.trim()) && /dB/.test(e.textContent)));
+      await click('#tiles [data-act="present-detail"][data-fig="*"]');
+      return r.results.summary + ' · ' + row.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
     });
     def('an LTspice simulation over the response: import, show, hide, delete', async () => {
       await nav('fr');
@@ -1098,7 +1094,7 @@
       await choose('select[data-set="zout.spk"]', 'Simulated 8 Ω');
       const sr = await until('the response into a loudspeaker', () => { const x = QA.S.results.zout; return x && x.results && x.results.speaker && x.results.channels.L.spk ? x : null; }, 15000);
       if (!/simulated 8 Ω two-way/.test(sr.results.speaker.name)) throw new Error('into a loudspeaker: ' + JSON.stringify(sr.results.speaker));
-      await until('its tile', () => $('[data-tile="zout_spk"]'));
+      await until('its card', () => $('#tiles .pc[data-fig="speaker"]'));
       await click('[data-set="zout.show"][data-v="Into a loudspeaker"]');
       await until('its graph', () => QA.graph.model() && QA.graph.model().kind === 'zoutspk' && /prediction/.test(QA.graph.model().chip));
       await click('[data-set="zout.show"][data-v="Impedance"]');
@@ -1126,7 +1122,7 @@
       const zi = await resultsFor('zout', ji.runIds[ji.runIds.length - 1]);
       const zc = zi.results.channels.L;
       if (zi.results.side !== 'input' || Math.abs(zc.z1k / 47000 - 1) > 0.06 || Math.abs(zc.rp / 47000 - 1) > 0.06) throw new Error('the simulated 47 k input read ' + JSON.stringify(zc));
-      await until('its tiles', () => $('[data-tile="zin"]') && /kΩ/.test($('[data-tile="zin"]').textContent) && /Input impedance/.test(QA.graph.model().title));
+      await until('its cards', () => $('#tiles .pc[data-fig="z1k"]') && /Input impedance/.test($('#tiles .pc[data-fig="z1k"]').textContent) && /kΩ/.test($('#tiles .pc[data-fig="z1k"]').textContent) && /Input impedance/.test(QA.graph.model().title));
       await click('[data-set="zout.side"][data-v="Output"]');
       await until('the output again', () => QA.settings().zout.side === 'Output');
       await QA.set('session', 'load', 0);
@@ -1963,7 +1959,8 @@
       return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
     def('tiles: one hidden, remembered, and all back', async () => {
-      await nav('fr');                                               // (the pages with cards have their own step)
+      await nav('wave');                                             // (the pages with cards have their own step)
+      if (!QA.S.server.current.wave) await runOnce('wave');
       // the run on show may still be arriving: count once it has stood still
       let n0 = -1, since = 0;
       await until('the tiles to stand still', () => { const n = $$('#tiles .tile').length; if (n !== n0) { n0 = n; since = Date.now(); } return n > 0 && Date.now() - since > 800; });
@@ -1975,11 +1972,11 @@
       await click('#tiles .tiles-bar [data-act="tiles-edit"]');
       await until('one tile fewer', () => $$('#tiles .tile').length === n0 - 1 && !$('#tiles [data-act="tile-toggle"]') && /1 hidden/.test($('#tiles .tiles-choose').textContent));
       await nav('thd');
-      await nav('fr');
+      await nav('wave');
       // judged by the page's own count of hidden tiles: the number of tiles can move while late results arrive
       await until('the page remembers: 1 hidden', () => /1 hidden/.test(($('#tiles .tiles-choose') || {}).textContent || ''), 4000);
       let kept = null;
-      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.fr; } catch (e) { /* private mode */ }
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.wave; } catch (e) { /* private mode */ }
       await click('#tiles [data-act="tiles-edit"]');
       await click('#tiles [data-act="tiles-all"]');
       await click('#tiles .tiles-bar [data-act="tiles-edit"]');
