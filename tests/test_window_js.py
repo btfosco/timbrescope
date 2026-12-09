@@ -1249,10 +1249,12 @@ def test_what_a_recipe_set_is_said_on_the_page_without_undo_and_there_is_no_undo
     said = "Set by the recipe “Line stage”, step 2"
     st["changes"]["thd"] = {"run": [{"group": "thd", "key": "outV", "label": "Output level", "recipe": said}], "applied": [{"group": "thd", "key": "win", "label": "Window"}]}
     st["history"] = {"undo": {"labels": ["Window"], "where": ["Level & distortion"], "n": 1}, "redo": None}
-    ans = window_js(tmp, "return QA.pages.titlebar();", st, c.schema())
-    amber = ans.split('class="note amber"')[1].split("</span>")[0]
-    assert "Next run: Output level · set by the recipe “Line stage”, step 2" in amber and 'data-act="revert"' not in amber
-    assert 'data-act="revert" data-kind="applied"' in ans                             # the person's own change keeps its Undo
+    ans = window_js(tmp, "return { title: QA.pages.titlebar(), col: QA.panels('thd') };", st, c.schema())
+    # (since 0.17.0 the settings column says it, on the setting's row; the title bar has no note about changes)
+    assert 'class="note amber"' not in ans["title"] and 'data-act="revert' not in ans["title"]
+    row = re.split(r'data-chg(?:-top)?="thd.outV"', ans["col"])[1].split('<div class="was">')[1].split("</div>")[0]
+    assert "set by the recipe “Line stage”, step 2" in row and "revert" not in row
+    assert 'data-act="revert-one" data-g="thd" data-k="win"' in ans["col"]          # the person's own change keeps its Undo
     # the page's settings as the recipe left them, the same as the run on show: said in a plain note
     st["changes"]["thd"] = {"run": [], "applied": []}
     st["recipeSet"] = {"thd": {"text": said, "name": "Line stage", "step": 2, "keys": ["outV"]}}
@@ -1816,8 +1818,8 @@ SEQUENCE = [
     "a note on the graph, a PNG of it, then delete the note",
     "zoom the graph by a drag, then Back",
     "the cursor snaps to a peak; two pins and the difference between them",
-    "Applied (blue) and Undo",
-    "Next run (amber) and Undo",
+    "an analysis setting changed: its row in the settings column, the count at the top, its own Undo",
+    "settings changed for the next run: their rows, the count, Undo all puts back each of them",
     "waveform view",
     "a limit on another reading: added, failed by asking for gain, marginal, removed",
     "live, Keep, Stop",

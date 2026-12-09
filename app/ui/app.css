@@ -79,7 +79,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
 /* the Run button and its like. Buttons only: "run" is also the mark of a setting changed for the next run (select.run,
-   .tag.run, .field.run, .segs.run), which this rule must never paint */
+   .tag.run, .field.run, .segs.run, .row.chg.run), which this rule must never paint */
 :where(button).run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent-fill); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }
 :where(button).run.stop { background: var(--danger-fill); }
 
@@ -127,6 +127,7 @@ main > * { flex: 0 0 auto; }
 #app.arr-C main.meas #panels { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .panel { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .panel.folded { flex-basis: auto; }
+#app.arr-C main.meas #panels .chg-box { flex: 0 0 300px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
 /* The hookup drawn (pages.js QA.hookupDraw): across while its box is 700 px or wider, down below that, so its 12-unit
    words are never shown under 11 px and nothing is cut at any width; the sheet wide enough to draw it across */
 .hk-fit { container-type: inline-size; width: 100%; }
@@ -194,8 +195,6 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .sub { font-size: 12px; color: var(--text-2); }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .note { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 4px 0 10px; border-radius: 12px; font-size: 11.5px; font-weight: 500; }
-.note.amber { background: var(--warn-weak); border: 1px solid var(--warn); color: var(--warn); }
-.note.blue { background: var(--accent-weak); border: 1px solid var(--accent); color: var(--accent); }
 .note.plain { background: var(--panel); border: 1px solid var(--line); color: var(--text-2); padding-right: 10px; }
 .note button.undo { height: 18px; padding: 0 8px; border-radius: 9px; border: 1px solid currentColor; background: transparent; color: inherit; font-size: 11px; font-weight: 600; }
 .note .info { color: inherit; }
@@ -214,7 +213,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .banner.wait button:disabled { opacity: .45; cursor: default; }
 .banner.wait { flex-wrap: wrap; }
 .banner.wait button.primary { height: 30px; padding: 0 14px; border-radius: 15px; background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; font-size: 12.5px; }
-.banner button.info, .note button.info, .progress button.info { height: 20px; width: 20px; padding: 0; border: 0; color: inherit; opacity: .8; }
+.banner button.info, .progress button.info { height: 20px; width: 20px; padding: 0; border: 0; color: inherit; opacity: .8; }
 .progress { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 12.5px; }
 .progress > b, .progress > .muted { min-width: 0; flex: 0 1 auto; }     /* a recipe's long line wraps inside itself; Cancel stays on the row */
 .progress .track { flex: 1 1 80px; min-width: 60px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
@@ -239,6 +238,29 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .row-label.changed-run { color: var(--warn); font-weight: 600; } .row-label.changed-applied { color: var(--accent); font-weight: 600; }
 .tag { margin-left: auto; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 7px; white-space: nowrap; }
 .tag.run { background: var(--warn-weak); color: var(--warn); } .tag.applied { background: var(--accent-weak); color: var(--accent); }
+/* a setting changed since the run on show, in a measurement's column: the row tinted with a rule down its left edge and its
+   tag (never the colour alone), the run on show's value and an Undo of its own under the control */
+.row.chg { margin: 0 -6px; padding: 6px 6px 7px 9px; border-radius: 8px; background: var(--warn-weak); box-shadow: inset 3px 0 0 var(--warn); }
+.row.chg.applied { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+.was { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; font-size: 11.5px; color: var(--text-2); }
+.was-text { min-width: 0; overflow-wrap: anywhere; }
+.was b { color: var(--text); font-weight: 600; }
+.was-by { flex: 1 1 100%; color: var(--text-3); }
+.was-undo, .chg-all { flex-shrink: 0; height: 22px; padding: 0 10px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.was-undo { margin-left: auto; }
+.was-undo:hover, .chg-all:hover { border-color: var(--accent); color: var(--accent); }
+/* the line at the top of the column, and a row for each change it has no row for */
+.chg-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); min-width: 0; }
+.chg-line { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+.chg-n { flex: 1 1 auto; min-width: 0; }
+.chg-n b { color: var(--text); font-weight: 600; }
+.chg-acts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.chg-acts .info { height: 20px; width: 20px; padding: 0; border: 0; }
+.chg-busy { color: var(--text-3); font-size: 11.5px; }
+.chg-where { margin-bottom: -2px; font-size: 11.5px; color: var(--text-2); } .chg-where .linkish { font-size: 11.5px; }
+.chg-box .row.chg { margin: 0; }
+.chg-box .row.chg + .chg-where { margin-top: 2px; }
+.fold-count { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--text); white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
 .field span { color: var(--text-3); font-size: 12px; }

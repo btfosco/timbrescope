@@ -434,6 +434,28 @@ window.QA = (() => {
     const hit = (list) => list.some((c) => c.group === group && c.key === key);
     return hit(s.changes[meas].run) ? 'run' : hit(s.changes[meas].applied) ? 'applied' : null;
   };
+  // The settings changed since a measurement's run on show, each once: {id: 'group.key', kind: 'run' | 'applied', group,
+  // key, label, was (the run on show's value), recipe (a recipe's step set it: its words)}, those for the next run first
+  QA.changedItems = (meas) => {
+    const s = QA.S.server, ch = s && meas && s.changes ? s.changes[meas] : null;
+    if (!ch) return [];
+    const out = [], seen = {};
+    [['run', ch.run || []], ['applied', ch.applied || []]].forEach((p) => p[1].forEach((c) => {
+      const id = c.group + '.' + c.key;
+      if (!seen[id]) { seen[id] = 1; out.push(Object.assign({}, c, { id, kind: p[0] })); }
+    }));
+    return out;
+  };
+  // A setting's value in words where no control of this page writes it: the choice as named, a number with its unit
+  // (a sample rate in kHz), a text in quotes, On or Off
+  QA.valueWords = (group, key, v) => {
+    const f = (((QA.S.schema || {}).groups || {})[group] || {})[key] || {}, u = f.unit || '';
+    if (v === null || v === undefined) return 'none';
+    if (typeof v === 'boolean') return v ? 'On' : 'Off';
+    if (f.type === 'text') return v === '' ? 'empty' : '“' + v + '”';
+    if (typeof v === 'number') return u === 'Hz' ? QA.hzShort(v) : u === 'Ω' ? QA.ohms(v) : String(v).replace(/^-/, '−') + (u ? ' ' + u : '');
+    return String(v);
+  };
 
   // -- time left, counted down by the window ---------------------------------------------------------------------------------
   // The app's state gives some times as seconds left when it was built (the clock settling after a rate change); nothing

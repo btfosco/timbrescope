@@ -459,23 +459,38 @@
       await until('no pins', () => !$('.pin'));
       return 'snapped to ' + QA.hzShort(near.x) + '; pinned, measured, removed';
     });
-    def('Applied (blue) and Undo', async () => {
+    // a change since the run on show is said in the settings column: none in the title bar; the column's first line counts
+    // it, its row gives the run on show's value and an Undo of its own, which puts back that setting alone
+    const changedLine = () => { const n = $('#panels .chg-box .chg-n'); return n ? n.textContent : null; };
+    const noChip = () => { if ($('#titlebar .note.amber, #titlebar .note.blue, #titlebar [data-act^="revert"]')) throw new Error('a note about changed settings in the title bar'); };
+    def('an analysis setting changed: its row in the settings column, the count at the top, its own Undo', async () => {
+      if ($('#panels .chg-box')) throw new Error('a line about changed settings with nothing changed: ' + changedLine());
       // the THD+N card's tile, its weighting menu and all, is its Detail
       const det = $('#tiles .pc[data-fig="thdn"] [data-act="present-detail"]');
       if (det && det.getAttribute('aria-expanded') !== 'true') await click('#tiles .pc[data-fig="thdn"] [data-act="present-detail"]');
       await choose('#tiles select[data-set="thd.weight"]', 'A');
-      await until('the blue note', () => $('.note.blue'));
       await until('the A-weighted reading', () => QA.S.results.thd && QA.S.results.thd.results.weighting === 'A');
-      await click('.note.blue [data-act="revert"]');
-      await until('the blue note gone', () => !$('.note.blue'));
-      return 'ok';
+      const row = await until('the weighting’s row marked Applied, with the run on show’s value and its Undo', () => {
+        const r = $('#panels .row.chg.applied[data-chg="thd.weight"]');
+        return r && /Applied/.test((r.querySelector('.tag') || {}).textContent || '') && /^Run on show: \S/.test((r.querySelector('.was-text') || {}).textContent || '') && r.querySelector('.was-undo') ? r : null;
+      });
+      await until('the count at the top of the column: 1', () => /^1 changed since the run on show/.test(changedLine() || ''));
+      noChip();
+      const was = row.querySelector('.was-text').textContent;
+      await click('#panels .row.chg[data-chg="thd.weight"] .was-undo');
+      await until('the weighting put back, the line and the mark gone', () => QA.settings().thd.weight === 'None' && !$('#panels .chg-box') && !$('#panels .row.chg'));
+      return was + ', put back';
     });
-    def('Next run (amber) and Undo', async () => {
+    def('settings changed for the next run: their rows, the count, Undo all puts back each of them', async () => {
+      const avg0 = QA.settings().thd.avg, range0 = QA.settings().thd.range;
       await click('[data-set="thd.range"][data-v="12"]');
-      await until('the amber note', () => $('.note.amber'));
-      await click('.note.amber [data-act="revert"]');
-      await until('the amber note gone', () => !$('.note.amber'));
-      return 'ok';
+      await until('the range’s row marked Next run, with its Undo', () => { const r = $('#panels .row.chg.run[data-chg="thd.range"]'); return r && /Next run/.test(r.querySelector('.tag').textContent) && r.querySelector('.was-undo'); });
+      await choose('select[data-set="thd.avg"]', avg0 === 2 ? 4 : 2);
+      await until('the count at the top of the column: 2', () => /^2 changed since the run on show/.test(changedLine() || '') && $$('#panels .row.chg[data-chg]').length === 2);
+      noChip();
+      await click('#panels .chg-box [data-act="revert-all"]');
+      await until('both put back, the line and the marks gone', () => String(QA.settings().thd.range) === String(range0) && QA.settings().thd.avg === avg0 && !$('#panels .chg-box') && !$('#panels .row.chg'));
+      return 'two changed, both put back by Undo all';
     });
     def('waveform view', async () => {
       await click('[data-set="thd.view"][data-v="Waveform"]');
@@ -2636,8 +2651,8 @@
         'a note on the graph, a PNG of it, then delete the note',
         'zoom the graph by a drag, then Back',
         'the cursor snaps to a peak; two pins and the difference between them',
-        'Applied (blue) and Undo',
-        'Next run (amber) and Undo',
+        'an analysis setting changed: its row in the settings column, the count at the top, its own Undo',
+        'settings changed for the next run: their rows, the count, Undo all puts back each of them',
         'waveform view',
         'a limit on another reading: added, failed by asking for gain, marginal, removed',
         'a diagnostics bundle',

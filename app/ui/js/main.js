@@ -790,10 +790,10 @@
   QA.on('connect', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: false })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('connect-demo', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: true })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('disconnect', () => call(() => QA.post('/api/v1/disconnect', {})));
-  QA.on('revert', async (t) => {
-    const r = await call(() => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: t.dataset.kind }));
-    if (r && QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; QA.render(); }
-  });
+  // the settings column's Undo: one setting back as the run on show has it, or (Undo all) every change but a recipe step's
+  const reverted = (r) => { if (r && QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; QA.render(); } return r; };
+  QA.on('revert-one', async (t) => reverted(await call(() => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k }))));
+  QA.on('revert-all', async () => reverted(await call(() => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' }))));
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });

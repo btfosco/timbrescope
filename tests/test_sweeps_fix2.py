@@ -119,8 +119,10 @@ def test_a_recording_that_cannot_be_read_leaves_the_run_as_measured_with_its_err
 # -- A2: one wording for a changed setting, true for the mode on show ---------------------------------------------------
 
 def test_a_changed_setting_s_own_tag_says_what_the_title_says():
+    # (since 0.17.0 the tag alone says it, the title bar saying nothing of changes: "Not applied" on a run shown as measured;
+    # tests/test_changed_column_window.py draws it)
     js = (JS / "panels.js").read_text(encoding="utf-8")
-    assert "asMeasuredNow" in js and "Changed since" in js
+    assert "asMeasuredNow" in js and "'Not applied'" in js
 
 
 # -- A3: opening never analyses on these pages ------------------------------------------------------------------------

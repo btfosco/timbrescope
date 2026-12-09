@@ -35,7 +35,7 @@
    "title": "Settings",
    "paras": [
     "The selected measurement’s settings, in panels: generator, input, band and weighting, analysis, display. Every setting has its own (i) for the details, and a line under it saying what the current choice does.",
-    "Some settings are worked out again from the recording on show the moment you change them: band, weighting, window, harmonics, units and views. Others need a new acquisition (FFT size, averages, levels, ranges, wiring). A changed setting is marked blue (Applied) or amber (Next run), and the notes at the top list them, each with an Undo."
+    "Some settings are worked out again from the recording on show the moment you change them: band, weighting, window, harmonics, units and views. Others need a new acquisition (FFT size, averages, levels, ranges, wiring). A setting changed since the run on show is tinted in its panel, Applied (blue) or Next run (amber), with the value the run on show had and an Undo of its own; the first line of the column counts them, with Undo all."
    ]
   },
   "readings": {
@@ -527,11 +527,11 @@
   "changed": {
    "title": "Changed settings",
    "paras": [
-    "Every setting you change from the run on show is marked, in one of two colours.",
-    "Amber, with Next run: the change needs a new acquisition (a range, an FFT size, a level, the wiring, the sample rate), so the graph and readings can’t show it until you run again.",
-    "Blue, with Applied: the change is worked out from the recording on show (band, weighting, window, harmonics, units, external gain), so the readings already follow it. Weighting on Level & distortion is one: switch it to A and THD+N changes at once. The stepped sweeps keep every step’s recording, so band, weighting and window are Applied there too.",
-    "The notes at the top list both kinds, and each Undo puts back only its own. Views (Spectrum or Waveform, which reading a graph shows) and markers aren’t marked: they change what you look at, not the measurement.",
-    "A setting a recipe’s step put on the page says so in its note (set by the recipe “Line stage”, step 2), and that note has no Undo: change the setting and it is yours again. While a recipe runs no Undo is offered at all, since its steps are setting the settings."
+    "When settings differ from the run on show, the first line of the settings column says how many, with Undo all, which puts them back as that run had them. Each changed setting’s row is tinted and says the run on show’s value, with an Undo for that setting alone.",
+    "A changed row’s tag says whether the readings on show use the change. Next run (amber): it needs a new acquisition (a range, an FFT size, a level, the wiring, the sample rate), so the graph and readings can’t show it until you run again. Applied (blue): it is worked out from the recording on show (band, weighting, window, harmonics, units, external gain), so the readings already follow it; switch Level & distortion’s weighting to A and THD+N changes at once. The stepped sweeps keep every step’s recording, so band, weighting and window are Applied there too. Not applied: the run is shown as measured, and Analyse again now reads it with the change.",
+    "A folded panel says in its heading how many of its settings changed (1 changed); nothing is opened for you. A change this column has no row for, one made on the Signal path, Analyzer, Project or DAC page, has a row of its own under the first line, under the name of the page it is set on, with the run on show’s value and its own Undo. The first line’s count is every changed row, folded or not, and every row under it.",
+    "Views (Spectrum or Waveform, which reading a graph shows) and markers aren’t marked: they change what you look at, not the measurement. While live readings run every change applies at once, so nothing is marked; a live view held after Stop isn’t analysed again, so every change there is for the next run. With no run on show there is nothing to compare with, and nothing is marked.",
+    "A setting a recipe’s step put on the page says so on its row (set by the recipe “Line stage”, step 2), and has no Undo: change it and it is yours again. Undo all leaves it as the recipe set it, and says how many it puts back. While a recipe runs no Undo is offered at all, since its steps are setting the settings. Undo in the top bar is another thing: it takes back the last change, whatever it was."
    ]
   },
   "st_show": {
@@ -2750,7 +2750,7 @@
    "title": "The signal’s path, in a line",
    "paras": [
     "Under a measurement’s title: what the next run will play, out of which outputs and how they are wired, through what (cables, the device named, its load), into which inputs on what range, and how it is read (block size, window, band, weighting). It is the page’s settings read as a sentence, left to right, so that one glance says whether the page is set for what is on the bench.",
-    "The line above it describes the run on show; this one describes the next run. Where they differ, the amber Next run note says which settings changed."
+    "The line above it describes the run on show; this one describes the next run. Where they differ, the settings column says which settings changed: its first line counts them, and each changed row gives the run on show’s value."
    ]
   },
   "undo": {
@@ -2760,8 +2760,8 @@
     "A step is a change to what is measured or how it is read: a frequency, a level, a range, a limit, the wiring. Choosing which graph to look at is not a step, so Undo never just flips a view back.",
     "Typing in a field has its own undo, the Mac’s usual ⌘Z, while the cursor is in the field. Undo in the top bar is for settings already made.",
     "Defaults, in a panel’s heading, puts that panel’s own settings back to the app’s defaults. It is one step: Undo brings them all back. The button is greyed out when the panel is already at its defaults. Wiring and what’s connected are not a panel’s to reset: they are changed on their own pages.",
-    "The notes beside the title, Next run and Applied, are a different undo: they put the page back as the run on show had it.",
-    "While a recipe runs, Undo and Redo are greyed out: its steps are setting the settings. What a recipe’s step set is not a step for Undo; the page’s note says which recipe and step set it."
+    "The Undo on a changed setting’s row in the settings column is a different undo: it puts that one setting back as the run on show had it, and Undo all, at the top of the column, puts back every setting changed since that run.",
+    "While a recipe runs, Undo and Redo are greyed out: its steps are setting the settings. What a recipe’s step set is not a step for Undo; its row in the settings column says which recipe and step set it."
    ]
   },
   "harm_bars": {
@@ -5690,7 +5690,7 @@
    "run"
   ],
   [
-   "Settings for the selected page. Every setting has its own (i), and a line under it saying what the current choice does. A changed setting turns amber if it waits for the next run, blue if the readings already use it.",
+   "Settings for the selected page. Every setting has its own (i), and a line under it saying what the current choice does. A setting changed since the run on show is tinted, amber if it waits for the next run, blue if the readings already use it, with the run’s value and its own Undo; the first line counts them.",
    "changed"
   ],
   [
