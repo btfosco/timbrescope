@@ -153,9 +153,14 @@ class Client:
         """Put settings back to a new project's: keys like ["thd.fft", "thd.win"]."""
         return self.request("POST", "/api/v1/settings/defaults", {"keys": list(keys)})
 
-    def revert(self, measurement: str, kind: str):
-        """Undo: {measurement, kind: 'run'|'applied'} back to the run on show."""
-        return self.request("POST", "/api/v1/settings/revert", {"measurement": measurement, "kind": kind}, timeout=60)
+    def revert(self, measurement: str, kind: str = "", group: str = "", key: str = ""):
+        """Back to the run on show: {measurement, kind: 'run'|'applied'|'all'}, or one setting by group and key."""
+        body = {"measurement": measurement}
+        if group or key:
+            body.update(group=group, key=key)
+        else:
+            body["kind"] = kind
+        return self.request("POST", "/api/v1/settings/revert", body, timeout=60)
 
     def hookup(self):
         """The hookup checks for the current wiring, and whether they're confirmed. Its `key` is kept: confirm_hookup
@@ -1174,7 +1179,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("redo", help="put back what undo took back")
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
     p.add_argument("measurement", help=ms)
-    p.add_argument("kind", choices=["run", "applied"], help="run: what waits for the next run; applied: the analysis settings")
+    p.add_argument("kind", help="run: what waits for the next run; applied: the analysis settings; all: every change but a "
+                                "recipe step's; or one setting as group.key (thd.freq)")
     sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
@@ -1388,7 +1394,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "view":
             out = c.view(a.page)
         elif a.cmd == "revert":
-            out = c.revert(a.measurement, a.kind)
+            out = c.revert(a.measurement, group=a.kind.split(".", 1)[0], key=a.kind.split(".", 1)[1]) if "." in a.kind else c.revert(a.measurement, a.kind)
         elif a.cmd == "report":
             out = c.report(a.format)
         elif a.cmd == "log":

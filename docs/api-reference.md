@@ -20,7 +20,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/windows` |  | What each window costs at a transform length: ?n= (points, 64 to 1,048,576), ?rate= (Hz: each width in Hz too), ?name= (one window; left out, every one). {n, rate, binHz, recommended, windows: [{name, window, recommended, mainLobeBins, mainLobeHz, enbwBins, enbwHz, betweenBinsDb, worstInBinDb, highestSideLobeDb, sideLobeAtBins, sideLobeAtHz}]}. The first ask at a long length takes a second or two a window. |
 | GET | `/api/v1/settings` |  | All settings, by group. |
 | PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes. |
-| POST | `/api/v1/settings/revert` | `measurement`, `kind` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings)}. |
+| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change but a recipe step's)}, or {measurement, group, key}: that one setting. |
 | POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
@@ -167,8 +167,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 Change them with `PATCH /api/v1/settings` and a body `{group: {key: value}}`; several at once is fine, and the whole patch is
 checked before any of it applies. `kind` says what a change does after a run:
 
-- **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.
-- **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).
+- **run**: needs a new acquisition. The window tints its row amber in the settings column (Next run) until the next run.
+- **analysis**: worked out again at once from the run on show's stored recordings. The window tints its row blue (Applied).
 - **view**: what is shown or checked (graph, limits). Not marked.
 - **label**: describes the project. Not marked.
 
@@ -913,6 +913,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `recording` | 409 | Already recording. |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the hookup |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
+| `set_by_recipe` | 409 | … was set by a recipe’s step: change it |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | What was playing could not be confirmed stopped within |
 | `too_big` | 400 | That file is too big to read. |

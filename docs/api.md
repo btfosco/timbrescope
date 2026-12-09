@@ -544,19 +544,26 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   run ends or is stopped. Any other value sent again as it stands changes nothing and is taken; the project's other
   details may be typed meanwhile; the load a recipe's step connects is the run's own change. The window shows those
   fields held, saying why.
-  `changes` (and the state's) lists per measurement the settings changed since its run on show; an item a recipe's
-  step set carries `recipe`, "Set by the recipe “Line stage”, step 2" (see the state's `recipeSet`).
-- `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"}`: puts one measurement's settings back to those
-  of the run on show (`run`: what waits for the next run; `applied`: the analysis settings). Taking back the last
-  change, whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)). While a recipe
-  runs it answers 409 `busy`: the recipe's steps are setting the settings.
+  `changes` (and the state's) lists per measurement the settings changed since its run on show, each item `{group,
+  key, label, was}`; `was` (since 0.17.0) is the value the run on show had (a setting of the measurement's own group
+  that the run was made before has its default, as the run was read with it); an item a recipe's step set carries
+  `recipe`, "Set by the recipe “Line stage”, step 2" (see the state's `recipeSet`).
+- `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"|"all"}` or `{measurement, group, key}`: puts
+  settings of one measurement back to those of the run on show (a live view held after a stop: as it stopped).
+  `run`: what waits for the next run; `applied`: the analysis settings; `all` (since 0.17.0): every change its
+  `changes` lists but those a recipe's step set (the window's Undo all); `group` and `key` (since 0.17.0): that one
+  setting, if its `changes` lists it (the Undo on a changed row in the window), refused 409 `set_by_recipe` when a
+  recipe's step set it, and taken with nothing changed when it is not listed; an unknown setting is 400
+  `bad_request`. The answer is the PATCH's: `settings` and `changes`. Taking back the last change, whatever it was, is
+  `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)). While a recipe runs it answers 409 `busy`:
+  the recipe's steps are setting the settings.
 
 `kind` decides what a change does:
 
 | kind | Effect after a run | In the window |
 |---|---|---|
-| `run` | Needs a new acquisition (range, FFT size, level, wiring …) | amber, "Next run" |
-| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | blue, "Applied" |
+| `run` | Needs a new acquisition (range, FFT size, level, wiring …) | its row tinted amber in the settings column, "Next run" |
+| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | its row tinted blue, "Applied" ("Not applied" on a run shown as measured) |
 | `view` | What is shown or checked (graph view, limits) | not marked |
 | `label` | Describes the project | not marked |
 
@@ -4421,7 +4428,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
   (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, Intermodulation and Readings over
   time): it shows what the run stored, as measured (`analysis: "as
-  measured"`), whatever changed since; changed analysis settings are then said as "Changed since", not "Applied". A
+  measured"`), whatever changed since; changed analysis settings are then said as "Not applied", not "Applied". A
   digital run of another page is shown from its record where it was made by this version and nothing it reads (its
   page's own reads, the dac group's analysis fields, the mains frequency) has changed. Its recording is analysed on
   opening, as before, under the lock, only where that cannot hold: an analogue run of a page not built on its
@@ -4884,7 +4891,7 @@ Every measurement is started the same way and gives its data the same way:
 | Overlay, note, name, notes on the graph, delete, restore | `PUT /api/v1/overlays/{m}`, `PUT /api/v1/runs/{id}/note`, `/name`, `/annotations`, `DELETE /api/v1/runs/{id}`, `POST /api/v1/trash/{id}/restore` |
 | Limits and PASS/FAIL | `limits.*` in the settings; `verdict` beside every result |
 | More limits: a limit on any reading, a limit curve typed, imported or drawn on the graph | `PUT /api/v1/limits/rules`; `PUT`/`DELETE /api/v1/limits/curve/{fr\|tvf}` (`{points: [[Hz, lowest, highest]]}` or `{path}`); `GET /api/v1/limits` |
-| Undo, redo, a panel's Defaults, the Undo beside a changed setting | `POST /api/v1/settings/undo`, `/redo`, `/defaults` `{keys}`, `/revert` |
+| Undo, redo, a panel's Defaults, the Undo on a changed setting's row and Undo all | `POST /api/v1/settings/undo`, `/redo`, `/defaults` `{keys}`, `/revert` (`{group, key}`; `{kind: "all"}`) |
 | A spectrum on a linear frequency axis | the setting `fscale` (`thd`, `noise`); the columns of `graph.spectrum` follow it (`lin`) |
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
@@ -4930,7 +4937,7 @@ open, whatever a script does shows there as it happens, without a click:
 
 | A script | The window |
 | --- | --- |
-| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" line and the changed-since-the-run marks follow |
+| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" line and the settings column's changed rows and their count follow |
 | confirms or withdraws the hookup | the hookup chip, and Check in the bar |
 | starts a run, a repeat, a sequence, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar, and draws a sweep's curve point by point as it is measured; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
 | a job waits for the bench | the waiting banner with what to do, and Continue (either side may answer) |
@@ -5239,7 +5246,7 @@ COMMAND --help` its arguments. In short:
 state | status | connect [--demo] [--rate R] | disconnect | schema | settings | windows N [--rate R] [--name W]
 set group.key=value ...          values are JSON where they parse (numbers, null, true) or text; a text setting
                                  (session.model=300, session.operator=1e3) takes the value as typed, as text
-undo | redo | revert M run|applied
+undo | redo | revert M run|applied|all|group.key
 hookup | confirm --by "who, how" --key KEY | revoke | outputs-off
 run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
 recipes | recipe ID [--level NAME=CHOICE ...] [--wait] [--no-show] | recipe-import PATH [--replace] | recipe-export ID PATH

@@ -2453,18 +2453,39 @@ class Controller:
                             item["recipe"] = f"Set by the recipe “{by['name']}”, step {by['step']}"
         return out
 
-    def revert(self, meas: str, kind: str) -> dict:
+    def revert(self, meas: str, kind: str = "", group: str = "", key: str = "") -> dict:
+        """Put settings of `meas` back as its run on show has them (a held live view: as it stopped). By `kind`: "run" or
+        "applied", that kind's changes (as ever); "all", every change, but one a recipe's step set (that stays, as the
+        window's Undo all leaves it). By `group` and `key` (no kind): that one setting, if it is among the changes; one a
+        recipe's step set is refused (409 set_by_recipe), one not among them is left as it is (nothing changes)."""
         with self.lock:
             self._no_undo_in_recipe("put back")
-            if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
-                raise ApiError(400, "bad_request", "measurement is one of " + ", ".join(ST.MEASUREMENTS) + "; kind is run or applied")
+            one = bool(group or key)
+            if meas not in ST.MEASUREMENTS or (kind not in ("run", "applied", "all") if not one else kind not in ("", None)):
+                raise ApiError(400, "bad_request", "measurement is one of " + ", ".join(ST.MEASUREMENTS)
+                               + "; then kind (run, applied or all), or group and key (one setting)")
+            if one and (group not in ST.SCHEMA or key not in ST.SCHEMA[group]):
+                raise ApiError(400, "bad_request", f"{group}.{key} is not a setting")
             fz = self.frozen if self.frozen is not None and self.frozen["meas"] == meas else None
             snap = fz["settings"] if fz is not None else self._snapshot(meas)     # a held live view: as it stopped
             if not snap:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
-            patch: Dict[str, dict] = {}
             ch = ST.changes(meas, self.settings, snap)
-            for c in (ch["run"] + ch["applied"] if kind == "run" else []) if fz is not None else ch[kind]:
+            if one or kind == "all":
+                items = ch["run"] + ch["applied"]
+                # (a recipe's step's settings as all_changes says them: never on a held live view's changes)
+                by_recipe = set(self.recipe_set or {}) if fz is None else set()
+                if one:
+                    items = [c for c in items if c["group"] == group and c["key"] == key]
+                    if items and (group, key) in by_recipe:
+                        raise ApiError(409, "set_by_recipe", f"{ST.SCHEMA[group][key].label} was set by a recipe’s step: change it "
+                                                             "and it is yours again; it is not put back.")
+                else:
+                    items = [c for c in items if (c["group"], c["key"]) not in by_recipe]
+            else:
+                items = (ch["run"] + ch["applied"] if kind == "run" else []) if fz is not None else ch[kind]
+            patch: Dict[str, dict] = {}
+            for c in items:
                 patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
         return self.patch_settings(patch) if patch else {"settings": self.get_settings(), "changes": self.all_changes()}
 

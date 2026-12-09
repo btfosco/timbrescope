@@ -372,10 +372,10 @@ class Handler(BaseHTTPRequestHandler):
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body()))
 
-    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings)}.")
+    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change but a recipe step's)}, or {measurement, group, key}: that one setting.")
     def post_revert(self):
         b = self._body()
-        self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", "")))
+        self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", "") or "", b.get("group", "") or "", b.get("key", "") or ""))
 
     @route("POST", r"/api/v1/settings/undo", "Take back the last change to the settings (graph views aren't steps).")
     def post_settings_undo(self):
@@ -1233,7 +1233,7 @@ BODY: Dict[str, tuple] = {
     "post_results_analysis": ("mode",),
     "post_connect": ("demo", "rate"),
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
-    "post_revert": ("measurement", "kind"),
+    "post_revert": ("measurement", "kind", "group", "key"),
     "post_settings_defaults": ("keys",),
     "post_hookup_confirm": ("checks", "key", "by"),
     "post_alerts_clear": ("kind",),

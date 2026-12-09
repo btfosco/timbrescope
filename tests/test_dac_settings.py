@@ -491,7 +491,7 @@ def test_the_input_word_length_is_0_or_8_to_32_whole_bits_and_changes_what_plays
     snap = json.loads(json.dumps(s))
     t = ST.validate_patch(s, {"dac": {"inputBits": 16}})
     for m in ("lowlevel", "thd"):
-        assert {"group": "dac", "key": "inputBits", "label": f.label} in ST.changes(m, t, snap)["run"], m
+        assert {"group": "dac", "key": "inputBits", "label": f.label, "was": 0} in ST.changes(m, t, snap)["run"], m     # (was: since 0.17.0)
     # PCM only: a DSD stream has no word length, so a DSD run doesn't mark it
     dsd = ST.validate_patch(snap, {"dac": {"format": "DSD"}})
     t = ST.validate_patch(dsd, {"dac": {"inputBits": 16}})

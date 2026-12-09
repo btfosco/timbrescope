@@ -1246,7 +1246,8 @@ def dac_reads(meas: str, s: Optional[dict]) -> bool:
 
 def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
     """The settings of `meas` changed since the run on show (whose settings are `snapshot`), split by what a change
-    needs: {"run": [...], "applied": [...]}, each item {"group", "key", "label"}."""
+    needs: {"run": [...], "applied": [...]}, each item {"group", "key", "label", "was"}: `was` is the value the run on
+    show had (a setting of its own group it was made before has its default, as it was read with)."""
     out = {"run": [], "applied": []}
     if not snapshot:
         return out
@@ -1271,7 +1272,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
                 if dig_now:
                     continue                          # neither the run on show nor the next reads it
                 kind = "run"                          # the run on show can't take it; the next, from the analyzer, does
-            out[kind].append({"group": meas, "key": key, "label": f.label})
+            out[kind].append({"group": meas, "key": key, "label": f.label, "was": g0.get(key, f.default)})
     analogue = meas in DAC_CAPABLE and not (dac_digital(settings) or dac_digital(snapshot))
     for group, key in SHARED_RUN_KEYS[meas]:
         if analogue and group == "dac" and key != "source":
@@ -1282,11 +1283,11 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
         if f.relevant is not None and not f.relevant(settings[group]):
             continue
         if snapshot.get(group, {}).get(key) is not None and settings[group][key] != snapshot[group][key]:
-            out["run"].append({"group": group, "key": key, "label": f.label})
+            out["run"].append({"group": group, "key": key, "label": f.label, "was": snapshot[group][key]})
     if meas != "dac" and dac_reads(meas, snapshot):   # (the dac page's own group is listed above, as its own)
         d, d0 = settings.get("dac") or {}, snapshot.get("dac") or {}
         for key in DAC_ANALYSIS_KEYS:
             f = SCHEMA["dac"][key]
             if d.get(key) != d0.get(key, f.default):
-                out["applied"].append({"group": "dac", "key": key, "label": f.label})
+                out["applied"].append({"group": "dac", "key": key, "label": f.label, "was": d0.get(key, f.default)})
     return out

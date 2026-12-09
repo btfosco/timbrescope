@@ -157,8 +157,8 @@ def render() -> str:
     L += ["", "## Settings", "",
           "Change them with `PATCH /api/v1/settings` and a body `{group: {key: value}}`; several at once is fine, and the whole patch is",
           "checked before any of it applies. `kind` says what a change does after a run:", "",
-          "- **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.",
-          "- **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).",
+          "- **run**: needs a new acquisition. The window tints its row amber in the settings column (Next run) until the next run.",
+          "- **analysis**: worked out again at once from the run on show's stored recordings. The window tints its row blue (Applied).",
           "- **view**: what is shown or checked (graph, limits). Not marked.",
           "- **label**: describes the project. Not marked.", "",
           "A value may be sent as its JSON type or as text (`\"131072\"`, `\"-6\"`, `\"null\"`). Levels in dBV at the device are capped at "
