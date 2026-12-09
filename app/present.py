@@ -107,6 +107,9 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
+    if m in ANALOG2 and (out["grade"] or {}).get("own") == "partial":
+        # (a pass of some channels only, named by them wherever it is said: "PASS on L", as the graph says it)
+        out["grade"]["passOn"] = " and ".join(c for c in "LR" if (out["grade"].get("channels") or {}).get(c) is True)
     if m in ANALOGUE_ONLY and not (out["grade"] or {}).get("inForce"):
         # (where each channel stays inside the limit: said only where the limit's verdict is in force, as it always was)
         out["figures"] = [f for f in out["figures"] if not f.get("whenGraded")]
@@ -2187,7 +2190,8 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
         if failed_limits:
             limit = f"limit FAIL: {', '.join(str(x) for x in failed_limits)}"
         elif g.get("own") == "partial":
-            limit = f"limit PASS on some channels only: {g.get('rule') or g.get('metric')}"
+            limit = (f"limit PASS on {g['passOn']} only: {g.get('rule') or g.get('metric')}" if g.get("passOn") else
+                     f"limit PASS on some channels only: {g.get('rule') or g.get('metric')}")
         elif not rows and g.get("state") in ("pass", "marginal"):
             # (with no checks the line is the only place a passing limit is said beside the cards)
             limit = f"limit PASS: {g.get('rule') or g.get('metric')}" if g.get("metric") else "limit PASS"

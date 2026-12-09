@@ -1308,7 +1308,7 @@
   // Maximum output: the search (distortion against output, the target dashed), the output against frequency, or the burst.
   function maxoutModel(res, S) {
     const pl = playedOf(res), chans = ['L', 'R'].filter((c) => pl.indexOf(c) >= 0), key = res.metric === 'THD+N' ? 'thdn' : 'thd';
-    if (S.view === 'Burst waveform') {
+    if (S.view === 'Burst waveform' && res.burst) {      // (a run with no burst draws its search, whatever the setting says)
       const w = res.burst && res.burst.waveform;
       if (!w) return null;
       const vals = [], n = (w.L || w.R).length;
@@ -2086,7 +2086,7 @@
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
     if (page === 'noise' && S.view === 'Hum') return res.graph.mains ? waveModel(page, res, false, true) : null;
     if (QA.isThd(page) && S.view === 'Transfer') return res.graph.transfer ? transferModel(res) : null;
-    if (page === 'gen' && S.view === 'Recovery') return res.recovery ? recoveryModel(res) : null;
+    if (page === 'gen' && S.view === 'Recovery' && res.recovery) return recoveryModel(res);     // (one with none: its spectrum)
     if ((QA.isThd(page) || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, QA.isThd(page) && S.view === 'Residual');
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Envelope') return res.graph && res.graph.envelope ? envModel(res) : null;
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
@@ -2614,7 +2614,7 @@
       return 'THD and THD+N need a tone playing: this run only listened.';
     }
     if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion against frequency is worked out from a multitone run made by this version of the app: press Run.';
-    if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return 'The envelope is worked out from a run made by this version of the app: press Run.';
+    if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return five ? 'This run was made by a version of the app that kept no envelope.' : 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';
@@ -2626,7 +2626,7 @@
       const sp = R && R.graph && R.graph.spectrum;
       const frames = sp && sp.binHz && R.fs ? Math.round(R.fs / sp.binHz) : null;
       const frame = +((QA.settings()[page] || {}).sgFrame) || 2048;
-      if (frames != null && frames >= 2 * frame) return 'The spectrogram of a block was not worked out for this run: press Run.';
+      if (frames != null && frames >= 2 * frame) return five ? 'This run was made by a version of the app that worked out no spectrogram.' : 'The spectrogram of a block was not worked out for this run: press Run.';
       return 'The spectrogram needs a run whose block holds two frames or more: press Run (a larger FFT size, or a shorter Spectrogram frame under Analysis).';
     }
     if (QA.isThd(page) && v === 'Transfer') return 'The transfer curve needs a tone whose frequency the app knows: play one from the generator, or type the fundamental under Analysis.';

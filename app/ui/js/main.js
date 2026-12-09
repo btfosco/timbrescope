@@ -623,7 +623,7 @@
     // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
     const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;
     if (show('graph', isMeas && !away) && isMeas && !away) QA.graph.render(page);
-    const mlHtml = isMeas ? QA.pages.moreLimits(page) : '';
+    const mlHtml = isMeas && !away ? QA.pages.moreLimits(page) : '';      // (no limit on a page not read here)
     if (show('moreLimits', !!mlHtml) && mlHtml) QA.setHTML($('moreLimits'), mlHtml);
     const cmpHtml = isMeas ? QA.pages.compare(page) : '';
     if (show('compare', !!cmpHtml) && cmpHtml) QA.setHTML($('compare'), cmpHtml);

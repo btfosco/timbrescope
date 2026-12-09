@@ -231,7 +231,7 @@
       return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not graded: ' + why)}">Not graded</span>` : '';
     }
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
-    const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on some channels'] : ['pass', 'PASS'];
+    const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on ' + (g.passOn || 'some channels')] : ['pass', 'PASS'];
     // (the rule it was graded by, said with it: never today's limit row in its place)
     const rule = g.rule ? 'Graded: ' + g.rule : '';
     return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-label="${esc(w[1] + '. ' + rule)}"` : ''}>${esc(w[1])}</span>`;

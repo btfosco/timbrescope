@@ -276,7 +276,16 @@ def test_a_note_with_figures_in_brackets_is_shown_and_saved_exactly_as_typed(tmp
 def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
     """The way Run runs is a state beside it (Until stopped, pressed or not), never a second button that runs; Run's hover
     line says what it will do now; a page that runs one way only has no toggle."""
+    not_here = ("fr", "zout", "imp", "cmrr", "wave", "maxout", "gen")
     for name in pages:
+        # (a converter project: every page not read there says so and offers no Run, never one of them left enabled
+        # under another hover line)
+        away = [pg for pg in not_here if pg in pages[name] and pages[name][pg]["run"]["title"].startswith("Not read on a DAC project.")]
+        if away:
+            for pg in not_here:
+                if pg in pages[name]:
+                    r = pages[name][pg]["run"]
+                    assert r["title"].startswith("Not read on a DAC project.") and r["disabled"] is True, (name, pg, r)
         for page, got in pages[name].items():
             r = got["run"]
             assert not {"Single run", "Run repeatedly", "Once", "Repeat"} & set(r["buttons"]), (name, page, r["buttons"])

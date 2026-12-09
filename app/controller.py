@@ -10748,6 +10748,10 @@ class Controller:
                         # (the generator's level in the page's units, its dBr reference and THD's unit: today's Display)
                         pg = dict(self.settings.get(m) or {})
                         got = dict(got, page=pg, dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"), thdUnit=pg.get("thdUnit"))
+                        try:                           # (and the run's own settings: what an older record never kept)
+                            got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
+                        except (KeyError, AttributeError):
+                            pass
                 if m in PR.ANALOGUE_ONLY and rid:
                     # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
                     # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)

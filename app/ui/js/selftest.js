@@ -1977,7 +1977,10 @@
       await nav('wave');
       await until('the page remembers: 1 hidden', () => /1 hidden/.test(bar()), 4000);
       let kept = null;
-      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).cardsOff.wave; } catch (e) { /* private mode */ }
+      let stored = true;
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).cardsOff.wave; } catch (e) { stored = false; /* private mode */ }
+      // (kept where the window keeps its choices, wherever it can keep them: never only said)
+      if (stored && !(Array.isArray(kept) && kept.indexOf(fig) >= 0)) throw new Error('the card hidden was not kept: ' + JSON.stringify(kept));
       await click('#tiles [data-act="tiles-edit"]');
       await until('its button', () => $(sel));
       await click(sel);
@@ -2175,7 +2178,9 @@
         }
       }
       // (every analogue-only page on this analogue project read, each with the run the sequence made of it: none passed over)
-      if (!QA.isDigital(QA.settings())) ANALOG2_PAGES.filter((pg) => pages.indexOf(pg) >= 0 && read2.indexOf(pg) < 0).forEach((pg) => bad.push(pg + ': not read with a run on show'));
+      if (!QA.isDigital(QA.settings())) ANALOG2_PAGES.filter((pg) => read2.indexOf(pg) < 0).forEach((pg) => bad.push(pg + ': not read with a run on show'));
+      // (a sweep that read no page proves nothing)
+      if (!pages.length || !n) bad.push('no page read: ' + pages.length + ' pages listed, ' + n + ' figures read');
       if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
       return n + ' tiles on ' + (pages.length - skipped.length) + ' pages' + (skipped.length ? ' (' + skipped.join(', ') + ': no run on show here, read in the DAC shard)' : '')
         + (read2.length ? '; ' + read2.join(', ') + ' read at 1280 and 1440 wide, open' : '');

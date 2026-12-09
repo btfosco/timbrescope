@@ -216,9 +216,12 @@ def test_maximum_output_figures_as_the_tile_gave_them_and_its_bound_kept_in_ever
     c = cells(fig(p, "max"))["L"]
     assert c["text"].startswith("> ") and c["bound"] == ">" and c["alt"].startswith("> ") and c["alt"].endswith("dBV")
     assert (fig(p, "max")["said"] or {}).get("words") == "at least this"
+    x = r["results"]["channels"]["L"]
+    import math
+    assert c["alt"] == f"> {sg(math.floor(x['dbv'] * 100 + 1e-9) / 100, 2)} dBV"     # (rounded down: never more than read)
     i = cells(fig(p, "input"))["L"]
     assert i["text"] == "316.2" and i["unit"] == "mV" and i["bound"] is None and i["standing"] == "measured"
-    assert i["alt"].startswith("−10.00 dBV") and i["why"] == "the level the search stopped at"
+    assert i["alt"].startswith("−10.00 dBV") and i["why"] == "the level the maximum was read at"
     assert fig(p, "gainMax")["name"] == "Gain at the level found" and cells(fig(p, "gainMax"))["L"]["why"] == "where the search stopped, short of the target"
     assert fig(p, "max")["detail"][0][0] == "Searched for" and p["stimWord"] == "Target"
     assert fig(p, "input").get("stimulus") is None                    # (an input carries no output load beside its title)
@@ -267,12 +270,15 @@ def test_the_half_power_edges_are_marked_by_their_end_and_name_their_reference()
     reference, said with the reference; read off a point only at most a figure, ≤, and the key names only what shows."""
     p = _across(2003.9, 8988.3, 2003.9)
     c = cells(fig(p, "halfPower"))["L"]
-    assert c["text"] == "> 8.99" and c["unit"] == "kHz" and c["alt"] == "from <2 kHz" and c["bound"] == ">"
+    # (a bound rounded away from what it bounds: ">" down, "<" up)
+    assert c["text"] == "> 8.98" and c["unit"] == "kHz" and c["alt"] == "from <2.01 kHz" and c["bound"] == ">"
     lo = cells(fig(p, "halfPowerLo"))["L"]
-    assert lo["text"] == "< 2" and lo["bound"] == "<" and lo["why"] == "beyond the sweep"     # (the low end's reason too)
+    assert lo["text"] == "< 2.01" and lo["bound"] == "<" and lo["why"] == "beyond the sweep"     # (the low end's reason too)
     p = _across(99.6094, 632.8125, 632.8125)
     c = cells(fig(p, "halfPower"))["L"]
-    assert c["text"] == "> 632.8" and c["unit"] == "Hz" and c["alt"] == "from <99.6 Hz"
+    assert c["text"] == "> 632.8" and c["unit"] == "Hz" and c["alt"] == "from <99.7 Hz"
+    p = _across(20.1416, 632.8125, 632.8125)
+    assert cells(fig(p, "halfPowerLo"))["L"]["text"] == "< 20.2"
     p = _across(None, None, 632.8125, {"lo": None, "hi": None, "underAtRef": True, "refDbv": 21.2, "atRefDbv": 20.0})
     for fid in ("halfPower", "halfPowerLo"):                         # (already under at the reference: said at both ends)
         c = cells(fig(p, fid))["L"]
@@ -280,6 +286,8 @@ def test_the_half_power_edges_are_marked_by_their_end_and_name_their_reference()
     p = _across(None, None, 1000.0, {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 7600.0, "beyond": False, "atMost": True}})
     f = fig(p, "halfPower")
     assert cells(f)["L"]["text"] == "≤ 7.6" and cells(f)["L"]["alt"] == "from <20 Hz" and cells(f)["L"]["bound"] == "≤"
+    p = _across(None, None, 1000.0, {"lo": {"hz": 30.04, "beyond": False, "atMost": True}, "hi": {"hz": 7604.0, "beyond": False, "atMost": True}})
+    assert cells(fig(p, "halfPower"))["L"]["text"] == "≤ 7.61" and cells(fig(p, "halfPowerLo"))["L"]["text"] == "≥ 30"
     assert cells(f)["L"]["why"] == "read off a point only at most a figure"
     keys = [d[0] for d in f["detail"]]
     assert "≥, ≤" in keys and "<, >" in keys and "?" not in keys, keys
@@ -310,9 +318,9 @@ def test_the_dynamic_headroom_gives_the_burst_s_own_length():
     assert any(d[1].startswith("20 cycles at 100 Hz after 21 at −20 dB") for d in fig(p, "burst")["detail"])
     x = r["results"]["channels"]["L"]["burst"]
     assert text(cells(fig(p, "headroom"))["L"]) == f"{sg(x['headroomDb'], 2)} dB"
-    # every level the search played counted, the burst's too
-    n = len(r["results"]["steps"]) + len(r["results"]["burst"]["steps"])
-    assert fig(p, "levels")["per"]["LR"]["text"] == str(n) and len(r["results"]["burst"]["steps"]) > 0
+    # every level the search played counted, the steady ones as the run line counts them, the burst's apart
+    assert fig(p, "levels")["per"]["LR"]["text"] == str(len(r["results"]["steps"]))
+    assert fig(p, "burstLevels")["per"]["LR"]["text"] == str(len(r["results"]["burst"]["steps"])) and len(r["results"]["burst"]["steps"]) > 0
 
 
 def test_pop_figures_as_the_tiles_gave_them():
@@ -582,7 +590,7 @@ def test_a_run_saved_by_an_earlier_version_presents_its_older_record_and_says_wh
 
 def test_an_input_clipped_marks_every_figure_read_then_and_says_what_to_do():
     p = pres("an_wave_clip")
-    assert cells(fig(p, "overshoot"))["L"]["standing"] == "clipped" and cells(fig(p, "polarity"))["L"]["standing"] == "measured"
+    assert cells(fig(p, "overshoot"))["L"]["standing"] == "clipped" and cells(fig(p, "polarity"))["L"]["standing"] == "clipped"
     n = next(x for x in p["notices"] if x["cause"] == "run.clipped")
     assert n["level"] == "bad" and "Choose a higher Input range" in n["text"] and n["text"].count(".") <= 3
     p = pres("an_pop_clip")
@@ -840,25 +848,42 @@ def test_what_the_generator_s_tiles_said_beside_its_readings_is_kept():
     assert set(fig(p, "averages")["per"]) == {"L", "R"} or "LR" in fig(p, "averages")["per"]
     res["weighting"] = "None"
     assert dict(fig(pres("x", r), "thdn")["detail"])["Band"].endswith(", through your curve (Riaa-ish)")
-    # an older record without the engine's count: the rule from its band and rate
+    # an older record without the engine's count: the rule from its band and rate, by its own stored setting (never
+    # today's); one whose record kept no setting names no top
     r = rec("an_gen_sine")
     for c in "LR":
         r["results"]["channels"][c].pop("thdTop", None)
-    assert dict(fig(pres("x", r), "thd")["detail"])["Harmonics"] == "H2 to H10"
+    for harm, want in (("H5", "H2 to H5"), ("H10", "H2 to H10")):
+        p = PR.present("gen", got_of(r, settings={"gen": {"harm": harm}}, page={"harm": "H10" if harm == "H5" else "H5"}), "as measured", {"on": True})
+        assert dict(fig(p, "thd")["detail"])["Harmonics"] == want, harm
+    p = PR.present("gen", got_of(r, page={"harm": "H5"}), "as measured", {"on": True})
+    assert dict(fig(p, "thd")["detail"])["Harmonics"] == "from H2: this run's record keeps no count of them"
     # a burst's recovery with the baseline it settled to (the tile's)
     r = rec("an_gen_burst")
     rv = r["results"]["recovery"]
     rv["overloaded"] = True
     for c in "LR":
         rv["channels"][c].update(squashed=False, recoveryMs=12.0, compression=3.0, dip=-1.0, baselineV=-0.0021, baselineMs=40.0)
-    assert cells(fig(pres("x", r), "recovery"))["L"]["alt"].endswith(" · mean 2.1 mV, 40 ms")
+    assert cells(fig(pres("x", r), "recovery"))["L"]["alt"].endswith(" · mean −2.1 mV, 40 ms")         # (signed: a displacement)
 
 
 def test_a_standing_is_true_of_its_own_reading_and_clipping_is_added_to_it():
     p = pres("an_wave_clip")
-    for c in cells(fig(p, "settle")).values():                        # (a bound keeps its bound and reason, the clipping beside)
-        if c["value"] is not None and c.get("bound") == ">":
-            assert c["standing"] == "clipped" and c["why"] == "not settled before the next edge" and c["text"].startswith("> ")
+    bounds = [c for c in cells(fig(p, "settle")).values() if c["value"] is not None and c.get("bound") == ">"]
+    assert bounds                                                     # (the fixture's settling is a bound: never skipped)
+    for c in bounds:                                                  # (a bound keeps its bound and reason, clipped)
+        assert c["standing"] == "clipped" and c["why"] == "not settled before the next edge" and c["text"].startswith("> ")
+    # every reading of a clipped run clipped, a word read (the polarity) and a burst's recovery and attack too
+    assert all(c["standing"] == "clipped" for c in fig(p, "polarity")["per"].values()), fig(p, "polarity")["per"]
+    r = rec("an_gen_burst")
+    r["results"]["overloaded"] = True
+    rv = r["results"]["recovery"]
+    rv["overloaded"] = True
+    for c in "LR":
+        rv["channels"][c].update(squashed=False, recoveryMs=12.0, compression=3.0, dip=-1.0, attackMs=4.0, overshootDb=0.5)
+    q = pres("x", r)
+    for fid in ("recovery", "attack"):
+        assert all(c["standing"] == "clipped" for c in fig(q, fid)["per"].values()), fid
     assert "settling and tilt are not read" not in json.dumps(p)
     p = pres("an_wf_clip")
     assert all(c["standing"] == "measured" for c in fig(p, "seconds")["per"].values() if c["value"] is not None)
@@ -938,7 +963,7 @@ def test_the_window_draws_what_the_old_tiles_said(saved, tmp_path):
     import html
     words = {k: html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", v))) for k, v in ans.items()}
     assert "inverted, or half a cycle late" in words["wave"] and re.search(r"half a cycle at (999\.8 Hz|1 kHz) is 500 µs", words["wave"]), words["wave"][:400]
-    assert re.search(r"Half-power band, high end .*> 5\.02", words["across"]) and "from <20.1 Hz" in words["across"], words["across"][:600]
+    assert re.search(r"Half-power band, high end .*> 5\.02", words["across"]) and "from <20.2 Hz" in words["across"], words["across"][:600]
     b = rec("an_maxout_burst")["results"]["burst"]
     lasts = b["cyclesOn"] / b["hz"]
     assert f"what the supply gives for {lasts * 1000:.3g} ms" in words["burst"], words["burst"][:600]
@@ -983,6 +1008,92 @@ def test_every_reading_takes_the_compact_form_and_every_second_form_is_in_a_deta
         assert p["columns"] == [["L", "L"]]
     else:
         assert "columns" not in p or name.endswith(("_left", "_one"))
+
+
+def test_a_saved_run_s_graph_draws_a_view_it_has_whatever_today_s_setting_names(tmp_path):
+    """A plain maximum search opened while the Graph setting is "Burst waveform", a sine from the generator while it is
+    "Recovery": each draws what it has (its search, its spectrum), never an empty graph that asks to press Run."""
+    import shutil
+    import sys
+    if sys.platform != "darwin" or not shutil.which("osascript"):
+        pytest.skip("the window's scripts are run in JavaScriptCore through osascript (macOS)")
+    from test_present_page import CARDS, window
+    from app.client import Client
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        ctl.new_project("Saved views", {"dut": "none"})
+        ctl.patch_settings({"analyzer": {"settle": 0.1}, "gen": {"fft": 8192, "duration": 1.0}, "maxout": {"top": -20.0}})
+        ctl.connect()
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the saved views test")
+        for m in ("maxout", "gen"):
+            assert ctl.wait_job(ctl.run(m)["id"], 240)["state"] == "done", m
+        got = {m: ctl.results(m) for m in ("maxout", "gen")}
+        assert not got["maxout"]["results"].get("burst") and not got["gen"]["results"].get("recovery")
+        ctl.patch_settings({"maxout": {"view": "Burst waveform"}, "gen": {"view": "Recovery"}})
+        js = "var out = {};"
+        for m in ("maxout", "gen"):
+            js += (f"QA.S.results.{m} = {json.dumps(got[m])}; QA.S.server.view.page = '{m}'; QA.graph.invalidate(); QA.graph.render('{m}');"
+                   f" var M = QA.graph.model(); out.{m} = {{ kind: M ? M.kind : null, title: M ? M.title : null,"
+                   " empty: (document.getElementById('plotEmpty') || {}).innerHTML || '' };")
+        ans = window(tmp_path, CARDS + js + " return out;", ctl.state(), cl.schema())
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    for m in ("maxout", "gen"):
+        assert ans[m]["kind"] and "press Run" not in ans[m]["empty"], (m, ans[m])
+    assert ans["gen"]["kind"] == "spectrum", ans["gen"]
+
+
+def test_the_limit_s_channel_and_one_form_of_a_partial_pass():
+    """A pop limit between the two peaks: the card's note names the channel that failed it, the limit to its own
+    figures (never "0.1 V" over 80.08 mV); a pass of some channels only named by them, on the chip and the line alike."""
+    r = rec("ax_pop_noload")
+    C = r["results"]["channels"]
+    C["L"]["peakV"], C["R"]["peakV"] = 0.080010, -0.080083
+    for own in ({"L": True, "R": False}, {"L": None, "R": False}):
+        r["verdict"] = dict(r["verdict"], limit=0.08005, ownPerChannel=own, pass_=False)
+        f = fig(pres("x", r), "peak")
+        assert f["note"].startswith("R: over the 80.05 mV limit") and f["per"]["R"]["why"] == "over the 80.05 mV limit", (own, f.get("note"))
+    p = pres("an_wave_unheard")
+    assert p["grade"]["own"] == "partial" and p["grade"]["passOn"] == "L" and "limit PASS on L only" in p["line"]["text"]
+    js = (ROOT / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    assert "'PASS on ' + (g.passOn || 'some channels')" in js
+
+
+def test_a_bound_is_rounded_away_from_what_it_bounds_in_every_unit():
+    import math
+    r = rec("an_maxout_clip")
+    p = pres("an_maxout_clip", r)
+    x = r["results"]["channels"]["L"]
+    c = cells(fig(p, "max"))["L"]
+    assert c["text"] == f"> {math.floor(x['watts'] * 1e4 + 1e-9) / 10:.1f}" and c["unit"] == "mW", (c, x["watts"])
+    assert c["alt"].startswith(f"> {sg(math.floor(x['dbv'] * 100 + 1e-9) / 100, 2)} dBV")
+    r = rec("an_gen_clip")
+    lv = cells(fig(pres("an_gen_clip", r), "level"))
+    for ch in "LR":
+        v = 10 ** (r["results"]["channels"][ch]["level"] / 20)
+        assert lv[ch]["alt"] == f"> {math.floor(v * 1000 + 1e-9) / 1000:.3f} V", (ch, lv[ch]["alt"], v)
+    # in dBr against the left channel's own level, itself clipped: no bound of a ratio of two bounds
+    p = PR.present("gen", got_of(r, units="dBr", dbrRef="Left level"), "as measured", {"on": True})
+    L = cells(fig(p, "level"))["L"]
+    assert not L["text"].startswith(">") and L["standing"] == "clipped" and "itself clipped" in L["why"]
+
+
+def test_a_one_channel_square_s_own_figures_and_a_nab_average_say_what_they_are():
+    p = pres("an_wave_left")
+    for fid in ("stim:riseUs", "blocks"):
+        assert set(fig(p, fid)["per"]) == {"L"}, (fid, fig(p, fid)["per"])
+    r = rec("an_wf_flutter")
+    from app.flutter import HEADLINE
+    for std in ("NAB", "JIS", "IEC/DIN"):
+        r["results"].update(standard=std, how=HEADLINE[std][1])
+        d = dict(fig(pres("x", r), "reading")["detail"])
+        assert ("Reported" in d) == (std == "IEC/DIN"), std
 
 
 # -- a converter project: what each page does there, in one line, and its settings folded ----------------------------------

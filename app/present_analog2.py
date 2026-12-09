@@ -56,13 +56,35 @@ def _clip(cl: Dict[str, Any], why: str = "") -> Dict[str, Any]:
     a bound or one under the noise has the standing "clipped", its value, its sign and its own reason kept ("not settled
     before the next edge"), the clipping said once, in the run's notice; a dash keeps its own reason (not playing, not
     seen at the rate). `why`: what the clipping does to this figure, where it says more ("the peak is larger")."""
-    if cl.get("value") is None:
-        return cl
+    if cl.get("value") is None and not (cl.get("kind") == "word" and cl.get("text") not in (None, DASH)):
+        return cl                                       # (a dash; a word read, as a polarity, is a reading too)
     if cl.get("standing") in (None, "measured", "a bound", "below the noise"):
         cl["standing"] = "clipped"
     if why:
         cl["why"] = "; ".join(x for x in (cl.get("why"), why) if x)
     return cl
+
+
+_NUM = re.compile(r"([+−-]?)(\d+(?:\.\d+)?)")
+_PREFIX = {"": 1.0, "m": 1e3, "µ": 1e6, "n": 1e9, "p": 1e12}
+
+
+def _away(text: str, raw: float, up: bool) -> str:
+    """`text` with its first figure rounded away from what it bounds, at the decimals it shows (up for an "at most",
+    down for an "at least"), its sign as it was written: a bound never claims more than what was read."""
+    m = _NUM.search(text)
+    if not m or not _ok(raw):
+        return text
+    dp = len(m.group(2).split(".")[1]) if "." in m.group(2) else 0
+    v = PR._outward(float(raw), dp, up)
+    s = f"{abs(v):.{dp}f}"
+    sign = MINUS if v < 0 and float(s) != 0 else ("+" if m.group(1) == "+" and float(s) != 0 else "")
+    return text[:m.start()] + sign + s + text[m.end():]
+
+
+def _scaled(raw: float, unit: str) -> float:
+    """A value in volts or watts in the unit it is shown in (mW, µV, …)."""
+    return float(raw) * _PREFIX.get(unit[:-1] if len(unit) > 1 and unit[-1] in "VW" else "", 1.0)
 
 
 def _dbv(v: float, dp: int) -> str:
@@ -325,6 +347,10 @@ def _out_cell(x: Optional[Dict[str, Any]], load: Optional[float], rated: Optiona
             cl["alt"] = where + f" · {_sg(x['againstRatedDb'], 1)} dB on {rated[0]}"
         return cl
     sign = "≤" if b == "le" else ">"
+    up = sign == "≤"
+    if val is not None:                                 # (rounded away from what it bounds, in watts or volts and in dBV)
+        t = _away(t, _scaled(val, u), up)
+    where = _away(where, float(x["dbv"]), up)
     why = str(x.get("why") or "")
     reason = (f"the gain fell {W.sig(x['compressedDb'], 3)} dB first" if why == "compression" and _ok(x.get("compressedDb")) else
               "THD's floor lay over the target" if why == "THD floor" else ("stopped: " + why) if why else "")
@@ -344,7 +370,13 @@ def _edge(e: Optional[Dict[str, Any]], side: str) -> str:
     if not e or not _ok(e.get("hz")):
         return DASH
     mark = ("<" if side == "lo" else ">") if e.get("beyond") else ("≥" if side == "lo" else "≤") if e.get("atMost") else ""
-    return mark + _hz(e["hz"]) + ("?" if e.get("unknown") else "")
+    f = float(e["hz"])
+    if mark:                                            # (a bound rounded away from what it bounds: "<" and "≤" up)
+        up = mark in ("<", "≤")
+        txt = f"{PR._outward(f / 1000, 2, up):g} kHz" if f >= 1000 else f"{PR._outward(f, 1, up):g} Hz"
+    else:
+        txt = _hz(f)
+    return mark + txt + ("?" if e.get("unknown") else "")
 
 
 def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -376,7 +408,7 @@ def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         t, u = _v(vv)
         b = _bound_of(x)
         return PR.cell(vv, t, u, "volts", standing="measured",
-                       why={"eq": "", "none": "the lowest level tried: already over the target"}.get(b, "the level the search stopped at"),
+                       why={"eq": "", "none": "the lowest level tried: already over the target"}.get(b, "the level the maximum was read at"),
                        alt=f"{_dbv(x['genDbv'], 2)} dBV" + (f" · gain {_sg(x['gain'], 2)} dB" if _ok(x.get("gain")) else ""))
     figs.append(_fig("input", "Input for it", per(inp), True, 2,
                      detail=[["What", "the generator's level at the device's input that gave the maximum: its sensitivity"],
@@ -471,11 +503,14 @@ def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                else "where maximum output falls to half the rated power")]] + marks(pb)))
     steps = res.get("steps") or []
     bsteps = (b or {}).get("steps") or [] if b else []
-    n = len(steps) + len(bsteps)
+    n = len(steps)
     figs.append(_fig("levels", "Levels tried", {"LR": PR.cell(n, str(n), "", "count", word=str(n))}, False, 30,
-                     table="steps" if not across else None,
-                     detail=[search] + ([["Of them", f"{len(steps)} steady, {len(bsteps)} in bursts"]] if bsteps else [])))
+                     table="steps" if not across else None, detail=[search]))
     figs[-1]["count"] = True
+    if bsteps:                                         # (the burst's own search, counted apart: one count, one number)
+        figs.append(_fig("burstLevels", "Levels tried in bursts", {"LR": PR.cell(len(bsteps), str(len(bsteps)), "", "count", word=str(len(bsteps)))},
+                         False, 31, detail=[["Played", "the same search again, each level a burst"]]))
+        figs[-1]["count"] = True
     tables = [_points_table(res, load)] if across else [_steps_table(res)]
     # what the maximum is read against: the distortion asked for, at its frequency (beside each card's title)
     stim = [{"id": "target", "name": _nb(f"{tgt}, {_hz(res.get('freq'))}" + (f", {W.ohms(load)}" if load else "")), "hz": None, "default": True}]
@@ -659,7 +694,7 @@ def _wf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     tone = [["Test tone", f"{W.sig(carrier, 4)} Hz" + (", the analyzer's own" if res.get("plays") else ", played into the inputs")]] if _ok(carrier) else []
     figs.append(_fig("reading", f"Wow & flutter, {std}", per(pc("reading")), True, 1, graded=True,
                      detail=[["Quoted as", f"{std}: {res.get('how')}" if res.get("how") else std],
-                             ["Reported", "with its sign, ± the figure, as AES6 has it"]] + tone))
+                             ] + ([["Reported", "with its sign, ± the figure, as AES6 has it"]] if std in ("IEC/DIN", "Unweighted") else []) + tone))
     # the second card: the peak statistic the other way (unweighted beside a weighted figure, weighted beside the
     # unweighted one), never the first card's figure again; under NAB or JIS (an average) it is a peak, said so
     unw = std == "Unweighted"
@@ -723,12 +758,13 @@ def _level_in_units(dbv: float, res: Dict[str, Any], got: Dict[str, Any]) -> Dic
     eg = float(got["extGain"]) if _ok(got.get("extGain")) else 0.0
     ref = float(dbv) - eg
     if units == "dBu":
-        return PR.cell(float(dbv), _dbv(ref + 2.2185, 3), "dBu", "level", standing="measured", alt=f"{_dbv(ref, 3)} dBV", shown=ref + 2.2185)
+        return PR.cell(float(dbv), _dbv(ref + 2.2185, 3), "dBu", "level", standing="measured", alt=f"{_dbv(ref, 3)} dBV", shown=ref + 2.2185,
+                       altShown=ref)
     if units == "V":
         v = 10 ** (ref / 20)
         t, u = ((f"{v:.4f}", "V") if v >= 1 else (f"{v * 1e3:.3f}", "mV") if v >= 1e-3 else (f"{v * 1e6:.3f}", "µV"))
         return PR.cell(float(dbv), t, u, "level", standing="measured", alt=f"{_dbv(ref, 3 if v >= 1e-3 else 1)} dBV",
-                       shown=v if v >= 1 else v * 1e3 if v >= 1e-3 else v * 1e6)
+                       shown=v if v >= 1 else v * 1e3 if v >= 1e-3 else v * 1e6, altShown=ref)
     if units == "dBr":
         if str(got.get("dbrRef") or "Left level") == "Typed":
             r0, of = float(got.get("dbrVal") or 0.0) + eg, f"{_dbv(float(got.get('dbrVal') or 0.0), 1)} dBV typed"
@@ -736,7 +772,7 @@ def _level_in_units(dbv: float, res: Dict[str, Any], got: Dict[str, Any]) -> Dic
             L = ((res.get("channels") or {}).get("L") or {}).get("level")
             r0, of = (float(L) if _ok(L) else 0.0), "the left channel's level"
         return PR.cell(float(dbv), _dbv(float(dbv) - r0, 3), "dBr", "level", standing="measured", alt=f"{_dbv(ref, 3)} dBV · 0 dBr is {of}",
-                       shown=float(dbv) - r0)
+                       shown=float(dbv) - r0, altShown=ref, againstLeft=of == "the left channel's level")
     if units == "W":
         r = res.get("loadOhms")
         load = float(r) if _ok(r) and float(r) > 0 else 0.0 if "loadOhms" in res and r is None else float(got.get("load") or 0.0)
@@ -746,9 +782,11 @@ def _level_in_units(dbv: float, res: Dict[str, Any], got: Dict[str, Any]) -> Dic
         from . import present_pages as PP
         t, u = PP._watts(w)
         return PR.cell(float(dbv), t, u, "watts", standing="measured", alt=f"{_m(ref - 10 * math.log10(load), 1)} dBW",
-                       shown=w * {"W": 1, "mW": 1e3, "µW": 1e6, "nW": 1e9, "pW": 1e12}.get(u, 1))
+                       shown=w * {"W": 1, "mW": 1e3, "µW": 1e6, "nW": 1e9, "pW": 1e12}.get(u, 1), altShown=ref - 10 * math.log10(load))
     from . import present_pages as PP
-    return PR.cell(float(dbv), _dbv(ref, 3), "dBV", "level", standing="measured", alt=PP._volts(ref), shown=ref)
+    alt = PP._volts(ref)
+    return PR.cell(float(dbv), _dbv(ref, 3), "dBV", "level", standing="measured", alt=alt, shown=ref,
+                   altShown=_scaled(10 ** (ref / 20), alt.split()[-1]))
 
 
 def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -819,13 +857,14 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 if x.get("value") is None or not _ok(lv):
                     continue
                 cl = dict(_level_in_units(float(lv), res, got), **{k: x[k] for k in ("why",) if x.get(k)})
-                shown = cl.pop("shown", None)
-                if clipped and cl.get("value") is not None and _ok(shown):
-                    # (rounded down at the decimals shown: the bound never claims more than what was read)
-                    dp = len(cl["text"].split(".")[1]) if "." in cl["text"] else 0
-                    low = PR._outward(float(shown), dp, False)
-                    cl.update(text="> " + (_sg(low, dp) if cl["unit"] in ("dBV", "dBu", "dBr") else _m(low, dp)), bound=">", standing="clipped",
-                              why="at least what it read", alt=("> " + cl["alt"]) if cl.get("alt") else "")
+                shown, alt_shown, left = cl.pop("shown", None), cl.pop("altShown", None), cl.pop("againstLeft", False)
+                if clipped and cl.get("value") is not None and _ok(shown) and left:
+                    # (in dBr against the left channel's own level, itself clipped: a ratio of two bounds, no bound)
+                    cl.update(standing="clipped", why="against the left channel's level, itself clipped")
+                elif clipped and cl.get("value") is not None and _ok(shown):
+                    # (rounded down at the decimals shown, in both forms: the bound never claims more than what was read)
+                    cl.update(text="> " + _away(cl["text"], float(shown), False).lstrip(), bound=">", standing="clipped",
+                              why="at least what it read", alt=("> " + _away(cl["alt"], float(alt_shown), False)) if cl.get("alt") and _ok(alt_shown) else "")
                 per[c] = cl
             f["per"] = PR._merge(per)
             for c in "LR":
@@ -962,11 +1001,11 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                     return dash("no reading")
                 return PR.cell(float(x["recoveryMs"]), _m(x["recoveryMs"], 1 if float(x["recoveryMs"]) < 10 else 0), "ms", "plain", standing="measured",
                                alt=(f"squashed {_m(x['compression'], 1)} dB · dip {_sg(x['dip'], 1)} dB" if _ok(x.get("compression")) and _ok(x.get("dip")) else "")
-                               + (f" · mean {_m(1000 * abs(float(x['baselineV'])), 1)} mV, {_m(x['baselineMs'], 0)} ms" if x.get("baselineMs") and _ok(x.get("baselineV")) else ""))
+                               + (f" · mean {_sg(1000 * float(x['baselineV']), 1)} mV, {_m(x['baselineMs'], 0)} ms" if x.get("baselineMs") and _ok(x.get("baselineV")) else ""))
             if not _ok(x.get("compression")):
                 return dash("no reading")
             return PR.cell(float(x["compression"]), _m(x["compression"], 2), "dB", "db", standing="measured", alt="the burst as played: not overloaded")
-        figs.append(_fig("recovery", "Back within 1 dB after" if timed else "Burst squashed by", {c: rec(c) for c in "LR"}, True, 5,
+        figs.append(_fig("recovery", "Back within 1 dB after" if timed else "Burst squashed by", {c: _clip(rec(c)) if clipped else rec(c) for c in "LR"}, True, 5,
                          detail=[["Read", "after the burst ends: the Recovery graph shows it" if timed else
                                   "raise the level until the burst is squashed to read its recovery"]]))
         if timed and any(_ok((chans.get(c) or {}).get("attackMs")) for c in "LR"):
@@ -981,7 +1020,7 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 return PR.cell(float(x["attackMs"]), _m(x["attackMs"], 1 if float(x["attackMs"]) < 10 else 0), "ms", "plain", standing="measured",
                                alt=f"overshoot {_sg(x['overshootDb'], 1)} dB" if _ok(x.get("overshootDb")) else "")
             figs.append(_fig("attack", "Attack, time constant" if rule == "Time constant" else "Attack, within 3 dB" if rule == "ANSI S3.22" else "Burst within 1 dB after",
-                             {c: att(c) for c in "LR"}, True, 6,
+                             {c: _clip(att(c)) if clipped else att(c) for c in "LR"}, True, 6,
                              detail=[["Read", "after the burst starts: a compressor's attack" + ("" if rule == "Within 1 dB" else f", by {rule}")]]
                              + ([["Release", " / ".join(f"{c}: {_m(chans[c]['releaseMs'], 0)} ms" for c in "LR" if _ok((chans.get(c) or {}).get("releaseMs")))]]
                                 if rule != "Within 1 dB" else [])))
@@ -1025,7 +1064,10 @@ def _harmonics(res: Dict[str, Any], got: Dict[str, Any]) -> str:
         f, fs = res.get("fundamentalHz"), float(res.get("fs") or 48000)
         if not _ok(f) or float(f) <= 0:
             return DASH
-        harm = str((got.get("page") or {}).get("harm") or "H10")
+        # (the run's own stored setting, never today's; a record that kept none names no top)
+        harm = ((got.get("settings") or {}).get("gen") or {}).get("harm")
+        if harm not in ("H5", "H10", "Band"):
+            return "from H2: this run's record keeps no count of them"
         hi = float((res.get("band") or [0, 20000])[1] or 20000)
         top = (int(min(hi, 0.45 * fs) / float(f) + 1e-9) if harm == "Band" else min(5 if harm == "H5" else 10, int(0.45 * fs / float(f) + 1e-9)))
     return "none in the band" if top < 2 else f"H2 to H{top}"
@@ -1038,7 +1080,7 @@ OLD_TILE = {"wave": {"vpp": "wave_level", "gain": "wave_level", "polarity": "wav
                      "overshoot": "wave_over", "undershoot": "wave_over", "ring": "wave_ring", "settle": "wave_ring", "tilt": "wave_tilt",
                      "corner": "wave_tilt", "slew": "wave_slew", "slewRise": "wave_slew", "slewFall": "wave_slew", "linearity": "wave_lin",
                      "symmetry": "wave_lin", "flat": "wave_lin"},
-            "maxout": {"max": "maxout", "input": "maxout", "rated": "maxout", "gainMax": "maxout", "levels": "maxout", "burst": "maxout_mode",
+            "maxout": {"max": "maxout", "input": "maxout", "rated": "maxout", "gainMax": "maxout", "levels": "maxout", "burstLevels": "maxout_mode", "burst": "maxout_mode",
                        "headroom": "maxout_mode", "halfPower": "maxout_mode", "halfPowerLo": "maxout_mode", "powerBw": "rated", "powerBwLo": "rated"},
             "pop": {"peak": "pop", "aPeak": "pop", "width": "pop", "energy": "pop", "quiet": "pop"},
             "wf": {"reading": "wf_standard", "unweighted": "wf_standard", "w:weightedPeak": "wf_standard", "w:weightedRms": "wf_standard",
@@ -1097,9 +1139,7 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
         # (no cell for the channel that did not play: the run line says which played, never a row of "not playing")
         for f in out["figures"]:
             per = f.get("per") or {}
-            if f.get("count") or f.get("both") or set(per) == {"LR"} and f["id"].startswith(("stim:", "blocks", "levels")):
-                continue
-            if "LR" in per:
+            if "LR" in per:                            # (the stimulus's own and a count too: of the one channel played)
                 per = {one: per["LR"]}
             else:
                 per = {c: x for c, x in per.items() if c == one or (x or {}).get("why") != "not playing"}
@@ -1112,7 +1152,8 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
 def _fail_on_channel(m: str, out: Dict[str, Any], got: Dict[str, Any]) -> None:
     """The limit's FAIL on the reading and the channel that fail it (by the page's own limit alone, ownPerChannel, never
     another's; nothing marked with the limits off or the verdict not in force): where one channel fails and the other
-    passes, the failing channel's cell says so."""
+    passes or is not graded, the failing channel's cell says so, and the card's note names it (a card draws no reason
+    beside a figure); the limit given to as many figures as it was set to, in the figure's own unit."""
     from . import limits as LM
     V = got.get("verdict") if isinstance(got.get("verdict"), dict) else {}
     fid = out.get("gradeFigure")
@@ -1122,19 +1163,28 @@ def _fail_on_channel(m: str, out: Dict[str, Any], got: Dict[str, Any]) -> None:
     if not (LM.in_force(V, now) and (now is None or bool(now.get("on", True)))):
         return
     pc = V.get("ownPerChannel") if "ownPerChannel" in V else (V.get("perChannel") if not V.get("more") and not V.get("curve") else None)
-    if not isinstance(pc, dict) or not (any(v is False for v in pc.values()) and any(v is True for v in pc.values())):
+    if not isinstance(pc, dict):
         return
+    failing = [c for c in "LR" if pc.get(c) is False]
+    if not failing or len(failing) == len([c for c in "LR" if c in pc]) and all(pc.get(c) is not None for c in "LR" if c in pc):
+        return                                          # (none failed, or every channel did: the chip says it)
     f = next((x for x in out["figures"] if x["id"] == fid), None)
     if f is None:
         return
     unit = PR.RULE_UNIT.get(m, "")
-    lim = (PR._plain_sig(float(V["limit"])) if m in PR.RULE_SIG else _m(float(V["limit"]), 1)) + (f" {unit}" if unit else "")
+    if unit == "V":                                     # (80.05 mV, never "0.1 V" over a figure of 0.080 V)
+        a = abs(float(V["limit"]))
+        lim = f"{W.sig(a * 1e3, 6)} mV" if a < 1 else f"{W.sig(a, 6)} V"
+    else:
+        lim = PR._plain_sig(float(V["limit"])) + (f" {unit}" if unit else "")
     per = {"L": dict(f["per"]["LR"]), "R": dict(f["per"]["LR"])} if "LR" in f["per"] else dict(f["per"])
     for c, ok_ in pc.items():
         if ok_ is False and c in per and (per[c] or {}).get("value") is not None:
             per[c]["why"] = "; ".join(x for x in (f"over the {lim} limit", per[c].get("why")) if x)
     g = PR._figure(f["id"], f["name"], per, f["card"], f["order"], None, f.get("graded"))
     f.update(per=g["per"], standing=g["standing"], why=g["why"])
+    said = " and ".join(failing) + f": over the {lim} limit"
+    f["note"] = "; ".join(x for x in (said, f.get("note")) if x)
 
 
 def stopped_words(m: str, res: Dict[str, Any]) -> Optional[str]:
@@ -1261,6 +1311,7 @@ HELP = {
     "maxout:halfPowerLo": ("card_max_band", "The low end: where the maximum falls 3 dB under the reference."),
     "maxout:powerBwLo": ("card_max_band", "The low end: where the maximum falls to half the rated power."),
     "maxout:levels": ("card_max_out", "How many levels the search played."),
+    "maxout:burstLevels": ("card_max_burst", "How many levels the search played as bursts."),
     "pop:peak": ("card_pop_peak", "The largest excursion while it listened, and when."),
     "pop:aPeak": ("card_pop_peak", "The pop through A-weighting, as click-and-pop figures are quoted."),
     "pop:width": ("card_pop_peak", "How long the disturbance lasts round the peak."),
