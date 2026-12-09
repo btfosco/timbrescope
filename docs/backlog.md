@@ -4,13 +4,14 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 8 December 2026, at version 0.15.0.
+Last updated: 8 December 2026, at version 0.16.0.
 
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
-   to 8 are released (0.11.0 to 0.14.0), and step 9's first half, four of the analogue-only pages (0.15.0); next
-   its second half (0.16.0), then step 10 as written.
+   to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form. Next step 10 as written
+   and what is carried, with the rework asked for on 8 December (changed settings shown in the settings column).
+   Work is paused after 0.16.0 until the owner says go.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -46,6 +47,9 @@ The owner's word to work down this list in order, at a measured pace, was given 
 - [x] 0.15.0 Frequency response, Output & input impedance, Impedance and CMRR in the same form, the first half of
       step 9: their cards, checks with reasons, "Every reading" with a Detail on every row; a saved run of them
       opens as measured; on a DAC project each says why it is not read there and where it is
+- [x] 0.16.0 Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter in the
+      same form, the second half of step 9: every measurement page is now drawn from its run's presentation; on a
+      DAC project three of them say why they are not read there, and two listen and say so
 
 ## 1. The plan of record (issue #5), in order
 
@@ -69,16 +73,19 @@ The owner's word to work down this list in order, at a measured pace, was given 
         (0.13.0)
   - [x] 8 the DAC check page ("DAC: device and path"): verdict line and summary table first; its own run shown as
         measured; the same verdict words as Level & distortion; no internal part names (0.14.0)
-  - [ ] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR and Impedance (0.15.0);
-        left: Square & triangle, Maximum output, Pop, Generator, Wow & flutter
+  - [x] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR and Impedance (0.15.0);
+        Square & triangle, Maximum output, Pop, Generator, Wow & flutter (0.16.0)
   - [ ] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
         not yet every prompt, legend and cursor readout)
   - Carried with these steps:
     - [ ] a saved run opens as measured on every page, at once, and never blocks the window (done on the twelve
-          pages in the shared form, the DAC check page in 0.14.0, four analogue-only pages in 0.15.0; five are left)
+          pages in the shared form, the DAC check page in 0.14.0, four analogue-only pages in 0.15.0, the last five
+          in 0.16.0; left: a spectrum zoomed or put on another axis reads the recording for its columns, analysing
+          nothing again, and an overlay is fetched with its recording)
     - [ ] on a converter project, panels a converter run does not use are folded on every page, and their hints
           are not written for an analogue device (done on the seven pages in the shared form; in 0.15.0 the four
-          analogue-only pages fold every panel there and say where their reading is made instead)
+          analogue-only pages fold every panel there and say where their reading is made instead, in 0.16.0 three
+          more; Switching transients and Wow & flutter are read there and keep their panels)
     - [x] notices on the sweep pages: one a cause, one line, the rest on demand (0.11.0)
     - [ ] one name for the card chooser ("Cards…" on the pages in the shared form, "Tiles…" on the others)
     - [x] the sweep setting "Points" given a plain name: "Steps", as the pages call a sweep's rows (0.12.0)
@@ -144,6 +151,32 @@ The owner's word to work down this list in order, at a measured pace, was given 
           with a run on show is skipped
     - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
           as jitter; the DSD pictures were made on the audio-device route
+  - Asked for on 8 December 2026 (queued; every measurement page):
+    - [ ] settings changed since the run on show are marked where they are, in the settings column, not crammed
+          into the chip beside the title: on the changed setting's row a clear marker, the value the run on show
+          had ("run on show: IEC's method") and an undo for that setting alone; on a folded section's head a count
+          ("1 changed"); the chip shrinks to a count ("3 settings changed since this run") with "Undo all", and
+          pressing it opens and scrolls to the first; a changed setting that has no row in the column (find out
+          whether the list holds any: the analyzer's rate, the pad, the load) is named in the chip; the chip no
+          longer says "Next run", which the line under the title also says
+    - [ ] the line "Next run: …" under the title is long and reads like a wiring diagram: shorten it (noted, not
+          yet asked for)
+    - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
+          the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (noted, not yet
+          asked for)
+  - Left from 0.16.0 (Square & triangle, Maximum output, Switching transients, Signal generator, Wow & flutter):
+    - [ ] the box "This page's limit" shows the verdict of the run shown before for a moment while another run is
+          fetched, and says a bare PASS where the card says "PASS on L" (shared, every page)
+    - [ ] an overlay with nothing to draw stays "…" after it has loaded (every page)
+    - [ ] a run's line in the history strip is the summary the run stored ("2.00 V" beside the card's "+2.000 V")
+    - [ ] these five pages sign a level in dBV ("+18.16 dBV"); Level & distortion does not: one rule for all
+    - [ ] the steps of a one-channel maximum search keep a column of dashes for the channel not played
+    - [ ] Wow & flutter: the two channels' smallest figures are not printed to the same place ("0.000007 %" beside
+          "0.0000074 %"); "Listen for" accepts 7 s over the hint "Ten seconds or more"; with one channel played,
+          the other's figures are read from the tone leaking into it at −71 dBV and stand as "measured"; to check:
+          whether the JIS choice's hint (a slower detector) says what is computed
+    - [ ] Maximum output across frequency: the line explaining "≤" and ">" stands under a table that has neither
+    - [ ] the graph's limit chip gives the limit with no unit ("PASS · Pop, peak ≤ 1.0") (shared, every page)
   - Left from 0.15.0 (Frequency response, Output & input impedance, Impedance, CMRR):
     - [ ] a run's line in the history strip is the summary the run stored: it rounds as before ("1.1 Ω" beside the
           card's 1.103 Ω), does not mark IEC's method, and Frequency response's does not say the largest departure

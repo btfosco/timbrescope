@@ -3,6 +3,64 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.16.0, 8 December 2026: Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter in the shared form
+
+**What changed.** The last five pages still drawn from tiles take the shared form; with them every measurement page, twenty-one in all, is drawn from its run's presentation.
+
+- **Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter take the shared
+  form** (issue #5, item 4, step 9, its second half), as the four pages of 0.15.0 have it: the run's line, one line of
+  flags, a notice only where there is something to do, at most four cards, a checks line that opens into a table, the
+  graph, and "Every reading" in its compact form (a row's name opens its Detail; each second form of a figure, its volts
+  beside its dBV and the like, said in that Detail). The tiles of these pages are gone; every figure they gave is on the
+  page with the same decimals, bound, sign and unit.
+  - Square & triangle: a square's cards are Overshoot (graded where a limit is set), Rise time (the stimulus's own
+    edge, 47.07 µs, said under it), Tilt and Slew rate, or Ringing in its place where ringing was found; a triangle's
+    Linearity error, Flat at the peaks, Slew rate and Rise against fall. The level, gain, polarity (an inversion and a
+    delay of half a cycle read alike, said so), settling, undershoot, fall time, low corner and the stimulus's own
+    figures are in Every reading.
+  - Maximum output: Maximum output ("≤" at most where the gain fell first, ">" more than where a limit stopped the
+    search, the bound kept in watts, volts and dBV alike) and Input for it (the level played there, never a bound);
+    Burst output and Dynamic headroom in Burst mode; across frequency the half-power band, its low end beside its high,
+    and the power bandwidth only where it differs. Each level the search played is a row; a burst's levels are counted
+    apart. A bound is rounded away from what it bounds in every unit it is given in.
+  - Switching transients: Largest peak (signed, when; graded), A-weighted peak, Lasts, and Energy into the load named
+    (or the quietest quarter second). With no pop: the largest peak the limit graded, under the threshold, the quiet it
+    stood in and how long it listened, on which range; the graph names it the largest peak, never a pop.
+  - Wow & flutter: Wow & flutter named by the standard quoted (graded), the peak the other way (unweighted beside a
+    weighted figure, weighted beside the unweighted one; under NAB and JIS said to be a peak), Speed error, and the
+    largest line in the speed's spectrum; every other statistic, wow, flutter and drift apart, in Every reading.
+  - Signal generator: what came back, read as Level & distortion reads it: its level (the RMS of everything in the band)
+    in the page's Units with its dBr reference and External gain, as the tile drew it, THD and THD+N in its unit, SNR;
+    for a burst, two tones or a noise, its level, wideband level and crest factor (two tones: the strongest line said
+    apart), and a burst's recovery (with the level it settled to) and attack. A clipped run keeps every reading, the
+    clipping added to each; its level is what it was at least, in both forms.
+- Their after-run checks have plain names, hover lines and an (i) each (21 new families), each in the word the run
+  stored, with its reason and, where there is something to do, what to do; a failed one is named by what it found.
+- Where one channel fails a limit and the other passes or is not graded, the card names the failing channel and the
+  limit to its own figures (by the page's own limit, with the limits on); a pass of some channels only is named by
+  them ("PASS on L") on the card and in the run's line.
+- A saved run of these pages opens as measured, its recording never read (the Signal generator's spectrum on another
+  axis, or zoomed, drawn from its columns alone); one whose stored result is empty says so once.
+- On a DAC project Square & triangle, Maximum output and the Signal generator are pages not read there, as Frequency
+  response is: their line says why and where a DAC's nearest reading is made (Out of band, the DAC check, Level &
+  distortion), with one button to that page; no Run, Until stopped, Check hookup, graph or Limits; their settings
+  folded; a run asked for answers with the same line. Switching transients and Wow & flutter listen and are read there,
+  each saying so in one line; Wow & flutter offers only a tone played to the converter there, and Switching transients'
+  wiring speaks of the inputs alone.
+- The report's "as shown" and a page's picture take these pages' stored results as measured, as the window shows them.
+
+**How far readings move.** Nowhere. No reading, bound, standing, check word or grade is worked out again; what a run stores, the report's
+figures and the CSV are as 0.15.0 made them. A limit's rule is said with its unit on these pages ("Pop, peak, at most 1
+V"; "at most 0.1 %").
+
+**What programs read now.** `GET /api/v1/results/{wave|maxout|pop|gen|wf}` carries `analysis`, `gradedNow`, `drawnAgain` and `present` (docs/api.md,
+"Since 0.16.0"), and `POST /api/v1/results/{…}/analysis` sets the mode; an empty stored result answers `noResults` there
+and on `GET /api/v1/runs/{id}/results?analysis=measured`. `GET /api/v1/results/gen/spectrum` of a run shown as measured
+draws its columns alone. On a DAC project `POST /api/v1/run` of `wave`, `maxout` or `gen` answers 409 `dac_source_set`
+with the page's own line ("Not read on a DAC project. …"). The checks of these pages, kept without an id, are named in
+`present.checks` by the words their producers open them with (`wave.unheard:0`, `pop.none:0`, …); their stored records
+are unchanged. Every other page, the report and the CSV say what 0.15.0 said.
+
 ## Version 0.15.0, 8 December 2026: Frequency response, Output & input impedance, Impedance and CMRR in the shared form
 
 **What changed.** Frequency response, Output & input impedance, Impedance and Common-mode rejection, four of the pages only the
