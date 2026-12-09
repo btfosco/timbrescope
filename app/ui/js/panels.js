@@ -102,8 +102,8 @@
     return `<span class="tag ${st}" data-tip="${t[1]}">${t[0]}</span>`;
   };
   // -- what changed since the run on show, in the column of a measurement's page -----------------------------------------
-  // chg, while that column is drawn: the changes by id ('group.key'), those a row or panel has claimed, and whether a
-  // recipe runs (no Undo then). A changed row is marked (a tinted row, its tag), says the run on show's value as its
+  // chg, while that column is drawn: the changes by id ('group.key'), those a row or folded panel shows, what they are
+  // compared with (ref) and whether a recipe runs (no Undo then). A changed row is marked (a tinted row, its tag), says the run on show's value as its
   // control writes it, and has an Undo of its own; a folded panel's head counts its changed rows; a change with no row
   // here has a row of its own under the line at the top, which counts them all and puts them all back.
   let chg = null;
@@ -228,15 +228,15 @@
     if (!keys.length) return null;
     return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(sch[k].default)).length };
   };
-  // "2 changed" on a folded panel's head (or a folded set of panels' line): how many settings in it changed since the run
-  // on show, so a change is never out of sight
+  // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never
+  // out of sight
   const foldCount = (n, where) => `<span class="fold-count" data-tip="${n === 1 ? 'A setting ' + where + ' changed' : n + ' settings ' + where + ' changed'} since ${chg ? chg.ref.since : 'the run on show'}">${n} changed</span>`;
   // Panels folded away under "Not used by a DAC run" (and its like): a change the run reads that has its row there (the
   // inputs' wiring, on a DAC run) is not left to that line, which says the panel is not used: it takes a row of its own
   // at the top of the column, as a change with no row here does
   const unclaimed = (html) => String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
-  // (nChg: how many of the settings changed since the run on show are its rows; a folded panel says it in its head)
+  // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
   const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${shut && ids && ids.length ? foldCount(ids.length, 'in it') : ''}${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
   // -- what each window costs (GET /windows) ---------------------------------------------------------------------------------
@@ -1467,7 +1467,10 @@
     if (notHere) {
       const all = own.concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []);
       const titles = all.map((h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : ''; }).filter(Boolean);
-      return all.length ? `<details class="panel-unused"><summary>Not used on a DAC project: ${titles.join(', ')}</summary>${unclaimed(all.join(''))}</details>` : '';
+      // (the whole page is not read here: its changed rows stay its own, folded with it, counted on the line that folds them)
+      const ids = [];
+      all.join('').replace(/data-chg(?:-ids)?="([^"]+)"/g, (x, v) => { v.split(' ').forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); }); return x; });
+      return all.length ? `<details class="panel-unused"><summary>Not used on a DAC project: ${titles.join(', ')}${ids.length ? ' ' + foldCount(ids.length, 'under it') : ''}</summary>${all.join('')}</details>` : '';
     }
     if (noDsd && own.length) {
       // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)

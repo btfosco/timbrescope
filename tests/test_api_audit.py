@@ -291,7 +291,8 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None,
             "char-cancel": None, "char-view-close": None, "char-end-close": None,
             "present-stim": "stimulus", "present-view": "graph-view", "present-views-more": None, "present-fitted": "fitted", "present-detail": None,
-            "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None}
+            "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None,
+            "chg-show": None}
 
 
 def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():

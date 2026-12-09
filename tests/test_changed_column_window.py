@@ -206,3 +206,19 @@ def test_a_live_view_held_after_a_stop_is_what_the_changes_are_against(app):
     assert text(top(col)).startswith("2 changed since live stopped") and "run on show" not in col.lower()
     assert "When it stopped: 1000 Hz" in text(col) and 'data-tip="Put back 1000 Hz, as the live view had it"' in col
     assert col.count(">Next run<") == 2 and ">Applied<" not in col
+
+
+def test_a_page_not_read_on_a_dac_project_counts_its_changes_on_the_line_that_folds_it(app):
+    """Frequency response is not read on a DAC project: its panels are folded under one line. A change against its run on
+    show stays on its own row there, and that line counts it, so the count at the top adds up and nothing is hidden."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    st = ctl.state()
+    st["view"]["page"] = "fr"
+    st["changes"]["fr"] = {"run": [item("fr", "start", 10.0), item("fr", "stop", 20000.0)], "applied": []}
+    col = window_js(tmp, "return QA.panels('fr');", st, c.schema(), {})
+    assert text(top(col)).startswith("2 changed since the run on show") and "data-chg-top" not in col
+    summary = col.split("<summary>", 1)[1].split("</summary>")[0]
+    assert summary.startswith("Not used on a DAC project") and ">2 changed</span>" in summary
+    assert set(re.findall(r'data-chg="([^"]+)"', col)) == {"fr.start", "fr.stop"}

@@ -261,6 +261,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .chg-where { margin-bottom: -2px; font-size: 11.5px; color: var(--text-2); } .chg-where .linkish { font-size: 11.5px; }
 .chg-box .row.chg { margin: 0; }
 .chg-box .row.chg + .chg-where { margin-top: 2px; }
+.panel-unused > summary .fold-count { margin-left: 4px; }
 .fold-count { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--text); white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
