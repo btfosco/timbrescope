@@ -10,7 +10,7 @@ Last updated: 8 December 2026, at version 0.16.0.
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
    to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form. Next step 10 as written
-   and what is carried, with the rework asked for on 8 December (changed settings shown in the settings column).
+   and what is carried, first of them the rework asked for on 8 December (the chip beside the title replaced by the settings column).
    Work is paused after 0.16.0 until the owner says go.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
@@ -152,13 +152,19 @@ The owner's word to work down this list in order, at a measured pace, was given 
     - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
           as jitter; the DSD pictures were made on the audio-device route
   - Asked for on 8 December 2026 (queued; every measurement page):
-    - [ ] settings changed since the run on show are marked where they are, in the settings column, not crammed
-          into the chip beside the title: on the changed setting's row a clear marker, the value the run on show
-          had ("run on show: IEC's method") and an undo for that setting alone; on a folded section's head a count
-          ("1 changed"); the chip shrinks to a count ("3 settings changed since this run") with "Undo all", and
-          pressing it opens and scrolls to the first; a changed setting that has no row in the column (find out
-          whether the list holds any: the analyzer's rate, the pad, the load) is named in the chip; the chip no
-          longer says "Next run", which the line under the title also says
+    - [ ] the chip beside the title ("Next run: Measure" with Undo) goes: it is confusing, and the settings column
+          takes its place (the owner, 8 December, after 0.16.0: "we need to get rid of the chip that is there
+          now"). First of the next builds, shown to him as pictures before release, since he is not sure it
+          works visually:
+          - at the top of the settings column, only when something has changed since the run on show, one line:
+            how many settings changed, and "Undo all"
+          - on each changed setting's row a clear marker, the value the run on show had ("run on show: IEC's
+            method") and an undo for that setting alone
+          - on a folded section's head a count ("1 changed"), so a change is never hidden
+          - a changed setting that has no row in the column (find out whether the list holds any: the analyzer's
+            rate, the pad, the load) is named in the line at the top
+          - the same wherever the settings are placed (the "Settings on the right" choice), on every measurement
+            page
     - [ ] the line "Next run: …" under the title is long and reads like a wiring diagram: shorten it (noted, not
           yet asked for)
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
