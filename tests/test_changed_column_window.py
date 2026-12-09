@@ -73,6 +73,7 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), FOLDED)
     head = top(col)
     assert text(head).startswith("5 changed since the run on show")
+    assert '<button type="button" class="chg-go" data-act="chg-show"' in head        # the count shows the next changed row
     marked = set(re.findall(r'data-chg="([^"]+)"', col))
     folded = [int(n) for n in re.findall(r'<span class="fold-count"[^>]*>(\d+) changed</span>', col)]
     own = re.findall(r'data-chg-top="([^"]+)"', col)
@@ -84,7 +85,7 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     # a row: its tag, the run on show's value as its control writes it, an Undo of that setting alone
     row = re.search(r'<div class="row chg run" data-chg="thd.freq">.*?</div></div>', col).group(0)
     assert ">Next run<" in row and "Run on show: 1000 Hz" in text(row)
-    assert 'data-act="revert-one" data-g="thd" data-k="freq" title="Put back 1000 Hz, as the run on show had it"' in row
+    assert 'data-act="revert-one" data-g="thd" data-k="freq" data-tip="Put back 1000 Hz, as the run on show had it"' in row
     rng = re.search(r'<div class="row chg run" data-chg="thd.range">.*?<div class="was">(.*?)</div>', col).group(1)
     six = re.search(r'data-set="thd.range" data-v="6"[^>]*>([^<]*)<', col).group(1)
     assert "Run on show: " + six in text(rng)                             # the option's own name
@@ -105,7 +106,7 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     body = "QA.S.results.thd = { analysis: %s, results: null }; return QA.panels('thd');"
     again = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
     measured = window_js(tmp, body % json.dumps("as measured"), st, c.schema(), {})
-    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+" title="([^"]*)">([^<]*)</span>' % k, col).groups()  # noqa: E731
+    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+" data-tip="([^"]*)">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
     assert tag(again, "win") == ("Changed since the run on show: the readings already use it", "Applied")
     assert tag(measured, "win") == ("Not in the readings on show: Analyse again now applies it", "Not applied")
@@ -137,7 +138,7 @@ def test_a_recipe_steps_setting_has_no_undo_and_none_is_offered_while_a_recipe_r
     assert 'data-act="revert-one" data-g="thd" data-k="fft"' in col and 'data-act="revert-one" data-g="thd" data-k="win"' in col
     head = text(top(col))
     assert head.startswith("3 changed since the run on show, 1 by a recipe") and "Undo the other 2" in head
-    assert 'title="Put back the 2 not set by the recipe"' in top(col)
+    assert 'data-tip="Put back the 2 not set by the recipe"' in top(col)
     # every change the recipe's: nothing to put back, no button
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0, recipe=said)], "applied": []}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
@@ -162,7 +163,7 @@ def test_every_hover_line_is_twelve_words_at_most_and_every_undo_is_a_button(app
         attrs = m.group(2)
         if "was-undo" in attrs or "chg-all" in attrs or "linkish" in attrs:
             assert m.group(1) == "button" and 'type="button"' in m.group(0) and "tabindex=\"-1\"" not in attrs
-        tips.append(re.search(r'title="([^"]*)"', attrs).group(1))
+        tips.append(re.search(r'data-tip="([^"]*)"', attrs).group(1))
     assert len(tips) >= 10
     for t in tips:
         assert len(t.split()) <= 12, t
@@ -190,3 +191,18 @@ def test_a_dac_from_test_files_counts_what_its_run_reads_and_names_where_each_is
     assert "Run on show: Unbalanced" in words and "Run on show: 48 kHz" in words and "Run on show: −1 dBFS" in words
     assert "Not used by a DAC run" in col and "fold-count" not in col.split("Not used by a DAC run", 1)[1].split("</summary>")[0]
     assert len(re.findall(r'data-act="revert-one"', head)) == 4
+
+
+def test_a_live_view_held_after_a_stop_is_what_the_changes_are_against(app):
+    """A held live view is never a run and is not analysed again: the line counts the changes since it stopped, each
+    row gives the value it stopped with, every one for the next run."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    st["liveFrozen"] = {"measurement": "thd", "id": "L1", "seq": 4, "at": "2026-12-09T09:05:52", "why": "Stopped", "canKeep": True}
+    st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0), item("thd", "win", "Hann")], "applied": []}
+    col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
+    assert text(top(col)).startswith("2 changed since live stopped") and "run on show" not in col.lower()
+    assert "When it stopped: 1000 Hz" in text(col) and 'data-tip="Put back 1000 Hz, as the live view had it"' in col
+    assert col.count(">Next run<") == 2 and ">Applied<" not in col

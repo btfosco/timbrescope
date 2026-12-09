@@ -58,7 +58,7 @@ MEASURE = r"""
     if (w && c && w.getBoundingClientRect().top < c.getBoundingClientRect().bottom - 1) over.push('over its control: ' + r.textContent.slice(0, 40));
     r.querySelectorAll('*').forEach(function (e) { var b = e.getBoundingClientRect(); if (b.width && (b.right > R.right + 1 || b.left < R.left - 1)) over.push('out of its row: ' + e.textContent.slice(0, 40)); });
   });
-  var undos = Array.prototype.map.call(P.querySelectorAll('.was-undo, .chg-all'), function (b) { return { tag: b.tagName, tab: b.tabIndex, tip: b.title }; });
+  var undos = Array.prototype.map.call(P.querySelectorAll('.was-undo, .chg-all'), function (b) { return { tag: b.tagName, tab: b.tabIndex, tip: b.getAttribute('data-tip') || '' }; });
   return { first: P.firstElementChild === box || (P.firstElementChild && P.firstElementChild.nextElementSibling === box && !P.firstElementChild.textContent.trim()),
            lines: line ? Math.round(line.getBoundingClientRect().height / lh) : 0, count: box ? box.querySelector('.chg-n').textContent : '',
            sideways: QA.S.ui.arr === 'C' ? box.scrollWidth > box.clientWidth + 1 : P.scrollWidth > P.clientWidth + 1,

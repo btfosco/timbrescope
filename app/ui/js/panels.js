@@ -97,9 +97,9 @@
   // (a held live view's every change), the readings (analysed again with it), or not yet (a run shown as measured);
   // on another page, a setting some measurement's next run reads
   const chgTag = (st) => {
-    const t = st === 'run' ? ['Next run', chg ? 'Changed since the run on show: the next run uses it' : 'Changed since a run on show: its next run uses it']
+    const t = st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since a run on show: its next run uses it']
       : asMeasuredNow() ? ['Not applied', 'Not in the readings on show: Analyse again now applies it'] : ['Applied', 'Changed since the run on show: the readings already use it'];
-    return `<span class="tag ${st}" title="${t[1]}">${t[0]}</span>`;
+    return `<span class="tag ${st}" data-tip="${t[1]}">${t[0]}</span>`;
   };
   // -- what changed since the run on show, in the column of a measurement's page -----------------------------------------
   // chg, while that column is drawn: the changes by id ('group.key'), those a row or panel has claimed, and whether a
@@ -114,12 +114,12 @@
   // a choice's name as the control writes it, cut at its colon where it explains itself ("Auto: the smallest that fits")
   const shortWord = (t) => { const x = String(t); return x.length > 22 && x.indexOf(': ') > 0 ? x.slice(0, x.indexOf(': ')) : x; };
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
-    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" title="${esc('Put back ' + words + ', as the run on show had it')}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
+    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc('Put back ' + words + ', as ' + chg.ref.had)}" aria-description="${esc('Put back ' + words + ', as ' + chg.ref.had)}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
   const wasLine = (g, k, words) => {
     const it = chg && chg.items[g + '.' + k];
     if (!it) return '';
     const w = words === undefined || words === null ? QA.valueWords(g, k, it.was) : words;
-    return `<div class="was"><span class="was-text">Run on show: <b class="num">${QA.keepUnits(esc(w))}</b></span>${wasUndo(it, w)}</div>`;
+    return `<div class="was"><span class="was-text">${chg.ref.was}: <b class="num">${QA.keepUnits(esc(w))}</b></span>${wasUndo(it, w)}</div>`;
   };
   // the run on show's value of a choice: its option's name, else as the setting is written
   const wasChoice = (g, k, options) => {
@@ -230,7 +230,7 @@
   };
   // "2 changed" on a folded panel's head (or a folded set of panels' line): how many settings in it changed since the run
   // on show, so a change is never out of sight
-  const foldCount = (n, where) => `<span class="fold-count" title="${n === 1 ? 'A setting ' + where + ' changed' : n + ' settings ' + where + ' changed'} since the run on show">${n} changed</span>`;
+  const foldCount = (n, where) => `<span class="fold-count" data-tip="${n === 1 ? 'A setting ' + where + ' changed' : n + ' settings ' + where + ' changed'} since ${chg ? chg.ref.since : 'the run on show'}">${n} changed</span>`;
   // Panels folded away under "Not used by a DAC run" (and its like): a change the run reads that has its row there (the
   // inputs' wiring, on a DAC run) is not left to that line, which says the panel is not used: it takes a row of its own
   // at the top of the column, as a change with no row here does
@@ -1413,7 +1413,11 @@
     results = QA.S.results[pg] ? QA.S.results[pg].results : null;
     if (!QA.isMeas(pg)) return columnOf(pg);
     const items = QA.changedItems(pg), st = QA.S.server;
-    chg = { items: {}, list: items, claimed: {}, busy: QA.jobActive(st.job) && st.job.kind === 'recipe' };
+    // what the changes are against: the run on show, or a live view held after it stopped (not analysed again, never a run)
+    const held = !st.live && st.liveFrozen && st.liveFrozen.measurement === pg;
+    const ref = held ? { since: 'live stopped', was: 'When it stopped', had: 'the live view had it', hadThem: 'the live view had them' }
+      : { since: 'the run on show', was: 'Run on show', had: 'the run on show had it', hadThem: 'the run on show had them' };
+    chg = { items: {}, list: items, claimed: {}, ref, busy: QA.jobActive(st.job) && st.job.kind === 'recipe' };
     items.forEach((it) => { chg.items[it.id] = it; });
     try {
       const body = columnOf(pg);
@@ -1434,20 +1438,21 @@
     const list = chg.list;
     if (!list.length) return '';
     const n = list.length, byRecipe = list.filter((it) => it.recipe).length, own = n - byRecipe;
-    const count = `<span class="chg-n" aria-label="${n} setting${n === 1 ? '' : 's'} changed since the run on show${byRecipe ? ', ' + byRecipe + ' by a recipe' : ''}"><b>${n} changed</b> since the run on show${byRecipe ? ', ' + byRecipe + ' by a recipe' : ''}</span>`;
+    // (its count a button: each press shows the next changed row in the column, when one is out of sight)
+    const count = `<span class="chg-n"><button type="button" class="chg-go" data-act="chg-show" data-tip="Show the next changed setting in this column" aria-label="${n} setting${n === 1 ? '' : 's'} changed: show the next">${n} changed</button> since ${chg.ref.since}${byRecipe ? ', ' + byRecipe + ' by a recipe' : ''}</span>`;
     const all = chg.busy ? '<span class="chg-busy">No undo while a recipe runs</span>'
-      : !own ? '' : `<button type="button" class="chg-all" data-act="revert-all" title="${own === 1 && n === 1 ? 'Put it back as the run on show had it' : byRecipe ? 'Put back the ' + own + ' not set by the recipe' : 'Put all ' + n + ' back as the run on show had them'}">${byRecipe ? 'Undo the other ' + own : 'Undo all'}</button>`;
+      : !own ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${own === 1 && n === 1 ? 'Put it back as ' + chg.ref.had : byRecipe ? 'Put back the ' + own + ' not set by the recipe' : 'Put all ' + n + ' back as ' + chg.ref.hadThem}">${byRecipe ? 'Undo the other ' + own : 'Undo all'}</button>`;
     // (grouped by the page each is set on, under its name: a link to that page; one of this page's own with no row in
     // its column, such as one set by the readings' cards or only by a recipe, under none)
     const lost = list.filter((it) => !chg.claimed[it.id]), pagesOf = [];
     lost.forEach((it) => { const to = (it.group !== pg && WHERE[it.group]) || ''; if (pagesOf.indexOf(to) < 0) pagesOf.push(to); });
     const rows = pagesOf.map((to) => {
       const tl = to ? (QA.titles[to] || to) : '';
-      const head = to ? `<div class="chg-where">Set on <button type="button" class="linkish" data-act="nav" data-page="${to}" title="${esc('Open the ' + tl + ' page')}">${esc(tl)}</button></div>` : '';
+      const head = to ? `<div class="chg-where">Set on <button type="button" class="linkish" data-act="nav" data-page="${to}" data-tip="${esc('Open the ' + tl + ' page')}">${esc(tl)}</button></div>` : '';
       return head + lost.filter((it) => ((it.group !== pg && WHERE[it.group]) || '') === to).map((it) =>
         `<div class="row chg ${it.kind}" data-chg-top="${esc(it.id)}">${plainLabel(it.label, ((((QA.S.schema || {}).groups || {})[it.group] || {})[it.key] || {}).topic || 'changed', it.kind)}${wasLine(it.group, it.key)}</div>`).join('');
     });
-    return `<div class="chg-box" role="group" aria-label="Changed since the run on show"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${rows.join('')}</div>`;
+    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${rows.join('')}</div>`;
   };
   function columnOf(pg) {
     // each page a DAC can play [design 12.7]: where its signal comes from, first

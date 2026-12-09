@@ -1465,6 +1465,16 @@
   QA.arrange = (v) => { if (['A', 'B', 'C'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
+  // the count at the top of the settings column: each press brings the next changed row (or folded panel holding one)
+  // into view in the column, and moves the keyboard there; nothing is unfolded
+  let chgAt = 0;
+  QA.on('chg-show', () => {
+    const P = $('panels'), all = P ? Array.prototype.filter.call(P.querySelectorAll('.row.chg[data-chg], .panel.folded[data-chg-ids]'), (e) => e.getClientRects().length) : [];
+    if (!all.length) return;
+    const el = all[chgAt++ % all.length], to = el.querySelector('.was-undo, .panel-fold, select, input, button');
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (to) to.focus({ preventScroll: true });
+  });
   QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
   // a topic closed: drawn without it, the keyboard back on the (i) that opened it
   // the one way a topic closes (its ✕, Escape, the menu, the interface): the keyboard goes back to what opened it
