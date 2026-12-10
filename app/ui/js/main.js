@@ -480,7 +480,9 @@
     inflight[page] = key;
     const cur = QA.S.server.current[page], failed = QA.S.resultsFailed || (QA.S.resultsFailed = {});
     try {
-      const r = await QA.get('/api/v1/results/' + page);
+      // (answered at once: what its recording still has to give, an analysis again, a DAC tone's spectrum, the columns
+      // for another axis, is read off the window's path and said in place, `reading`; the stamp moves when it is in)
+      const r = await QA.get('/api/v1/results/' + page, { wait: 0 });
       // a reply for a selection since left (another run, another mode, a setting changed meanwhile) is dropped
       if (resultsKey(QA.S.server, page) !== key || (r.runId && r.runId !== QA.S.server.current[page])) {
         if (inflight[page] === key) delete inflight[page];
@@ -517,6 +519,7 @@
 
   // A zoomed spectrum: the stretch on show, fetched at full resolution (once per run and box).
   const zoomBusy = {};
+  QA.zoomReading = (page) => !!zoomBusy[page] && zoomBusy[page] === QA.zoomDataKey(page);
   async function syncZoom(page) {
     if (['thd', 'noise', 'gen', 'imd'].indexOf(page) < 0 || (QA.S.live && QA.S.live.measurement === page)) return;
     const key = QA.zoomDataKey(page), box = QA.zoomBox(page), r = QA.S.results[page];
@@ -528,6 +531,7 @@
     if (QA.isGeneric(r.results) && !(st && r.display && r.display.spectrum && r.display.spectrum[st.id])) return;
     if ((QA.S.zoomData[page] && QA.S.zoomData[page].key === key) || zoomBusy[page] === key) return;
     zoomBusy[page] = key;
+    QA.render();                                          // (the graph says the stretch is being read)
     try {
       const q = { fmin: box.x0, fmax: box.x1 };
       if (P) q.analysis = P.mode.analysis;
@@ -560,11 +564,33 @@
     } catch (e) { QA.report('compare', e); }
     QA.render();
   }
+  // The runs laid over the graph: each fetched as the page shows its own run (as measured, or analysed again as the page
+  // is set), off the window's path (an overlay analysed again reads its recording: the legend says so). Keyed by the
+  // page's settings, limits and mode, never by a read of the run on show landing (that moves its stamp, not theirs).
+  const overlayKey = (st, page) => {
+    const k = JSON.parse(resultsKey(st, page));
+    k[2] = ((st.stamps || {})[page] || 0) - ((st.readsLanded || {})[page] || 0);
+    return JSON.stringify(k) + '|' + ((st.analysisMode || {})[page] || '');
+  };
+  QA.overlayKey = (page) => (QA.S.server ? overlayKey(QA.S.server, page) : null);
+  // How an overlay stands: drawn; reading (its recording analysed again); fetching (as measured, on its way); failed
+  // (why); none (nothing to draw in this view, why). Never drawn with an analysis fetched before the page changed.
+  QA.overlayState = (page, id, M) => {
+    const o = QA.S.overlayData[id];
+    if (!o || o.loading) return { state: QA.readingOf(page, 'overlay', id) ? 'reading' : 'fetching' };
+    if (o.failed) return { state: 'failed', why: o.failed };
+    if (!o.res) return { state: 'none', why: o.why || 'it kept no results' };
+    const off = M && M.ovLeftOut ? M.ovLeftOut.find((x) => x.id === id) : null;
+    if (off) return { state: 'none', why: off.why };
+    if (!M) return { state: 'none', why: 'no graph of the run on show' };
+    if (M.selection && (M.selection.overlays || []).indexOf(id) < 0) return { state: 'none', why: 'this view has no lines to lay on' };
+    return { state: 'drawn' };
+  };
   async function syncOverlays(page) {
     if (!QA.isMeas(page)) return;
     const st = QA.S.server;
     const mode = (st.analysisMode || {})[page] || null;                 // the server's: the mode of the run on show now
-    const key = resultsKey(st, page) + '|' + (mode || '');
+    const key = overlayKey(st, page);
     (st.overlays[page] || []).forEach((id) => {
       const o = QA.S.overlayData[id];
       if (o && (o.key === key || o.loading === key)) return;
@@ -572,11 +598,14 @@
       // an overlay as the page shows its own run: as measured, or analysed again
       QA.get('/api/v1/runs/' + id + '/results', mode === 'as measured' ? { analysis: 'measured' } : undefined).then((r) => {
         if (QA.S.overlayData[id] && QA.S.overlayData[id].loading !== key) return;          // a reply for a mode since left
-        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results };
+        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results,
+          why: r.results ? null : r.noResults ? 'it kept no results' : 'nothing in it to draw' };
+        QA.graph.invalidate();
         QA.render();
-      }).catch((e) => {                                  // a failed fetch is asked again at the next poll, not held as loading
+      }).catch((e) => {                                  // said in the legend; asked again when the page changes
         QA.report('overlay', e);
-        if (QA.S.overlayData[id] && QA.S.overlayData[id].loading === key) delete QA.S.overlayData[id].loading;
+        if (QA.S.overlayData[id] && QA.S.overlayData[id].loading === key) QA.S.overlayData[id] = { key, id, page, res: null, failed: String((e && e.message) || e).replace(/\.$/, '') };
+        QA.render();
       });
     });
   }
@@ -773,7 +802,7 @@
   // (the run whose response it summed up put on show there, where it is not already: never another run's response)
   QA.on('present-sweep', async (t) => {
     const id = t.dataset.run, cur = ((QA.S.server || {}).current || {}).tvf;
-    if (id && id !== cur) await call(() => QA.post('/api/v1/runs/' + id + '/open', {}));
+    if (id && id !== cur) await call(() => QA.post('/api/v1/runs/' + id + '/open', { wait: false }));
     QA.present.choose('tvf', 'response');
     setView({ page: 'tvf' });
   });
@@ -1324,16 +1353,16 @@
     if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' (' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + (r.pages ? ', ' + r.pages + ' pages' : '') + ') in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
-  QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', {})));
+  QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', { wait: false })));
   // a recipe card's step: its run with its own analysis settings (as it was graded); while a measurement runs, nothing changes
   // the page's settings under it, so the run opens with the page's as they stand
   // A step's run opens with its own analysis settings; while the analyzer is held (a job, or the relock being measured,
   // which the window can't see) the app refuses those (409 busy), and the run opens with the page's settings, said so.
   QA.on('step-open', (t) => call(async () => {
     const path = '/api/v1/runs/' + t.dataset.id + '/open';
-    try { return await QA.post(path, { settings: 'run' }); } catch (e) {
+    try { return await QA.post(path, { settings: 'run', wait: false }); } catch (e) {
       if (!e || e.status !== 409 || e.code !== 'busy') throw e;
-      const r = await QA.post(path, {});
+      const r = await QA.post(path, { wait: false });
       QA.toast('Shown with the page’s analysis settings: ' + e.message, 7000);
       return r;
     }
@@ -1538,7 +1567,7 @@
     if (name === 'run-older' || name === 'run-newer') {
       const to = runBeside(name === 'run-older' ? -1 : 1);
       if (!to) return false;
-      call(() => QA.post('/api/v1/runs/' + to + '/open', {}));
+      call(() => QA.post('/api/v1/runs/' + to + '/open', { wait: false }));
       return true;
     }
     return false;
@@ -1989,15 +2018,17 @@
     const page = QA.page(), run = QA.S.server.current[page], mode = t.dataset.v;
     QA.present.focus(page, '[data-act="present-mode"]');               // the mode's other button, drawn in its place
     (QA.S.ui.modeAsked || (QA.S.ui.modeAsked = {}))[page] = mode;          // the last asked for wins a quick double click
-    // analysing a recording takes a while (the server answers everything else meanwhile): the button says so till then
+    // analysing a recording takes a while: it is read off the window's path (the reply comes at once, `reading` saying
+    // so) and the page says it is being analysed again until the state says it is in
     const busy = QA.S.ui.analysing || (QA.S.ui.analysing = {});
     if (mode === 'analysed again') { busy[page] = run; QA.render(); }
     let r;
-    try { r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode })); } finally { if (busy[page] === run) delete busy[page]; }
+    try { r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode, wait: false })); } finally { if (busy[page] === run) delete busy[page]; }
     if (mode === 'analysed again') QA.render();
     // the reply is the run as now shown: painted at once if the run is still the one on show, nothing changed since, and
-    // its mode the one last asked for
-    if (r && r.runId === QA.S.server.current[page] && r.runId === run && r.analysis === mode && QA.S.ui.modeAsked[page] === mode) {
+    // its mode the one last asked for (or, asked to be analysed again, what it shows while that is read)
+    const reading = !!(r && (r.reading || []).some((x) => x.for === 'analysis'));
+    if (r && r.runId === QA.S.server.current[page] && r.runId === run && (r.analysis === mode || reading) && QA.S.ui.modeAsked[page] === mode) {
       QA.S.results[page] = r.results ? r : null;
       QA.S.server.analysisMode = Object.assign({}, QA.S.server.analysisMode || {}, { [page]: mode });
       QA.S.server.stamps = Object.assign({}, QA.S.server.stamps || {});

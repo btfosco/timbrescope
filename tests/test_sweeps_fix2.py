@@ -116,7 +116,7 @@ def test_a_recording_that_cannot_be_read_leaves_the_run_as_measured_with_its_err
         c.set_analysis("tvf", "analysed again")
     got = c.results("tvf")
     assert got["analysis"] == "as measured" and "gone" in got.get("readFailed", "")
-    assert "analysing || {})[page] === runOf(page)" in (JS / "present.js").read_text(encoding="utf-8")   # the state names the run
+    assert "QA.readingOf(page, 'analysis', runOf(page))" in (JS / "present.js").read_text(encoding="utf-8")   # the state names the run
 
 
 # -- A2: one wording for a changed setting, true for the mode on show ---------------------------------------------------

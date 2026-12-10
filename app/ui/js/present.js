@@ -369,6 +369,13 @@
     if (!g || !g.own) return null;
     return Object.assign({}, v, { pass: g.own !== 'fail', marginal: g.own === 'marginal', perChannel: g.channels || {}, more: undefined, curve: undefined });
   };
+  // the page's own limit's verdict in the words its card gives it ("PASS on L", "PASS, marginal"): the card and the
+  // box "This page's limit" say it alike
+  P.gradeWord = (page, p0) => {
+    const p = p0 || P.of(page), g = p && p.grade;
+    if (!g || !g.own) return null;
+    return g.own === 'fail' ? 'FAIL' : g.own === 'marginal' ? 'PASS, marginal' : g.own === 'partial' ? 'PASS on ' + (g.passOn || 'some channels') : 'PASS';
+  };
   // the limit's grade of the figure it graded: PASS or FAIL, a limit's words alone
   const gradeChip = (p, f, r) => {
     const g = p.grade, v = ownVerdict(p, r), S = QA.settings() || {};
@@ -379,7 +386,7 @@
       return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not graded: ' + why)}">Not graded</span>` : '';
     }
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
-    const w = g.own === 'fail' ? ['fail', 'FAIL'] : g.own === 'marginal' ? ['pass', 'PASS, marginal'] : g.own === 'partial' ? ['pass', 'PASS on ' + (g.passOn || 'some channels')] : ['pass', 'PASS'];
+    const w = [g.own === 'fail' ? 'fail' : 'pass', P.gradeWord(null, p)];
     // (the rule it was graded by, said with it: never today's limit row in its place)
     const rule = g.rule ? 'Graded: ' + g.rule : '';
     return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-label="${esc(w[1] + '. ' + rule)}"` : ''}>${esc(w[1])}</span>`;
@@ -1075,10 +1082,16 @@
     const missing = noFig.length || notRun.length ? `<div class="pc-missing">${noFig.length ? `<div><b>${NO_FIGURE}:</b> ${escNb(said(noFig))}</div>` : ''}`
       + `${notRun.length ? `<div><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(notRun) : one(notRun))}</div>` : ''}</div>` : '';
     const allOpen = everyOpen(page);
-    const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : p.mode.analysis === 'analysed again'
-      ? `<span class="mode-on">Analysed again under today’s settings</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
-      : ((QA.S.server || {}).analysing || {})[page] === runOf(page) || (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
-      : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
+    // (an analysis again under way: what is shown stays, said what it is, till the new one is in; one that failed: why,
+    // over the last good one)
+    const rdA = !live && QA.readingOf(page, 'analysis', runOf(page));
+    const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · showing ${p.mode.analysis === 'analysed again' ? 'the analysis before' : 'it as measured'}</span>` : '';
+    const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : rdA
+      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="Under today’s settings; what is shown stays until it is in">Analysing its recording again…</span><span class="muted">showing ${p.mode.analysis === 'analysed again' ? 'the analysis before' : 'it as measured'} meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
+      : p.mode.analysis === 'analysed again'
+      ? `<span class="mode-on">Analysed again under today’s settings</span>${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
+      : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
+      : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide every reading' : 'Every reading'}</button></div>`;

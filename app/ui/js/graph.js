@@ -1766,6 +1766,8 @@
     const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)) }) }) }) }) : res; };
     // overlays of another run and a second pane are not drawn on a DAC run's page: each said so in the legend
     const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
+    // (a DAC sweep's views: an earlier sweep is laid on where both runs have the view, model0 does it)
+    if (SWEEP_PAGES.indexOf(page) >= 0 && v !== 'spectrum' && v !== 'kept') return genericModel(page, only(v), v);
     if ((v !== 'spectrum' && v !== 'kept') || !((P.viewOf(page) || {}).per)) {
       // every view from the run's own series of it (an older run's from its procedures'), the tone's alone where one is
       // chosen; a spectrum the run kept of no one tone, whole
@@ -1858,6 +1860,47 @@
     return sel;
   };
 
+  const SWEEP_PAGES = ['tvf', 'tvl', 'xtalk'];
+  // Runs laid under the graph: the same model made from each other run (mk(o): {M} or {why}), its data lines laid under
+  // this one's in the overlay's colour and dashes. The scales stay this run's, and so do the units: a view that picks its
+  // unit by size or length (mV or µV, seconds or minutes) may have picked another for the other run, so its points are
+  // converted; one that can't be (another quantity) is left off, and the legend says why (M.ovLeftOut). The ids drawn.
+  function layUnder(M, ovs, mk) {
+    const under = [], left = (M.ovLeftOut || []).slice(), drawn = [];
+    ovs.forEach((o, k) => {
+      const got = mk(o) || {}, Mo = got.M;
+      if (!Mo || Mo.kind !== M.kind) { left.push({ id: o.id, why: got.why || 'this view has no lines to lay on' }); return; }
+      const kx = unitRatio(Mo.xUnit, M.xUnit), ky = unitRatio(Mo.yUnit, M.yUnit);
+      if (kx === null || ky === null) { left.push({ id: o.id, why: ky === null ? 'in ' + Mo.yUnit + ', not ' + M.yUnit : 'against ' + Mo.xUnit + ', not ' + M.xUnit }); return; }
+      const scale = (v, k2) => (ok(v) ? v * k2 : v);
+      let found = 0;
+      Mo.series.forEach((s) => {
+        // a data line: a channel's (at the width a channel's line is drawn), or one a model marks as data (s.data:
+        // 'L', 'R' or 'pair', e.g. a balance, or an outline drawn thinner); never a reference, limit or faint extra
+        const chan = s.data || (s.color === '--trace-l' ? 'L' : s.color === '--trace-r' ? 'R' : null);
+        if (!chan || (s.type !== 'line' && s.type !== 'cols') || (!s.data && (s.width || 1) < 1.3)) return;
+        if (s.type === 'cols' && (kx !== 1 || ky !== 1)) return;                 // columns are dB: never converted
+        found++;
+        if (chan !== 'pair' && !chOn(chan)) return;
+        const pts = s.pts && (kx !== 1 || ky !== 1) ? s.pts.map((p) => [scale(p[0], kx), scale(p[1], ky)]) : s.pts;
+        under.push(Object.assign({}, s, { pts, color: OVC[k % 4], width: chan === 'R' ? 1 : 1.2, dash: OVD[k % 4], alpha: chan === 'R' ? 0.5 : 1, dots: false, ring: false }));
+      });
+      if (!found) left.push({ id: o.id, why: 'this view has no lines to lay on' });
+      else drawn.push(o.id);
+    });
+    M.series = under.concat(M.series);
+    if (left.length) M.ovLeftOut = left;
+    return drawn;
+  }
+
+  QA.graphReading = (page, M) => {
+    const lin = ((QA.settings() || {})[page] || {}).fscale === 'Linear';
+    if (QA.readingOf(page, 'spectrum')) return 'Reading the recording for this tone’s spectrum… the kept points meanwhile';
+    if (QA.readingOf(page, 'axis')) return 'Reading the recording to draw the spectrum on a ' + (lin ? 'linear' : 'log') + ' axis…';
+    if (QA.zoomReading && QA.zoomReading(page)) return 'Reading the recording for the stretch zoomed into…';
+    return '';
+  };
+
   function model0(page, view, cvId) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
@@ -1869,16 +1912,34 @@
     if (!res) return null;
     // (the check page with its run let go, the reply still on its way: never the run let go drawn)
     if (!live && page === 'dac' && r.runId && !((QA.S.server || {}).current || {})[page]) return null;
-    const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
+    // (a run shown as measured: drawn with the external gain it was measured through, QA.drawSettings)
+    const S0 = live ? settings[page] : QA.drawSettings(page, r);
+    const S = view ? Object.assign({}, S0, { view }) : S0;       // a second pane: another view of the same run
+    const ovIds = (QA.S.server.overlays[page] || []);
+    // an overlay is drawn only with the analysis its legend names: fetched for the page as it is set now (never one
+    // fetched before a change, while the new one is on its way: main.js marks it `loading` till then)
+    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live && !o.loading);
     if (!live && QA.present && QA.present.dac(page)) {
       if (view) return null;                         // a second pane: not drawn beside one tone of a DAC run
-      const D = presentDacModel(page, r, S, (QA.S.server.overlays[page] || []).map((id) => ({ id })));
-      if (D) D.selection = selectionOf(page, r, S, []);
+      const sweep = SWEEP_PAGES.indexOf(page) >= 0 && ['spectrum', 'kept'].indexOf(QA.present.view(page)) < 0;
+      const D = presentDacModel(page, r, S, sweep ? [] : ovIds.map((id) => ({ id })));
+      let drawn = [];
+      if (D && sweep && ovs.length) {
+        // an earlier DAC sweep on the same view: its curves under this one's where the two share the view and its units;
+        // where they can't be compared, the legend says why
+        const v = QA.present.view(page);
+        drawn = layUnder(D, ovs, (o) => {
+          if (!QA.isGeneric(o.res)) return { why: 'not a DAC run' };
+          const V = keptView(o.res, v);
+          if (!V) return { why: 'that run has no view “' + ((D.title || v)) + '”' };
+          const Mo = genericModel(page, o.res, v);
+          return Mo ? { M: Mo } : { why: 'that run has nothing to draw in this view' };
+        });
+      }
+      if (D) D.selection = selectionOf(page, r, S, drawn);
       return D;
     }
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
-    const ovIds = (QA.S.server.overlays[page] || []);
-    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     const M = dispatch(page, res, S, ovs, cvId);
     // the views drawn from the signal itself take no External gain off (only the spectrum and Bands do): with one typed, said
     if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no external gain taken off';
@@ -1886,32 +1947,7 @@
     // laid under this one's in the overlay's colour and dashes. The scales stay this run's, and so do the units: a view
     // that picks its unit by size or length (mV or µV, seconds or minutes) may have picked another for the other run, so
     // its points are converted; one that can't be (another quantity) is left off, and the legend says so (M.ovLeftOut).
-    if (M && ovs.length && !M.ownOverlays && !view) {
-      const under = [], left = [];
-      ovs.forEach((o, k) => {
-        let Mo = null;
-        try { Mo = dispatch(page, o.res, S, [], cvId); } catch (e) { Mo = null; }
-        if (!Mo || Mo.kind !== M.kind) { left.push({ id: o.id, why: 'this view has no lines to lay on' }); return; }
-        const kx = unitRatio(Mo.xUnit, M.xUnit), ky = unitRatio(Mo.yUnit, M.yUnit);
-        if (kx === null || ky === null) { left.push({ id: o.id, why: ky === null ? 'in ' + Mo.yUnit + ', not ' + M.yUnit : 'against ' + Mo.xUnit + ', not ' + M.xUnit }); return; }
-        const scale = (v, k2) => (ok(v) ? v * k2 : v);
-        let found = 0;
-        Mo.series.forEach((s) => {
-          // a data line: a channel's (at the width a channel's line is drawn), or one a model marks as data (s.data:
-          // 'L', 'R' or 'pair', e.g. a balance, or an outline drawn thinner); never a reference, limit or faint extra
-          const chan = s.data || (s.color === '--trace-l' ? 'L' : s.color === '--trace-r' ? 'R' : null);
-          if (!chan || (s.type !== 'line' && s.type !== 'cols') || (!s.data && (s.width || 1) < 1.3)) return;
-          if (s.type === 'cols' && (kx !== 1 || ky !== 1)) return;                 // columns are dB: never converted
-          found++;
-          if (chan !== 'pair' && !chOn(chan)) return;
-          const pts = s.pts && (kx !== 1 || ky !== 1) ? s.pts.map((p) => [scale(p[0], kx), scale(p[1], ky)]) : s.pts;
-          under.push(Object.assign({}, s, { pts, color: OVC[k % 4], width: chan === 'R' ? 1 : 1.2, dash: OVD[k % 4], alpha: chan === 'R' ? 0.5 : 1, dots: false }));
-        });
-        if (!found) left.push({ id: o.id, why: 'this view has no lines to lay on' });
-      });
-      M.series = under.concat(M.series);
-      if (left.length) M.ovLeftOut = left;
-    }
+    if (M && ovs.length && !M.ownOverlays && !view) layUnder(M, ovs, (o) => { let Mo = null; try { Mo = dispatch(page, o.res, S, [], cvId); } catch (e) { Mo = null; } return { M: Mo }; });
     if (M && !live && !view && r.runId) M.selection = selectionOf(page, r, S, ovs.map((o) => o.id).filter((id) => !(M.ovLeftOut || []).some((x) => x.id === id)));
     return M;
   }
@@ -2487,10 +2523,10 @@
 
   // -- the head: title, legend, view switch, verdict ---------------------------------------------------------------------------
   function headHtml(page, M) {
-    const S = QA.settings()[page];
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     // while this page's measurement runs, the run before is put away: its verdict, its notes and its exports with it
     const r = live || (QA.measuring(page) || QA.arriving(page) ? null : QA.S.results[page]);
+    const S = live || !r ? QA.settings()[page] : QA.drawSettings(page, r);
     const res = r ? r.results : null;
     const played = playedOf(res);
     const legend = [];
@@ -2504,10 +2540,16 @@
     if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
       const run = QA.runs().find((x) => x.id === id) || { id };
-      const loaded = QA.S.overlayData[id] && QA.S.overlayData[id].res;
-      const off = M && M.ovLeftOut ? M.ovLeftOut.find((x) => x.id === id) : null;            // in the legend, not on the graph: said why
-      legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${off ? ' (not drawn here: ' + esc(off.why) + ')' : ''}${loaded ? '' : ' …'} ✕</button>`);
+      // each overlay ends drawn, or with nothing to draw in this view and why; on its way meanwhile, said what it waits for
+      const st = QA.overlayState ? QA.overlayState(page, id, M) : { state: 'drawn' };
+      const words = st.state === 'drawn' ? '' : st.state === 'reading' ? ' · reading its recording…' : st.state === 'fetching' ? ' · on its way…'
+        : st.state === 'failed' ? ' · couldn’t be read: ' + st.why : ' · nothing to draw in this view: ' + st.why;
+      const tip = st.state === 'reading' ? 'Analysed from its recording as the page is set; drawn when in' : st.state === 'drawn' ? 'Remove this overlay' : 'Not drawn; click to remove this overlay';
+      legend.push(`<button type="button" class="legend on${st.state === 'drawn' ? '' : ' ov-' + st.state}" data-act="overlay-remove" data-id="${esc(id)}" data-ov="${esc(st.state)}" title="${esc(tip)}"><span class="swatch" style="border-color: var(${OVC[k % 4]})${st.state === 'drawn' ? '' : '; opacity: .35'}"></span>${esc(ovLabel(run))}${esc(words)} ✕</button>`);
     });
+    // what the graph waits for from the run's recording, said in place (read off the window's path)
+    const rdNote = !live && r && r.runId ? QA.graphReading(page, M) : '';
+    if (rdNote) legend.unshift(`<span class="reading-note" role="status" data-tip="The graph changes when it is in; the page stays usable">${esc(rdNote)}</span>`);
     let views = '';
     const gres = res && QA.isGeneric(res) ? res : null;
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
@@ -2742,7 +2784,12 @@
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
       empty.classList.toggle('top', !!busy && growing);
       if (busy) { QA.setHTML(empty, busyHtml(busy, growing)); return; }
-      if (arriving) { QA.setHTML(empty, 'The result is on its way…'); return; }
+      if (arriving) {
+        // (another run on show than the results to hand: never the run before drawn; its own being read, or not readable)
+        const cur = QA.S.server.current[page];
+        QA.setHTML(empty, (QA.S.resultsFailed || {})[page] === cur ? 'Run ' + QA.esc(cur) + ' couldn’t be read: the page asks for it again.' : 'Reading run ' + QA.esc(cur) + '…');
+        return;
+      }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
         : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Until stopped is pressed)' : ': it runs once (Until stopped is released)') : '') + '.');
     },

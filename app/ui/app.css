@@ -873,6 +873,7 @@ td.stream { text-align: center; }
 .run-flags .rf i, .notice .nmark, .vw i, .stand i, .ck-count i, .cellbtn i { font-style: normal; }
 .run-flags .rf i, .stand i, .ck-count i, .cellbtn i { margin-right: 3px; }
 .run-flags .rf.bad { color: var(--danger); } .run-flags .rf.warn { color: var(--warn); }
+.run-flags .rf.today { color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
 .run-flags .sep, .ck-counts .sep { color: var(--text-3); white-space: pre; }
 .notices { display: flex; flex-direction: column; gap: 6px; }
 .notice { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; line-height: 1.4; color: var(--text); }
@@ -893,6 +894,13 @@ td.stream { text-align: center; }
 .pc-foot .grow, .pc-foot .pc-toggle, .pc-foot .pc-detail { order: 3; }
 .stand.s-noise { background: var(--panel-2); color: var(--text-2); }
 .cards-bar .mode-on { font-size: 12px; font-weight: 600; color: var(--text-2); }
+/* a run's recording being read off the window's path (app.reads): said in place, in the warning colour, never a spinner */
+.cards-bar .mode-busy { font-size: 12px; font-weight: 600; color: var(--warn); }
+.cards-bar .mode-busy::before, .reading-note::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; animation: rd-pulse 1.2s ease-in-out infinite; }
+.cards-bar .mode-failed { font-size: 12px; font-weight: 600; color: var(--danger); }
+.reading-note { font-size: 12px; color: var(--warn); font-weight: 600; }
+@keyframes rd-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .cards-bar .mode-busy::before, .reading-note::before { animation: none; } }
 .ck-line .ck-counts { display: flex; flex-wrap: wrap; align-items: baseline; }
 .ck-count { white-space: nowrap; font-weight: 600; }
 .ck-count.v-confirmed, .cellbtn.v-confirmed { color: var(--ok); }

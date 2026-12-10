@@ -310,6 +310,21 @@ window.QA = (() => {
   // ...or they couldn't be read (the app answered with an error): said so, not left "analysing" for as long as that lasts
   QA.fetching = (page) => { const st = QA.S.server; return !!(st && st.current && st.current[page]) && QA.S.results[page] === undefined && !QA.unread(page); };
   QA.unread = (page) => { const st = QA.S.server, cur = st && st.current ? st.current[page] : null; return !!cur && QA.S.results[page] === undefined && (QA.S.resultsFailed || {})[page] === cur; };
+  // What is being read of the run on show's recording, off the window's path (the state's `reading`, app.reads): the
+  // read for `what` ('analysis', 'spectrum', 'axis', 'zoom', 'overlay'), or null. Only the run on show's: a read left
+  // running for a run since let go is never said of this one
+  QA.readingOf = (page, what, run) => {
+    const st = QA.S.server || {}, cur = run || ((st.current || {})[page]);
+    if (!cur) return null;
+    return (st.reading || []).find((x) => x.page === page && x.for === what && x.run === cur) || null;
+  };
+  // The results on show for a page only where they are its run on show's (or a pass of a Repeat, or live): while
+  // another run is read or could not be, null, and whatever draws from them draws nothing of the run before
+  QA.resultsOn = (page) => {
+    const r = QA.S.results[page], cur = ((QA.S.server || {}).current || {})[page];
+    if (!r) return null;
+    return r.runId && cur && r.runId !== cur ? null : r;
+  };
   QA.arriving = (page) => {
     const st = QA.S.server, r = QA.S.results[page], cur = st && st.current ? st.current[page] : null;
     if (!cur || !r || !r.runId || r.runId === cur) return false;

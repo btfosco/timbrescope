@@ -36,6 +36,24 @@
     }
     return -eg;
   };
+  // The page's settings a run is drawn with: today's, but a run shown as measured is drawn with the external gain it was
+  // measured through, where it kept one (its levels were read at the analyzer's inputs; the gain taken off is its own)
+  QA.drawSettings = (page, r) => {
+    const S = (QA.settings() || {})[page];
+    const w = r && !r.live && r.analysis === 'as measured' ? r.measuredWith : null, own = w && typeof w.extGain === 'number' ? w.extGain : null;
+    if (!S || own === null || own === (+S.extGain || 0)) return S;
+    return Object.assign({}, S, { extGain: own });
+  };
+  // What a past run on show is drawn with of today's settings because it kept none of its own: a short flag each, with
+  // its hover line and an (i) (the run line's flags): an external gain it kept none of; watts into a load it named none of
+  QA.todayFlags = (page, r) => {
+    const out = [], S = (QA.settings() || {})[page] || {}, res = r && r.results;
+    if (!r || !r.runId || !res || QA.isGeneric(res)) return out;
+    const w = r.measuredWith;
+    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'External gain: today’s, ' + QA.sg(+S.extGain, 1) + ' dB', tip: 'This run kept no external gain: its levels use today’s', topic: 'extgain' });
+    if (S.units === 'W' && !('loadOhms' in res) && QA.loadOhms() > 0) out.push({ text: 'Watts into today’s load, ' + QA.ohms(QA.loadOhms()), tip: 'This run kept no load: its watts use today’s', topic: 'units' });
+    return out;
+  };
   // The load named on the Project page, ohms (0: none), for watts
   QA.loadOhms = () => { const s = QA.settings().session || {}; return s.dut === 'device' && +s.load > 0 ? +s.load : 0; };
   // The load a run was made with (its results say), else today's: watts for a run on show are its own, whatever the Project page says now
@@ -782,7 +800,7 @@
     notRun = false;
     clipped = res.overloaded === true && (page === 'thd' || page === 'noise');
     ungradedNow = !v && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
-    const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, settings[page], v, settings)).filter(Boolean);
+    const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, r.live ? settings[page] : QA.drawSettings(page, r), v, settings)).filter(Boolean);
     return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html }; });
   };
 
@@ -826,7 +844,7 @@
     ungradedNow = !live && !vf && r && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     // a DAC run's generic result has none of the analogue page's fields: it has tiles of its own, whatever its page
     const generic = QA.isGeneric(res);
-    const list = (generic ? dacTiles(res, page) : T[page](res, settings[page], vf, settings)).filter(Boolean);
+    const list = (generic ? dacTiles(res, page) : T[page](res, live ? settings[page] : QA.drawSettings(page, r), vf, settings)).filter(Boolean);
     tileShown = list.length;
     // the rules of thumb in the Guide, an input impedance's own where the run read an input
     const scaleTopic = 'scale_' + page;

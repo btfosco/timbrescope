@@ -268,7 +268,7 @@ def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_
                 + json.dumps(str(out)) + ", true, 4, null); }); return null;")
         window_js(tmp, body, st, c.schema())
         ans = json.loads(out.read_text(encoding="utf-8"))
-        assert [x["body"] for x in ans["sent"]] == [{"settings": "run"}, {}]
+        assert [x["body"] for x in ans["sent"]] == [{"settings": "run", "wait": False}, {"wait": False}]     # (answered at once)
         assert all(x["path"] == f"/api/v1/runs/{step_run}/open" for x in ans["sent"])
         assert ans["toasts"] and ans["toasts"][-1].startswith("Shown with the page’s analysis settings: ") and "relock" in ans["toasts"][-1]
         c.request("POST", f"/api/v1/runs/{step_run}/open", ans["sent"][-1]["body"])     # what the window sent last, the app takes
@@ -2371,7 +2371,7 @@ def test_a_run_laid_on_the_waveform_or_hum_is_drawn_in_the_unit_of_the_run_on_sh
     assert ans["yUnit"] == "µV" and len(_ov(ans)) == 2 and all(4100 < s["ymax"] < 4250 for s in _ov(ans))
     ans = _laid(tmp, c, ctl, "noise", big, {"r0090": small["results"]})
     assert ans["yUnit"] == "mV" and all(0.41 < s["ymax"] < 0.425 for s in _ov(ans))
-    assert ans["left"] == [] and "not drawn here" not in ans["head"]
+    assert ans["left"] == [] and "nothing to draw" not in ans["head"]
 
 
 def test_readings_over_time_laid_on_another_keep_their_time_and_the_balance_is_laid_on_too(app):
@@ -2407,7 +2407,7 @@ def test_readings_over_time_laid_on_another_keep_their_time_and_the_balance_is_l
     hand["hand"] = {"what": "Volume", "numeric": True, "labels": [str(i) for i in range(len(t))]}
     ans = _laid(tmp, c, ctl, "trend", short, {"r0092": hand})
     assert _ov(ans) == [] and ans["left"] == [{"id": "r0092", "why": "against Volume, not seconds"}]
-    assert "r0092" in ans["head"] and "(not drawn here: against Volume, not seconds)" in ans["head"]
+    assert "r0092" in ans["head"] and "· nothing to draw in this view: against Volume, not seconds" in ans["head"]
 
 
 def test_the_whole_recording_of_a_pop_run_is_laid_on_as_its_outline(app):
@@ -2466,7 +2466,7 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     old.pop("densityOffsetDb")
     ans = _laid(tmp, c, ctl, "noise", main, {b["runId"]: old})
     assert _ov(ans) == [] and ans["left"] == [{"id": b["runId"], "why": "no density in this run"}]
-    assert "(not drawn here: no density in this run)" in ans["head"]
+    assert "· nothing to draw in this view: no density in this run" in ans["head"]
 
 
 def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):

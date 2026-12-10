@@ -375,7 +375,9 @@
       parts.push(sess.dut === 'device' ? (sess.device || 'device') : sess.dut === 'jig' ? (sess.device || 'the part') + ' on the impedance jig' : 'loopback check');
     }
     const pres = QA.present && QA.present.of(page);
-    if (pres) parts.push(pres.mode.analysis);            // the mode on show, beside the run (its flags: the line under)
+    // the mode on show, beside the run (its flags: the line under); while it is analysed again, that (what is shown
+    // meanwhile is said over the cards)
+    if (pres) parts.push(QA.readingOf(page, 'analysis', r.runId) ? 'being analysed again' : pres.mode.analysis);
     if (pres && QA.olderVersion(pres.appVersion)) parts.push('saved by version ' + pres.appVersion);    // (an earlier version's run, either source)
     if ((run.flags || []).length && !pres) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
@@ -478,7 +480,10 @@
       const w = run ? QA.flagWords(run.flags, QA.present.runL1(r), r)[0] : '';
       if (w) fl = [{ level: w[0] === '✗' ? 'bad' : 'warn', mark: w[0], text: w.slice(2).replace(/(: |\. |\.$).*$/, '') }];
     }
-    const flags = fl.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
+    // (what a past run is drawn with of today's settings, because it kept none of its own: said, never silently)
+    const today = QA.isMeas(page) && !QA.measuring(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.todayFlags(page, QA.resultsOn(page)) : [];
+    const todayHtml = today.map((f) => `<span class="rf today" tabindex="0" data-tip="${esc(f.tip)}">${esc(f.text)}${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')))}</span>`);
+    const flags = fl.length || today.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).concat(todayHtml).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
     return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${QA.keepUnits(esc(chain))}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
   }
 
@@ -621,7 +626,7 @@
     if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last at ${esc(when(al.ranged))}: ${esc(al.ranged.where)}. The average started again on the higher range, whose own floor is higher: until the range comes back down, the noise read may be the range’s rather than the device’s.</span><button type="button" data-act="alert-clear" data-kind="ranged">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-      const r = live || QA.S.results[page];
+      const r = live || QA.resultsOn(page);
       // a run made before the job now running: its checks are that run's, not the new one's, and wait in its record
       // a page drawn from its run's presentation says its checks in its own section, a problem above its cards
       const checks = r && r.results && !QA.staleChecks(r, live) && !(QA.present && QA.present.of(page)) ? r.results.checks || [] : [];
@@ -632,7 +637,7 @@
 
   // -- the steps table (stepped sweeps) ------------------------------------------------------------------------------------------
   function steps(page) {
-    const r = QA.S.results[page];
+    const r = QA.resultsOn(page);
     const res = r && r.results;
     if (!res || !res.steps) return '';
     const rows = res.steps;
@@ -715,7 +720,7 @@
   QA.atInputsOf = (page) => { const g = (QA.settings() || {})[page] || {}; return isFinite(g.extGain) && g.extGain ? ' · dBV at the analyzer’s inputs' : ''; };
   function harmonics(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-    const r = live || QA.S.results[page];
+    const r = live || QA.resultsOn(page);
     const res = r && r.results;
     if (!QA.isThd(page) || !res || !res.channels || !res.channels.L || !res.channels.L.harmonics) return '';
     const L = res.channels.L.harmonics, Rr = res.channels.R.harmonics;
@@ -771,7 +776,7 @@
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
   // Readings by hand: each one as a row, by what was typed for it.
   function hand(page) {
-    const r = QA.S.results[page], res = r && r.results;
+    const r = QA.resultsOn(page), res = r && r.results;
     if (page !== 'trend' || !res || !res.hand || (QA.S.live && QA.S.live.measurement === page)) return '';
     const H = res.hand, tone = res.signal === 'Tone';
     const grid = 'grid-template-columns: minmax(120px, 1.6fr) repeat(' + (tone ? 5 : 3) + ', minmax(90px, 1fr))';
@@ -786,7 +791,7 @@
     const st = QA.S.server;
     if (!QA.isMeas(page) || !st.settings.limits.on || (QA.S.live && QA.S.live.measurement === page)) return '';
     const ml = st.settings.moreLimits || {}, all = ml.rules || [], curved = page === 'fr' || page === 'tvf', curve = (ml.curves || {})[page];
-    const r = QA.S.results[page], v = r && r.verdict, graded = (v && v.more) || [];
+    const r = QA.resultsOn(page), v = r && r.verdict, graded = (v && v.more) || [];
     const names = ((QA.S.readings[page] || {}).rows || []).map((row) => row[0]);
     const grid = 'grid-template-columns: minmax(170px, 2.2fr) 84px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, 0.8fr) minmax(150px, 1.8fr) 34px';
     let k = -1;
@@ -855,9 +860,11 @@
       && (page !== 'noise' || (!!v.atLeast === snrGrade && (snrGrade ? Math.abs(((QA.S.results.noise || {}).results || {}).snrRef - ((st.settings.noise || {}).snrRef || 0)) < 0.005 : true))));
     const ownPass0 = !v ? null : v.own !== undefined ? v.own : v.limit !== null && v.limit !== undefined ? v.pass : null;      // with other limits beside it, the verdict keeps this one's answer apart
     const ownPass = sameRule ? ownPass0 : null;
-    const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((QA.S.results[page] || {}).present || {}).grade || {}).rule || v.metric : '';
+    // (the verdict in the words the page's card gives it, "PASS on L", "PASS, marginal": one wording for both)
+    const ownWord = (pass) => { const w = QA.present && QA.present.gradeWord ? QA.present.gradeWord(page) : null; return w && (w === 'FAIL') === !pass ? w : pass ? 'PASS' : 'FAIL'; };
+    const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((r || {}).present || {}).grade || {}).rule || v.metric : '';
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
-      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${ownPass ? 'PASS' : 'FAIL'}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`
+      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Analyse again now grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
@@ -883,7 +890,7 @@
 
   function spurs(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-    const r = live || QA.S.results[page];
+    const r = live || QA.resultsOn(page);
     const res = r && r.results;
     if (!res || !res.channels || !res.channels.L) return '';
     // the generator's noise, file or a signal of several lines: what it played isn't told from other peaks, and the card says so
@@ -1529,7 +1536,7 @@
 
   // -- the response at the frequencies chosen under Display -------------------------------------------------------------------------
   function marks(page) {
-    const r = QA.S.results[page], res = r && r.results;
+    const r = QA.resultsOn(page), res = r && r.results;
     if (page !== 'fr' || !res || !res.channels || (QA.present && QA.present.of(page))) return '';
     const L = (res.channels.L && res.channels.L.at) || [], Rr = (res.channels.R && res.channels.R.at) || [];
     const n = Math.max(L.length, Rr.length);

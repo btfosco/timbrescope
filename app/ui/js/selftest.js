@@ -2035,6 +2035,58 @@
       await click('#tiles [data-act="present-detail"][data-fig="#steps"]');
       return played.length + ' steps';
     });
+    // a saved run's recording read off the window's path (the app holds the read by the self-test's hook): the window
+    // answers meanwhile, and the page says in place what is being read
+    def('a run analysed again while its recording is read: the state, another page and back answer at once, the page says so in place', async () => {
+      await nav('thd');
+      const line = () => ($('#titlebar .sub') || {}).textContent || '';
+      let worst = 0, navMs = 0, said = '';
+      await QA.post('/api/v1/selftest/reads', { hold: true });
+      try {
+        QA.actions['present-mode']({ dataset: { v: 'analysed again' } });
+        said = (await until('being analysed again, said in place', () => $('#tiles .cards-bar .mode-busy') && /being analysed again/.test(line()) ? $('#tiles .cards-bar') : null, 10000)).textContent;
+        for (let i = 0; i < 5; i++) { const t0 = performance.now(); await QA.get('/api/v1/state'); worst = Math.max(worst, performance.now() - t0); await sleep(100); }
+        const t1 = performance.now();
+        await nav('noise');
+        await nav('thd');
+        navMs = performance.now() - t1;
+        if (!$('#tiles .cards-bar .mode-busy')) throw new Error('back on the page, it no longer says the run is being analysed again');
+      } finally {
+        await QA.post('/api/v1/selftest/reads', { hold: false });
+      }
+      if (worst > 1000 || navMs > 4000) throw new Error('the window waited: the state ' + Math.round(worst) + ' ms, another page and back ' + Math.round(navMs) + ' ms');
+      if (!/showing (the analysis before|it as measured) meanwhile/.test(said)) throw new Error('what is shown meanwhile is not said: ' + said);
+      await until('the new analysis in place', () => !(QA.S.server.reading || []).length && $('#tiles .cards-bar .mode-on'), 60000);
+      await QA.post('/api/v1/results/thd/analysis', { mode: 'as measured' });
+      await until('as measured again', () => !$('#tiles .cards-bar .mode-on'));
+      return 'the state at most ' + Math.round(worst) + ' ms, another page and back ' + Math.round(navMs) + ' ms';
+    });
+    def('runs switched quickly: everything under the run line is the run it names, or nothing', async () => {
+      await nav('thd');
+      const ids = QA.runs().filter((r) => r.meas === 'thd').map((r) => r.id).slice(-2);
+      if (ids.length < 2) throw new Error('two runs of Level & distortion are needed: ' + ids.join(', '));
+      const was = QA.S.server.current.thd;
+      let n = 0, between = 0;
+      const shown = (id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden') ? e : null; };
+      for (let k = 0; k < 6; k++) {
+        QA.post('/api/v1/runs/' + ids[k % 2] + '/open', { wait: false });
+        const end = performance.now() + 400;
+        while (performance.now() < end) {
+          await sleep(25);
+          QA.renderNow && QA.renderNow();
+          const lineRun = (/\bRun (r\d+)/.exec(($('#titlebar .sub') || {}).textContent || '') || [])[1] || null, r = QA.S.results.thd;
+          n++;
+          if (!lineRun || !r || r.runId === lineRun) continue;
+          between++;
+          const st = shown('steps'), lim = shown('moreLimits');
+          const peaks = st && Array.prototype.some.call(st.querySelectorAll('.card-head b'), (b) => b.textContent === 'Other peaks');
+          if (peaks || (lim && lim.querySelector('.own-limit .verdict')) || $('#tiles .pc')) throw new Error('the run line names ' + lineRun + ' while run ' + r.runId + '’s ' + (peaks ? 'other peaks' : $('#tiles .pc') ? 'cards' : 'limit verdict') + ' are shown');
+        }
+      }
+      await QA.post('/api/v1/runs/' + was + '/open', { wait: false });
+      await until('the run on show again', () => (QA.S.results.thd || {}).runId === was && $('#tiles .pc'));
+      return n + ' moments looked at, ' + between + ' between two runs';
+    });
     def('a name for a run: on its card, in the title, and off again', async () => {
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
       await nav(page);
@@ -2777,6 +2829,8 @@
         'the three arrangements: settings on the right, on the left, above',
         'tiles: one hidden, remembered, and all back',
         'the steps table sorted by a heading, and back',
+        'a run analysed again while its recording is read: the state, another page and back answer at once, the page says so in place',
+        'runs switched quickly: everything under the run line is the run it names, or nothing',
         'a name for a run: on its card, in the title, and off again',
         'a note on a run, delete it, Undo, delete, restore from the trash, empty it',
       ] },
