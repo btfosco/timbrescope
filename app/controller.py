@@ -2425,16 +2425,11 @@ class Controller:
             return now_fs is None
         return now_fs is not None                      # it had none, or there was no free-air run
 
-    # The analysis settings a page drawn from its presentation takes from today's settings even for a run shown as
-    # measured (its Display: the units, a level's dBr reference, THD's unit; app.present_pages, app.present_analog2 via
-    # results()'s `got`): a change to one is in the readings on show at once, whatever the page's mode
-    SHOWN_TODAY = {"noise": ("units",), "gen": ("units", "dbrRef", "dbrVal", "thdUnit")}
-
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window; an applied item says
-        in `inReadings` whether the readings on show use it (false on a run shown as measured, but for what such a page
-        draws with today's settings: SHOWN_TODAY). `limits`: true when the limits it is graded against have moved since
+        in `inReadings` whether the readings on show use it (false on a run shown as measured, but for what every page
+        draws its run in with today's settings: DRAWN_IN, as patch_settings has it). `limits`: true when the limits it is graded against have moved since
         that run was kept (_limits_moved), so the runs list's verdict for it is not the page's. `extras`: true when what
         analysis takes beside the page's settings has (_extras_moved, for any measurement whatever it makes of them;
         _pairing_moved), so its figure and verdict there may not be."""
@@ -2457,7 +2452,7 @@ class Controller:
         rid = self.current.get(m)
         measured = m in PR.PAGES and bool(rid) and self._mode_of(m, rid) == "as measured"
         for item in out["applied"]:
-            item["inReadings"] = not measured or (item["group"] == m and item["key"] in self.SHOWN_TODAY.get(m, ()))
+            item["inReadings"] = not measured or (item["group"] == m and item["key"] in self.DRAWN_IN)
         if self.recipe_set:
             for item in out["run"] + out["applied"]:
                 by = self.recipe_set.get((item["group"], item["key"]))
@@ -2493,6 +2488,7 @@ class Controller:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
             ch = self._changes_of(meas)                   # what the window and every caller are told changed
             by_recipe = {(c["group"], c["key"]) for c in ch["run"] + ch["applied"] if c.get("recipe")}
+            recipe_held = set(self.recipe_set or {}) if fz is None else set()
             if one or kind == "all":
                 items = ch["run"] + ch["applied"]
                 if one:
@@ -2508,22 +2504,55 @@ class Controller:
             for c in items:
                 patch.setdefault(c["group"], {})[c["key"]] = c["was"]
             if not patch:
-                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": []}
-            # what else putting these back moves (the rules that tie settings together), before anything changes
+                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [],
+                        "history": self.undo_info()}
+            asked = {(g, k) for g, kv in patch.items() for k in kv}
             try:
                 trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
+                # by kind (Undo all, and the older kinds): nothing left behind. A setting `changes` skips today (not
+                # relevant to what is chosen now) can be listed once the rest is back: it goes back with them, worked
+                # out to a fixed point on the trial settings before anything is applied
+                if not one:
+                    for _ in range(8):
+                        snap_now = fz["settings"] if fz is not None else snap
+                        again = ST.changes(meas, trial, snap_now)
+                        more = [c for c in (again["run"] + again["applied"] if kind == "all" or fz is not None else again[kind])
+                                if (c["group"], c["key"]) not in asked and (c["group"], c["key"]) not in recipe_held]
+                        if not more:
+                            break
+                        for c in more:
+                            patch.setdefault(c["group"], {})[c["key"]] = c["was"]
+                            asked.add((c["group"], c["key"]))
+                        trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
-            moved = [(g, k) for g in trial for k in trial[g]
-                     if k not in patch.get(g, {}) and trial[g][k] != self.settings.get(g, {}).get(k)]
-            held = [gk for gk in moved if gk in set(self.recipe_set or {}) and fz is None]
+            # the load and the rating's load: a change of the load said alone puts the rating into none (patch_settings).
+            # Putting the load back alone keeps the rating into the load it is into; putting everything back puts the
+            # rating's load back too, as the run had it
+            if "load" in patch.get("session", {}) and "ratedLoad" not in patch.get("session", {}):
+                rl = self.settings["session"].get("ratedLoad")
+                if not one and snap and "ratedLoad" in (snap.get("session") or {}):
+                    rl = snap["session"]["ratedLoad"]
+                patch["session"]["ratedLoad"] = rl
+                trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
+            # what else putting these back moves (the rules that tie settings together), before anything changes: a
+            # recipe's step's setting never moves
+            moved = [(g, k) for g in trial for k in trial[g] if (g, k) not in asked and trial[g][k] != self.settings.get(g, {}).get(k)]
+            held = [gk for gk in moved if gk in recipe_held]
             if held:
                 g, k = held[0]
                 raise ApiError(409, "set_by_recipe", f"Putting this back would change {ST.SCHEMA[g][k].label} too, which a recipe’s "
                                                      "step set: nothing was put back.", group=g, key=k)
-            also = [{"group": g, "key": k, "label": ST.SCHEMA[g][k].label, "value": trial[g][k]} for g, k in moved]
+            before = copy.deepcopy(self.settings)
         out = self.patch_settings(patch)
-        return dict(out, reverted=[{"group": g, "key": k} for g, kv in patch.items() for k in kv], **{"with": also})
+        # `with`: what really moved besides what was asked (settings before against after), whatever rule moved it
+        with self.lock:
+            after = self.settings
+            also = [{"group": g, "key": k, "label": ST.SCHEMA[g][k].label, "value": after[g][k]}
+                    for g in after for k in after[g] if (g, k) not in asked and after[g][k] != before.get(g, {}).get(k)
+                    and g in ST.SCHEMA and k in ST.SCHEMA[g]]
+            hist = self.undo_info()
+        return dict(out, reverted=[{"group": g, "key": k} for g, k in sorted(asked)], history=hist, **{"with": also})
 
     # -- the hookup -----------------------------------------------------------------------------------------------------
     def _hookup_key(self) -> str:

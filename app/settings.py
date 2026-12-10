@@ -1265,9 +1265,11 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
     dig_run = dac_reads(meas, snapshot)                   # the run on show was digital (a DAC-only page's always is)
 
     def read_by_run(group: str, key: str, f: Field) -> bool:
-        """Whether the run on show read group.key: relevant under its own settings, and of its route."""
+        """Whether the run on show read group.key: relevant under its own settings, and of its route. A rule that
+        reads a view setting says where the control shows, not what the run read: the view settings are today's."""
         if f.relevant is not None:
             mine = dict({k: x.default for k, x in SCHEMA[group].items()}, **(snapshot.get(group) or {}))
+            mine.update({k: v for k, v in (settings.get(group) or {}).items() if k in SCHEMA[group] and SCHEMA[group][k].kind == "view"})
             try:
                 if not f.relevant(mine):
                     return False

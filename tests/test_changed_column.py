@@ -256,3 +256,85 @@ def test_a_request_not_well_formed_is_refused_not_a_crash(ctl, tmp_path):
         assert (e.status, e.code) == (400, "bad_request"), ask
     e = refused(ctl.revert, ["thd"], "all")
     assert e.code == "bad_request" and ctl.settings["thd"]["freq"] == 2000.0
+
+
+# -- the closing patch ---------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def amp(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    c.new_project("Amp", {"dut": "device", "device": "Amp", "load": 8.0})
+    c.patch_settings(QUICK)
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+    assert c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+    yield c
+    c.shutdown()
+
+
+def test_an_undo_of_the_load_never_moves_the_rating_s_load_unsaid(amp):
+    c = amp
+    run_rated = c.settings["session"]["ratedLoad"]
+    c.patch_settings({"session": {"load": 16.0, "ratedLoad": 4.0}})
+    out = c.revert("thd", group="session", key="load")
+    assert c.settings["session"]["load"] == 8.0 and c.settings["session"]["ratedLoad"] == 4.0 and out["with"] == []
+    c.patch_settings({"session": {"load": 16.0, "ratedLoad": 4.0}})
+    out = c.revert("thd", "all")                              # everything back as the run had it, the rating's load too
+    assert c.settings["session"]["load"] == 8.0 and c.settings["session"]["ratedLoad"] == run_rated
+    assert [x["key"] for x in out["with"]] == (["ratedLoad"] if run_rated != 4.0 else [])
+    assert out["history"]["undo"] is not None                 # the top bar's Undo is the revert, said at once
+
+
+def test_undo_all_leaves_nothing_behind(ctl):
+    """Frequency changed, then the signal turned off (listen only): Frequency is not listed then (not relevant to
+    listening). Undo all puts the signal back, and Frequency with it: nothing is listed afterwards."""
+    ctl.patch_settings({"thd": {"freq": 2000.0}})
+    ctl.patch_settings({"thd": {"wave": "Off: listen only", "range": 12}})
+    assert ("thd", "freq") not in items(ctl)
+    ctl.revert("thd", "all")
+    assert items(ctl) == {} and ctl.settings["thd"]["freq"] == 1000.0 and ctl.settings["thd"]["wave"] == "Sine"
+
+
+def test_used_reads_the_view_settings_as_today_s():
+    """Frequency response's normalisation shows its control with the graph on Gain, but the run read it in every view:
+    a run kept on Bode, normalisation changed on Gain, is a change of a setting the run used."""
+    s = ST.defaults()
+    snap = json.loads(json.dumps(s))
+    snap["fr"]["view"] = "Bode"
+    now = json.loads(json.dumps(s))
+    now["fr"]["view"] = "Gain"
+    f = ST.SCHEMA["fr"]["norm"]
+    now["fr"]["norm"] = next(x for x in f.choices if x != s["fr"]["norm"]) if f.choices else not s["fr"]["norm"]
+    got = {(c["group"], c["key"]): c for c in ST.changes("fr", now, snap)["applied"] + ST.changes("fr", now, snap)["run"]}
+    assert got[("fr", "norm")]["used"] is True
+
+
+def test_what_a_page_draws_in_today_s_units_is_applied_even_as_measured(ctl):
+    ctl.patch_settings({"thd": {"units": "dBu", "win": "Flat top"}})
+    ctl.set_analysis("thd", "as measured")
+    got = {x["key"]: x["inReadings"] for x in ctl.all_changes()["thd"]["applied"]}
+    assert got == {"units": True, "win": False}
+    assert set(Controller.DRAWN_IN) >= {"units", "thdUnit", "dbrRef", "dbrVal"}
+
+
+def test_the_route_refuses_a_field_that_is_not_text_whatever_else_is_sent(tmp_path):
+    from app.client import Client, ClientError
+    from app.server import AppServer
+    c0 = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(c0, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        c = Client(api_file=tmp_path / "api.json")
+        c.new_project("Route")
+        c0.patch_settings(QUICK)
+        c.connect(demo=True)
+        c0.confirm_hookup([True] * len(c0.hookup_info()["checks"]), by="test")
+        c.run("thd", wait=True)
+        c.set(thd={"freq": 2000.0})
+        for body in ({"measurement": "thd", "kind": "all", "group": []}, {"measurement": "thd", "kind": "all", "key": 0}):
+            with pytest.raises(ClientError) as e:
+                c.request("POST", "/api/v1/settings/revert", body)
+            assert (e.value.status, e.value.code) == (400, "bad_request"), body
+        assert c0.settings["thd"]["freq"] == 2000.0             # no Undo all hidden behind the empty list
+    finally:
+        c0.shutdown()
+        srv.stop()
