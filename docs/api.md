@@ -3684,7 +3684,9 @@ What a program reads differently:
   before what it needed was worked out): a script that changes an analysis setting and then asks for the results gets
   the run analysed again under the new settings, as before. What changed is where the wait is: `PATCH /settings`, a
   curve or a setup applied no longer waits for the page's run to be analysed again (it answers at once; the analysis
-  is under way, `reading` says so), and the wait is in the next `GET /results/{m}`, with the lock released.
+  is under way, `reading` says so; the page's stamp moves at once, and again when the analysis is in), and the wait
+  is in the next `GET /results/{m}`, with the lock released. While "Analyse again now" is at work, `GET /results/{m}`
+  used to answer at once with the run as measured; it now waits for the analysis too.
   **`?wait=0`** (the window's) answers at once with what is to hand: while the run is analysed again, the last
   analysis (`analysis: "analysed again"`) or the run as measured (`"as measured"`), with `reading [{for, run, state,
   since}]` saying what is being read; a DAC run's `display` left out till its spectrum is in; Level & distortion's
@@ -3707,7 +3709,7 @@ What a program reads differently:
   `null` where the run kept none (an older run): the window then draws it with today's and says so in the run's flags
   ("External gain: today's"). Shown as measured, Level & distortion's run is drawn with its own (before: today's).
   Noise & hum's cards and graph take 0 dB for a run that kept none.
-- `POST /api/v1/selftest/reads {hold}`: the self-test's hook (refused, 409 `not_a_self_test`, unless the app runs its
+- `POST /api/v1/selftest/reads {hold}` (the client's `selftest_hold_reads`): the self-test's hook (refused, 409 `not_a_self_test`, unless the app runs its
   self-test): while held, a read's result waits before it is shown, so the window can be watched meanwhile.
 
 The command-line client (`app/client.py`) asks as before and gets the same answers.
@@ -5302,7 +5304,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 
 | For | Methods |
 |---|---|
-| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `selftest_report`, `quit`, `quit_ask`, `quit_answer`, `diagnostics_bundle` |
+| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `selftest_report`, `selftest_hold_reads`, `quit`, `quit_ask`, `quit_answer`, `diagnostics_bundle` |
 | Settings | `schema`, `settings`, `windows`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |

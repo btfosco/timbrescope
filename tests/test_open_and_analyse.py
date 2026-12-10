@@ -103,7 +103,8 @@ def test_analyse_again_now_always_analyses_with_the_lock_free_and_says_so_only_w
         got = c.lock.acquire(blocking=False)         # the lock is free while the recording is analysed
         if got:
             c.lock.release()
-        other = threading.Thread(target=lambda: seen.setdefault("state", c.results("tvf")["runId"]))
+        # (the window's way, ?wait=0: a script's GET /results waits for the analysis since the saved-runs build)
+        other = threading.Thread(target=lambda: seen.setdefault("state", c.results("tvf", wait=False)["runId"]))
         other.start()
         other.join(5)
         seen["free"], seen["calls"] = got, seen.get("calls", 0) + 1
@@ -115,10 +116,11 @@ def test_analyse_again_now_always_analyses_with_the_lock_free_and_says_so_only_w
     got = c.set_analysis("tvf", "analysed again")
     assert seen.get("calls") == 1 and seen["free"] and seen.get("state") == rid       # analysed, settings unchanged, unblocked
     assert got["analysis"] == "analysed again" and got["results"]["summary"] == "worked out again"
-    # it fails: shown as measured again, and the error said, never "analysed again" over the stored results
+    # it fails: the last good analysis stays, said as that, and why it failed is said with it (since the saved-runs build;
+    # before, the run went back to as measured and the error line said it), never the stored results called analysed again
     monkeypatch.setitem(E.ANALYSE, "tvf", lambda raw, s: (_ for _ in ()).throw(ValueError("no tone")))
     got = c.set_analysis("tvf", "analysed again")
-    assert got["analysis"] == "as measured" and "no tone" in (c.error or "")
+    assert got["analysis"] == "analysed again" and got["results"]["summary"] == "worked out again" and "no tone" in got["readFailed"]
 
 
 def test_a_changed_response_correction_moves_nothing_on_a_digital_sweep(saved, monkeypatch):

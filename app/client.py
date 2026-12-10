@@ -888,6 +888,11 @@ class Client:
         current?, peek?, visibility?, userAgent?}; done false is a progress report, done true (or left out) the end."""
         return self.request("POST", "/api/v1/selftest", report)
 
+    def selftest_hold_reads(self, hold: bool):
+        """The self-test's hook (refused unless the app runs its self-test): while held, a read of a run's recording
+        waits before its result is shown, so the window can be watched meanwhile."""
+        return self.request("POST", "/api/v1/selftest/reads", {"hold": bool(hold)})
+
     def quit(self):
         """Quit the app: the analyzer is left at rest, the window closes."""
         return self.request("POST", "/api/v1/quit", {})

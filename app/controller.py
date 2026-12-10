@@ -10701,6 +10701,7 @@ class Controller:
             return cur
         token = self._move_token(m)
         self._read_failed.pop(m, None)
+        self._stamps[m] = self._stamps.get(m, 0) + 1    # (to be analysed again: whoever follows the stamps asks again)
 
         def work():
             try:

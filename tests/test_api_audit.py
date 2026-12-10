@@ -395,6 +395,12 @@ def test_whatever_changes_the_results_on_show_changes_their_stamp(app):
     c.set_weighting(points=[[20, -20.0], [20000, -20.0]], name="twenty")
     c.set(noise={"weight": "User"})
     moved("noise", lambda: c.set_weighting(points=[[20, -10.0], [20000, -10.0]], name="ten"))
+    # (the run on show is analysed again off the window's path since the saved-runs build: its stamp moves again when that
+    # lands, so the reads end first)
+    for _ in range(600):
+        if not c.state()["reading"]:
+            break
+        time.sleep(0.05)
     before = stamp("noise")
     c.results("noise")                                        # reading them is not a change
     assert stamp("noise") == before

@@ -16,6 +16,7 @@ def test_the_post_of_the_self_test_has_its_own_client_call():
 
 def test_a_client_with_the_get_but_not_the_post_of_an_address_is_found_short():
     # the client with every POST of the self-test address taken out (its GET left in)
-    cut = re.sub(r'self\.request\("POST", "/api/v1/selftest"', 'self.request("POST", "/api/v1/elsewhere"', SRC)
+    # (that address alone: the self-test's hook at /api/v1/selftest/reads is another address)
+    cut = re.sub(r'self\.request\("POST", "/api/v1/selftest",', 'self.request("POST", "/api/v1/elsewhere",', SRC)
     assert 'self.get("/api/v1/selftest")' in cut and '"POST", "/api/v1/selftest"' not in cut
     assert routes_without_a_client_call(cut) == [("POST", r"/api/v1/selftest")]
