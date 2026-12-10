@@ -79,6 +79,8 @@
     if (!p) return [];
     const v = (p.views || []).find((x) => x.id === (view || P.view(page)));
     if (p.source === 'dac' && (!v || !v.per)) return [];
+    // (while the raw capture is read, every tone the run played is offered: which ones it holds is known once it is in)
+    if (v && v.id === 'spectrum' && QA.readingOf(page, 'spectrum')) return p.stimuli || [];
     return (p.stimuli || []).filter((s) => !v || !v.per || (v.per[s.id] && v.per[s.id] !== 'none'));
   };
   P.stim = (page, view) => {
@@ -1085,11 +1087,13 @@
     // (an analysis again under way: what is shown stays, said what it is, till the new one is in; one that failed: why,
     // over the last good one)
     const rdA = !live && QA.readingOf(page, 'analysis', runOf(page));
-    const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · showing ${p.mode.analysis === 'analysed again' ? 'the analysis before' : 'it as measured'}</span>` : '';
+    const before = p.mode.analysis === 'analysed again' ? 'the earlier analysis' : 'the run as measured';
+    const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · ${before} is shown, without the last change</span>` : '';
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : rdA
-      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="Under today’s settings; what is shown stays until it is in">Analysing its recording again…</span><span class="muted">showing ${p.mode.analysis === 'analysed again' ? 'the analysis before' : 'it as measured'} meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
+      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="Under today’s settings; what is shown stays until it is in">Analysing its recording again…</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
       : p.mode.analysis === 'analysed again'
-      ? `<span class="mode-on">Analysed again under today’s settings</span>${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
+      // (after a failure the figures are an earlier analysis: never said to be today's)
+      ? `${failed ? '' : '<span class="mode-on">Analysed again under today’s settings</span>'}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);

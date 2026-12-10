@@ -90,18 +90,23 @@
       + (t && t.unset ? `<button type="button" class="cr-unset" data-act="creator-unset" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="${esc(t.unset)}" aria-label="${esc(t.unset)}">×</button>` : '') + '</div>';
   };
   const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st, g, k));
-  const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || QA.about(lbl)) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null) : ''}</div>`;
+  const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || QA.about(lbl)) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null, g && k ? g + '.' + k : null) : ''}</div>`;
   // A changed setting's tag, a word or two: whether the readings on show use it, as the app says of that setting
   // (changes' kind and inReadings: a run shown as measured draws some settings with today's at once). On a measurement's
   // page: the next run (a held live view's every change), the readings (or being analysed again with it), or not yet;
   // on another page, a setting some measurement's next run reads. Reached by the keyboard, its hover line its description.
-  const tagWords = (st, it) => (st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since this run: the next run uses it']
+  // (an analysis again under way tags only the settings it applies; one that failed tags those it could not apply)
+  const pageReads = (key) => {
+    const pg = QA.page(), rd = QA.isMeas(pg) ? QA.readingOf(pg, 'analysis') : null, r = QA.isMeas(pg) ? QA.resultsOn(pg) : null;
+    return { applying: !!(rd && key && (rd.keys || []).indexOf(key) >= 0), failed: !!(!rd && r && r.readFailed && key && (r.readFailedKeys || []).indexOf(key) >= 0) };
+  };
+  const tagWords = (st, it, key) => { const pr = pageReads(key); return st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since this run: the next run uses it']
     : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it']
-    // (the run on show being analysed again with it: not in the readings shown yet)
-    : QA.isMeas(QA.page()) && QA.readingOf(QA.page(), 'analysis') ? ['Being applied', 'The run is being analysed again with it; shown when in']
-    : ['Applied', 'Changed since this run: its readings already use it']);
-  const chgTag = (st, it) => {
-    const t = tagWords(st, it);
+    : pr.failed ? ['Not applied', 'Its analysis again failed: the figures shown are from before it']
+    : pr.applying ? ['Being applied', 'The run is being analysed again with it; shown when in']
+    : ['Applied', 'Changed since this run: its readings already use it']; };
+  const chgTag = (st, it, key) => {
+    const t = tagWords(st, it, key);
     return `<span class="tag ${st}" tabindex="0" data-tip="${t[1]}" aria-description="${t[1]}">${t[0]}</span>`;
   };
   // -- what changed since the run on show, in the column of a measurement's page -----------------------------------------
@@ -938,7 +943,7 @@
       // (the loudspeaker as the run on show worked it out, or not: a curve chosen or replaced since, the run shown as
       // measured, is used from "Analyse again now" or the next run, never said to be the run's)
       const spkSaid = () => {
-        const zr = (QA.S.results.zout || {}).results, ch = ((QA.S.server.changes || {}).zout) || {};
+        const zr = (QA.resultsOn('zout') || {}).results, ch = ((QA.S.server.changes || {}).zout) || {};
         const moved = ch.extras || (ch.applied || []).concat(ch.run || []).some((x) => x.group === 'zout' && x.key === 'spk');
         if (!zr) return 'Worked out from the next run.';
         return zr.speaker && !moved ? 'Worked out from this run: see Into a loudspeaker on the graph.'
@@ -1465,7 +1470,7 @@
     if (opts && opts.creator) return creatorPanels(pg, opts.creator);
     S = QA.settings();
     if (!S || !pages[pg]) return '';
-    results = QA.S.results[pg] ? QA.S.results[pg].results : null;
+    results = QA.resultsOn(pg) ? QA.resultsOn(pg).results : null;       // (the run on show's only, never the run before's)
     if (!QA.isMeas(pg)) return columnOf(pg);
     const items = QA.changedItems(pg), st = QA.S.server;
     // what the changes are against: the run on show, or a live view held after it stopped (not analysed again, never a run)

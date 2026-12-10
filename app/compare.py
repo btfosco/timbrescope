@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from . import readings as RD
 from . import words as W
@@ -22,7 +22,7 @@ _NUM = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*?)\s*$")
 # a verified harmonic's range beside its word, "(verified; between −104 and −97.5 dBc)": each cell keeps its own, and
 # the figures are compared as two verified figures
 _RANGE = re.compile(r"^\(verified; (?:between \S+ and \S+|at most \S+)(?: [^\s,;()]+)?(?:, perhaps nothing)?\)$")
-_UNIT = re.compile(r"^([^\s,;(]*)\s*(.*?)$")
+_UNIT = re.compile(r"^([^\s,;:(]*)\s*(.*?)$")      # (a colon ends a unit: "0 %: 1 average" is 0 %)
 DIFF_UNIT = {"dBV": "dB", "dBu": "dB", "dBr": "dB", "dBc": "dB"}
 RELATIVE = ("dB", "dBV", "dBu", "dBr", "dBc", "°", "deg")        # units whose difference is already a ratio or an angle
 
@@ -181,6 +181,30 @@ def row_keys(rows: List[list]) -> List[tuple]:
     return keys
 
 
+EVERY_READING = "Departs from the standard, for the whole run"
+
+
+def _once_per_run(rows: List[dict]) -> List[dict]:
+    """A departure from the standard that a DAC run's readings carry alike (the supply not stated, the room's
+    temperature) is one row at the end, said once per run, never again under each reading; one a single reading
+    carries stays under it."""
+    dep = [r for r in rows if str(r["reading"]).strip() == "departs from"]
+    if not dep:
+        return rows
+    count: Dict[tuple, int] = {}
+    for r in dep:
+        k = (tuple(r["L"]), tuple(r["R"]))
+        count[k] = count.get(k, 0) + 1
+    common = [k for k, n in count.items() if n > 1]
+    if not common:
+        return rows
+    out = [r for r in rows if not (str(r["reading"]).strip() == "departs from" and (tuple(r["L"]), tuple(r["R"])) in common)]
+    for k in common:
+        first = next(r for r in dep if (tuple(r["L"]), tuple(r["R"])) == k)
+        out.append(dict(first, reading=EVERY_READING))
+    return out
+
+
 def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
     """recs: run records of measurement m, in the order of their columns; g: the page's settings of m where every run is
     analysed as the page is set now, so the level reading as the tile shows it (units, less the External gain) is a row
@@ -207,6 +231,7 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
         cells = {c: [(mp[key][k] if key in mp and len(mp[key]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
         rows.append({"reading": key[1], "L": cells["L"], "R": cells["R"],
                      "deltaL": _delta(cells["L"], raw=[rw.get((key, "L")) for rw in raws]), "deltaR": _delta(cells["R"], raw=[rw.get((key, "R")) for rw in raws])})
+    rows = _once_per_run(rows)
     if m == "xtalk" and recs and all(((r.get("results") or {}).get("generic")) for r in recs):
         # a DAC's crosstalk reading is the channel that heard it: its L is R→L, its R L→R, said on its row
         for row in rows:

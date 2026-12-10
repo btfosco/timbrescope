@@ -119,6 +119,8 @@
 
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
   // Bands: the spectrum added up into fractions of an octave, left and right side by side in each band.
+  // The external gain an overlay's figures are drawn with: its own as its fetch says (extGainShown), else the page's
+  QA.ovGain = (o, S) => (o && typeof o.eg === 'number' ? o.eg : +((S || {}).extGain) || 0);
   function bandsModel(page, res, S) {
     const B = res.graph.bands;
     if (!B || !B.f.length) return null;
@@ -181,7 +183,10 @@
     const M = { kind: 'spectrum', x: sp.lin ? linAxis(sp.fmin, sp.fmax, niceStep(sp.fmax - sp.fmin, 10), hzFmt) : logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
     // Runs laid on it: each column's loudest bin; per root hertz, as the run on show is drawn (each column's power mean)
     // with each run's own bandwidth taken off (its FFT size and window set it). A run without one is left off, said so.
-    const ovOff = (o) => (dens ? off - res.densityOffsetDb + o.res.densityOffsetDb : off), left = [];
+    // (each run laid on drawn with the external gain ITS figures are said with, never the run on show's: QA.ovGain)
+    const egPart = fixed || imd || S.units === 'V' || (S.units === 'W' && !watts) || (S.units === 'dBr' && S.dbrRef !== 'Typed' && page !== 'noise') ? 0 : 1;
+    const ovEg = (o) => egPart * ((+S.extGain || 0) - QA.ovGain(o, S));
+    const ovOff = (o) => (dens ? off - res.densityOffsetDb + o.res.densityOffsetDb : off) + ovEg(o), left = [];
     const ovDens = (o, g) => !dens || (ok(o.res.densityOffsetDb) && !!g.Lav);
     ovs.forEach((o, k) => {
       const g = o.res.graph && o.res.graph.spectrum;
@@ -190,7 +195,7 @@
       ['R', 'L'].forEach((c) => {
         if (!chOn(c)) return;
         if (dens) { if (g[c + 'av']) M.series.push({ type: 'line', pts: g[c + 'av'].map((v, i) => [colF(g, i), v / 10 + oo]), color: OVC[k % 4], width: c === 'L' ? 1.2 : 1, dash: OVD[k % 4], alpha: c === 'L' ? 1 : 0.5 }); }
-        else M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 });
+        else M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off: off + ovEg(o), alpha: c === 'L' ? 1 : 0.5 });
       });
     });
     if (left.length) M.ovLeftOut = left;
@@ -1893,14 +1898,16 @@
     });
     M.series = under.concat(M.series);
     if (left.length) M.ovLeftOut = left;
+    // (the caption names what an earlier run is drawn as: never mistaken for a reference line of the run on show)
+    if (drawn.length && M.chip) M.chip += ' · ' + (drawn.length === 1 ? 'an earlier run' : drawn.length + ' earlier runs') + ' dashed, in the legend’s colour';
     return drawn;
   }
 
   QA.graphReading = (page, M) => {
     const lin = ((QA.settings() || {})[page] || {}).fscale === 'Linear';
-    if (QA.readingOf(page, 'spectrum')) return 'Reading the recording for this tone’s spectrum… the kept points meanwhile';
+    if (QA.readingOf(page, 'spectrum')) return 'Reading the recording for this tone’s spectrum… what the run kept is drawn meanwhile';
     if (QA.readingOf(page, 'axis')) return 'Reading the recording to draw the spectrum on a ' + (lin ? 'linear' : 'log') + ' axis…';
-    if (QA.zoomReading && QA.zoomReading(page)) return 'Reading the recording for the zoomed stretch at full detail…';
+    if (QA.zoomReading && QA.zoomReading(page)) return 'Reading the recording for every bin of the stretch zoomed into… the coarser columns meanwhile';
     return '';
   };
 
@@ -2026,7 +2033,13 @@
   };
   const DAC_ROLE_WORDS = { measured: 'measured solid', 'as sent': 'as sent dashed', analyzer: 'the analyzer dotted', limit: 'a limit dashed red', reference: 'a reference thin and dashed', bound: 'ringed: a bound, the figure below or above it' };
   // a tick's label to its axis unit's step (dac.text.STEPS), as every DAC figure is printed
-  const dacTick = (v, step, unit) => QA.dacFig(Math.abs(v) < Math.abs(step) * 1e-6 ? 0 : v, unit);
+  // (a tick's label with the decimals its step needs: steps of 0.5 dB never print three ticks "−116")
+  const dacTick = (v, step, unit, dp) => {
+    const z = Math.abs(v) < Math.abs(step) * 1e-6 ? 0 : v, t = String(QA.dacFig(z, unit));
+    if (!dp) return t;
+    const shown = ((/[.](\d+)/.exec(t) || [])[1] || '').length;
+    return shown >= dp ? t : m(z, dp);
+  };
   // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
   const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };
   // an axis in words: a level against L1 or L2 as what those are (the maximum usable level, the full-level output)
@@ -2072,8 +2085,11 @@
     const plainU = (u) => String(u).replace(/ re L[12]$/, '');
     const xUnit = plainU((V.x && V.x.unit) || (all[0] && all[0].xUnit) || ''), yUnit = plainU((V.y && V.y.unit) || (all[0] && all[0].yUnit) || '');
     const x = log ? logAxis(xLo / 1.12, Math.max(xHi * 1.12, xLo * 2), (v) => (v >= 1000 ? QA.dacFig(v / 1000) + 'k' : QA.dacFig(v, xUnit)))
-      : fitAxis(xs, Math.max(Math.abs(xHi) * 1e-3, leastSpan(xUnit)), { n: 8, unitStep: QA.dacStepFor(xUnit), fmt: (v) => dacTick(v, (xHi - xLo) / 8 || 1, xUnit) });
-    const y = fitAxis(ys, Math.max(yMax * 0.02, leastSpan(yUnit)), { unitStep: QA.dacStepFor(yUnit), fmt: (v) => dacTick(v, yMax / 6 || 1, yUnit) });
+      : fitAxis(xs, Math.max(Math.abs(xHi) * 1e-3, leastSpan(xUnit)), { n: 8, unitStep: QA.dacStepFor(xUnit), fmt: (v, dp) => dacTick(v, (xHi - xLo) / 8 || 1, xUnit, dp) });
+    let y = fitAxis(ys, Math.max(yMax * 0.02, leastSpan(yUnit)), { unitStep: QA.dacStepFor(yUnit), fmt: (v, dp) => dacTick(v, yMax / 6 || 1, yUnit, dp) });
+    // (a level against digital full scale: the axis tops out a little over the highest point, never at +50 dBFS)
+    const yTop = Math.max.apply(null, ys);
+    if (/^dBFS/.test(yUnit) && yTop <= 0 && y.hi > 10) y = linAxis(y.lo, Math.ceil((yTop + 5) / 10) * 10, y.step, y.fmt);
     const M = { kind: 'dac', dacView: name, x, y, xUnit, yUnit, series: [], markers: [] };
     const roles = {};
     shown.forEach((s) => {
@@ -2426,7 +2442,7 @@
     const Y = (v) => PAD.t + (M.y.hi - v) / (M.y.hi - M.y.lo) * ph;
     const parts = [];
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-    const r = live || QA.S.results[page];
+    const r = live || QA.resultsOn(page);
     const res = r ? r.results : null;
     const S = QA.settings()[page];
     // markers, the most important first; a marker that would overlap one already placed is left out
@@ -2570,7 +2586,7 @@
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
     else if (page === 'zout') {
       // (an input's impedance, on show or to come: no damping factor, nothing into a loudspeaker)
-      const zr = QA.S.results.zout && QA.S.results.zout.results, input = zr ? zr.side === 'input' : QA.settings().zout.side === 'Input';
+      const zr = QA.resultsOn('zout') && QA.resultsOn('zout').results, input = zr ? zr.side === 'input' : QA.settings().zout.side === 'Input';
       views = seg('show', input ? ['Impedance', 'Phase', 'R and X'] : ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
     }
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
@@ -2587,6 +2603,8 @@
       const opts = sch ? sch.choices : ['THD+N', 'Gain'];             // every view the setting offers
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(QA.VIEW_WORDS[o] || o)}</option>`).join('')}</select>`;
     }
+    // (between two runs: no views offered, none the run to come may not have, a DAC's or an analogue one's)
+    if (!live && QA.arriving(page)) views = '';
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
@@ -2766,7 +2784,7 @@
       const arriving = !busy && !live && QA.arriving(page);
       const away = (!!busy && !growing) || arriving;
       const key = JSON.stringify([away, page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
-        QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => (QA.S.overlayData[id] || {}).key || null), QA.S.ui.showL, QA.S.ui.showR,
+        QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => ((QA.S.overlayData[id] || {}).key || '') + '|' + ((QA.S.overlayData[id] || {}).loading || '')), QA.S.ui.showL, QA.S.ui.showR,
         QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight, (QA.S.ui.dacView || {})[page] || null,
         QA.present ? QA.present.key(page) : '']);
       if (key !== lastKey) {

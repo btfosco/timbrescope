@@ -196,6 +196,7 @@ window.GUARD = async function (plan) {
     },
   };
   const out = [];
+  const ovSet = {};
   for (const st of plan.states) {
     const got = { page: st.page, state: st.state, texts: {}, attrs: {}, empty: [], unreadable: {}, missing: [], visible: '', opened: { cells: 0, views: 0, cursor: 0, marker: 0, folds: 0 } };
     out.push(got);
@@ -205,6 +206,12 @@ window.GUARD = async function (plan) {
         await QA.api('POST', '/api/v1/runs/' + st.run + '/open', {});
         const ok = await until(() => QA.page() === st.page && QA.S.results[st.page] && QA.S.results[st.page].runId === st.run && $('#tiles') && $('#tiles').innerHTML.length > 40, 20000);
         if (!ok) { got.missing.push('run ' + st.run + ' never drawn'); continue; }
+      }
+      // (an earlier run laid over the graph, and the runs side by side that it brings: read as the rest; taken off after)
+      if (st.overlay || ovSet[st.page]) {
+        await QA.api('PUT', '/api/v1/overlays/' + st.page, { runIds: st.overlay ? [st.overlay] : [] });
+        ovSet[st.page] = !!st.overlay;
+        if (st.overlay && !(await until(() => $('#compare .compare-table') && $('#graphHead [data-ov]') && $('#graphHead [data-ov]').dataset.ov !== 'fetching' && $('#graphHead [data-ov]').dataset.ov !== 'reading', 30000))) got.missing.push('the overlay ' + st.overlay + ' and the runs side by side never drawn');
       }
       // every panel of the settings column open, nothing folded
       QA.S.ui.folded = {};

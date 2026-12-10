@@ -1,10 +1,13 @@
 """Saved runs in a rendering browser (tests/browser.py), on the simulated analyzer: the window never waits on a run's
-recording. While a run is analysed again (made slow by a test hook: its analysis waits for an event the test sets) the
-window's state, another page and back answer at once and the page says it is being analysed again, the last analysis
-shown meanwhile; while runs are switched quickly, everything under the run line is the run it names, or nothing; an
-overlay ends drawn or with nothing to draw in the view and why, and is never drawn with an analysis other than the one
-its legend says; a past run is drawn with the external gain it was measured through, and one that kept none says it
-uses today's."""
+recording. While a run is analysed again (held by a test hook) the window's state, another page and back answer at once
+and the page says what is shown meanwhile; the new analysis then lands in the same window. While runs are switched,
+everything under the run line is the run it names, or nothing. An overlay ends drawn, or with nothing to draw and why,
+and is never drawn with an analysis other than the one its legend says. A past run is drawn, card and graph and
+overlay alike, with the external gain its figures are said with. A failed analysis is labelled as what is shown. A
+request that keeps failing is not asked again on every poll.
+
+The tests never sleep to synchronise: the page tells the test when to let a held read go (a harmless request the test
+watches: clearing the "glitch" warning lets go, clearing "ranged" holds again), and the page waits on what it sees."""
 from __future__ import annotations
 
 import sys
@@ -27,8 +30,9 @@ def browser(tmp_path_factory):
 
 
 @pytest.fixture()
-def served(tmp_path):
-    """Three Level & distortion runs of a simulated amplifier, the last on show, the limits on."""
+def served(tmp_path, monkeypatch):
+    """Three Level & distortion runs of a simulated amplifier, the last on show, the limits on; `gate`: an event the page
+    sets (clearing the "glitch" warning) and clears (clearing "ranged")."""
     from app.controller import Controller
     from app.server import AppServer
     from app.store import Store
@@ -47,12 +51,22 @@ def served(tmp_path):
     ctl.disconnect()
     ctl.patch_settings({"limits": {"on": True, "thd": -20.0}})
     ctl.set_view({"page": "thd"})
-    yield ctl, srv, ids
+    gate, real = threading.Event(), ctl.clear_alerts
+
+    def signal(kind=None):                             # (the page's word to the test: let go, or hold again)
+        if kind == "glitch":
+            gate.set()
+        elif kind == "ranged":
+            gate.clear()
+        return real(kind)
+    monkeypatch.setattr(ctl, "clear_alerts", signal)
+    yield ctl, srv, ids, gate
+    gate.set()
     ctl.shutdown()
     srv.stop()
 
 
-def _hold(monkeypatch, gate):
+def _hold_analysis(monkeypatch, gate):
     from app import engine as E
     real = E.ANALYSE["thd"]
 
@@ -63,176 +77,243 @@ def _hold(monkeypatch, gate):
 
 
 READY = "!!(window.QA && QA.S && QA.S.results && QA.S.results.thd && QA.page() === 'thd' && document.querySelector('#tiles .pc'))"
-RUN_OF_LINE = "((/\\bRun (r\\d+)/.exec((document.querySelector('#titlebar .sub') || {}).textContent || '') || [])[1] || null)"
+LET_GO = "QA.api('POST', '/api/v1/alerts/clear', { kind: 'glitch' })"
+HOLD = "QA.api('POST', '/api/v1/alerts/clear', { kind: 'ranged' })"
+UNTIL = "var until = async function (f, ms) { var t0 = performance.now(); while (performance.now() - t0 < (ms || 20000)) { var v = f(); if (v) return v; await new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 30); }); }); } return null; };"
 
-# a setting that touches the analysis changed from the window while the run's recording is read slowly: the state, another
-# page and back, every few hundred ms; what the page says meanwhile; then (the test lets the read go) the new analysis
-RESPONSIVE = r"""
-(async function () {
-  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+# a setting that touches the analysis changed from the window while the run's recording is held: the state, another page
+# and back, each timed; what the page says meanwhile; then the page lets the read go and waits, here, for the new one
+RESPONSIVE = UNTIL + r"""
   QA.set('thd', 'win', 'Flat top');
-  var worst = 0, busySeen = false, lineSeen = '', navs = [];
-  for (var i = 0; i < 12; i++) {
-    var t0 = performance.now();
-    await QA.get('/api/v1/state');
-    worst = Math.max(worst, performance.now() - t0);
-    var b = document.querySelector('#tiles .mode-busy');
-    if (b) { busySeen = true; lineSeen = (document.querySelector('#tiles .cards-bar') || {}).textContent || ''; }
-    if (i === 4 || i === 6) {
-      var to = i === 4 ? 'noise' : 'thd', t1 = performance.now();
-      document.querySelector('#nav [data-act=nav][data-page="' + to + '"]').click();
-      while (QA.page() !== to && performance.now() - t1 < 5000) await sleep(20);
-      navs.push(Math.round(performance.now() - t1));
-    }
-    await sleep(150);
+  await until(function () { return document.querySelector('#tiles .mode-busy'); });
+  var worst = 0, navs = [], bar = (document.querySelector('#tiles .cards-bar') || {}).textContent || '', run = (document.querySelector('#titlebar .sub') || {}).textContent || '';
+  var tag = (document.querySelector('#panels .row.chg[data-chg="thd.win"] .tag') || {}).textContent || '';
+  for (var i = 0; i < 6; i++) { var t0 = performance.now(); await QA.get('/api/v1/state'); worst = Math.max(worst, performance.now() - t0); }
+  for (var to of ['noise', 'thd']) {
+    var t1 = performance.now();
+    document.querySelector('#nav [data-act=nav][data-page="' + to + '"]').click();
+    await until(function () { return QA.page() === to; }, 5000);
+    navs.push(Math.round(performance.now() - t1));
   }
-  return { worst: Math.round(worst), busy: busySeen, bar: lineSeen, navs: navs, run: RUN_LINE };
-})()
-""".replace("RUN_LINE", "(document.querySelector('#titlebar .sub') || {}).textContent || ''")
-SETTLED = r"""
-(async function () {
-  var t0 = performance.now();
-  while (performance.now() - t0 < 20000 && ((QA.S.server.reading || []).length || !document.querySelector('#tiles .mode-on'))) await new Promise(function (r) { setTimeout(r, 100); });
-  return { busy: !!document.querySelector('#tiles .mode-busy'), on: ((document.querySelector('#tiles .mode-on') || {}).textContent || ''), reading: (QA.S.server.reading || []).length };
-})()
-"""
+  var still = !!document.querySelector('#tiles .mode-busy');
+  await LET_GO;
+  var on = await until(function () { return !(QA.S.server.reading || []).length && document.querySelector('#tiles .mode-on'); });
+  return { worst: Math.round(worst), navs: navs, bar: bar, run: run, tag: tag, still: still, after: on ? on.textContent : null,
+           busyAfter: !!document.querySelector('#tiles .mode-busy') };
+""".replace("LET_GO", LET_GO)
+
+
+def _async(body):
+    return "(async function () {\n" + body + "\n})()"
 
 
 def test_the_window_answers_while_a_run_is_analysed_again_and_says_so_in_place(browser, served, monkeypatch):
-    ctl, srv, ids = served
+    ctl, srv, ids, gate = served
     ctl.set_analysis("thd", "analysed again")            # (analysed again under today's settings first: not held)
-    gate = threading.Event()
-    _hold(monkeypatch, gate)
-    let_go = threading.Timer(6.0, gate.set)
-    let_go.start()
-    try:
-        out = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": RESPONSIVE}, {"eval": "(function () { return true; })()"}])
-        gate.set()
-        after = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": SETTLED}])
-    finally:
-        gate.set()
-        let_go.cancel()
-    got = out[0]
-    assert got["worst"] < 1000, got                     # the state answered at once, every time, while it was read
-    assert all(n < 1500 for n in got["navs"]), got       # another page and back
-    assert got["busy"] and "Analysing its recording again" in got["bar"] and "showing the analysis before meanwhile" in got["bar"], got
-    assert "being analysed again" in got["run"], got["run"]
-    assert after[0] == {"busy": False, "on": "Analysed again under today’s settings", "reading": 0}, after[0]
+    gate.clear()
+    _hold_analysis(monkeypatch, gate)
+    got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(RESPONSIVE)}])[0]
+    assert got["worst"] < 1000 and all(n < 1500 for n in got["navs"]), got      # the state, another page and back: at once
+    assert got["still"] and "Analysing its recording again" in got["bar"] and "the earlier analysis is shown meanwhile" in got["bar"], got
+    assert "being analysed again" in got["run"] and got["tag"] == "Being applied", got
+    assert got["after"] == "Analysed again under today’s settings" and not got["busyAfter"], got    # landed, in the same window
 
 
-# runs switched quickly from the window while each run's answer is slow to come (a test hook on the presentation): at
-# every sampled moment, whatever is under the run line is the run it names, or nothing
-SWITCH = r"""
-(async function () {
-  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  var ids = IDS, samples = [], t0 = performance.now(), k = 0, next = 0;
-  while (performance.now() - t0 < 6000) {
-    if (performance.now() >= next && k < 9) { QA.post('/api/v1/runs/' + ids[k % ids.length] + '/open', { wait: false }); k++; next = performance.now() + 450; }
-    var line = (/\bRun (r\d+)/.exec((document.querySelector('#titlebar .sub') || {}).textContent || '') || [])[1] || null;
-    var shown = function (id) { var e = document.getElementById(id); return e && !e.classList.contains('hidden') ? e : document.createElement('div'); };
-    var heads = Array.prototype.map.call(shown('steps').querySelectorAll('.card-head b'), function (b) { return b.textContent; });
-    var box = shown('moreLimits').querySelector('.own-limit .verdict'), card = document.querySelector('#tiles .pc .fv');
-    samples.push({ line: line, res: (QA.S.results.thd || {}).runId || null, cur: QA.S.server.current.thd,
-                   peaks: heads.indexOf('Other peaks') >= 0, harmonics: heads.some(function (h) { return /^Harmonics/.test(h); }),
-                   box: box ? box.textContent : null, card: card ? card.textContent : null, cards: document.querySelectorAll('#tiles .pc').length });
-    await sleep(40);
-  }
-  return samples;
-})()
+FAILED = UNTIL + r"""
+  QA.set('thd', 'win', 'Flat top');
+  var f = await until(function () { return document.querySelector('#tiles .mode-failed'); });
+  return { failed: f ? f.textContent : null, on: !!document.querySelector('#tiles .mode-on'),
+           run: (document.querySelector('#titlebar .sub') || {}).textContent || '',
+           tag: (document.querySelector('#panels .row.chg[data-chg="thd.win"] .tag') || {}).textContent || '' };
 """
 
 
-def test_while_runs_are_switched_quickly_nothing_under_the_run_line_is_another_run_s(browser, served, monkeypatch):
-    ctl, srv, ids = served
+def test_a_failed_analysis_again_is_labelled_as_the_earlier_analysis_and_its_setting_not_applied(browser, served, monkeypatch):
+    ctl, srv, ids, gate = served
+    from app import engine as E
+    ctl.set_analysis("thd", "analysed again")
+    monkeypatch.setitem(E.ANALYSE, "thd", lambda raw, s: (_ for _ in ()).throw(ValueError("no tone in the band")))
+    got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(FAILED)}])[0]
+    assert got["failed"] and "no tone in the band" in got["failed"] and "the earlier analysis is shown, without the last change" in got["failed"], got
+    assert not got["on"] and "analysed again before the last change" in got["run"] and got["tag"] == "Not applied", got
+
+
+# runs switched from the window while each answer of the page is held by the test: the page samples the moment between
+# two runs, then lets the answer go and samples again; at every sampled moment, whatever is under the run line is the
+# run it names, or nothing
+SWITCH = UNTIL + r"""
+  var ids = IDS, samples = [];
+  var shown = function (id) { var e = document.getElementById(id); return e && !e.classList.contains('hidden') ? e : document.createElement('div'); };
+  var look = function () {
+    var line = (/\bRun (r\d+)/.exec((document.querySelector('#titlebar .sub') || {}).textContent || '') || [])[1] || null;
+    var heads = Array.prototype.map.call(shown('steps').querySelectorAll('.card-head b'), function (b) { return b.textContent; });
+    var box = shown('moreLimits').querySelector('.own-limit .verdict'), card = document.querySelector('#tiles .pc .fv');
+    samples.push({ line: line, res: (QA.S.results.thd || {}).runId || null, peaks: heads.indexOf('Other peaks') >= 0,
+                   harmonics: heads.some(function (h) { return /^Harmonics/.test(h); }), box: box ? box.textContent : null,
+                   card: card ? card.textContent : null, cards: document.querySelectorAll('#tiles .pc').length,
+                   views: document.querySelectorAll('#graphHead [data-set="thd.view"]').length,
+                   drag: /drag its handle/.test(shown('moreLimits').textContent), hints: /shows as/.test((document.getElementById('panels') || {}).textContent || '') && !QA.resultsOn('thd') });
+  };
+  for (var k = 0; k < 4; k++) {
+    var to = ids[k % ids.length];
+    await HOLD;
+    QA.post('/api/v1/runs/' + to + '/open', { wait: false });
+    await until(function () { return QA.S.server.current.thd === to; });
+    for (var i = 0; i < 4; i++) { look(); await new Promise(function (r) { requestAnimationFrame(function () { r(); }); }); }
+    await LET_GO;
+    await until(function () { return (QA.S.results.thd || {}).runId === to && document.querySelector('#tiles .pc'); });
+    look();
+  }
+  await LET_GO;
+  return samples;
+""".replace("LET_GO", LET_GO).replace("HOLD", HOLD)
+
+
+def test_while_runs_are_switched_nothing_under_the_run_line_is_another_run_s(browser, served, monkeypatch):
+    ctl, srv, ids, gate = served
     import app.present as PR
     real = PR.present
-    held = threading.Event()
 
-    def slow(*a, **k):                                    # (each answer a little late: the moments between are sampled)
-        held.wait(0.35)
+    def held(*a, **k):                                    # (each answer of a page waits for the page's word)
+        assert gate.wait(60)
         return real(*a, **k)
-    monkeypatch.setattr(PR, "present", slow)
-    out = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": SWITCH.replace("IDS", repr(ids))}], timeout=180)
-    samples = out[0]
-    between = [s for s in samples if s["line"] and s["res"] and s["line"] != s["res"]]
-    assert between, "no moment between two runs was sampled"
+    gate.set()
+    monkeypatch.setattr(PR, "present", held)
+    samples = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(SWITCH.replace("IDS", repr(ids)))}], timeout=180)[0]
+    between = [s for s in samples if s["line"] and s["line"] != s["res"]]
+    assert len(between) >= 4, samples                     # the moments between two runs were sampled, each switch
     for s in samples:
         if s["line"] != s["res"]:
-            # the run line names a run whose results are not here yet: nothing of the run before under it
             assert not s["peaks"] and not s["harmonics"] and s["box"] is None and s["cards"] == 0, s
+            assert s["views"] == 0 and not s["drag"] and not s["hints"], s
         if s["box"] is not None and s["card"] is not None:
             assert s["box"] == s["card"], s               # one wording for the verdict, in the box and on the card
 
 
-OVERLAYS = r"""
-(async function () {
-  var t0 = performance.now(), states = {};
-  while (performance.now() - t0 < 20000) {
-    states = {};
-    document.querySelectorAll('#graphHead [data-act="overlay-remove"]').forEach(function (b) { states[b.dataset.id] = { state: b.dataset.ov, text: b.textContent }; });
-    var ids = Object.keys(states);
-    if (ids.length === 2 && ids.every(function (k) { return ['drawn', 'none', 'failed'].indexOf(states[k].state) >= 0; })) break;
-    await new Promise(function (r) { setTimeout(r, 100); });
-  }
-  var M = QA.graph.model();
-  return { states: states, laid: M ? M.series.filter(function (s) { return String(s.color).indexOf('--ov') === 0; }).length : -1 };
-})()
-"""
-# the page put to "analysed again" with its analysis held: the overlay is fetched again, analysed as the page now is;
-# meanwhile it is said to be read and never drawn with the analysis it had
-AGAIN = r"""
-(async function () {
-  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+OVERLAYS = UNTIL + r"""
+  var settled = function () {
+    var st = {};
+    document.querySelectorAll('#graphHead [data-act="overlay-remove"]').forEach(function (b) { st[b.dataset.id] = { state: b.dataset.ov, text: b.textContent }; });
+    var ks = Object.keys(st);
+    return ks.length === __N__ && ks.every(function (k) { return ['drawn', 'none', 'failed'].indexOf(st[k].state) >= 0; }) ? st : null;
+  };
+  var laid = function () { var M = QA.graph.model(); return M ? M.series.filter(function (s) { return String(s.color).indexOf('--ov') === 0; }).length : -1; };
+  var first = await until(settled), n0 = laid();
+  // an overlay fetched again (after a change): its legend says it is on its way, and the graph never keeps its old trace
+  var id = Object.keys(first).filter(function (k) { return first[k].state === 'drawn'; })[0];
+  QA.S.overlayData[id] = Object.assign({}, QA.S.overlayData[id], { loading: 'a change since' });
+  QA.render(); QA.renderNow();
+  var during = { state: document.querySelector('#graphHead [data-id="' + id + '"]').dataset.ov, laid: laid() };
+  delete QA.S.overlayData[id].loading;
+  QA.graph.invalidate(); QA.render(); QA.renderNow();
+  // the page put to "analysed again" with its analysis held: the overlay is fetched again; said read, not drawn
   QA.actions['present-mode']({ dataset: { v: 'analysed again' } });
-  var seen = [], t0 = performance.now();
-  while (performance.now() - t0 < 3000) {
-    var b = document.querySelector('#graphHead [data-act="overlay-remove"][data-id="ID"]'), M = QA.graph.model();
-    seen.push({ state: b ? b.dataset.ov : null, text: b ? b.textContent : '', laid: M ? M.series.filter(function (s) { return String(s.color).indexOf('--ov') === 0; }).length : -1 });
-    await sleep(100);
-  }
-  return seen;
-})()
-"""
+  var reading = await until(function () { var b = document.querySelector('#graphHead [data-id="' + id + '"]'); return b && b.dataset.ov === 'reading' ? { text: b.textContent, laid: laid() } : null; });
+  await LET_GO;
+  var end = await until(function () { var s = settled(); return s && s[id].state === 'drawn' && laid() > 0 ? s : null; });
+  return { first: first, n0: n0, during: during, reading: reading, end: end, laidEnd: laid() };
+""".replace("LET_GO", LET_GO)
 
 
 def test_an_overlay_ends_drawn_or_with_nothing_to_draw_and_why_and_is_never_drawn_with_an_earlier_analysis(browser, served, monkeypatch):
-    ctl, srv, ids = served
-    ctl.session.update_run(ids[1], results=None)          # a run that kept no results (as a record can be)
+    ctl, srv, ids, gate = served
+    ctl.session.update_run(ids[1], results=None)          # a run whose record keeps no curves
     ctl.set_overlays("thd", [ids[0], ids[1]])
-    out = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": OVERLAYS}])
-    st = out[0]["states"]
-    assert st[ids[0]]["state"] == "drawn" and out[0]["laid"] > 0, out[0]
-    assert st[ids[1]]["state"] == "none" and "nothing to draw in this view: it kept no results" in st[ids[1]]["text"], st
-    assert "…" not in st[ids[1]]["text"]
-    gate = threading.Event()
-    _hold(monkeypatch, gate)
-    let_go = threading.Timer(8.0, gate.set)
-    let_go.start()
-    try:
-        seen = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": OVERLAYS}, {"eval": AGAIN.replace("ID", ids[0])}, {"wait": 6000}, {"eval": OVERLAYS}], timeout=180)
-    finally:
-        gate.set()
-        let_go.cancel()
-    during, end = seen[1], seen[2]
-    reading = [s for s in during if s["state"] == "reading"]
-    assert reading and all(s["laid"] == 0 for s in reading), during      # said, and not drawn with the analysis before
-    assert all("reading its recording" in s["text"] for s in reading)
-    assert end["states"][ids[0]]["state"] == "drawn" and end["laid"] > 0, end
+    gate.clear()
+    _hold_analysis(monkeypatch, gate)
+    got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(OVERLAYS.replace("__N__", "2"))}], timeout=180)[0]
+    st = got["first"]
+    assert st[ids[0]]["state"] == "drawn" and got["n0"] > 0, got
+    assert st[ids[1]]["state"] == "none" and "nothing to draw in this view: its record keeps only its summary figures, no curves" in st[ids[1]]["text"], st
+    assert got["during"] == {"state": "fetching", "laid": 0}, got["during"]                  # never its old trace
+    assert got["reading"] and got["reading"]["laid"] == 0 and "reading its recording" in got["reading"]["text"], got
+    assert got["end"] and got["end"][ids[0]]["state"] == "drawn" and got["laidEnd"] > 0, got
 
 
-HINT = "(function () { var M = QA.graph.model(); return { hint: M ? M.hint : '', flags: ((document.querySelector('#titlebar .run-flags') || {}).textContent || ''), info: !!document.querySelector('#titlebar .run-flags .rf.today .info') }; })()"
+# the plotted ordinate of the tone, for the run on show and for an overlay, against the figure each is said with
+ORDINATE = r"""
+(function () {
+  var M = QA.graph.model(), peak = function (s) { var g = s.g, v = Math.max.apply(null, g.Lmx) / 10; return v + (s.off || 0); };
+  var main = M.series.filter(function (s) { return s.type === 'cols' && s.c === 'L' && String(s.color).indexOf('--ov') !== 0; })[0];
+  var ov = M.series.filter(function (s) { return s.type === 'cols' && s.c === 'L' && String(s.color).indexOf('--ov') === 0; })[0];
+  var card = Array.prototype.find.call(document.querySelectorAll('#tiles .pc'), function (e) { return e.dataset.fig === 'level'; });
+  return { main: main ? peak(main) : null, ov: ov ? peak(ov) : null, card: card ? card.textContent : '',
+           flags: ((document.querySelector('#titlebar .run-flags') || {}).textContent || ''), note: ((document.querySelector('#tiles .pc-page-note') || {}).textContent || ''),
+           hint: M.hint };
+})()
+"""
 
 
-def test_a_past_run_is_drawn_with_its_own_external_gain_and_one_that_kept_none_says_it_uses_today_s(browser, served):
-    ctl, srv, ids = served
+def test_a_past_run_and_its_overlay_are_drawn_with_the_external_gain_their_figures_are_said_with(browser, served):
+    ctl, srv, ids, gate = served
+    main, other = ids[0], ids[2]
+    rec = ctl.session.run_record(main)
+    rec["settings"]["thd"]["extGain"] = 6.0               # measured through +6 dB (its readings are the analyzer's own)
+    ctl.session.update_run(main, settings=rec["settings"])
+    ctl.open_run(main)
     ctl.patch_settings({"thd": {"extGain": 6.0}})
-    ctl.set_analysis("thd", "as measured")                # (the run as measured: through the 0 dB it was measured with)
-    out = browser.run(srv.url + "/", 1440, 900, READY, [{"wait": 500}, {"eval": HINT}])
-    assert "external gain" not in out[0]["hint"] and "today" not in out[0]["flags"], out[0]
+    ctl.set_analysis("thd", "as measured")
+    ctl.set_overlays("thd", [other])                      # an overlay measured with none
+    lvA = ctl.session.run_record(main)["results"]["channels"]["L"]["level"]
+    lvB = ctl.session.run_record(other)["results"]["channels"]["L"]["level"]
+    got = browser.run(srv.url + "/", 1440, 900, READY + " && (QA.S.overlayData['" + other + "'] || {}).res", [{"eval": ORDINATE}])[0]
+    assert abs(got["main"] - (lvA - 6.0)) < 0.5, (got, lvA)                # the spectrum less its own +6 dB
+    assert abs(got["ov"] - lvB) < 0.5, (got, lvB)                          # the overlay with ITS 0 dB, not the run's 6
+    assert ("−" if lvA - 6 < 0 else "") + f"{abs(lvA - 6.0):.3f}" in got["card"], (got, lvA)     # the card says the same
+    assert "less the +6.0 dB external gain" in got["note"] and "less 6" in got["hint"], got
+    # a run that kept no gain: drawn at the analyzer's inputs (nothing was taken off), and said so
+    rec["settings"]["thd"].pop("extGain")
+    ctl.session.update_run(main, settings=rec["settings"])
+    ctl.set_overlays("thd", [])
+    ctl.open_run(main)
+    got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": ORDINATE}])[0]
+    assert abs(got["main"] - lvA) < 0.5 and "External gain: none kept, levels at the analyzer’s inputs" in got["flags"], (got, lvA)
+    assert ("−" if lvA < 0 else "") + f"{abs(lvA):.3f}" in got["card"], got
+
+
+LOAD = "(function () { return ((document.querySelector('#titlebar .run-flags') || {}).textContent || ''); })()"
+
+
+def test_a_past_run_that_kept_no_load_says_its_watts_use_today_s(browser, served):
+    ctl, srv, ids, gate = served
     rec = ctl.session.run_record(ids[2])
-    rec["settings"]["thd"].pop("extGain")                 # a run saved before it kept one
-    ctl.session.update_run(ids[2], settings=rec["settings"])
+    rec["results"].pop("loadOhms", None)                  # a run saved before it kept its load
+    ctl.session.update_run(ids[2], results=rec["results"])
+    ctl.patch_settings({"thd": {"units": "W"}})
     ctl.open_run(ids[2])
-    out = browser.run(srv.url + "/", 1440, 900, READY, [{"wait": 500}, {"eval": HINT}])
-    assert "less 6.0 dB external gain" in out[0]["hint"] or "less 6 dB external gain" in out[0]["hint"], out[0]
-    assert "External gain: today’s, +6.0 dB" in out[0]["flags"] and out[0]["info"], out[0]
+    got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": LOAD}])[0]
+    assert "Watts into today’s load, 8 Ω" in got, got
+    ctl.patch_settings({"thd": {"units": "dBV"}})
+    assert "Watts into" not in browser.run(srv.url + "/", 1440, 900, READY, [{"eval": LOAD}])[0]
+
+
+# a page whose results keep failing: asked again at most a few times, never on every state poll; the readings' rows are
+# asked without waiting for a read
+LOOP = r"""
+(async function () {
+  var n = 0, readings = [], get = QA.get;
+  QA.get = function (p, q) { if (/\/results\/thd$/.test(p)) n++; if (/\/readings$/.test(p)) readings.push(q || null); return get(p, q); };
+  for (var i = 0; i < 14; i++) { QA.S.resultsKey.thd = null; await QA.syncResults('thd'); }
+  var asked = n;
+  QA.get = get;
+  return { asked: asked, readings: readings };
+})()
+"""
+
+
+def test_a_results_request_that_keeps_failing_is_not_asked_again_on_every_poll(browser, served, monkeypatch):
+    ctl, srv, ids, gate = served
+    real = ctl.results
+
+    def failing(m, wait=True):
+        if m == "thd" and not ctl.lock._is_owned():
+            raise RuntimeError("cannot be read")
+        return real(m, wait=wait)
+    monkeypatch.setattr(ctl, "results", failing)
+    ctl.set_view({"page": "noise"})
+    ctl.set_view({"page": "thd"})
+    got = browser.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.page() === 'thd')", [{"eval": LOOP}])[0]
+    assert got["asked"] <= 7, got                         # its five tries and the first, then nothing till it changes
+    monkeypatch.setattr(ctl, "results", real)
+    got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": "(function () { var r = []; var g = QA.get; QA.get = function (p, q) { if (/readings$/.test(p)) r.push(q || null); return g(p, q); }; QA.S.resultsKey.thd = null; return QA.syncResults('thd').then(function () { return new Promise(function (ok) { requestAnimationFrame(function () { ok(r); }); }); }); })()"}])[0]
+    assert got and all(q and str(q.get("wait")) == "0" for q in got), got

@@ -818,6 +818,10 @@ def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool, kind: s
             states.append({"page": pg, "state": "no run of this page", "views": False})
         for k, (rid, label) in enumerate(got):
             states.append({"page": pg, "state": label, "run": rid, "views": k == 0 or label.startswith("words_")})
+        # (a DAC sweep with an earlier DAC sweep laid on: its legend and the runs side by side, stored words and all)
+        dacs = [x for x in got if x[1].startswith(("words_wc_", "sweep_dc_"))]
+        if pg == "tvf" and kind == "dc" and len(dacs) >= 2:
+            states.append({"page": pg, "state": "a DAC sweep with an earlier sweep laid on", "run": dacs[0][0], "overlay": dacs[1][0], "views": False})
     if not nothing:
         for k, p in enumerate(prompts):
             pg = p["page"] if p["page"] in pages else "analyzer" if p["page"] == "characterisation" else "recipes" if p["page"] == "recipes" else None

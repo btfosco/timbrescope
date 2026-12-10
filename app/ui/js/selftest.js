@@ -2066,23 +2066,37 @@
       const ids = QA.runs().filter((r) => r.meas === 'thd').map((r) => r.id).slice(-2);
       if (ids.length < 2) throw new Error('two runs of Level & distortion are needed: ' + ids.join(', '));
       const was = QA.S.server.current.thd;
-      let n = 0, between = 0;
+      let n = 0, between = 0, release = null;
       const shown = (id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden') ? e : null; };
-      for (let k = 0; k < 6; k++) {
-        QA.post('/api/v1/runs/' + ids[k % 2] + '/open', { wait: false });
-        const end = performance.now() + 400;
-        while (performance.now() < end) {
-          await sleep(25);
-          QA.renderNow && QA.renderNow();
-          const lineRun = (/\bRun (r\d+)/.exec(($('#titlebar .sub') || {}).textContent || '') || [])[1] || null, r = QA.S.results.thd;
-          n++;
-          if (!lineRun || !r || r.runId === lineRun) continue;
-          between++;
-          const st = shown('steps'), lim = shown('moreLimits');
-          const peaks = st && Array.prototype.some.call(st.querySelectorAll('.card-head b'), (b) => b.textContent === 'Other peaks');
-          if (peaks || (lim && lim.querySelector('.own-limit .verdict')) || $('#tiles .pc')) throw new Error('the run line names ' + lineRun + ' while run ' + r.runId + '’s ' + (peaks ? 'other peaks' : $('#tiles .pc') ? 'cards' : 'limit verdict') + ' are shown');
+      // (each answer of the page held here until the moment between two runs has been looked at: never left to chance)
+      const get = QA.get;
+      let pending = Promise.resolve();
+      QA.get = (p, q) => (/\/results\/thd$/.test(p) ? pending.then(() => get(p, q)) : get(p, q));
+      try {
+        for (let k = 0; k < 4; k++) {
+          const to = ids[k % 2];
+          pending = new Promise((r) => { release = r; });
+          QA.post('/api/v1/runs/' + to + '/open', { wait: false });
+          await until('run ' + to + ' named', () => QA.S.server.current.thd === to);
+          for (let i = 0; i < 3; i++) {
+            await frame();
+            QA.renderNow && QA.renderNow();
+            const lineRun = (/\bRun (r\d+)/.exec(($('#titlebar .sub') || {}).textContent || '') || [])[1] || null, r = QA.S.results.thd;
+            n++;
+            if (!lineRun || !r || r.runId === lineRun) continue;
+            between++;
+            const st = shown('steps'), lim = shown('moreLimits');
+            const peaks = st && Array.prototype.some.call(st.querySelectorAll('.card-head b'), (b) => b.textContent === 'Other peaks');
+            if (peaks || (lim && lim.querySelector('.own-limit .verdict')) || $('#tiles .pc') || $('#graphHead [data-set="thd.view"]')) throw new Error('the run line names ' + lineRun + ' while run ' + r.runId + '’s ' + (peaks ? 'other peaks' : $('#tiles .pc') ? 'cards' : $('#graphHead [data-set="thd.view"]') ? 'views' : 'limit verdict') + ' are shown');
+          }
+          release();
+          await until('run ' + to + ' drawn', () => (QA.S.results.thd || {}).runId === to && $('#tiles .pc'));
         }
+      } finally {
+        QA.get = get;
+        if (release) release();
       }
+      if (between < 4) throw new Error('only ' + between + ' moments between two runs looked at');
       await QA.post('/api/v1/runs/' + was + '/open', { wait: false });
       await until('the run on show again', () => (QA.S.results.thd || {}).runId === was && $('#tiles .pc'));
       return n + ' moments looked at, ' + between + ' between two runs';

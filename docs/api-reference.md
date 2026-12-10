@@ -84,7 +84,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). It waits while its recording is being read (an analysis again, a DAC tone's spectrum, the spectrum's columns for another axis); ?wait=0 answers at once with what is to hand, reading: what is being read and for what. |
 | POST | `/api/v1/results/{measurement}/analysis` | `mode`, `wait` | How a page built on its presentation (Level & distortion) shows its run on show: {mode: "as measured" (its stored results and grade) or "analysed again" (under today's analysis settings), wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them. |
 | GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display). |
-| GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
+| GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them (?wait=0: at once, as GET /results?wait=0). |
 | GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now/measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv). |
 | POST | `/api/v1/compare/{measurement}/save` | `runs`, `analysis` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?, analysis?: now/measured}. |
 | GET | `/api/v1/results/{measurement}/plot.png` |  | A PNG of the run on show: ?view=&width=&height=&theme=; a DAC run that played several tones: ?stimulus= (the default tone by default), ?fitted=1 (its fitted tones as stems). |
@@ -918,7 +918,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `set_by_recipe` | 409 | … was set by a recipe’s step: change it |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | What was playing could not be confirmed stopped within |
-| `still_reading` | 503 | Run …'s recording is still being read: ask again shortly. |
+| `still_reading` | 503 | The run on show's recording is still being read after |
 | `superseded` | 409 | A newer request of the same kind for this page took this one's place |
 | `too_big` | 400 | That file is too big to read. |
 | `too_large` | 413 | Request body too large. |

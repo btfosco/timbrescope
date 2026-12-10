@@ -40,7 +40,9 @@
   // measured through, where it kept one (its levels were read at the analyzer's inputs; the gain taken off is its own)
   QA.drawSettings = (page, r) => {
     const S = (QA.settings() || {})[page];
-    const w = r && !r.live && r.analysis === 'as measured' ? r.measuredWith : null, own = w && typeof w.extGain === 'number' ? w.extGain : null;
+    // (the external gain the program says this run's figures are drawn with: its own shown as measured, 0 dB where it
+    // kept none, today's analysed again; the cards, the readings, the headline and the picture take the same)
+    const own = r && !r.live && typeof r.extGainShown === 'number' ? r.extGainShown : null;
     if (!S || own === null || own === (+S.extGain || 0)) return S;
     return Object.assign({}, S, { extGain: own });
   };
@@ -50,7 +52,7 @@
     const out = [], S = (QA.settings() || {})[page] || {}, res = r && r.results;
     if (!r || !r.runId || !res || QA.isGeneric(res)) return out;
     const w = r.measuredWith;
-    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'External gain: today’s, ' + QA.sg(+S.extGain, 1) + ' dB', tip: 'This run kept no external gain: its levels use today’s', topic: 'extgain' });
+    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'External gain: none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed: nothing was taken off its levels', topic: 'extgain' });
     if (S.units === 'W' && !('loadOhms' in res) && QA.loadOhms() > 0) out.push({ text: 'Watts into today’s load, ' + QA.ohms(QA.loadOhms()), tip: 'This run kept no load: its watts use today’s', topic: 'units' });
     return out;
   };

@@ -3671,48 +3671,51 @@ its other pages, Stop and every other request answer meanwhile: an analysis agai
 again now", or an analysis setting, a correction or weighting curve, the mains frequency or a setup changed while the
 page shows its run analysed again), a DAC tone's spectrum drawn from its raw capture, a spectrum's columns for today's
 frequency axis, a zoomed stretch (`GET /results/{m}/spectrum`) and a run laid over the graph analysed as the page is set
-(`GET /runs/{id}/results`). Each such read has an identity (what it fills, the run, what it is for and the settings it
-is read with): the same read asked again joins the one at work; a newer one of the same kind for the same page (or the
-same overlay) waits for the one at work and takes the place of any still waiting, whose result is then dropped, so
-changes made quickly never pile up and an older result never lands over a newer one. Opening another run, "Show as
-measured" and another project drop the run's analysis again. The state's `reading` lists the reads at work; when one
-brings its page something, the page's stamp moves.
+(`GET /runs/{id}/results`). Each such read has an identity (what it fills, the project, the run, what it is for and the
+settings it is read with): the same read asked again joins the one at work. One read is at work for a page (or an
+overlay) at a time; a newer one waits for it and takes the place of any still waiting, which ends at once, and the
+result of the one at work is then dropped: changes made quickly never pile up and an older result never lands over a
+newer one. A unit or another setting that is only drawn moves nothing of a read. Opening another run, "Show as
+measured", a run sent to the Trash, another project and quitting drop the reads they make unwanted: nothing of them is
+shown, listed or kept. While a measurement captures, a read waits before it starts (the capture and its timing come
+first). The state's `reading` lists the reads at work and waiting (an analysis's `keys`: the settings it applies); when
+one brings its page something, the page's stamp moves.
 
-What a program reads differently:
+What a script written for 0.17.1 meets, and what to do:
 
-- **`GET /api/v1/results/{m}` waits for a read of its run's recording, as it always waited** (it never answered
-  before what it needed was worked out): a script that changes an analysis setting and then asks for the results gets
-  the run analysed again under the new settings, as before. What changed is where the wait is: `PATCH /settings`, a
-  curve or a setup applied no longer waits for the page's run to be analysed again (it answers at once; the analysis
-  is under way, `reading` says so; the page's stamp moves at once, and again when the analysis is in), and the wait
-  is in the next `GET /results/{m}`, with the lock released. While "Analyse again now" is at work, `GET /results/{m}`
-  used to answer at once with the run as measured; it now waits for the analysis too.
-  **`?wait=0`** (the window's) answers at once with what is to hand: while the run is analysed again, the last
-  analysis (`analysis: "analysed again"`) or the run as measured (`"as measured"`), with `reading [{for, run, state,
-  since}]` saying what is being read; a DAC run's `display` left out till its spectrum is in; Level & distortion's
-  stored columns on the axis they were made for (`drawnAgain` false) till today's are in. Fetch it again when the
-  page's stamp moves.
-- `readFailed`: why the last analysis again of the run on show failed (the last good analysis, or the run as
-  measured, stays on show). Before, the page fell back to as measured and the state's `error` said it; `error` no
-  longer says it.
-- `POST /api/v1/results/{m}/analysis {mode: "analysed again"}`: a second request while one is at work joins it (before:
-  409 `busy`); with the same settings both answer the same analysis. `wait: false` answers at once (`reading` says it
-  is under way); left out or true, it answers once the analysis is in, as before (409 `no_recording` where the
-  recording can't be read). `"as measured"` drops an analysis at work.
-- `POST /api/v1/runs/{id}/open {wait?: false}`: answered at once, as `GET /results/{m}?wait=0`; left out, as before.
-- `GET /api/v1/runs/{id}/results` (an overlay) answers, as before, once the run is analysed; if the page's analysis
-  settings change while it waits, it answers with the run analysed under the newer ones (today's), not the older.
-- `GET /api/v1/results/{m}/spectrum`: a zoom asked while another zoom of the same page still waits to be read may be
-  answered 409 `superseded` ("a newer request of the same kind for this page took this one's place"): ask again if it
-  is still wanted. One request at a time is never superseded.
-- `measuredWith {extGain}` (pages with an external gain): the external gain the run on show was measured through, dB;
-  `null` where the run kept none (an older run): the window then draws it with today's and says so in the run's flags
-  ("External gain: today's"). Shown as measured, Level & distortion's run is drawn with its own (before: today's).
-  Noise & hum's cards and graph take 0 dB for a run that kept none.
-- `POST /api/v1/selftest/reads {hold}` (the client's `selftest_hold_reads`): the self-test's hook (refused, 409 `not_a_self_test`, unless the app runs its
-  self-test): while held, a read's result waits before it is shown, so the window can be watched meanwhile.
+- **The second "Analyse again now" joins the first** (0.17.1: 409 `busy`): both answer the same analysis. Nothing to do.
+- **`GET /results/{m}` waits while the run on show is analysed again**, "Analyse again now" included (0.17.1 answered
+  at once, as measured, during "Analyse again now"; after a changed setting, `PATCH /settings` itself waited). A script
+  that changes a setting and then asks for the results gets the new analysis, as before. It waits at most
+  `READ_WAIT_S` (600 s), then answers 503 `still_reading` (never the answer from before the wait): ask again.
+  `?wait=0` (the window's) answers at once with what is to hand: the last analysis or the run as measured, `reading`
+  saying what is read; a DAC run's `display` left out till its spectrum is in; Level & distortion's stored columns on
+  their own axis (`drawnAgain` false) till today's are in. `GET /results/{m}/readings` takes `?wait=0` too.
+- **The stamp moves twice**: when the run on show is to be analysed again, and when the analysis is in. A script that
+  follows the stamps fetches twice; the first answer waits for the second unless `?wait=0`.
+- **A failed analysis again is in the results, not in the state's `error`**: `readFailed` (why) and `readFailedKeys`
+  (the settings it could not apply); the earlier analysis, or the run as measured, stays on show and is said so.
+  `POST /results/{m}/analysis` that could not read the recording answers 409 `no_recording`, whatever earlier analysis
+  is still shown.
+- **A zoom can answer 409 `superseded`** where another zoom of the same page was asked before it was read: ask again
+  if it is still wanted. One request at a time is never superseded. A zoom asked while another project is opened
+  answers 409 `project_changed`.
+- `POST /api/v1/results/{m}/analysis {wait: false}` and `POST /api/v1/runs/{id}/open {wait: false}` answer at once, as
+  `GET /results/{m}?wait=0`; left out, as before.
+- `GET /api/v1/runs/{id}/results` (an overlay) answers once the run is analysed; if the page's analysis settings or
+  limits change while it waits, it answers with the run analysed under the newer ones and graded with the newer limits
+  (one set, never a mix). Its `extGainShown` is the external gain its figures are drawn with (its own as measured).
+- **External gain, one truth**: `extGainShown` is the external gain the run on show's figures are drawn and said
+  with everywhere (cards, the spectrum, Bands, the headline, `/readings`, a picture): its own shown as measured, 0 dB
+  where it kept none (made before the setting: nothing was taken off its levels), today's analysed again.
+  `measuredWith {extGain}` is what the run kept (`null`: none). Level & distortion's Level card is less that gain (in
+  0.17.1 the card was at the analyzer's inputs while the spectrum took today's gain off).
+- `POST /api/v1/export/png` waits as `GET /results` does while the run on show is read.
+- `POST /api/v1/selftest/reads {hold}` (the client's `selftest_hold_reads`): the self-test's hook (refused, 409
+  `not_a_self_test`, unless the app runs its self-test): while held (60 s at most, let go at the self-test's end), a
+  read's result waits before it is shown.
 
-The command-line client (`app/client.py`) asks as before and gets the same answers.
+The command-line client (`app/client.py`) sends what it sent; the answers differ only as listed above.
 
 ### A spectrum at full resolution
 

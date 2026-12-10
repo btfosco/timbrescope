@@ -477,6 +477,8 @@
     if (!QA.isMeas(page)) return;
     const key = resultsKey(QA.S.server, page);
     if (QA.S.resultsKey[page] === key || inflight[page] === key) return;
+    if (gaveUp[page] === key) return;                // (five tries failed for this very selection: asked again only once it changes)
+    if (gaveUp[page] !== undefined) { delete gaveUp[page]; retries[page] = 0; }     // (a new selection: its own five tries)
     inflight[page] = key;
     const cur = QA.S.server.current[page], failed = QA.S.resultsFailed || (QA.S.resultsFailed = {});
     try {
@@ -497,7 +499,8 @@
       QA.S.resultsKey[page] = key;
       delete failed[page];
       // (the readings' names, for the limits: the check page draws nothing of them, so it is not drawn again for them)
-      if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; if (page !== 'dac') QA.render(); } }).catch(() => {});
+      // (asked without waiting: never a request held on a read, so quick changes can't take every connection)
+      if (r.results) QA.get('/api/v1/results/' + page + '/readings', { wait: 0 }).then((rd) => { if (QA.S.resultsKey[page] === key) { QA.S.readings[page] = rd; if (page !== 'dac') QA.render(); } }).catch(() => {});
     } catch (e) {
       QA.report('results', e); failed[page] = cur;      // the page says the run couldn't be read, and asks again shortly
       askAgain(page, cur, failed);
@@ -506,12 +509,12 @@
     if (inflight[page] === key) delete inflight[page];
     QA.render();
   }
-  const retries = {};
+  const retries = {}, gaveUp = {};
   // one limit for asking again, whatever the reason: five times, a little later each time, while the page is on show
   // and its results are not yet the selection's; past it, the page says the run could not be read
   const askAgain = (page, cur, failed) => {
     const n = (retries[page] = (retries[page] || 0) + 1);
-    if (n > 5) { failed[page] = cur; return; }
+    if (n > 5) { failed[page] = cur; gaveUp[page] = resultsKey(QA.S.server, page); return; }
     setTimeout(() => { if (QA.S.server && QA.S.server.view && QA.S.server.view.page === page && QA.S.resultsKey[page] !== resultsKey(QA.S.server, page)) syncResults(page); }, 500 * n);
   };
   QA.askAgainLimit = 5;
@@ -539,7 +542,7 @@
       q.run = r.runId;                                    // the run this zoom belongs to, never whichever is on show by then
       const z = await QA.get('/api/v1/results/' + page + '/spectrum', q);
       if (QA.zoomDataKey(page) === key) { QA.S.zoomData[page] = { key, sp: z.spectrum }; QA.graph.invalidate(); }
-    } catch (e) { QA.S.zoomData[page] = { key, sp: null }; }
+    } catch (e) { if (QA.zoomDataKey(page) === key) QA.S.zoomData[page] = { key, sp: null }; }      // (a late refusal never wipes a newer zoom)
     if (zoomBusy[page] === key) delete zoomBusy[page];
     QA.render();
   }
@@ -554,7 +557,8 @@
     const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
     if (!ov.length || !st.current[page]) { delete QA.S.compare[page]; return; }
     const mode = (st.analysisMode || {})[page] || null;               // the server's: the mode of the run on show now
-    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov, resultsKey(st, page), mode]);   // as the page shows its run
+    // (as the page shows its run; a read of the run on show landing is not a change of the table: its stamp less that)
+    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov, overlayKey(st, page), mode]);
     const c = QA.S.compare[page];
     if (c && c.key === key) return;
     QA.S.compare[page] = { key, t: null };          // the previous selection's table is not shown under this one
@@ -593,13 +597,15 @@
     const key = overlayKey(st, page);
     (st.overlays[page] || []).forEach((id) => {
       const o = QA.S.overlayData[id];
+      if (o && o.key === key && o.loading && o.loading !== key) delete o.loading;     // (back to what it holds: a later reply is stale)
       if (o && (o.key === key || o.loading === key)) return;
       QA.S.overlayData[id] = Object.assign({}, o || {}, { loading: key });
       // an overlay as the page shows its own run: as measured, or analysed again
       QA.get('/api/v1/runs/' + id + '/results', mode === 'as measured' ? { analysis: 'measured' } : undefined).then((r) => {
-        if (QA.S.overlayData[id] && QA.S.overlayData[id].loading !== key) return;          // a reply for a mode since left
-        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results,
-          why: r.results ? null : r.noResults ? 'it kept no results' : 'nothing in it to draw' };
+        // a reply for a key since left (another mode, a setting changed, or changed back meanwhile) is dropped
+        if (!QA.S.overlayData[id] || QA.S.overlayData[id].loading !== key || overlayKey(QA.S.server, page) !== key) return;
+        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results, eg: typeof r.extGainShown === 'number' ? r.extGainShown : null,
+          why: r.results ? null : r.noResults ? 'its record keeps only its summary figures, no curves' : 'nothing in it to draw' };
         QA.graph.invalidate();
         QA.render();
       }).catch((e) => {                                  // said in the legend; asked again when the page changes

@@ -377,7 +377,7 @@
     const pres = QA.present && QA.present.of(page);
     // the mode on show, beside the run (its flags: the line under); while it is analysed again, that (what is shown
     // meanwhile is said over the cards)
-    if (pres) parts.push(QA.readingOf(page, 'analysis', r.runId) ? 'being analysed again' : pres.mode.analysis);
+    if (pres) parts.push(QA.readingOf(page, 'analysis', r.runId) ? 'being analysed again' : r.readFailed && pres.mode.analysis === 'analysed again' ? 'analysed again before the last change' : pres.mode.analysis);
     if (pres && QA.olderVersion(pres.appVersion)) parts.push('saved by version ' + pres.appVersion);    // (an earlier version's run, either source)
     if ((run.flags || []).length && !pres) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
@@ -454,7 +454,7 @@
       // (the four pages only the analyzer's generator plays: an empty run's one offer is under its run line, said once;
       // on a converter project no limit applies to them)
       const four = QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0;
-      if ((QA.S.results[page] || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Analyse again now</button>`);
+      if ((QA.resultsOn(page) || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Analyse again now</button>`);
       if (!(four && QA.present.elsewhere(page))) notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -708,7 +708,7 @@
   // -- the harmonics table: every harmonic to H20, both channels, with phase ---------------------------------------------------------
   // A stretch of the run's first block on its own (Envelope view, Spectrum of this stretch): its spectrum and waveform, small
   function stretch(page) {
-    const st = QA.S.stretch, r = QA.S.results[page];
+    const st = QA.S.stretch, r = QA.resultsOn(page);
     if (!st || st.page !== page || !r || st.run !== r.runId) return '';
     const p = st.p, lv = ['L', 'R'].map((c) => c + ' ' + sg(p.levels[c], 1) + ' dBV').join(' · ');
     return `<div class="card-head"><b>The stretch from ${m(p.from, 2)} to ${m(p.to, 2)} ms</b>${QA.infoBtn('stretch', 'About a stretch')}<span class="muted num" style="font-size: 12px">${p.frames} frames · ${esc(p.window)} window · bins ${m(p.binHz, 2)} Hz apart · ${esc(lv)}</span><span class="grow"></span><button type="button" class="small-btn" data-act="stretch-close" title="Put the stretch away">Close</button></div>`
@@ -717,7 +717,7 @@
 
   // The dBV columns of the harmonics and other peaks tables come from the results, at the analyzer's inputs: with an External
   // gain on the page (taken off its level reading and graph only) the table's head says so
-  QA.atInputsOf = (page) => { const g = (QA.settings() || {})[page] || {}; return isFinite(g.extGain) && g.extGain ? ' · dBV at the analyzer’s inputs' : ''; };
+  QA.atInputsOf = (page) => { const g = QA.drawSettings(page, QA.resultsOn(page)) || {}; return isFinite(g.extGain) && g.extGain ? ' · dBV at the analyzer’s inputs' : ''; };
   function harmonics(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.resultsOn(page);
@@ -864,7 +864,7 @@
     const ownWord = (pass) => { const w = QA.present && QA.present.gradeWord ? QA.present.gradeWord(page) : null; return w && (w === 'FAIL') === !pass ? w : pass ? 'PASS' : 'FAIL'; };
     const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((r || {}).present || {}).grade || {}).rule || v.metric : '';
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
-      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`
+      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Analyse again now grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
@@ -877,13 +877,14 @@
     if (!ov.length || !st.current[page] || (QA.S.live && QA.S.live.measurement === page) || !c || !c.t || c.t.runs.length < 2) return '';
     const t = c.t, n = t.runs.length, two = t.delta === 'difference';
     const grid = 'grid-template-columns: minmax(150px, 1.6fr) repeat(' + (2 * n + 2) + ', minmax(84px, 1fr))';
+    const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
     const head = `<div class="table-head num" style="${grid}"><span>Reading</span>`
-      + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + r.summary : '') + (r.note ? ' · ' + r.note : ''))}">${ch} · ${esc(r.label)}${r.note ? ' (as measured)' : ''}</span>`).join('')
+      + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + said(r.summary) : '') + (r.note ? ' · ' + r.note : ''))}">${ch} · ${esc(r.label)}${r.note ? ' (as measured)' : ''}</span>`).join('')
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
     const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${esc(d || '—')}</span>`;
-    const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
     const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(said(r.shown || r.reading))}</span>`
-      + r.L.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
+      // (each run's own stored words through the page's rules, as every page says them: no clause numbers, no codes)
+      + r.L.map((x) => `<span>${esc(x ? said(x) : '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x ? said(x) : '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
     return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
   }

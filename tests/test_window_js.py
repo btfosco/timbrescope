@@ -4169,3 +4169,54 @@ def test_an_earlier_dac_sweep_is_laid_on_a_dac_sweep_where_both_have_the_view_an
     other = _laid(tmp, c, ctl, "tvf", main, {"r0091": analogue})
     assert _ov(other) == [] and other["left"] == [{"id": "r0091", "why": "not a DAC run"}]
     assert "nothing to draw in this view: not a DAC run" in other["head"]
+
+
+def _dac_sweeps(ctl):
+    """Two DAC frequency sweeps of the words fixtures in a DAC project, the first on show: (ids, results on show)."""
+    import gzip
+    from app import engine as E
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    ctl.new_project("DAC sweeps", {"dut": "none"})
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer"}})
+    ids = []
+    for f in ("words_wc_tvf", "sweep_dc_tvf"):
+        rec = json.load(gzip.open(here / (f + ".json.gz"), "rt", encoding="utf-8"))
+        ids.append(ctl.session.add_run("tvf", rec["settings"], E.Raw("tvf", 192000, {}), rec["results"], rec.get("verdict"))["id"])
+    ctl.open_run(ids[0])
+    return ids, ctl.results("tvf")
+
+
+def test_every_tick_of_a_dac_sweep_s_axes_has_the_decimals_its_step_needs(app):
+    """The saved-runs fix round: a THD+N axis in steps of 0.5 dB labelled three ticks "−116". Every view of a DAC sweep is
+    drawn, and no two ticks of an axis read alike."""
+    c, ctl, tmp = app
+    ids, main = _dac_sweeps(ctl)
+    body = ("QA.S.results.tvf = " + json.dumps(main) + "; QA.S.server.view.page = 'tvf'; QA.S.server.current.tvf = " + json.dumps(ids[0]) + ";"
+            " var out = []; (main_views = (QA.S.results.tvf.present.views || []).map(function (v) { return v.id; })).forEach(function (v) {"
+            "  QA.present.choose('tvf', v); document.getElementById('plot').clientWidth = 0; QA.graph.invalidate(); QA.graph.render('tvf'); var M = QA.graph.model();"
+            "  if (!M || !M.y || !M.y.ticks) return; out.push({ view: v, y: M.y.ticks.map(function (t) { return t.label; }).filter(Boolean), x: (M.x.ticks || []).map(function (t) { return t.label; }).filter(Boolean) }); });"
+            " return out;")
+    got = run(tmp, c, ctl, body)
+    assert len(got) >= 3, got
+    for g in got:
+        assert len(set(g["y"])) == len(g["y"]), g
+        assert len(set(g["x"])) == len(g["x"]), g
+
+
+def test_runs_side_by_side_of_two_dac_sweeps_say_a_whole_run_s_departures_once_and_in_the_page_s_words(app):
+    """The saved-runs fix round: laid over a DAC sweep, an earlier sweep brought the runs side by side, which repeated
+    "departs from" three times under every reading with the stored clause numbers ("AES17 4.2: ..."). A departure the
+    readings carry alike is one row, at the end; every cell is said in the page's words."""
+    from app import compare as CP
+    c, ctl, tmp = app
+    ids, main = _dac_sweeps(ctl)
+    t = ctl.compare("tvf", [ids[1], ids[0]], "measured")
+    deps = [r for r in t["rows"] if str(r["reading"]).strip() == "departs from"]
+    whole = [r for r in t["rows"] if r["reading"] == CP.EVERY_READING]
+    assert whole and len(deps) < 3, (len(deps), len(whole))
+    body = ("QA.S.server.view.page = 'tvf'; QA.S.server.current.tvf = " + json.dumps(ids[0]) + "; QA.S.server.overlays.tvf = [" + json.dumps(ids[1]) + "];"
+            " QA.S.results.tvf = " + json.dumps(main) + "; QA.S.compare.tvf = { key: 'k', t: " + json.dumps(t) + " }; return QA.pages.compare('tvf');")
+    html = run(tmp, c, ctl, body)
+    assert "Departs from the standard, for the whole run" in html
+    assert not re.search(r"AES17 \d+(\.\d+)+", html), re.search(r".{40}AES17 \d+(\.\d+)+.{40}", html).group(0)
+    assert CP._delta(["0 %: 1 average", "0 %: 1 average"]) == "+0 %"           # (a colon ends the unit)

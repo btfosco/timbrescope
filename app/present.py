@@ -523,15 +523,18 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return "limited by the analyzer", f"only {margin}: part of it is the analyzer's"
         return "measured", margin
 
-    # Level
+    # Level: less the external gain the page draws this run with (extGainShown: the spectrum, Bands, Detail, the headline
+    # and the readings take the same off)
+    eg = float(got.get("extGainShown") or 0.0) if _ok(got.get("extGainShown")) else 0.0
     per = {}
     for c in "LR":
         x = C.get(c) or {}
-        if clipped and _ok(x.get("level")):
-            per[c] = cell(x["level"], ">" + _m(_outward(x["level"], 3, False), 3), "dBV", "level", bound=">", standing="clipped",
+        lv = x["level"] - eg if _ok(x.get("level")) else None
+        if clipped and lv is not None:
+            per[c] = cell(lv, ">" + _m(_outward(lv, 3, False), 3), "dBV", "level", bound=">", standing="clipped",
                           why="at least: " + CLIPPED_WHY)
-        elif _ok(x.get("level")):
-            per[c] = cell(x["level"], _m(x["level"], 3), "dBV", "level", standing="measured")
+        elif lv is not None:
+            per[c] = cell(lv, _m(lv, 3), "dBV", "level", standing="measured")
         else:
             per[c] = dash(reason(x, c, "level") or "no reading")
     figures.append(_figure("level", "Level", per, True, 1, stim_id))
@@ -730,8 +733,11 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         k["bears"] = [f["id"] for f in figures if f["id"] in k["affects"]]
     missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("standing") == "not measured" for x in f["per"].values())]
-    return {"source": "analogue", "stimuli": stimuli, "views": _analogue_views(res), "figures": figures,
-            "missing": missing, "checks": checks}
+    out = {"source": "analogue", "stimuli": stimuli, "views": _analogue_views(res), "figures": figures,
+           "missing": missing, "checks": checks}
+    if eg:                                             # (what every level card is read against, said once above them)
+        out["pageNote"] = f"Levels are the device's: the analyzer's readings less the {_sg(eg, 1)} dB external gain."
+    return out
 
 
 def _hz(f: Optional[float]) -> str:
