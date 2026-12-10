@@ -86,7 +86,7 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     head = top(col)
     assert text(head).startswith("5 settings changed since this run")
     # where the five are: two marked on their rows and two in folded panels (their heads count them), one set elsewhere
-    assert re.search(r'<div class="chg-say">4 marked on their rows \(2 in folded sections\) · 1 set on another page:</div>', head)
+    assert re.search(r'<div class="chg-say">4 on their rows \(2 folded\) · 1 on another page:</div>', head)      # (shorter words, 0.17.1)
     assert '<button type="button" class="chg-go" data-act="chg-show"' in head        # the count shows the next changed row
     marked = set(re.findall(r'data-chg="([^"]+)"', col))
     folded = [int(n) for n in re.findall(r'<span class="fold-count"[^>]*>(\d+) (?:applied|changed|for next run|not applied)</span>', col)]
@@ -246,7 +246,7 @@ def test_a_page_not_read_on_a_dac_project_counts_its_changes_on_the_line_that_fo
     st["changes"]["fr"] = {"run": [item("fr", "start", 10.0), item("fr", "stop", 20000.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('fr');", st, c.schema(), {})
     assert text(top(col)).startswith("2 settings changed since this run") and "data-chg-top" not in col
-    assert "All marked on their rows (2 in folded sections)." in text(top(col))     # (folded under its line, counted there)
+    assert "All on their rows (2 folded)." in text(top(col))     # (folded under its line, counted there)
     summary = col.split("<summary>", 1)[1].split("</summary>")[0]
     assert summary.startswith("Not used on a DAC project") and ">2 for next run</span>" in summary
     assert set(re.findall(r'data-chg="([^"]+)"', col)) == {"fr.start", "fr.stop"}
@@ -254,16 +254,17 @@ def test_a_page_not_read_on_a_dac_project_counts_its_changes_on_the_line_that_fo
 
 MIXES = [
     # (changes, folded, the line under the count, rows marked, rows in the card)
-    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "Marked on its row.", 1, 0),
-    ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {}, "All marked on their rows.", 2, 0),
+    # (the line under the count in shorter words since 0.17.1, so it stays on one line in the narrow column)
+    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "On its row.", 1, 0),
+    ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {}, "All on their rows.", 2, 0),
     ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True},
-     "All marked on their rows (1 in a folded section).", 2, 0),
-    ({"run": [], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True}, "Marked on its row (in a folded section).", 1, 0),
+     "All on their rows (1 folded).", 2, 0),
+    ({"run": [], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True}, "On its row (folded).", 1, 0),
     ({"run": [item("analyzer", "rate", 48000), item("path", "pad", 0.0)], "applied": []}, {}, None, 0, 2),
     ({"run": [item("thd", "freq", 1000.0), item("analyzer", "rate", 48000), item("path", "pad", 0.0)], "applied": []}, {},
-     "1 marked on its row · 2 set on other pages:", 1, 2),
+     "1 on its row · 2 on other pages:", 1, 2),
     ({"run": [item("thd", "freq", 1000.0), item("thd", "release", "Off")], "applied": []}, {},
-     "1 marked on its row · 1 with no row in this column:", 1, 1),
+     "1 on its row · 1 with no row here:", 1, 1),
 ]
 
 
@@ -301,7 +302,7 @@ def test_a_setting_with_no_row_here_says_where_it_is_set(app):
     words = text(top(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})))
     # (Bands per octave has a control, shown with the graph on Bands: hidden by a choice, said so and no more)
     assert "No control showing now" in words and "Set by a recipe or a script (no control in the window)" in words
-    assert "0 marked" not in words and "marked on" not in words                    # none on rows: the list alone
+    assert "0 on" not in words and " on its row" not in words and " on their rows" not in words      # none on rows: the list alone
 
 
 def test_undo_all_says_when_it_moves_the_readings_and_one_change_has_its_undo_named_so(app):
@@ -414,7 +415,7 @@ def test_the_project_analyzer_and_signal_path_pages_mark_as_before(app):
     for p, g in (("analyzer", "settle"), ("signal", "chan"), ("session", "load")):
         col = ans[p]
         assert "chg-box" not in col and "was-undo" not in col and "data-chg" not in col and "Run on show" not in col and "This run" not in col, p
-        assert re.search(r'<span class="tag run" tabindex="0" data-tip="Changed since a run on show: its next run uses it"[^>]*>Next run</span>', col), p
+        assert re.search(r'<span class="tag run" tabindex="0" data-tip="Changed since this run: the next run uses it"[^>]*>Next run</span>', col), p
 
 
 # -- the closing patch ---------------------------------------------------------------------------------------------------
@@ -448,7 +449,7 @@ def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_
     st["settings"]["dac"]["level"] = -3.0
     st["changes"]["dac"] = {"run": [item("dac", "level", -1.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('dac');", st, c.schema(), {})
-    assert "Marked on its row (in a folded section)." in text(top(col))
+    assert "On its row (folded)." in text(top(col))
     summary = col.split('<details class="row-unused"><summary>', 1)[1].split("</summary>")[0]
     assert summary.startswith("Not read by the check") and ">1 for next run</span>" in summary
     # an analogue run's weighting changed, the source then switched to test files: its panel folds as not used by a

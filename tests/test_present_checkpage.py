@@ -442,7 +442,7 @@ def test_a_row_s_word_is_the_one_the_run_stored_its_reason_beside_it():
     p = pres("dc_clean")
     cont = next(x for x in p["summary"]["rows"] if x["family"] == "continuity")
     assert cont["labelWord"] == "inconclusive" and cont["found"] == "no break in 17 of 30 records"
-    assert cont["why"] == "10 could not show one frame, 3 none" and "several" not in cont["why"]
+    assert cont["why"] == "10 could not show one frame, 3 could show none" and "several" not in cont["why"]      # (0.17.1: never "3 none")
     rate = next(x for x in pres("dc_192k")["summary"]["rows"] if x["family"] == "rate")
     assert rate["labelWord"] == "inconclusive" and rate["why"] == "tone past the capture" and rate["do"].startswith("Capture at a higher rate")
     d = pres("dc_dsd")["summary"]["rows"]
@@ -868,7 +868,7 @@ def test_the_count_s_classes_a_played_check_missing_its_reading_and_a_procedure_
 
 def test_the_record_s_words_say_what_the_record_says():
     cont = next(x for x in pres("dc_clean")["summary"]["rows"] if x["family"] == "continuity")
-    assert cont["why"] == "10 could not show one frame, 3 none", cont["why"]
+    assert cont["why"] == "10 could not show one frame, 3 could show none", cont["why"]
     full = next(r_ for r_ in pres("dc_clean")["checkTable"]["run"] if r_["family"] == "continuity")["whyWords"]
     assert "10 could not show a slip of one frame; 3 could show no slip at all" in full, full
     sec = next(s_ for s_ in pres("dc_clean")["record"] if s_["title"] == "Clock")

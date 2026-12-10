@@ -90,10 +90,13 @@ def test_side_by_side_keeps_main_s_name_and_shows_the_direction_beside_it():
 
 # 5 -------------------------------------------------------------------------------------------------------------------------
 def test_the_plain_words_take_only_the_clause_numbers_the_program_writes():
-    got = _node("return ['Take (1.2.3.wav)', 'built by version 0.11.0', 'at 1.25 kHz (2.5.1)', '(5.5.3: or in words for it)',"
-                " '6.3.7 allows 500 Hz at most'].map(QA.present.plain);")
+    # (since 0.17.1 a number in brackets alone is taken out only where earlier releases wrote it as a section, from the
+    # list present.STORED_SECTIONS: a version alone in brackets, or a number no release wrote, stays)
+    got = _node("return ['Take (1.2.3.wav)', 'built by version 0.11.0', 'at 1.25 kHz (6.4.4)', '(5.5.3: or in words for it)',"
+                " '6.3.7 allows 500 Hz at most', 'saved by (1.0.0)', 'at 1.25 kHz (2.5.1)'].map(QA.present.plain);")
     assert got[0] == "Take (1.2.3.wav)" and got[1] == "built by version 0.11.0", got
     assert got[2] == "at 1.25 kHz" and got[3] == "(or in words for it)" and got[4].startswith("the standard allows"), got
+    assert got[5] == "saved by (1.0.0)" and got[6] == "at 1.25 kHz (2.5.1)", got
 
 
 # 6 -------------------------------------------------------------------------------------------------------------------------
@@ -134,7 +137,7 @@ def test_the_documented_gain_key_sorts_an_outside_source_s_response_column():
 
 # 9 -------------------------------------------------------------------------------------------------------------------------
 def test_a_crosstalk_sweep_limited_at_every_step_keeps_its_loopback_notice():
-    p = {"steps": {"head": ["Frequency", "Crosstalk", "Analyzer's loopback", "Margin over it", "Note"], "flags": [[], []],
+    p = {"steps": {"head": ["Frequency", "Crosstalk", "Analyzer's loopback", "Margin over loopback", "Note"], "flags": [[], []],
                    "said": ["1 kHz", "2 kHz"], "allRows": ["limited by the analyzer, both ways"]}}
     assert SW._own_notice(p), "no notice"
 

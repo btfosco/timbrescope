@@ -217,7 +217,7 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
     # the step that ran opens its run with its own analysis settings, not a later round's (the limits stay the project's)
-    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Put this step’s run on show, with its own analysis settings (the limits stay the project’s)"' in card
+    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Show this step’s run, with its own analysis settings (the limits stay the project’s)"' in card
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
@@ -968,7 +968,7 @@ def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app)
            "channels": {"L": {"worst": None, "worstIsBound": False, "under": -129}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
     # (changed on purpose: the crosstalk page is drawn from its run's presentation)
     f = SF.figures("xtalk", res)
-    worst = f["Worst"][0]
+    worst = f["Worst crosstalk"][0]
     assert "R→L — not read: no tone on the driven input" in worst, worst
     assert "L→R <−129 dB [below the noise] below the noise at every step" in worst, worst       # its standing the same as its words
     top = f["At 20 kHz"][0]
@@ -990,7 +990,7 @@ def test_a_crosstalk_sweep_whose_response_came_late_says_so_not_that_the_input_w
               " QA.report = function (where, e) { throw e; }; var t = '';"
               " document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk'); var M = QA.graph.model();"
               " return { t: t, cur: M.cursor(0.5).parts.map(function (p) { return p.t; }) };")
-    worst = SF.figures("xtalk", res)["Worst"][0]                     # (the page drawn from its run's presentation)
+    worst = SF.figures("xtalk", res)["Worst crosstalk"][0]                     # (the page drawn from its run's presentation)
     assert "L→R — not read: the response came too late" in worst, worst
     assert "R→L — not read: no tone on the driven input" in worst, worst                  # a silent input keeps its words
     cur = " | ".join(got["cur"])
@@ -1012,7 +1012,7 @@ def test_a_crosstalk_worst_where_no_one_tone_stands_clear_says_so_with_its_scatt
     q = dict(d, worst={"hz": 1000, "db": -130.0, "bound": True, "noneClear": True, "nearFloor": True, "spread": 1.6,
                        "reading": -133.0, "counted": 2})
     res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Stepped"}
-    worst = SF.figures("xtalk", res)["Worst"][0]                     # (the page drawn from its run's presentation)
+    worst = SF.figures("xtalk", res)["Worst crosstalk"][0]                     # (the page drawn from its run's presentation)
     assert "L→R <−116 dB [a bound] no one tone stands clear: the largest of 2 readings, ±0.4 dB each" in worst, worst
     assert "R→L <−130 dB [a bound] near the floor: the largest of 2 readings, ±2 dB each" in worst, worst
     assert not any("at 10 kHz" in x for x in worst), worst
@@ -1033,7 +1033,7 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     q = dict(d, at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
     # (changed on purpose: the crosstalk page is drawn from its run's presentation, each point's reason beside it)
     f = SF.figures("xtalk", {"directions": {"LR": d, "RL": q}, "level": -10})
-    one, ten, worst = f["At 1 kHz"][0], f["At 10 kHz"][0], f["Worst"][0]
+    one, ten, worst = f["At 1 kHz"][0], f["At 10 kHz"][0], f["Worst crosstalk"][0]
     # (changed on purpose in the fix round: the steps it lies between are named; a reading has one decimal, as every
     # reading on the page, near its floor too; only a bound is whole dB, rounded outward)
     assert one[0] == "L→R <−126 dB [a bound] a bound, from the steps either side", one
@@ -2602,7 +2602,7 @@ def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_giv
     t["runs"][0]["note"] = "As measured: analysed and graded on 19 Nov 2026 10:00, with the analysis settings and limits then in force"
     out = run(tmp, c, ctl, "QA.S.server.view.page = 'noise'; QA.S.compare.noise = { t: " + json.dumps(t) + " }; return QA.pages.compare('noise');")
     head = re.sub(r"<[^>]+>", " ", re.search(r'<div class="card-head">.*?</div>', out, re.S).group(0))
-    assert "then the run on show, each analysed as the page is set now" in head
+    assert "then this run, each analysed as the page is set now" in head          # (changed on purpose: "this run", 0.17.1)
     assert f"L · {t['runs'][0]['label']} (as measured)" in out and f"L · {t['runs'][1]['label']} (as measured)" not in out
     assert "the analysis settings and limits then in force" in out                 # the note, on its column's head
 

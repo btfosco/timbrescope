@@ -284,7 +284,7 @@ FORMERLY = {
     "deemphasis": "De-emphasis", "bitforbit": "Bit for bit", "staircase": "Staircase rises", "dsdprofile": "DSD profile",
     "procedure": "Each procedure ran", "limited": "Readings at a limit", "mute": "Silence played",
     "gate": "The clock's gate", "notbuilt": "Not built yet", "parts": "Every part read",
-    "clipped": "Input headroom", "thdthdn": "THD against THD+N", "window": "Window", "settled": "Tone settled",
+    "clipped": "Input headroom", "thdthdn": "THD against THD+N", "window": "Window", "settled": ("Tone settled", "Tone wanders"),
     "notch": "Notch", "leakage": "Leakage", "apart": "Harmonics apart", "range": "Range settled", "tone": "A tone to read",
     "bin": "Tone on a bin", "connected": "What is connected", "gain": "Gain", "heard": "Each input hears",
     "ratings": "Parts' ratings", "band": "The band read", "oob": "Above the band", "inpeak": "Input peak",
@@ -294,7 +294,7 @@ FORMERLY = {
 _CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the reading.")
 _THDTHDN = ("thdthdn", "THD read above THD+N", "THD counts harmonics past the band THD+N stops at.")
 _WINDOW = ("window", "Window changed for distortion", "The distortion readings were taken through another window.")
-_SETTLED = ("settled", "Tone wanders", "The tone's frequency moves within the analysis block.")
+_SETTLED = ("settled", "Tone’s frequency moves", "The tone's frequency moves within the analysis block.")
 _NOTCH = ("notch", "THD+N's notch differs", "THD+N's notch was widened, or departs from AES17's.")
 _LEAK = ("leakage", "Window leakage near the noise", "The tone's leakage through the window nears what is read.")
 _APART = ("apart", "Harmonics not resolved", "Harmonics too close to the tone or each other to read.")
@@ -523,7 +523,7 @@ INFO.update({
     "leakage": "Shown when the tone's leakage through the window comes near what THD+N and SNR read. Those figures are "
                "then in doubt, or not read at all; a window with lower side lobes or a tone on a bin reads them "
                "better.",
-    "apart": "Shown when the tone is too few FFT bins up, or spread too wide, for its harmonics to be told apart from "
+    "apart": "Shown when the tone lies too few FFT bins above 0 Hz, or spread too wide, for its harmonics to be told apart from "
              "it or from each other. THD and the harmonics are then not read; a larger or smaller FFT, as the row "
              "says, reads them.",
     "range": "After the analyzer leaves its +42 dBV range, its attenuator takes time to release. Confirmed when the tone "
@@ -846,8 +846,11 @@ def check_topics() -> Dict[str, Dict[str, Any]]:
     out = {}
     for fam, name in names.items():
         paras = [INFO[fam]]
-        if FORMERLY.get(fam) and FORMERLY[fam] != name:
-            paras.append(f"Earlier versions called this check “{FORMERLY[fam]}”.")
+        was = FORMERLY.get(fam)
+        if isinstance(was, tuple):                     # (more than one name before this one: each, in the order they came)
+            paras.append("Earlier versions called this check " + ", then ".join(f"“{w}”" for w in was) + ".")
+        elif was and was != name:
+            paras.append(f"Earlier versions called this check “{was}”.")
         out[topic(fam)] = {"hover": hover(fam), "title": name, "paras": paras}       # the hover line on the check's (i), wherever it is named
     return out
 
@@ -954,7 +957,8 @@ def stamp(res: Any, inp: Any) -> Any:
         # the procedure read
         part = code_in(c.name, parts) or only
         ch = f.get("channels") if isinstance(f.get("channels"), dict) else f
-        c.evidence = {"family": fam, "name": FORMERLY.get(fam, plain), "part": part,       # (as stored since 0.9.0)
+        was = FORMERLY.get(fam, plain)
+        c.evidence = {"family": fam, "name": was[0] if isinstance(was, tuple) else was, "part": part,       # (as stored since 0.9.0)
                       "stimulus": stimulus(part, parts[part], l1) if part in parts else None,
                       "channels": sorted(k for k in ("L", "R") if k in ch), "rows": rows(fam, f)}
     return res
@@ -1151,12 +1155,15 @@ def pilot_rows(f: Dict[str, Any]) -> List[List[str]]:
     return out
 
 
-def reading_name(key: str) -> str:
+def reading_name(key: str, labels: Optional[Dict[str, str]] = None) -> str:
     """A reading's plain name by its key's codes: its first code's name, a part as its level never named ("k1Thdn:t0"
-    reads "THD+N"); a key the registry doesn't know: "a reading of this run"."""
+    reads "THD+N"); a key the registry doesn't know: the label the run kept for that reading (`labels`, by its key's
+    first code), its method's words left out, else "a reading of this run"."""
     code = str(key).split(":")[0]
     if code in READINGS:
         return READINGS[code]
+    if labels and labels.get(code):
+        return re.sub(r"\s*\((?:by the method of|a reading of|after the method of)[^()]*\)", "", str(labels[code])).strip() or "a reading of this run"
     m = re.fullmatch(r"repeat:(\w+):(\d+)", str(key))            # one of the repeats, by what it read and its place
     if m:
         return f"{reading_name(m.group(1))}, reading {int(m.group(2)) + 1}"
@@ -1237,7 +1244,7 @@ REASONS = {
     # not checked: the recording was unusable
     "overloaded": _r("unusable", "input overloaded", "The analyzer's input was overloaded during this capture.",
                      "The analyzer's input was overloaded on this capture."),
-    "not-on-grid": _r("unusable", "not timed", "The DAC's clock was not timed, so this record was not read.",
+    "not-on-grid": _r("unusable", "DAC clock not timed", "The DAC's clock was not timed, so this record was not read.",
                       "The capture was not brought onto the DAC's grid."),
     "no-split": _r("unusable", "tones not separated", "The capture could not be split into tones and noise.",
                    "The capture could not be split into lines and noise."),
@@ -1255,7 +1262,7 @@ REASONS = {
                       "Use longer readings (Each reading lasts, on the DAC page)."),
     "no-circle": _r("unusable", "no circle fitted", "No circle could be fitted through the phases read.",
                     "No circle could be fitted through the phases read."),
-    "unreadable": _r("unusable", "capture unreadable", "The capture could not be read for this check.",
+    "unreadable": _r("unusable", "unusable for this check", "The capture could not be read for this check.",
                      "The capture could not be read for this check."),
     "part-unreadable": _r("unusable", "signal not analysed", "A signal played could not be analysed and is left out.",
                           "A part could not be analysed and is left out."),
@@ -1267,7 +1274,7 @@ REASONS = {
     "digest-differs": _r("unusable", "signal not as played", "The signal made again does not match what was played.",
                          "A part's signal made again does not match what was played."),
     # inconclusive
-    "under-noise": _r("inconclusive", "below noise", "No harmonic rose far enough above the noise to compare.",
+    "under-noise": _r("inconclusive", "harmonics below noise", "No harmonic rose far enough above the noise to compare.",
                       "No harmonic stood far enough over the noise to compare."),
     "bound": _r("inconclusive", "upper bound only", "The figure is known only as an upper bound.",
                 "The figure is known only as a bound."),
@@ -1625,7 +1632,7 @@ REASONS = {
     "no-lock": _r("failed", "not locked to DoP", "A DSD tone was not decoded, or lost lock for a moment.",
                   "A DSD tone was not decoded, or lost lock for a moment.",
                   "Play DoP untouched: no volume, mixing or resampling in the path."),
-    "decode-unproven": _r("missing", "noise over the stream's", "The decoded noise stands over the stream's own: cause not shown.",
+    "decode-unproven": _r("missing", "over the stream's noise", "The decoded noise stands over the stream's own: cause not shown.",
                           "The decoded tone's noise and distortion stand over the stream's own; whose they are is not shown."),
     "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",
                         "The decoded tone is at neither level a DSD-to-PCM offset gives: 0 or about −6 dB.",
@@ -1931,7 +1938,7 @@ def continuity_rows(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None)
     return out
 
 
-CONTINUITY_SHOWN = ["Tone", "Read on", "Channel", "Result", "Could show a slip of", "What was found"]
+CONTINUITY_SHOWN = ["Tone", "Input range", "Channel", "Result", "Smallest slip it could show", "What was found"]
 
 
 def continuity_shown(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -2013,12 +2020,23 @@ def _slip_words(s: float) -> str:
     return _text.num(s * 1e9, "ns") if s < 1e-6 else _text.num(s * 1e6, "µs") if s < 1e-3 else _text.num(s * 1e3, "ms")
 
 
-def own_rows(f: Dict[str, Any]) -> List[tuple]:
-    """The analyzer's own margin's evidence, a row a figure and channel: (its key, [reading, channel, standing])."""
+def own_rows(f: Dict[str, Any], labels: Optional[Dict[str, str]] = None) -> List[tuple]:
+    """The analyzer's own margin's evidence, a row a figure and channel: (its key, [reading, channel, standing]); a
+    reading the registry doesn't name, by the label the run kept for it (`labels`, by key)."""
     st = f.get("standings") if isinstance(f.get("standings"), dict) else {}
     said = f.get("standingWords") if isinstance(f.get("standingWords"), dict) else {}
-    return [(k, [reading_name(k.split("|")[0]) + _part_of(k), k.split("|")[1] if "|" in k else "", said.get(k) or v])
+    return [(k, [reading_name(k.split("|")[0], labels) + _part_of(k), k.split("|")[1] if "|" in k else "", said.get(k) or v])
             for k, v in st.items()]
+
+
+def reading_labels(res: Any) -> Dict[str, str]:
+    """The label a DAC run kept for each reading, by its key's first code (the first one kept for that code)."""
+    out: Dict[str, str] = {}
+    for p in (((res or {}).get("dac") or {}).get("results") or []) if isinstance(res, dict) else []:
+        for r in (p or {}).get("readings") or []:
+            if isinstance(r, dict) and r.get("key") and r.get("label"):
+                out.setdefault(str(r["key"]).split(":")[0], str(r["label"]))
+    return out
 
 
 def _part_of(key: str) -> str:

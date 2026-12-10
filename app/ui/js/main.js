@@ -77,14 +77,35 @@
   QA.HOLDERS = 'main, .checks, .pc, .notice, .detail, .tile';
   // a table's cell whose words run past its column into the next (a figure and its unit kept on one line, wider than
   // the column): the cell may break between two figures, never past its edge
+  // (and a cell of a table of the shared form, the checks', a card's Detail, every reading: its words held whole past its
+  // column's edge)
   QA.cellsOverflow = () => {
     const out = [];
-    document.querySelectorAll('.table-row').forEach((row) => Array.prototype.forEach.call(row.childNodes, (c) => {
-      if (c.nodeType !== 1) return;
+    const past = (c) => {
       const r = c.getBoundingClientRect(); if (!r.width || !r.height || (c.closest && c.closest('.sr'))) return;
       const cs = getComputedStyle(c); if (cs.overflowX !== 'visible') return;
       if (c.scrollWidth > c.clientWidth + 1) out.push('runs past its column: “' + c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) + '”');
-    }));
+    };
+    document.querySelectorAll('.table-row').forEach((row) => Array.prototype.forEach.call(row.childNodes, (c) => { if (c.nodeType === 1) past(c); }));
+    document.querySelectorAll('#tiles table td, #tiles table th, #pageExtra table td, #pageExtra table th').forEach(past);
+    return out;
+  };
+  // A bound with no figure ("<", "> —"), or a unit with no number before it, in a card or a table of the shared form
+  QA.boundsAndUnits = () => {
+    const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    document.querySelectorAll('#tiles .pc .trow').forEach((r) => {
+      if (!shown(r)) return;
+      const v = txt(r.querySelector('.tval')), u = txt(r.querySelector('.tunit'));
+      if (/^[<>≤≥]\s*(?:—)?$/.test(v)) out.push('a bound with no figure: “' + txt(r).slice(0, 50) + '”');
+      if (u && !/\d/.test(v)) out.push('a card with a unit and no number: “' + txt(r).slice(0, 50) + '”');
+    });
+    document.querySelectorAll('#tiles table td, #pageExtra table td').forEach((c) => {
+      if (!shown(c)) return;
+      const t = txt(c);
+      if (/^[<>≤≥]\s*(?:—)?$/.test(t)) out.push('a bound with no figure in a table: “' + txt(c.parentElement).slice(0, 60) + '”');
+      if (/^(?:dB(?:V|u|c|FS|r|A)?|[kMmµn]?(?:Hz|V|W|s|Ω)|%|ppm)$/.test(t)) out.push('a unit with no number in a table: “' + txt(c.parentElement).slice(0, 60) + '”');
+    });
     return out;
   };
   QA.offEdges = () => {
@@ -203,6 +224,11 @@
     }
     return out.filter((x, i, arr) => arr.indexOf(x) === i);
   };
+  // The self-test's reading of every page's figures (selftest.js), its rule for a page it opens: read where the page draws
+  // its figures; passed over ('skip') only where no run is on show and the page has nothing to draw without one; a page
+  // with a run on show and nothing of it read, or one that must be read with a run and has none, fails the step
+  QA.pageReadRule = (pg, cur, drawn, mustHaveRun) => (drawn ? 'read' : cur ? pg + ': run ' + cur + ' on show, nothing of it read'
+    : mustHaveRun ? pg + ': no run on show to read' : 'skip');
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -225,6 +251,7 @@
     });
     out.push(...QA.offEdges());
     out.push(...QA.cellsOverflow());
+    out.push(...QA.boundsAndUnits());
     out.push(...QA.misaligned());
     out.push(...QA.unitsAsWritten());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
@@ -1064,7 +1091,7 @@
       const g0 = at(ref);
       [20, 31.5, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000, 20000].filter((hz) => hz >= g.f[0] && hz <= g.f[g.f.length - 1]).forEach((hz) => { const v = at(hz) - g0; pts.push([hz, +(v - tol).toFixed(2), +(v + tol).toFixed(2)]); });
     } else (r.steps || []).forEach((st) => { const v = Math.max.apply(null, ['L', 'R'].map((c) => (st[c] && st[c].thdn !== null && st[c].thdn !== undefined ? st[c].thdn : -999))); if (v > -900) pts.push([+(st.set > 0 ? st.set : st.f).toPrecision(4), null, +(v + tol).toFixed(1)]); });     // at the step's set frequency, as the curve grades it
-    if (pts.length < 2) { QA.toast('The run on show has too few points to make a curve from.'); return; }
+    if (pts.length < 2) { QA.toast('This run has too few points to make a curve from.'); return; }
     ed.points = pts; ed.tol = tol;
     QA.graph.invalidate(); QA.render();
   });

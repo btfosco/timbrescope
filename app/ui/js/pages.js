@@ -29,6 +29,9 @@
     const dr = QA.drive(meas);
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above ' + QA.ceilingText() + ' at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
+    // the tones a stepped run plays, lowest to highest, as they are played (a band's ends need not be tones of its
+    // spacing: 20 Hz to 20 kHz in ISO thirds plays 25 Hz to 20 kHz); the band asked for where none would play
+    const span = (pts, g) => { const f = (pts || []).filter((x) => isFinite(x) && x > 0); return f.length ? QA.hzShort(Math.min.apply(null, f)) + ' to ' + QA.hzShort(Math.max.apply(null, f)) : QA.hzShort(g.start) + ' to ' + QA.hzShort(g.stop); };
     if (QA.dacRun(meas, S)) {
       // a DAC plays [design 12.3, 12.4]: codes to the device, or test files this computer (or the person) plays, never
       // the analyzer's outputs; a DAC's own page before a digital source is chosen says one is needed
@@ -42,10 +45,10 @@
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
     if (meas === 'wf') return S.wf.source === 'The analyzer' ? S.wf.carrier + ' Hz at ' + m(S.wf.level, 1) + ' dBV' + (+S.wf.depth > 0 ? ', its speed swinging ±' + S.wf.depth + ' % at ' + S.wf.rate + ' Hz' : '') + ' for ' + S.wf.duration + ' s, ' + where
       : 'nothing: it listens for ' + S.wf.duration + ' s to ' + (QA.isDigital(S) ? 'a steady ' + S.wf.carrier + ' Hz tone played to the converter' : 'the test record or tape playing its ' + S.wf.carrier + ' Hz');
-    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
+    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones from ' + span(QA.stepPoints(S.fr, 'fr'), S.fr) : (S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop)) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf' && S.tvf.source === 'Outside source') return 'nothing: it listens for up to ' + QA.secs(+S.tvf.listen) + ' to the tones an outside source plays, and records each as a step';
-    if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
-    if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(S.cmrr.start) + ' to ' + QA.hzShort(S.cmrr.stop) + ' at ' + at(S.cmrr.level) + ' ' + where + ', then, after you rewire the input for common mode, the same again';
+    if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + span(QA.stepPoints(S.tvf, 'tvf'), S.tvf)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
+    if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + span(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf'), S.cmrr) + ' at ' + at(S.cmrr.level) + ' ' + where + ', then, after you rewire the input for common mode, the same again';
     if (meas === 'trend') return S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' at ' + at(S.trend.level) + ' for ' + QA.clock(S.trend.duration) + ', without a break, ' + where : 'nothing: it listens for ' + QA.clock(S.trend.duration);
     if (meas === 'maxout') {
       const X = S.maxout;
@@ -54,7 +57,7 @@
     if (meas === 'imp') return 'a log sweep from ' + QA.hzShort(S.imp.start) + ' to ' + QA.hzShort(S.imp.stop) + ' at ' + at(S.imp.level) + ' on OUT L alone, through the ' + S.session.rs + ' Ω series resistor into ' + (S.session.device || 'the part');
     if (meas === 'xtalk') {
       const X = S.xtalk;
-      return (X.method === 'Sweep' ? 'a log sweep' : QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length + ' tones') + ' from ' + QA.hzShort(X.start) + ' to ' + QA.hzShort(X.stop) + ' at ' + atLv(X.level) + ', on the left output alone, then the right';
+      return (X.method === 'Sweep' ? 'a log sweep from ' + QA.hzShort(X.start) + ' to ' + QA.hzShort(X.stop) : QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + span(QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf'), X)) + ' at ' + atLv(X.level) + ', on the left output alone, then the right';
     }
     if (meas === 'imd') {
       const I = S.imd, sw = I.mode === 'Sweep', d = QA.drive('imd');
@@ -68,7 +71,7 @@
     }
     if (meas === 'zout') {
       const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, ld = (r) => (r > 0 ? r + ' Ω' : 'no load');
-      return QA.stepPoints({ start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(Z.start) + ' to ' + QA.hzShort(Z.stop) + ' at ' + atLv(Z.level) + ' ' + where
+      return QA.stepPoints({ start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + span(QA.stepPoints({ start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' }, 'tvf'), Z) + ' at ' + atLv(Z.level) + ' ' + where
         + (Z.side === 'Input' ? ', direct, then, after you put them in, through ' + QA.ohms(Z.rs) + ' in series with each leg that plays' : ', into ' + ld(R1) + ', then, after you swap it, into ' + ld(R2));
     }
     if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
@@ -281,7 +284,7 @@
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a page or setting" aria-label="Find a page or setting" autocomplete="off" spellcheck="false"></div>`;
     return badge(1, 'top: 6px; right: 8px')
       + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', QA.recipeLine(QA.S.server) || 'A kind of device, measured whole', 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own', recipeTag)}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
-      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}${S.dac ? item('dac', 'DAC', dacNavLine(S), ICON.dac, 'The DAC under test: its device and format, the path checks, L1 and L2, its clock', dacTag) : ''}</div>`
+      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}${S.dac ? item('dac', 'DAC', dacNavLine(S), ICON.dac, 'The DAC under test: its device and format, the path checks, its maximum usable level and the output there, its clock', dacTag) : ''}</div>`
       + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span>${QA.infoBtn('nav_find', 'About the list')}</div>${findBox}`
       + (q && !shownMeas ? `<div class="muted" style="font-size: 12px; padding: 6px 8px">Nothing has “${esc(QA.S.ui.navFind.trim())}” in its name or its settings.</div>` : '')
       + measList[0]
@@ -351,11 +354,14 @@
     // (a page only the analyzer's generator plays, on a converter project: nothing it would play is said)
     if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : 'Not read on a DAC project';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
-    const run = (st.runs || []).find((x) => x.id === r.runId) || {};
+    // (the run among every run of the project, not only the latest 60 the state carries: one not yet to hand says no
+    // date and nothing of what was connected, never a "loopback check" it was not)
+    const known = QA.runs().find((x) => x.id === r.runId) || null, run = known || {};
     const parts = [];
     if (r.runId) {
-      parts.push('Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created));
-      if (!QA.isGeneric(res)) parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+      parts.push('Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + (known ? ' · ' + day(run.created) + ' ' + time(run.created) : ''));
+      if (!known) { /* (what was connected: said once the project's runs are to hand) */ }
+      else if (!QA.isGeneric(res)) parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
       else if (run.dut === 'device' && run.device) parts.push(run.device);
     } else {
       // a Repeat's pass on show, not a run until the Repeat ends: what is connected as the Project page says now
@@ -396,7 +402,8 @@
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
     if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened to ') + m(res.carrier, 0) + ' Hz');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
-    if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
+    // (readings taken by hand keep no time between them: their count and what they were read against)
+    if (page === 'trend') parts.push((res.hand ? res.points + ' readings by hand' + (res.hand.what ? ' against ' + QA.lowerFirst(String(res.hand.what)) : '') : res.points + ' readings over ' + QA.clock(res.duration)) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
     // a sweep plays one log sweep each way and is read at so many frequencies; the stepped method plays that many tones
     // set at the output, each direction plays its own generator level: where they differ, both are named (channels-02-b2-1)
@@ -555,7 +562,7 @@
   // a run's flags as the page says them: the worst first, each in the checks' words (never the producer's "cannot tell")
   // (a copy ranked: the run's record keeps them as it saved them)
   QA.rankFlags = (flags) => (flags || []).slice().sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
-  QA.flagWords = (flags) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.public(String(f.text || '')));
+  QA.flagWords = (flags) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.codeWords(QA.present.public(String(f.text || ''))));
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
@@ -821,7 +828,7 @@
         const cell = (i, k, ph) => `<input type="text" inputmode="decimal" class="num" data-curve="${k}" data-i="${i}" value="${ed.points[i][k] === null || ed.points[i][k] === undefined ? '' : esc(String(ed.points[i][k]))}" placeholder="${ph}" aria-label="${ph}">`;
         const good = QA.curveNow(page);
         cv += `<div class="curve-editor"><div class="hrow"><span class="muted">Name</span><input type="text" data-curve="name" value="${esc(ed.name)}" style="flex: 1; max-width: 280px" aria-label="The curve’s name">`
-          + `<span class="grow"></span><span class="muted">± dB</span><input type="text" inputmode="decimal" class="num" data-curve="tol" value="${esc(String(ed.tol))}" style="width: 56px" aria-label="Tolerance for From this run"><button type="button" class="tool" data-act="curve-from-run" ${r && r.results ? '' : 'disabled'} title="Fill the table from the run on show: this many dB ${tvfp ? 'above' : 'either side of'} it, at the usual frequencies">From this run</button></div>`
+          + `<span class="grow"></span><span class="muted">± dB</span><input type="text" inputmode="decimal" class="num" data-curve="tol" value="${esc(String(ed.tol))}" style="width: 56px" aria-label="Tolerance for From this run"><button type="button" class="tool" data-act="curve-from-run" ${r && r.results ? '' : 'disabled'} title="Fill the table from this run: this many dB ${tvfp ? 'above' : 'either side of'} it, at the usual frequencies">From this run</button></div>`
           + `<div class="table-scroll"><div class="table-head" style="${g2}"><span>Hz</span><span>${tvfp ? '(not used)' : 'Lowest, dB'}</span><span>${tvfp ? 'THD+N at most, dB' : 'Highest, dB'}</span><span></span></div>`
           + ed.points.map((p, i) => `<div class="table-row" style="${g2}; align-items: center"><span>${cell(i, 0, 'Hz')}</span><span>${tvfp ? '' : cell(i, 1, 'lowest')}</span><span>${cell(i, 2, 'highest')}</span><span><button type="button" class="tool" data-act="curve-point-del" data-i="${i}" aria-label="Remove this point" title="Remove this point">×</button></span></div>`).join('')
           + `</div><div class="hrow" style="margin-top: 8px"><button type="button" class="tool" data-act="curve-point-add">Add a point</button><span class="muted" style="font-size: 12px">${good ? good.points.length + ' points make a curve, drawn dashed on the graph. There, click to add a point and drag a corner to move it' : 'A curve needs two points or more, each with a frequency and a lowest or a highest. Type them, or click on the graph'}</span><span class="grow"></span><button type="button" class="tool" data-act="curve-cancel">Cancel</button><button type="button" class="tool primary" data-act="curve-save" ${good ? '' : 'disabled'}>Save the curve</button></div></div>`;
@@ -842,9 +849,9 @@
     const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((QA.S.results[page] || {}).present || {}).grade || {}).rule || v.metric : '';
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${ownPass ? 'PASS' : 'FAIL'}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`
-      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">The run on show was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Analyse again now grades it by this one.</span></div>` : '');
+      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Analyse again now grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
-      + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>The run on show</span><span></span></div>${rows}</div>` : '') + cv;
+      + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
 
   // Runs side by side: the runs laid over the graph and the run on show, every reading, and what changed.
@@ -861,7 +868,7 @@
     const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
     const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(said(r.shown || r.reading))}</span>`
       + r.L.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
-    return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then the run on show, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
+    return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
   }
 
@@ -947,7 +954,7 @@
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
       // (and never its kept list of checks by word, which names fewer checks than its page's table: its line says them)
       const noPath = (t) => (page === 'dac' ? String(t).replace(/\s*Path checked for [^.]*\.\s*/, ' ').replace(/\s*In this run, [\s\S]*$/, '').trim() : t);
-      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.named(page, QA.present.plain(QA.present.public(x)))))
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.codeWords(QA.present.named(page, QA.present.plain(QA.present.public(x))))))
         // (the check page's words, a run's kept line included; never its old sentence of what the path was checked for,
         // false of a check that read the level and the channels too: its verdicts say what it checked)
         : page === 'dac' && QA.present ? noPath(QA.present.checkPlain(QA.keptWords(x))) : QA.keptWords(x));
@@ -957,13 +964,14 @@
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
-      // counts; every other run's as it was kept)
+      // counts, an analogue run's too, so a run the page reads with no caveat is never marked with one; every other
+      // run's as it was kept)
       // (a DAC's Noise & hum, Intermodulation or Readings over time, and the four pages only a DAC plays: the page's
       // flags, as such a run keeps them now)
       const line = page === 'dac' && pr && pr.present && pr.present.summary ? pr.present.summary.line || {} : null;
       // (the check on show: its mark as its verdict line stands, a failure or a reservation, in that line's words)
       const pf = line ? (line.level === 'bad' || line.level === 'warn' ? [{ level: line.level, text: line.text }] : [])
-        : pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+        : pr && pr.present && pr.present.flags && (pr.present.source === 'analogue' || ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0) ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
       // (a check on show that kept no results: no mark of a result it does not show)
       const fl = (x) => (x === r && pr && pr.noResults && page === 'dac' ? [] : x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
@@ -979,7 +987,7 @@
       // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
       const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || ''));
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${esc((on ? 'On show' : 'Put this run on show') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${esc((on ? 'Shown' : 'Show this run') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
         + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' || ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 ? ' tabindex="0"' : ''} title="${esc(QA.flagWords(fl(r)).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
@@ -1076,7 +1084,7 @@
     const ok = n > 0 && (!pdf || anySec);
     return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
       + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
-      + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This recipe run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs on show', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
+      + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This recipe run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs shown on their pages', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
       + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step graded against its recipe’s own limits</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
@@ -1925,7 +1933,7 @@
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
     // It opens with the step's own analysis settings: the page's put to the run's own (a later round leaves its level on the
     // page). The limits stay the project's, so a step with a limit of its own may show another grade than its card kept
-    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Put this step’s run on show, with its own analysis settings (the limits stay the project’s)"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
+    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Show this step’s run, with its own analysis settings (the limits stay the project’s)"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
     const warned = (x) => {

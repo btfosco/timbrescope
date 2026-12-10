@@ -95,7 +95,7 @@
   // (changes' kind and inReadings: a run shown as measured draws some settings with today's at once). On a measurement's
   // page: the next run (a held live view's every change), the readings, or not yet; on another page, a setting some
   // measurement's next run reads. Reached by the keyboard, its hover line its description.
-  const tagWords = (st, it) => (st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since a run on show: its next run uses it']
+  const tagWords = (st, it) => (st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since this run: the next run uses it']
     : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it'] : ['Applied', 'Changed since this run: its readings already use it']);
   const chgTag = (st, it) => {
     const t = tagWords(st, it);
@@ -555,7 +555,9 @@
     const h = d.source === 'Audio device' ? ['This computer plays the codes to the DAC; the analyzer’s outputs stay silent.', '']
       : d.source === 'Test files' ? [byMe ? 'The program writes the signals as files, and you play them on the DAC when asked; the analyzer’s outputs stay silent.'
         : 'The program writes the signals as files and plays them itself, through this computer’s sound output; the analyzer’s outputs stay silent.', '']
-        : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn'] : ['The analyzer’s own outputs play the signal.', ''];
+        : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn']
+        // (a page that plays nothing from them, Noise & hum: its outputs stay silent, as its Generator panel says)
+        : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
     const rows = [R.seg('dac', 'source', 'Signal from', [{ v: 'Analyzer outputs', label: 'The analyzer', tip: 'The analyzer’s outputs play the signal' },
       { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: 'Test files', tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
     if (d.source === 'Test files') {
@@ -583,7 +585,7 @@
     if (S.dac.format === 'DSD') return [QA.dacNum(dbfs, 'dBFS') + ' of the PCM scale; DSD levels are read against 0 dB SA-CD (the DSD-to-PCM offset is on the DAC page).', ''];
     if (!fs) return [QA.dacNum(dbfs, 'dBFS') + ': RMS against a full-scale sine. Volts follow once the DAC check has measured its gain.', ''];
     const v = fs.v * Math.pow(10, dbfs / 20);
-    return [QA.dacNum(dbfs, 'dBFS') + ' is ' + QA.si(v, 'V') + ' RMS (' + QA.dacNum(QA.dbuOf(v), 'dBu', true) + ') at this DAC’s output, from its last check’s ' + (fs.from === 'gain' ? 'gain.' : 'L1 and L2 (no gain measured).'), ''];
+    return [QA.dacNum(dbfs, 'dBFS') + ' is ' + QA.si(v, 'V') + ' RMS (' + QA.dacNum(QA.dbuOf(v), 'dBu', true) + ') at this DAC’s output, from its last check’s ' + (fs.from === 'gain' ? 'gain.' : 'maximum usable level and the output there (no gain measured).'), ''];
   };
   // Each DSD modulator profile's own figures at the DSD rate set [design 12.2, 5.5], as the app gives them (GET
   // /state's dac.profiles, from dac.dsd.profiles): its highest level and its signal to noise in 20 kHz at 0 dB SA-CD
@@ -762,7 +764,7 @@
       const gen = [R.sel('thd', 'wave', 'Signal', [{ v: 'Sine', label: 'Sine' }, { v: 'Off: listen only', label: 'Off: listen only' }], 'gen_signal',
         listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under Intermodulation; noise also drives Frequency response.')];
       if (!listen) {
-        gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz, rounded to the ' + QA.kpts(nfft) + ' FFT.' : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + hText(hTop) + '.', hTop < 2 ? 'warn' : ''),
+        gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? (Math.abs(fr - f) < 0.0005 ? 'Plays ' + f + ' Hz, already on a bin of the ' + QA.kpts(nfft) + ' FFT.' : 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz: ' + f + ' Hz moved to the nearest bin of the ' + QA.kpts(nfft) + ' FFT.') : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + hText(hTop) + '.', hTop < 2 ? 'warn' : ''),
           R.seg('thd', 'round', 'Round to the FFT', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: no leakage, whatever the window.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
           ...c.driveRows('thd'));
         if (!QA.drive('thd')) gen.push(R.inp('thd', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
@@ -933,8 +935,8 @@
         const zr = (QA.S.results.zout || {}).results, ch = ((QA.S.server.changes || {}).zout) || {};
         const moved = ch.extras || (ch.applied || []).concat(ch.run || []).some((x) => x.group === 'zout' && x.key === 'spk');
         if (!zr) return 'Worked out from the next run.';
-        return zr.speaker && !moved ? 'Worked out from the run on show: see Into a loudspeaker on the graph.'
-          : 'Not in the run on show, shown as measured: Analyse again now works it out, or the next run.';
+        return zr.speaker && !moved ? 'Worked out from this run: see Into a loudspeaker on the graph.'
+          : 'Not in this run, shown as measured: Analyse again now works it out, or the next run.';
       };
       return [
         input ? panel('Series resistor', 'zin', series, [QA.ohms(Z.rs), 'var(--accent-weak)', 'var(--accent)'])
@@ -948,7 +950,7 @@
             +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' : 'A floating or balanced output across IN+ and IN−.'),
           R.sel('zout', 'spk', 'Response into a loudspeaker', [{ v: 'Off', label: 'Not worked out' }, { v: 'Simulated 8 Ω', label: 'A simulated 8 Ω two-way' }, { v: 'Simulated 4 Ω', label: 'A simulated 4 Ω two-way' }, { v: 'Imported', label: S.speaker ? 'Yours: ' + S.speaker.name : 'Yours (import one)' }], 'zout_spk',
             Z.spk === 'Off' ? 'From the impedance measured, what this output would do into a loudspeaker’s swinging impedance.' : Z.spk === 'Imported' && !S.speaker ? 'None imported yet: a ZMA text file, or an Impedance run of this project.' : spkSaid(), Z.spk === 'Imported' && !S.speaker ? 'bad' : ''),
-          `<div class="row"><div class="row-label"><span>Your loudspeaker</span>${QA.infoBtn('zout_spk', QA.topicHover('zout_spk') || 'About your loudspeaker')}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file…</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance run on show (' + QA.S.server.current.imp + ') as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the impedance jig'}">Use a run of the Impedance page</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
+          `<div class="row"><div class="row-label"><span>Your loudspeaker</span>${QA.infoBtn('zout_spk', QA.topicHover('zout_spk') || 'About your loudspeaker')}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file…</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance page’s run, ' + QA.S.server.current.imp + ', as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the impedance jig'}">Use a run of the Impedance page</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
           R.sel('zout', 'show', 'Graph shows', Z.side === 'Input' ? ['Impedance', 'Phase', 'R and X'] : ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker'], 'zout_show',
             { 'Into a loudspeaker': 'The response this output gives into the loudspeaker chosen above, against 1 kHz.', Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
       ];
@@ -1074,7 +1076,7 @@
           R.sel('maxout', 'pts', 'Steps', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' frequencies, a search at each.')]
           : [R.inp('maxout', 'freq', 'Frequency', 'Hz', 'st_freq')])
         .concat([R.seg('maxout', 'metric', 'Maximum is where', ['THD+N', 'THD'], 'maxout_target', X.metric === 'THD' ? 'The harmonics alone: noise doesn’t count.' : 'Harmonics and noise together, the usual.'),
-          R.sel('maxout', 'target', 'reaches', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' %  (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target', X.target === 1 ? 'The usual definition of rated power.' : ''),
+          R.sel('maxout', 'target', 'reaches', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' % (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target', X.target === 1 ? 'The usual definition of rated power.' : ''),
           R.inp('maxout', 'startLevel', 'Start at, at the device', 'dBV', 'maxout_target', 'The search climbs from here, 3 dB at a time.', '', false, (v) => m(v, 1)),
           R.inp('maxout', 'top', 'At most, at the device', 'dBV', 'maxout_target', !(X.top > X.startLevel) ? 'Above Start at, or the search has nowhere to go.' : X.top > QA.ceiling() ? 'Above this project’s ' + QA.ceilingText() + ' ceiling: the search stops there. For a device that needs more, raise the ceiling on the Project page.' : 'The generator goes no higher: ' + QA.volts(X.top) + ' RMS.', !(X.top > X.startLevel) ? 'bad' : X.top > QA.ceiling() ? 'warn' : '', !(X.top > X.startLevel), (v) => m(v, 1))]);
       return [
@@ -1252,7 +1254,7 @@
         panel('Setups and sharing', 'project_setup', [
           R.txt('A setup', 'Every setting, the device’s design and its load; not its name, serial, operator or notes.', 'var(--text-2)', 'project_setup'),
           `<div class="row"><label class="rl" for="tName">Template</label><div class="field"><input type="text" id="tName" data-ui="tName" value="${esc(ui.tName === undefined ? (s.device || info.name || '') : ui.tName)}" placeholder="for example, EL84 push-pull" autocomplete="off" spellcheck="false"></div></div>`,
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save as a template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export setup…', 'setup-export', 'title="A .qa403setup.json file to share or keep"')}${R.button('Import setup…', 'setup-import', 'title="Apply a .qa403setup.json file to this project"')}</div></div>`]
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save as a template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export setup…', 'setup-export', 'title="This project’s settings as a file, to share or keep"')}${R.button('Import setup…', 'setup-import', 'title="Apply a .qa403setup.json file to this project"')}</div></div>`]
           .concat((QA.S.server.templates || []).map((x) => `<div class="row"><div class="trow2"><span class="grow"><b>${esc(x.name)}</b> <small class="muted">from ${esc(x.from || '—')} · ${esc((x.made || '').slice(0, 10))}</small></span><button type="button" class="tool" data-act="template-apply" data-name="${esc(x.name)}" title="Apply it to this project">Apply</button><button type="button" class="tool" data-act="template-delete" data-name="${esc(x.name)}" title="Delete the template" aria-label="Delete ${esc(x.name)}">✕</button></div></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export the project (.zip)…', 'project-export', 'title="Everything, runs and reports, in one file: to share or back up"')}</div></div>`])),
         panel('Other projects', 'project', [R.txt('At start', '', 'var(--text-2)', 'project'),
@@ -1272,7 +1274,7 @@
         // (the owner, 25 November): per unit, not per project, so here under Hardware
         panel('This analyzer’s own figures', 'characterise', [QA.charRows()]),
         panel('Connection', 'analyzer', [R.txt('Analyzer', st.connected ? (st.demo ? 'Simulated QA403 (demo mode)' : 'QuantAsylum QA403 · serial ' + st.serial) : 'Not connected', st.connected ? 'var(--text)' : 'var(--danger)', 'analyzer'),
-          R.txt('Link', st.connected ? (st.demo ? 'None: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then Connect'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
+          R.txt('Link', st.connected ? (st.demo ? 'Nothing: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then Connect'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
           ...(st.connected ? [R.txt('Firmware', st.firmware != null ? String(st.firmware) + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('USB supply', st.telemetry ? st.telemetry.usbVolts.toFixed(2) + ' V · ' + st.telemetry.usbMilliamps + ' mA' + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
@@ -1349,7 +1351,7 @@
             S.path.extL || S.path.extR ? 'Readings are given at the device: IN L ' + QA.sg(-S.path.extL, 1) + ' dB, IN R ' + QA.sg(-S.path.extR, 1) + ' dB from what the analyzer sees.' : '0: the device connects straight to the inputs. A 10:1 probe or divider is −20; a preamp is positive.')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
         panel('Generator reference', 'gen_ref', [R.seg('path', 'genUnit', 'Generator levels in', [{ v: 'dBV', label: 'dBV', tip: 'dB against 1 V RMS at the device' }, { v: 'dBrG', label: 'dBrG', tip: 'dB against the generator reference set below' }], 'gen_ref', S.path.genUnit === 'dBrG' ? 'Typed and shown against the reference below; 0 dBrG is ' + m(S.path.genRef, 2) + ' dBV.' : 'Typed and shown in dBV at the device.'),
           R.inp('path', 'genRef', '0 dBrG is', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion run on show played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion page’s run played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
         panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1], '', 'pins'))),
         panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Over ±50 V only through a divider rated for it', 'var(--warn)', 'dut')]),
       ];
@@ -1565,10 +1567,11 @@
     const whereOf = (it) => (it.group !== pg && WHERE[it.group] ? 'page:' + WHERE[it.group] : 'own:' + ownWhere(it));
     const groups = [];
     lost.forEach((it) => { const w = whereOf(it); if (groups.indexOf(w) < 0) groups.push(w); });
-    const elsewhere = groups.every((w) => w.indexOf('page:') === 0) ? (groups.length > 1 ? 'set on other pages' : 'set on another page') : 'with no row in this column';
-    const inFolds = folded ? ' (' + (folded === onRows && onRows === 1 ? 'in a folded section' : folded === 1 ? '1 in a folded section' : folded + ' in folded sections') + ')' : '';
-    const say = !lost.length ? (n === 1 ? 'Marked on its row' : 'All marked on their rows') + inFolds + '.'
-      : !onRows ? '' : onRows + ' marked on ' + (onRows === 1 ? 'its row' : 'their rows') + inFolds + ' · ' + lost.length + ' ' + elsewhere + ':';
+    // (short enough to stay on one line in the narrow column: where they are, the folded ones counted)
+    const elsewhere = groups.every((w) => w.indexOf('page:') === 0) ? (groups.length > 1 ? 'on other pages' : 'on another page') : 'with no row here';
+    const inFolds = folded ? ' (' + (folded === onRows && onRows === 1 ? 'folded' : folded + ' folded') + ')' : '';
+    const say = !lost.length ? (n === 1 ? 'On its row' : 'All on their rows') + inFolds + '.'
+      : !onRows ? '' : onRows + ' on ' + (onRows === 1 ? 'its row' : 'their rows') + inFolds + ' · ' + lost.length + ' ' + elsewhere + ':';
     const rows = groups.map((w) => {
       const to = w.indexOf('page:') === 0 ? w.slice(5) : '', tl = to ? (QA.titles[to] || to) : '';
       const head = to ? `<div class="chg-where">Set on <button type="button" class="linkish" data-act="nav" data-page="${to}" data-tip="${esc('Open the ' + tl + ' page')}">${esc(tl)}</button></div>`

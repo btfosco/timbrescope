@@ -548,8 +548,11 @@ def _points_table(res: Dict[str, Any], load: Optional[float]) -> Dict[str, Any]:
             cl = _out_cell(x, load) if x else dash("not playing")
             cells.append(cl["text"] + ((" " + cl["unit"]) if cl.get("unit") and cl["text"] != DASH else ""))
         rows.append([_hz(p.get("played") or p.get("f"))] + cells)
+    # (the key to the signs only for those the table holds: none, no key)
+    keys = [k for sign, k in (("≤", "≤: at most (the gain fell, or THD's floor)"), (">", ">: more than (a limit stopped the search)"))
+            if any(str(c).startswith(sign) for r in rows for c in r[1:])]
     return {"id": "points", "title": "The maximum at each frequency", "head": ["Frequency", "L", "R"], "numeric": [1, 2],
-            "rows": rows, "empty": "No frequency was read.", "note": "≤: at most (the gain fell, or THD's floor); >: more than (a limit stopped the search)"}
+            "rows": rows, "empty": "No frequency was read.", "note": "; ".join(keys)}
 
 
 # == Switching transients (app.pop) ==========================================================================================

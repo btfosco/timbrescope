@@ -841,7 +841,7 @@
     if (tl) tl.classList.toggle('stale', stale);
     const n = offList.length;
     return html + (tileEdit
-      ? `<div class="tiles-bar"><span class="muted">Click Shown or Hidden on a tile. The window remembers, page by page.</span>${QA.infoBtn('tiles_choose', 'About choosing tiles')}<span class="grow"></span><button type="button" class="small-btn" data-act="tiles-all" ${n ? '' : 'disabled'}>Show all</button><button type="button" class="small-btn on" data-act="tiles-edit">Done</button></div>`
-      : `<button type="button" class="tiles-choose" data-act="tiles-edit" title="Choose which tiles show" aria-label="Choose which tiles show">${n ? n + ' hidden · ' : ''}Tiles…</button>`);
+      ? `<div class="tiles-bar"><span class="muted">Click Shown or Hidden on a card. The window remembers, page by page.</span>${QA.infoBtn('tiles_choose', 'About choosing cards')}<span class="grow"></span><button type="button" class="small-btn" data-act="tiles-all" ${n ? '' : 'disabled'}>Show all</button><button type="button" class="small-btn on" data-act="tiles-edit">Done</button></div>`
+      : `<button type="button" class="tiles-choose" data-act="tiles-edit" title="Choose which cards show" aria-label="Choose which cards show">${n ? n + ' hidden · ' : ''}Cards…</button>`);
   };
 })();

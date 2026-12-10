@@ -85,7 +85,7 @@ def test_the_line_and_the_changed_rows_are_read_whole_in_every_layout(browser, s
     # (the count line may wrap before "since", never inside a word or the phrase; the line under it says where they are)
     assert got["first"] and got["lines"] <= 2 and got["sinceLines"] == 1, (arr, size, got["lines"], got["sinceLines"])
     assert got["count"] == "5 settings changed since this run", got["count"]
-    assert got["say"] == "4 marked on their rows (2 in folded sections) · 1 set on another page:", got["say"]
+    assert got["say"] == "4 on their rows (2 folded) · 1 on another page:", got["say"]          # (shorter words, 0.17.1)
     assert len(got["wasLines"]) == 3                                  # (the two open rows and the one in the card: read)
     assert got["wasLines"] == [1] * len(got["wasLines"]), (arr, size, got["wasLines"])
     assert got["rows"] == 2 and got["folds"] == ["1 applied", "1 applied"] and got["own"] == 1, got

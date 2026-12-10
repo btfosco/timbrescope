@@ -765,6 +765,12 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
                      "why": "" if r["label"] == "confirmed" else _why(r), "do": "" if r["label"] == "confirmed" else (r.get("do") or ""),
                      "reason": r.get("reason") or "",
                      "where": (r.get("where") or "").strip(), "hover": r.get("hover") or "", "topic": r.get("topic")})
+    # (a DSD check's lock is judged with what DoP decoded: its word and its reason are that row's, said so, never one
+    # reason standing twice as though found twice)
+    dop = next((x for x in rows if x.get("family") == "dop" and x.get("why")), None)
+    for x in rows:
+        if dop is not None and x is not dop and x.get("family") == "dsdlock" and x.get("why") == dop["why"] and x["label"] == dop["label"]:
+            x["why"] = "as " + dop["name"] + ": " + dop["why"]
     hover = "Whether a tone comes out the same way up."
     if not PR.is_dsd(res):                            # (a DSD check reads it: its card says it)
         notes.append({"id": "#polarity", "name": "Polarity", "hover": hover, "topic": "dac_standing", "label": "none",

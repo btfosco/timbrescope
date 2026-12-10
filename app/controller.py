@@ -2485,7 +2485,7 @@ class Controller:
             fz = self.frozen if self.frozen is not None and self.frozen["meas"] == meas else None
             snap = fz["settings"] if fz is not None else self._snapshot(meas)     # a held live view: as it stopped
             if not snap and not live:
-                raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
+                raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run is shown to go back to.")
             ch = self._changes_of(meas)                   # what the window and every caller are told changed
             by_recipe = {(c["group"], c["key"]) for c in ch["run"] + ch["applied"] if c.get("recipe")}
             recipe_held = set(self.recipe_set or {}) if fz is None else set()
@@ -8032,24 +8032,25 @@ class Controller:
         if m == "dac" or not self._dac_run(m, s):
             return None
         dev, fmt = self._dac_ident(s)
+        dev = self._dac_device_name(s) or dev            # (said by its name, never its id)
         failed = getattr(self, "_dac_check_failed", {}).get(self._dac_key(s))
         last = self._dac_last(s)
         if failed is not None and (last is None or str(last[1] or "") <= failed[0]):
             # the latest check for this DAC and format could not be made: an older one doesn't stand for it
             when = self._when_words(failed[0])
             return (f"the latest DAC check for “{dev}” at {fmt}" + (f", tried {when}," if when else "")
-                    + f" could not be made ({failed[1].rstrip('.')}), so its L1 "
-                    f"and L2 and the path aren't known as they are now. Put right what it found, then run the DAC "
+                    + f" could not be made ({failed[1].rstrip('.')}), so its maximum usable level "
+                    f"and the path aren't known as they are now. Put right what it found, then run the DAC "
                     f"check again.")
         if checked_here:
             return None
         made = self._dac_checked_otherwise(s) if last is None else None
         if made:
-            return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its L1 and L2 and the path aren't "
+            return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its maximum usable level and the path aren't "
                     f"known for the DAC as set up now. Run the DAC check again as it is set up (POST /api/v1/dac/check), or "
                     f"put it before {ST.TITLES.get(m, m)} in the same sequence or recipe.")
         if last is None:
-            return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its L1 and L2 and "
+            return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its maximum usable level and "
                     f"the path aren't known. Run the DAC check first (POST /api/v1/dac/check), or put it before "
                     f"{ST.TITLES.get(m, m)} in the same sequence or recipe.")
         bad = self._dac_failed_paths(last[2])
@@ -8714,12 +8715,13 @@ class Controller:
                     out["l1DbSacd"], out["l1DbSacdRunId"] = hi
             if digital and last is None:              # [design 9.1]: another DAC's or format's L1 and L2 are never this one's
                 did, fmt = self._dac_ident(s)
+                did = self._dac_device_name(s) or did    # (said by its name, never its id)
                 made = self._dac_checked_otherwise(s)
                 out["checkedWords"] = (f"Not checked as set up now: this project's DAC check for “{did}” at {fmt} was made "
-                                       f"{made}, so the path, L1 and L2 are not known here. Run the DAC check again."
+                                       f"{made}, so the path and the maximum usable level are not known here. Run the DAC check again."
                                        if made else
-                                       f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path, L1 "
-                                       "and L2 are not known. Run the DAC check.")
+                                       f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path and the maximum "
+                                       "usable level are not known. Run the DAC check.")
             if not demo and d.get("source") == "Audio device":
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS
@@ -11064,7 +11066,7 @@ class Controller:
                 raise ApiError(400, "bad_request", f"analysis is one of {', '.join(PR.MODES)}.")
             rid = rid or self.current[m]
             if not rid:
-                raise ApiError(409, "nothing_on_show", "No run on show: run the measurement first.")
+                raise ApiError(409, "nothing_on_show", "No run is shown: run the measurement first.")
             rec = self.run_record(rid)
             if rec["meas"] != m:
                 raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")

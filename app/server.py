@@ -698,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_results_plot(self, m):
         res = self.ctl.results(m)
         if res["results"] is None:
-            raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run on show yet.")
+            raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run is shown yet.")
         self._png(m, res["results"], res.get("annotations"), res.get("runId"), res.get("analysis"))
 
     @route("GET", r"/api/v1/runs", "The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags).")

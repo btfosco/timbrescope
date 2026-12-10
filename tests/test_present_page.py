@@ -114,7 +114,7 @@ def test_every_reading_and_check_opens_in_one_table_without_a_code(tmp_path):
     ans = _drawn(tmp_path, got, " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: '*' } }; QA.S.ui.presentChecks = { thd: true };"
                  " return { html: QA.tiles('thd'), bad: QA.unreadable() };")
     text = re.sub(r"<[^>]*>", " ", ans["html"])
-    assert "Every reading of the run" in text and "Fewer readings" in text
+    assert "Every reading of the run" in text and "Hide every reading" in text
     checks = re.sub(r"<[^>]*>", " ", ans["html"][ans["html"].index('<section class="checks'):])
     # a path check listed once in the checks (by its name now: changed on purpose)
     checks = re.sub(r"\s+", " ", checks)

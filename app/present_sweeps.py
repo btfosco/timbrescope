@@ -20,6 +20,7 @@ from . import baseline as BL
 from . import present as PR
 
 DASH = "—"
+NOT_PLAYED = ""                                    # a step's cell for a reading this run never played there (a dash: one lost)
 MINUS = "−"
 
 
@@ -887,7 +888,7 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
         if any(_ok(x) and abs(float(x) - float(st.get("dbv") or 0)) <= 0.01 for x in res.get("retaken") or []):
             notes.append("read again")
         if st.get("refine"):
-            notes.append("added near a THD+N mark")
+            notes.append("an extra step near a THD+N threshold")
         row.append("; ".join(notes))
         rows.append(row)
         flags.append(notes)
@@ -1043,7 +1044,7 @@ def _xtalk(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             b = X.get("boundMax") if _ok(X.get("boundMax")) else X.get("floorBest")
             per[lbl] = (PR.cell(float(b), "<" + _m(PR._outward(float(b), 0, True), 0), "dB", "db", bound="<", standing="below the noise",
                                 why="below the noise at every step") if _ok(b) else dash("below the noise", "below the noise"))
-    figs.append(_figure("worst", "Worst", per, True, 1, rows, graded=True,
+    figs.append(_figure("worst", "Worst crosstalk", per, True, 1, rows, graded=True,
                         detail=[["What", "the most of one channel heard in the other", ""]]))
     for fid, key, name, order in (("at1k", "at1k", "At 1 kHz", 2), ("at10k", "at10k", "At 10 kHz", 3)):
         per, rows, between = {}, [], False
@@ -1134,7 +1135,7 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         head.append("Crosstalk")
         if own:
             numeric += [len(head), len(head) + 1]
-            head += ["Analyzer's loopback", "Margin over it"]
+            head += ["Analyzer's loopback", "Margin over loopback"]
     head.append("Note")
     top.append(["", 1])
     # a direction's column to the places its least precise point carries: a bound, or a reading near its floor, is
@@ -1595,7 +1596,7 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
         for code, lv, c, group, sub in cols:
             r = ((by.get(code) or {}).get((x, lv)) or {}).get(c)
             if not r:
-                row.append(DASH)
+                row.append(NOT_PLAYED)                   # (not part of this run at this step: never the dash of a reading lost)
                 continue
             cl = _dac_cell(r, levels, unverified)
             row.append(_fixed_cell(r, codes[code]))
@@ -1625,7 +1626,10 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
         rows.append(row)
         flags.append(said)
     numeric = list(range(1, len(head) - 1))
-    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have,
+    # (the two marks a cell can hold in place of a figure, said under the table where it holds them)
+    marks = {c for r in rows for c in r[1:-1] if c in (DASH, NOT_PLAYED)}
+    note = ("A blank cell: not played at this step; " + DASH + ": played, and no reading, the Note saying why.") if len(marks) == 2 else ""
+    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have, "note": note,
             "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs], "unit": "dBFS" if m == "tvl" else "Hz"}
 
 
@@ -1809,7 +1813,7 @@ def _own_notice(p: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Crosstalk points that stand less than three times (9.54 dB) clear of the analyzer's own loopback curve: what
     is read there is partly the analyzer's, or its cabling's. Counted from the step table's own comparison."""
     t = p.get("steps") or {}
-    if "Margin over it" not in (t.get("head") or []):
+    if "Margin over loopback" not in (t.get("head") or []):
         return []
     every = any("limited by the analyzer" in x for x in t.get("allRows") or [])     # (said once above the table)
     idx = [i for i, fl in enumerate(t.get("flags") or []) if every or any("limited by the analyzer" in x for x in fl)]

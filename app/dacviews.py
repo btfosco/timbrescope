@@ -1123,24 +1123,75 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
             # [design 11.1]: a result saved before the analysis left it out still holds the files' folder, a path
             # that names the person: never printed
             v = {x: y for x, y in v.items() if x != "folder"}
-        w = _flat(v, k)
+        w = ((_header_words(v) if k == "header" and isinstance(v, dict) else _repeat_words(v) if k == "repeat" and isinstance(v, dict) else "")
+             or _flat(v, k))
         if w:
             rows.append([_words(_key_name(k, top=True)), _words(w), ""])
     return rows
 
 
+def _repeat_words(v: dict) -> str:
+    """A reading read again (an earlier record's "repeat": its label, unit and each reading by channel), as a person
+    reads it: "THD+N, 4 readings: L −115.55, −115.58 dB; R −115.57, −115.58 dB". "" where it holds none."""
+    rs = [r for r in v.get("readings") or [] if isinstance(r, dict) and _finite(r.get("value")) is not None]
+    if not rs:
+        return ""
+    unit = str(v.get("unit") or "")
+    by = {}
+    for r in rs:
+        by.setdefault(str(r.get("channel") or ""), []).append(T.num(float(r["value"]), "", n=5).strip())
+    each = "; ".join((f"{c} " if c else "") + ", ".join(xs) + (f" {unit}" if unit else "") for c, xs in by.items())
+    return f"{v.get('label') or 'The reading'}, {len(rs)} readings: {each}"
+
+
+def _header_words(v: dict) -> str:
+    """The test files' headers as a person reads them: each channel's file, how it was known, whether its check held,
+    its smallest margin; the reader's own internals (sample positions, its clock fit, the symbols) left to the record.
+    "" where the header holds no reads (then it is printed as kept)."""
+    reads = v.get("reads") if isinstance(v.get("reads"), dict) else {}
+    out = []
+    for side, x in reads.items():
+        if not isinstance(x, dict):
+            continue
+        bits = [f"file {x['number']}"] if x.get("number") is not None else []
+        if x.get("namedBy"):
+            bits.append("known by its header" if x["namedBy"] == "header" else f"known by its {_words(str(x['namedBy']))}")
+        if x.get("checkOk") is not None:
+            bits.append("its header's check held" if x["checkOk"] else "its header's check failed")
+        m = [_finite(a) for a in x.get("marginsDb") or []]
+        m = [a for a in m if a is not None]
+        if m:
+            bits.append(f"its smallest margin {T.num(min(m), 'dB')}")
+        if x.get("inverted"):
+            bits.append("read inverted")
+        if x.get("words"):
+            bits.append(str(x["words"]))
+        out.append(f"{side}: " + ", ".join(bits))
+    return "; ".join(out)
+
+
 # a signal's parameters as its stored description names them in code ("(offset_lsb 4190000)"), said in words
 _PARAM_WORDS = {"offset_lsb": lambda v: f"offset {v} LSB", "record_s": lambda v: f"record {v} s",
-                "under_tone": lambda v: "under a tone" if v == "True" else "alone"}
+                "under_tone": lambda v: "under a tone" if v == "True" else "alone",
+                "hi_hz": lambda v: f"up to {v} Hz", "lo_hz": lambda v: f"from {v} Hz",
+                "periodic": lambda v: "periodic" if v == "True" else "not periodic"}
 
 
 def _signal_words(desc: str, notes: Sequence[str]) -> str:
     """A signal's stored description as the record prints it: its parameters in words, never their code names; and a
     signal its notes say is undithered whatever the spec asks never said to carry the spec's dither."""
+    def each(kv: str) -> str:
+        k, _, v = kv.strip().partition(" ")
+        v = v.strip()
+        if k in _PARAM_WORDS:
+            return _PARAM_WORDS[k](v)
+        return f"{k.replace('_', ' ')} {v}".strip()
+
     def one(m: "re.Match") -> str:
-        k, v = m.group(1), m.group(2).strip()
-        return "(" + (_PARAM_WORDS[k](v) if k in _PARAM_WORDS else f"{k.replace('_', ' ')} {v}") + ")"
-    desc = re.sub(r"\(([a-z]+(?:_[a-z]+)+) ([^()]*)\)", one, desc)
+        # (each "key value" of the bracket, several of them where the description keeps several)
+        return "(" + ", ".join(each(kv) for kv in m.group(1).split(", ")) + ")"
+    desc = re.sub(r"\(((?:[a-z]+(?:_[a-z]+)* [^(),]*)(?:, [a-z]+(?:_[a-z]+)* [^(),]*)*)\)",
+                  lambda m: one(m) if "_" in m.group(1) or re.match(r"(?:hi_hz|lo_hz|periodic) ", m.group(1)) else m.group(0), desc)
     if any(str(x).startswith("Undithered whatever the spec asks") for x in notes):
         desc = desc.replace(", TPDF dither,", ", undithered,")
     return desc

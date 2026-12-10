@@ -133,7 +133,30 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
     for f in out.get("figures") or []:
         f["said"] = card_said(f, own.get("reason") if own else None, names)
+    if dac:
+        out = _reach_named(out, res)
     return _public(out)
+
+
+def _reach_named(out: Any, res: Dict[str, Any]) -> Any:
+    """A band a DAC run kept as reaching 100 kHz ("Ultrasonic noise, 40 kHz to 100 kHz") on a capture that reads less far
+    (at 192 kHz, to 86.4 kHz): named by what was read, the top the capture's reach. The record keeps its own words."""
+    cap = (((res.get("dac") or {}).get("record") or {}).get("capture") or {}).get("nominalHz")
+    reach = 0.45 * float(cap) if _ok(cap) else None
+    if not reach or reach >= 100000.0:
+        return out
+    top = T.num(reach / 1000.0, "kHz") if hasattr(T, "num") else f"{reach / 1000:g} kHz"
+    rx = re.compile(r"\b(\d+(?:\.\d+)?)( kHz)? to 100 kHz\b")
+
+    def fix(v: Any, key: str = "") -> Any:
+        if isinstance(v, str):
+            return v if key in _KEEP else rx.sub(lambda m: f"{m.group(1)}{m.group(2) or ' kHz'} to {top}", v)
+        if isinstance(v, dict):
+            return {k: fix(x, k) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fix(x, key) for x in v]
+        return v
+    return fix(out)
 
 
 CARD_WORDS = 8
@@ -194,15 +217,32 @@ def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[s
     return str(standing or "")
 
 
+# The clause and section numbers the words a run kept can hold, each as earlier releases wrote it (read from the source
+# of every release): the list below takes out only these where no word says what the number is ("clause", "section",
+# "design", a standard's name), so that it can never take a version alone in brackets ("(1.0.0)", "(0.17.1)") or a
+# figure ("(2.83)") out of the words. Runs made now still store them (what a run stores is not changed by the window);
+# the window and the presentation say none of them. app/ui/js/present.js keeps the same list (P.STORED_SECTIONS).
+STORED_SECTIONS = ("2.2", "2.3", "2.5", "3.3", "3.4", "3.7", "3.9", "3.12.1", "3.12.2", "3.12.3", "3.13", "3.14", "4.1", "4.2",
+                   "4.3", "4.4", "4.5", "4.6", "5.1", "5.1.3", "5.2", "5.2.4", "5.2.5", "5.2.6", "5.2.7", "5.2.8", "5.2.9",
+                   "5.2.10", "5.2.11", "5.3", "5.4", "5.5", "5.5.2", "5.5.3", "6.1", "6.2", "6.2.1", "6.2.3", "6.2.3.1",
+                   "6.2.3.2", "6.2.4", "6.2.5", "6.2.6", "6.2.7", "6.2.8", "6.3.1", "6.3.2", "6.3.3", "6.3.4", "6.3.5", "6.3.6",
+                   "6.3.7", "6.4", "6.4.1", "6.4.2", "6.4.3", "6.4.4", "6.4.5", "6.5", "6.5.1", "6.5.2", "6.6", "6.6.7",
+                   "6.6.8", "6.7.3", "6.8.1", "6.8.2", "6.8.3", "6.8.4", "7.1", "7.2", "7.3", "7.4", "7.5", "7.6", "8.1", "8.2",
+                   "8.3", "8.4", "8.5", "8.6", "9.1", "9.2", "9.3", "9.5", "10.1", "10.2", "10.3", "10.4", "10.5", "11.1",
+                   "11.2", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "13.1", "14.5",
+                   "15.2")
+_SEC = "(?:" + "|".join(re.escape(x) for x in sorted(STORED_SECTIONS, key=len, reverse=True)) + r")[a-z]?(?![\d.]*\d)"
 # what the page prints names a standard, never its clause numbers, and no design reference: a citation is left out of
 # the words, never a qualification a claim needs ("relative to an unverified input" stays whole)
-_CITED = re.compile(r"\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)"
-                    r"(?:[;,] (?:\d+\.\d+(?:\.\d+)*[a-z]?(?: item \d+)?))*\)|\s*\(SB [A-Z](?:\.\d+)*\)")
+_CITED = re.compile(r"\s*\((?:(?:clauses? |section |design )(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)|" + _SEC +
+                    r"(?: item \d+| S\d+)?)(?:[;,] (?:" + _SEC + r"(?: item \d+)?))*\)|\s*\(SB [A-Z](?:\.\d+)*\)")
 _CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*")
 # a clause number at the end of a bracket ("(it has not been characterised, 7.6)"), and one naming a thing ("the 6.7.3
 # toggle"): left out, the words round it kept
-_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?\d+(?:\.\d+)+[a-z]?(?=\))")
-_NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])")
+_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?" + _SEC + r"(?=\))")
+_NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))" + _SEC + r" (?=[a-z])")
+# a section owning what follows a figure ("read after 9.2's 50 kHz low-pass"): said as "the"
+_SECTION_OWNS = re.compile(r"\b" + _SEC + r"'s (?=\d)")
 # what a record keeps to find itself by, never printed: a reading's key beside its label, a header's file name
 _RECORD_KEYS = re.compile(r"(?:(?<=^)|(?<=; ))(?:key|manifest): [^;]*(?:; |$)")
 _KEEP = ("id", "family", "stimulus", "check", "affects", "measurement", "runId", "created", "source", "metric", "figure")
@@ -212,7 +252,7 @@ _DECIDED = re.compile(r"\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)")
 # a page of a book in brackets ("[Dunn p.109]", "[AP 2700 pp. 34-35]") and a design section with what it reads ("(7.6
 # reads 2 to 20)", "(7.2 item 4)"): left out, as every clause number is
 _PAGE_REF = re.compile(r"\s*\[[A-Z][^\]]*?\bpp?\.\s?\d+[^\]]*\]")
-_SECTION_SAYS = re.compile(r"\s*\(\d+\.\d+(?:\.\d+)* (?:reads|item|items|and)\b[^()]*\)")
+_SECTION_SAYS = re.compile(r"\s*\(" + _SEC + r" (?:reads|item|items|and)\b[^()]*\)")
 _CLAUSE_OF = re.compile(r"\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*")
 _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
@@ -223,11 +263,11 @@ _SECTION_WORDS = ((re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optio
                   (re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"), "The comparison through a low-pass is required for DSD"),
                   (re.compile(r"\bK3 for DSD: not shown \(no low-pass comparison in this run\)"),
                    "The comparison through a low-pass, required for DSD, was not made in this run"),
-                  (re.compile(r"\bthe gate of \d+(?:\.\d+)+ does not apply"), "the clock's gate does not apply"),
-                  (re.compile(r"\(\d+(?:\.\d+)+ does not measure its response"), "(the characterisation does not measure its response"),
-                  (re.compile(r"\b\d+(?:\.\d+)+ does not measure its response"), "the characterisation does not measure its response"),
-                  (re.compile(r"(?<=Departures), \d+(?:\.\d+)+\b"), ""),
-                  (re.compile(r"(?:(?<=^)|(?<=from ))\d+(?:\.\d+)+: (?=[A-Za-z])"), ""),
+                  (re.compile(r"\bthe gate of " + _SEC + r" does not apply"), "the clock's gate does not apply"),
+                  (re.compile(r"\(" + _SEC + r" does not measure its response"), "(the characterisation does not measure its response"),
+                  (re.compile(r"\b" + _SEC + r" does not measure its response"), "the characterisation does not measure its response"),
+                  (re.compile(r"(?<=Departures), " + _SEC), ""),
+                  (re.compile(r"(?:(?<=^)|(?<=from ))" + _SEC + r": (?=[A-Za-z])"), ""),
                   (re.compile(r"\breason not recorded: (?=The comparison through a low-pass)"), ""),
                   (re.compile(r"\bit stays: the DAC's own\b"), "it stays as the profile changes"))
 
@@ -238,7 +278,7 @@ def public(text: str) -> str:
     for rx, put in _SECTION_WORDS:
         text = rx.sub(put, text)
     text = _SECTION_SAYS.sub("", _PAGE_REF.sub("", text))
-    t = _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _CITED_TAIL.sub("", _DECIDED.sub("", text))))
+    t = _SECTION_OWNS.sub("the ", _CLAUSE.sub(lambda m: m.group(1) + m.group(2), _CITED.sub("", _CITED_TAIL.sub("", _DECIDED.sub("", text)))))
     return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", t)))
 
 
@@ -757,6 +797,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
     levels = DV._Levels(res)
     tests = record.get("testLevels") or {}
     l1 = d.get("l1Dbfs")
+    labels = NM.reading_labels(res)                # (a reading the registry doesn't name: by the label the run kept)
     stimuli = _dac_stimuli(tests, l1, record)
     if page in DAC_ONLY or page in CHECK:
         # (a page only a DAC plays: its parts named by what each is before anything of the record is named by them)
@@ -829,7 +870,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
         if stim is None and k.startswith("repeat:"):            # a repeat: the stimulus of the figure it repeats
             base = next((f for f in figures if f["id"] == k.split(":")[1]), None)
             stim = base["stimulus"] if base else None
-        name = NM.reading_name(k)
+        name = NM.reading_name(k, labels)
         if k in ("polarityTwoTone", "polarityBurst"):
             name = "Polarity" if k in cards else {"polarityTwoTone": "Polarity, two tones", "polarityBurst": "Polarity, burst"}[k]
         f = _figure(k, name, per, k in cards, i + 1, stim)
@@ -853,7 +894,7 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
                        "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) if i or not str(row[0]).startswith("Procedures whose parts")
                                  else str(x) for i, x in enumerate(row)] if not str(row[0]).startswith("Procedures whose parts") else
                                 [row[0], "; ".join(SECTION_PLAIN.get(p.strip(), p.strip()) for p in str(row[1]).split(";"))] + list(row[2:])
-                                for row in sec.get("rows") or []],
+                                for row in sec.get("rows") or [] if str(row[0]) != "The device's identifier"],   # (its name says it)
                        "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
     # (a signal's row opens with its kind, "zero", which is also the dithered part's code: each said as its own part)
     pnames = [x["name"] for x in stimuli]
@@ -889,7 +930,7 @@ def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dic
         k["bears"] = [f["id"] for f in figures if (f["id"] in k["affects"] or "*" in k["affects"])
                       and (k.get("part") is None or f.get("stimulus") is None or k["part"] == f["stimulus"])]
         if k["material"] and at and at != ["*"]:
-            k["why"] = "bears on " + ", ".join(NM.reading_name(a) for a in at if a != "*")
+            k["why"] = "bears on " + ", ".join(NM.reading_name(a, NM.reading_labels(res)) for a in at if a != "*")
     named = dict({str(p.get("procedure")): _section_title(DV._procedure_title(str(p.get("procedure") or "")))
                   for p in results if p.get("procedure")}, **{x["id"]: x["name"] for x in stimuli})
     ranges = record.get("ranges") or {}
@@ -1011,7 +1052,11 @@ SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts 
                  "S1 reference": "DSD: its output at 0 dB SA-CD", "S9 polarity": "DSD: polarity",
                  "S10 rates": "DSD: across rates", "S11 lock": "DSD: lock and switching",
                  "Toggle": "Bits in use, by toggling", "Sublsb": "Tone smaller than one bit",
-                 "Dither": "How the path shortens words"}
+                 "Dither": "How the path shortens words",
+                 # (a DSD procedure's and a spectrum's title by what it reads, never its code: since 0.17.1)
+                 "S2 highest": "DSD: the highest usable level", "S3 thdn": "DSD: THD+N", "S4 dynamic range": "DSD: dynamic range",
+                 "S7 response": "DSD: frequency response", "S8 pairs": "DSD: intermodulation pairs", "Deemphasis": "De-emphasis",
+                 "X16 pairs": "Intermodulation pairs", "X26 own noise": "The analyzer's own noise", "X18 clock": "The DAC's clock"}
 
 
 def _section_title(title: str) -> str:
@@ -1021,7 +1066,7 @@ def _section_title(title: str) -> str:
     fam, plain = NM.family(title)
     if fam is not None:
         return plain
-    t = re.sub(r"^[KX]\d+\s+", "", title).strip() or title
+    t = re.sub(r"^[KXS]\d+\s+", "", title).strip() or title
     return t[:1].upper() + t[1:]
 
 
@@ -1341,9 +1386,9 @@ def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Di
             # (each class as the record counts it: "10 could not show a slip of one frame; 3 could show no slip at all")
             parts = [x.strip().rstrip(".") for x in words.split(";")[1:]
                      if re.match(r"\s*\d+ (?:could not show|could show no slip|are not judged)", x)]
-            # (its cell short: "10 could not show one frame, 3 none")
+            # (its cell short: "10 could not show one frame, 3 could show none", never a bare "3 none")
             short = [re.sub(r" could not show a slip of one frame$", " could not show one frame",
-                            re.sub(r" could show no slip at all$", " none", x)) for x in parts]
+                            re.sub(r" could show no slip at all$", " could show none", x)) for x in parts]
             cell = ", ".join(short) if parts else "no break shown"
             why = f"No break in {ok_} of {of} records; " + "; ".join(parts) + "." if parts else ""
             return {"cell": cell, "whyWords": why, "do": do}
@@ -1467,7 +1512,7 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
                     _pilots_kept(f, shown)
             elif fam == "own":
                 why = lambda key: ", ".join(NM.REASONS[c]["cell"] for c in NM._codes(reasons.get(key)) if c in NM.REASONS)   # noqa: E731
-                short = [(key, r) for key, r in NM.own_rows(f) if (f.get("standings") or {}).get(key) != "verified"]
+                short = [(key, r) for key, r in NM.own_rows(f, NM.reading_labels(res)) if (f.get("standings") or {}).get(key) != "verified"]
                 rows = {"head": ["Reading", "Channel", "Standing", "Why"], "rows": [r + [why(key)] for key, r in short]}
                 shown = {"head": ["Reading", "Channel", "How it stands", "Why"],
                          "rows": [[_plain_label(r[0]), r[1], OWN_STANDING_SAID.get(r[2], r[2]), why(key) or NM.NOT_RECORDED]
@@ -1547,8 +1592,10 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             m = NM.RUN_WARNINGS[0][0].search(text)
             st = m.group("st") if m else ""
             reason = reason or ("analyzer-limited" if st == "limited by the analyzer" else "signal-limited" if st else None)
-            label = NM.reading_name(str(c["reading"])) if c.get("reading") else (m.group("label") if m else text)
             r0 = _reading_of(d, c)
+            # (a reading the registry doesn't name: by the label the run kept for it, never "a reading of this run")
+            label = NM.reading_name(str(c["reading"]), {str(c["reading"]).split(":")[0]: str(r0.get("label") or "")} if r0 else None) \
+                if c.get("reading") else (m.group("label") if m else text)
             of = limit_of(r0) if r0 else None
             margin = ((r0 or {}).get("standing") or {}).get("marginDb")
             ch = c.get("channel") or (m.group("ch") if m and m.group("ch") else "")

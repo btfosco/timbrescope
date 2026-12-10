@@ -2495,7 +2495,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   every step a row of one table (its frequency or level, then each channel's figures; `allRows` what every row's note
   shares, said once above the table; `index` each row's step in the run, a frequency or level sweep's only, for its
   spectrum and waveform; `top` the names a header splits
-  into columns, "THD+N" over L and R; a step left out of the curve a row of its own saying so; `flags` each row's notes,
+  into columns, "THD+N" over L and R; a step left out of the curve a row of its own saying so; since 0.17.1 a DAC
+  sweep's cell for a reading the run never played at that step is empty, a dash being a reading played and not had,
+  and `note` keys the two where the table holds both; `flags` each row's notes,
   `axis` its frequency in Hz or its level, `said` the step as a sentence names it); a figure's `rows` (the steps it was
   read at), `detail` ([what, words, ""] rows its Detail says above the steps), `hover` and `topic` (its name's hover
   line and its (i)'s Guide topic), `quantity`, `count` (a count, never a standing) and a cell's `where` ("at 63 Hz"),

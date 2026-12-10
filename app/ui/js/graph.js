@@ -287,7 +287,8 @@
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
-      : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them') + peakNote;
+      // (the mains the run looked for, as it kept it: never today's setting over an earlier run)
+      : 'Hum lines at ' + (res && isFinite(+res.mains) && +res.mains > 0 ? +res.mains : S.mains) + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them') + peakNote;
     return M;
   }
 
@@ -1412,7 +1413,7 @@
       return { x: head, parts };
     };
     M.title = 'Crosstalk against frequency';
-    M.hint = 'dB, the listening channel against the driven one · log frequency';
+    M.hint = 'dB, what the undriven channel hears against the driven one · log frequency';
     M.chip = 'Solid: crosstalk (blue L→R, orange R→L) · dotted: the floor under it' + (res.method === 'Sweep' ? ' · from one log sweep each way, 6 bands to the octave' : '');
     return M;
   }
@@ -2534,7 +2535,10 @@
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
-    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + (page === 'fr' ? String(+(+v.limit).toPrecision(3)) : m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1)) : '')
+    // (the limit with its unit, the measurement's own as the limits' settings give it; a noise page grading its S/N: dB)
+    const limField = ((QA.S.schema && QA.S.schema.groups && QA.S.schema.groups.limits) || {})[page] || {};
+    const limUnit = page === 'noise' && QA.settings().noise && QA.settings().noise.grade && QA.settings().noise.grade !== 'Level' ? 'dB' : (limField.unit || '');
+    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + (page === 'fr' ? String(+(+v.limit).toPrecision(3)) : m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1)) + (limUnit ? '\u00a0' + limUnit : '') : '')
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
         // a step inside the curve's span with no THD+N figure: named, as the Limits line names it
         + (v.curve.ungraded && v.curve.ungraded.length ? ', not graded at ' + v.curve.ungraded.map((h) => QA.hzShort(h)).join(', ') : '') : '');
@@ -2598,7 +2602,10 @@
         return paths.length ? 'The path checks: ' + paths.map((p) => QA.dacPathLabel(p.name) + ', ' + (QA.DAC_PATH_WORDS.indexOf(p.word) >= 0 ? p.word : 'without one of its four words')).join('; ') + '.'
           : 'No path checks in this run.';
       }
-      const have = dacViews(gen).map((k) => String(gen.graph.views[k].title || k));
+      // (each view by the name its selector gives it, or its own title in the page's words: never a level's code)
+      const pv = (QA.present && QA.present.of(page) && QA.present.of(page).views) || [];
+      const have = dacViews(gen).map((k) => { const v = pv.find((x) => x.id === k); return v ? v.name : QA.present ? QA.present.named(page, QA.present.public(String(gen.graph.views[k].title || k))) : String(gen.graph.views[k].title || k); })
+        .filter((x, i, a) => a.indexOf(x) === i);
       return have.length ? 'Nothing to draw in this view for this run: it draws ' + have.join(', ') + ' (above, beside the title).' : 'This run has no graph: its readings are in the tiles and the table.';
     }
     const frRes = page === 'fr' && QA.S.results.fr && QA.S.results.fr.results;
@@ -2617,7 +2624,7 @@
     if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return five ? 'This run was made by a version of the app that kept no envelope.' : 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
-    if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';
+    if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: this run measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';
     if (QA.isThd(page) && v === 'Spectrogram') {
       if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Keep.' : 'The spectrogram of a block is worked out for runs, not for live mode’s updates: press Keep, or stop Live and press Run.';
@@ -2636,7 +2643,7 @@
     if ((QA.S.results[page] || {}).noResults) return 'Run ' + QA.S.results[page].runId + ' kept no results: Analyse again now reads its recording.';
     // (a finished run of the five of app/present_analog2.py that drew nothing here: said of the run, never "press Run")
     if (five && QA.S.results[page] && QA.S.results[page].results) return page === 'wf' && !['L', 'R'].some((c) => (QA.S.results.wf.results.channels || {})[c]) ? 'No test tone was heard in run ' + QA.S.results[page].runId + ': nothing to draw.' : 'Run ' + QA.S.results[page].runId + ' has nothing to draw in this view.';
-    return 'This view has nothing to show for the run on show. Press Run.';
+    return 'This view has nothing to show for this run. Press Run.';
   }
 
   // -- a step's preview: its spectrum and its triggered waveform, small -------------------------------------------------------------

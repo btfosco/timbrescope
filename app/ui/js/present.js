@@ -127,15 +127,18 @@
   const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc', 'left', 'right', 'n'];     // (present.WORD_CODES)
   P.named = (page, text) => {
     const p = P.of(page);
-    let t = page === 'dac' ? P.checkPlain(String(text || '')) : String(text || '');
+    // (the window's plain words first, for every page: a standard's level code and a function's name never shown)
+    let t = page === 'dac' ? P.checkPlain(P.plain(String(text || ''))) : P.plain(String(text || ''));
     if (!p || p.source !== 'dac') return t;            // (an analogue run's tone has no code: its words stand)
     // (one pass over the text, the longest code first: a code is put as its name once, and never inside a name already
     // said there: "digital zero" stays itself, never "digital digital zero")
-    const ss = (p.stimuli || []).slice().sort((a, b) => b.id.length - a.id.length);
+    // (a sweep names its parts, the rest their stimuli: a level sweep's "lvl:0" is its 0 dBFS step)
+    const ss = (p.stimuli || []).concat(p.parts || []).filter((s, i, a) => s && s.id && s.name && a.findIndex((x) => x && x.id === s.id) === i).slice().sort((a, b) => b.id.length - a.id.length);
     if (!ss.length) return t;
-    const rx = new RegExp('(^|[^\\w-])(' + ss.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\w-])', 'g');
-    return t.replace(rx, (all, pre, id, at) => {
-      const s = ss.find((x) => x.id === id), name = s ? s.name : id, start = at + pre.length;
+    // (a code whose level the run's words kept with a true minus, "dsd:lvl:−30", is the same code)
+    const rx = new RegExp('(^|[^\\w-])(' + ss.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/-(?=\d)/g, '[-−]')).join('|') + ')(?![\\w-])', 'g');
+    return t.replace(rx, (all, pre, id0, at) => {
+      const id = id0.replace(/−/g, '-'), s = ss.find((x) => x.id === id), name = s ? s.name : id0, start = at + pre.length;
       // (a part whose code is a word, "floor", "square": named only where the words name a part, never "the floor")
       if (WORD_CODES.indexOf(id) >= 0 && t.trim() !== id && !/(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of|line of) $/.test(t.slice(0, start)) && t.charAt(start + id.length) !== ':') return all;
       // (a one-letter code, the dither check's "n": named only where the words name a signal, never a person's own word
@@ -149,36 +152,57 @@
 
   // words as the page prints them: a standard named without its clause numbers, no design reference in brackets
   // (present.public, the same rule)
-  const CITED = /\s*\((?:clauses? |section |design )?(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)(?:[;,] (?:\d+\.\d+(?:\.\d+)*[a-z]?(?: item \d+)?))*\)|\s*\(SB [A-Z](?:\.\d+)*\)/g;
+  // The clause and section numbers a run's kept words can hold, as earlier releases wrote them (present.STORED_SECTIONS,
+  // the same list): taken out only where no word says what the number is, so a version alone in brackets ("(1.0.0)") or a
+  // figure ("(2.83)") is never taken out of the words
+  P.STORED_SECTIONS = ['2.2', '2.3', '2.5', '3.3', '3.4', '3.7', '3.9', '3.12.1', '3.12.2', '3.12.3', '3.13', '3.14', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '5.1', '5.1.3', '5.2', '5.2.4', '5.2.5', '5.2.6', '5.2.7', '5.2.8', '5.2.9', '5.2.10', '5.2.11', '5.3', '5.4', '5.5', '5.5.2', '5.5.3', '6.1', '6.2', '6.2.1', '6.2.3', '6.2.3.1', '6.2.3.2', '6.2.4', '6.2.5', '6.2.6', '6.2.7', '6.2.8', '6.3.1', '6.3.2', '6.3.3', '6.3.4', '6.3.5', '6.3.6', '6.3.7', '6.4', '6.4.1', '6.4.2', '6.4.3', '6.4.4', '6.4.5', '6.5', '6.5.1', '6.5.2', '6.6', '6.6.7', '6.6.8', '6.7.3', '6.8.1', '6.8.2', '6.8.3', '6.8.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '9.1', '9.2', '9.3', '9.5', '10.1', '10.2', '10.3', '10.4', '10.5', '11.1', '11.2', '12.1', '12.2', '12.3', '12.4', '12.5', '12.6', '12.7', '12.8', '12.9', '12.10', '13.1', '14.5', '15.2'];
+  const SEC = '(?:' + P.STORED_SECTIONS.slice().sort((x, y) => y.length - x.length).map((x) => x.replace(/\./g, '\\.')).join('|') + ')[a-z]?(?![\\d.]*\\d)';
+  const CITED = new RegExp('\\s*\\((?:(?:clauses? |section |design )(?:\\d+(?:\\.\\d+)*[a-z]?|\\d+\\.\\d+(?:\\.\\d+)* item \\d+)|' + SEC + '(?: item \\d+)?)(?:[;,] (?:' + SEC + '(?: item \\d+)?))*\\)|\\s*\\(SB [A-Z](?:\\.\\d+)*\\)', 'g');
   const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*/g;
   const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
-  const CITED_TAIL = /,\s(?:clauses?\s)?(?:\d+(?:\.\d+)+[a-z]?|SB [A-Z](?:\.\d+)*)(?=\))/g, NAMED_BY = /(?:(?<='s )|(?<=the ))\d+\.\d+\.\d+[a-z]? (?=[a-z])/g;
-  const SECTION_OWNS = /\b\d+\.\d+(?:\.\d+)?'s (?=\d)/g;        // (present._SECTION_OWNS)
-  const PAGE_REF = /\s*\[[A-Z][^\]]*?\bpp?\.\s?\d+[^\]]*\]/g, SECTION_SAYS = /\s*\(\d+\.\d+(?:\.\d+)* (?:reads|item|items|and)\b[^()]*\)/g;
+  const CITED_TAIL = new RegExp(',\\s(?:clauses?\\s)?(?:' + SEC + '|SB [A-Z](?:\\.\\d+)*)(?=\\))', 'g'), NAMED_BY = new RegExp("(?:(?<='s )|(?<=the ))" + SEC + ' (?=[a-z])', 'g');
+  const SECTION_OWNS = new RegExp('\\b' + SEC + "'s (?=\\d)", 'g');        // (present._SECTION_OWNS)
+  const PAGE_REF = /\s*\[[A-Z][^\]]*?\bpp?\.\s?\d+[^\]]*\]/g, SECTION_SAYS = new RegExp('\\s*\\(' + SEC + ' (?:reads|item|items|and)\\b[^()]*\\)', 'g');
   // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
-  P.public = (t) => String(t).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(PAGE_REF, '').replace(SECTION_SAYS, '').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(SECTION_OWNS, 'the ').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
+  // (present._SECTION_WORDS: a design section or a check's code where the words name a thing, said as the thing)
+  const SECTION_WORDS = [[/\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
+    [/\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
+    [/\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
+    [/\bK3 for DSD: not shown \(no low-pass comparison in this run\)/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
+    [/\bK3 for DSD: not shown: /g, 'The comparison through a low-pass, required for DSD: not shown: ']];
+  P.public = (t) => SECTION_WORDS.reduce((a, [rx, put]) => a.replace(rx, put), String(t)).replace(/\b([Cc])annot tell\b/g, (m, c) => (c === 'C' ? 'I' : 'i') + 'nconclusive').replace(PAGE_REF, '').replace(SECTION_SAYS, '').replace(DECIDED, '').replace(CITED_TAIL, '').replace(CITED, '').replace(CLAUSE, '$1$2').replace(SECTION_OWNS, 'the ').replace(NAMED_BY, '').replace(CLAUSE_OF, 'the standard').replace(CODE, '');
   // a reading's label or note in a bench user's words where the record names its method in the program's own terms,
   // and a level relative to L1 said as what L1 is (the record itself keeps its words)
   const PLAIN = [[/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
     [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
-    [/\bof \d+(?:\.\d+)+['’]s third way\b/g, 'of the dither check'],          // a run kept before its words lost the design's section
+    [new RegExp('\\bof ' + SEC + "['’]s third way\\b", 'g'), 'of the dither check'],          // a run kept before its words lost the design's section
     // (a step named by its level: never "the the maximum usable level step")
     // (a design or clause number said as what it is, never the number)
-    [/\(its characterisation, \d+(?:\.\d+)+, holds no such figure\)/g, '(its characterisation holds no such figure)'],
-    [/\b\d+\.\d+\.\d+ allows\b/g, 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
+    [new RegExp('\\(its characterisation, ' + SEC + ', holds no such figure\\)', 'g'), '(its characterisation holds no such figure)'],
+    [new RegExp('\\b' + SEC + ' allows\\b', 'g'), 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
-    [/\s*\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?\)/g, ''], [/\((?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?:\s*/g, '('],
-    [/(^|[\s(])(?:AES17(?:-2020)? )?[1-9]\d?\.\d+\.\d+[a-z]?'s\b/g, "$1the standard's"],
+    [new RegExp('\\s*\\((?:AES17(?:-2020)? )?' + SEC + '\\)', 'g'), ''], [new RegExp('\\((?:AES17(?:-2020)? )?' + SEC + ':\\s*', 'g'), '('],
+    [new RegExp("(^|[\\s(])(?:AES17(?:-2020)? )?" + SEC + "'s\\b", 'g'), "$1the standard's"],
     [/\bthe 0 dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?) dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
     [/\bat 0 dB re L1\b/g, 'at the maximum usable level'], [/\b0 dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?) dB re L1\b/g, '$1 dB from the maximum usable level'],
     // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
     [/\b0 dB re L2\b/g, 'the full-level output'], [/([−-]\d+(?:\.\d+)?) dB re L2\b/g, '$1 dB from the full-level output'],
     [/\bdB re L1\b/g, 'dB from the maximum usable level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
     [/\bre L1\b/g, 'from the maximum usable level'], [/\bre L2\b/g, 'from the full-level output'],
+    [/\brelative to L1\b/g, 'relative to the maximum usable level'], [/\brelative to L2\b/g, 'relative to the full-level output'],
+    // (a setting's or a function's own name in the words a run kept: left out, the words round it kept)
+    [/\s*\(dac\.levels\.full_scale\)/g, ''], [new RegExp('\\s*\\((?:design )?' + SEC + ' S\\d+\\)', 'g'), ''], [/\s*\(set dac\.foldingRate for an oversampling DAC\)/g, ''],
+    // (and the standard's codes for the two levels wherever else they stand, as the check page says them)
+    [/\bL2 at L1\b/g, 'the full-level output'], [/\s*\(L[12]\)/g, ''], [/\bL1\b/g, 'the maximum usable level'], [/\bL2\b/g, 'the full-level output'],
+    [/\bthe the\b/g, 'the'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
+  // a level's code in the words a run kept, where the run's own stimuli are not to hand (a run in the history that is
+  // not on show): said as the level it is, the way the run's page names it ("dsd:lvl:-30": −30 dB SA-CD)
+  P.codeWords = (t) => String(t).replace(/\bdsd:lvl:([−-]?\d+(?:\.\d+)?)\b/g, (m, v) => v.replace('-', '−') + ' dB SA-CD')
+    .replace(/\blvl:([−-]?\d+(?:\.\d+)?)\b/g, (m, v) => v.replace('-', '−') + ' dBFS');
   // the check page's own words, after the shared ones (P.named applies them there): the standard's L1 and L2 and the
   // Scarlet Book's annex said as what they are; every other page keeps its words as they were
   const CHECK_PLAIN = [
@@ -257,7 +281,7 @@
     const on = !!(open && open.run === runOf(page) && open.fig === f.id);
     const sn = stimName(p, f.stimulus);
     const toggle = editing ? `<button type="button" class="small-btn pc-toggle${off ? '' : ' on'}" data-act="present-card" data-fig="${esc(f.id)}" aria-pressed="${!off}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    const reason = f.said && f.said.reason ? `<div class="pc-why">${esc(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
+    const reason = f.said && f.said.reason ? `<div class="pc-why">${escNb(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
@@ -309,7 +333,7 @@
     let col = 0;
     const groups = top && top.some((g) => g[0]) ? `<tr class="dt-top">${top.map((g) => { const at = col; col += g[1]; return `<th scope="colgroup" colspan="${g[1]}" class="${g[0] && figs[at] ? 'n grp' : 'what'}">${esc(g[0])}</th>`; }).join('')}</tr>` : '';
     return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}"${headCell ? headCell(i, h).attr : ''}>${headCell ? headCell(i, h).html : esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}${rowAttr ? rowAttr(ri) : ''}>${r.map((x, i) => {
-      const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>All it found</summary><div>${escNb(more[ri])}</div></details>` : '';
+      const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>More on this row</summary><div>${escNb(more[ri])}</div></details>` : '';
       const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(cellText(x) + ': ' + tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
       return i === 0 && rowHeads ? `<th scope="row" class="what">${said}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${said}${add}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
@@ -400,7 +424,8 @@
       return { attr: ` aria-sort="${now}"`, html: `<button type="button" class="th-sort" data-act="steps-sort" data-page="${esc(page)}" data-col="${i}" title="Sort by ${esc(name || 'this column')}" aria-label="Sort by ${esc(name || 'this column')}">${esc(h)}${now === 'none' ? '' : now === 'descending' ? ' ↓' : ' ↑'}</button>` };
     };
     const all = (t.allRows || []).length ? `<div class="ck-words steps-all">${esc(stepsTitle(p))}: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
-    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '');
+    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
+      + (t.note ? `<div class="ck-words">${esc(t.note)}</div>` : '');           // (the key to its marks, where it holds both)
   };
   // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played
   const sortedBy = (page, p) => {
@@ -568,7 +593,7 @@
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
     if (!f) return '';
-    return `<section class="detail" aria-label="Detail of ${esc(f.name)}"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as the run gave it')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div>${scrollBox(figureHtml(page, p, f, tiles), 'Detail of ' + f.name)}</section>`;
+    return `<section class="detail" aria-label="Detail of ${esc(f.name)}"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as measured')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div>${scrollBox(figureHtml(page, p, f, tiles), 'Detail of ' + f.name)}</section>`;
   };
 
   // -- the run's notices: one per cause, what failed and where, what the figures show, what to do; failed first --------
@@ -589,7 +614,7 @@
     const w = p.source === 'dac' && page !== 'trend' && p.judgesOwn !== false ? todayChar() : null;
     if (w && (w.state === 'none' || w.state === 'outOfDate') && !out.some((x) => x.cause === 'characterisation')) {
       out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: 'characterise',
-        text: w.state === 'none' ? 'The analyzer is not characterised for these inputs: the next run’s readings will not be judged.' : 'The analyzer’s characterisation is out of date: the next run’s readings will not be judged.' });
+        text: w.state === 'none' ? 'The analyzer has no characterisation for these inputs: runs made from now on will not be judged against its own figures until it has one.' : 'The analyzer’s characterisation is out of date: runs made from now on will not be judged against its own figures until it is done again.' });
     }
     return out;
   };
@@ -918,7 +943,7 @@
       : `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Fewer readings' : 'Every reading'}</button></div>`;
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide every reading' : 'Every reading'}</button></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to

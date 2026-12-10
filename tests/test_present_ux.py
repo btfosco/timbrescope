@@ -233,7 +233,7 @@ def test_the_no_dropouts_evidence_is_one_record_a_row_failed_first_then_inconclu
     p = present("a")
     k = next(k for k in p["checks"] if k.get("family") == "continuity" and (k.get("evidence") or {}).get("shown"))
     sh = k["evidence"]["shown"]
-    assert sh["head"] == ["Tone", "Read on", "Channel", "Result", "Could show a slip of", "What was found"] and sh["numeric"] == [4]
+    assert sh["head"] == ["Tone", "Input range", "Channel", "Result", "Smallest slip it could show", "What was found"] and sh["numeric"] == [4]
     rows = sh["rows"]
     assert len(rows) == 17 and len(sh["more"]) == 17
     marks = [r[3][0] for r in rows]

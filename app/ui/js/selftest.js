@@ -495,7 +495,7 @@
       await until('the count at the top of the column: 2', () => /^2 settings changed since this run/.test(changedLine() || '') && $$('#panels .row.chg[data-chg]').length === 2);
       noChip();
       const say = ($('#panels .chg-box .chg-say') || {}).textContent || '';
-      if (!/^All marked on their rows/.test(say)) throw new Error('where the two are: “' + say + '”');
+      if (!/^All on their rows/.test(say)) throw new Error('where the two are: “' + say + '”');
       // each pair exactly as its control names the two values (a bare range with its unit)
       const rangeWords = (v) => { const t = ($('[data-set="thd.range"][data-v="' + v + '"]') || {}).textContent || String(v); return /^[−+-]?\d/.test(t) ? t + ' dBV' : t; };
       const avgWords = (v) => ($('select[data-set="thd.avg"] option[value="' + v + '"]') || {}).textContent || String(v);
@@ -2157,9 +2157,8 @@
           || (QA.page() === pg && ANALOG2_PAGES.indexOf(pg) >= 0 && !cur()));          // (no run of these pages: no card to wait for)
         // (passed over only where no run is on show: a page with its run on show and nothing read fails the step)
         if (!$('#tiles .tile, #tiles .pc')) {
-          if (cur()) bad.push(pg + ': run ' + cur() + ' on show, nothing of it read');
-          else if (ANALOGUE_PAGES.indexOf(pg) >= 0) bad.push(pg + ': no run on show to read');   // (read with one, always)
-          else skipped.push(pg);
+          const rule = QA.pageReadRule(pg, cur(), false, ANALOGUE_PAGES.indexOf(pg) >= 0);   // (the four: read with a run, always)
+          if (rule === 'skip') skipped.push(pg); else bad.push(rule);
           continue;
         }
         const box = $('#tiles');

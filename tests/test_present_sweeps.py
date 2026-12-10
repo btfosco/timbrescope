@@ -250,7 +250,7 @@ def test_crosstalk_below_the_analyzer_s_own_is_limited_by_it_and_said_so_once():
     # (changed on purpose: "not clear of" it, never a figure read as a pass; the figure in its Steps button's hover)
     assert len(n) == 1 and n[0]["text"].startswith("Not clear of the analyzer's own crosstalk") and n[0]["action"] == "steps"
     assert "under 9.5 dB (three times) is not clear of it" in (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
-    assert "Margin over it" in p["steps"]["head"]
+    assert "Margin over loopback" in p["steps"]["head"]
 
 
 def test_a_bound_keeps_its_bound_and_gets_no_standing_from_the_analyzer_s_own():

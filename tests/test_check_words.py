@@ -57,7 +57,8 @@ def test_the_guide_holds_every_check_s_topic_as_the_registry_says_it_and_finds_e
     for fam, old in NM.FORMERLY.items():
         t = HELP[NM.topic(fam)]
         text = " ".join([t["title"]] + t["paras"])
-        assert old in text, (fam, old)
+        for o in (old if isinstance(old, tuple) else (old,)):      # (a check renamed twice: each earlier name, 0.17.1)
+            assert o in text, (fam, o)
     assert "run_checks" in HELP and "table" not in HELP["run_checks"]          # (its two paragraphs: the names are each topic's)
 
 
@@ -296,7 +297,7 @@ def test_the_window_s_tables_are_signed_figures_under_plain_headers_one_number_o
                 decs = {len(m.group(1)) if m else 0 for v in col for m in [re.search(r"\d(?:\.(\d+))", v)]}
                 assert len(decs) <= 1, (k["name"], h, col[:6])
     assert not heads & {"One method", "The other", "Lines and noise", "Raw capture", "Over the noise"}, heads
-    assert {"Difference vs noise", "Could show a slip of"} <= heads
+    assert {"Difference vs noise", "Smallest slip it could show"} <= heads
 
 
 def test_the_range_comparison_names_both_input_ranges_and_the_threshold_that_decided():
@@ -313,7 +314,7 @@ def test_a_continuity_finding_is_short_with_its_figure_apart_and_the_whole_on_de
     k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("shown"))
     sh = k["evidence"]["shown"]
     # (a record a row: its tone and the range it was read on in two columns of their own; changed on purpose)
-    assert sh["head"][4] == "Could show a slip of"
+    assert sh["head"][4] == "Smallest slip it could show"
     for r, more in zip(sh["rows"], sh["more"]):
         assert len(r[5]) <= 140 and not re.search(r"\bpilots?\b|\bthe block check\b|sees slips", r[5]), r
         assert r[0].count("one range up") == 0 and r[0].count("read again") == 0, r[0]
