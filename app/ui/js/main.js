@@ -791,9 +791,29 @@
   QA.on('connect-demo', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: true })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('disconnect', () => call(() => QA.post('/api/v1/disconnect', {})));
   // the settings column's Undo: one setting back as the run on show has it, or (Undo all) every change but a recipe step's
-  const reverted = (r) => { if (r && QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; QA.render(); } return r; };
-  QA.on('revert-one', async (t) => reverted(await call(() => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k }))));
-  QA.on('revert-all', async () => reverted(await call(() => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' }))));
+  // The column's Undo goes through what a settings change goes through (QA.set): the settings, the changes and the stamps
+  // taken, the reason under a field it puts back cleared, a stopped live view said; a second setting the rules moved with
+  // it is named; a refusal is said on the row it came from (or the card, for Undo all), in the app's words
+  const revert = async (where, ask) => {
+    QA.S.ui.revertErr = {};
+    let r = null;
+    try {
+      r = await ask();
+    } catch (e) {
+      const why = String((e && e.message) || e).replace(/^[a-zA-Z]+\.[a-zA-Z0-9]+:\s*/, '');
+      QA.S.ui.revertErr[where] = 'Not put back: ' + why + (/[.!?]$/.test(why) ? '' : '.');
+      QA.render();
+      return null;
+    }
+    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
+    (r.reverted || []).concat(r.with || []).forEach((x) => { delete QA.S.ui.fieldErr[x.group + '.' + x.key]; });
+    if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
+    else if ((r.with || []).length) QA.toast(r.with.map((x) => x.label + ' went with it, to ' + QA.valueWords(x.group, x.key, x.value)).join('; ') + '.', 7000);
+    QA.render();
+    return r;
+  };
+  QA.on('revert-one', (t) => revert(t.dataset.g + '.' + t.dataset.k, () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k })));
+  QA.on('revert-all', () => revert('*', () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' })));
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
@@ -1468,10 +1488,12 @@
   // the count at the top of the settings column: each press brings the next changed row (or folded panel holding one)
   // into view in the column, and moves the keyboard there; nothing is unfolded
   let chgAt = 0;
+  // (the keyboard to the row's Undo, else its fold's head: a folded panel's, or the line folding a page not read here)
   QA.on('chg-show', () => {
-    const P = $('panels'), all = P ? Array.prototype.filter.call(P.querySelectorAll('.row.chg[data-chg], .panel.folded[data-chg-ids]'), (e) => e.getClientRects().length) : [];
+    const P = $('panels'), all = P ? Array.prototype.filter.call(P.querySelectorAll('.row.chg[data-chg], .panel.folded[data-chg-ids], details.panel-unused:not([open]) > summary'),
+      (e) => e.getClientRects().length && (e.tagName !== 'SUMMARY' || e.querySelector('.fold-count'))) : [];
     if (!all.length) return;
-    const el = all[chgAt++ % all.length], to = el.querySelector('.was-undo, .panel-fold, select, input, button');
+    const el = all[chgAt++ % all.length], to = el.tagName === 'SUMMARY' ? el : el.querySelector('.was-undo') || el.querySelector('.panel-fold') || el.querySelector('[data-set]');
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (to) to.focus({ preventScroll: true });
   });

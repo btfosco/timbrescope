@@ -78,7 +78,7 @@
   };
   const markFor = (group, key) => {
     if (cr) { const t = cr.tag(group, key); return t && (t.cls === 'run' || t.cls === 'applied') ? t.cls : null; }
-    if (QA.isMeas(page)) return QA.changeOf(group, key, page);
+    if (QA.isMeas(page)) return chg && chg.suppress[group + '.' + key] ? null : QA.changeOf(group, key, page);
     const ch = QA.S.server ? QA.S.server.changes : {};
     return QA.MEAS.some((mm) => ch[mm] && ch[mm].run.some((c) => c.group === group && c.key === key)) ? 'run' : null;
   };
@@ -89,17 +89,17 @@
     return `<div class="row-label${t ? ' cr-' + t.cls : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + lbl.toLowerCase()) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}`
       + (t && t.unset ? `<button type="button" class="cr-unset" data-act="creator-unset" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="${esc(t.unset)}" aria-label="${esc(t.unset)}">×</button>` : '') + '</div>';
   };
-  const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st));
-  // (the run on show of a page built on its presentation, shown as measured: a changed setting is not in its readings)
-  const asMeasuredNow = () => ((QA.S.results || {})[page] || {}).analysis === 'as measured';
-  const plainLabel = (lbl, topic, st) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + lbl.toLowerCase()) : ''}${st ? chgTag(st) : ''}</div>`;
-  // A changed setting's tag, a word or two: whether the readings on show use it. On a measurement's page: the next run
-  // (a held live view's every change), the readings (analysed again with it), or not yet (a run shown as measured);
-  // on another page, a setting some measurement's next run reads
-  const chgTag = (st) => {
-    const t = st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since a run on show: its next run uses it']
-      : asMeasuredNow() ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it'] : ['Applied', 'Changed since this run: its readings already use it'];
-    return `<span class="tag ${st}" data-tip="${t[1]}">${t[0]}</span>`;
+  const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st, g, k));
+  const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + lbl.toLowerCase()) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null) : ''}</div>`;
+  // A changed setting's tag, a word or two: whether the readings on show use it, as the app says of that setting
+  // (changes' kind and inReadings: a run shown as measured draws some settings with today's at once). On a measurement's
+  // page: the next run (a held live view's every change), the readings, or not yet; on another page, a setting some
+  // measurement's next run reads. Reached by the keyboard, its hover line its description.
+  const tagWords = (st, it) => (st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since a run on show: its next run uses it']
+    : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it'] : ['Applied', 'Changed since this run: its readings already use it']);
+  const chgTag = (st, it) => {
+    const t = tagWords(st, it);
+    return `<span class="tag ${st}" tabindex="0" data-tip="${t[1]}" aria-description="${t[1]}">${t[0]}</span>`;
   };
   // -- what changed since the run on show, in the column of a measurement's page -----------------------------------------
   // chg, while that column is drawn: the changes by id ('group.key'), those a row or folded panel shows, what they are
@@ -122,24 +122,40 @@
   // a choice's value as its control names it, with the setting's unit where the name is a bare number ("+6" → "+6 dBV");
   // a value no option has, as the setting is written
   const choiceWords = (g, k, options, v) => {
+    const sent = QA.sentinelWords(g, k, v);
+    if (sent) return sent;
     const o = options.find((x) => String(optV(x)) === String(v));
     if (o === undefined) return QA.valueWords(g, k, v);
-    const w = shortWord(String(optL(o)).replace(/ \(recommended\)$/, '')), u = ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).unit || '';
-    return /^[−+-]?\d[\d.,]*$/.test(w) && u ? w.replace(/^-/, '−') + ' ' + u : /^\d+(?:\.\d+)?k$/.test(w) ? w + ' points' : w;
+    return QA.choiceAsWritten(g, k, optL(o));
   };
+  // a field's value as the field shows it, with its unit (the field's formatting, a level against the generator's
+  // reference in dBrG); a sentinel in its words
+  const fieldWords = (g, k, x, unit, rel, fmt) => {
+    const sent = QA.sentinelWords(g, k, x);
+    if (sent) return sent;
+    if (x === null || x === undefined || x === '') return QA.valueWords(g, k, x);
+    const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/^-/, '−');
+    return t + (unit ? ' ' + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');
+  };
+  const undoTip = (it, words) => (it.recorded === false ? 'Put back the default, ' + words
+    : it.used === false ? 'Put back ' + words + ', the value kept with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
-    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc('Put back ' + words + ', as ' + chg.ref.had)}" aria-description="${esc('Put back ' + words + ', as ' + chg.ref.had)}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
+    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-description="${esc(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
   // the one form of a changed setting, on its row and in the card, each value as its control writes it (words,
   // nowWords; left out, as the setting is written), then its own Undo: one that waits for the next run, "This run
   // 1000 Hz → next run 2000 Hz" (a held live view: "When it stopped …"); one the readings use, or on a run shown as
   // measured do not yet, "Was 3 → now 5" ("this run" is the run whose results are on the page, whichever it is)
   const wasLine = (g, k, words, nowWords) => {
     const it = chg && chg.items[g + '.' + k];
-    if (!it) return '';
+    if (!it || (chg.suppress[it.id] && !chg.inCard)) return '';          // (a row drawn unmarked: its values are in the card)
     const w = words === undefined || words === null ? QA.valueWords(g, k, it.was) : words;
     const now = nowWords === undefined || nowWords === null ? QA.valueWords(g, k, ((S || {})[g] || {})[k]) : nowWords;
     const next = it.kind === 'run';
-    return `<div class="was"><span class="was-text">${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b> → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${wasUndo(it, w)}</div>`;
+    const left = it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
+      : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
+    const err = (QA.S.ui.revertErr || {})[it.id];
+    return `<div class="was"><span class="was-text">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${wasUndo(it, w)}</div>`
+      + (err ? `<div class="hint bad" role="alert">${esc(err)}</div>` : '');
   };
   // a choice's two values: this run's and the one the next run uses
   const wasChoice = (g, k, options) => {
@@ -189,8 +205,7 @@
       const shown = fe && fe.typed !== undefined ? fe.typed : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
       const it = chg && st && chg.items[g + '.' + k];
       // (a field's value as the field shows it, with its unit; the value kept, not one being typed or refused)
-      const fw = (x) => (x === null || x === undefined || x === '' ? QA.valueWords(g, k, x)
-        : (rel !== null ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/^-/, '−') + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : ''));
+      const fw = (x) => fieldWords(g, k, x, unit, rel, fmt);
       const was = it ? fw(it.was) : null, now = it ? fw(v) : null;
       return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}${cr ? crFollow(g, k) : ''}</div>`;
     },
@@ -250,14 +265,22 @@
   };
   // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never
   // out of sight
-  const foldCount = (n, where) => `<span class="fold-count" data-tip="${n === 1 ? 'A setting ' + where + ' changed' : n + ' settings ' + where + ' changed'} since ${chg ? chg.ref.since : 'this run'}">${n} changed</span>`;
+  const foldWords = (ids) => {
+    const its = ids.map((id) => (chg && chg.items[id]) || {}), n = ids.length;
+    const kinds = its.map((it) => (it.kind === 'run' ? 'for next run' : it.inReadings === false ? 'not applied' : 'applied'));
+    return n + ' ' + (kinds.every((x) => x === kinds[0]) ? kinds[0] : 'changed');
+  };
+  const foldCount = (ids, where) => `<span class="fold-count" data-tip="${ids.length === 1 ? 'A setting ' + where + ' changed' : ids.length + ' settings ' + where + ' changed'} since ${chg ? chg.ref.since : 'this run'}">${esc(foldWords(ids))}</span>`;
   // Panels folded away under "Not used by a DAC run" (and its like): a change the run reads that has its row there (the
   // inputs' wiring, on a DAC run) is not left to that line, which says the panel is not used: it takes a row of its own
   // at the top of the column, as a change with no row here does
-  const unclaimed = (html) => String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
+  const unclaimed = (html) => {
+    if (chg) String(html).replace(/ data-chg(?:-ids)?="([^"]+)"/g, (a, v) => { v.split(' ').forEach((id) => { chg.unusedIds[id] = 1; }); return a; });
+    return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
+  };
   const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
   // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
-  const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${shut && ids && ids.length ? foldCount(ids.length, 'in it') : ''}${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
+  const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b>${shut && ids && ids.length ? foldCount(ids, 'in it') : ''}</button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
   // -- what each window costs (GET /windows) ---------------------------------------------------------------------------------
   // Kept per FFT size and window in QA.S.winCosts ({'n|name': the route's entry for it, or {error}}). Asked one window
@@ -1437,57 +1460,106 @@
     const held = !st.live && st.liveFrozen && st.liveFrozen.measurement === pg;
     const ref = held ? { since: 'live stopped', was: 'When it stopped', had: 'the live view had it', hadThem: 'the live view had them' }
       : { since: 'this run', was: 'This run', had: 'this run had it', hadThem: 'this run had them' };
-    chg = { items: {}, list: items, claimed: {}, ref, busy: QA.jobActive(st.job) && st.job.kind === 'recipe' };
-    items.forEach((it) => { chg.items[it.id] = it; });
+    const fresh = (suppress) => {
+      chg = { items: {}, list: items, claimed: {}, folded: {}, unusedIds: {}, suppress: suppress || {}, ref, busy: QA.jobActive(st.job) && st.job.kind === 'recipe' };
+      items.forEach((it) => { chg.items[it.id] = it; });
+    };
     try {
-      const body = columnOf(pg);
-      // what the column shows: a changed row, or one a folded panel holds
+      fresh();
+      let body = columnOf(pg);
+      // a counted setting whose row is under a line that says its panel is not used (the inputs' wiring on a DAC run)
+      // is drawn there unmarked and stands in the card alone: one place, one count, whichever way the line is
+      const away = Object.keys(chg.unusedIds).filter((id) => chg.items[id]);
+      if (away.length) {
+        const sup = {};
+        away.forEach((id) => { sup[id] = 1; });
+        fresh(sup);
+        body = columnOf(pg);
+      }
+      // what the column shows: a changed row, or one a folded panel holds (and those folded: in a folded panel, or under
+      // a line folding a page not read here)
       body.replace(/data-chg="([^"]+)"/g, (all, id) => { chg.claimed[id] = 1; return all; });
-      body.replace(/data-chg-ids="([^"]+)"/g, (all, ids) => { ids.split(' ').forEach((id) => { chg.claimed[id] = 1; }); return all; });
+      body.replace(/data-chg-ids="([^"]+)"/g, (all, ids) => { ids.split(' ').forEach((id) => { chg.claimed[id] = 1; chg.folded[id] = 1; }); return all; });
       return changedTop(pg) + body;
     } finally {
       chg = null;
     }
   };
-  // The line at the top of a measurement's column, there only while settings differ from the run on show: how many
-  // (every changed row, folded or not, and every change with no row here), and Undo all, which puts back each of them
-  // but those a recipe's step set; under it, a row for each change this column has no row for: its name, the page it is
-  // set on, the run on show's value and its own Undo
+  // The card at the top of a measurement's column, there only while settings differ from this run: how many (every
+  // changed row, folded or not, and every change with no row here), where they are, and Undo all, which puts back each of
+  // them but those a recipe's step set; under it, a row for each change this column has no row for: its name, where it is
+  // set, both values and its own Undo
   const WHERE = { path: 'signal', analyzer: 'analyzer', session: 'session', dac: 'dac' };
-  // A setting of this page's own with no row in its column just now: where it is set. A row this column shows only
-  // with the graph on one view, or while a user weighting curve is loaded; else one with no control in the window at
-  // all, which a recipe's step (the creator's Other settings) or a script sets
-  const SHOWN_WITH = { 'thd.sgFrame': 'Spectrogram', 'gen.sgFrame': 'Spectrogram', 'thd.rta': 'Bands', 'noise.rta': 'Bands',
-    'gen.rta': 'Bands', 'fr.csdSpan': 'Waterfall', 'fr.csdWin': 'Waterfall', 'fr.csdSlices': 'Waterfall', 'fr.burstPeriods': 'Burst decay' };
-  const ownWhere = (it) => (SHOWN_WITH[it.id] ? 'In this column with the graph on ' + SHOWN_WITH[it.id]
-    : it.key === 'weightUser' ? 'In this column while a user weighting curve is loaded'
-      : 'Set by a recipe or a script (no control in the window)');
+  // This page's own settings that no control in the window sets, whatever is chosen (tests/test_changed_column_window.py
+  // proves each against the panels' code): a recipe's step (the creator's Other settings) or a script sets them. Any other
+  // of the page's own with no row now has a control hidden by another choice: said so, and no more.
+  const NO_CONTROL = ['thd.release', 'thd.thdRef', 'thd.thdCount', 'thd.notch', 'thd.rtaBase', 'noise.outputs', 'noise.grade', 'noise.rtaBase',
+    'tvf.settleFloor', 'tvf.settleOn', 'tvl.settleFloor', 'tvl.settleOn', 'zout.cin', 'zout.dfForm', 'imp.cin', 'maxout.hold', 'maxout.confirm',
+    'wf.split', 'wf.peak', 'cmrr.method', 'gen.harm', 'gen.hFrom', 'gen.hTo', 'gen.thdUnit', 'gen.extGain', 'gen.rtaBase'];
+  QA.NO_CONTROL = NO_CONTROL;
+  const ownWhere = (it) => (NO_CONTROL.indexOf(it.id) >= 0 ? 'Set by a recipe or a script (no control in the window)' : 'No control showing now');
+  // a value of a setting set on another page, as that page's control writes it: the page's panels drawn over the
+  // settings with that value (nothing kept, nothing asked of the app), its control read; else as the setting is written
+  const ownerWords = (to, g, k, v) => {
+    const keep = { page, S, results, chg, settings: QA.settings, folded: QA.S.ui.folded };
+    try {
+      const S2 = Object.assign({}, keep.S);
+      S2[g] = Object.assign({}, keep.S[g]);
+      S2[g][k] = v;
+      page = to; S = S2; results = null; chg = null; QA.settings = () => S2; QA.S.ui.folded = {};
+      const html = pages[to] ? [].concat(pages[to](common())).join('') : '';
+      return QA.controlWords(html, g, k, v);
+    } catch (e) {
+      return null;
+    } finally {
+      page = keep.page; S = keep.S; results = keep.results; chg = keep.chg; QA.settings = keep.settings; QA.S.ui.folded = keep.folded;
+    }
+  };
+  // (a setting of this page's own: its control on this page, where one is drawn in some state; never a window's, whose
+  // drawing asks the app what each costs)
+  const cardLine = (it) => {
+    const to = (it.group !== page ? WHERE[it.group] : it.key !== 'win' && page) || '';
+    const words = (v) => QA.sentinelWords(it.group, it.key, v) || (to && ownerWords(to, it.group, it.key, v)) || QA.valueWords(it.group, it.key, v);
+    return wasLine(it.group, it.key, words(it.was), words(((S || {})[it.group] || {})[it.key]));
+  };
   const changedTop = (pg) => {
     const list = chg.list;
     if (!list.length) return '';
-    const n = list.length, byRecipe = list.filter((it) => it.recipe).length, own = n - byRecipe;
-    // (its count a button: each press shows the next changed row in the column, when one is out of sight; the line wraps
-    // before "since", never inside a word)
-    const count = `<span class="chg-n"><button type="button" class="chg-go" data-act="chg-show" data-tip="Show the next changed setting in this column" aria-label="${n} setting${n === 1 ? '' : 's'} changed: show the next">${n} setting${n === 1 ? '' : 's'} changed</button> <span class="nw">since ${chg.ref.since}</span>${byRecipe ? ', ' + byRecipe + ' by a recipe' : ''}</span>`;
-    const all = chg.busy ? '<span class="chg-busy">No undo while a recipe runs</span>'
-      : !own ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${own === 1 && n === 1 ? 'Put it back as ' + chg.ref.had : byRecipe ? 'Put back the ' + own + ' not set by the recipe' : 'Put all ' + n + ' back as ' + chg.ref.hadThem}">${byRecipe ? 'Undo the other ' + own : 'Undo all'}</button>`;
-    // where each is: marked on its row below (a folded panel's head counts its own), or listed here, grouped under the
-    // page it is set on (a link to it) or, one of this page's own with no row now, under where it is set
+    chg.inCard = true;
+    const n = list.length, recipes = list.filter((it) => it.recipe), own = list.filter((it) => !it.recipe);
+    // the recipes that set any of them, by name and step (said in the card, where its row may be folded or listed)
+    const names = recipes.map((it) => String(it.recipe).replace(/^Set by the recipe /, '')).filter((v, i, x) => x.indexOf(v) === i);
+    const byWords = recipes.length ? ', ' + recipes.length + ' by the recipe ' + names.join('; ') : '';
     const lost = list.filter((it) => !chg.claimed[it.id]), onRows = n - lost.length;
+    const folded = list.filter((it) => chg.claimed[it.id] && chg.folded[it.id]).length;
+    // (its count a button where there is a row or a fold to go to: each press brings the next into view; plain words when
+    // every change is in the card. The line wraps before "since", never inside a word)
+    const countWords = `${n} setting${n === 1 ? '' : 's'} changed`;
+    const count = `<span class="chg-n">${onRows ? `<button type="button" class="chg-go" data-act="chg-show" data-tip="Show the next changed setting in this column" aria-label="${countWords}: show the next">${countWords}</button>` : `<b>${countWords}</b>`} <span class="nw">since ${chg.ref.since}</span>${esc(byWords)}</span>`;
+    // Undo all: its hover line says when it moves the readings on the page (a change in them goes back with it)
+    const moves = own.some((it) => it.kind === 'applied' && it.inReadings !== false);
+    const allTip = (own.length === 1 && n === 1 ? 'Put it back as ' + chg.ref.had : recipes.length ? 'Put back the ' + own.length + ' not set by the recipe' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
+      + (moves ? ', readings too' : '');
+    const all = chg.busy ? '<span class="chg-busy">No undo while a recipe runs</span>'
+      : !own.length ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-description="${esc(allTip)}">${recipes.length ? 'Undo the other ' + own.length : n === 1 ? 'Undo' : 'Undo all'}</button>`;
+    const allErr = (QA.S.ui.revertErr || {})['*'];
+    // where they are: on their rows (folded ones counted), or listed here under the page each is set on (a link to it)
+    // or, one of this page's own with no row now, under where it is set
     const whereOf = (it) => (it.group !== pg && WHERE[it.group] ? 'page:' + WHERE[it.group] : 'own:' + ownWhere(it));
     const groups = [];
     lost.forEach((it) => { const w = whereOf(it); if (groups.indexOf(w) < 0) groups.push(w); });
     const elsewhere = groups.every((w) => w.indexOf('page:') === 0) ? (groups.length > 1 ? 'set on other pages' : 'set on another page') : 'with no row in this column';
-    const say = !lost.length ? (n === 1 ? 'Marked on its row below.' : 'All marked on their rows below.')
-      : !onRows ? '' : onRows + ' marked on ' + (onRows === 1 ? 'its row' : 'their rows') + ' below · ' + lost.length + ' ' + elsewhere + ':';
+    const inFolds = folded ? ' (' + (folded === onRows && onRows === 1 ? 'in a folded section' : folded === 1 ? '1 in a folded section' : folded + ' in folded sections') + ')' : '';
+    const say = !lost.length ? (n === 1 ? 'Marked on its row' : 'All marked on their rows') + inFolds + '.'
+      : !onRows ? '' : onRows + ' marked on ' + (onRows === 1 ? 'its row' : 'their rows') + inFolds + ' · ' + lost.length + ' ' + elsewhere + ':';
     const rows = groups.map((w) => {
       const to = w.indexOf('page:') === 0 ? w.slice(5) : '', tl = to ? (QA.titles[to] || to) : '';
       const head = to ? `<div class="chg-where">Set on <button type="button" class="linkish" data-act="nav" data-page="${to}" data-tip="${esc('Open the ' + tl + ' page')}">${esc(tl)}</button></div>`
         : `<div class="chg-where">${esc(w.slice(4))}</div>`;
       return head + lost.filter((it) => whereOf(it) === w).map((it) =>
-        `<div class="row chg ${it.kind}" data-chg-top="${esc(it.id)}">${plainLabel(it.label, ((((QA.S.schema || {}).groups || {})[it.group] || {})[it.key] || {}).topic || 'changed', it.kind)}${wasLine(it.group, it.key)}</div>`).join('');
+        `<div class="row chg ${it.kind}" data-chg-top="${esc(it.id)}">${plainLabel(it.label, ((((QA.S.schema || {}).groups || {})[it.group] || {})[it.key] || {}).topic || 'changed', it.kind, it.group, it.key)}${cardLine(it)}</div>`).join('');
     });
-    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${say ? `<div class="chg-say">${esc(say)}</div>` : ''}${rows.join('')}</div>`;
+    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${allErr ? `<div class="hint bad" role="alert">${esc(allErr)}</div>` : ''}${say ? `<div class="chg-say">${esc(say)}</div>` : ''}${rows.join('')}</div>`;
   };
   function columnOf(pg) {
     // each page a DAC can play [design 12.7]: where its signal comes from, first
@@ -1505,7 +1577,8 @@
       // (the whole page is not read here: its changed rows stay its own, folded with it, counted on the line that folds them)
       const ids = [];
       all.join('').replace(/data-chg(?:-ids)?="([^"]+)"/g, (x, v) => { v.split(' ').forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); }); return x; });
-      return all.length ? `<details class="panel-unused"><summary>Not used on a DAC project: ${titles.join(', ')}${ids.length ? ' ' + foldCount(ids.length, 'under it') : ''}</summary>${all.join('')}</details>` : '';
+      chg && ids.forEach((id) => { chg.folded[id] = 1; });
+      return all.length ? `<details class="panel-unused"><summary>Not used on a DAC project: ${titles.join(', ')}${ids.length ? ' ' + foldCount(ids, 'under it') : ''}</summary>${all.join('')}</details>` : '';
     }
     if (noDsd && own.length) {
       // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)

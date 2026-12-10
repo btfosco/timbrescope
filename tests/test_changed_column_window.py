@@ -19,7 +19,11 @@ PAGES = ["thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "i
 
 
 def item(g, k, was, **more):
-    return dict({"group": g, "key": k, "label": ST.SCHEMA[g][k].label, "was": was}, **more)
+    """A change as the app words it (`changes`): applied ones in the readings on show unless said otherwise."""
+    base = {"group": g, "key": k, "label": ST.SCHEMA[g][k].label, "was": was, "recorded": True, "used": True}
+    if ST.SCHEMA[g][k].kind == "analysis" and "inReadings" not in more:
+        base["inReadings"] = True
+    return dict(base, **more)
 
 
 def text(html):
@@ -82,10 +86,12 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     head = top(col)
     assert text(head).startswith("5 settings changed since this run")
     # where the five are: two marked on their rows and two in folded panels (their heads count them), one set elsewhere
-    assert re.search(r'<div class="chg-say">4 marked on their rows below · 1 set on another page:</div>', head)
+    assert re.search(r'<div class="chg-say">4 marked on their rows \(2 in folded sections\) · 1 set on another page:</div>', head)
     assert '<button type="button" class="chg-go" data-act="chg-show"' in head        # the count shows the next changed row
     marked = set(re.findall(r'data-chg="([^"]+)"', col))
-    folded = [int(n) for n in re.findall(r'<span class="fold-count"[^>]*>(\d+) changed</span>', col)]
+    folded = [int(n) for n in re.findall(r'<span class="fold-count"[^>]*>(\d+) (?:applied|changed|for next run|not applied)</span>', col)]
+    # (a folded head's count says the kind of all inside it, inside its fold button: part of its name)
+    assert re.search(r'data-key="thd:Analysis"[^>]*>.*?<span class="fold-count"[^>]*>1 applied</span></button>', col)
     own = re.findall(r'data-chg-top="([^"]+)"', col)
     assert marked == {"thd.freq", "thd.range"} and folded == [1, 1] and own == ["analyzer.rate"]
     assert len(marked) + sum(folded) + len(own) == 5
@@ -115,10 +121,13 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     st = ctl.state()
     st["view"]["page"] = "thd"
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}
+    # (what the app says of the setting decides, never the page's cached result: a run picked from the history, or one
+    # whose results are still on their way, shows the tag of the change as `changes` gives it)
     body = "QA.S.results.thd = { analysis: %s, results: null }; return QA.panels('thd');"
-    again = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
-    measured = window_js(tmp, body % json.dumps("as measured"), st, c.schema(), {})
-    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+" data-tip="([^"]*)">([^<]*)</span>' % k, col).groups()  # noqa: E731
+    again = window_js(tmp, body % json.dumps("as measured"), st, c.schema(), {})
+    st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann", inReadings=False)]
+    measured = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
+    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+" tabindex="0" data-tip="([^"]*)" aria-description="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
     assert tag(again, "win") == ("Changed since this run: its readings already use it", "Applied")
     assert tag(measured, "win") == ("Not in this run’s readings yet: Analyse again now applies it", "Not applied")
@@ -149,12 +158,13 @@ def test_a_recipe_steps_setting_has_no_undo_and_none_is_offered_while_a_recipe_r
     assert "set by the recipe “Line stage”, step 2" in text(row) and "was-undo" not in row
     assert 'data-act="revert-one" data-g="thd" data-k="fft"' in col and 'data-act="revert-one" data-g="thd" data-k="win"' in col
     head = text(top(col))
-    assert head.startswith("3 settings changed since this run, 1 by a recipe") and "Undo the other 2" in head
-    assert 'data-tip="Put back the 2 not set by the recipe"' in top(col)
+    assert head.startswith("3 settings changed since this run, 1 by the recipe “Line stage”, step 2") and "Undo the other 2" in head
+    # (Undo all says when it moves the readings on the page: the window, in them, goes back with it)
+    assert 'data-tip="Put back the 2 not set by the recipe, readings too"' in top(col)
     # every change the recipe's: nothing to put back, no button
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0, recipe=said)], "applied": []}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
-    assert "1 setting changed since this run, 1 by a recipe" in text(top(col)) and "revert-all" not in col and "was-undo" not in col
+    assert "1 setting changed since this run, 1 by the recipe “Line stage”, step 2" in text(top(col)) and "revert-all" not in col and "was-undo" not in col
     # a recipe running: no Undo anywhere in the column, and the line says why
     st["changes"]["thd"] = {"run": [item("thd", "fft", 131072)], "applied": [item("analyzer", "settle", 0.1)]}
     st["job"] = {"id": "j0001", "kind": "recipe", "state": "running", "recipe": {"name": "Line stage", "steps": [], "run": "q0001"},
@@ -236,22 +246,24 @@ def test_a_page_not_read_on_a_dac_project_counts_its_changes_on_the_line_that_fo
     st["changes"]["fr"] = {"run": [item("fr", "start", 10.0), item("fr", "stop", 20000.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('fr');", st, c.schema(), {})
     assert text(top(col)).startswith("2 settings changed since this run") and "data-chg-top" not in col
-    assert "All marked on their rows below." in text(top(col))           # (folded under its line, counted there)
+    assert "All marked on their rows (2 in folded sections)." in text(top(col))     # (folded under its line, counted there)
     summary = col.split("<summary>", 1)[1].split("</summary>")[0]
-    assert summary.startswith("Not used on a DAC project") and ">2 changed</span>" in summary
+    assert summary.startswith("Not used on a DAC project") and ">2 for next run</span>" in summary
     assert set(re.findall(r'data-chg="([^"]+)"', col)) == {"fr.start", "fr.stop"}
 
 
 MIXES = [
     # (changes, folded, the line under the count, rows marked, rows in the card)
-    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "Marked on its row below.", 1, 0),
-    ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {}, "All marked on their rows below.", 2, 0),
-    ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True}, "All marked on their rows below.", 2, 0),
+    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "Marked on its row.", 1, 0),
+    ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {}, "All marked on their rows.", 2, 0),
+    ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True},
+     "All marked on their rows (1 in a folded section).", 2, 0),
+    ({"run": [], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True}, "Marked on its row (in a folded section).", 1, 0),
     ({"run": [item("analyzer", "rate", 48000), item("path", "pad", 0.0)], "applied": []}, {}, None, 0, 2),
     ({"run": [item("thd", "freq", 1000.0), item("analyzer", "rate", 48000), item("path", "pad", 0.0)], "applied": []}, {},
-     "1 marked on its row below · 2 set on other pages:", 1, 2),
+     "1 marked on its row · 2 set on other pages:", 1, 2),
     ({"run": [item("thd", "freq", 1000.0), item("thd", "release", "Off")], "applied": []}, {},
-     "1 marked on its row below · 1 with no row in this column:", 1, 1),
+     "1 marked on its row · 1 with no row in this column:", 1, 1),
 ]
 
 
@@ -273,7 +285,9 @@ def test_the_line_under_the_count_says_where_they_are_and_adds_up(app, mix):
     card = re.findall(r'data-chg-top="([^"]+)"', head)
     assert (len(rows), len(card)) == (marked, listed) and len(rows) + len(card) == n
     if folded:
-        assert ">1 changed</span>" in col                                 # the folded panel's head counts its own
+        assert ">1 applied</span>" in col                                 # the folded panel's head counts its own, by kind
+    # the count goes somewhere only where there is a row or a fold to go to; else it is plain words
+    assert ('data-act="chg-show"' in head) == bool(marked)
 
 
 def test_a_setting_with_no_row_here_says_where_it_is_set(app):
@@ -283,7 +297,111 @@ def test_a_setting_with_no_row_here_says_where_it_is_set(app):
     bench(c, ctl)
     st = ctl.state()
     st["view"]["page"] = "thd"
-    st["changes"]["thd"] = {"run": [item("thd", "release", "Off")], "applied": [item("thd", "rta", "3"), item("thd", "thdRef", "Fundamental")]}
+    st["changes"]["thd"] = {"run": [item("thd", "release", "Off")], "applied": [item("thd", "rta", "3"), item("thd", "thdRef", "Fundamental (IEEE)")]}
     words = text(top(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})))
-    assert "In this column with the graph on Bands" in words and "Set by a recipe or a script (no control in the window)" in words
+    # (Bands per octave has a control, shown with the graph on Bands: hidden by a choice, said so and no more)
+    assert "No control showing now" in words and "Set by a recipe or a script (no control in the window)" in words
     assert "0 marked" not in words and "marked on" not in words                    # none on rows: the list alone
+
+
+def test_undo_all_says_when_it_moves_the_readings_and_one_change_has_its_undo_named_so(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    tip = lambda col: re.search(r'class="chg-all" data-act="revert-all" data-tip="([^"]*)"[^>]*>([^<]*)<', col).groups()  # noqa: E731
+    st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0), item("thd", "fft", 131072)], "applied": []}
+    assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})) == ("Put all 2 back as this run had them", "Undo all")
+    st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann", inReadings=False)]       # not in the readings: none move
+    assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {}))[0] == "Put all 3 back as this run had them"
+    st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann")]
+    assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {}))[0] == "Put all 3 back as this run had them, readings too"
+    st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": []}
+    assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})) == ("Put it back as this run had it", "Undo")
+
+
+def test_a_value_this_run_did_not_record_or_use_is_said_so(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    st["settings"]["thd"].update(drive="Output volts", outV=2.0, units="dBu")
+    st["changes"]["thd"] = {"run": [item("thd", "outV", 1.0, used=False)], "applied": [item("thd", "units", "dBV", recorded=False)]}
+    col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
+    words = text(col)
+    assert "Not used by this run → next run 2 V" in words and "Not recorded with this run → now dBu" in words
+    assert "This run 1 V" not in words and "Was dBV" not in words
+    assert 'data-tip="Put back 1 V, the value kept with this run"' in col and 'data-tip="Put back the default, dBV"' in col
+
+
+def test_a_dac_run_s_row_folded_as_not_used_stands_once_in_the_card(app):
+    """On a DAC project the inputs' wiring, which a DAC run reads, has its row in a panel folded under "Not used by a DAC
+    run": there it is drawn unmarked (no tint, no values, no Undo), and it stands once, in the card, counted once."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    st["settings"]["path"]["mode"] = "Unbalanced"
+    st["changes"]["thd"] = {"run": [item("path", "mode", "Balanced")], "applied": []}
+    col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
+    fold = col.split('<details class="panel-unused">', 1)[1]                # (to the column's end: its panels hold folds of their own)
+    assert 'data-set="path.mode"' in fold
+    assert "row chg" not in fold
+    assert "was-undo" not in fold
+    assert "fold-count" not in fold
+    assert re.findall(r'data-chg-top="([^"]+)"', top(col)) == ["path.mode"] and col.count('data-g="path" data-k="mode"') == 1
+    assert 'data-act="chg-show"' not in top(col)                           # nowhere else to go: the count is words
+
+
+def test_the_settings_said_to_have_no_control_have_none_in_the_panels_code():
+    """NO_CONTROL is a fixed claim ("no control in the window"): none of its keys is named by any control the panels draw
+    (R.sel, R.seg, R.inp, R.area) under its group or a group the page chooses, nor by a data-set anywhere in the window."""
+    import pathlib
+    js = {p.name: p.read_text(encoding="utf-8") for p in (pathlib.Path(__file__).resolve().parents[1] / "app" / "ui" / "js").glob("*.js")
+          if p.name not in ("selftest.js", "creator.js")}
+    lst = re.search(r"const NO_CONTROL = \[([^\]]*)\]", js["panels.js"]).group(1)
+    ids = re.findall(r"'([a-z]+\.[A-Za-z0-9]+)'", lst)
+    assert len(ids) > 20
+    for gk in ids:
+        g, k = gk.split(".")
+        assert k in ST.SCHEMA[g], gk
+        for name, src in js.items():
+            for m in re.finditer(r"R\.(?:sel|seg|inp|area)\(\s*([^,]+),\s*'" + k + "'", src):
+                grp = m.group(1).strip()
+                assert grp.startswith("'") and grp.strip("'") != g, (gk, name, m.group(0))
+            assert not re.search(r'data-set="(?:' + g + r'|\$\{[^}]+\})\.' + k + '"', src), (gk, name)
+
+
+def test_an_undo_refused_says_why_on_its_row_and_one_that_moves_another_names_it(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    st["settings"]["thd"]["freq"] = 2000.0
+    st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": []}
+    ans = window_js_async(tmp, """
+      QA.post = function () { return Promise.reject({ status: 400, code: 'invalid_setting', message: "thd.freq: 'To' must be above 'From'", detail: { group: 'thd', key: 'freq' } }); };
+      await QA.actions['revert-one']({ dataset: { g: 'thd', k: 'freq' } });
+      var refused = QA.panels('thd');
+      QA.post = function () { return Promise.resolve({ settings: QA.S.server.settings, changes: QA.S.server.changes, reverted: [{ group: 'thd', key: 'freq' }],
+        with: [{ group: 'noise', key: 'detector', label: 'Detector', value: 'RMS' }] }); };
+      await QA.actions['revert-one']({ dataset: { g: 'thd', k: 'freq' } });
+      done({ refused: refused, after: QA.panels('thd'), toast: QA.toastLog.slice(-1)[0] });""", st, c.schema())
+    row = ans["refused"].split('data-chg="thd.freq"')[1]
+    assert re.search(r'<div class="hint bad" role="alert">Not put back: &#39;To&#39; must be above &#39;From&#39;\.</div>', row)
+    assert "Not put back" not in ans["after"] and ans["toast"] == "Detector went with it, to RMS."
+
+
+def test_the_project_analyzer_and_signal_path_pages_mark_as_before(app):
+    """The other pages mark a setting some measurement's next run reads as they did: a tag, no values, no Undo, no card."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["changes"]["thd"] = {"run": [item("analyzer", "settle", 0.3), item("path", "chan", "Left"), item("session", "load", 0.0)], "applied": []}
+    ans = window_js(tmp, """var out = {}; ['analyzer', 'signal', 'session'].forEach(function (p) { QA.S.server.view.page = p; out[p] = QA.panels(p); });
+      return out;""", st, c.schema(), {})
+    for p, g in (("analyzer", "settle"), ("signal", "chan"), ("session", "load")):
+        col = ans[p]
+        assert "chg-box" not in col and "was-undo" not in col and "data-chg" not in col and "Run on show" not in col and "This run" not in col, p
+        assert re.search(r'<span class="tag run" tabindex="0" data-tip="Changed since a run on show: its next run uses it"[^>]*>Next run</span>', col), p

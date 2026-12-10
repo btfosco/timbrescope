@@ -462,7 +462,11 @@
     // a change since the run on show is said in the settings column: none in the title bar; the column's first line counts
     // it, its row gives the run on show's value and an Undo of its own, which puts back that setting alone
     const changedLine = () => { const n = $('#panels .chg-box .chg-n'); return n ? n.textContent : null; };
-    const noChip = () => { if ($('#titlebar .note.amber, #titlebar .note.blue, #titlebar [data-act^="revert"]')) throw new Error('a note about changed settings in the title bar'); };
+    const noChip = () => {
+      if (!$('#titlebar h1')) throw new Error('no title bar to read');
+      if ($('#titlebar .note.amber, #titlebar .note.blue, #titlebar [data-act^="revert"]')) throw new Error('a note about changed settings in the title bar');
+    };
+    const valueLine = (id) => { const r = $('#panels .row.chg[data-chg="' + id + '"] .was-text'); return r ? r.textContent : ''; };
     def('an analysis setting changed: its row in the settings column, the count at the top, its own Undo', async () => {
       if ($('#panels .chg-box')) throw new Error('a line about changed settings with nothing changed: ' + changedLine());
       // the THD+N card's tile, its weighting menu and all, is its Detail
@@ -470,15 +474,16 @@
       if (det && det.getAttribute('aria-expanded') !== 'true') await click('#tiles .pc[data-fig="thdn"] [data-act="present-detail"]');
       await choose('#tiles select[data-set="thd.weight"]', 'A');
       await until('the A-weighted reading', () => QA.S.results.thd && QA.S.results.thd.results.weighting === 'A');
-      const row = await until('the weighting’s row marked Applied, with the run on show’s value and its Undo', () => {
+      const row = await until('the weighting’s row marked Applied, both its values, its Undo', () => {
         const r = $('#panels .row.chg.applied[data-chg="thd.weight"]');
-        return r && /Applied/.test((r.querySelector('.tag') || {}).textContent || '') && /^Was \S.* → now \S/.test((r.querySelector('.was-text') || {}).textContent || '') && r.querySelector('.was-undo') ? r : null;
+        return r && /Applied/.test((r.querySelector('.tag') || {}).textContent || '') && /^Was None → now A\b/.test(valueLine('thd.weight')) && r.querySelector('.was-undo') ? r : null;
       });
       await until('the count at the top of the column: 1', () => /^1 setting changed since this run/.test(changedLine() || ''));
       noChip();
       const was = row.querySelector('.was-text').textContent;
       await click('#panels .row.chg[data-chg="thd.weight"] .was-undo');
       await until('the weighting put back, the line and the mark gone', () => QA.settings().thd.weight === 'None' && !$('#panels .chg-box') && !$('#panels .row.chg'));
+      await until('the readings unweighted again', () => QA.S.results.thd && QA.S.results.thd.results.weighting === 'None', 15000);
       return was + ', put back';
     });
     def('settings changed for the next run: their rows, the count, Undo all puts back each of them', async () => {
@@ -488,6 +493,10 @@
       await choose('select[data-set="thd.avg"]', avg0 === 2 ? 4 : 2);
       await until('the count at the top of the column: 2', () => /^2 settings changed since this run/.test(changedLine() || '') && $$('#panels .row.chg[data-chg]').length === 2);
       noChip();
+      const say = ($('#panels .chg-box .chg-say') || {}).textContent || '';
+      if (!/^All marked on their rows/.test(say)) throw new Error('where the two are: “' + say + '”');
+      if (!/^This run \S.* → next run \+12 dBV/.test(valueLine('thd.range'))) throw new Error('the range’s values: “' + valueLine('thd.range') + '”');
+      if (!/^This run \S.* → next run \S/.test(valueLine('thd.avg'))) throw new Error('the averages’ values: “' + valueLine('thd.avg') + '”');
       await click('#panels .chg-box [data-act="revert-all"]');
       await until('both put back, the line and the marks gone', () => String(QA.settings().thd.range) === String(range0) && QA.settings().thd.avg === avg0 && !$('#panels .chg-box') && !$('#panels .row.chg'));
       return 'two changed, both put back by Undo all';

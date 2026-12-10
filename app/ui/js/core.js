@@ -446,6 +446,39 @@ window.QA = (() => {
     }));
     return out;
   };
+  // A setting's value that stands for none: in the words its control or its page says it in ("0: not stated")
+  QA.SENTINELS = { 'session.load': { 0: 'none named' }, 'dac.inputBits': { 0: 'not stated' }, 'zout.load2': { 0: 'no load' } };
+  QA.sentinelWords = (g, k, v) => { const t = QA.SENTINELS[g + '.' + k]; return t && v !== null && v !== undefined && Object.prototype.hasOwnProperty.call(t, +v) && isFinite(+v) ? t[+v] : null; };
+  // A choice's name as its control writes it: cut at its first ": ", " · " or " (" when long ("Auto: the smallest that
+  // fits", "32k · 683 ms · 1.5 Hz bins"), " (recommended)" left off, the setting's unit after a bare number ("+6" → "+6
+  // dBV"), "points" after an FFT size ("32k", "1M")
+  QA.choiceAsWritten = (g, k, label) => {
+    let w = String(label).replace(/ \(recommended\)$/, '');
+    if (w.length > 22) { const at = [': ', ' · ', ' (', ', '].map((c) => w.indexOf(c)).filter((i) => i > 0); if (at.length) w = w.slice(0, Math.min.apply(null, at)); }
+    else if (w.indexOf(' · ') > 0 && /^\d+(?:\.\d+)?[kM] · /.test(w)) w = w.slice(0, w.indexOf(' · '));
+    const u = ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).unit || '';
+    return /^[−+-]?\d[\d.,]*$/.test(w) && u ? w.replace(/^-/, '−') + ' ' + u : /^\d+(?:\.\d+)?[kM]$/.test(w) ? w + ' points' : w;
+  };
+  // A value as a control in `html` (a page's panels) writes it: a choice's name, or a field's figure with its unit;
+  // null where no control of group.key is there
+  QA.controlWords = (html, g, k, v) => {
+    const id = QA.esc(g + '.' + k), val = QA.esc(String(v));
+    const sel = new RegExp('<select data-set="' + id.replace('.', '\\.') + '"[^>]*>([\\s\\S]*?)</select>').exec(html);
+    if (sel) {
+      const o = new RegExp('<option value="' + val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*>([^<]*)</option>').exec(sel[1]);
+      return o ? QA.choiceAsWritten(g, k, QA.unesc(o[1])) : null;
+    }
+    const seg = new RegExp('data-set="' + id.replace('.', '\\.') + '" data-v="' + val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*>([^<]*)</button>').exec(html);
+    if (seg) return QA.choiceAsWritten(g, k, QA.unesc(seg[1]));
+    const inp = new RegExp('<input data-set="' + id.replace('.', '\\.') + '"([^>]*)>').exec(html);
+    if (inp) {
+      const u = /data-unit="([^"]*)"/.exec(inp[1]), shown = /value="([^"]*)"/.exec(inp[1]), add = /data-add="([^"]*)"/.exec(inp[1]);
+      if (!shown || shown[1] === '') return null;
+      return QA.unesc(shown[1]).replace(/^-/, '−') + (u ? ' ' + (add ? 'dBrG' : QA.unesc(u[1])) : '');
+    }
+    return null;
+  };
+  QA.unesc = (t) => String(t).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   // A setting's value in words where no control of this page writes it: the choice as named, a number with its unit
   // (a sample rate in kHz), a text in quotes, On or Off
   QA.valueWords = (group, key, v) => {
@@ -453,8 +486,12 @@ window.QA = (() => {
     if (v === null || v === undefined) return 'none';
     if (typeof v === 'boolean') return v ? 'On' : 'Off';
     if (f.type === 'text') return v === '' ? 'empty' : '“' + v + '”';
+    const sent = QA.sentinelWords(group, key, v);
+    if (sent) return sent;
     if (typeof v === 'number') return u === 'Hz' ? QA.hzShort(v) : u === 'Ω' ? QA.ohms(v) : String(v).replace(/^-/, '−') + (u ? ' ' + u : '');
-    return String(v);
+    // a choice's name (a stored code said as the window says it: QA.choiceWord), a list in its unit
+    if (f.type === 'enum') return QA.choiceWord(v);
+    return String(v) + (u && /\d$/.test(String(v)) ? ' ' + u : '');
   };
 
   // -- time left, counted down by the window ---------------------------------------------------------------------------------
@@ -571,13 +608,31 @@ window.QA = (() => {
       if (now[i].className !== next[i].className) now[i].className = next[i].className;
     }
   };
+  // The settings column while one of its fields is typed into: the card of what changed since this run, every row but
+  // the one typed in, and the panels' heads follow what the app now says (each found by its setting or its fold), so the
+  // count, the marks and each Undo are never of an earlier state
+  const followChanges = (el, html, active) => {
+    if (!el.querySelectorAll || !document.createElement || el.id !== 'panels') return;
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const key = (r) => { const x = r.querySelector('[data-set]'); return x ? x.getAttribute('data-set') : null; };
+    const card = el.querySelector('.chg-box'), next = box.querySelector('.chg-box');
+    if (card && !card.contains(active)) { if (next) card.outerHTML = next.outerHTML; else card.remove(); }
+    else if (!card && next && el.firstElementChild) el.insertBefore(next, el.firstElementChild.nextSibling && el.firstElementChild.className !== 'chg-box' && !el.firstElementChild.textContent.trim() ? el.firstElementChild.nextSibling : el.firstElementChild);
+    const fresh = {};
+    box.querySelectorAll('.row').forEach((r) => { const k = key(r); if (k && !(k in fresh)) fresh[k] = r; });
+    el.querySelectorAll('.row').forEach((r) => { const k = key(r); if (k && fresh[k] && !r.contains(active) && r.outerHTML !== fresh[k].outerHTML) r.outerHTML = fresh[k].outerHTML; });
+    const heads = {};
+    box.querySelectorAll('.panel-head').forEach((h) => { const b = h.querySelector('[data-key]'); if (b) heads[b.getAttribute('data-key')] = h; });
+    el.querySelectorAll('.panel-head').forEach((h) => { const b = h.querySelector('[data-key]'), n = b && heads[b.getAttribute('data-key')]; if (n && !h.contains(active) && h.outerHTML !== n.outerHTML) h.outerHTML = n.outerHTML; });
+  };
   QA.setHTML = (el, html) => {
     if (!el) return;
     if (last[el.id] === html) return;
     const active = document.activeElement;
     if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
-      if (!(active.dataset && active.dataset.live !== undefined && active.id)) { followHints(el, html, active); return; }
+      if (!(active.dataset && active.dataset.live !== undefined && active.id)) { followChanges(el, html, active); followHints(el, html, active); return; }
       const id = active.id, a = active.selectionStart, b = active.selectionEnd;
       last[el.id] = html;
       el.innerHTML = html;
@@ -609,6 +664,7 @@ window.QA = (() => {
     try {
       const r = await QA.patch('/api/v1/settings', body);
       delete QA.S.ui.fieldErr[group + '.' + key];
+      QA.S.ui.revertErr = {};                                    // (a refused Undo's reason: of the settings as they were)
       if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
       if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
       QA.render();

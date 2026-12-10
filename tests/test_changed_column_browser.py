@@ -85,20 +85,26 @@ def test_the_line_and_the_changed_rows_are_read_whole_in_every_layout(browser, s
     # (the count line may wrap before "since", never inside a word or the phrase; the line under it says where they are)
     assert got["first"] and got["lines"] <= 2 and got["sinceLines"] == 1, (arr, size, got["lines"], got["sinceLines"])
     assert got["count"] == "5 settings changed since this run", got["count"]
-    assert got["say"] == "4 marked on their rows below · 1 set on another page:", got["say"]
+    assert got["say"] == "4 marked on their rows (2 in folded sections) · 1 set on another page:", got["say"]
+    assert len(got["wasLines"]) == 3                                  # (the two open rows and the one in the card: read)
     assert got["wasLines"] == [1] * len(got["wasLines"]), (arr, size, got["wasLines"])
-    assert got["rows"] == 2 and got["folds"] == ["1 changed", "1 changed"] and got["own"] == 1, got
+    assert got["rows"] == 2 and got["folds"] == ["1 applied", "1 applied"] and got["own"] == 1, got
     assert not got["sideways"] and got["over"] == [] and got["bad"] == [], (arr, size, got["over"][:3], got["bad"][:3])
     assert len(got["undos"]) == 4                                     # two rows, the one of its own, Undo all
     for u in got["undos"]:
         assert u["tag"] == "BUTTON" and u["tab"] >= 0 and 0 < len(u["tip"].split()) <= 12, u
 
 
+# the keyboard on the count (its button: the one place a test puts it by hand), then Enter: the count's button takes the
+# keyboard to the first changed row's Undo; Enter there puts back that setting alone
 KEYS = r"""
 (function () {
-  var b = document.querySelector('#panels .row.chg[data-chg="thd.freq"] .was-undo'); if (!b) return 'no undo';
+  var b = document.querySelector('#panels .chg-go'); if (!b) return 'no count button';
   b.focus(); return document.activeElement === b;
 })()
+"""
+WHERE = r"""
+(function () { var a = document.activeElement; return a && a.classList.contains('was-undo') ? a.getAttribute('data-k') : (a ? a.className + '|' + a.textContent : null); })()
 """
 AFTER = "(function () { var s = QA.S.server.changes.thd; return { n: s.run.length + s.applied.length, freq: QA.settings().thd.freq, count: (document.querySelector('#panels .chg-n') || {}).textContent || '' }; })()"
 
@@ -110,11 +116,48 @@ def test_an_undo_is_reached_and_pressed_by_the_keyboard_and_undo_all_puts_back_t
     ctl.patch_settings(FIVE)
     try:
         out = browser.run(srv.url + "/", 1440, 900, READY,
-                          [{"eval": SET % "A"}, {"wait": 400}, {"eval": KEYS}, {"key": "Enter", "text": "\r", "vk": 13}, {"wait": 1500}, {"eval": AFTER},
+                          [{"eval": SET % "A"}, {"wait": 400}, {"eval": KEYS}, {"key": "Enter", "text": "\r", "vk": 13}, {"wait": 300}, {"eval": WHERE},
+                           {"key": "Enter", "text": "\r", "vk": 13}, {"wait": 1500}, {"eval": AFTER},
                            {"eval": "(function () { document.querySelector('#panels [data-act=revert-all]').click(); return true; })()"}, {"wait": 1500},
                            {"eval": NONE}])
     finally:
         ctl.revert("thd", "all")
-    assert out[1] is True                                             # (each eval's answer, in order)
-    assert out[2] == {"n": 4, "freq": 1000.0, "count": "4 settings changed since this run"}, out[2]
-    assert out[4] is True and ctl.all_changes()["thd"]["run"] == [] and ctl.all_changes()["thd"]["applied"] == []
+    assert out[1] is True and out[2] == "freq", out[:3]               # (each eval's answer, in order)
+    assert out[3] == {"n": 4, "freq": 1000.0, "count": "4 settings changed since this run"}, out[3]
+    assert out[5] is True and ctl.all_changes()["thd"]["run"] == [] and ctl.all_changes()["thd"]["applied"] == []
+
+
+TYPING = r"""
+(async function () {
+  var f = document.querySelector('#panels input[data-set="thd.freq"]'); f.focus();
+  await QA.set('thd', 'avg', 4);                     // another setting changed while the keyboard stays in a field
+  await new Promise(function (r) { setTimeout(r, 800); });
+  return { still: document.activeElement === f, count: document.querySelector('#panels .chg-n').textContent,
+           avg: (document.querySelector('#panels [data-key="thd:Analysis"] .fold-count') || {}).textContent || '' };     // (folded: its head counts it)
+})()
+"""
+FIELD = r"""
+(async function () {
+  var f = document.querySelector('#panels input[data-set="thd.freq"]');
+  await QA.set('thd', 'freq', 999999);               // refused: its text stays, marked, with the reason
+  QA.render(); await new Promise(function (r) { setTimeout(r, 300); });
+  var bad = !!QA.S.ui.fieldErr['thd.freq'];
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  document.querySelector('#panels .row.chg[data-chg="thd.freq"] .was-undo').click();
+  await new Promise(function (r) { setTimeout(r, 1500); });
+  var g = document.querySelector('#panels input[data-set="thd.freq"]');
+  return { bad: bad, after: !!QA.S.ui.fieldErr['thd.freq'], shown: g ? g.value : null, red: g ? g.closest('.field').classList.contains('bad') : null };
+})()
+"""
+
+
+def test_the_column_follows_a_change_made_while_a_field_is_typed_in_and_an_undo_clears_a_refused_field(browser, served):
+    ctl, srv = served
+    ctl.patch_settings(FIVE)
+    try:
+        out = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": SET % "A"}, {"wait": 400}, {"eval": TYPING}, {"eval": FIELD}])
+    finally:
+        ctl.revert("thd", "all")
+        ctl.patch_settings({"thd": {"avg": 1}})
+    assert out[1] == {"still": True, "count": "6 settings changed since this run", "avg": "2 changed"}, out[1]
+    assert out[2] == {"bad": True, "after": False, "shown": "1000", "red": False}, out[2]
