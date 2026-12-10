@@ -273,8 +273,8 @@ window.QA = (() => {
   // The audio device the dac settings name, as the app lists it (GET /state's dac.devices), or null
   QA.dacDevice = (S) => {
     const d = QA.S.server && QA.S.server.dac, id = S && S.dac ? S.dac.device : '';
-    // (the device the program holds chosen, as the DAC page's Set now names it, where the list is not to hand)
-    return (d && (d.devices || []).find((x) => x.id === id)) || (d && d.device && d.device.name ? d.device : null);
+    // (the device chosen, from the list; where the list is not to hand, the one the program holds for that choice)
+    return (d && (d.devices || []).find((x) => x.id === id)) || (id && d && d.device && d.device.id === id ? d.device : null);
   };
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
   // 3 significant figures with the prefix chosen after rounding (0.9998 µF reads 1 µF, not 1000 nF), the sign kept as a minus;

@@ -1626,8 +1626,6 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             if check_page and reason == "not-measured" and short_set and fam in SHORT_SET_SKIPS:
                 reason = "not-played"                   # (the shorter set of path checks chosen: not played, no fault)
             item.update(_said(NM.describe(fam, word, reason, reasons)))
-            if reason == "not-played":                  # (one word for it everywhere on the page: not played, never "not checked")
-                item.update({"labelWord": "not played", "cell": "with the shorter set of checks"})
             if item["label"] == "unrecorded" and recorded:
                 item.update(_said(NM.describe_unreasoned(word)))
             if check_page:
@@ -1637,6 +1635,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
                 if word == "failed" and _fault(fam, reason, f):
                     item["fault"] = _fault(fam, reason, f)
             item.update(_family_said(fam, item, f))
+            if reason == "not-played":                  # (one word for it everywhere on the page: not played, never "not checked")
+                item.update({"labelWord": "not played", "cell": "with the shorter set of checks"})
             if fam == "continuity" and word == "failed":
                 # where it failed: the records the producer flagged, by name (a part's code is put as its tone below)
                 # (a run kept before reasons: the records that kept flags of their own)

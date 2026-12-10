@@ -2331,7 +2331,7 @@
       const rows = $$('#tiles .cs-summary tbody tr[data-row]');
       const ids = rows.map((x) => x.getAttribute('data-row')), checks = p.checkTable.run.concat(p.checkTable.tone);
       if (checks.some((k) => ids.indexOf(k.id) < 0)) throw new Error('a check not in the summary: ' + checks.filter((k) => ids.indexOf(k.id) < 0).map((k) => k.name).join(', '));
-      const WORDS = ['confirmed', 'failed', 'not checked', 'inconclusive', 'limited by the analyzer', 'limited by the test signal', 'noted', 'reason not recorded', 'does not apply', 'measured', 'not read here'];
+      const WORDS = ['confirmed', 'failed', 'not checked', 'not played', 'inconclusive', 'limited by the analyzer', 'limited by the test signal', 'noted', 'reason not recorded', 'does not apply', 'measured', 'not read here'];
       const words = rows.map((x) => ((x.querySelector('.vw') || {}).textContent || '').replace(/^[^a-z]+/, '').trim());
       if (words.some((w) => WORDS.indexOf(w) < 0)) throw new Error('a row whose result is no word of the list: ' + words.join(', '));
       if (rows.some((x) => !x.querySelector('th[data-tip]'))) throw new Error('a row with no hover line on its name');

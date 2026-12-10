@@ -1343,7 +1343,7 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
     # plain, distinct names: what each draws against what (never L1 or L2)
     names = {"response": "Response", "thdn-frequency": "THD+N against frequency", "phase": "Phase between channels",
              "thdn-level": "THD+N against level", "thdn-level-db-re-l2-db": "THD+N against output",
-             "thdn-level-db-re-l1-dbv": "Residual in dBV", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
+             "thdn-level-db-re-l1-dbv": "Residual in dBV", "thdn-level-db-sa-cd-dbc": "THD+N against level, in dBc", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
              "linearity": "Gain non-linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
              "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks"}
     out = []

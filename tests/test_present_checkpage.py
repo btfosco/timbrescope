@@ -79,7 +79,8 @@ def test_the_page_presents_its_summary_first_in_its_own_words(name):
     assert [r["id"] for r in t["run"] + t["tone"] if r["family"] != "limited"] == ids
     assert all(x["kind"] == "check" for x in rows) and {n["id"] for n in s["notes"]} <= {"#polarity"} | {r["id"] for r in t["run"]}
     for x in rows:
-        assert x["labelWord"] in WORDS, x
+        # (a check the shorter set does not play says so, its one word everywhere on the page: "not played")
+        assert x["labelWord"] in WORDS or (x["labelWord"] == "not played" and x.get("reason") == "not-played"), x
         assert x["hover"] and len(x["hover"].split()) <= NM.HOVER_MAX, x
         assert x["topic"] in HELP, x
         assert x["label"] == "confirmed" or x["why"], x                                    # (a reason for every other word)
@@ -157,7 +158,8 @@ def test_every_path_check_the_old_page_showed_is_a_row_with_its_word(name):
     for c in r["results"]["dac"].get("paths") or []:
         name_ = NM.FAMILIES[NM.CHECKS[c["name"]]][0]
         assert name_ in rows, (c["name"], list(rows))
-        assert rows[name_]["labelWord"] == said[c["word"]], (c["name"], rows[name_]["labelWord"], c["word"])
+        want = "not played" if rows[name_].get("reason") == "not-played" else said[c["word"]]
+        assert rows[name_]["labelWord"] == want, (c["name"], rows[name_]["labelWord"], c["word"])
 
 
 @pytest.mark.parametrize("name", ALL)
