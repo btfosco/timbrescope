@@ -377,7 +377,11 @@ The app enforces these; a script must also respect them in what it asks for.
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
-| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, the mains frequency, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
+| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, the mains frequency, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call, and a read of the run's recording that has brought what it was for: see [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path)): fetch `GET /results/{m}` again when it changes |
+| `reading` | What is being read of a kept run's recording just now, off the window's path: `[{page, run, for, state, since}]`, `for` one of `analysis` (the run on show analysed again under today's settings), `spectrum` (a DAC tone's spectrum drawn from its raw capture), `axis` (a spectrum's columns for today's frequency axis), `zoom` (a zoomed stretch) and `overlay` (a run laid over the graph, analysed as the page is set); `state` `waiting` (behind another of the same kind) or `reading`. See [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path) |
+| `readsLanded` | Per measurement, how many of those reads have brought its page something; each moves its stamp too (the window's overlays follow the stamp less this count) |
+| `analysing` | Per measurement, the run on show being analysed again (the `analysis` entries of `reading`, by page) |
+| `analysisMode` | Per page built on its presentation, how its run on show is shown: `"as measured"` or `"analysed again"` |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `quitAsk` | The question the window puts before quitting while something plays, `{n, question}`, or `null` (see [quitting](#the-window-pages-self-test-quitting)) |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
@@ -3660,6 +3664,54 @@ put back on show. Not for `thd` and
 `noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend`, `pop` and `wf` (they run for a set
 time).
 
+### Reading a run's recording, off the window's path
+
+Whatever needs a kept run's recording is read in a thread of its own with the program's lock released, so the window,
+its other pages, Stop and every other request answer meanwhile: an analysis again under today's settings ("Analyse
+again now", or an analysis setting, a correction or weighting curve, the mains frequency or a setup changed while the
+page shows its run analysed again), a DAC tone's spectrum drawn from its raw capture, a spectrum's columns for today's
+frequency axis, a zoomed stretch (`GET /results/{m}/spectrum`) and a run laid over the graph analysed as the page is set
+(`GET /runs/{id}/results`). Each such read has an identity (what it fills, the run, what it is for and the settings it
+is read with): the same read asked again joins the one at work; a newer one of the same kind for the same page (or the
+same overlay) waits for the one at work and takes the place of any still waiting, whose result is then dropped, so
+changes made quickly never pile up and an older result never lands over a newer one. Opening another run, "Show as
+measured" and another project drop the run's analysis again. The state's `reading` lists the reads at work; when one
+brings its page something, the page's stamp moves.
+
+What a program reads differently:
+
+- **`GET /api/v1/results/{m}` waits for a read of its run's recording, as it always waited** (it never answered
+  before what it needed was worked out): a script that changes an analysis setting and then asks for the results gets
+  the run analysed again under the new settings, as before. What changed is where the wait is: `PATCH /settings`, a
+  curve or a setup applied no longer waits for the page's run to be analysed again (it answers at once; the analysis
+  is under way, `reading` says so), and the wait is in the next `GET /results/{m}`, with the lock released.
+  **`?wait=0`** (the window's) answers at once with what is to hand: while the run is analysed again, the last
+  analysis (`analysis: "analysed again"`) or the run as measured (`"as measured"`), with `reading [{for, run, state,
+  since}]` saying what is being read; a DAC run's `display` left out till its spectrum is in; Level & distortion's
+  stored columns on the axis they were made for (`drawnAgain` false) till today's are in. Fetch it again when the
+  page's stamp moves.
+- `readFailed`: why the last analysis again of the run on show failed (the last good analysis, or the run as
+  measured, stays on show). Before, the page fell back to as measured and the state's `error` said it; `error` no
+  longer says it.
+- `POST /api/v1/results/{m}/analysis {mode: "analysed again"}`: a second request while one is at work joins it (before:
+  409 `busy`); with the same settings both answer the same analysis. `wait: false` answers at once (`reading` says it
+  is under way); left out or true, it answers once the analysis is in, as before (409 `no_recording` where the
+  recording can't be read). `"as measured"` drops an analysis at work.
+- `POST /api/v1/runs/{id}/open {wait?: false}`: answered at once, as `GET /results/{m}?wait=0`; left out, as before.
+- `GET /api/v1/runs/{id}/results` (an overlay) answers, as before, once the run is analysed; if the page's analysis
+  settings change while it waits, it answers with the run analysed under the newer ones (today's), not the older.
+- `GET /api/v1/results/{m}/spectrum`: a zoom asked while another zoom of the same page still waits to be read may be
+  answered 409 `superseded` ("a newer request of the same kind for this page took this one's place"): ask again if it
+  is still wanted. One request at a time is never superseded.
+- `measuredWith {extGain}` (pages with an external gain): the external gain the run on show was measured through, dB;
+  `null` where the run kept none (an older run): the window then draws it with today's and says so in the run's flags
+  ("External gain: today's"). Shown as measured, Level & distortion's run is drawn with its own (before: today's).
+  Noise & hum's cards and graph take 0 dB for a run that kept none.
+- `POST /api/v1/selftest/reads {hold}`: the self-test's hook (refused, 409 `not_a_self_test`, unless the app runs its
+  self-test): while held, a read's result waits before it is shown, so the window can be watched meanwhile.
+
+The command-line client (`app/client.py`) asks as before and gets the same answers.
+
 ### A spectrum at full resolution
 
 the results' `graph.spectrum` holds the whole band as a fixed number of log-spaced
@@ -3705,7 +3757,10 @@ withdraws the hookup when it ends.
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
 channel the fainter line. The window draws each in the units of the run on show, converting where a view picks its
 unit run by run (V, mV or µV; seconds or minutes; % or ppm); one it can't draw there (another quantity across or up, or
-no lines in that view) keeps its legend entry, which says it is not drawn here and why. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
+no lines in that view, or a run that kept no results) keeps its legend entry, which says "nothing to draw in this view"
+and why. While an overlay is fetched (again, after a change) its legend says so ("reading its recording" where it is
+analysed again) and it is not drawn with the analysis it had before. An earlier DAC sweep is laid on a DAC sweep where
+both runs have the view on show. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
 graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids drawn and the
 project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
 overlays, its zoom and a stamp.
@@ -4435,7 +4490,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `python -m app.reanalyse PROJECT_FOLDER rNNNN [--set group.key=value ...] [--keep] [--json]` (or a run's `.npz` in
   place of the folder and the run, read on its own with the record beside it); it prints the result, or the refusal
   with a non-zero exit status, and with `--keep` refuses while the project is open in a running Timbrescope.
-- `POST /api/v1/runs/{id}/open` `{settings?}`: put it on show (its page opens in the window), as "Opening a run" below
+- `POST /api/v1/runs/{id}/open` `{settings?, wait?}` (`wait: false`: answered at once, as `GET /results/{m}?wait=0`): put it on show (its page opens in the window), as "Opening a run" below
   says: `settings` `page` (the default, as with no body) keeps the page's analysis settings as they stand; `run` first puts the page's
   analysis settings of its measurement to the run's own, as `POST /settings/revert` `{measurement, kind: "applied"}`
   does (one step for Undo; a recipe's step no longer marked as having set them), so the run shows as it was graded when
@@ -4451,8 +4506,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   page's own reads, the dac group's analysis fields, the mains frequency) has changed. Its recording is analysed on
   opening, as before, under the lock, only where that cannot hold: an analogue run of a page not built on its
   presentation; a digital run of such a page made by an earlier version, or whose reads changed; a run whose record
-  holds no results, on a page not built on its presentation; Level & distortion's spectrum drawn again for a changed
-  frequency axis (its readings the stored ones). Since 0.14.0 every page a digital run can be on is built on its
+  holds no results, on a page not built on its presentation. Level & distortion's spectrum drawn again for a changed
+  frequency axis (its readings the stored ones) and a DAC tone's spectrum from its raw capture are read off the
+  window's path since the saved-runs build (see below). Since 0.14.0 every page a digital run can be on is built on its
   presentation (the DAC check page last), so no digital run is analysed on opening. Noise & hum, Intermodulation and
   Readings over time (and since 0.13.0 the four pages only a DAC plays, since 0.14.0 the DAC check, since 0.15.0
   Frequency response, Output & input impedance, Impedance and CMRR) read nothing of a
@@ -4466,8 +4522,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   own grade when the limits move (`gradedNow` false). "Analyse again now" (`POST /api/v1/results/{m}/analysis {mode: "analysed again"}`) always analyses the
   recording, never returns the stored results, and releases the controller's lock while it works (the window and the
   API answer meanwhile; the state's `analysing` names the page's run being read); the reply says `"analysed again"`
-  only when it was, and where it can't be read the run stays shown as measured and `error` says why (409
-  `no_recording` where its recording is gone). `DELETE /api/v1/runs/{id}` moves it
+  only when it was, and where it can't be read the run stays shown as measured and `readFailed` says why (409
+  `no_recording` where its recording is gone). Since the saved-runs build its recording is read off the window's
+  path: see [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path) for what changed (a second
+  request no longer 409 `busy`; `wait: false`). `DELETE /api/v1/runs/{id}` moves it
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18

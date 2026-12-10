@@ -290,6 +290,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         report = {"mode": "smoke", "ok": True, "steps": ["walk"], "done": True}                # the window's fields: any other is refused (W-19)
         assert c.selftest_report(report) == {"received": True}
         assert c.selftest()["selftest"] == report                                            # the wrapper sends every field as given
+        with pytest.raises(Exception, match="not_a_self_test"):                               # (the self-test's own hook: refused here)
+            c.request("POST", "/api/v1/selftest/reads", {"hold": True})
         assert c.quit_ask() == {"ask": False, "question": None, "asked": None} and c.quit_answer("keep") == {"quitting": False}
         answered = threading.Event()
         threading.Thread(target=lambda: (time.sleep(0.2), c.request("POST", "/api/v1/window", {"done": c.state()["windowAsk"]["n"], "ok": True}), answered.set()), daemon=True).start()

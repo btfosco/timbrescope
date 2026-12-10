@@ -652,13 +652,14 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_keep(self):
         self._json(200, self.ctl.live_keep())
 
-    @route("GET", r"/api/v1/results/" + M_RE, "The run on show for a measurement, analysed with the current settings (?graph=0: readings only).")
+    @route("GET", r"/api/v1/results/" + M_RE, "The run on show for a measurement, analysed with the current settings (?graph=0: readings only). It waits while its recording is being read (an analysis again, a DAC tone's spectrum, the spectrum's columns for another axis); ?wait=0 answers at once with what is to hand, reading: what is being read and for what.")
     def get_results(self, m):
-        self._json(200, self._strip(self.ctl.results(m)))
+        self._json(200, self._strip(self.ctl.results(m, wait=self.query.get("wait") != "0")))
 
-    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and grade) or \"analysed again\" (under today's analysis settings)}; the results as GET gives them.")
+    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and grade) or \"analysed again\" (under today's analysis settings), wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them.")
     def post_results_analysis(self, m):
-        self._json(200, self._strip(self.ctl.set_analysis(m, self._body().get("mode"))))
+        b = self._body()
+        self._json(200, self._strip(self.ctl.set_analysis(m, b.get("mode"), wait=b.get("wait") is not False)))
 
     @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display).")
     def get_spectrum_zoom(self, m):
@@ -800,9 +801,10 @@ class Handler(BaseHTTPRequestHandler):
         from . import reanalyse as RA
         self._json(200, self._strip(RA.for_app(self.ctl, rid, {"settings": b.get("settings"), "keep": b.get("keep", False)})))
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?} (page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first).")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first; wait false: answered at once while its recording is read, as GET /results?wait=0).")
     def post_run_open(self, rid):
-        self._json(200, self.ctl.open_run(rid, str(self._body().get("settings", "page"))))
+        b = self._body()
+        self._json(200, self.ctl.open_run(rid, str(b.get("settings", "page")), wait=b.get("wait") is not False))
 
     @route("DELETE", r"/api/v1/runs/(r[0-9]+)", "Move a run and its recordings to the project's trash (it can be restored).")
     def delete_run(self, rid):
@@ -1098,6 +1100,20 @@ class Handler(BaseHTTPRequestHandler):
         self.app.selftest_done(self._body())
         self._json(200, {"received": True})
 
+    @route("POST", r"/api/v1/selftest/reads", "The self-test's hook, refused unless the app runs its self-test (python -m app --smoke): {hold: bool}. While held, a read of a run's recording waits before its result is shown, so the window can be watched meanwhile.")
+    def post_selftest_reads(self):
+        if self.app.selftest_trace is None:
+            raise ApiError(409, "not_a_self_test", "Only the self-test holds the reads of a recording (python -m app --smoke).")
+        hold = self._body().get("hold") is True
+        with self.ctl.lock:
+            gate = self.ctl._reads.gate
+            if hold and gate is None:
+                self.ctl._reads.gate = threading.Event()
+            elif not hold and gate is not None:
+                self.ctl._reads.gate = None
+                gate.set()
+        self._json(200, {"held": hold})
+
     @route("GET", r"/api/v1/selftest", "The window's last self-test result, or null.")
     def get_selftest(self):
         self._json(200, {"selftest": self.app.selftest})
@@ -1230,7 +1246,7 @@ RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
 # refuses other fields by (Handler._check_fields: 400 bad_request naming them) and the reference lists them from
 # (scripts/gen_api_reference.py); tests/test_app_api.py holds it to what each handler reads and its description says.
 BODY: Dict[str, tuple] = {
-    "post_results_analysis": ("mode",),
+    "post_results_analysis": ("mode", "wait"),
     "post_connect": ("demo", "rate"),
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
     "post_revert": ("measurement", "kind", "group", "key"),
@@ -1269,7 +1285,7 @@ BODY: Dict[str, tuple] = {
     "put_run_annotations": ("annotations",),
     "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp", "stimulus", "analysis", "fitted", "kept", "channels", "axes"),
     "put_run_note": ("note",),
-    "post_run_open": ("settings",),
+    "post_run_open": ("settings", "wait"),
     "post_run_analyse": ("settings", "keep"),
     "post_runs_export": ("runIds", "path", "serial"),
     "post_runs_import": ("path", "runIds", "list"),
@@ -1301,6 +1317,7 @@ BODY: Dict[str, tuple] = {
     "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series", "analysis", "tones", "stimulus", "selection"),
     "post_reveal": ("path",),
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
+    "post_selftest_reads": ("hold",),
     "post_quit_answer": ("answer",),
 }
 

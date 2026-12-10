@@ -72,18 +72,20 @@ def _try(fn):
         return e
 
 
-def test_a_second_request_while_one_is_at_work_is_refused_and_the_first_lands(saved, monkeypatch):
-    from app.controller import ApiError
+def test_a_second_request_while_one_is_at_work_joins_it_and_the_first_lands(saved, monkeypatch):
+    # (since the saved-runs build: the same analysis asked again is the same read, never a second one nor a refusal)
     c, ids = saved
     c.open_run(ids["dc_tvf"])
     gate = threading.Event()
     _slow(c, monkeypatch, gate)
     t, box = _start(c)
-    with pytest.raises(ApiError):
-        c.set_analysis("tvf", "analysed again")
+    t2, box2 = _start(c)
+    assert c.results("tvf", wait=False)["reading"][0]["for"] == "analysis"
     gate.set()
     t.join(5)
+    t2.join(5)
     assert box["got"]["analysis"] == "analysed again" and not c.analysing.get("tvf")
+    assert box2["got"]["results"]["summary"] == box["got"]["results"]["summary"] == "worked out again"
 
 
 def test_show_as_measured_or_a_setting_changed_meanwhile_is_never_undone_by_the_result(saved, monkeypatch):
@@ -112,7 +114,8 @@ def test_a_recording_that_cannot_be_read_leaves_the_run_as_measured_with_its_err
     monkeypatch.setattr(c.session, "raw", lambda rid: (_ for _ in ()).throw(FileNotFoundError("gone")))
     with pytest.raises(ApiError):
         c.set_analysis("tvf", "analysed again")
-    assert c.results("tvf")["analysis"] == "as measured" and "gone" in (c.error or "")
+    got = c.results("tvf")
+    assert got["analysis"] == "as measured" and "gone" in got.get("readFailed", "")
     assert "analysing || {})[page] === runOf(page)" in (JS / "present.js").read_text(encoding="utf-8")   # the state names the run
 
 

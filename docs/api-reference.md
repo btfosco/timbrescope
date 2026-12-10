@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 151 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 152 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -81,8 +81,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/live/stop` | none | Stop live mode (the outputs go silent); its last view is held until a run, live or Keep takes its place. |
 | GET | `/api/v1/live/latest` |  | The newest live result: ?after=SEQ (null when nothing newer); after a stop, the view held from it, live.stopped true. |
 | POST | `/api/v1/live/keep` | none | Keep the live view (its average) as a run; after a stop, the view held from it. |
-| GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
-| POST | `/api/v1/results/{measurement}/analysis` | `mode` | How a page built on its presentation (Level & distortion) shows its run on show: {mode: "as measured" (its stored results and grade) or "analysed again" (under today's analysis settings)}; the results as GET gives them. |
+| GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). It waits while its recording is being read (an analysis again, a DAC tone's spectrum, the spectrum's columns for another axis); ?wait=0 answers at once with what is to hand, reading: what is being read and for what. |
+| POST | `/api/v1/results/{measurement}/analysis` | `mode`, `wait` | How a page built on its presentation (Level & distortion) shows its run on show: {mode: "as measured" (its stored results and grade) or "analysed again" (under today's analysis settings), wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them. |
 | GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display). |
 | GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
 | GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now/measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv). |
@@ -103,7 +103,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/runs/{runId}/steps/([0-9]+)` |  | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
 | GET | `/api/v1/runs/{runId}/results` |  | One run analysed with the current analysis settings (as an overlay shows it); ?analysis=measured: as it was made (an overlay on a page showing its own run as measured). |
 | POST | `/api/v1/runs/{runId}/analyse` | `settings`, `keep` | Analyse a kept run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}. |
-| POST | `/api/v1/runs/{runId}/open` | `settings` | Put a run on show (its page opens in the window): {settings?} (page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first). |
+| POST | `/api/v1/runs/{runId}/open` | `settings`, `wait` | Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first; wait false: answered at once while its recording is read, as GET /results?wait=0). |
 | DELETE | `/api/v1/runs/{runId}` | none | Move a run and its recordings to the project's trash (it can be restored). |
 | PUT | `/api/v1/runs/{runId}/note` | `note` | A run's note: {note} (free text; empty removes it). |
 | POST | `/api/v1/runs/export` | `runIds`, `path`, `serial` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path, serial?} (serial: true, the default, keeps the analyzer's serial number as the runs record it; false leaves it out, and any file that still holds it). Returns {path, bytes, runs, serialIncluded}. |
@@ -156,6 +156,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/files` |  | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
 | POST | `/api/v1/reveal` | `path` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
 | POST | `/api/v1/selftest` | `mode`, `done`, `ok`, `steps`, `errors`, `beat`, `current`, `peek`, `visibility`, `userAgent` | The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}. |
+| POST | `/api/v1/selftest/reads` | `hold` | The self-test's hook, refused unless the app runs its self-test (python -m app --smoke): {hold: bool}. While held, a read of a run's recording waits before its result is shown, so the window can be watched meanwhile. |
 | GET | `/api/v1/selftest` |  | The window's last self-test result, or null. |
 | POST | `/api/v1/quit` | none | Quit the app: the analyzer is left at rest, the window closes. |
 | GET | `/api/v1/quit/ask` |  | Whether quitting now would stop something, and the question the window puts first: {ask: true while a job runs or waits, live mode plays or the tone kept between runs plays, question: its words (null when nothing would stop), asked: the question the window is putting now, {n, question}, or null}. With the window, the red button, Cmd-W and Quit ask first; POST /quit, the signals and the headless app never do. |
@@ -886,6 +887,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `no_tones` | 400 | No frequency of the sweep is below … kHz, the most a … kHz file holds. |
 | `no_window` | 409 | There is no window to show a dialog in (the app is headless): give the path. |
 | `not_a_pad` | 409 | The loop reads … dB of gain, not attenuation: is the attenuator in it? |
+| `not_a_self_test` | 409 | Only the self-test holds the reads of a recording (python -m app --smoke). |
 | `not_a_setup` | 400 | That isn't a QA403 setup (format qa403-setup). |
 | `not_available` | 409 | 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 |
 | `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |
@@ -916,6 +918,8 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `set_by_recipe` | 409 | … was set by a recipe’s step: change it |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | What was playing could not be confirmed stopped within |
+| `still_reading` | 503 | Run …'s recording is still being read: ask again shortly. |
+| `superseded` | 409 | A newer request of the same kind for this page took this one's place |
 | `too_big` | 400 | That file is too big to read. |
 | `too_large` | 413 | Request body too large. |
 | `too_many` | 409 | … has 40 setups already: delete one first. |

@@ -727,6 +727,7 @@ class Session:
         self.data = data
         self.file = file
         self._raw_cache: "collections.OrderedDict[str, Raw]" = collections.OrderedDict()
+        self._raw_lock = threading.Lock()              # the cache's own: recordings are read off the app's lock (app.reads)
         # Set by whoever keeps the project open (the controller): a log line then marks the file as behind (dirty) and
         # calls this, which writes it a little later with the lines that follow, rather than the whole file at each line.
         # None: each line is written at once.
@@ -911,7 +912,8 @@ class Session:
         if flags:
             info["flags"] = flags
         self.data["runs"].append(info)
-        self._raw_cache[rid] = raw
+        with self._raw_lock:
+            self._raw_cache[rid] = raw
         self._trim()
         self.save()
         return info
@@ -955,8 +957,9 @@ class Session:
         return rec
 
     def _trim(self) -> None:
-        while len(self._raw_cache) > 8:
-            self._raw_cache.popitem(last=False)
+        with self._raw_lock:
+            while len(self._raw_cache) > 8:
+                self._raw_cache.popitem(last=False)
 
     def run_record(self, rid: str) -> dict:
         p = self.path / "runs" / f"{rid}.json"
@@ -966,14 +969,16 @@ class Session:
             return json.load(f)
 
     def raw(self, rid: str) -> Raw:
-        if rid in self._raw_cache:
-            self._raw_cache.move_to_end(rid)
-            return self._raw_cache[rid]
+        with self._raw_lock:
+            if rid in self._raw_cache:
+                self._raw_cache.move_to_end(rid)
+                return self._raw_cache[rid]
         try:
             raw = read_capture(self.path / "runs" / f"{rid}.npz")
         except KeyError:
             raise KeyError(rid) from None
-        self._raw_cache[rid] = raw
+        with self._raw_lock:
+            self._raw_cache[rid] = raw
         self._trim()
         return raw
 
