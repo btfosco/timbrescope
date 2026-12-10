@@ -5,7 +5,7 @@
  "order": 140,
  "name": "DAC: quick look",
  "device": "dac",
- "about": "A first look at a DAC in a few minutes: the DAC check of the rate, level and continuity, which finds L1 and L2; THD+N with its spectra, the headline at −1 dB re L1 (−1 dBFS for a DAC that reaches full scale); idle channel noise; and the response at six tones. Once for each PCM format in the DAC page's list, or once at the page's format. No limits are built in.",
+ "about": "A first look at a DAC in a few minutes: the DAC check of the rate, level and continuity, which finds the maximum usable level and the output there; THD+N with its spectra, the headline 1 dB under the maximum usable level (−1 dBFS for a DAC that reaches full scale); idle channel noise; and the response at six tones. Once for each PCM format in the DAC page's list, or once at the page's format. No limits are built in.",
  "needs": "The DAC fed from the computer's audio output (or test files played at the bench) with its outputs to the analyzer's inputs, and the DAC hookup confirmed on the DAC page.",
  "before": "Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set.",
  "session": {
@@ -30,7 +30,7 @@
    "onFail": "continue"
   },
   {
-   "name": "THD+N and its spectra, at −1 dB re L1 first",
+   "name": "THD+N and its spectra, 1 dB under the maximum usable level first",
    "meas": "thd",
    "settings": {
     "thd": {

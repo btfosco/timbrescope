@@ -14,7 +14,7 @@
  "everyFormat": "PCM",
  "steps": [
   {
-   "name": "DAC check: the path, L1 and L2",
+   "name": "DAC check: the path and the maximum usable level",
    "meas": "dac",
    "settings": {
     "dac": {

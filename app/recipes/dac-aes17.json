@@ -5,7 +5,7 @@
  "order": 130,
  "name": "DAC: AES17",
  "device": "dac",
- "about": "AES17-2020 clause by clause, as far as this bench reaches: the DAC check, which proves the path and finds L1 and L2; with Gain stability set to “An hour first”, an hour of readings at most a minute apart, off unless chosen, starting after the check because its tone plays relative to the L1 the check finds; THD+N, dynamic range and polarity; the response, THD+N against frequency and the phase between channels, again with the cables swapped; THD+N against level and gain non-linearity; idle noise and power-line products; crosstalk; the tone pairs; noise modulation; out-of-band noise and images; overload (only for a DAC whose maximum input level is 3 dB or more under full scale) with peaks between samples and headroom. Levels are relative to L1. It runs once for each PCM format in the DAC page's list, or once at the page's format. No limits are built in. A figure carries the standard's name only where every clause was met.",
+ "about": "AES17-2020 clause by clause, as far as this bench reaches: the DAC check, which proves the path and finds the maximum usable level and the output there; with Gain stability set to “An hour first”, an hour of readings at most a minute apart, off unless chosen, starting after the check because its tone plays relative to the maximum usable level the check finds; THD+N, dynamic range and polarity; the response, THD+N against frequency and the phase between channels, again with the cables swapped; THD+N against level and gain non-linearity; idle noise and power-line products; crosstalk; the tone pairs; noise modulation; out-of-band noise and images; overload (only for a DAC whose maximum input level is 3 dB or more under full scale) with peaks between samples and headroom. Levels are relative to the maximum usable level. It runs once for each PCM format in the DAC page's list, or once at the page's format. No limits are built in. A figure carries the standard's name only where every clause was met.",
  "needs": "The DAC fed from the computer's audio output (or test files played at the bench) with its outputs to the analyzer's inputs, and the DAC hookup confirmed on the DAC page. The analyzer characterised at the capture rate (it asks for shorting caps on its inputs and a pair of loopback cables; the set itself has no shorting-caps step, as the DAC's idle noise is read with it fed digital zero): without that the figures stand “not judged”. An hour more for gain stability.",
  "before": "Switch the DAC on and let it warm up as its maker says, or 5 minutes, as AES17 asks. Set any volume control to maximum, or to its fixed line mode, and leave every control as it is for the whole set.",
  "session": {
@@ -35,7 +35,7 @@
  "everyFormat": "PCM",
  "steps": [
   {
-   "name": "DAC check: the path, L1 and L2",
+   "name": "DAC check: the path and the maximum usable level",
    "meas": "dac",
    "settings": {
     "dac": {

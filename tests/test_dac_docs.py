@@ -123,9 +123,12 @@ def test_the_standards_topic_is_up_to_date():
     for needed in ("AES17-2020", "ITU-R BS.468-4", "CCIR-RMS", "DoP", "DSF", "DSDIFF", "Super Audio CD",
                    "only where every clause it rests on was met"):
         assert needed in s, needed
-    # [design 10.1]'s list of where the bench falls short, each by its AES17 clause
-    for clause in ("(4.2)", "(5.1.3)", "(5.2.6)", "(5.2.9)", "(5.2.11)", "(6.6)", "(6.8.1, 6.8.2)", "(5.2.7)"):
-        assert clause in s, clause
+    # [design 10.1]'s list of where the bench falls short, each said by what it is (changed on purpose in 0.17.1: the
+    # Guide names no clause number, as the rest of the window)
+    for short in ("the power-supply clause", "the gain-control clauses", "dither at 32 bits", "the high-pass filter",
+                  "the standard band-pass filter", "the three-times rule", "jitter susceptibility", "the triggered capture"):
+        assert short in s, short
+    assert not re.search(r"\(\d+(?:\.\d+)+(?:, \d+(?:\.\d+)+)*\)", s), s
     assert "have not been checked against it" not in s          # AES17-2020 and BS.468-4 have been read
 
 
@@ -263,7 +266,7 @@ def test_the_glossary_has_the_rows_12_7_names_and_the_hookup_its_five_lines():
     the DAC hookup's five checks, each with its reason."""
     rows = {r[0]: r[1] for r in TOPICS["glossary"]["table"]}
     want = {"dBFS": "full-scale", "dB SA-CD": "DSD", "DoP": "24-bit PCM", "Digital zero": "dither",
-            "L1, L2": "maximum input level"}
+            "Maximum usable level, full-level output": "maximum input level"}      # (named as the window names it, 0.17.1)
     for name, word in want.items():
         assert name in rows, name
         assert word in rows[name], (name, rows[name])
@@ -352,11 +355,12 @@ def test_the_dac_recipes_texts_say_what_their_steps_run():
     assert "placed first" not in t and "fitting shorting caps" not in t
     assert t.index("the DAC page’s check") < t.index("gain stability")
     assert "no shorting-caps step" in t and "no shorting-caps step" in recipes["dac-aes17"]["needs"]
-    # quick look: the THD+N step is named re L1, and so is its help
+    # quick look: the THD+N step is named by its level against the maximum usable level, and so is its help (changed on
+    # purpose in 0.17.1: the window says "the maximum usable level", never the standard's code L1)
     thd = next(s for s in recipes["dac-quick"]["steps"] if s["meas"] == "thd")
-    assert "re L1" in thd["name"] and "re L1" in recipes["dac-quick"]["about"]
+    assert "1 dB under the maximum usable level" in thd["name"] and "maximum usable level" in recipes["dac-quick"]["about"]
     q = _text(TOPICS["recipe_dac_quick"])
-    assert "−1 dB re L1" in q and "spectrum at −1 dBFS," not in q
+    assert "1 dB under the maximum usable level" in q and "spectrum at −1 dBFS," not in q and "L1" not in q
 
 
 def test_the_api_reference_gives_not_stepped_its_analogue_words():
