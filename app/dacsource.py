@@ -372,6 +372,11 @@ def part_words(name: str) -> str:
     bits = rest.split(":") if rest else []
     try:
         if head == "dsd" and rest:
+            # (a DSD part's level is in dB SA-CD, as the stream is: "dsd:t20" is a tone at −20 dB SA-CD)
+            if len(rest) > 1 and rest[0] == "t" and rest[1:].isdigit():
+                return f"Tone at {_db_words(-float(rest[1:]))} dB SA-CD"
+            if rest.startswith("lvl:") and len(rest.split(":")) == 2:
+                return f"Level {_db_words(rest.split(':')[1])} dB SA-CD"
             return part_words(rest)
         if head == "pcm" and rest:
             w = part_words(rest)

@@ -34,7 +34,7 @@ NO_BURST = 1.02                 # ... and under this (0.17 dB) there is no burst
 # and after the step down; or the time constant, the time to make 63 % of the change in dB
 RULES = {"Within 1 dB": (1.0, 1.0), "ANSI S3.22": (3.0, 4.0), "Time constant": None}
 ANSI_STEP_DB = 35.0             # ANSI S3.22-1996 times attack and release on a 55 to 90 dB SPL step (35 dB), at 250-4000 Hz
-RULE_NAMES = {"Within 1 dB": "within 1 dB", "ANSI S3.22": "3 dB / 4 dB (the criteria of ANSI S3.22)", "Time constant": "time constant (63 %)"}
+RULE_NAMES = {"Within 1 dB": "within 1 dB", "ANSI S3.22": "3 dB / 4 dB (ANSI S3.22's criteria)", "Time constant": "time constant (63 %)"}
 ALIGN_TRIES = 8                 # offsets within a cycle tried to align the cycle grid to the burst's start
 SLOW_CLEAR = 5.0                # a slow return is said only of a dip this many times the quiet tone's own cycle-to-cycle scatter (dB)
 EXPANDED_DB = 0.5               # the quiet tone this much further down than played: expansion or gating, not overload

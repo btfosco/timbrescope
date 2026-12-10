@@ -1,0 +1,113 @@
+[
+[
+"plain",
+"−20.0 dB re L1",
+"−20.0 dB from the maximum usable level"
+],
+[
+"plain",
+"0 dB re L1",
+"the maximum usable level"
+],
+[
+"plain",
+"at 0.0 dB re L1",
+"at the maximum usable level"
+],
+[
+"plain",
+"+3.5 dB re L2",
+"+3.5 dB from the full-level output"
+],
+[
+"plain",
+"the −6 dB re L1 step",
+"the step −6 dB from the maximum usable level"
+],
+[
+"plain",
+"In this run, confirmed: level; failed: continuity.",
+"In this run, confirmed: Output level vs maker and past runs; failed: No dropouts."
+],
+[
+"plain",
+"Failed: Continuity: 997 Hz",
+"Failed: No dropouts: 997 Hz"
+],
+[
+"plain",
+"continuity: failed. Continuity: 0 dBFS",
+"No dropouts failed: 0 dBFS"
+],
+[
+"plain",
+"Word length (sub-LSB tone) not shown: x",
+"Tone smaller than one bit not shown: x"
+],
+[
+"plain",
+"the part was not analysed onto the DAC's grid",
+"the part was not analysed against the DAC's clock"
+],
+[
+"plain",
+"the 20-80k band",
+"the 20 Hz – 80 kHz band"
+],
+[
+"checkPlain",
+"Maximum input level (L1)",
+"Maximum usable level"
+],
+[
+"checkPlain",
+"low-pass of 12.5 kHz",
+"low-pass of 12.5 kHz"
+],
+[
+"codeWords",
+"read on t1 and t60",
+"read on −4 dBFS and −63 dBFS",
+-3
+],
+[
+"codeWords",
+"read on t1",
+"read on 1 dB under the maximum usable level"
+],
+[
+"codeWords",
+"the record of sigmod: block 4",
+"the record of the signal modulation noise: block 4"
+],
+[
+"codeWords",
+"dsd:lvl:3.1 and dsd:t20",
+"+3.1 dB SA-CD and −20 dB SA-CD"
+],
+[
+"named",
+"20 Hz, −1 dBFS",
+"20 Hz, −1 dBFS"
+],
+[
+"named",
+"read at -1 here",
+"read at −1 dBFS here"
+],
+[
+"plain",
+"Dropouts: check DAC (5.1.3), its cable",
+"Dropouts: check DAC (5.1.3), its cable"
+],
+[
+"public",
+"the 15.2's driver held",
+"the 15.2's driver held"
+],
+[
+"public",
+"the gain (7.3) held",
+"the gain held"
+]
+]

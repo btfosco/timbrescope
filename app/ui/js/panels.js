@@ -1324,12 +1324,14 @@
       const pins = [];
       ['L', 'R'].forEach((ch) => {
         const side = ch === 'L' ? 'left' : 'right';
-        pins.push(['OUT ' + ch + '+', !played(ch) ? 'Open: this channel doesn’t play' : w.bal ? 'Device ' + side + ' input + (XLR pin 2)' : 'Device ' + side + ' input']);
-        pins.push(['OUT ' + ch + '−', played(ch) && w.bal ? 'Device ' + side + ' input − (XLR pin 3)' : 'Open']);
-        pins.push(['IN ' + ch + '+', w.balIn ? 'Device ' + side + ' output, hot (+)' : 'Device ' + side + ' output, hot']);
-        pins.push(['IN ' + ch + '−', w.balIn ? 'Device ' + side + ' output, common (−)' : '50 Ω terminator']);
+        // (a DAC fed digitally: what a DAC run connects, its outputs to the inputs and the analyzer's outputs unused)
+        const dg = QA.isDigital(S), who = dg ? 'DAC ' : 'Device ';
+        pins.push(['OUT ' + ch + '+', dg ? 'Not used by a DAC run' : !played(ch) ? 'Open: this channel doesn’t play' : w.bal ? 'Device ' + side + ' input + (XLR pin 2)' : 'Device ' + side + ' input']);
+        pins.push(['OUT ' + ch + '−', !dg && played(ch) && w.bal ? 'Device ' + side + ' input − (XLR pin 3)' : dg ? 'Not used by a DAC run' : 'Open']);
+        pins.push(['IN ' + ch + '+', w.balIn ? who + side + ' output, hot (+)' : who + side + ' output, hot']);
+        pins.push(['IN ' + ch + '−', w.balIn ? who + side + ' output, common (−)' : '50 Ω terminator']);
       });
-      pins.push(['Shells', 'Device ground' + (w.bal ? ' (XLR pin 1)' : '')]);        // pin 1 only where the outputs go to an XLR input
+      pins.push(['Shells', (QA.isDigital(S) ? 'DAC ground' : 'Device ground') + (w.bal && !QA.isDigital(S) ? ' (XLR pin 1)' : '')]);        // pin 1 only where the outputs go to an XLR input
       const s = S.session;
       const dut = s.dut === 'none' ? (w.bal && w.balIn ? 'None: four cables, each output leg to the input leg of the same name' : 'None: OUT L+ to IN L+ and OUT R+ to IN R+, terminators on IN−')
         : [s.device || 'A device', s.tubes, s.model].filter(Boolean).join(' · ');

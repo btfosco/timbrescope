@@ -319,7 +319,9 @@
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);
     const plays = QA.needsTone(page) ? QA.playText(page).replace(/ \(.*$/, '') : 'Nothing played' + (listens ? ': ' + listens[1] : '');
     const outs = QA.needsTone(page) ? 'OUT ' + (S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
-    const through = ss.dut === 'device' ? (ss.device || 'the device') + (+ss.load > 0 ? ' into ' + ss.load + ' Ω' : '') : ss.dut === 'jig' ? 'the jig, ' + ss.rs + ' Ω' : 'cables only';
+    // (a page that only listens, on a converter project with nothing else named: what it hears is the DAC's output)
+    const hearsDac = QA.isDigital(S) && ss.dut === 'none' && !QA.needsTone(page);
+    const through = ss.dut === 'device' ? (ss.device || 'the device') + (+ss.load > 0 ? ' into ' + ss.load + ' Ω' : '') : ss.dut === 'jig' ? 'the jig, ' + ss.rs + ' Ω' : hearsDac ? 'the DAC' : 'cables only';
     const ext = +S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '';
     const range = g.range === undefined ? '' : g.range === 'Auto' ? ', range automatic' : ', ' + (+g.range ? '+' + g.range : '0') + ' dBV range';
     const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
@@ -567,8 +569,8 @@
   QA.rankFlags = (flags) => (flags || []).slice().sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
   // whether a run played through the DAC, by its own record: its history entry says so (since 0.17.1), the run shown
   // by its results, a measurement only a DAC plays, one no DAC plays; else null (an older entry: not said)
-  QA.runDac = (r, res) => (r.dac === true || QA.DAC_ONLY.indexOf(r.meas) >= 0 ? true : res ? !!res.dac
-    : QA.DAC_CAPABLE.indexOf(r.meas) < 0 || r.dut === 'device' || r.dut === 'jig' ? false : null);
+  // (res: the run's results, or the page's entry holding them, {runId, results})
+  QA.runDac = (r, res) => QA.present.runDac(r, res);
   QA.flagWords = (flags, l1, res) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.reach(QA.present.codeWords(QA.present.plain(QA.present.public(QA.present.checkNames(String(f.text || '')))), l1), res));   // (l1: the run's own maximum usable level, where it is shown)
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
@@ -961,7 +963,8 @@
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
       // (and never its kept list of checks by word, which names fewer checks than its page's table: its line says them)
       const noPath = (t) => (page === 'dac' ? String(t).replace(/\s*Path checked for [^.]*\.\s*/, ' ').replace(/\s*In this run, [\s\S]*$/, '').trim() : t);
-      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.reach(QA.present.codeWords(QA.present.named(page, QA.present.plain(QA.present.public(x))), QA.present.runL1(pr)), pr)))
+      // (a card of the run shown: the page's names of its stimuli; any other card its own words, never another run's figures)
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page && pr ? noPath(QA.minus(QA.present.reach(QA.present.codeWords(QA.present.named(page, QA.present.plain(QA.present.public(x))), QA.present.runL1(pr)), pr)))
         // (the check page's words, a run's kept line included; never its old sentence of what the path was checked for,
         // false of a check that read the level and the channels too: its verdicts say what it checked)
         : page === 'dac' && QA.present ? noPath(QA.present.checkPlain(QA.present.reach(QA.keptWords(x), pr))) : QA.present ? QA.present.reach(QA.keptWords(x), pr) : QA.keptWords(x));

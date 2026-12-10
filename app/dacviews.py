@@ -439,7 +439,7 @@ def _parts(res: Optional[dict]) -> Dict[str, dict]:
 
 # Units of record figures by their key, as app.dacanalyse writes them [design 11.1]; any other key is read by its last
 # word ("warmupMin", "mainsHz", "offsetPpm"), so a figure is never printed without the unit its name gives.
-_KEY_UNITS = {"rate": "Hz", "dsdRate": "Hz", "captureRate": "Hz", "gridFs": "Hz", "fs": "Hz", "bits": "bits",
+_KEY_UNITS = {"gainDbVfs": "dBV", "rate": "Hz", "dsdRate": "Hz", "captureRate": "Hz", "gridFs": "Hz", "fs": "Hz", "bits": "bits",
               "pathBits": "bits", "width": "bits", "range": "dBV", "frames": "frames", "periodFrames": "frames",
               "framesPlayed": "frames", "ppm": "ppm", "pp": "steps peak to peak", "hz": "Hz",
               "bandsDb": "dB SA-CD"}      # dac.dsd.figures: the stream's power in each band above the audio band
@@ -455,7 +455,9 @@ _SUFFIX_UNITS = (("DbSacdHz", "dB SA-CD/Hz"), ("DbfsHz", "dBFS/Hz"), ("DbcHz", "
 _KEY_NAMES = {"thdn": "THD+N", "readback": "read back from the system", "status": "playback status",
               "header": "file header", "dacLevels": "levels of the last device check", "earlierL2V": "earlier L2",
               "broken": "records with the stream broken (7.3)",
-              "l1Dbfs": "L1", "l2V": "L2", "l2VByChannel": "L2 by channel", "dB": "dB", "dBc": "dBc", "dBFS": "dBFS",
+              "l1Dbfs": "L1", "l2V": "L2", "l2VByChannel": "L2 by channel",
+              # (the output at digital full scale, a run's gain from codes to volts: its figure in dBV)
+              "gainDbVfs": "output at full scale", "gainDbVfsByChannel": "output at full scale by channel", "dB": "dB", "dBc": "dBc", "dBFS": "dBFS",
               "dB SA-CD": "dB SA-CD",
               # dac.dsd.figures: the same largest modulation as a share of full modulation and as a sine's peak level
               "peakModulation": "peak modulation, share of full modulation",
@@ -502,6 +504,8 @@ def _suffix(key: str) -> Optional[Tuple[str, str]]:
 def _unit_of(key: str) -> str:
     if key in _KEY_UNITS:
         return _KEY_UNITS[key]
+    if key.endswith("ByChannel") and len(key) > 9:     # (each channel's in the unit of the whole: "l2VByChannel" in V)
+        return _unit_of(key[:-9])
     got = _suffix(key)
     return got[1] if got else ""
 
@@ -940,7 +944,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         lp = e.get("lowpassBlock") if isinstance(e.get("lowpassBlock"), dict) else None
         lp_points = None
         if lp is not None and _finite(lp.get("effectiveAverages")) is not None:
-            bits.append(f"remainder through the 20 Hz low-pass: {_averaging_words(lp)}")
+            bits.append(f"remainder through the low-pass, its band from 20 Hz: {_averaging_words(lp)}")
             lp_points = _finite(lp.get("remainderPoints"))
         # (not named "own": first_of above reads the procedures' records by that name)
         for ob in e.get("ownBlocks") or []:
@@ -1184,6 +1188,12 @@ def _header_words(v: dict) -> str:
                         + ", ".join(T.num(a, "dB") if a is not None else "—" for a in m))
         if x.get("inverted"):
             bits.append("read inverted")
+        # (where the file's signal starts, as the capture frame found unrounded, and how far its pilot's edge could be
+        # off: figures a program reads, kept as 0.17.0 gave them)
+        if _finite(x.get("startExact")) is not None:
+            bits.append(f"its signal from capture frame {T.sig(float(x['startExact']), 9)}")
+        if _finite(x.get("edgeErrorS")) is not None:
+            bits.append(f"its pilot's edge {_time_words(float(x['edgeErrorS']) * 1e9)} from the clock fit's phase")
         if x.get("words"):
             bits.append(str(x["words"]))
         out.append(f"{side}: " + ", ".join(bits))

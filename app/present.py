@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import contextvars
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -46,7 +47,7 @@ VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed"
 MODES = ("as measured", "analysed again")
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
 # (a check whose name already says the fault, "Input clipped": named alone, never "Input clipped failed")
-FAULT_SAID = {"clipped", "heard", "tone", "apart", "band", "settled", "note"}
+FAULT_SAID = {"clipped", "heard", "tone", "apart", "band", "settled", "note", "runclip", "sweepclip"}   # (a name that says its fault)
 FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
@@ -135,9 +136,56 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
     for f in out.get("figures") or []:
         f["said"] = card_said(f, own.get("reason") if own else None, names)
-    if dac:
-        out = _reach_named(out, res)
-    return _public(out)
+    typed = typed_words(res, got)
+    out["typed"] = typed                               # (the window sets the same words aside: P.typedNow)
+    token = _TYPED_NOW.set(typed)
+    try:
+        if dac:
+            out = _reach_named(out, res)
+        return _public(out)
+    finally:
+        _TYPED_NOW.reset(token)
+
+
+# A person's own words and the names of the run inside a sentence the program made: set aside before any rule runs
+# and put back after, so none is ever changed ("DAC (5.1.3)", "15.2's driver", "Filter 40 kHz to 100 kHz" stay)
+_TYPED_NOW: "contextvars.ContextVar" = contextvars.ContextVar("present_typed", default=())
+
+
+def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = None) -> List[str]:
+    """The words of a run a person typed or the system named that a rule could change (each with a figure or a bracket
+    in it): the device's and the DAC's names, what was said of the DAC (its filter, mode and firmware, its volume,
+    the rate it shows), its supply, the computer, the player, the run's own name and note; longest first."""
+    d = (res or {}).get("dac") or {}
+    rec = d.get("record") or {}
+    out: List[str] = []
+
+    def add(x: Any) -> None:
+        if isinstance(x, str) and len(x.strip()) > 1 and re.search(r"[\d()\[\]]", x):
+            out.append(x.strip())
+    dev = d.get("device") if isinstance(d.get("device"), dict) else rec.get("device") if isinstance(rec.get("device"), dict) else {}
+    add(dev.get("name"))
+    for k in ("answers", "dacSettings", "power", "playback"):
+        sub = rec.get(k) if isinstance(rec.get(k), dict) else {}
+        for x in sub.values():
+            add(x)
+    for k in ("shows", "volume", "shownRate", "supply", "computer"):
+        add(rec.get(k))
+    for k in ("name", "note", "device"):
+        add((got or {}).get(k))
+    return sorted(set(out), key=len, reverse=True)
+
+
+def _set_aside(text: str, fn) -> str:
+    """fn(text) with the run's typed words (_TYPED_NOW) set aside first and put back after."""
+    kept: List[str] = []
+    for x in _TYPED_NOW.get():
+        if x in text:
+            text = text.replace(x, "\ue000" + chr(0xE100 + len(kept)) + "\ue001")
+            kept.append(x)
+    if not kept:
+        return fn(text)
+    return re.sub("\ue000([\ue100-\ue1ff])\ue001", lambda m: kept[ord(m.group(1)) - 0xE100], fn(text))
 
 
 def _reach_named(out: Any, res: Dict[str, Any]) -> Any:
@@ -152,14 +200,17 @@ def _reach_named(out: Any, res: Dict[str, Any]) -> Any:
 
     def fix(v: Any, key: str = "") -> Any:
         if isinstance(v, str):
-            # (what the stream carries, as sent, is read from the codes to 100 kHz: its clause's words stand)
+            # (the stream's own figure over the whole band, read from the codes, keeps its band; the stream as sent through
+            # the band as read is the band as read; a person's words are never touched)
             if key in _KEEP:
                 return v
-            return "; ".join(x if re.search(r"stream's|as sent|\bsent\b", x) else rx.sub(lambda m: f"{m.group(1)}{m.group(2) or ' kHz'} to {top}", x)
-                             for x in v.split("; "))
+            return _set_aside(v, lambda t: "; ".join(x if re.search(r"\bwhole\b", x) else rx.sub(lambda m: f"{m.group(1)}{m.group(2) or ' kHz'} to {top}", x)
+                                                    for x in t.split("; ")))
         if isinstance(v, dict):
-            return {k: fix(x, k) for k, x in v.items()}
+            return {k: (x if k in _TYPED_KEYS or k == "typed" else fix(x, k)) for k, x in v.items()}
         if isinstance(v, list):
+            if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
+                return v
             return [fix(x, key) for x in v]
         return v
     return fix(out)
@@ -266,7 +317,9 @@ _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 
 # a design section or a check's code where the words name a thing: said as the thing (the record itself keeps them)
-_SECTION_WORDS = ((re.compile(r"\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run"),
+_SECTION_WORDS = ((re.compile(r"\bfound as L1 is(?: \(" + _SEC + r"\))?:"), "found the way the maximum usable level is found:"),
+                  (re.compile(r"\(as " + _SEC + r" for a DAC\b"), "(as for a DAC"),
+                  (re.compile(r"\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run"),
                    "The comparison through a low-pass, required for DSD, was not made in this run"),
                   (re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"),
                    "The comparison through a low-pass is required for DSD"),
@@ -311,9 +364,9 @@ _BY_METHOD = re.compile(r"\s*\(by the method of AES17[^()]*\)")
 
 def _public(v: Any, key: str = "") -> Any:
     if isinstance(v, str):
-        return v if key in _KEEP else public(v)
+        return v if key in _KEEP else _set_aside(v, public)
     if isinstance(v, dict):
-        return {k: (x if k in _TYPED_KEYS else _public(x, k)) for k, x in v.items()}
+        return {k: (x if k in _TYPED_KEYS or k == "typed" else _public(x, k)) for k, x in v.items()}
     if isinstance(v, list):
         if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
             return [v[0]] + list(v[1:])                # (a row of a person's words: as written)
@@ -764,14 +817,13 @@ def _analogue_check(i: int, c: Dict[str, Any], meas: Optional[str] = None) -> Di
         cid, why = NM.unnamed_check(meas, c)
         if cid is not None:
             c = dict(c, reason=c.get("reason") or why, affects=c.get("affects") or UNNAMED_AFFECTS.get(cid, []))
-        elif re.match(r"The input clipped\b", str(c.get("text") or "")):
-            # (any other page's clipped input, kept without an id: named as the check it is, nothing it touches added)
-            cid, c = "run.clipped", dict(c, reason=c.get("reason") or "clipped")
     if cid == "sweep.stopped" and str(c.get("text") or "").startswith("Stopped during the noise floor"):
         c = dict(c, reason="floor-stopped")              # (kept before the floor's stop had a reason of its own)
     verdict = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
     affects = list(c.get("affects") or [])
     fam, name, guards = NM.ANALOGUE.get(cid) or NM.ANALOGUE_UNNAMED
+    if cid is None and re.match(r"The input clipped\b", str(c.get("text") or "")):
+        name = "Input clipped"                       # (a clipped input kept without an id: its name only, as 0.17.0 kept it)
     d = NM.describe(fam, verdict, c.get("reason"))
     if cid is None and c.get("text"):
         # a note kept before checks were named: its own sentence says why (never "reason not recorded"), its label its

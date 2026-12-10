@@ -1343,7 +1343,7 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
     # plain, distinct names: what each draws against what (never L1 or L2)
     names = {"response": "Response", "thdn-frequency": "THD+N against frequency", "phase": "Phase between channels",
              "thdn-level": "THD+N against level", "thdn-level-db-re-l2-db": "THD+N against output",
-             "thdn-level-db-re-l1-dbv": "Residual in dBV", "thdn-level-db-sa-cd-dbc": "THD+N against level, in dBc", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
+             "thdn-level-db-re-l1-dbv": "Residual in dBV", "thdn-level-db-sa-cd-dbc": "Harmonics against level, in dBc", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
              "linearity": "Gain non-linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
              "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks"}
     out = []
@@ -1646,7 +1646,10 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
         flags.append(said)
     numeric = list(range(1, len(head) - 1))
     return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have,
-            "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs], "unit": _level_unit() if m == "tvl" else "Hz"}
+            # (the axis is each step's level as its code holds it: a PCM step's from the maximum usable level, a DSD step's in
+            # dB SA-CD; `said` names each in dBFS)
+            "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs],
+            "unit": ("dB SA-CD" if _DSD.get() else "dB from the maximum usable level") if m == "tvl" else "Hz"}
 
 
 # == what each figure's name says on hover (at most twelve words) and the Guide's topic its (i) opens =======================

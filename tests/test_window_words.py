@@ -671,6 +671,9 @@ CLASSES = [
     ("clause", re.compile(r"(?<!version )(?<!versions )(?<!Version )\((?:clauses? |section |design |§\s?)?(?:[1-9]\d?\.)+[1-9]\d?[a-z]?\)")),
     ("clause", re.compile(r"\bclauses?\s\d|§|\[design\b|\bdesign (?:section|errata|Decision)\b|\bAppendix \d|\bAMH p|\bpp?\.\s?\d|(?<!Julian )\bDunn\b")),
     ("clause", re.compile(r"(?<![\d.])\d+\.\d+(?:\.\d+)?['’]s\b(?! \d)|\b\d+\.\d+\.\d+ (?:allows|asks|reads|says|sets|has)\b")),
+    # (a section number of the stored list said bare after a word, "as 9.1 for a DAC": never a figure with its unit)
+    ("clause", re.compile(r"\b(?:as|in|by|per|under|see|of|from|after) (?:" + "|".join(re.escape(x) for x in __import__("app.present", fromlist=["STORED_SECTIONS"]).STORED_SECTIONS)
+                          + r")\b(?![\d.]| ?(?:%|°|[kMmµn]?(?:dB\w*|Hz|V|W|s|Ω)|ppm|bits?|times|×)(?![\w]))")),
     # a part, check or reason code, or any internal key
     ("code", re.compile(r"\b[KXS]\d{1,2}\b(?!\.\d)|\bL[12]\b")),
     ("code", re.compile(r"\b[a-z]+(?:[A-Z][a-z0-9]+)+\b")),            # camelCase: gainRaw, cmrrBalanced
@@ -726,10 +729,11 @@ EXEMPT_FILES = [
 ]
 # the retired names: a sentence that holds one says it was so called in earlier versions
 RETIRED_GUARD = RETIRED + ("Tiles…", "run on show", "Tone wanders")
+_PATH_ALONE = re.compile(r"^/(?:Users|private|tmp|var|Volumes)/")
 RETIRED_WORDS = re.compile(r"\bon show\b|\b[Tt]iles?\b")
 
 
-def offences(text: str, where: str = "text") -> list:
+def offences(text: str, where: str = "text", spot: str = "") -> list:
     """[(class, the offending part)] in one string as the window shows it; `where` is what kind of place holds it:
     text, cell, graph (a drawing's), panel (the settings column), an attribute's name, typed (the person's own words,
     never judged)."""
@@ -739,7 +743,9 @@ def offences(text: str, where: str = "text") -> list:
     # (a doubled space within a line: judged before anything below takes a span out)
     if re.search(r"\S {2,}\S", text):
         out.append(("unreadable", "a doubled space"))
-    for _, cue, lets in EXEMPT_FILES:
+    for why, cue, lets in EXEMPT_FILES:
+        if why == "the project's own folder" and _PATH_ALONE.match(text) and not spot.startswith(("#panels", "#bar")):
+            continue                                     # (a path standing alone is the project's folder only there)
         if cue.search(text):
             text = lets.sub(" the file ", text)        # (only the path or name it is for: the rest is judged)
     for _, rx2 in EXEMPT_CODES:
@@ -795,6 +801,10 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
     # (an exemption lets stand the path or name it is for, never another word of the string)
     assert [c for c, _ in offences("Saved: /tmp/r/report.pdf, gainRaw was off")] == ["code"]
     assert "sigmod" in REGISTRY_IDS and "pcm:t0" in REGISTRY_IDS and "zero" not in REGISTRY_IDS
+    # (a stored section number said bare after a word; a figure with its unit is none)
+    assert "clause" in [c for c, _ in offences("level (as 9.1 for a DAC that reaches neither)")] and not offences("raised by 9.1 dB in all")
+    # (a path standing alone is let stand only where the settings column or the top bar names the project's folder)
+    assert "file" in [c for c, _ in offences("/tmp/private.json")] and not offences("/tmp/p/DAC, test files.qa403", "attr", "#bar button.chip")
 
 
 def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool, kind: str = ""):
@@ -830,8 +840,13 @@ def _guard_read(b, url: str, states: list, sizes) -> list:
     got = []
     for i in range(0, len(states), 5):
         plan = {"states": states[i:i + 5], "sizes": sizes}
-        got += b.run(url, 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
-                     [{"eval": GUARD_JS + f"\n;GUARD({json.dumps(plan)})"}], timeout=900)[0]
+        back = b.run(url, 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                     [{"eval": GUARD_JS + f"\n;GUARD({json.dumps(plan)})"}], timeout=900)[0] or []
+        # (every state asked for comes back, in order: one that does not is said by name, never passed over)
+        for j, st in enumerate(plan["states"]):
+            g = back[j] if j < len(back) and back[j].get("page") == st["page"] and back[j].get("state") == st["state"] else None
+            got.append(g or {"page": st["page"], "state": st["state"], "texts": [], "attrs": [], "empty": [], "unreadable": {},
+                             "missing": ["never came back from the window"], "visible": ""})
     return got
 
 
@@ -845,8 +860,18 @@ def words_prompts(kind: str) -> list:
     allp = json.loads(PROMPTS_FILE.read_text(encoding="utf-8"))
     out = [p for p in allp if p["store"] in WORDS_PROMPTS[kind]]
     for store in WORDS_PROMPTS[kind]:
-        assert any(p["store"] == store for p in allp), f"{PROMPTS_FILE.name} holds no stop of the store {store}"
+        for page in STOPS_WANTED[store]:
+            assert any(p["store"] == store and p["page"] == page for p in allp), f"{PROMPTS_FILE.name}: no stop of {store} at {page}"
     return out
+
+
+# the stops each store's runs make on the simulator, by page: the analogue pages that ask for a change at the bench, the
+# characterisation's sheet on each DAC store, and "I play them" asking for each file on the DAC check and Level &
+# distortion. No built-in recipe pauses on the simulator (the maker runs "DAC quick look" whole and it asks nothing):
+# a recipe's asks and notes are read where they are made, in the built-in recipes (static_findings), and a stop as the
+# window draws it is the same banner as these
+STOPS_WANTED = {"wa": ("zout", "cmrr"), "wc": ("characterisation",), "wd": ("characterisation",), "ws": ("characterisation",),
+                "wp": ("characterisation", "dac", "thd")}
 
 
 def guard_collect(tmp, kind: str) -> list:
@@ -883,10 +908,10 @@ def guard_findings(got: list) -> list:
             bad.append(f"{at}: not read: nothing gathered")
         for t, places in g["texts"]:
             for where, spot in places:
-                bad += [f"{at}: {c}: {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, where)]
+                bad += [f"{at}: {c}: {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, where, spot)]
         for t, places in g["attrs"]:
             for attr, typed, spot in places:
-                bad += [f"{at}: {c} ({attr}): {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, typed or "attr")]
+                bad += [f"{at}: {c} ({attr}): {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, typed or "attr", spot)]
                 if not t.strip() and attr in ("aria-label", "title", "data-tip"):
                     bad.append(f"{at}: unreadable: an empty {attr} [{spot}]")
         bad += [f"{at}: unreadable: an empty label: {e}" for e in g["empty"]]
@@ -1074,13 +1099,15 @@ def test_the_words_guard_over_what_the_window_is_sent_beside_its_pages(tmp_path)
 # run's own words, test files and audio device), a stop at the bench (the prompts) and a string the graph draws (the
 # canvas). The guard reads each in the window and names the page, the state and the exact string. Weakening any one of
 # those walkers turns this red (each was tried by hand once when the walkers were written).
-PLANTED = {"record": ("dac", "dc, a check's words", "Read through answer_needed again."),
-           "record-da": ("dac", "da, a check's words", "Read through gainRaw again."),
-           "fold": ("thd", "da, a check's kept words", "the band of [design 12.7] here"),
-           "view": ("tvl", "dc, a view's axis", "Level answer_needed"),
-           "prompt": ("dac", "a planted stop", "Set dac.foldingRate first."),
-           "hover": ("noise", "a planted hover", "PASS · Pop, peak ≤ 1.0"),
-           "canvas": ("thd", "a planted drawing", "NaN dBFS dBFS")}
+PLANTED = {"record": ("code", "dac", "dc, a check's words", "Read through answer_needed again."),
+           "record-da": ("code", "dac", "da, a check's words", "Read through gainRaw again."),
+           "retired": ("retired", "dac", "dc, a check's words", "Tiles… hide this reading."),
+           "fold": ("clause", "thd", "da, a check's kept words", "the band of [design 12.7] here"),
+           "view": ("code", "tvl", "dc, a view's axis", "Level answer_needed"),
+           "prompt": ("code", "dac", "a planted stop", "Set dac.foldingRate first."),
+           "file": ("file", "dac", "a planted stop", "Its file noise_t60.wav was short."),
+           "hover": ("unreadable", "noise", "a planted hover", "PASS · Pop, peak ≤ 1.0"),
+           "canvas": ("unreadable", "tvl", "dc, a view's axis", "khz")}
 
 
 def test_the_guard_names_the_page_the_state_and_the_string_planted_for_each_walker(tmp_path):
@@ -1097,22 +1124,25 @@ def test_the_guard_names_the_page_the_state_and_the_string_planted_for_each_walk
             return copy.deepcopy(json.load(f))
     dc, da, tvl, thd, noise = rec("words_wc_dac"), rec("words_wd_dac"), rec("words_wc_tvl"), rec("words_wd_thd"), rec("words_wc_noise")
     # (the DAC page of each route: a check's kept words, as the check page draws them)
-    for r, what in ((dc, "record"), (da, "record-da")):
-        kc = next(k for p in r["results"]["dac"]["results"] for k in p.get("checks") or [] if k.get("detail"))
-        kc["detail"] = PLANTED[what][2] + " " + str(kc["detail"])
+    for r, what in ((dc, "record"), (da, "record-da"), (dc, "retired")):
+        kc = [k for p in r["results"]["dac"]["results"] for k in p.get("checks") or [] if k.get("detail")][1 if what == "retired" else 0]
+        kc["detail"] = PLANTED[what][3] + " " + str(kc["detail"])
         for c in r["results"].get("checks") or []:
             if str(c.get("text", "")).startswith(str(kc.get("name"))):
-                c["text"] = c["text"].replace(": ", ": " + PLANTED[what][2] + " ", 1)
+                c["text"] = c["text"].replace(": ", ": " + PLANTED[what][3] + " ", 1)
     # (a check's kept words: drawn only in its evidence, a fold)
     k2 = next(k for p in thd["results"]["dac"]["results"] for k in p.get("checks") or [] if str(k.get("name", "")).startswith("K2"))
-    k2["detail"] = PLANTED["fold"][2] + ". " + str(k2.get("detail") or "")
+    k2["detail"] = PLANTED["fold"][3] + ". " + str(k2.get("detail") or "")
     for c in thd["results"].get("checks") or []:
         if str(c.get("text", "")).startswith(k2["name"]):
-            c["text"] = c["text"].replace(": ", ": " + PLANTED["fold"][2] + ". ", 1)
+            c["text"] = c["text"].replace(": ", ": " + PLANTED["fold"][3] + ". ", 1)
     # (a view that is not the first: its axis named in its caption once it is drawn)
     views = tvl["results"]["graph"]["views"]
     other = next(k for k in views if k not in ("thdn-level",))
-    views[other]["y"] = dict(views[other]["y"], label=PLANTED["view"][2])
+    views[other]["y"] = dict(views[other]["y"], label=PLANTED["view"][3])
+    # (the graph's own drawing of its unit on the canvas: "khz re L1" is drawn "khz" there, said "dB" in the caption)
+    first = "thdn-level" if "thdn-level" in views else next(iter(views))
+    views[first]["y"] = dict(views[first]["y"], unit=PLANTED["canvas"][3] + " re L1")
     ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
     srv = AppServer(ctl, port=0, api_file=None).start()
     try:
@@ -1122,14 +1152,13 @@ def test_the_guard_names_the_page_the_state_and_the_string_planted_for_each_walk
         ids = {}
         for k, r in (("dc", dc), ("da", da), ("tvl", tvl), ("thd", thd), ("noise", noise)):
             ids[k] = ctl.session.add_run(r["meas"], r["settings"], E.Raw(r["meas"], 48000, {}), r["results"], r.get("verdict"))["id"]
-        prompt = {"text": "Play it.", "head": "play track 3 on your player", "steps": [PLANTED["prompt"][2]], "continueLabel": "Done: it is playing", "n": 1}
-        states = [{"page": "dac", "state": PLANTED["record"][1], "run": ids["dc"], "views": False},
-                  {"page": "dac", "state": PLANTED["record-da"][1], "run": ids["da"], "views": False},
-                  {"page": "thd", "state": PLANTED["fold"][1], "run": ids["thd"], "views": False},
-                  {"page": "tvl", "state": PLANTED["view"][1], "run": ids["tvl"]},
-                  {"page": "dac", "state": PLANTED["prompt"][1], "prompt": {"prompt": prompt}},
-                  {"page": "noise", "state": PLANTED["hover"][1], "run": ids["noise"], "views": False, "plant": {"where": "hover", "text": PLANTED["hover"][2]}},
-                  {"page": "thd", "state": PLANTED["canvas"][1], "run": ids["thd"], "plant": {"where": "canvas", "text": PLANTED["canvas"][2]}}]
+        prompt = {"text": "Set it.", "head": "set the DAC", "steps": [PLANTED["prompt"][3], PLANTED["file"][3]], "continueLabel": "Done", "n": 1}
+        states = [{"page": "dac", "state": PLANTED["record"][2], "run": ids["dc"], "views": False},
+                  {"page": "dac", "state": PLANTED["record-da"][2], "run": ids["da"], "views": False},
+                  {"page": "thd", "state": PLANTED["fold"][2], "run": ids["thd"], "views": False},
+                  {"page": "tvl", "state": PLANTED["view"][2], "run": ids["tvl"]},
+                  {"page": "dac", "state": PLANTED["prompt"][2], "prompt": {"prompt": prompt}},
+                  {"page": "noise", "state": PLANTED["hover"][2], "run": ids["noise"], "views": False, "plant": {"where": "title", "text": PLANTED["hover"][3]}}]
         with Browser(tmp_path / "b") as b:
             got = [dict(g, kind="planted") for g in _guard_read(b, srv.url + "/", states, [[1440, 900]])]
     finally:
@@ -1137,14 +1166,16 @@ def test_the_guard_names_the_page_the_state_and_the_string_planted_for_each_walk
         srv.stop()
     bad = guard_findings(got)
     missed = []
-    for what, (page, state, s) in PLANTED.items():
-        hit = [x for x in bad if x.startswith(f"planted/{page} ({state}):") and repr(s)[1:-1] in x]
+    for what, (cls, page, state, s) in PLANTED.items():
+        # (each plant is found by its own class's detector alone, and named with its page, state and string)
+        assert {c for c, _ in offences(s, "graph" if what == "canvas" else "text")} == {cls}, (what, offences(s))
+        hit = [x for x in bad if x.startswith(f"planted/{page} ({state}): {cls}") and repr(s)[1:-1] in x]
         if not hit:
             missed.append((what, page, state, s, [x for x in bad if x.startswith(f"planted/{page} ({state})")][:6]))
     assert not missed, missed
-    # (and where each was seen: the hover in an attribute, the drawing on the canvas)
-    assert any("(data-tip)" in x for x in bad if PLANTED["hover"][2] in x)
-    assert any("#graph canvas" in x for x in bad if PLANTED["canvas"][2] in x)
+    # (and where each was seen: the hover in a title, the unit as the graph drew it on its canvas)
+    assert any("(title)" in x for x in bad if PLANTED["hover"][3] in x)
+    assert any("#graph canvas" in x and "'khz'" in x for x in bad)
 
 
 def test_the_window_s_list_for_stored_words_keeps_a_version_and_the_readability_check_finds_each_new_class(tmp_path):
@@ -1325,7 +1356,7 @@ def test_one_band_per_reading_wherever_the_window_says_it():
     if not shutil.which("node"):
         pytest.skip("node is needed to run the window's words")
     res = {"dac": {"record": {"capture": {"nominalHz": 192000}}}}
-    t = "Ultrasonic noise, 40 kHz to 100 kHz, the modulator fed zero; the stream's own, 40 kHz to 100 kHz"
+    t = "Ultrasonic noise, 40 kHz to 100 kHz, the modulator fed zero; the stream's own 40 to 100 kHz, whole: −40 dB"
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
     src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {}, ui: {}, server: {}}, settings: () => ({}), on: () => {},"
            " infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x, sig: (v, n) => String(+v.toPrecision(n))};\n" + js
@@ -1334,5 +1365,105 @@ def test_one_band_per_reading_wherever_the_window_says_it():
     assert p.returncode == 0, p.stderr[-2000:]
     shown, history = json.loads(p.stdout.strip().splitlines()[-1])
     page = PR._reach_named({"t": t}, res)["t"]
-    assert shown == page == "Ultrasonic noise, 40 kHz to 86.4 kHz, the modulator fed zero; the stream's own, 40 kHz to 100 kHz", (shown, page)
-    assert history == "Ultrasonic noise, above 40 kHz, the modulator fed zero; the stream's own, 40 kHz to 100 kHz", history
+    assert shown == page == "Ultrasonic noise, 40 kHz to 86.4 kHz, the modulator fed zero; the stream's own 40 to 100 kHz, whole: −40 dB", (shown, page)
+    assert history == "Ultrasonic noise, above 40 kHz, the modulator fed zero; the stream's own 40 to 100 kHz, whole: −40 dB", history
+
+
+
+def test_the_window_s_other_passes_keep_figures_and_a_person_s_words_by_one_table():
+    """tests/fixtures/present/window_cases.json: the window's plain, checkPlain, codeWords and named passes, each case a
+    stored sentence and the words shown; a figure is never cut into ("−20.0 dB re L1"), and a person's words inside a
+    sentence (the run's own names: "DAC (5.1.3)", "15.2's driver") are set aside in each pass. The program's own pass,
+    present.public, sets the same words aside (typed_words), tested beside it."""
+    import shutil
+    import subprocess
+    from app import present as PR
+    if not shutil.which("node"):
+        pytest.skip("node is needed to run the window's words")
+    cases = json.loads((Path(__file__).resolve().parent / "fixtures" / "present" / "window_cases.json").read_text(encoding="utf-8"))
+    typed = ["DAC (5.1.3)", "15.2's driver"]
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {tvf: {present: {typed: " + json.dumps(typed) + "}}}, ui: {},"
+           " server: {settings: {}, runs: []}}, settings: () => ({}), on: () => {}, infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x};\n" + js
+           + "\nconst of0 = QA.present.of; QA.present.of = () => ({source: 'dac', stimuli: [{id: '-1', name: '−1 dBFS'}], parts: []});"
+           + "\nconsole.log(JSON.stringify(" + json.dumps(cases) + ".map((c) => c[0] === 'named' ? QA.present.named('tvf', c[1])"
+           " : c[0] === 'codeWords' ? QA.present.codeWords(c[1], c.length > 3 ? c[3] : null) : QA.present[c[0]](c[1]))));")
+    p = subprocess.run(["node", "-e", src], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr[-2000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    bad = [(c, g) for c, g in zip(cases, got) if g != c[2]]
+    assert not bad, bad
+    # (the program's own pass: the same words set aside, from the run's record and name)
+    token = PR._TYPED_NOW.set(tuple(typed))
+    try:
+        for c in cases:
+            if c[0] == "public":
+                assert PR._set_aside(c[1], PR.public) == c[2], c
+        assert PR._set_aside("check DAC (5.1.3), its cable (7.3)", PR.public) == "check DAC (5.1.3), its cable"
+    finally:
+        PR._TYPED_NOW.reset(token)
+    assert PR.typed_words({"dac": {"device": {"name": "DAC (5.1.3)"}, "record": {"answers": {"shows": "Filter 40 kHz to 100 kHz"}}}},
+                          {"name": "15.2's driver"}) == ["Filter 40 kHz to 100 kHz", "15.2's driver", "DAC (5.1.3)"]
+
+
+def test_an_old_run_s_history_card_says_the_dac_from_what_the_run_holds():
+    """A run kept before the runs list said `dac` (an old DAC run of Level & distortion, nothing named): its card says
+    "the DAC" from its own results, whether they are given bare or in the page's entry that holds them; an analogue
+    run of the same page "loopback"; an older entry not shown, nothing."""
+    import gzip
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("node is needed to run the window's words")
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    old = json.loads((here / "dac_thd_old_series.json").read_text(encoding="utf-8"))
+    with gzip.open(here / "words_wa_thd.json.gz", "rt", encoding="utf-8") as f:
+        ana = json.load(f)
+    entry = {"id": "r0001", "meas": "thd", "dut": "none"}
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {}, ui: {}, server: {}}, settings: () => ({}), on: () => {},"
+           " infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x};\n" + js
+           + f"\nconst e = {json.dumps(entry)}, dac = {json.dumps({'dac': {k: old['results']['dac'][k] for k in ('route', 'format') if k in old['results']['dac']}})}, ana = {json.dumps({'summary': ana['results'].get('summary')})};"
+           + "\nconsole.log(JSON.stringify([QA.present.runDac(e, {runId: 'r0001', results: dac}), QA.present.runDac(e, dac),"
+             " QA.present.runDac(e, {runId: 'r0001', results: ana}), QA.present.runDac(e, null), QA.present.runDac(Object.assign({}, e, {meas: 'pop'}), null)]));")
+    p = subprocess.run(["node", "-e", src], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr[-2000:]
+    assert "dac" in old["results"]
+    assert json.loads(p.stdout.strip().splitlines()[-1]) == [True, True, False, None, False]
+
+
+def test_the_closing_patch_keeps_what_programs_read_and_says_each_thing_truly():
+    """0.17.1's closing patch: what a program reads is as 0.17.0 gave it (an old clipped check's id and `kept`, a file
+    header's start and edge), and the words say truly what each figure is (a DSD tone's level in dB SA-CD, a PCM level
+    sweep's axis from the maximum usable level, a view of harmonics named so, a band's lower edge, a check whose name
+    says its fault, the output at full scale with its unit)."""
+    import gzip
+    import sys as _sys
+    from app import dacsource as DS
+    from app import dacviews as DV
+    from app import present as PR
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_present_pages import got_of
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    assert DS.part_words("dsd:t20") == "Tone at −20 dB SA-CD" and DS.part_words("t20") == "Tone at −20 dB"
+    # (an old check kept with no id, "The input clipped…": its id and kept as 0.17.0 gave them, its name only said so)
+    r = json.loads((here / "analogue_thd_clipped.json").read_text(encoding="utf-8"))
+    ks = [k for k in PR.present("thd", got_of(r)).get("checks") or [] if str((k.get("evidence") or {}).get("words") or "").startswith("The input clipped")]
+    assert ks and all(k["id"].startswith("check:") and k["kept"] is False and k["name"] == "Input clipped" for k in ks), ks
+    # (a file header in /readings: where its signal starts and its pilot's edge, as figures)
+    w = DV._header_words({"reads": {"L": {"number": 3, "startExact": 12345.678, "edgeErrorS": 2.1e-6}}})
+    assert "capture frame 12345.678" in w and "2.1 µs" in w, w
+    # (a PCM level sweep with a maximum usable level of −3 dBFS: its axis the code's level, named for what it is)
+    with gzip.open(here / "words_wc_tvl.json.gz", "rt", encoding="utf-8") as f:
+        t = json.load(f)
+    t["results"]["dac"]["l1Dbfs"] = -3.0
+    st = PR.present("tvl", got_of(t))["steps"]
+    assert st["unit"] == "dB from the maximum usable level" and st["axis"][1] == -5.0 and st["said"][1] == "−8 dBFS", (st["unit"], st["axis"][:2], st["said"][:2])
+    with gzip.open(here / "words_ws_tvl.json.gz", "rt", encoding="utf-8") as f:
+        d = json.load(f)
+    p = PR.present("tvl", got_of(d))
+    assert p["steps"]["unit"] == "dB SA-CD" and "Harmonics against level, in dBc" in [v["name"] for v in p["views"]]
+    # (the remainder's low-pass, the output at full scale with its unit, a clipped reading's notice)
+    assert "remainder through the low-pass, its band from 20 Hz" in (Path(__file__).resolve().parents[1] / "app" / "dacviews.py").read_text(encoding="utf-8")
+    assert DV._flat({"gainDbVfs": 6.02, "l2VByChannel": {"L": 2.0}}) == "output at full scale: 6.02 dBV; L2 by channel (L: 2 V)"
+    assert {"runclip", "sweepclip"} <= PR.FAULT_SAID

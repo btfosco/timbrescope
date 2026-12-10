@@ -1,5 +1,13 @@
 [
  [
+  "found as L1 is (9.1): 1 kHz raised",
+  "found the way the maximum usable level is found: 1 kHz raised"
+ ],
+ [
+  "level (as 9.1 for a DAC that reaches neither)",
+  "level (as for a DAC that reaches neither)"
+ ],
+ [
   "K3 for DSD: not shown: K3 is not optional for DSD (10.3 S12), and no low-pass comparison was made in this run: more",
   "The comparison through a low-pass, required for DSD, was not made in this run: more"
  ],

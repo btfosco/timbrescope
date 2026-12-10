@@ -110,8 +110,8 @@ window.GUARD = async function (plan) {
   };
   const plant = async (st) => {
     if (!st.plant) return;
-    if (st.plant.where === 'hover') { const b = $('#tiles [data-tip], #tiles [title]') || $('[data-tip]'); if (b) b.setAttribute('data-tip', st.plant.text); }
-    if (st.plant.where === 'canvas') { const c = $('#graph canvas'); if (c) { const x = c.getContext('2d'); x.fillText(st.plant.text, 10, 10); } }
+    // (a hover line in a title: the one attribute that alone carries it)
+    if (st.plant.where === 'title') { const b = Array.prototype.find.call(document.querySelectorAll('#tiles [title]'), (x) => !x.hasAttribute('data-tip')); if (b) b.setAttribute('title', st.plant.text); }
   };
   // a stop at the bench or a recipe's progress as the window draws it (a job with this prompt or progress), then put back
   const asJob = async (got, st, job) => {

@@ -878,7 +878,7 @@ def s2_highest(inp: MeasInput) -> Result:
             prev = (lvl, thdn, comp if comp is not None else math.nan)
         prof_top = max((float((p.sent.figures or {}).get("profile", {}).get("highestDbSacd") or lvl)
                         for lvl, n, p in pts), default=TOP_DB_SACD)
-        notes = ["found as L1 is (9.1): 1 kHz raised until THD+N reaches −40 dB or the output falls 0.3 dB short of "
+        notes = ["found the way the maximum usable level is found: 1 kHz raised until THD+N reaches −40 dB or the output falls 0.3 dB short of "
                  "following", _W.minus(f"levels played up to {_W.db(max(levels) if levels else 0.0, 'dB SA-CD', signed=True)}"),
                  _W.minus(f"the profiles' measured highest level {_W.db(prof_top, 'dB SA-CD', signed=True)}; the "
                           f"format's {_W.db(TOP_DB_SACD, 'dB SA-CD', signed=True)} (SB D.3.1)")]
@@ -914,7 +914,7 @@ def s2_highest(inp: MeasInput) -> Result:
         elif max(levels) >= TOP_DB_SACD - 1e-6:
             res.readings.append(Reading("dsdHighest", label, TOP_DB_SACD, "dB SA-CD", channel=ch,
                                         notes=tuple(["neither reached by the format's highest level: it is that "
-                                                     "level (as 9.1 for a DAC that reaches neither by full scale)"]
+                                                     "level (as for a DAC that reaches neither by full scale)"]
                                                     + notes)))
         else:
             res.readings.append(Reading("dsdHighest", label, max(levels), "dB SA-CD", channel=ch, bound=">",

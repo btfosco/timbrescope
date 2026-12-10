@@ -125,6 +125,33 @@
   P.key = (page) => { const p = P.of(page); if (!p) return ''; const s = P.stim(page); return [runOf(page), p.mode.analysis, P.view(page) || '', s ? s.id : '', P.fitted(page) ? 'f' : ''].join('|'); };
   // a saved label or key with each part's code put as the stimulus it played (the cursor, a legend)
   const WORD_CODES = ['floor', 'square', 'slow', 'wide', 'impulse', 'staircase', 'trunc', 'left', 'right', 'n'];     // (present.WORD_CODES)
+  // the words of the run a person typed or the system named (the project's, a run's name and note, a device's and the
+  // DAC's names, what was said of the DAC, its filter and firmware): any of them inside a sentence is set aside
+  // before a rule runs and put back after, so none is ever changed ("DAC (5.1.3)", "15.2's driver" stay). The
+  // presentations carry their run's own (present.typed); the rest is the project's and the runs list's.
+  let typedKey = null, typedList = [];
+  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]/.test(x) && x.trim().length > 1 ? [x.trim()] : []);
+  P.typedNow = () => {
+    const st = QA.S.server || {}, res = QA.S.results || {};
+    const key = [st, (st.runs || []).length, Object.keys(res).map((k) => (res[k] || {}).runId).join()];
+    if (typedKey && key.every((x, i) => x === typedKey[i])) return typedList;
+    const S = st.settings || {}, d = S.dac || {}, sd = st.dac || {};
+    let xs = [].concat(typedOf((st.project || {}).name), typedOf((S.session || {}).device), typedOf((S.session || {}).name),
+      ['shows', 'volume', 'shownRate', 'supply', 'computer', 'output', 'control'].reduce((a, k) => a.concat(typedOf(d[k])), []),
+      typedOf((sd.device || {}).name), (sd.devices || []).reduce((a, x) => a.concat(typedOf(x.name)), []),
+      (st.runs || []).reduce((a, r) => a.concat(typedOf(r.name), typedOf(r.note), typedOf(r.device)), []));
+    Object.keys(res).forEach((k) => { const pr = res[k] && res[k].present; if (pr && Array.isArray(pr.typed)) pr.typed.forEach((x) => { xs = xs.concat(typedOf(x)); }); });
+    typedKey = key; typedList = xs.filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => b.length - a.length);
+    return typedList;
+  };
+  P.asTyped = (fn) => function (...args) {
+    const at = typeof args[0] === 'string' || args.length < 2 ? 0 : 1, kept = [];
+    let t = String(args[at] === null || args[at] === undefined ? '' : args[at]);
+    P.typedNow().forEach((x) => { if (t.indexOf(x) >= 0) { t = t.split(x).join('\ue000' + String.fromCharCode(0xe100 + kept.length) + '\ue001'); kept.push(x); } });
+    if (!kept.length) return fn.apply(this, args);
+    args[at] = t;
+    return String(fn.apply(this, args)).replace(/\ue000([\ue100-\ue1ff])\ue001/g, (m, c) => kept[c.charCodeAt(0) - 0xe100]);
+  };
   P.named = (page, text) => {
     const p = P.of(page);
     // (the window's plain words first, for every page: a standard's level code and a function's name never shown)
@@ -173,7 +200,8 @@
   // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
   // (present._SECTION_WORDS: a design section or a check's code where the words name a thing, said as the thing)
   // (present._SECTION_WORDS, rule for rule: tests/fixtures/present/public_cases.json holds both sides to one table)
-  const SECTION_WORDS = [[/\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
+  const SECTION_WORDS = [[new RegExp('\\bfound as L1 is(?: \\(' + SEC + '\\))?:', 'g'), 'found the way the maximum usable level is found:'],
+    [new RegExp('\\(as ' + SEC + ' for a DAC\\b', 'g'), '(as for a DAC'], [/\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
     [/\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
     [/\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
     [/\bK3 for DSD: not shown \(no low-pass comparison in this run\)/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
@@ -192,7 +220,7 @@
   P.CHECK_NAMES = {"K1": "Analyzer's share of each reading", "K2": "Same harmonics on two input ranges", "K3 with and without": "Same readings through a low-pass", "K3 for DSD": "Same readings through a low-pass", "K4": "Known distortion read back", "K5 two methods": "Figures: FFT vs filters", "K5 split": "Tones plus noise equal the total", "K8": "Harmonics by two kinds of average", "two two-clock methods": "Harmonics: resampled vs not", "readback": "Device reports the format sent", "rate": "DAC runs at the rate sent", "level": "Output level vs maker and past runs", "word length (toggle)": "Bits in use, by toggling", "word length (sub-LSB tone)": "Tone smaller than one bit", "word length (dither)": "How the path shortens words", "continuity": "No dropouts", "channels": "Left and right not swapped", "dop": "DSD arrives whole (DoP)", "de-emphasis": "No de-emphasis applied", "bit for bit": "Codes pass unchanged", "staircase monotonic": "Smallest steps rise in order", "DSD profile check": "DSD modulator behaves", "lock and switching": "DSD locks and stays locked"};
   const CK_KEYS = Object.keys(P.CHECK_NAMES).sort((x, y) => y.length - x.length), ckRx = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const CK_ANY = '(' + CK_KEYS.map(ckRx).join('|') + ')';
-  const ckName = (k) => P.CHECK_NAMES[k.toLowerCase()] || P.CHECK_NAMES[k] || k;
+  const ckName = (k) => P.CHECK_NAMES[k] || P.CHECK_NAMES[CK_KEYS.find((x) => x.toLowerCase() === String(k).toLowerCase())] || k;
   P.checkNames = (t) => String(t)
     // (a check kept by its code and its producer's words, "K2 two ranges (t1) not shown: …": by its page name)
     .replace(/(^|[.!✗] |\| )(K\d+)((?: [^:()|]*?)?)( \([^()]*\))? (failed|inconclusive|not shown|confirmed|cannot tell|not checked)(: )/g,
@@ -202,13 +230,17 @@
       : part.slice(0, i + 2) + part.slice(i + 2).split(', ').map((x) => ckName(x.trim())).join(', '); }).join('; ') + '.')
     // (a flag that names its check twice, "Continuity failed: Continuity: left: …": once, by the page's name)
     .replace(new RegExp('(^|[.!✗] |\\| )' + CK_ANY + ' (failed|inconclusive|not shown|confirmed|cannot tell|not checked)(: )(?:' + CK_ANY + ': )?', 'gi'),
-      (m, pre, k, w, c) => pre + ckName(k) + ' ' + w.toLowerCase() + c);
+      (m, pre, k, w, c) => pre + ckName(k) + ' ' + w.toLowerCase() + c)
+    // (a verdict's word first, then the check: "Failed: Continuity: …"; a check's word said, then its name again:
+    // "continuity: failed. Continuity: …": each by the page's name, once)
+    .replace(new RegExp('\\b(Failed|Inconclusive|Not shown|Confirmed|Cannot tell|Not checked): ' + CK_ANY + ': ', 'gi'), (m, w, k) => w + ': ' + ckName(k) + ': ')
+    .replace(new RegExp('\\b' + CK_ANY + ': (failed|inconclusive|not shown|confirmed|cannot tell|not checked)\\. ' + CK_ANY + ': ', 'gi'), (m, k, w) => ckName(k) + ' ' + w + ': ');
   const PLAIN = [[/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
     // (a band by its codes in a run's kept words, as the Band setting names it; the At most setting by its name; a minus)
     [/ \(a clean clock's σ here: (about [^()]*)\)/g, "; a clean clock's σ here: $1"],     // (a bracket less deep: a run kept before it was said so)
-    [/\bANSI S3\.22's criteria\b/g, 'The criteria of ANSI S3.22'],     // (a run kept before it was said so)
+    [/\bANSI S3\.22's criteria\b/g, (m, at) => (at === 0 ? 'The' : 'the') + ' criteria of ANSI S3.22'],     // (as the run stores it: said so where shown)
     [/\b20-30k\b/g, '20 Hz – 30 kHz'], [/\b20-80k\b/g, '20 Hz – 80 kHz'], [/\b22-22k\b/g, '22 Hz – 22 kHz'], [/\b10-24k\b/g, '10 Hz – 24 kHz'],
     [/\bthe At most you set, -?/g, (m) => 'the level you set under At most, ' + (/-$/.test(m) ? '−' : '')], [/\bwith the At most you set at -?/g, (m) => 'with the level under At most at ' + (/-$/.test(m) ? '−' : '')],
     [/(^|[\s(])-(\d+(?:\.\d+)?[ \u00a0](?:dB|dBV|dBu|dBFS|V|mV|Hz|kHz|%)\b)/g, '$1−$2'],
@@ -220,7 +252,7 @@
     [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
     // (the program's own word for a recording timed against the DAC's clock: said as that)
     [/\bthe capture was not brought onto the DAC's grid\b/g, "the recording could not be timed against the DAC's clock"],
-    [/\bnot brought onto the DAC's grid\b/g, "not timed against the DAC's clock"],
+    [/\bnot brought onto the DAC's grid\b/g, "not timed against the DAC's clock"], [/\bnot analysed onto the DAC's grid\b/g, "not analysed against the DAC's clock"],
     [new RegExp('\\bof ' + SEC + "['’]s third way\\b", 'g'), 'of the dither check'],          // a run kept before its words lost the design's section
     // (a step named by its level: never "the the maximum usable level step")
     // (a design or clause number said as what it is, never the number)
@@ -229,10 +261,10 @@
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [new RegExp('\\s*\\((?:AES17(?:-2020)? )?' + SEC + '\\)', 'g'), ''], [new RegExp('\\((?:AES17(?:-2020)? )?' + SEC + ':\\s*', 'g'), '('],
     [new RegExp("(^|[\\s(])(?:AES17(?:-2020)? )?" + SEC + "'s\\b", 'g'), "$1the standard's"],
-    [/\bthe 0[ \u00a0]dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?)[ \u00a0]dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
-    [/\bat 0[ \u00a0]dB re L1\b/g, 'at the maximum usable level'], [/\b0[ \u00a0]dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?)[ \u00a0]dB re L1\b/g, '$1 dB from the maximum usable level'],
+    [/\bthe [−+-]?0(?:\.0+)?[ \u00a0]dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
+    [/\bat [−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'at the maximum usable level'], [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'the maximum usable level'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1\b/g, '$1 dB from the maximum usable level'],
     // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
-    [/\b0[ \u00a0]dB re L2\b/g, 'the full-level output'], [/([−-]\d+(?:\.\d+)?)[ \u00a0]dB re L2\b/g, '$1 dB from the full-level output'],
+    [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L2\b/g, 'the full-level output'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L2\b/g, '$1 dB from the full-level output'],
     [/\bdB re L1\b/g, 'dB from the maximum usable level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
     [/\bre L1\b/g, 'from the maximum usable level'], [/\bre L2\b/g, 'from the full-level output'],
     [/\brelative to L1\b/g, 'relative to the maximum usable level'], [/\brelative to L2\b/g, 'relative to the full-level output'],
@@ -277,8 +309,17 @@
     const cap = (((res || {}).dac || {}).record || {}).capture, hz = cap && +cap.nominalHz, reach = Number.isFinite(hz) && hz > 0 ? 0.45 * hz : null;
     if (res && (!reach || reach >= 100000)) return String(t);
     const top = reach ? QA.sig(reach / 1000, 3) + ' kHz' : null;
-    return String(t).split('; ').map((x) => (/stream's|as sent|\bsent\b/.test(x) ? x
+    return String(t).split('; ').map((x) => (/\bwhole\b/.test(x) ? x
       : x.replace(/\b(\d+(?:\.\d+)?)( kHz)? to 100 kHz\b/g, (m, a, k) => (top ? a + (k || ' kHz') + ' to ' + top : 'above ' + a + (k || ' kHz'))))).join('; ');
+  };
+  // whether a run played through the DAC, by its own record: its runs-list entry says so (since 0.17.1), else its own
+  // results where they are to hand (res: the results, or the page's entry holding them), a page only a DAC plays, a
+  // page no DAC plays or a device named; else null (an older entry not shown: not said)
+  P.runDac = (r, res) => {
+    const x = res && res.results && !res.dac ? res.results : res, ONLY = (QA.DAC_ONLY || ['dac', 'nmod', 'oob', 'lowlevel', 'jtest']);
+    const CAP = (QA.DAC_CAPABLE || ['thd', 'noise', 'tvf', 'tvl', 'xtalk', 'imd', 'trend']);
+    return r.dac === true || ONLY.indexOf(r.meas) >= 0 ? true : x ? !!x.dac
+      : CAP.indexOf(r.meas) < 0 || r.dut === 'device' || r.dut === 'jig' ? false : null;
   };
   // the maximum usable level a run's words are said from (dBFS), its own record's, or null
   P.runL1 = (res) => { const d = (res || {}).dac || {}, v = d.l1Dbfs !== undefined && d.l1Dbfs !== null ? d.l1Dbfs : (d.record || {}).l1Dbfs; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
@@ -295,6 +336,9 @@
     [/^L1\b/, 'The maximum usable level'], [/^L2\b/, 'The full-level output'], [/\bL1\b/g, 'the maximum usable level'], [/\bL2\b/g, 'the full-level output'], [/\bthe the\b/g, 'the'],
   ];
   P.checkPlain = (t) => CHECK_PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
+  // (each of the window's word passes with a person's words set aside: see P.asTyped)
+  ['public', 'plain', 'checkPlain', 'codeWords'].forEach((k) => { P[k] = P.asTyped(P[k]); });
+  { const named0 = P.named; P.named = (page, text) => P.asTyped((t) => named0(page, t))(String(text === null || text === undefined ? '' : text)); }
   // a tile's words as this page prints them, its codes put as the stimuli they were
   const once = (t) => t.split(' · ').filter((x, i, a) => a.indexOf(x) === i).join(' · ');
   const tileWords = (page, html) => html.replace(/>([^<]+)</g, (all, txt) => '>' + once(P.named(page, P.plain(P.public(txt)))).replace(/\bDeparts from (AES17[^\s:]*)(:?)/g, (all, s, c) => (c ? 'Departs in part from ' + s + c : 'Departs from ' + s + ' in part')) + '<');
@@ -782,12 +826,16 @@
   // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
   // scrolls inside its own box where long), its short words, and a run kept before: its stored words behind a
   // control, in a bounded box
+  // a run read on balanced inputs, by its own entry in the runs list: this version makes no characterisation for them, so
+  // nothing tells the person to make one
+  const balancedRun = (page) => { const e = (QA.S.server.runs || []).find((y) => y.id === runOf(page)); return /^balanced\b/i.test(String((e || {}).wiring || '')); };
+  const doWords = (page, d) => (d && /^Characterise the analyzer\b/.test(String(d)) && balancedRun(page) ? 'This version makes no characterisation for balanced inputs.' : d);
   const evidenceHtml = (page, p, r, member) => {
     const ev = (member ? member.evidence : r.evidence) || {};
     const x = member || r;
     const lines = [x.whyWords ? `<span><b>Why:</b> ${escNb(QA.present.named(page, x.whyWords))}</span>` : '',
       (x.compared || r.compared) ? `<span><b>Compared:</b> ${escNb(QA.present.named(page, x.compared || r.compared))}</span>` : '',
-      x.do ? `<span><b>What to do:</b> ${escNb(x.do)}</span>` : ''].filter(Boolean).join('');
+      x.do ? `<span><b>What to do:</b> ${escNb(doWords(page, x.do))}</span>` : ''].filter(Boolean).join('');
     const tb = ev.shown && (ev.shown.rows || []).length ? ev.shown : ev;
     const rows = (tb.rows || []).map((row) => row.map((c) => (typeof c === 'string' ? QA.present.named(page, P.plain(P.public(c))) : c)));
     const more = (tb.more || []).map((m) => (m ? QA.present.named(page, P.plain(P.public(m))) : m));
