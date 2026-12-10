@@ -479,13 +479,19 @@ window.QA = (() => {
     return null;
   };
   QA.unesc = (t) => String(t).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  // The unit of a setting whose unit hangs on another (a level sweep's own list, in the unit its levels are set in; a
+  // rating in its unit) or that its control writes though the setting has none (a list of frequencies), under settings `s`
+  QA.UNIT_OF = { 'fr.marks': () => 'Hz', 'tvf.list': () => 'Hz',
+    'tvl.list': (s) => ((s.tvl || {}).drive === 'Output volts' ? 'V' : (s.tvl || {}).drive === 'Output watts' ? 'W' : 'dBV'),
+    'session.rated': (s) => ((s.session || {}).ratedUnit === 'V' || (s.session || {}).ratedUnit === 'mW' ? s.session.ratedUnit : 'W') };
+  QA.unitOf = (g, k, s) => { const f = QA.UNIT_OF[g + '.' + k]; return f && s ? f(s) : null; };
   // A setting's value in words where no control of this page writes it: the choice as named, a number with its unit
   // (a sample rate in kHz), a text in quotes, On or Off
-  QA.valueWords = (group, key, v) => {
-    const f = (((QA.S.schema || {}).groups || {})[group] || {})[key] || {}, u = f.unit || '';
+  QA.valueWords = (group, key, v, s) => {
+    const f = (((QA.S.schema || {}).groups || {})[group] || {})[key] || {}, u = QA.unitOf(group, key, s || QA.settings()) || f.unit || '';
     if (v === null || v === undefined) return 'none';
     if (typeof v === 'boolean') return v ? 'On' : 'Off';
-    if (f.type === 'text') return v === '' ? 'empty' : '“' + v + '”';
+    if (f.type === 'text') return v === '' ? (QA.UNIT_OF[group + '.' + key] ? 'none' : 'empty') : QA.UNIT_OF[group + '.' + key] ? v + ' ' + u : '“' + v + '”';
     const sent = QA.sentinelWords(group, key, v);
     if (sent) return sent;
     if (typeof v === 'number') return u === 'Hz' ? QA.hzShort(v) : u === 'Ω' ? QA.ohms(v) : String(v).replace(/^-/, '−') + (u ? ' ' + u : '');
@@ -633,7 +639,10 @@ window.QA = (() => {
     const active = document.activeElement;
     if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
-      if (!(active.dataset && active.dataset.live !== undefined && active.id)) { followChanges(el, html, active); followHints(el, html, active); return; }
+      if (!(active.dataset && active.dataset.live !== undefined && active.id)) {
+        // (the region now differs from any HTML drawn whole: the next state is compared afresh, so a mark put back is repaired)
+        followChanges(el, html, active); followHints(el, html, active); last[el.id] = null; return;
+      }
       const id = active.id, a = active.selectionStart, b = active.selectionEnd;
       last[el.id] = html;
       el.innerHTML = html;

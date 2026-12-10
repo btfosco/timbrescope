@@ -381,13 +381,23 @@ def test_an_undo_refused_says_why_on_its_row_and_one_that_moves_another_names_it
     st["settings"]["thd"]["freq"] = 2000.0
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": []}
     ans = window_js_async(tmp, """
+      // (the state read again after a refusal: a stand-in that leaves the window's own copy, or empties the changes)
+      var still = true;
+      QA.get = function () { if (!still) QA.S.server.changes.thd = { run: [], applied: [] }; return Promise.resolve({ rev: -2 }); };
       QA.post = function () { return Promise.reject({ status: 400, code: 'invalid_setting', message: "thd.freq: 'To' must be above 'From'", detail: { group: 'thd', key: 'freq' } }); };
       await QA.actions['revert-one']({ dataset: { g: 'thd', k: 'freq' } });
       var refused = QA.panels('thd');
+      // a failure after the settings were written (the setting no longer listed): said as any change's failure, on no row
+      still = false;
+      QA.post = function () { return Promise.reject({ status: 503, code: 'analyzer_lost', message: 'The analyzer did not come back' }); };
+      await QA.actions['revert-one']({ dataset: { g: 'thd', k: 'freq' } });
+      var failed = { row: JSON.stringify(QA.S.ui.revertErr), toast: QA.toastLog.slice(-1)[0] };
+      QA.S.server.changes.thd = { run: [{ group: 'thd', key: 'freq', label: 'Frequency', was: 1000, recorded: true, used: true }], applied: [] };
       QA.post = function () { return Promise.resolve({ settings: QA.S.server.settings, changes: QA.S.server.changes, reverted: [{ group: 'thd', key: 'freq' }],
         with: [{ group: 'noise', key: 'detector', label: 'Detector', value: 'RMS' }] }); };
       await QA.actions['revert-one']({ dataset: { g: 'thd', k: 'freq' } });
-      done({ refused: refused, after: QA.panels('thd'), toast: QA.toastLog.slice(-1)[0] });""", st, c.schema())
+      done({ refused: refused, failed: failed, after: QA.panels('thd'), toast: QA.toastLog.slice(-1)[0] });""", st, c.schema())
+    assert ans["failed"] == {"row": "{}", "toast": "The analyzer did not come back"}
     row = ans["refused"].split('data-chg="thd.freq"')[1]
     assert re.search(r'<div class="hint bad" role="alert">Not put back: &#39;To&#39; must be above &#39;From&#39;\.</div>', row)
     assert "Not put back" not in ans["after"] and ans["toast"] == "Detector went with it, to RMS."
@@ -405,3 +415,73 @@ def test_the_project_analyzer_and_signal_path_pages_mark_as_before(app):
         col = ans[p]
         assert "chg-box" not in col and "was-undo" not in col and "data-chg" not in col and "Run on show" not in col and "This run" not in col, p
         assert re.search(r'<span class="tag run" tabindex="0" data-tip="Changed since a run on show: its next run uses it"[^>]*>Next run</span>', col), p
+
+
+# -- the closing patch ---------------------------------------------------------------------------------------------------
+
+def test_a_value_whose_unit_hangs_on_another_setting_is_written_in_the_unit_each_side_had(app):
+    """A level sweep's own list, recorded in volts, the unit then switched to watts and the list edited: the run's side
+    in V, the next run's in W. Frequency response's "Read at" list, its control hidden by the Phase view: in Hz."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 8.0})
+    st = ctl.state()
+    st["view"]["page"] = "tvl"
+    st["settings"]["tvl"].update(plan="Custom", drive="Output watts", list="1, 2")
+    st["changes"]["tvl"] = {"run": [item("tvl", "list", "0.5, 1"), item("tvl", "drive", "Output volts")], "applied": []}
+    words = text(window_js(tmp, "return QA.panels('tvl');", st, c.schema(), {}))
+    assert "This run 0.5, 1 V → next run 1, 2 W" in words, words
+    st["view"]["page"] = "fr"
+    st["settings"]["fr"].update(view="Phase", marks="20, 1k")
+    st["changes"]["fr"] = {"run": [], "applied": [item("fr", "marks", "20, 100, 1k, 10k, 20k")]}
+    words = text(top(window_js(tmp, "return QA.panels('fr');", st, c.schema(), {})))
+    assert "Was 20, 100, 1k, 10k, 20k Hz → now 20, 1k Hz" in words, words
+
+
+def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_used_is_headed_by_that_fold(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    st = ctl.state()
+    # the DAC check page: Level, under "Not read by the check" (closed): that line counts it, the count goes to it
+    st["view"]["page"] = "dac"
+    st["settings"]["dac"]["level"] = -3.0
+    st["changes"]["dac"] = {"run": [item("dac", "level", -1.0)], "applied": []}
+    col = window_js(tmp, "return QA.panels('dac');", st, c.schema(), {})
+    assert "Marked on its row (in a folded section)." in text(top(col))
+    summary = col.split('<details class="row-unused"><summary>', 1)[1].split("</summary>")[0]
+    assert summary.startswith("Not read by the check") and ">1 for next run</span>" in summary
+    # an analogue run's weighting changed, the source then switched to test files: its panel folds as not used by a
+    # DAC run; the row stands in the card under that fold's name, never "No control showing now"
+    st["view"]["page"] = "thd"
+    st["settings"]["thd"]["weight"] = "A"
+    st["changes"]["thd"] = {"run": [], "applied": [item("thd", "weight", "None")]}
+    head = text(top(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})))
+    assert "Its row is under “Not used by a DAC run”" in head and "No control showing now" not in head, head
+
+
+def test_undo_all_says_when_one_goes_to_its_default(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "units", "dBV", recorded=False, inReadings=True)]}
+    col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
+    assert 'data-tip="Put all 2 back as this run had them, 1 to its default, readings too"' in col
+    st["changes"]["thd"] = {"run": [], "applied": [item("thd", "units", "dBV", recorded=False, inReadings=False)]}
+    col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
+    assert 'data-tip="Put it back to its default"' in col
+
+
+def test_after_an_undo_the_top_bar_s_undo_says_the_revert_at_once(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    ans = window_js_async(tmp, """
+      QA.post = function () { return Promise.resolve({ settings: QA.S.server.settings, changes: QA.S.server.changes, reverted: [{ group: 'thd', key: 'freq' }], with: [],
+        history: { undo: { labels: ['Frequency'], where: ['Level & distortion'], n: 1 }, redo: null, depth: 1, recipe: false } }); };
+      await QA.actions['revert-all']({ dataset: {} });
+      done(QA.pages.bar());""", st, c.schema())
+    undo = ans.split('data-act="settings-undo"')[1].split(">")[0]
+    assert "Frequency" in undo and "disabled" not in undo, undo

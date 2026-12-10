@@ -205,8 +205,8 @@
       const shown = fe && fe.typed !== undefined ? fe.typed : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
       const it = chg && st && chg.items[g + '.' + k];
       // (a field's value as the field shows it, with its unit; the value kept, not one being typed or refused)
-      const fw = (x) => fieldWords(g, k, x, unit, rel, fmt);
-      const was = it ? fw(it.was) : null, now = it ? fw(v) : null;
+      const fw = (x, u) => fieldWords(g, k, x, u, rel, fmt);
+      const was = it ? fw(it.was, QA.unitOf(g, k, runState()) || unit) : null, now = it ? fw(v, unit) : null;
       return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}${cr ? crFollow(g, k) : ''}</div>`;
     },
     seg(g, k, lbl, opts, topic, h, hc, cols) {
@@ -274,8 +274,8 @@
   // Panels folded away under "Not used by a DAC run" (and its like): a change the run reads that has its row there (the
   // inputs' wiring, on a DAC run) is not left to that line, which says the panel is not used: it takes a row of its own
   // at the top of the column, as a change with no row here does
-  const unclaimed = (html) => {
-    if (chg) String(html).replace(/ data-chg(?:-ids)?="([^"]+)"/g, (a, v) => { v.split(' ').forEach((id) => { chg.unusedIds[id] = 1; }); return a; });
+  const unclaimed = (html, label) => {
+    if (chg) String(html).replace(/ data-chg(?:-ids)?="([^"]+)"/g, (a, v) => { v.split(' ').forEach((id) => { chg.unusedIds[id] = label || 'Not used'; }); return a; });
     return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   };
   const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
@@ -667,7 +667,9 @@
     // pages play outside the AES17 set, and DSD's file kind off the test-file route)
     const level = R.inp('dac', 'level', 'Level, outside the AES17 set', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD test files as', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
-    if (unread.length) rows.push(`<details class="row-unused"><summary>Not read by the check: ${unread.length > 1 ? 'Level, outside the AES17 set; DSD test files as' : 'Level, outside the AES17 set'}</summary>${unread.join('')}</details>`);
+    const inIds = [];
+    if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
+    if (unread.length) rows.push(`<details class="row-unused"><summary>Not read by the check: ${unread.length > 1 ? 'Level, outside the AES17 set; DSD test files as' : 'Level, outside the AES17 set'}${inIds.length ? ' ' + foldCount(inIds, 'under it') : ''}</summary>${unread.join('')}</details>`);
     else rows.push(level);
     return rows;
   };
@@ -1472,7 +1474,7 @@
       const away = Object.keys(chg.unusedIds).filter((id) => chg.items[id]);
       if (away.length) {
         const sup = {};
-        away.forEach((id) => { sup[id] = 1; });
+        away.forEach((id) => { sup[id] = chg.unusedIds[id]; });
         fresh(sup);
         body = columnOf(pg);
       }
@@ -1497,7 +1499,8 @@
     'tvf.settleFloor', 'tvf.settleOn', 'tvl.settleFloor', 'tvl.settleOn', 'zout.cin', 'zout.dfForm', 'imp.cin', 'maxout.hold', 'maxout.confirm',
     'wf.split', 'wf.peak', 'cmrr.method', 'gen.harm', 'gen.hFrom', 'gen.hTo', 'gen.thdUnit', 'gen.extGain', 'gen.rtaBase'];
   QA.NO_CONTROL = NO_CONTROL;
-  const ownWhere = (it) => (NO_CONTROL.indexOf(it.id) >= 0 ? 'Set by a recipe or a script (no control in the window)' : 'No control showing now');
+  const ownWhere = (it) => (chg.suppress[it.id] ? 'Its row is under “' + chg.suppress[it.id] + '”'
+    : NO_CONTROL.indexOf(it.id) >= 0 ? 'Set by a recipe or a script (no control in the window)' : 'No control showing now');
   // a value of a setting set on another page, as that page's control writes it: the page's panels drawn over the
   // settings with that value (nothing kept, nothing asked of the app), its control read; else as the setting is written
   const ownerWords = (to, g, k, v) => {
@@ -1519,8 +1522,20 @@
   // drawing asks the app what each costs)
   const cardLine = (it) => {
     const to = (it.group !== page ? WHERE[it.group] : it.key !== 'win' && page) || '';
-    const words = (v) => QA.sentinelWords(it.group, it.key, v) || (to && ownerWords(to, it.group, it.key, v)) || QA.valueWords(it.group, it.key, v);
-    return wasLine(it.group, it.key, words(it.was), words(((S || {})[it.group] || {})[it.key]));
+    // (each side in its own settings' terms: the run's side in the unit the run had, where a unit hangs on another setting)
+    const words = (v, s) => QA.sentinelWords(it.group, it.key, v) || (to && !QA.UNIT_OF[it.id] && ownerWords(to, it.group, it.key, v)) || QA.valueWords(it.group, it.key, v, s);
+    return wasLine(it.group, it.key, words(it.was, runState()), words(((S || {})[it.group] || {})[it.key], S));
+  };
+  // The settings as this run had them, as far as the changes say: today's with every listed change's own value
+  const runState = () => {
+    if (!chg) return S;
+    if (!chg.runS) {
+      const r = {};
+      Object.keys(S || {}).forEach((g) => { r[g] = Object.assign({}, S[g]); });
+      chg.list.forEach((it) => { if (r[it.group]) r[it.group][it.key] = it.was; });
+      chg.runS = r;
+    }
+    return chg.runS;
   };
   const changedTop = (pg) => {
     const list = chg.list;
@@ -1538,8 +1553,10 @@
     const count = `<span class="chg-n">${onRows ? `<button type="button" class="chg-go" data-act="chg-show" data-tip="Show the next changed setting in this column" aria-label="${countWords}: show the next">${countWords}</button>` : `<b>${countWords}</b>`} <span class="nw">since ${chg.ref.since}</span>${esc(byWords)}</span>`;
     // Undo all: its hover line says when it moves the readings on the page (a change in them goes back with it)
     const moves = own.some((it) => it.kind === 'applied' && it.inReadings !== false);
-    const allTip = (own.length === 1 && n === 1 ? 'Put it back as ' + chg.ref.had : recipes.length ? 'Put back the ' + own.length + ' not set by the recipe' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
-      + (moves ? ', readings too' : '');
+    const dflt = own.filter((it) => it.recorded === false).length;
+    const allTip = (own.length === 1 && n === 1 ? (dflt ? 'Put it back to its default' : 'Put it back as ' + chg.ref.had)
+      : (recipes.length ? 'Put back the ' + own.length + ' not set by the recipe' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
+        + (dflt ? ', ' + dflt + ' to ' + (dflt === 1 ? 'its default' : 'their defaults') : '')) + (moves ? ', readings too' : '');
     const all = chg.busy ? '<span class="chg-busy">No undo while a recipe runs</span>'
       : !own.length ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-description="${esc(allTip)}">${recipes.length ? 'Undo the other ' + own.length : n === 1 ? 'Undo' : 'Undo all'}</button>`;
     const allErr = (QA.S.ui.revertErr || {})['*'];
@@ -1582,7 +1599,7 @@
     }
     if (noDsd && own.length) {
       // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)
-      own = [`<details class="panel-unused"><summary>No DSD form of this page: choose PCM on the DAC page</summary>${unclaimed(own.join(''))}</details>`];
+      own = [`<details class="panel-unused"><summary>No DSD form of this page: choose PCM on the DAC page</summary>${unclaimed(own.join(''), 'No DSD form of this page')}</details>`];
     } else if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
@@ -1591,7 +1608,7 @@
       // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
       // (the DAC check page: what the check itself does not read, said of the check)
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>${pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''))}</details>`]);
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>${pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   }

@@ -490,13 +490,17 @@
       const avg0 = QA.settings().thd.avg, range0 = QA.settings().thd.range;
       await click('[data-set="thd.range"][data-v="12"]');
       await until('the range’s row marked Next run, with its Undo', () => { const r = $('#panels .row.chg.run[data-chg="thd.range"]'); return r && /Next run/.test(r.querySelector('.tag').textContent) && r.querySelector('.was-undo'); });
-      await choose('select[data-set="thd.avg"]', avg0 === 2 ? 4 : 2);
+      const avg1 = avg0 === 2 ? 4 : 2;
+      await choose('select[data-set="thd.avg"]', avg1);
       await until('the count at the top of the column: 2', () => /^2 settings changed since this run/.test(changedLine() || '') && $$('#panels .row.chg[data-chg]').length === 2);
       noChip();
       const say = ($('#panels .chg-box .chg-say') || {}).textContent || '';
       if (!/^All marked on their rows/.test(say)) throw new Error('where the two are: “' + say + '”');
-      if (!/^This run \S.* → next run \+12 dBV/.test(valueLine('thd.range'))) throw new Error('the range’s values: “' + valueLine('thd.range') + '”');
-      if (!/^This run \S.* → next run \S/.test(valueLine('thd.avg'))) throw new Error('the averages’ values: “' + valueLine('thd.avg') + '”');
+      // each pair exactly as its control names the two values (a bare range with its unit)
+      const rangeWords = (v) => { const t = ($('[data-set="thd.range"][data-v="' + v + '"]') || {}).textContent || String(v); return /^[−+-]?\d/.test(t) ? t + ' dBV' : t; };
+      const avgWords = (v) => ($('select[data-set="thd.avg"] option[value="' + v + '"]') || {}).textContent || String(v);
+      const want = { 'thd.range': 'This run ' + rangeWords(range0) + ' → next run +12 dBV', 'thd.avg': 'This run ' + avgWords(avg0) + ' → next run ' + avgWords(avg1) };
+      Object.keys(want).forEach((id) => { if (valueLine(id) !== want[id]) throw new Error(id + '’s values: “' + valueLine(id) + '”, not “' + want[id] + '”'); });
       await click('#panels .chg-box [data-act="revert-all"]');
       await until('both put back, the line and the marks gone', () => String(QA.settings().thd.range) === String(range0) && QA.settings().thd.avg === avg0 && !$('#panels .chg-box') && !$('#panels .row.chg'));
       return 'two changed, both put back by Undo all';

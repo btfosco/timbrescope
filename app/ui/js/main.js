@@ -797,15 +797,20 @@
   const revert = async (where, ask) => {
     QA.S.ui.revertErr = {};
     let r = null;
+    const listed = (id) => QA.changedItems(QA.page()).some((it) => id === '*' ? !it.recipe : it.id === id);
     try {
       r = await ask();
     } catch (e) {
+      // the state read again: "Not put back" only where the setting is still listed as changed (a failure after the
+      // settings were written, the analyzer not coming back after a rate, is said as any settings change says it)
+      try { const st = await QA.get('/api/v1/state'); if (st.rev >= rev) onState(st); } catch (e2) { QA.report('state', e2); }
+      if (!listed(where)) { QA.fail(e); QA.render(); return null; }
       const why = String((e && e.message) || e).replace(/^[a-zA-Z]+\.[a-zA-Z0-9]+:\s*/, '');
       QA.S.ui.revertErr[where] = 'Not put back: ' + why + (/[.!?]$/.test(why) ? '' : '.');
       QA.render();
       return null;
     }
-    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
+    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; if (r.history) QA.S.server.history = r.history; }
     (r.reverted || []).concat(r.with || []).forEach((x) => { delete QA.S.ui.fieldErr[x.group + '.' + x.key]; });
     if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
     else if ((r.with || []).length) QA.toast(r.with.map((x) => x.label + ' went with it, to ' + QA.valueWords(x.group, x.key, x.value)).join('; ') + '.', 7000);
@@ -1490,7 +1495,7 @@
   let chgAt = 0;
   // (the keyboard to the row's Undo, else its fold's head: a folded panel's, or the line folding a page not read here)
   QA.on('chg-show', () => {
-    const P = $('panels'), all = P ? Array.prototype.filter.call(P.querySelectorAll('.row.chg[data-chg], .panel.folded[data-chg-ids], details.panel-unused:not([open]) > summary'),
+    const P = $('panels'), all = P ? Array.prototype.filter.call(P.querySelectorAll('.row.chg[data-chg], .panel.folded[data-chg-ids], details:not([open]) > summary'),
       (e) => e.getClientRects().length && (e.tagName !== 'SUMMARY' || e.querySelector('.fold-count'))) : [];
     if (!all.length) return;
     const el = all[chgAt++ % all.length], to = el.tagName === 'SUMMARY' ? el : el.querySelector('.was-undo') || el.querySelector('.panel-fold') || el.querySelector('[data-set]');

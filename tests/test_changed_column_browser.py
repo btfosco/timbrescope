@@ -127,13 +127,29 @@ def test_an_undo_is_reached_and_pressed_by_the_keyboard_and_undo_all_puts_back_t
     assert out[5] is True and ctl.all_changes()["thd"]["run"] == [] and ctl.all_changes()["thd"]["applied"] == []
 
 
+# the keyboard put in Frequency's field and a digit typed there (the keys as a person presses them); then another
+# setting changed while the field keeps the keyboard and what was typed
+FOCUS = r"""(function () { var f = document.querySelector('#panels input[data-set="thd.freq"]'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); return document.activeElement === f; })()"""
 TYPING = r"""
 (async function () {
-  var f = document.querySelector('#panels input[data-set="thd.freq"]'); f.focus();
+  var f = document.querySelector('#panels input[data-set="thd.freq"]');
   await QA.set('thd', 'avg', 4);                     // another setting changed while the keyboard stays in a field
   await new Promise(function (r) { setTimeout(r, 800); });
-  return { still: document.activeElement === f, count: document.querySelector('#panels .chg-n').textContent,
+  return { still: document.activeElement === f, typed: f.value, count: document.querySelector('#panels .chg-n').textContent,
            avg: (document.querySelector('#panels [data-key="thd:Analysis"] .fold-count') || {}).textContent || '' };     // (folded: its head counts it)
+})()
+"""
+# a change made and put back while the field keeps the keyboard leaves no mark, then or after the keyboard leaves
+BACK = r"""
+(async function () {
+  var f = document.querySelector('#panels input[data-set="thd.freq"]'); f.focus();
+  var mark = function () { return !!document.querySelector('#panels .row.chg[data-chg="thd.range"]'); };
+  await QA.set('thd', 'range', 12); await new Promise(function (r) { setTimeout(r, 600); });
+  var on = mark();
+  await QA.set('thd', 'range', 6); await new Promise(function (r) { setTimeout(r, 600); });
+  var still = mark();
+  f.blur(); QA.render(); await new Promise(function (r) { setTimeout(r, 600); });
+  return { on: on, focused: still, after: mark(), card: !!document.querySelector('#panels .chg-box') };
 })()
 """
 FIELD = r"""
@@ -155,9 +171,21 @@ def test_the_column_follows_a_change_made_while_a_field_is_typed_in_and_an_undo_
     ctl, srv = served
     ctl.patch_settings(FIVE)
     try:
-        out = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": SET % "A"}, {"wait": 400}, {"eval": TYPING}, {"eval": FIELD}])
+        out = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": SET % "A"}, {"wait": 400}, {"eval": FOCUS}, {"key": "5", "text": "5"},
+                                                             {"eval": TYPING}, {"eval": FIELD}])
     finally:
         ctl.revert("thd", "all")
         ctl.patch_settings({"thd": {"avg": 1}})
-    assert out[1] == {"still": True, "count": "6 settings changed since this run", "avg": "2 changed"}, out[1]
-    assert out[2] == {"bad": True, "after": False, "shown": "1000", "red": False}, out[2]
+    assert out[1] is True
+    assert out[2] == {"still": True, "typed": "20005", "count": "6 settings changed since this run", "avg": "2 changed"}, out[2]
+    assert out[3] == {"bad": True, "after": False, "shown": "1000", "red": False}, out[3]
+
+
+def test_a_change_put_back_while_a_field_keeps_the_keyboard_leaves_no_mark(browser, served):
+    ctl, srv = served
+    try:
+        out = browser.run(srv.url + "/", 1440, 900, r"""!!(window.QA && QA.S && QA.S.results && QA.S.results.thd && QA.page() === 'thd' && document.querySelector('#panels input[data-set="thd.freq"]'))""",
+                          [{"eval": BACK}])
+    finally:
+        ctl.revert("thd", "all")
+    assert out[0] == {"on": True, "focused": False, "after": False, "card": False}, out[0]
