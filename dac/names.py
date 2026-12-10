@@ -740,7 +740,7 @@ UNNAMED_CHECKS.update({
             (re.compile(r"^IN [LR]: little of the noise played came back"), "gen.little_back", "little-back"),
             (re.compile(r"^The recovery after the burst couldn't be read"), "gen.recovery_unread", "recovery-unread"),
             (re.compile(r"^The device hadn't settled before the next burst"), "gen.recovery_unsettled", "recovery-unsettled"),
-            (re.compile(r"^(?:ANSI S3\.22's criteria|The criteria of ANSI S3\.22) "), "gen.ansi", "ansi-step"), _STOP),
+            (re.compile(r"^(?:ANSI S3\.22's |The )criteria (?:of ANSI S3\.22 )?\(within"), "gen.ansi", "ansi-step"), _STOP),
     "maxout": (_CLIP, (re.compile(r"^IN [LR]: at [\d.]+ Hz the gain had fallen "), "maxout.compressed", "gain-fell"),
                (re.compile(r"^IN [LR]: at [\d.]+ Hz THD's floor \("), "maxout.floor", "thd-floor"),
                (re.compile(r"^IN [LR]: at [\d.]+ Hz THD read .+ but its floor there"), "maxout.near_floor", "thd-near-floor"),

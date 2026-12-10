@@ -521,7 +521,9 @@ def test_the_record_rows_say_what_the_analysis_record_holds(analysed):
     assert len(rec["signals"]) == 7
     for n, e in rec["signals"].items():
         name = T.minus(n)
-        assert got[f"Signal {name}"].startswith(T.minus(e["description"])), n
+        # (its kind by its name since 0.17.1: "ratecheck" is "rate check")
+        from app import dacviews as _DV
+        assert got[f"Signal {name}"].startswith(T.minus(_DV._signal_words(e["description"], []))), n
         assert got[f"Digest of {name}"] == f"{e['digest']}, the signal as made", n
         lf = got[f"Level figures of {name}"]
         assert f"RMS {T.num(e['levelFigures']['rmsDbfs'], 'dBFS')}" in lf, lf
@@ -571,6 +573,9 @@ def test_the_record_rows_say_what_the_analysis_record_holds(analysed):
     missing = [(p, w) for p, w in _leaves(rec) if T.minus(w).strip().lower() not in text
                and not (len(p) > 2 and p[0] == "signals" and p[2] == "spec")
                and p != ("capture", "confirmed", "words")
+               # (since 0.17.1 a signal's kind and a sample format are said in words: "rate check", "24-bit integer")
+               and not (p[0] == "signals" and p[-1] == "description" and V._signal_words(w, []).lower() in text)
+               and not (p == ("readback", "physical") and re.fullmatch(r"(?:int|float)\d+", str(w)))
                # a path check's own word: its row says it in the page's words (above)
                and not (p[0] == "paths" and w in WORDS)]
     assert not missing, missing
@@ -1060,13 +1065,13 @@ def test_the_dsd_streams_record_entries_read_with_their_own_units_and_names():
     assert "peak modulation as a sine's peak level: 2.18 dB SA-CD" in w
     assert "hf40to100: nothing (under −250 dB SA-CD: the arithmetic's own residue)" in w, w
     assert "20-50k: nothing (under −250 dB SA-CD" in w and "50-100k: −20.9 dB SA-CD" in w, w
-    assert "hz: 1400000 Hz" in w
+    assert "frequency: 1400000 Hz" in w
     assert "−321" not in w and "−326" not in w
     # a line's level and its bound when none is seen are dB SA-CD (dac.dsd.figures._line_window), and the bound
     # under the arithmetic's residue is nothing
     w = V._flat({"halfRateLine": {"seen": True, "hz": 1411200.0, "db": -15.5, "underDb": None},
                  "quarterRateLine": {"seen": False, "hz": None, "db": None, "underDb": -260.0}})
-    assert "db: −15.5 dB SA-CD" in w and "under: nothing (under −250 dB SA-CD" in w, w
+    assert "level: −15.5 dB SA-CD" in w and "under: nothing (under −250 dB SA-CD" in w, w
     assert "−260" not in w and "under: −19.2 dB SA-CD" in V._flat(figs), V._flat(figs)
 
 

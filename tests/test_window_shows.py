@@ -338,7 +338,7 @@ def test_the_help_s_window_figures_are_the_windows_own():
     # the line that no window removes the skirts the analyzer's own gain wander leaves near a tone
     assert re.search(r"no window, the Equiripple included, takes them away", win) and "gain wandering" in win
     # the window topic says a result shows the four costs
-    assert "in a tile named for the window" in win
+    assert "in a card named for the window" in win
     # the overlap figures: Heinzel's recommended overlaps [Heinzel 2002, section 10, Table 2], and eight Hann blocks an
     # eighth of a block apart
     ov = " ".join(topics["overlap_figures"]["paras"])
@@ -348,5 +348,5 @@ def test_the_help_s_window_figures_are_the_windows_own():
     assert readings.averaging_text(87.5, 2.43, 8) in ov and readings.averaging_text(0.0, 4, 4) in ov
     # the leakage message's topic: the margin as the analysis takes it, and where the window shows it
     lk = " ".join(topics["leak_limited"]["paras"])
-    assert f"less {M.LEAK_MARGIN_DB:g} dB" in lk and "under the foot of the tile" in lk
+    assert f"less {M.LEAK_MARGIN_DB:g} dB" in lk and "under the foot of the card" in lk
     assert topics["leak_limited"]["title"] == LEAK_HEAD and "Limited by the window’s leakage" in (JS / "tiles.js").read_text(encoding="utf-8")

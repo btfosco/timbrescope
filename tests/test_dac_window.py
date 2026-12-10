@@ -269,7 +269,7 @@ def test_with_no_check_on_show_the_page_says_the_dac_as_set_now_and_why_nothing_
     ans = window_js(tmp, BODY_DAC, ctl.state(), c.schema())
     ex = html.unescape(ans["extra"])
     assert ans["errors"] == [] and ans["unreadable"] == []
-    assert "The DAC, as set now" in ex and "no DAC check on show" in ex
+    assert "The DAC, as set now" in ex and "no DAC check shown" in ex
     assert "Maximum usable level, for later runs" in ex and "— (not checked as set up now)" in ex
     assert "Not checked" in ex                                         # the state's words: run the DAC check
 

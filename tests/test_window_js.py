@@ -3317,7 +3317,7 @@ def test_the_noise_modulation_help_says_the_tile_gives_no_figure_when_the_range_
     help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     p = help_["topics"]["noise_mod"]["paras"][1]
     assert "the tile and the readings then give" not in p
-    assert "the tile then gives no figure" in p and "the readings and the graph give how far the bands moved" in p
+    assert "the card then gives no figure" in p and "the readings and the graph give how far the bands moved" in p
 
 
 @pytest.mark.parametrize("text, said", [

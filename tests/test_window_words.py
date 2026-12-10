@@ -715,7 +715,7 @@ EXEMPT_FILES = [
      re.compile(r"(?<=[\s:(])" + _PATH + r"\.(?:wav|pdf|csv|png|txt|zip|qa403runs)\b|\b[\w .-]+\.(?:wav|pdf|csv|png|txt)\b|\b(?:recordings|reports)/[\w .-]+")),
     # (the project's own file and folder, and the folders the person chose or opens, each a path alone where the settings
     # column or a button names it)
-    ("the project's own folder", re.compile(r"^The open project: |^Folder: |^(?:~|/)[^\s]*$|^/(?:Users|private|tmp|var|Volumes)/|^Show (?:the|its) folder\b|^Open (?:the|its) folder\b|\.qa403\b"),
+    ("the project's own folder", re.compile(r"^The open project: |^Folder: |^(?:~|/)[^\s]*$|^/(?:Users|private|tmp|var|Volumes)/[^\n]*(?:\.qa403|/[^/.]*)$|^Show (?:the|its) folder\b|^Open (?:the|its) folder\b|\.qa403\b"),
      re.compile(r"\((?:~|/)[^()]*\.qa403\)|\(?" + _PATH + r"\.qa403\)?|^/(?:Users|private|tmp|var|Volumes)/.*$|^" + _PATH + r"$|\b[\w ,.-]+\.qa403\b")),
     # (the folder a recipe file is kept in, named in the recipe creator so the file can be found)
     ("the recipes' folder", re.compile(r"^Its file is named after it, in "), re.compile(r"(?<=, in )(?:~|/).*$")),

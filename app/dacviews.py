@@ -516,6 +516,10 @@ def _key_name(key: str, top: bool = False) -> str:
     "framesPlayed" "frames played"; a word with capitals or figures in it (L2, DAC) is kept as it is."""
     if key in _KEY_NAMES:
         name = _KEY_NAMES[key]
+    elif str(key) == "hz":                             # (a frequency kept by its unit's code alone)
+        name = "frequency"
+    elif str(key) == "db":                             # (a level kept by its unit's code alone)
+        name = "level"
     elif re.fullmatch(r"hf(\d+)to(\d+)", str(key)):    # (a band by its ends in kHz: "hf40to100")
         a, b = re.fullmatch(r"hf(\d+)to(\d+)", str(key)).groups()
         name = f"{a} kHz to {b} kHz"

@@ -38,12 +38,15 @@ window.GUARD = async function (plan) {
     const id = el.closest('[id]'), k = PLACES.find((c) => el.closest(c));
     return (id ? '#' + id.id : '') + (k ? ' ' + k : '') + ' ' + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '');
   };
+  // (an element just after a figure or a field, its own words a unit: "+8.62" then "dB")
+  const afterFigure = (el) => { if (el.previousElementSibling && /^(?:INPUT|SELECT)$/.test(el.previousElementSibling.tagName)) return true;      // (a unit beside a field)
+    let p = el.previousSibling; while (p && !(p.textContent || '').trim()) p = p.previousSibling; if (!p && el.parentElement) { p = el.parentElement.previousSibling; while (p && !(p.textContent || '').trim()) p = p.previousSibling; } return !!p && /\d%?$/.test((p.textContent || '').trim()); };
   const kindOf = (el) => (el.closest('.fnote, .note-text, [data-typed], .fname, #noteInput, .proj-name') ? 'typed'
     : el.closest('svg') ? 'graph' : el.closest('#panels, .field, .unit, .seg, .panel button, button') ? 'panel'
     // (a table's cell of words is prose; one of figures, a card's figure and a unit set beside a table or a figure, a cell)
     : el.closest('td.w, td.nt') ? 'text'
     // (a unit set just after its figure, in a span of its own)
-    : (el.previousElementSibling && /\d$/.test((el.previousElementSibling.textContent || '').trim())) ? 'cell' : el.closest('td, th, .table-row, .table-head, .tfig, .tval, .tunit, .pc-name-end, [class*="unit"]') ? 'cell' : 'text');
+    : afterFigure(el) ? 'cell' : el.closest('td, th, .table-row, .table-head, .tfig, .tval, .tunit, .pc-name-end, [class*="unit"]') ? 'cell' : 'text');
   // (each place a string stands, once: an exempt place never stands for another)
   const keep = (map, t, ctx) => { const xs = map[t] || (map[t] = []); const k = JSON.stringify(ctx); if (!xs.some((x) => JSON.stringify(x) === k)) xs.push(ctx); };
   // a run of text as drawn: its line breaks and tabs one space, a doubled space within a line kept (so it is seen)

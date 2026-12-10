@@ -763,7 +763,7 @@ def test_the_peaks_test_s_products_lines_pilots_and_averages_are_shown_and_the_s
         pc["figures"]["parts"][part]["pilots"]["word"] = "passed"
     p2 = PR.present("oob", dict(planted, results=planted["results"]))
     text = json.dumps(p2["record"], ensure_ascii=False)
-    assert "Product f1 + 3f2 at 84000 Hz, order 4, pair hf" in text and "can't be told apart" in text
+    assert "Product f1 + 3f2 at 84000 Hz, order 4, high-frequency pair" in text and "can't be told apart" in text
     row = next(k for k in p2["checkTable"]["run"] if k["family"] == "continuity")
     ev = row["evidence"].get("shown") or row["evidence"]
     said = [x for x in ev["rows"] if x[0] == next(s["name"] for s in p2["stimuli"] if s["id"] == part)]

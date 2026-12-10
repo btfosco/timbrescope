@@ -88,6 +88,10 @@
       const r = c.getBoundingClientRect(); if (!r.width || !r.height || (c.closest && c.closest('.sr'))) return;
       const cs = getComputedStyle(c); if (cs.textOverflow === 'ellipsis') return;
       if (!document.createRange || !String(c.textContent || '').trim()) return;
+      // (a window laid out narrower by a CSS zoom on its root, as the words guard lays it out: a range's rectangles are
+      // not scaled as its cell's are there, so the cell's own overflow is read instead)
+      const z = parseFloat(document.documentElement.style.zoom || '1');
+      if (z && Math.abs(z - 1) > 1e-3) { if (cs.overflowX === 'visible' && c.scrollWidth > c.clientWidth + 1 && !c.querySelector('table, .table-scroll')) out.push('runs past its column: “' + c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) + '”'); return; }
       // (its words alone: each run of text measured, a box or a line drawn in it never counted)
       const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), t = { left: Infinity, right: -Infinity };
       let tn;

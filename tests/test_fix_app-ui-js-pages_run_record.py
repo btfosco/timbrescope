@@ -67,8 +67,8 @@ def test_held_and_read_back_are_the_runs_own_never_the_device_held_now(app):
     kv, _ = _played(c, ctl, tmp, res, _live(ctl))
     assert kv["Playback device"][0] == "Open while it played, for this program alone"
     run = kv["Format the device reported"][0]
-    assert "48000 Hz" in run and "24 bits" in run and "96" not in run
-    assert "96000 Hz" in kv["Format the device reported"][1]                    # (the device held now: the column beside)
+    assert "48 kHz" in run and "24 bits" in run and "96" not in run
+    assert "96 kHz" in kv["Format the device reported"][1]                    # (the device held now: the column beside)
     # a run that recorded no read-back: not known, never the device held now
     res["dac"]["record"].pop("readback")
     kv, _ = _played(c, ctl, tmp, res, _live(ctl))
