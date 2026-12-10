@@ -317,7 +317,8 @@ _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 
 # a design section or a check's code where the words name a thing: said as the thing (the record itself keeps them)
-_SECTION_WORDS = ((re.compile(r"\bfound as L1 is(?: \(" + _SEC + r"\))?:"), "found the way the maximum usable level is found:"),
+_SECTION_WORDS = ((re.compile(r"(low-pass(?: of 30 dB per octave)?) of " + _SEC + r"(?![\d.]|\s?[kM]?Hz)"), r"\1"),
+                  (re.compile(r"\bfound as L1 is(?: \(" + _SEC + r"\))?:"), "found the way the maximum usable level is found:"),
                   (re.compile(r"\(as " + _SEC + r" for a DAC\b"), "(as for a DAC"),
                   (re.compile(r"\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run"),
                    "The comparison through a low-pass, required for DSD, was not made in this run"),

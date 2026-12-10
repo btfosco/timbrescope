@@ -200,7 +200,8 @@
   // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
   // (present._SECTION_WORDS: a design section or a check's code where the words name a thing, said as the thing)
   // (present._SECTION_WORDS, rule for rule: tests/fixtures/present/public_cases.json holds both sides to one table)
-  const SECTION_WORDS = [[new RegExp('\\bfound as L1 is(?: \\(' + SEC + '\\))?:', 'g'), 'found the way the maximum usable level is found:'],
+  const SECTION_WORDS = [[new RegExp('(low-pass(?: of 30 dB per octave)?) of ' + SEC + '(?![\\d.]|\\s?[kM]?Hz)', 'g'), '$1'],
+    [new RegExp('\\bfound as L1 is(?: \\(' + SEC + '\\))?:', 'g'), 'found the way the maximum usable level is found:'],
     [new RegExp('\\(as ' + SEC + ' for a DAC\\b', 'g'), '(as for a DAC'], [/\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
     [/\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
     [/\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],

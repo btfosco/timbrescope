@@ -673,7 +673,7 @@ CLASSES = [
     ("clause", re.compile(r"(?<![\d.])\d+\.\d+(?:\.\d+)?['’]s\b(?! \d)|\b\d+\.\d+\.\d+ (?:allows|asks|reads|says|sets|has)\b")),
     # (a section number of the stored list said bare after a word, "as 9.1 for a DAC": never a figure with its unit)
     ("clause", re.compile(r"\b(?:as|in|by|per|under|see|of|from|after) (?:" + "|".join(re.escape(x) for x in __import__("app.present", fromlist=["STORED_SECTIONS"]).STORED_SECTIONS)
-                          + r")\b(?![\d.]| ?(?:%|°|[kMmµn]?(?:dB\w*|Hz|V|W|s|Ω)|ppm|bits?|times|×)(?![\w]))")),
+                          + r")\b(?![\d.]| ?(?:%|°|[kMmµnp]?(?:dB\w*|Hz|V|W|s|Ω)|ppm|bits?|times|×)(?![\w])|,? (?:and|to|or) [−+-]?\d)")),
     # a part, check or reason code, or any internal key
     ("code", re.compile(r"\b[KXS]\d{1,2}\b(?!\.\d)|\bL[12]\b")),
     ("code", re.compile(r"\b[a-z]+(?:[A-Z][a-z0-9]+)+\b")),            # camelCase: gainRaw, cmrrBalanced
@@ -1105,7 +1105,7 @@ PLANTED = {"record": ("code", "dac", "dc, a check's words", "Read through answer
            "fold": ("clause", "thd", "da, a check's kept words", "the band of [design 12.7] here"),
            "view": ("code", "tvl", "dc, a view's axis", "Level answer_needed"),
            "prompt": ("code", "dac", "a planted stop", "Set dac.foldingRate first."),
-           "file": ("file", "dac", "a planted stop", "Its file noise_t60.wav was short."),
+           "file": ("file", "dac", "a planted stop", "Its file capture.wav was short."),
            "hover": ("unreadable", "noise", "a planted hover", "PASS · Pop, peak ≤ 1.0"),
            "canvas": ("unreadable", "tvl", "dc, a view's axis", "khz")}
 

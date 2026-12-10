@@ -1205,8 +1205,8 @@ OFFSET_LOWERED_WORDS = ("The offset asked, {asked} of full scale, with the tone'
 LOWTONE_CLEAR_WORDS = ("The low-level tone plays at {f}, the frequency nearest 1 kHz whose loop keeps the mains' "
                        'multiples (50 and 60 Hz to the fifth) and the USB frame rates (1 and 8 kHz) clear of its bins'
                        ' in a reading of {secs}.')
-LOWTONE_1K_WORDS = ("The low-level tone plays at 1 kHz, as 5.3 defines it: 1 kHz is also a USB frame rate, so "
-                    "interference there averages in step with the tone.")
+LOWTONE_1K_WORDS = ('The low-level tone plays at 1 kHz, as this test defines it: 1 kHz is also a USB frame rate, so '
+                    'interference there averages in step with the tone.')
 
 
 def _fs_words(x: float) -> str:
