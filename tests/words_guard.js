@@ -124,6 +124,8 @@ window.GUARD = async function (plan) {
     QA.S.server.job = was; QA.render(); await frame();
   };
   const ui = {
+    // an earlier run laid over the graph: the legend, the caption and the runs side by side, read as opened
+    overlay: async (got) => { gather(got); atSizes(got, 'an earlier run laid on'); got.visible = ($('#main') || document.body).innerText; },
     // the Guide open on the page's own topic and on its list of topics: its own words, as it draws them
     guide: async (got) => {
       const i = $('#main .info[data-topic]') || $('.info[data-topic]');

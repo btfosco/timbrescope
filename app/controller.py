@@ -10946,7 +10946,7 @@ class Controller:
                 continue
             if wait and reads:
                 # (never an answer from before the wait as if it were today's: said plainly)
-                raise ApiError(503, "still_reading", f"The run on show's recording is still being read after "
+                raise ApiError(503, "still_reading", f"Run {out.get('runId') or ''}'s recording is still being read after "
                                                      f"{self.READ_WAIT_S:.0f} s: ask again, or with ?wait=0 for what is to hand.")
             # (the presentation, made from what was taken under the lock, with it released: on a long DAC run it is the
             # costliest part of an answer, and nothing else need wait for it)

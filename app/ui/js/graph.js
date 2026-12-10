@@ -2036,9 +2036,9 @@
   // (a tick's label with the decimals its step needs: steps of 0.5 dB never print three ticks "−116")
   const dacTick = (v, step, unit, dp) => {
     const z = Math.abs(v) < Math.abs(step) * 1e-6 ? 0 : v, t = String(QA.dacFig(z, unit));
-    if (!dp) return t;
-    const shown = ((/[.](\d+)/.exec(t) || [])[1] || '').length;
-    return shown >= dp ? t : m(z, dp);
+    // (dac.text's own label wherever it reads back as the tick's value; else the decimals the step needs)
+    const back = parseFloat(t.replace('−', '-'));
+    return !dp || (isFinite(back) && Math.abs(back - z) <= Math.abs(step) * 1e-6 + 1e-12) ? t : m(z, dp);
   };
   // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
   const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };

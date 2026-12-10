@@ -876,15 +876,19 @@
     const c = QA.S.compare[page];
     if (!ov.length || !st.current[page] || (QA.S.live && QA.S.live.measurement === page) || !c || !c.t || c.t.runs.length < 2) return '';
     const t = c.t, n = t.runs.length, two = t.delta === 'difference';
-    const grid = 'grid-template-columns: minmax(150px, 1.6fr) repeat(' + (2 * n + 2) + ', minmax(84px, 1fr))';
+    // (a figure kept whole with its unit needs its room: "−0.0140 ppm/s"; the table scrolls in its own box if wider)
+    const grid = 'grid-template-columns: minmax(150px, 1.6fr) repeat(' + (2 * n + 2) + ', minmax(112px, 1fr))';
     const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
     const head = `<div class="table-head num" style="${grid}"><span>Reading</span>`
       + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + said(r.summary) : '') + (r.note ? ' · ' + r.note : ''))}">${ch} · ${esc(r.label)}${r.note ? ' (as measured)' : ''}</span>`).join('')
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
-    const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${esc(d || '—')}</span>`;
-    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(said(r.shown || r.reading))}</span>`
+    // (a figure never parted from its unit in the narrow columns: QA.keepUnits)
+    // (a file's fingerprint may break anywhere: it has no words to keep whole)
+    const cellT = (x) => QA.keepUnits(esc(x ? said(x) : '—')).replace(/sha256:[0-9a-f]{16,}/g, (d) => `<span class="dg">${d}</span>`);
+    const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${QA.keepUnits(esc(d || '—'))}</span>`;
+    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${QA.keepUnits(esc(said(r.shown || r.reading)))}</span>`
       // (each run's own stored words through the page's rules, as every page says them: no clause numbers, no codes)
-      + r.L.map((x) => `<span>${esc(x ? said(x) : '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x ? said(x) : '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
+      + r.L.map((x) => `<span>${cellT(x)}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${cellT(x)}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
     return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
   }
