@@ -1,8 +1,9 @@
 """Makes the fixtures of the words guard (tests/test_window_words.py) beside this file, on the simulated analyzer, from
 the program as it stands (run from the repository's root: `python tests/fixtures/present/make_words_fixtures.py <tmp>
 [wa wc wd ws]`): one run of every measurement page a project of each kind reads, each a run record as a project keeps
-it, compressed (words_<store>_<page>.json.gz), the columns of its spectra and its long series left out (the guard reads
-the words, the figures and the tables of each page; nothing of a recording is kept):
+it, compressed (words_<store>_<page>.json.gz), its long series thinned to at most KEEP points each (every point of a
+parallel series kept alike, so a graph still draws, its cursor reads and its markers stand; nothing of a recording is
+kept):
 
   wa  a simulated power amplifier (20 dB, 8 ohms, some hum) after "Check the analyzer" kept a baseline in loopback:
       every analogue page (Impedance on the impedance jig, in a project of its own)
@@ -15,7 +16,8 @@ the words, the figures and the tables of each page; nothing of a recording is ke
       prompts alone
 
 Every stop a run makes at the bench (its prompt, as the window is sent it) is kept in words_prompts.json, by store and
-page, for the guard to draw.
+page, for the guard to draw: the analyzer's characterisation's on each DAC store, each page's run, the person's own
+playing of each file (wp) and a built-in recipe's pauses (wc runs "DAC quick look" whole).
 
 Made by version 0.17.1 as it was built. Nothing plays a sound: the analyzer is simulated, the test files are played by
 the simulated player and the audio device is the simulator's."""
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import subprocess
 import sys
 import time
@@ -77,15 +80,19 @@ def _through(c, job, timeout=900.0):
             time.sleep(0.05)
 
 
+KEEP = 600
+
+
 def _strip(v, k=""):
     if isinstance(v, float):
         return float(f"{v:.7g}")
     if isinstance(v, list):
-        if len(v) > 400 and all(isinstance(x, (int, float)) for x in v[:50]):
-            return []                                   # (a long series: its points are not read for words)
+        if len(v) > KEEP and all(isinstance(x, (int, float)) or x is None for x in v[:50]):
+            step = -(-len(v) // KEEP)                   # (a long series thinned by one stride: its parallel series alike)
+            return [_strip(x) for x in v[::step]]
         return [_strip(x) for x in v]
     if isinstance(v, dict):
-        return {kk: ([] if kk == "pts" and isinstance(x, list) else _strip(x, kk)) for kk, x in v.items()}
+        return {kk: _strip(x, kk) for kk, x in v.items()}
     return v
 
 
@@ -94,10 +101,6 @@ def _keep(c, store: str, m: str) -> None:
     rec = c.session.run_record(rid)
     rec.pop("raw", None)
     rec["own"] = c.results(m).get("own")
-    g = (rec.get("results") or {}).get("graph") or {}
-    for k in ("spectrum", "bands", "waveform", "envelope", "mains", "spectrogram", "hum", "residual"):
-        if isinstance(g.get(k), dict):
-            g[k] = {}
     with gzip.open(HERE / f"words_{store}_{m}.json.gz", "wt", encoding="utf-8") as f:
         json.dump(_strip(rec), f, ensure_ascii=False, default=str)
 
@@ -149,13 +152,38 @@ def analogue(tmp: Path, store: str) -> None:
         c.shutdown()
 
 
+def _hear_the_person_s_stops(c) -> None:
+    """"I play them" on the simulated analyzer: the demo plays each file itself, so the window is never asked; each ask
+    is kept here as the window would be sent it (Controller._prompt_of, as a real stop makes it), and the demo then
+    plays the file as before. Nothing plays a sound."""
+    import app.dacsource as DS
+    orig = DS._FileListener.part
+
+    def part(self, plan, entry, sent):
+        ask = self.ctx.pause
+        if ask is not None and not getattr(ask, "_kept", False):
+            def kept(text, info, _ask=ask):
+                said = info if isinstance(info, dict) else {}
+                words = Controller._spoken(said) if said.get("steps") is not None else text
+                PROMPTS.append({"store": NOW["store"], "page": NOW["page"],
+                                "prompt": Controller._prompt_of(words, {k: v for k, v in said.items() if k not in ("ownHead", "file")}, 1)})
+                return _ask(text, info)
+            kept._kept = True
+            self.ctx.pause = kept
+        return orig(self, plan, entry, sent)
+    DS._FileListener.part = part
+
+
 def dac(tmp: Path, store: str) -> None:
+    if store == "wp":
+        _hear_the_person_s_stops(None)
     c = Controller(Store(tmp / store / "d", config_dir=tmp / store / "c"), demo=True, fake_realtime=False)
     try:
         c.patch_settings({"analyzer": {"settle": 0.1}})
         c.connect()
         c.qa.settle_s = 0.0
         hk = c.characterisation()["hookup"]
+        NOW.update(store=store, page="characterisation")
         j = _through(c, c.characterise(by="the fixture maker", confirm={"key": hk["key"], "checks": [True] * len(hk["checks"])},
                                        steps=["shorted", "loopback", "swap"]))
         assert j["state"] == "done", j
@@ -168,10 +196,19 @@ def dac(tmp: Path, store: str) -> None:
                           "trend": {"duration": 8.0, "every": 0}, "wf": {"duration": 8.0}, "pop": {"duration": 4.0}})
         for m in (DSD if store == "ws" else ("dac", "thd") if store == "wp" else DAC):
             _run(c, store, m, keep=store != "wp")
+            if store == "wp":
+                print("wp prompts so far:", len([x for x in PROMPTS if x["store"] == "wp"]), flush=True)
             if store == "ws" and m == "dac":
                 # (the simulated DSD converter's own check fails its continuity, as it always has: kept as it is, and the
                 # pages after it run past the check's verdict, the maker's alone)
                 c._dac_not_checked = lambda *a, **k: None
+        if store == "wc":
+            # a built-in recipe run whole: its pauses (a step's ask, a reading to type) as the window is sent them
+            NOW.update(store=store, page="recipes")
+            c.new_project("DAC, a recipe", {"dut": "device", "device": "Sharp-filter DAC"})     # (a recipe is for a device)
+            c.patch_settings({"dac": dict(src, checks="Rate, level and continuity", readS=0.25)})
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
+            print("wc recipe:", _through(c, c.run_recipe("dac-quick"))["state"], flush=True)
     finally:
         c.shutdown()
 
@@ -182,7 +219,15 @@ def main() -> None:
         (analogue if store == "wa" else dac)(tmp, store)
         f = HERE / "words_prompts.json"
         kept = [x for x in (json.loads(f.read_text(encoding="utf-8")) if f.exists() else []) if x["store"] != store]
-        f.write_text(json.dumps(kept + [x for x in PROMPTS if x["store"] == store], ensure_ascii=False, indent=0, default=str) + "\n", encoding="utf-8")
+        # (each kind of stop once: a stop asked again for the next file or step, its numbers aside, is the same words)
+        seen, mine = set(), []
+        for x in PROMPTS:
+            p = x["prompt"]
+            k = (x["store"], x["page"], re.sub(r"\d+(?:\.\d+)?", "#", str(p.get("head") or "") + "|" + str(p.get("text") or "")))
+            if x["store"] == store and k not in seen:
+                seen.add(k)
+                mine.append(x)
+        f.write_text(json.dumps(kept + mine, ensure_ascii=False, indent=0, default=str) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

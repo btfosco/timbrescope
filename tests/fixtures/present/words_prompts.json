@@ -307,11 +307,1735 @@
 "text": "Tie the two legs of the input together. Put a BNC tee on OUT L+. Cable one side of the tee to the device's left input's + leg (pin 2 on an XLR). Cable the other side to the device's left input's − leg (pin 3 on an XLR). Put a BNC tee on OUT R+. Cable one side of the tee to the device's right input's + leg (pin 2 on an XLR). Cable the other side to the device's right input's − leg (pin 3 on an XLR). Leave OUT L− and OUT R− with nothing on them. Connect the device's ground (pin 1 on an XLR) to the analyzer's shell. Leave the device's output on the analyzer's inputs as it is. Both legs are then fed from the one output together. Then it reads: the common-mode pass.",
 "n": 1,
 "emphasis": [
-"OUT R−",
 "OUT L−",
 "OUT R+",
+"OUT R−",
 "OUT L+"
 ],
+"needs": null
+}
+},
+{
+"store": "wc",
+"page": "characterisation",
+"prompt": {
+"head": "short all four inputs",
+"steps": [
+"Take whatever is on the inputs off them: cables or caps.",
+"Fit shorting caps: IN L+, IN R+, IN L−, IN R−.",
+"Leave the outputs unconnected."
+],
+"reads": "The noise of every input range is read next, at each capture rate.",
+"continueLabel": "Done: inputs shorted",
+"measurement": "characterise",
+"step": "shorted",
+"drawing": {
+"blocks": [
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "shorting caps on all four",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "short"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "short"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [],
+"apart": [
+{
+"title": "QA403 outputs",
+"sub": "OUT L±, R±: leave unconnected"
+}
+],
+"label": "Nothing connected; shorting caps on IN L+, IN L−, IN R+, IN R−; QA403 outputs: OUT L±, R±: leave unconnected."
+},
+"text": "Short all four inputs. Take whatever is on the inputs off them: cables or caps. Fit shorting caps: IN L+, IN R+, IN L−, IN R−. Leave the outputs unconnected. Then it reads: The noise of every input range is read next, at each capture rate.",
+"n": 1,
+"emphasis": [
+"IN R−",
+"IN L+",
+"IN L−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wc",
+"page": "characterisation",
+"prompt": {
+"head": "connect the loopback, unbalanced",
+"steps": [
+"Take the shorting caps off IN L+ and IN R+.",
+"Connect OUT L+ to IN L+ with an unbalanced loopback cable.",
+"Connect OUT R+ to IN R+ with the other.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"continueLabel": "Done: loopback connected",
+"measurement": "characterise",
+"step": "loopback",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN L+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN R+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN L+; OUT R+ to IN R+; shorting caps on IN L−, IN R−."
+},
+"text": "Connect the loopback, unbalanced. Take the shorting caps off IN L+ and IN R+. Connect OUT L+ to IN L+ with an unbalanced loopback cable. Connect OUT R+ to IN R+ with the other. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"n": 2,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wc",
+"page": "characterisation",
+"prompt": {
+"head": "swap the cables at the inputs, left for right",
+"steps": [
+"Take both loopback cables off the inputs.",
+"Connect OUT L+ to IN R+.",
+"Connect OUT R+ to IN L+.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own difference between its inputs is read from the two ways round.",
+"continueLabel": "Done: cables swapped",
+"measurement": "characterise",
+"step": "swap",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN R+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN L+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN R+; OUT R+ to IN L+; shorting caps on IN L−, IN R−."
+},
+"text": "Swap the cables at the inputs, left for right. Take both loopback cables off the inputs. Connect OUT L+ to IN R+. Connect OUT R+ to IN L+. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own difference between its inputs is read from the two ways round.",
+"n": 3,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wd",
+"page": "characterisation",
+"prompt": {
+"head": "short all four inputs",
+"steps": [
+"Take whatever is on the inputs off them: cables or caps.",
+"Fit shorting caps: IN L+, IN R+, IN L−, IN R−.",
+"Leave the outputs unconnected."
+],
+"reads": "The noise of every input range is read next, at each capture rate.",
+"continueLabel": "Done: inputs shorted",
+"measurement": "characterise",
+"step": "shorted",
+"drawing": {
+"blocks": [
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "shorting caps on all four",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "short"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "short"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [],
+"apart": [
+{
+"title": "QA403 outputs",
+"sub": "OUT L±, R±: leave unconnected"
+}
+],
+"label": "Nothing connected; shorting caps on IN L+, IN L−, IN R+, IN R−; QA403 outputs: OUT L±, R±: leave unconnected."
+},
+"text": "Short all four inputs. Take whatever is on the inputs off them: cables or caps. Fit shorting caps: IN L+, IN R+, IN L−, IN R−. Leave the outputs unconnected. Then it reads: The noise of every input range is read next, at each capture rate.",
+"n": 1,
+"emphasis": [
+"IN R−",
+"IN L+",
+"IN L−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wd",
+"page": "characterisation",
+"prompt": {
+"head": "connect the loopback, unbalanced",
+"steps": [
+"Take the shorting caps off IN L+ and IN R+.",
+"Connect OUT L+ to IN L+ with an unbalanced loopback cable.",
+"Connect OUT R+ to IN R+ with the other.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"continueLabel": "Done: loopback connected",
+"measurement": "characterise",
+"step": "loopback",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN L+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN R+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN L+; OUT R+ to IN R+; shorting caps on IN L−, IN R−."
+},
+"text": "Connect the loopback, unbalanced. Take the shorting caps off IN L+ and IN R+. Connect OUT L+ to IN L+ with an unbalanced loopback cable. Connect OUT R+ to IN R+ with the other. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"n": 2,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wd",
+"page": "characterisation",
+"prompt": {
+"head": "swap the cables at the inputs, left for right",
+"steps": [
+"Take both loopback cables off the inputs.",
+"Connect OUT L+ to IN R+.",
+"Connect OUT R+ to IN L+.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own difference between its inputs is read from the two ways round.",
+"continueLabel": "Done: cables swapped",
+"measurement": "characterise",
+"step": "swap",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN R+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN L+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN R+; OUT R+ to IN L+; shorting caps on IN L−, IN R−."
+},
+"text": "Swap the cables at the inputs, left for right. Take both loopback cables off the inputs. Connect OUT L+ to IN R+. Connect OUT R+ to IN L+. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own difference between its inputs is read from the two ways round.",
+"n": 3,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "ws",
+"page": "characterisation",
+"prompt": {
+"head": "short all four inputs",
+"steps": [
+"Take whatever is on the inputs off them: cables or caps.",
+"Fit shorting caps: IN L+, IN R+, IN L−, IN R−.",
+"Leave the outputs unconnected."
+],
+"reads": "The noise of every input range is read next, at each capture rate.",
+"continueLabel": "Done: inputs shorted",
+"measurement": "characterise",
+"step": "shorted",
+"drawing": {
+"blocks": [
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "shorting caps on all four",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "short"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "short"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [],
+"apart": [
+{
+"title": "QA403 outputs",
+"sub": "OUT L±, R±: leave unconnected"
+}
+],
+"label": "Nothing connected; shorting caps on IN L+, IN L−, IN R+, IN R−; QA403 outputs: OUT L±, R±: leave unconnected."
+},
+"text": "Short all four inputs. Take whatever is on the inputs off them: cables or caps. Fit shorting caps: IN L+, IN R+, IN L−, IN R−. Leave the outputs unconnected. Then it reads: The noise of every input range is read next, at each capture rate.",
+"n": 1,
+"emphasis": [
+"IN R−",
+"IN L+",
+"IN L−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "ws",
+"page": "characterisation",
+"prompt": {
+"head": "connect the loopback, unbalanced",
+"steps": [
+"Take the shorting caps off IN L+ and IN R+.",
+"Connect OUT L+ to IN L+ with an unbalanced loopback cable.",
+"Connect OUT R+ to IN R+ with the other.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"continueLabel": "Done: loopback connected",
+"measurement": "characterise",
+"step": "loopback",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN L+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN R+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN L+; OUT R+ to IN R+; shorting caps on IN L−, IN R−."
+},
+"text": "Connect the loopback, unbalanced. Take the shorting caps off IN L+ and IN R+. Connect OUT L+ to IN L+ with an unbalanced loopback cable. Connect OUT R+ to IN R+ with the other. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"n": 2,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "ws",
+"page": "characterisation",
+"prompt": {
+"head": "swap the cables at the inputs, left for right",
+"steps": [
+"Take both loopback cables off the inputs.",
+"Connect OUT L+ to IN R+.",
+"Connect OUT R+ to IN L+.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own difference between its inputs is read from the two ways round.",
+"continueLabel": "Done: cables swapped",
+"measurement": "characterise",
+"step": "swap",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN R+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN L+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN R+; OUT R+ to IN L+; shorting caps on IN L−, IN R−."
+},
+"text": "Swap the cables at the inputs, left for right. Take both loopback cables off the inputs. Connect OUT L+ to IN R+. Connect OUT R+ to IN L+. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own difference between its inputs is read from the two ways round.",
+"n": 3,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "characterisation",
+"prompt": {
+"head": "short all four inputs",
+"steps": [
+"Take whatever is on the inputs off them: cables or caps.",
+"Fit shorting caps: IN L+, IN R+, IN L−, IN R−.",
+"Leave the outputs unconnected."
+],
+"reads": "The noise of every input range is read next, at each capture rate.",
+"continueLabel": "Done: inputs shorted",
+"measurement": "characterise",
+"step": "shorted",
+"drawing": {
+"blocks": [
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "shorting caps on all four",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "short"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "short"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [],
+"apart": [
+{
+"title": "QA403 outputs",
+"sub": "OUT L±, R±: leave unconnected"
+}
+],
+"label": "Nothing connected; shorting caps on IN L+, IN L−, IN R+, IN R−; QA403 outputs: OUT L±, R±: leave unconnected."
+},
+"text": "Short all four inputs. Take whatever is on the inputs off them: cables or caps. Fit shorting caps: IN L+, IN R+, IN L−, IN R−. Leave the outputs unconnected. Then it reads: The noise of every input range is read next, at each capture rate.",
+"n": 1,
+"emphasis": [
+"IN R−",
+"IN L+",
+"IN L−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "characterisation",
+"prompt": {
+"head": "connect the loopback, unbalanced",
+"steps": [
+"Take the shorting caps off IN L+ and IN R+.",
+"Connect OUT L+ to IN L+ with an unbalanced loopback cable.",
+"Connect OUT R+ to IN R+ with the other.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"continueLabel": "Done: loopback connected",
+"measurement": "characterise",
+"step": "loopback",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN L+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN R+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN L+; OUT R+ to IN R+; shorting caps on IN L−, IN R−."
+},
+"text": "Connect the loopback, unbalanced. Take the shorting caps off IN L+ and IN R+. Connect OUT L+ to IN L+ with an unbalanced loopback cable. Connect OUT R+ to IN R+ with the other. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own harmonics, its low frequencies, its modulation distortion, its range steps and its close-in skirt are read next.",
+"n": 2,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "characterisation",
+"prompt": {
+"head": "swap the cables at the inputs, left for right",
+"steps": [
+"Take both loopback cables off the inputs.",
+"Connect OUT L+ to IN R+.",
+"Connect OUT R+ to IN L+.",
+"Leave the shorting caps on IN L− and IN R−."
+],
+"reads": "The analyzer's own difference between its inputs is read from the two ways round.",
+"continueLabel": "Done: cables swapped",
+"measurement": "characterise",
+"step": "swap",
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "open"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "open"
+}
+],
+"changed": false
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "unbalanced, each lead's shell its return",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "short"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "short"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "IN R+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+},
+{
+"from": "OUT R+",
+"to": "IN L+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": true
+}
+],
+"apart": [],
+"label": "OUT L+ to IN R+; OUT R+ to IN L+; shorting caps on IN L−, IN R−."
+},
+"text": "Swap the cables at the inputs, left for right. Take both loopback cables off the inputs. Connect OUT L+ to IN R+. Connect OUT R+ to IN L+. Leave the shorting caps on IN L− and IN R−. Then it reads: The analyzer's own difference between its inputs is read from the two ways round.",
+"n": 3,
+"emphasis": [
+"OUT R+",
+"OUT L+",
+"IN L+",
+"IN L−",
+"IN R−",
+"IN R+"
+],
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 1,
+"name": "left",
+"title": "Left channel",
+"seconds": 6.624,
+"head": "play track 1 on your player",
+"caution": [],
+"steps": [
+"Play track 1, Left channel, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Left channel, as it plays",
+"text": "Play track 1 on your player. Play track 1, Left channel, on your player. Then it reads: Left channel, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 2,
+"name": "right",
+"title": "Right channel",
+"seconds": 6.624,
+"head": "play track 2 on your player",
+"caution": [],
+"steps": [
+"Play track 2, Right channel, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Right channel, as it plays",
+"text": "Play track 2 on your player. Play track 2, Right channel, on your player. Then it reads: Right channel, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 2,
+"name": "right",
+"title": "Right channel",
+"seconds": 6.624,
+"head": "play track 2 again",
+"caution": [
+"Track 2, Right channel, was not heard: No pilot was heard (a steady 997 Hz followed by the symbols)."
+],
+"steps": [
+"Stop the player.",
+"Play track 2, Right channel, from its start."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Right channel, as it plays",
+"text": "Play track 2 again. Track 2, Right channel, was not heard: No pilot was heard (a steady 997 Hz followed by the symbols). Stop the player. Play track 2, Right channel, from its start. Then it reads: Right channel, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 3,
+"name": "ratecheck",
+"title": "Rate check",
+"seconds": 5.898666666666666,
+"head": "play track 3 on your player",
+"caution": [],
+"steps": [
+"Play track 3, Rate check, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Rate check, as it plays",
+"text": "Play track 3 on your player. Play track 3, Rate check, on your player. Then it reads: Rate check, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 3,
+"name": "ratecheck",
+"title": "Rate check",
+"seconds": 5.898666666666666,
+"head": "play track 3 again",
+"caution": [
+"Track 3, Rate check, was not heard: no pilot in 20 s of listening."
+],
+"steps": [
+"Stop the player.",
+"Play track 3, Rate check, from its start."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Rate check, as it plays",
+"text": "Play track 3 again. Track 3, Rate check, was not heard: no pilot in 20 s of listening. Stop the player. Play track 3, Rate check, from its start. Then it reads: Rate check, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 4,
+"name": "t20",
+"title": "Tone at −20 dB",
+"seconds": 6.624,
+"head": "play track 4 on your player",
+"caution": [],
+"steps": [
+"Play track 4, Tone at −20 dB, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Tone at −20 dB, as it plays",
+"text": "Play track 4 on your player. Play track 4, Tone at −20 dB, on your player. Then it reads: Tone at −20 dB, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 5,
+"name": "ladder:-20",
+"title": "Level step −20 dBFS",
+"seconds": 6.624,
+"head": "play track 5 on your player",
+"caution": [],
+"steps": [
+"Play track 5, Level step −20 dBFS, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Level step −20 dBFS, as it plays",
+"text": "Play track 5 on your player. Play track 5, Level step −20 dBFS, on your player. Then it reads: Level step −20 dBFS, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 5,
+"name": "ladder:-20",
+"title": "Level step −20 dBFS",
+"seconds": 6.624,
+"head": "play track 5 again",
+"caution": [
+"Track 5, Level step −20 dBFS, was not heard: No pilot was heard (a steady 997 Hz followed by the symbols)."
+],
+"steps": [
+"Stop the player.",
+"Play track 5, Level step −20 dBFS, from its start."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Level step −20 dBFS, as it plays",
+"text": "Play track 5 again. Track 5, Level step −20 dBFS, was not heard: No pilot was heard (a steady 997 Hz followed by the symbols). Stop the player. Play track 5, Level step −20 dBFS, from its start. Then it reads: Level step −20 dBFS, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 10,
+"name": "ladder:0",
+"title": "Level step 0 dBFS",
+"seconds": 6.624,
+"head": "play track 10 on your player",
+"caution": [],
+"steps": [
+"Play track 10, Level step 0 dBFS, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Level step 0 dBFS, as it plays",
+"text": "Play track 10 on your player. Play track 10, Level step 0 dBFS, on your player. Then it reads: Level step 0 dBFS, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 11,
+"name": "zero",
+"title": "Silence (idle noise)",
+"seconds": 8.124,
+"head": "play track 11 on your player",
+"caution": [],
+"steps": [
+"Play track 11, Silence (idle noise), on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Silence (idle noise), as it plays",
+"text": "Play track 11 on your player. Play track 11, Silence (idle noise), on your player. Then it reads: Silence (idle noise), as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "dac",
+"prompt": {
+"number": 12,
+"name": "zero:codes",
+"title": "Silence (all-zero codes)",
+"seconds": 8.124,
+"head": "play track 12 on your player",
+"caution": [],
+"steps": [
+"Play track 12, Silence (all-zero codes), on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Silence (all-zero codes), as it plays",
+"text": "Play track 12 on your player. Play track 12, Silence (all-zero codes), on your player. Then it reads: Silence (all-zero codes), as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "thd",
+"prompt": {
+"number": 1,
+"name": "t1",
+"title": "Tone at −1 dB",
+"seconds": 9.272,
+"head": "play track 1 on your player",
+"caution": [],
+"steps": [
+"Play track 1, Tone at −1 dB, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Tone at −1 dB, as it plays",
+"text": "Play track 1 on your player. Play track 1, Tone at −1 dB, on your player. Then it reads: Tone at −1 dB, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "thd",
+"prompt": {
+"number": 2,
+"name": "t0",
+"title": "Tone at 0 dB",
+"seconds": 9.272,
+"head": "play track 2 on your player",
+"caution": [],
+"steps": [
+"Play track 2, Tone at 0 dB, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Tone at 0 dB, as it plays",
+"text": "Play track 2 on your player. Play track 2, Tone at 0 dB, on your player. Then it reads: Tone at 0 dB, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "thd",
+"prompt": {
+"number": 4,
+"name": "t60",
+"title": "Tone at −60 dB",
+"seconds": 12.344,
+"head": "play track 4 again",
+"caution": [
+"Track 4, Tone at −60 dB, was not heard: No pilot was heard (a steady 997 Hz followed by the symbols)."
+],
+"steps": [
+"Stop the player.",
+"Play track 4, Tone at −60 dB, from its start."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Tone at −60 dB, as it plays",
+"text": "Play track 4 again. Track 4, Tone at −60 dB, was not heard: No pilot was heard (a steady 997 Hz followed by the symbols). Stop the player. Play track 4, Tone at −60 dB, from its start. Then it reads: Tone at −60 dB, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "thd",
+"prompt": {
+"number": 6,
+"name": "pol:two-tone",
+"title": "Polarity, two tones",
+"seconds": 6.624,
+"head": "play track 6 on your player",
+"caution": [],
+"steps": [
+"Play track 6, Polarity, two tones, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Polarity, two tones, as it plays",
+"text": "Play track 6 on your player. Play track 6, Polarity, two tones, on your player. Then it reads: Polarity, two tones, as it plays.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wp",
+"page": "thd",
+"prompt": {
+"number": 7,
+"name": "pol:burst",
+"title": "Polarity, burst",
+"seconds": 7.441333333333334,
+"head": "play track 7 on your player",
+"caution": [],
+"steps": [
+"Play track 7, Polarity, burst, on your player."
+],
+"continueLabel": "Done: it is playing",
+"reads": "Polarity, burst, as it plays",
+"text": "Play track 7 on your player. Play track 7, Polarity, burst, on your player. Then it reads: Polarity, burst, as it plays.",
+"n": 1,
 "needs": null
 }
 }
