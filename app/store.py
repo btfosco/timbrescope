@@ -902,6 +902,8 @@ class Session:
                 "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
                 **_listed_part(verdict, settings)}
+        if isinstance(results.get("dac"), dict):       # a run the DAC played: said so in its history, whatever is set later
+            info["dac"] = True
         if extra:
             info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat", "reanalysedFrom")})
             if isinstance(extra.get("recipe"), dict):  # a recipe's step: which recipe run, step and pass, in short
@@ -933,6 +935,8 @@ class Session:
                 "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
                 "importedFrom": origin, **_listed_part(verdict, settings)}
+        if isinstance(results.get("dac"), dict):
+            info["dac"] = True
         info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note", "flags", "annotations") if rec.get(k)})
         self.data["runs"].append(info)
         self.save()

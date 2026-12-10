@@ -7,7 +7,7 @@
  "device": "amp",
  "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, the response at {level}, distortion across the band at half the rated power (1 W if none is given), then distortion against power up to where it reaches 3 % or up to what the analyzer's input allows into the load (four times the rated output, where that is less), the power at 1 % (the point a rated output is stated at), the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a second load half the first.",
  "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one of half its resistance (4 Ω beside an 8 Ω load) for the last step.",
- "before": "Set any tone controls flat (or switched out) and any loudness switch off. The power bandwidth drives the amplifier to 1 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both, or the run leaves them out and says so). Its load must take the full power. The run stops once more before the power bandwidth, for the amplifier and its load to rest after the steps that drive it hard.",
+ "before": "Set any tone controls flat (or switched out) and any loudness switch off. The power bandwidth drives the amplifier to 1 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20 Hz – 80 kHz for both, or the run leaves them out and says so). Its load must take the full power. The run stops once more before the power bandwidth, for the amplifier and its load to rest after the steps that drive it hard.",
  "session": {
   "dut": "device"
  },
@@ -225,7 +225,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Next the amplifier is driven to 1 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both, or the run leaves them out and says so): its load must take the full power. Let a hot amplifier rest first.",
+   "ask": "Next the amplifier is driven to 1 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20 Hz – 80 kHz for both, or the run leaves them out and says so): its load must take the full power. Let a hot amplifier rest first.",
    "note": "",
    "limit": null,
    "onFail": "continue"

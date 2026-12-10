@@ -283,7 +283,7 @@
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     // (the generator's signal that is not one tone has no harmonics to name: no empty "L · R" for it)
     M.chip = (QA.isThd(page) && page === 'gen' && res && (res.toneless || res.notOneTone) ? (S.markers === 'On' ? 'Click a marker for its details' : '')
-      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
@@ -2077,7 +2077,11 @@
     // the view's plain name, as its selector names it (never "re L1"); the run's own title where the page has none
     const pv = QA.present && QA.present.of(page) ? ((QA.present.of(page).views || []).find((v) => v.id === name) || {}).name : '';
     M.title = String(pv || V.title || name);
-    M.hint = axisWords(V.y, yUnit) + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]/, (w) => w.toLowerCase()) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
+    // (what is drawn up the page: a run whose y axis is named only "Level" draws the quantity its view is named for,
+    // "THD+N against level" its THD+N; a lower-cased first word, never a unit's: "dBFS against Hz", never "hz")
+    const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
+    const yWords = yq ? axisWords(Object.assign({}, V.y, { label: yq[1] }), yUnit) : axisWords(V.y, yUnit);
+    M.hint = yWords + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
     M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + ' · ' + Object.keys(roles).map((r) => DAC_ROLE_WORDS[r]).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
     return M;
   }
@@ -2409,7 +2413,7 @@
       ced.points.forEach((p, i) => [1, 2].forEach((side) => {
         const f = +p[0], v = p[side];
         if (!(f > 0) || v === null || v === undefined || v === '' || !isFinite(+v) || f < M.x.lo || f > M.x.hi || +v < M.y.lo || +v > M.y.hi) return;
-        parts.push(`<button type="button" class="handle curve" data-act="curve-handle" data-i="${i}" data-side="${side}" style="left: ${X(f).toFixed(1)}px; top: ${Y(+v).toFixed(1)}px" title="Drag up or down to move the curve here; with Shift, sideways too" aria-label="Limit curve at ${esc(QA.hzShort(f))}: ${side === 1 ? 'lowest' : 'highest'} ${esc(String(v))} dB"></button>`);
+        parts.push(`<button type="button" class="handle curve" data-act="curve-handle" data-i="${i}" data-side="${side}" style="left: ${X(f).toFixed(1)}px; top: ${Y(+v).toFixed(1)}px" title="Drag up or down to move the curve here; with Shift, sideways too" aria-label="Limit curve at ${esc(QA.hzShort(f))}: ${side === 1 ? 'lowest' : 'highest'} ${esc(QA.minus(String(v)))} dB"></button>`);
       }));
     }
     // the run's notes made on this view, and one being written
@@ -2467,7 +2471,7 @@
         const x = X(c.x);
         parts.push(`<div style="position: absolute; left: ${x.toFixed(1)}px; top: ${PAD.t}px; height: ${ph}px; border-left: 1px dashed var(--text-3); pointer-events: none"></div>`);
         const tipLeft = Math.min(Math.max(x, 130), box.w - 130);
-        parts.push(`<div class="cursor-tip num" style="left: ${tipLeft.toFixed(1)}px">${c.parts.map((p) => `<span style="color: ${p.head ? 'var(--text)' : 'var(' + p.color + ')'}; font-weight: ${p.head ? 600 : 400}">${esc(p.t)}</span>`).join('')}</div>`);
+        parts.push(`<div class="cursor-tip num" style="left: ${tipLeft.toFixed(1)}px">${c.parts.map((p) => `<span style="color: ${p.head ? 'var(--text)' : 'var(' + p.color + ')'}; font-weight: ${p.head ? 600 : 400}">${esc(QA.minus(p.t))}</span>`).join('')}</div>`);
       }
     }
     return parts.join('');
@@ -2537,7 +2541,8 @@
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
     // (the limit with its unit, the measurement's own as the limits' settings give it; a noise page grading its S/N: dB)
     const limField = ((QA.S.schema && QA.S.schema.groups && QA.S.schema.groups.limits) || {})[page] || {};
-    const limUnit = page === 'noise' && QA.settings().noise && QA.settings().noise.grade && QA.settings().noise.grade !== 'Level' ? 'dB' : (limField.unit || '');
+    // (from the run's own verdict: one graded as S/N is in dB whatever the page's setting is today)
+    const limUnit = page === 'noise' && v && (/^S\/N\b/.test(String(v.metric || '')) || (r && /^S\/N/.test(String(r.grade || '')))) ? 'dB' : (limField.unit || '');
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + (page === 'fr' ? String(+(+v.limit).toPrecision(3)) : m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1)) + (limUnit ? '\u00a0' + limUnit : '') : '')
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
         // a step inside the curve's span with no THD+N figure: named, as the Limits line names it
@@ -2547,7 +2552,7 @@
     const vPart = QA.partlyGraded(v);
     // a limit set and no channel graded (each one's range straddles it): said where the verdict would stand, with why
     const unG = !v && !live && r && r.ungraded && limitsShown() ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
-    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
+    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit) + (limUnit ? ' ' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
       : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-label="${esc('Not graded: ' + unG)}">Not graded</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
@@ -2572,7 +2577,7 @@
     const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s whole recording to a WAV file in the project’s recordings folder">Recording as WAV</button>` : '';
-    const stretchBtn = M && M.kind === 'envelope' && !live ? `<button type="button" class="small-btn" data-act="stretch"${M.zoomed ? '' : ' disabled'} title="${M.zoomed ? 'The spectrum, waveform and level of the stretch on show' : 'Zoom into a stretch first: drag across it, or set it under Axes'}">Spectrum of this stretch</button>` : '';
+    const stretchBtn = M && M.kind === 'envelope' && !live ? `<button type="button" class="small-btn" data-act="stretch"${M.zoomed ? '' : ' disabled'} title="${M.zoomed ? 'The spectrum, waveform and level of the stretch shown' : 'Zoom into a stretch first: drag across it, or set it under Axes'}">Spectrum of this stretch</button>` : '';
     // what's left, to be heard: the residual (Level & distortion, the generator), an SMPTE / DIN run's demodulated products
     const listenable = rOn && ((QA.isThd(page) && M && M.kind === 'residual') || (page === 'imd' && r.results && r.results.mode === 'Single' && ['SMPTE', 'DIN', 'Custom'].indexOf(r.results.std) >= 0));
     const playing = QA.S.listen && QA.S.listen.run === (r && r.runId);
@@ -2580,7 +2585,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left (the residual) to a WAV file in the project’s recordings folder">Residual as WAV</button>` : '';
     // the graph's actions together, never one of them alone on the summary's line (at 1280 wide the last dropped onto it)
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span><span class="graph-acts">` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn + '</span>');
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
       + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 100%; color: var(--text-3)">${QA.keepUnits(esc(M ? M.chip || '' : ''))}</span></div>` + axesRow;
   }
@@ -2606,7 +2611,7 @@
       const pv = (QA.present && QA.present.of(page) && QA.present.of(page).views) || [];
       const have = dacViews(gen).map((k) => { const v = pv.find((x) => x.id === k); return v ? v.name : QA.present ? QA.present.named(page, QA.present.public(String(gen.graph.views[k].title || k))) : String(gen.graph.views[k].title || k); })
         .filter((x, i, a) => a.indexOf(x) === i);
-      return have.length ? 'Nothing to draw in this view for this run: it draws ' + have.join(', ') + ' (above, beside the title).' : 'This run has no graph: its readings are in the tiles and the table.';
+      return have.length ? 'Nothing to draw in this view for this run: it draws ' + have.join(', ') + ' (above, beside the title).' : 'This run has no graph: its readings are in the cards and the table.';
     }
     const frRes = page === 'fr' && QA.S.results.fr && QA.S.results.fr.results;
     if (frRes && frRes.nothingRead && FR_FREQ_VIEWS.indexOf(v) >= 0) return frRes.nothingRead + '.';

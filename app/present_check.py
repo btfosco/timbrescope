@@ -560,7 +560,7 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
     if fam == "readback":
         rb = f.get("readback") if isinstance(f.get("readback"), dict) else None
         if rb and _ok(rb.get("rate")):
-            return f"{W.hz(float(rb['rate']))}, {rb.get('physical') or 'format not named'}" + (f", {int(rb['width'])} bits" if _ok(rb.get('width')) else "")
+            return readback_words(rb)
         return ""
     if fam == "dop":
         th = {c: T.num(float(x["thdnDb"]), "dB") for c, x in ch.items() if _ok(x.get("thdnDb"))}
@@ -860,6 +860,24 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     return {"level": level, "text": T.minus(body + " " + counted[:1].upper() + counted[1:])}
 
 
+_SAMPLE_KIND = {"int": "integer", "float": "floating point"}
+
+
+def sample_words(physical: Any, width: Any = None) -> str:
+    """A sample format a device reports, in words: "int24" as "24-bit integer", "float32" as "32-bit floating point";
+    the bits it says it uses beside, where they differ ("32-bit integer, 24 bits used"). The window says it so too."""
+    m = re.fullmatch(r"(int|float)(\d+)", str(physical or ""))
+    said = f"{m.group(2)}-bit {_SAMPLE_KIND[m.group(1)]}" if m else str(physical or "format not named")
+    if _ok(width) and not (m and int(m.group(2)) == int(width)):
+        said += f", {int(width)} bits used"
+    return said
+
+
+def readback_words(rb: Dict[str, Any]) -> str:
+    """What a device reported of the stream it opened: its rate and sample format, in words."""
+    return f"{W.hz(float(rb['rate']), 6)}, " + sample_words(rb.get("physical"), rb.get("width"))
+
+
 # == the DAC, as this run played it: its record's route, device, format and what was said of it ======================
 
 def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -875,8 +893,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     held = (("Open while it played" + (", for this program alone" if rb.get("soleUse") is True else
                                        ", not exclusively" if rb.get("soleUse") is False else "")) if rb else
             "No readback on this route" if files else None)
-    reported = (f"{T.sig(float(rb['rate']), 6)} Hz, {rb.get('physical') or 'format not named'}"
-                + (f", {int(rb['width'])} bits" if _ok(rb.get("width")) else "")) if rb and _ok(rb.get("rate")) else None
+    reported = readback_words(rb) if rb and _ok(rb.get("rate")) else None
     play = rec.get("playback") if isinstance(rec.get("playback"), dict) else {}
 
     kept = set()                                       # (what the run recorded, even as not known: never "not recorded")

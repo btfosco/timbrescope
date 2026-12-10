@@ -161,8 +161,8 @@
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
     // the leakage message [design F4/F5 4] under the foot, with its (i): a flag on the readings above it, which stand
     // as read
-    const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${QA.keepUnits(esc(opts.leak))} ${QA.infoBtn('leak_limited', 'About ' + LEAK_HEAD.toLowerCase())}</div>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(QA.present && QA.present.plain ? QA.present.plain(String(label)) : label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || 'About ' + label.toLowerCase()))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(ungradedNow)}" aria-label="${esc('Not graded: ' + ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
+    const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${QA.keepUnits(esc(opts.leak))} ${QA.infoBtn('leak_limited', QA.about(LEAK_HEAD))}</div>` : '';
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(QA.present && QA.present.plain ? QA.present.plain(String(label)) : label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || QA.about(label)))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(ungradedNow)}" aria-label="${esc('Not graded: ' + ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
   };
   // -- how a spectrum was read [design F4/F5 2, 4, 5]: the leakage message on the tile of each reading it flags,
   // the four costs of the window the readings were read through, the blocks' overlap and the averages in effect. The
@@ -834,7 +834,7 @@
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
-      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Fewer readings' : 'All ' + tileShown + ' readings'}</button></div>` : '')
+      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Hide every reading' : 'Every reading (' + tileShown + ')'}</button></div>` : '')
       + '';
     const tl = document.getElementById('tiles');
     if (tl) tl.classList.toggle('clamped', !all && !tileEdit);

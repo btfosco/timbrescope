@@ -211,8 +211,6 @@ def test_every_row_the_old_page_and_the_report_gave_is_in_every_reading(name):
     new = {sec["title"]: sec for sec in p["record"]}
     assert len(old) == len(p["record"])
     for o, n in zip(old, p["record"]):
-        # (the device's identifier is left out of the window's record since 0.17.1: its name is the row above it)
-        o = dict(o, rows=[x for x in o["rows"] if x[0] != "The device's identifier"])
         assert len(o["rows"]) == len(n["rows"]), (o["title"], n["title"])
         for a, b in zip(o["rows"], n["rows"]):
             for x, y in zip(a[1:], b[1:]):              # (each figure as the report gives it; codes put as their names)

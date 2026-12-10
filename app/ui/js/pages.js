@@ -158,7 +158,7 @@
       runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a recipe runs from the Recipes page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is kept' : QA.runWays(page) === 'live' ? 'Runs until stopped: live readings, kept with Keep' : 'Runs again and again until stopped; the last pass is kept'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
-    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the run history">Keep</button>`);
+    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s shown (its average) as a run in the run history">Keep</button>`);
     if (!live && !job && proj && isMeas) {
       const dis = !a.connected ? 'disabled' : '';
       // the way Run runs, as a state: pressed, Run runs until stopped; not pressed, it runs once
@@ -363,7 +363,7 @@
       if (!known) { /* (what was connected: said once the project's runs are to hand) */ }
       // (nothing named, on a converter project: the DAC played or was listened to, never a loopback)
       else if (!QA.isGeneric(res)) parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig'
-        : QA.isDigital(QA.settings()) ? 'the DAC' : 'loopback check');
+        : res && res.dac ? 'the DAC' : 'loopback check');     // (the run's own: it played through the DAC or it did not)
       else if (run.dut === 'device' && run.device) parts.push(run.device);
     } else {
       // a Repeat's pass on show, not a run until the Repeat ends: what is connected as the Project page says now
@@ -473,7 +473,7 @@
     if (QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.present.tabled(QA.present.of(page)) && !QA.measuring(page) && !fl.length) {
       // a flag the run kept that is no check of the page's (channels apart, a level near clipping): its first clause
       const r = QA.S.results[page], run = r && (QA.S.server.runs || []).find((x) => x.id === r.runId);
-      const w = run ? QA.flagWords(run.flags)[0] : '';
+      const w = run ? QA.flagWords(run.flags, QA.present.runL1(r), r)[0] : '';
       if (w) fl = [{ level: w[0] === '✗' ? 'bad' : 'warn', mark: w[0], text: w.slice(2).replace(/(: |\. |\.$).*$/, '') }];
     }
     const flags = fl.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
@@ -565,7 +565,11 @@
   // a run's flags as the page says them: the worst first, each in the checks' words (never the producer's "cannot tell")
   // (a copy ranked: the run's record keeps them as it saved them)
   QA.rankFlags = (flags) => (flags || []).slice().sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
-  QA.flagWords = (flags) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.codeWords(QA.present.public(String(f.text || ''))));
+  // whether a run played through the DAC, by its own record: its history entry says so (since 0.17.1), the run shown
+  // by its results, a measurement only a DAC plays, one no DAC plays; else null (an older entry: not said)
+  QA.runDac = (r, res) => (r.dac === true || QA.DAC_ONLY.indexOf(r.meas) >= 0 ? true : res ? !!res.dac
+    : QA.DAC_CAPABLE.indexOf(r.meas) < 0 || r.dut === 'device' || r.dut === 'jig' ? false : null);
+  QA.flagWords = (flags, l1, res) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.reach(QA.present.codeWords(QA.present.plain(QA.present.public(QA.present.checkNames(String(f.text || '')))), l1), res));   // (l1: the run's own maximum usable level, where it is shown)
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
@@ -957,10 +961,10 @@
       // a run's kept words as the window shows them: by the one rule for run words (present.public), every run's card
       // (and never its kept list of checks by word, which names fewer checks than its page's table: its line says them)
       const noPath = (t) => (page === 'dac' ? String(t).replace(/\s*Path checked for [^.]*\.\s*/, ' ').replace(/\s*In this run, [\s\S]*$/, '').trim() : t);
-      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.codeWords(QA.present.named(page, QA.present.plain(QA.present.public(x))))))
+      const words = (x) => (QA.present && QA.present.of(page) && r.meas === page ? noPath(QA.minus(QA.present.reach(QA.present.codeWords(QA.present.named(page, QA.present.plain(QA.present.public(x))), QA.present.runL1(pr)), pr)))
         // (the check page's words, a run's kept line included; never its old sentence of what the path was checked for,
         // false of a check that read the level and the channels too: its verdicts say what it checked)
-        : page === 'dac' && QA.present ? noPath(QA.present.checkPlain(QA.keptWords(x))) : QA.keptWords(x));
+        : page === 'dac' && QA.present ? noPath(QA.present.checkPlain(QA.present.reach(QA.keptWords(x), pr))) : QA.present ? QA.present.reach(QA.keptWords(x), pr) : QA.keptWords(x));
       // (the DAC check on show: its verdict line, as its page says it; never the stored sentence of what the path was
       // checked for, which its summary table says check by check)
       // (this run's: each check its summary names in the word its page's checks give it, so the card never says
@@ -972,7 +976,8 @@
         if (!m) return t;
         const groups = [];
         m[2].split('; ').forEach((g) => { const k = /^(confirmed|failed|inconclusive|not checked|not shown|cannot tell): (.*)$/.exec(g); if (!k) { groups.push([null, [g]]); return; }
-          k[2].split(', ').forEach((name) => { const row = rows.find((x) => x.name === name), w = row && row.labelWord ? row.labelWord : k[1];
+          k[2].split(', ').forEach((name0) => { const name = (QA.present.CHECK_NAMES || {})[String(name0).toLowerCase()] || name0;      // (by the page's own name)
+            const row = rows.find((x) => x.name === name), w = row && row.labelWord ? row.labelWord : k[1];
             const at = groups.find((x) => x[0] === w); if (at) at[1].push(name); else groups.push([w, [name]]); }); });
         return m[1] + groups.map((x) => (x[0] ? x[0] + ': ' : '') + x[1].join(', ')).join('; ') + m[3];
       };
@@ -1005,9 +1010,10 @@
       const older = pr && pr.present && QA.olderVersion(pr.present.appVersion) ? ' · saved by ' + pr.present.appVersion : '';
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '') + older;
       // (nothing named on the Project page: on a converter project the DAC played it, never a loopback)
-      const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : QA.isDigital(S) || r.meas === 'dac' || QA.DAC_ONLY.indexOf(r.meas) >= 0 ? 'the DAC' : 'loopback') + ' · ' + (r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || ''));
+      const dutLine = [r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : QA.runDac(r, pr) === true ? 'the DAC' : QA.runDac(r, pr) === false ? 'loopback' : '',
+        r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || '')].filter(Boolean).join(' · ');
       return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${esc((on ? 'Shown' : 'Show this run') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
-        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' || ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 ? ' tabindex="0"' : ''} title="${esc(QA.flagWords(fl(r)).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' || ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 ? ' tabindex="0"' : ''} title="${esc(QA.flagWords(fl(r), pr ? QA.present.runL1(pr) : null, pr).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;
@@ -1015,7 +1021,7 @@
     // the trash: runs deleted, with Restore; emptying it is for good, so it asks twice
     const trash = st.trash || [];
     const tOpen = QA.S.ui.trashOpen && trash.length;
-    const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)" title="${esc(r.summary || '')}">${esc(r.summary || '')}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
+    const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)" title="${esc(QA.keptWords(r.summary || ''))}">${esc(QA.keptWords(r.summary || ''))}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
       + `<div class="film-head"><b style="font-weight: 600">Run history</b>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
@@ -1110,7 +1116,7 @@
       + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view the window shows, drawn whole')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
         + `<h3>Graphs of a run with several tones</h3>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
-      + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under What goes in.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? '' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
+      + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under What goes in.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? 'Make the report as chosen' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }
 
   // Runs out to a file, or in from one: tick which

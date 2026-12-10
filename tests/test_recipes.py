@@ -1043,8 +1043,8 @@ def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
         pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
         # the rate alone doesn't reach the top octaves: the band must be widened too, and the ask says so (and so does
         # the recipe's before)
-        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in pb["ask"]
-        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in by[rid]["before"]
+        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20 Hz – 80 kHz for both" in pb["ask"]
+        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20 Hz – 80 kHz for both" in by[rid]["before"]
 
 
 def test_no_built_in_step_reads_or_grades_by_what_another_built_in_left():

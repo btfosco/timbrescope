@@ -9,6 +9,7 @@ standing; where a card quotes a step (the worst THD+N, the gain's lowest), it is
 counted from the run's figures. A word that cannot be made true for every run that can show it is left out."""
 from __future__ import annotations
 
+import contextvars
 import math
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -20,7 +21,6 @@ from . import baseline as BL
 from . import present as PR
 
 DASH = "—"
-NOT_PLAYED = ""                                    # a step's cell for a reading this run never played there (a dash: one lost)
 MINUS = "−"
 
 
@@ -1205,13 +1205,32 @@ XTALK_DB, XTALK_FULL_DB = -20.0, 0.0                     # app.dacsource: the tw
 CHECK_PROCS = ("checks.", "turnback.", "path.")             # their readings are the checks' evidence
 
 
+# the format of the DAC sweep being presented: a DSD sweep's levels are dB SA-CD as they were played, never dBFS
+_DSD = contextvars.ContextVar("present_sweeps_dsd", default=False)
+
+
+def _level_unit() -> str:
+    return "dB SA-CD" if _DSD.get() else "dBFS"
+
+
 def _level_name(lv: Any, l1: Optional[float]) -> str:
-    """A level re L1 (a key's code) as the page names it: its real level in dBFS."""
+    """A level re L1 (a key's code) as the page names it: its real level in dBFS; a DSD sweep's its level in dB SA-CD
+    as played (its codes are that level already)."""
+    if _DSD.get():
+        return NM.level_name(float(lv), "dsd")
     v = float(lv) + (float(l1) if _ok(l1) else 0.0)
     return NM.level_name(v)
 
 
 def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
+    token = _DSD.set(PR.is_dsd(res))
+    try:
+        return _dac(m, res, got)
+    finally:
+        _DSD.reset(token)
+
+
+def _dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     from . import dacviews as DV
     d = res.get("dac") or {}
     record = d.get("record") or {}
@@ -1289,7 +1308,7 @@ def _part_name(part: str, tests: Dict[str, Any], l1: Optional[float]) -> str:
     driven ("997 Hz, L driven, −20 dBFS"), a level sweep's by its level; digital zero as such."""
     t = tests.get(part) or {}
     lvl = t.get("level")
-    level = NM.level_name(lvl) if lvl is not None else "digital zero"
+    level = NM.level_name(lvl, "dsd" if str(t.get("unit") or "").endswith("SA-CD") or part.startswith("dsd:") else "pcm") if lvl is not None else "digital zero"
     bits = part.split(":")
     if bits[0] in ("f", "xt") and len(bits) >= 2:
         try:
@@ -1309,7 +1328,7 @@ def _dac_levels(m: str, res: Dict[str, Any], by: Dict[str, Any], l1: Optional[fl
     if m != "tvf":
         return []
     lvs = sorted({lv for (x, lv) in (by.get("thdn") or {}) if lv is not None}, reverse=True)
-    return [{"id": _nm(lv), "name": _level_name(lv, l1), "level": {"value": float(lv) + float(l1 or 0), "unit": "dBFS"},
+    return [{"id": _nm(lv), "name": _level_name(lv, l1), "level": {"value": float(lv) + (0.0 if _DSD.get() else float(l1 or 0)), "unit": _level_unit()},
              "kind": "sine", "default": i == 0} for i, lv in enumerate(lvs)]
 
 
@@ -1324,8 +1343,8 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
     # plain, distinct names: what each draws against what (never L1 or L2)
     names = {"response": "Response", "thdn-frequency": "THD+N against frequency", "phase": "Phase between channels",
              "thdn-level": "THD+N against level", "thdn-level-db-re-l2-db": "THD+N against output",
-             "thdn-level-db-re-l1-dbv": "Residual in dBV", "linearity-dbfs-db": "Gain linearity, in dBFS",
-             "linearity": "Gain linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
+             "thdn-level-db-re-l1-dbv": "Residual in dBV", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
+             "linearity": "Gain non-linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
              "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks"}
     out = []
     for vid, v in views.items():
@@ -1596,7 +1615,7 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
         for code, lv, c, group, sub in cols:
             r = ((by.get(code) or {}).get((x, lv)) or {}).get(c)
             if not r:
-                row.append(NOT_PLAYED)                   # (not part of this run at this step: never the dash of a reading lost)
+                row.append(DASH)                         # (no reading kept there: not played, or a record lost, as 0.17.0 said it)
                 continue
             cl = _dac_cell(r, levels, unverified)
             row.append(_fixed_cell(r, codes[code]))
@@ -1626,11 +1645,8 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
         rows.append(row)
         flags.append(said)
     numeric = list(range(1, len(head) - 1))
-    # (the two marks a cell can hold in place of a figure, said under the table where it holds them)
-    marks = {c for r in rows for c in r[1:-1] if c in (DASH, NOT_PLAYED)}
-    note = ("A blank cell: not played at this step; " + DASH + ": played, and no reading, the Note saying why.") if len(marks) == 2 else ""
-    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have, "note": note,
-            "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs], "unit": "dBFS" if m == "tvl" else "Hz"}
+    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have,
+            "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs], "unit": _level_unit() if m == "tvl" else "Hz"}
 
 
 # == what each figure's name says on hover (at most twelve words) and the Guide's topic its (i) opens =======================

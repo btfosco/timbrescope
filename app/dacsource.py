@@ -249,17 +249,17 @@ STAB_FILE_DEMO_TIME_WORDS = ("Its time from the first reading is from the simula
 CLOSING_PILOT_S = 0.15                 # the closing pilot is fitted this far clear of each end of where it is heard
 CLOSING_LATE_S = 0.5                   # and recorded until this long after the header's fit places its end (the
                                        # records' placement is an estimate: ESTIMATED_WORDS)
-CLOSING_PILOT_WORDS = ("Timed by the header's pilot and the closing pilot after the part (8.5): the ratio interpolated "
-                       "between them; it moved by {moved} from one to the other, which bounds the drift over the part.")
+CLOSING_PILOT_WORDS = ("Timed by the header's pilot and the closing pilot after the part: the ratio interpolated "
+                       'between them; it moved by {moved} from one to the other, which bounds the drift over the '
+                       'part.')
 NO_CLOSING_PILOT_WORDS = ("The file has no closing pilot (it was written before files carried one), and the header's "
-                          "pilot alone can't bound the DAC's drift over the part (8.5): write the test files again")
+                          "pilot alone can't bound the DAC's drift over the part: write the test files again")
 # a part not planned between pilots whose tone proves too weak to time: its file is written with the header's pilot alone
-WEAK_TONE_NO_CLOSING_PILOT_WORDS = ("Its tone was too weak to time the DAC's clock, and its file has no closing pilot "
-                                    "(on the test-file route a part with a tone is written with the header's pilot "
-                                    "alone), and the header's pilot alone can't bound the DAC's drift over the part "
-                                    "(8.5)")
+WEAK_TONE_NO_CLOSING_PILOT_WORDS = ("Its tone was too weak to time the DAC's clock, and its file has no closing pilot"
+                                    " (on the test-file route a part with a tone is written with the header's pilot "
+                                    "alone), and the header's pilot alone can't bound the DAC's drift over the part")
 CLOSING_PILOT_MISSED_WORDS = ("The closing pilot after the part could not time the DAC's clock ({why}), and the "
-                              "header's pilot alone can't bound the drift over the part (8.5)")
+                              "header's pilot alone can't bound the drift over the part")
 # [design 4.3]: a further record of the play is taken only when it ends within the file's signal, placed at the earliest
 # it can start (ESTIMATED_WORDS: a gap between two records only makes it later)
 NOT_TAKEN_WORDS = ("{what} was not taken: it could not be placed whole inside the part's settled signal (it would "
@@ -418,6 +418,10 @@ def part_words(name: str) -> str:
             return f"Crosstalk {_hz_words(bits[0])}, {side} driven" + (", at full level" if len(bits) == 3 else "")
         if head == "pair" and len(bits) == 1 and "-" in bits[0]:
             a, b = bits[0].split("-", 1)
+            # (a pair's kHz written once, at its end, for both where the first is the lower: "19-20k" is 19 and 20 kHz;
+            # "60-7k" is 60 Hz and 7 kHz)
+            if b.lower().endswith("k") and not a.lower().endswith("k") and float(a) <= float(b[:-1]):
+                a = a + "k"
             return f"Two tones, {_pair_hz_words(a)} and {_pair_hz_words(b)}"
         if head == "stab" and len(bits) == 1:
             return f"Stability, reading {int(bits[0]) + 1}"
@@ -727,8 +731,8 @@ class _Stab:
 
 STAB_SPREAD_WORDS = ("{n} readings at most fit in one run: they are taken {step} apart, not {every}, so that they "
                      "span the {asked} asked.")
-STAB_TOO_LONG_WORDS = ("Readings over time takes {n} readings at most, at most {gap} apart (AES17 6.2.5): a run "
-                       "spans {longest} at most at this spacing. Shorten Run for to {longest} or less.")
+STAB_TOO_LONG_WORDS = ('Readings over time takes {n} readings at most, at most {gap} apart: a run spans {longest} at '
+                       'most at this spacing. Shorten Run for to {longest} or less.')
 
 
 def _stab(s: dict, read_s: float) -> _Stab:
@@ -916,7 +920,7 @@ def _lowtone_clear(rate: int, read_s: float) -> Tuple[float, float]:
                 if _G.mains_clear(rate, nn, record_s=secs):
                     return f_k, secs
         secs *= 2.0
-    raise E.MeasureError(f"lowtone: no frequency near {_X.num(LOWTONE_HZ, 'Hz')} keeps the mains and USB lines clear "
+    raise E.MeasureError(f"The low-level tone: no frequency near {_X.num(LOWTONE_HZ, 'Hz')} keeps the mains and USB lines clear "
                          f"of its bins in a reading of {_X.num(secs / 2.0, 's')}")
 
 
@@ -1173,29 +1177,29 @@ def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Op
     raise ValueError(f"{meas!r} plays no digital signal: it is not one of {', '.join(DAC_ONLY + DAC_CAPABLE)}")
 
 
-XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: AES17 6.5.2's "
-                      "undriven channel carries dither, never all-zero codes, which a DAC could mute on.")
+XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "
+                      'undriven channel carries dither, never all-zero codes, which a DAC could mute on.')
 MOVED_WORDS = "{part} plays at {got}: {want} lies over 0.45 of the {rate} rate."
-SHORT_PATH_WORDS = ("At {bits} bits, n1 and n ask whether the path keeps {less} bits: a {bits}-bit stream can't carry "
-                    "the {more}-bit word that asks whether it keeps all {bits} (Appendix B's rows are for 16 bits "
-                    "kept).")
-CAPTURE_DEPARTS_WORDS = ("Captured at {got}, not the {asked} DAC work is captured at (7.1): the analyzer was at "
-                         "another rate when the run began.")
+SHORT_PATH_WORDS = ('At {bits} bits, the two dithered word-length parts ask whether the path keeps {less} bits: a '
+                    "{bits}-bit stream can't carry the {more}-bit word that asks whether it keeps all {bits} (the "
+                    "standard's table is for 16 bits kept).")
+CAPTURE_DEPARTS_WORDS = ('Captured at {got}, not the {asked} DAC work is captured at: the analyzer was at another '
+                         'rate when the run began.')
 SWEEP_WHOLE_WORDS = ("From a digital source the sweep is AES17 {clause}'s, 20 Hz to {top} by {steps}: the page's From "
                      "and To ({lo} to {hi}) do not narrow it.")
 SWEEP_ADDED_WORDS = ("{added} played beside the points chosen: AES17 {clause} sweeps from 20 Hz to the upper band-edge "
                      "in steps of an octave at most{ref}.")
-INPUT_WORD_WORDS = ("Dithered at {n} bits, the DAC's input word length ({how}), not the stream's {w} (AES17 5.1.3, "
-                    "3.7): each dithered part was made at {n} bits and played with the stream's lowest {k} bits zero; "
-                    "parts with a word length of their own, and the signals defined by their codes, keep theirs.")
+INPUT_WORD_WORDS = ("Dithered at {n} bits, the DAC's input word length ({how}), not the stream's {w}: each dithered "
+                    "part was made at {n} bits and played with the stream's lowest {k} bits zero; parts with a word "
+                    'length of their own, and the signals defined by their codes, keep theirs.')
 INPUT_WORD_OVER_WORDS = ("The DAC's input word length, {n} bits as stated, is over the stream's {w}: the stimulus is "
                          "dithered at the stream's {w} bits.")
 INPUT_WORD_HOW = {"stated": "as stated", "toggle": "as the 6.7.3 toggle found it in the last device check"}
 OFFSET_LOWERED_WORDS = ("The offset asked, {asked} of full scale, with the tone's peak{dith} would pass full scale: "
                         "{part} plays {got} of full scale, the largest that fits.")
 LOWTONE_CLEAR_WORDS = ("The low-level tone plays at {f}, the frequency nearest 1 kHz whose loop keeps the mains' "
-                       "multiples (50 and 60 Hz to the fifth) and the USB frame rates (1 and 8 kHz) clear of its bins in "
-                       "a reading of {secs} (5.1).")
+                       'multiples (50 and 60 Hz to the fifth) and the USB frame rates (1 and 8 kHz) clear of its bins'
+                       ' in a reading of {secs}.')
 LOWTONE_1K_WORDS = ("The low-level tone plays at 1 kHz, as 5.3 defines it: 1 kHz is also a USB frame rate, so "
                     "interference there averages in step with the tone.")
 
@@ -1284,18 +1288,19 @@ def plan_notes(meas: str, s: dict, ps: Sequence[Plan], *, input_bits: Optional[i
     return out
 
 
-PCM_ON_DOP_WORDS = ("pcm:t0 plays PCM full scale on the same DoP stream, as plain 24-bit PCM words without DoP's "
-                    "markers, which a DAC plays as PCM (4.4): the DSD-to-PCM offset's reference (9.2).")
-NO_PCM_T0_WORDS = ("A test file holds one format, so this run plays no PCM full scale: the DSD-to-PCM offset takes it "
-                   "from the device check's L2 at L1, or from dac.fullScaleV as given.")
-MOD_DITHER_WORDS = ("The modulator's dither is played as each profile was measured: dac.modDither \u201cOff\u201d is "
-                    "not applied yet, since the DSD renderer runs every profile with its own dither (5.5).")
-NO_OFFSET_PARTS_WORDS = ("Whose artefact (10.3 S13) compares the tone from two profiles; no tone with a small DC offset "
-                         "is played, as the DSD renderer takes no offset on a tone yet.")
+PCM_ON_DOP_WORDS = ('The PCM full-scale tone plays PCM full scale on the same DoP stream, as plain 24-bit PCM words '
+                    "without DoP's markers, which a DAC plays as PCM: the DSD-to-PCM offset's reference.")
+NO_PCM_T0_WORDS = ('A test file holds one format, so this run plays no PCM full scale: the DSD-to-PCM offset takes it'
+                   " from the device check's full-level output, or from the maker's full-scale output as the DAC page"
+                   ' gives it.')
+MOD_DITHER_WORDS = ("The modulator's dither is played as each profile was measured: Modulator dither “Off” is not "
+                    'applied yet, since the DSD renderer runs every profile with its own dither.')
+NO_OFFSET_PARTS_WORDS = ('Whose artefact compares the tone from two profiles; no tone with a small DC offset is '
+                         'played, as the DSD renderer takes no offset on a tone yet.')
 
 
-PROFILE_CHANGE_WORDS = ("The highest usable level (10.3 S2) is sought up to +3.10 dB SA-CD: the levels from {lo} to {hi} "
-                        "are played with the {other} profile, above the {chosen} profile's measured highest level.")
+PROFILE_CHANGE_WORDS = ('The highest usable level is sought up to +3.10 dB SA-CD: the levels from {lo} to {hi} are '
+                        "played with the {other} profile, above the {chosen} profile's measured highest level.")
 
 
 def _dsd_plan_notes(meas: str, d: Dict[str, Any], ps: Sequence[Plan]) -> List[str]:

@@ -497,7 +497,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     skipped = [f for f in freqs if blinds[f] == "all"]
     if skipped and g["mode"] != "Across frequency":
         raise E.MeasureError(f"at {freqs[0]:g} Hz the second harmonic ({2 * freqs[0]:g} Hz) lies beyond the reach of {metric} "
-                             f"({reach:g} Hz): distortion there can't be seen. Use 96 or 192 kHz with the 20-30k or 20-80k band.")
+                             f"({reach:g} Hz): distortion there can't be seen. Use 96 or 192 kHz with the 20 Hz – 30 kHz or 20 Hz – 80 kHz band.")
     freqs = [f for f in freqs if blinds[f] != "all"]
     if not freqs:
         raise E.MeasureError(f"no frequency between From and To has its second harmonic within the reach of {metric} ({reach:g} Hz)")
@@ -1424,7 +1424,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if meta.get("skipped"):
         checks.append({"level": "warn", "text": ", ".join(f"{f:g} Hz" for f in meta["skipped"]) + (" was" if len(meta["skipped"]) == 1 else " were")
                                                 + f" left out: the second harmonic lies beyond the reach of {metric} ({reach:g} Hz), so "
-                                                "distortion there can't be seen. 96 or 192 kHz with the 20-30k or 20-80k band reaches it."})
+                                                "distortion there can't be seen. 96 or 192 kHz with the 20 Hz – 30 kHz or 20 Hz – 80 kHz band reaches it."})
     if meta.get("blind_odd"):
         fo = meta["blind_odd"]
         checks.append({"level": "warn", "text": (f"At {fo[0]:g} Hz" if len(fo) == 1 else f"At {len(fo)} frequencies from {min(fo):g} Hz")

@@ -91,7 +91,7 @@ window.QA = (() => {
   const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
   // (and a count of points with its prefix: "64k points" never parts as "64k" / "points")
   const FIG_COUNT = /(?<![\d.,])\d[\d.,]*[kM] points\b/g;
-  QA.keepUnits = (html) => String(html).replace(FIG_UNIT, (x) => `<span class="nw">${x}</span>`).replace(FIG_COUNT, (x) => `<span class="nw">${x}</span>`);
+  QA.keepUnits = (html) => String(html).replace(FIG_UNIT, (x) => `<span class="nw">${x.replace(/^-(?=\d)/, '−')}</span>`).replace(FIG_COUNT, (x) => `<span class="nw">${x}</span>`);
   // A stored setting value whose own words carry a standard's clause, as the window names it (the value is kept)
   QA.CHOICE_WORDS = { 'Signal modulation (6.4.4)': 'Signal modulation', 'Low-level noise modulation (6.4.5)': 'Low-level noise modulation' };
   QA.choiceWord = (v) => QA.CHOICE_WORDS[v] || String(v);
@@ -273,7 +273,8 @@ window.QA = (() => {
   // The audio device the dac settings name, as the app lists it (GET /state's dac.devices), or null
   QA.dacDevice = (S) => {
     const d = QA.S.server && QA.S.server.dac, id = S && S.dac ? S.dac.device : '';
-    return (d && (d.devices || []).find((x) => x.id === id)) || null;
+    // (the device the program holds chosen, as the DAC page's Set now names it, where the list is not to hand)
+    return (d && (d.devices || []).find((x) => x.id === id)) || (d && d.device && d.device.name ? d.device : null);
   };
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
   // 3 significant figures with the prefix chosen after rounding (0.9998 µF reads 1 µF, not 1000 nF), the sign kept as a minus;
@@ -318,6 +319,9 @@ window.QA = (() => {
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
   // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
   // the browser's title "About …"
+  // an (i)'s hover line from a name: its plain words, its first word lower-cased where it is a word ("About level"),
+  // never a name's own capitals or a unit's ("About THD+N", "About ENOB (…), at the maximum usable level")
+  QA.about = (label) => 'About ' + QA.lowerFirst(QA.present && QA.present.plain ? QA.present.plain(String(label)) : String(label));
   QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
 
   // -- the store ------------------------------------------------------------------------------------------------------------
@@ -462,7 +466,8 @@ window.QA = (() => {
   // dBV"), "points" after an FFT size ("32k", "1M")
   QA.choiceAsWritten = (g, k, label) => {
     let w = String(label).replace(/ \(recommended\)$/, '');
-    if (w.length > 22) { const at = [': ', ' · ', ' (', ', '].map((c) => w.indexOf(c)).filter((i) => i > 0); if (at.length) w = w.slice(0, Math.min.apply(null, at)); }
+    // (a long label cut at its first qualifier; never inside a list, "Rate, level and continuity" is its own name)
+    if (w.length > 22) { const at = [': ', ' · ', ' ('].concat(/^[^,(:·]+(?:, [^,(:·]+)* and [^,(:·]+$/.test(w) ? [] : [', ']).map((c) => w.indexOf(c)).filter((i) => i > 0); if (at.length) w = w.slice(0, Math.min.apply(null, at)); }
     else if (w.indexOf(' · ') > 0 && /^\d+(?:\.\d+)?[kM] · /.test(w)) w = w.slice(0, w.indexOf(' · '));
     const u = ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).unit || '';
     return /^[−+-]?\d[\d.,]*$/.test(w) && u ? w.replace(/^-/, '−') + ' ' + u : /^\d+(?:\.\d+)?[kM]$/.test(w) ? w + ' points' : w;

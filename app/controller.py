@@ -10701,6 +10701,7 @@ class Controller:
         except Exception as e:
             self._results[m] = None
             self.error = f"Couldn't analyse {rid} again: {_failed_words(e)}"
+            self._to_file("error", f"Couldn't analyse {rid} again: {type(e).__name__}: {e}")   # (the detail, in the app's log file)
 
     def _analysis_settings(self, m: str, rid: str) -> dict:
         """The run's own acquisition settings (its Project page too: the rated output, load and device it was made with,
@@ -11030,6 +11031,7 @@ class Controller:
             res = E.ANALYSE[m](raw, snap)
         except Exception as e:
             err = f"Couldn't analyse {rid} again: {_failed_words(e)}"
+            self._to_file("error", f"Couldn't analyse {rid} again: {type(e).__name__}: {e}")   # (the detail, in the app's log file)
         finally:
             with self.lock:
                 if self._analysing_token.get(m) == token:     # (only its own request clears it)

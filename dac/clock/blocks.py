@@ -1513,7 +1513,7 @@ def gate(sigma_s: float, predicted_s: float, blocks: int, freq_hz: float, *, fig
     # the excess stands on one block's predicted scatter, the footing of [design 8.4]'s figure; sigma's own
     # expectation on a clean clock is that scatter times sqrt(kept / blocks) [design errata E16], printed beside it
     k = float(blocks - 1) if kept is None else float(kept)
-    clean = f" (a clean clock's σ here: about {_t(one * math.sqrt(k / blocks))})" if k > 0 and math.isfinite(one) \
+    clean = f"; a clean clock's σ here: about {_t(one * math.sqrt(k / blocks))}" if k > 0 and math.isfinite(one) \
         else ""
     clock = (f"{CLOCK_LABEL}: σ {_t(sigma)}, leakage {_text.db(lk, 'dBc')} at {_text.num(f, 'Hz')}; "
              f"an excess of {_t(excess)}, taken in power, over the {_t(one)} the tone's level and noise predict for one block{clean}")

@@ -86,11 +86,11 @@
   // page's, or worked out when the step runs), with × to leave it to the page or the defaults again
   const crLabel = (lbl, topic, g, k) => {
     const t = cr.tag(g, k);
-    return `<div class="row-label${t ? ' cr-' + t.cls : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + lbl.toLowerCase()) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}`
+    return `<div class="row-label${t ? ' cr-' + t.cls : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || QA.about(lbl)) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}`
       + (t && t.unset ? `<button type="button" class="cr-unset" data-act="creator-unset" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="${esc(t.unset)}" aria-label="${esc(t.unset)}">×</button>` : '') + '</div>';
   };
   const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st, g, k));
-  const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || 'About ' + lbl.toLowerCase()) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null) : ''}</div>`;
+  const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || QA.about(lbl)) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null) : ''}</div>`;
   // A changed setting's tag, a word or two: whether the readings on show use it, as the app says of that setting
   // (changes' kind and inReadings: a run shown as measured draws some settings with today's at once). On a measurement's
   // page: the next run (a held live view's every change), the readings, or not yet; on another page, a setting some
@@ -421,7 +421,10 @@
     const modeOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ to the device, its output back to IN+, terminators on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT− to the device, its + and − back to IN+ and IN−' },
       { v: 'Mixed', label: 'Mixed', tip: 'Outputs and inputs wired differently: set each on the Signal path page' }];
-    const wiringHint = w.mixed ? 'Outputs ' + w.out + ', inputs ' + w.in + ': set each end on the Signal path page.' : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−; OUT− open.';
+    // (a DAC fed digitally plays nothing from the analyzer's outputs: the DAC's outputs to the inputs, and the outputs only
+    // for the pages the analyzer itself plays)
+    const digiHint = (bal) => 'A DAC run: the DAC’s ' + (bal ? '+ and − to IN+ and IN−' : 'output to IN+, a terminator on IN−') + ', nothing from OUT. Pages the analyzer plays: ' + (bal ? 'OUT+ and OUT− to the device, its + and − back.' : 'OUT+ to the device, its output back to IN+.');
+    const wiringHint = w.mixed ? 'Outputs ' + w.out + ', inputs ' + w.in + ': set each end on the Signal path page.' : QA.isDigital(S) ? digiHint(w.bal) : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−; OUT− open.';
     // (a page that plays nothing, listening only: the inputs' wiring alone, never the outputs' to the device)
     const listenHint = w.mixed ? 'Inputs ' + w.in + ': nothing plays from the outputs.' : w.balIn || w.bal ? 'The device’s + and − to IN+ and IN−; nothing plays from the outputs.' : 'The device’s output to IN+, a terminator on IN−; nothing plays from the outputs.';
     const listenOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'The device’s output to IN+, terminators on IN−' },
@@ -535,7 +538,7 @@
     };
     const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
     const outLimit = outPin - 0.5 + (w.bal ? 6.0206 : 0) - pad;      // the most the analyzer can give the device (engine.output_limit_dbv)
-    return { w, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
+    return { w, digiHint, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
   }
 
   // -- a DAC fed codes [design 12.2, 12.7]: the dac group's panels -------------------------------------------------------------
@@ -797,7 +800,7 @@
           .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to the FFT On.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
-            [R.inp('thd', 'hFrom', 'Harmonic group, from H', '', 'harm_groups'), R.inp('thd', 'hTo', 'to H', '', 'harm_groups', 'The Even, odd and group tile sums H' + T.hFrom + ' to H' + T.hTo + ' as its group.'),
+            [R.inp('thd', 'hFrom', 'Harmonic group, from H', '', 'harm_groups'), R.inp('thd', 'hTo', 'to H', '', 'harm_groups', 'The Even, odd and group card sums H' + T.hFrom + ' to H' + T.hTo + ' as its group.'),
           R.seg('thd', 'harm', 'Harmonics counted', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', harmHint),
               R.seg('thd', 'thdUnit', 'THD and THD+N in', ['dB', '%'], 'thdunit', ex === null ? 'Valve gear and loudspeakers are usually quoted in percent, solid-state electronics in dB.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
               R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
@@ -850,7 +853,7 @@
           ...(() => {
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;
             return [R.seg('fr', 'cal', 'Calibration', ['Off', 'On'], 'fr_cal', cal ? 'Stored from ' + cal.runId + ', ' + (cal.created || '').slice(0, 16).replace('T', ' ') + ' at ' + (cal.rate / 1000) + ' kHz' + (F.cal === 'On' ? ': taken out of every response.' : '.') : F.cal === 'On' ? 'Nothing stored yet: measure the path without the device, then store that run.' : 'A stored response of the path alone, taken out of every measurement.', F.cal === 'On' && !cal ? 'warn' : ''),
-              `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response on show becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Forget it', 'fr-cal-clear') : ''}</div></div>`,
+              `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response shown becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Forget it', 'fr-cal-clear') : ''}</div></div>`,
               R.seg('fr', 'target', 'Read against', [{ v: 'Flat', label: 'Flat' }, { v: 'RIAA', label: 'The RIAA curve' }, { v: 'RIAA + IEC 7950 µs', label: 'RIAA + IEC 7950 µs' }], 'fr_target', F.target === 'RIAA' ? 'A phono stage: the RIAA playback curve is taken out, and what is left is how far the stage is from it.' : String(F.target || '').indexOf('RIAA + IEC') === 0 ? 'A phono stage built to the IEC amendment: the RIAA curve with its 20 Hz replay pole is taken out, and what is left is how far the stage is from it.' : 'The response as it is.'),
               R.seg('fr', 'corr', 'Correction curve', ['Off', 'On'], 'fr_curve', cv ? cv.name + ': ' + cv.points.length + ' points, ' + QA.hzShort(cv.points[0][0]) + ' to ' + QA.hzShort(cv.points[cv.points.length - 1][0]) + (cv.points[0].length > 2 ? ', with phase' : '') + (F.corr === 'On' ? ': taken out of every response.' : '.') : F.corr === 'On' ? 'No curve yet: import one.' : 'The known response of a probe, pad or microphone, from a file.', F.corr === 'On' && !cv ? 'warn' : ''),
               ...(F.corr === 'On' ? [R.seg('fr', 'corrOn', 'Correction curve on', ['Both inputs', 'IN L', 'IN R'], 'fr_curve', F.corrOn === 'IN L' || F.corrOn === 'IN R' ? 'Taken out of ' + F.corrOn + ' alone: the input whose path holds the probe or microphone.' : rel ? 'On both inputs it cancels in L over R: choose the input whose path it belongs to.' : 'Taken out of both inputs.', rel && F.corrOn !== 'IN L' && F.corrOn !== 'IN R' ? 'warn' : '')] : []),
@@ -970,7 +973,7 @@
         // a loudspeaker driver's parameters (the Driver tiles): each optional, 0 until typed
         panel('Driver', 'ts', [R.inp('imp', 'mass', 'Added mass', 'g', 'ts', +I.mass > 0 ? 'This is the added-mass run: paired with the free-air run before it for Vas, Mms and Cms.' : 'Free air. For Vas, a second run with a mass stuck to the cone, its weight typed here.'),
           R.inp('imp', 'sd', 'Cone area, Sd', 'cm²', 'ts', (+I.sd > 0 ? '' : 'For Vas; 0 until typed. ') + 'π r², r to the middle of the surround.'),
-          R.inp('imp', 're', 'DC resistance, measured', 'Ω', 'ts', +I.re > 0 ? 'Taken as Re.' : '0: Re is the lowest |Z| on the curve, a little high. A meter’s reading is exact.')]),
+          R.inp('imp', 're', 'DC resistance, measured', 'Ω', 'ts', +I.re > 0 ? 'Taken as Re.' : '0: Re is the lowest |Z| on the curve, a little high. A meter’s reading is closer.')]),
         panel('Display', 'display', [R.seg('imp', 'view', 'Show', ['Impedance', 'Phase', 'R and X'], 'imp_view', { Impedance: '|Z| in ohms, log scale.', Phase: 'Positive: inductive. Negative: capacitive.', 'R and X': 'Resistance solid, reactance dashed.' }[I.view]),
           R.sel('imp', 'smooth', 'Smoothing', [{ v: 'None', label: 'None' }, { v: '48', label: '1/48 octave' }, { v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '6', label: '1/6 octave' }, { v: '3', label: '1/3 octave' }], 'smooth', ''),
           R.seg('imp', 'rin', 'The analyzer’s input across the part', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin', 'IN R+ to ground: 100 kΩ, taken off the reading.')]),
@@ -1027,7 +1030,7 @@
       return [
         panel('Listen', 'pop', [R.inp('pop', 'duration', 'Listen for', 's', 'pop', 'Press Run, then switch the device on or off within this time.'),
           R.seg('pop', 'range', 'Range, dBV: the largest sine before clipping', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
-            (pk > 56 ? 'Reads peaks beyond the ±56 V (peak and DC together) the inputs may see.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V.') + ' Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
+            (pk > 56 ? 'Its scale reaches ±' + m(pk, 0) + ' V, beyond the ±56 V (peak and DC together) the inputs are rated for: keep the pop within ±56 V.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V; the inputs are rated for ±56 V (peak and DC together).') + ' Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
           R.txt('Plays', 'Nothing: the outputs stay off', 'var(--text-2)', 'pop')].concat(c.wiringRows(true))),
         panel('Graph', 'pop_view', [R.seg('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view', X.view === 'The pop' ? '50 ms before the largest peak to 250 ms after, sample by sample.' : 'Everything recorded, as an envelope.'),
           R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
@@ -1331,7 +1334,7 @@
       const dut = s.dut === 'none' ? (w.bal && w.balIn ? 'None: four cables, each output leg to the input leg of the same name' : 'None: OUT L+ to IN L+ and OUT R+ to IN R+, terminators on IN−')
         : [s.device || 'A device', s.tubes, s.model].filter(Boolean).join(' · ');
       return [
-        panel('Wiring', 'wiring', [R.seg('path', 'mode', 'Both ends', c.modeOpts, 'wiring', w.mixed ? 'Outputs and inputs wired differently: set each below.' : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−.')], [w.mixed ? 'Mixed' : S.path.mode, 'var(--accent-weak)', 'var(--accent)']),
+        panel('Wiring', 'wiring', [R.seg('path', 'mode', 'Both ends', c.modeOpts, 'wiring', w.mixed ? 'Outputs and inputs wired differently: set each below.' : QA.isDigital(S) ? c.digiHint(w.bal) : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−.')], [w.mixed ? 'Mixed' : S.path.mode, 'var(--accent-weak)', 'var(--accent)']),
         panel('Outputs', 'generator', [w.mixed ? R.seg('path', 'out', 'Outputs wired', ['Unbalanced', 'Balanced'], 'wiring') : R.txt('Wired', (w.bal ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'wiring'),
           R.seg('path', 'chan', 'Channels that play', ['Left', 'Right', 'Both'], 'channels'),
           R.txt('Level & distortion plays', QA.isDigital(S) ? 'nothing from the analyzer: the DAC plays its own signals' : S.thd.wave !== 'Sine' ? 'nothing: listen only' : ((dr) => (dr && !dr.err ? QA.hzShort(S.thd.freq) + ' for ' + dr.text + ' out, the generator set from the gain read first'

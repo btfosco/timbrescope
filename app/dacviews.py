@@ -506,19 +506,28 @@ def _unit_of(key: str) -> str:
     return got[1] if got else ""
 
 
+_KEY_WORDS = {"db": "dB", "dbc": "dBc", "dbv": "dBV", "dbu": "dBu", "dbfs": "dBFS", "dbr": "dBr", "hz": "Hz", "khz": "kHz",
+              "thd": "THD", "thdn": "THD+N", "snr": "SNR", "enob": "ENOB", "imd": "IMD", "vfs": "V at full scale", "dsd": "DSD",
+              "pcm": "PCM", "dop": "DoP", "rms": "RMS", "fft": "FFT", "lsb": "LSB", "hf": "high-frequency", "ppm": "ppm"}
+
+
 def _key_name(key: str, top: bool = False) -> str:
     """A record key in words, its unit's word dropped (the unit follows the figure): "warmupMin" reads "warmup",
     "framesPlayed" "frames played"; a word with capitals or figures in it (L2, DAC) is kept as it is."""
     if key in _KEY_NAMES:
         name = _KEY_NAMES[key]
+    elif re.fullmatch(r"hf(\d+)to(\d+)", str(key)):    # (a band by its ends in kHz: "hf40to100")
+        a, b = re.fullmatch(r"hf(\d+)to(\d+)", str(key)).groups()
+        name = f"{a} kHz to {b} kHz"
     else:
         k = str(key)
         got = _suffix(k)            # a unit's word is dropped whether the unit comes from the table or the suffix
         if got:
             k = k[:-len(got[0])]
         words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", k).replace("_", " ").split()
-        name = " ".join(w if (sum(c.isupper() for c in w) > 1 or any(c.isdigit() for c in w) or len(w) == 1)
-                        else w.lower() for w in words) or str(key)
+        # (a unit or a reading's name among its words as it is written: dB, dBc, Hz, THD+N; never "db" or "thd")
+        name = " ".join(_KEY_WORDS.get(w.lower()) or (w if (sum(c.isupper() for c in w) > 1 or any(c.isdigit() for c in w) or len(w) == 1)
+                        else w.lower()) for w in words) or str(key)
     return (name[:1].upper() + name[1:]) if top else name
 
 
@@ -557,12 +566,17 @@ def _flat(v: Any, key: str = "", unit: str = "") -> Optional[str]:
         f = _finite(v)
         return _figure(f, unit) if f is not None else None
     if isinstance(v, str):
+        m = re.fullmatch(r"(int|float)(\d+)", v.strip())
+        if m:                                          # (a sample format's code in words: "int24" is 24-bit integer)
+            return f"{m.group(2)}-bit {'integer' if m.group(1) == 'int' else 'floating point'}"
         return _words(v)
     if isinstance(v, dict):
         if isinstance(v.get("words"), str) and v["words"].strip():
             return _words(v["words"])
         bits = []
         for k, x in v.items():
+            if str(k) == "key" and v.get("label"):     # (a reading's key beside its label: the label names it)
+                continue
             # a channel's entry, or a band's named by its frequencies ("20-50k"), is in the unit of the whole
             inherit = str(k) in _CHANNEL_KEYS or (bool(re.match(r"\d", str(k))) and not _unit_of(str(k)))
             own = _CHILD_UNITS.get(key, {}).get(str(k))
@@ -1133,13 +1147,14 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
 def _repeat_words(v: dict) -> str:
     """A reading read again (an earlier record's "repeat": its label, unit and each reading by channel), as a person
     reads it: "THD+N, 4 readings: L −115.55, −115.58 dB; R −115.57, −115.58 dB". "" where it holds none."""
-    rs = [r for r in v.get("readings") or [] if isinstance(r, dict) and _finite(r.get("value")) is not None]
+    rs = [r for r in v.get("readings") or [] if isinstance(r, dict)]
     if not rs:
         return ""
     unit = str(v.get("unit") or "")
     by = {}
-    for r in rs:
-        by.setdefault(str(r.get("channel") or ""), []).append(T.num(float(r["value"]), "", n=5).strip())
+    for r in rs:                                       # (every reading kept, one with no figure as "—": none left out)
+        x = _finite(r.get("value"))
+        by.setdefault(str(r.get("channel") or ""), []).append(T.num(float(x), "", n=5).strip() if x is not None else "—")
     each = "; ".join((f"{c} " if c else "") + ", ".join(xs) + (f" {unit}" if unit else "") for c, xs in by.items())
     return f"{v.get('label') or 'The reading'}, {len(rs)} readings: {each}"
 
@@ -1159,9 +1174,10 @@ def _header_words(v: dict) -> str:
         if x.get("checkOk") is not None:
             bits.append("its header's check held" if x["checkOk"] else "its header's check failed")
         m = [_finite(a) for a in x.get("marginsDb") or []]
-        m = [a for a in m if a is not None]
-        if m:
-            bits.append(f"its smallest margin {T.num(min(m), 'dB')}")
+        if m:                                          # (every margin, the smallest first named: none left out)
+            ok = [a for a in m if a is not None]
+            bits.append((f"its smallest margin {T.num(min(ok), 'dB')}, " if ok else "") + "its margins "
+                        + ", ".join(T.num(a, "dB") if a is not None else "—" for a in m))
         if x.get("inverted"):
             bits.append("read inverted")
         if x.get("words"):
@@ -1174,7 +1190,12 @@ def _header_words(v: dict) -> str:
 _PARAM_WORDS = {"offset_lsb": lambda v: f"offset {v} LSB", "record_s": lambda v: f"record {v} s",
                 "under_tone": lambda v: "under a tone" if v == "True" else "alone",
                 "hi_hz": lambda v: f"up to {v} Hz", "lo_hz": lambda v: f"from {v} Hz",
-                "periodic": lambda v: "periodic" if v == "True" else "not periodic"}
+                "periodic": lambda v: "periodic" if v == "True" else "not periodic",
+                "offset": lambda v: "on an offset" if v == "True" else "no offset",
+                "name": lambda v: __import__("app.dacsource", fromlist=["part_words"]).part_words("pair:" + v)[len("Two tones, "):]}
+_SIGNAL_KINDS = {"lowbits": "low bits", "pair": "two tones", "lowtone": "low-level tone", "sublsb": "tone under one LSB",
+                 "ratecheck": "rate check", "jtest": "J-test", "sigmod": "signal modulation tone", "staircase": "staircase",
+                 "toggle": "toggled bits", "multitone": "multitone", "polarity": "polarity"}
 
 
 def _signal_words(desc: str, notes: Sequence[str]) -> str:
@@ -1185,13 +1206,18 @@ def _signal_words(desc: str, notes: Sequence[str]) -> str:
         v = v.strip()
         if k in _PARAM_WORDS:
             return _PARAM_WORDS[k](v)
+        toks = k.split("_")
+        if len(toks) > 1 and toks[-1].lower() in _KEY_WORDS:   # (a unit's code at the key's end: after the figure)
+            return f"{' '.join(toks[:-1])} {v} {_KEY_WORDS[toks[-1].lower()]}".strip()
         return f"{k.replace('_', ' ')} {v}".strip()
 
     def one(m: "re.Match") -> str:
         # (each "key value" of the bracket, several of them where the description keeps several)
         return "(" + ", ".join(each(kv) for kv in m.group(1).split(", ")) + ")"
     desc = re.sub(r"\(((?:[a-z]+(?:_[a-z]+)* [^(),]*)(?:, [a-z]+(?:_[a-z]+)* [^(),]*)*)\)",
-                  lambda m: one(m) if "_" in m.group(1) or re.match(r"(?:hi_hz|lo_hz|periodic) ", m.group(1)) else m.group(0), desc)
+                  lambda m: one(m) if "_" in m.group(1) or re.match(r"(?:hi_hz|lo_hz|periodic|name|offset) ", m.group(1)) else m.group(0), desc)
+    # (a signal's kind by its name, never the generator's code: "lowbits" is low bits, "pair" two tones)
+    desc = re.sub(r"^([a-z]+)(?=,)", lambda m: _SIGNAL_KINDS.get(m.group(1), m.group(1)), desc)
     if any(str(x).startswith("Undithered whatever the spec asks") for x in notes):
         desc = desc.replace(", TPDF dither,", ", undithered,")
     return desc

@@ -113,7 +113,7 @@ PILOT_ONSET_OVER_DB = 20.0
 # it alone, saved before files carried a closing pilot, is not read again by it
 HEADER_PILOT_ALONE_SOURCE = "pilots: the file's header pilot (4.3)"
 HEADER_PILOT_ALONE_WORDS = ("Timed by the file's header pilot alone (a record taken before test files carried a "
-                            "closing pilot): the header's pilot alone can't bound the DAC's drift over the part (8.5).")
+                            "closing pilot): the header's pilot alone can't bound the DAC's drift over the part.")
 # [design 8.5], alignment by cross-correlation: the lag is looked for this far either side of where the stream's frame
 # count puts the capture (a device's latency is well under it), over at most ALIGN_MAX_S of the capture.
 ALIGN_MOST_S = 0.25

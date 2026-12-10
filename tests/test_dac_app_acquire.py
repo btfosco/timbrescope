@@ -752,7 +752,7 @@ def test_notes_on_parts_that_play_otherwise_than_named():
     notes = DS.plan_notes("jtest", s, DS.plans("jtest", s))
     assert notes == [DS.MOVED_WORDS.format(part="hi:20000", got="19845 Hz", want="20000 Hz", rate="44100 Hz")]
     notes = DS.plan_notes("dac", s, DS.plans("dac", s))
-    assert any("n1 and n ask whether the path keeps 15 bits" in n for n in notes)
+    assert any("the two dithered word-length parts ask whether the path keeps 15 bits" in n for n in notes)
     assert DS.plan_notes("dac", _settings(), DS.plans("dac", _settings())) == []
 
 

@@ -740,7 +740,7 @@ UNNAMED_CHECKS.update({
             (re.compile(r"^IN [LR]: little of the noise played came back"), "gen.little_back", "little-back"),
             (re.compile(r"^The recovery after the burst couldn't be read"), "gen.recovery_unread", "recovery-unread"),
             (re.compile(r"^The device hadn't settled before the next burst"), "gen.recovery_unsettled", "recovery-unsettled"),
-            (re.compile(r"^ANSI S3\.22's criteria "), "gen.ansi", "ansi-step"), _STOP),
+            (re.compile(r"^(?:ANSI S3\.22's criteria|The criteria of ANSI S3\.22) "), "gen.ansi", "ansi-step"), _STOP),
     "maxout": (_CLIP, (re.compile(r"^IN [LR]: at [\d.]+ Hz the gain had fallen "), "maxout.compressed", "gain-fell"),
                (re.compile(r"^IN [LR]: at [\d.]+ Hz THD's floor \("), "maxout.floor", "thd-floor"),
                (re.compile(r"^IN [LR]: at [\d.]+ Hz THD read .+ but its floor there"), "maxout.near_floor", "thd-near-floor"),
@@ -877,7 +877,7 @@ def level_name(level: Optional[float], fmt: Optional[str] = "pcm") -> str:
         return "digital zero"
     unit = "dB SA-CD" if str(fmt or "").lower() == "dsd" else "dBFS"
     v = round(float(level), 2) + 0.0
-    return _text.minus(f"{v:g}") + " " + unit
+    return ("+" if v > 0 else "") + _text.minus(f"{v:g}") + " " + unit      # (a level over full scale with its sign: "+3.1 dB SA-CD")
 
 
 def stimulus(name: str, part: Any, l1_dbfs: Optional[float]) -> Dict[str, Any]:
@@ -1225,7 +1225,7 @@ REASONS = {
     "no-reference": _r("missing", "no maker's figure", "The maker's full-scale output was not given.", "",
                        "Give the maker's full-scale output on the DAC page."),
     "no-l2-now": _r("missing", "no level this run", "This run has no full-scale output to hold against earlier runs.",
-                    "This run gives no L2 at L1 to hold against the earlier run's."),
+                    "This run gives no full-level output to hold against the earlier run's."),
     "no-tone-sent": _r("missing", "no tone sent", "No tone was sent on this channel.", "No tone was sent on this channel."),
     "averaged": _r("missing", "averaged, not split", "Read by averaging its periods, not harmonic by harmonic.",
                    "The signal was read by averaging its periods, not as lines."),
@@ -1240,7 +1240,7 @@ REASONS = {
     "off-bin": _r("missing", "tone off an FFT bin", "Synchronous averaging needs the tone on an FFT bin.",
                   "Synchronous averaging needs the tone on an FFT bin.", "Turn Round to the FFT on."),
     "l1-moved": _r("missing", "maximum level moved", "The maximum usable level differs from the earlier run's.",
-                   "L1 differs from the earlier run's, and no gain at a linear drive was given."),
+                   "The maximum usable level differs from the earlier run's, and no gain at a linear drive was given."),
     "channel-unseen": _r("missing", "channel not seen", "A channel did not stand clear of the noise.",
                          "A channel was not seen over the noise."),
     # not checked: the recording was unusable
@@ -2135,7 +2135,7 @@ REASONS.update({
     "recovery-unsettled": _r("inconclusive", "not settled in time", "The device had not settled before the next burst.",
                              "Not settled before the next burst: recovery, release and compression read short.",
                              "Lengthen the period between bursts."),
-    "ansi-step": _r("noted", "another step", "ANSI S3.22's criteria applied to another step than its own."),
+    "ansi-step": _r("noted", "another step", "The criteria of ANSI S3.22 applied to another step than its own."),
     "gain-fell": _r("inconclusive", "gain fell first", "The gain fell before the distortion reached the target.",
                     "The gain fell before the distortion reached the target: the maximum is at most the figure.",
                     "Set a lower target, where the gain holds, then measure again."),

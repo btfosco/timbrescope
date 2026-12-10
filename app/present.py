@@ -247,7 +247,7 @@ _CITED = re.compile(r"\s*\((?:(?:clauses? |section |design )(?:\d+(?:\.\d+)*[a-z
 _CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*")
 # a clause number at the end of a bracket ("(it has not been characterised, 7.6)"), and one naming a thing ("the 6.7.3
 # toggle"): left out, the words round it kept
-_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?" + _SEC + r"(?=\))")
+_CITED_TAIL = re.compile(r",\s(?:clauses?\s)?(?:" + _SEC + r"|SB [A-Z](?:\.\d+)*)(?=\))")
 _NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))" + _SEC3 + r" (?=[a-z])")
 # a section owning what follows a figure ("read after 9.2's 50 kHz low-pass"): said as "the"
 _SECTION_OWNS = re.compile(r"\b" + _SEC + r"'s (?=\d)")
@@ -266,7 +266,9 @@ _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 
 # a design section or a check's code where the words name a thing: said as the thing (the record itself keeps them)
-_SECTION_WORDS = ((re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"),
+_SECTION_WORDS = ((re.compile(r"\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run"),
+                   "The comparison through a low-pass, required for DSD, was not made in this run"),
+                  (re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"),
                    "The comparison through a low-pass is required for DSD"),
                   (re.compile(r"\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)"), "The comparison through a low-pass is required for DSD"),
                   (re.compile(r"\bK3 for DSD: not shown \(no low-pass comparison in this run\)"),
@@ -275,7 +277,9 @@ _SECTION_WORDS = ((re.compile(r"\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optio
                   (re.compile(r"\(" + _SEC + r" does not measure its response"), "(the characterisation does not measure its response"),
                   (re.compile(r"\b" + _SEC + r" does not measure its response"), "the characterisation does not measure its response"),
                   (re.compile(r"(?<=Departures), " + _SEC), ""),
-                  (re.compile(r"(?:(?<=^)|(?<=from ))" + _SEC + r": (?=[A-Za-z])"), ""),
+                  (re.compile(r"\bK3 for DSD: not shown: "), "The comparison through a low-pass, required for DSD: not shown: "),
+                  (re.compile(r"^" + _SEC + r": (?=[A-Za-z])"), ""),
+                  (re.compile(r"(?<=from )" + _SEC + r": (?=[A-Za-z])"), "the standard: "),
                   (re.compile(r"\breason not recorded: (?=The comparison through a low-pass)"), ""),
                   (re.compile(r"\bit stays: the DAC's own\b"), "it stays as the profile changes"))
 
@@ -290,13 +294,42 @@ def public(text: str) -> str:
     return _CODE.sub("", _CLAUSE_OF.sub("the standard", _NAMED_BY.sub("", t)))
 
 
+# The rows of a run's record that hold a person's own words or a name the system gave (a device's, a player's, the
+# computer's, what the DAC shows, what was typed of it): their words are never put through the list above, so that
+# "fw (5.1.3)" or "macOS (15.2)" stays as it was written. The window holds the same list (P.TYPED_ROWS).
+TYPED_ROWS = ("Device", "The device's identifier", "Player, as the user names it", "The DAC's supply", "The computer",
+              "System version", "The device's connection", "Rate the DAC shows", "Format the DAC shows", "Volume as set",
+              "What the DAC shows and how it is set", "What the DAC shows and how it is set (the DAC's settings)",
+              "Volume as set (the DAC's settings)", "Answers", "The DAC's settings")
+# (and the keys whose whole value is such words: "The DAC, as this run played it", a run's or a project's name and note)
+_TYPED_KEYS = ("asPlayed", "note", "name" + "Typed")
+
+
+_LIMITED_SAID = re.compile(r" \([LR]\) is limited by the (?:analyzer|test signal)\b")
+_BY_METHOD = re.compile(r"\s*\(by the method of AES17[^()]*\)")
+
+
 def _public(v: Any, key: str = "") -> Any:
     if isinstance(v, str):
         return v if key in _KEEP else public(v)
     if isinstance(v, dict):
-        return {k: _public(x, k) for k, x in v.items()}
+        return {k: (x if k in _TYPED_KEYS else _public(x, k)) for k, x in v.items()}
     if isinstance(v, list):
-        return [_public(x, key) for x in v]
+        if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
+            return [v[0]] + list(v[1:])                # (a row of a person's words: as written)
+        out = [_public(x, key) for x in v]
+        # (one reading said once: a check's own copy of a reading, "Idle channel noise (L) is limited by the analyzer:
+        # …", beside the reading itself by its method's name with the same figure, is the same sentence)
+        if any(isinstance(x, str) and _LIMITED_SAID.search(x) for x in out):
+            seen, kept = set(), []
+            for x in out:
+                k = _BY_METHOD.sub("", x) if isinstance(x, str) and _LIMITED_SAID.search(x) else None
+                if k is not None and k in seen:
+                    continue
+                seen.add(k)
+                kept.append(x)
+            out = kept
+        return out
     return v
 
 
@@ -731,6 +764,9 @@ def _analogue_check(i: int, c: Dict[str, Any], meas: Optional[str] = None) -> Di
         cid, why = NM.unnamed_check(meas, c)
         if cid is not None:
             c = dict(c, reason=c.get("reason") or why, affects=c.get("affects") or UNNAMED_AFFECTS.get(cid, []))
+        elif re.match(r"The input clipped\b", str(c.get("text") or "")):
+            # (any other page's clipped input, kept without an id: named as the check it is, nothing it touches added)
+            cid, c = "run.clipped", dict(c, reason=c.get("reason") or "clipped")
     if cid == "sweep.stopped" and str(c.get("text") or "").startswith("Stopped during the noise floor"):
         c = dict(c, reason="floor-stopped")              # (kept before the floor's stop had a reason of its own)
     verdict = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
@@ -899,10 +935,11 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
         title = _section_title(sec.get("title") or "")
         record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
                                            if NM.family(sec.get("title") or "")[0] else {}),
-                       "rows": [[_RECORD_KEYS.sub("", _by_name(str(x), named)) if i or not str(row[0]).startswith("Procedures whose parts")
+                       "rows": [[str(x) for x in row] if str(row[0]).strip() in TYPED_ROWS else   # (a person's words, as written)
+                                [_RECORD_KEYS.sub("", _by_name(str(x), named)) if i or not str(row[0]).startswith("Procedures whose parts")
                                  else str(x) for i, x in enumerate(row)] if not str(row[0]).startswith("Procedures whose parts") else
                                 [row[0], "; ".join(SECTION_PLAIN.get(p.strip(), p.strip()) for p in str(row[1]).split(";"))] + list(row[2:])
-                                for row in sec.get("rows") or [] if str(row[0]) != "The device's identifier"],   # (its name says it)
+                                for row in sec.get("rows") or []],
                        "notes": [_by_name(_glitch_said(str(x), named, ranges), named) for x in sec.get("notes") or []]})
     # (a signal's row opens with its kind, "zero", which is also the dithered part's code: each said as its own part)
     pnames = [x["name"] for x in stimuli]
@@ -1110,7 +1147,7 @@ def _dac_stimuli(tests: Dict[str, Any], l1: Optional[float], record: Dict[str, A
     for part, t in tests.items():
         lvl = (t or {}).get("level")
         spec = ((sig.get(part) or {}).get("spec")) or {}
-        fmt = spec.get("fmt") or "pcm"
+        fmt = spec.get("fmt") or ("dsd" if str(part).startswith("dsd:") else "pcm")    # (a DSD part by its code where no spec was kept)
         kind = spec.get("kind")
         what = "" if kind in (None, "sine") else ", " + str(kind).replace("-", " ").replace("_", " ")
         ref = (t or {}).get("reference") or "L1"
@@ -1316,8 +1353,29 @@ def _one_why(f: Dict[str, Any]) -> str:
 WORD_CODES = ("floor", "square", "slow", "wide", "impulse", "staircase", "trunc", "left", "right", "n")   # ("n": the dither check's N + 1 tone, a letter of its formulas too)
 
 
+_PAIR_SAID = re.compile(r"\b(?:(?P<the1>the )?pair “?(?P<named>hf|mod)”?(?![\w-])|(?<![\w:-])(?P<bare>hf|mod)(?= [<>≤≥] )|"
+                        r"(?P<the2>the )?pair (?P<pair>\d[\d.]*k?-\d[\d.]*k?)(?![\w-])|(?<![\w:-])(?P<code>60-7k|19-20k|700-1700)(?![\w-]))")
+
+
+def _pair_said(m: "re.Match") -> str:
+    """An intermodulation pair's code in a record's words, as the pair it is ("pair 19-20k": "the pair of 19 kHz and
+    20 kHz"; "pair hf": "the high-frequency pair")."""
+    from . import dacsource as DS
+
+    def tones(code: str) -> str:
+        return DS.part_words("pair:" + code)[len("Two tones, "):]
+    if m.group("named"):
+        return ("the " if m.group("the1") else "") + tones(m.group("named"))
+    if m.group("bare"):
+        return tones(m.group("bare"))
+    if m.group("pair"):
+        return ("the pair of " if m.group("the2") else "pair of ") + tones(m.group("pair"))
+    return tones(m.group("code"))
+
+
 def _by_name(text: str, named: Dict[str, str]) -> str:
     """A record's name with each part's code put as the stimulus it played ("t1 one range up": "−1 dBFS one range up")."""
+    text = _PAIR_SAID.sub(_pair_said, str(text))
     if any("-" in c for c in named):               # (a code as the record's words print it, its minus sign U+2212)
         named = dict(named, **{c.replace("-", MINUS): n for c, n in named.items() if "-" in c and c.replace("-", MINUS) not in named})
     codes = sorted(named, key=len, reverse=True)
@@ -1394,9 +1452,8 @@ def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Di
             # (each class as the record counts it: "10 could not show a slip of one frame; 3 could show no slip at all")
             parts = [x.strip().rstrip(".") for x in words.split(";")[1:]
                      if re.match(r"\s*\d+ (?:could not show|could show no slip|are not judged)", x)]
-            # (its cell short: "10 could not show one frame, 3 could show none", never a bare "3 none")
-            short = [re.sub(r" could not show a slip of one frame$", " could not show one frame",
-                            re.sub(r" could show no slip at all$", " could show none", x)) for x in parts]
+            # (its cell short: "10 could not show one frame, 3 could show no slip at all", never a bare "3 none")
+            short = [re.sub(r" could not show a slip of one frame$", " could not show one frame", x) for x in parts]
             cell = ", ".join(short) if parts else "no break shown"
             why = f"No break in {ok_} of {of} records; " + "; ".join(parts) + "." if parts else ""
             return {"cell": cell, "whyWords": why, "do": do}
@@ -1468,7 +1525,10 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
     def stim_of(part: Optional[str]) -> Optional[str]:
         if part not in tests:
             return None
-        return NM.level_name((tests[part] or {}).get("level"), ((sig.get(part) or {}).get("spec") or {}).get("fmt"))
+        t = tests[part] or {}
+        fmt = ((sig.get(part) or {}).get("spec") or {}).get("fmt") or (
+            "dsd" if str(t.get("unit") or "").endswith("SA-CD") or str(part).startswith("dsd:") else "pcm")
+        return NM.level_name(t.get("level"), fmt)
 
     out = []
     seen = set()
@@ -1566,6 +1626,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             if check_page and reason == "not-measured" and short_set and fam in SHORT_SET_SKIPS:
                 reason = "not-played"                   # (the shorter set of path checks chosen: not played, no fault)
             item.update(_said(NM.describe(fam, word, reason, reasons)))
+            if reason == "not-played":                  # (one word for it everywhere on the page: not played, never "not checked")
+                item.update({"labelWord": "not played", "cell": "with the shorter set of checks"})
             if item["label"] == "unrecorded" and recorded:
                 item.update(_said(NM.describe_unreasoned(word)))
             if check_page:
@@ -2011,8 +2073,9 @@ def played_by(res: Optional[Dict[str, Any]]) -> Dict[str, str]:
                                                                       "and the DAC"}
     if route == "Audio device":
         name = str(device or "the audio device")
-        # (the device may be the DAC or feed one: both said, as on the other pages)
-        return {"what": f"this computer's output to {name}", "look": f"{name}, its cable and the DAC"}
+        # (the device may be the DAC or feed one: both said, as on the other pages; a device named as the DAC once)
+        look = f"{name} and its cable" if re.search(r"\bDAC\b", name) else f"{name}, its cable and the DAC"
+        return {"what": f"this computer's output to {name}", "look": look}
     if route == "Analyzer outputs":
         return {"what": "the analyzer's own output", "look": "the cable from the analyzer's output and the DAC"}
     return {"what": "the source", "look": "the source, its cable and the DAC"}

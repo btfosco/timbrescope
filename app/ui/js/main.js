@@ -79,33 +79,82 @@
   // the column): the cell may break between two figures, never past its edge
   // (and a cell of a table of the shared form, the checks', a card's Detail, every reading: its words held whole past its
   // column's edge)
+  // A cell whose words run past its column: the text itself measured (a Range over its words), never a box's decoration
+  // or a child that overhangs on purpose; a cell that hides what overflows cuts its words, and is said too (an
+  // ellipsis is a cut the cell shows, left to the eye)
   QA.cellsOverflow = () => {
     const out = [];
     const past = (c) => {
       const r = c.getBoundingClientRect(); if (!r.width || !r.height || (c.closest && c.closest('.sr'))) return;
-      const cs = getComputedStyle(c); if (cs.overflowX !== 'visible') return;
-      if (c.scrollWidth > c.clientWidth + 1) out.push('runs past its column: “' + c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) + '”');
+      const cs = getComputedStyle(c); if (cs.textOverflow === 'ellipsis') return;
+      if (!document.createRange || !String(c.textContent || '').trim()) return;
+      // (its words alone: each run of text measured, a box or a line drawn in it never counted)
+      const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), t = { left: Infinity, right: -Infinity };
+      let tn;
+      while ((tn = tw.nextNode())) {
+        if (!tn.nodeValue.trim() || (tn.parentElement && tn.parentElement.closest('.sr'))) continue;
+        // (the cell's own words: never those of a table or a box of its own inside it, which scroll or wrap in their own)
+        if (tn.parentElement.closest('td, th, .table-row > *') !== c) continue;
+        let own = true;
+        for (let e = tn.parentElement; e && e !== c; e = e.parentElement) { const x = getComputedStyle(e).overflowX; if (x === 'auto' || x === 'scroll') { own = false; break; } }
+        if (!own) continue;
+        const rg = document.createRange(); rg.selectNodeContents(tn);
+        Array.prototype.forEach.call(rg.getClientRects(), (q) => { if (q.width) { t.left = Math.min(t.left, q.left); t.right = Math.max(t.right, q.right); } });
+      }
+      if (t.right < t.left) return;
+      // (past the cell's own edge: into its padding is still its column)
+      if (t.right > r.right + 1 || t.left < r.left - 1) out.push((cs.overflowX === 'visible' ? 'runs past its column: “' : 'cut off by its column: “') + c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) + '”');
     };
     document.querySelectorAll('.table-row').forEach((row) => Array.prototype.forEach.call(row.childNodes, (c) => { if (c.nodeType === 1) past(c); }));
-    document.querySelectorAll('#tiles table td, #tiles table th, #pageExtra table td, #pageExtra table th').forEach(past);
+    document.querySelectorAll('#main table td, #main table th').forEach(past);
     return out;
   };
-  // A bound with no figure ("<", "> —"), or a unit with no number before it, in a card or a table of the shared form
+  // The units the window writes, from its own lists: the settings' units (the schema and QA.UNIT_OF), and every unit the
+  // page's presentation and results name; never a second hand list
+  QA.units = (page) => {
+    const u = new Set(), add = (x) => { if (typeof x === 'string' && x.trim() && x.length <= 12 && !/\d/.test(x)) u.add(x.trim()); };
+    const g = ((QA.S.schema || {}).groups) || {};
+    Object.keys(g).forEach((k) => Object.keys(g[k] || {}).forEach((f) => add((g[k][f] || {}).unit)));
+    Object.keys(QA.UNIT_OF || {}).forEach((k) => { try { add(QA.UNIT_OF[k](QA.settings() || {})); } catch (e) { /* (a setting not there) */ } });
+    const walk = (o, d) => { if (!o || d > 6 || typeof o !== 'object') return; if (Array.isArray(o)) { o.slice(0, 400).forEach((x) => walk(x, d + 1)); return; }
+      Object.keys(o).forEach((k) => { if (/^(?:unit|yUnit|xUnit)$/.test(k)) add(o[k]); else walk(o[k], d + 1); }); };
+    const pg = page || (QA.page ? QA.page() : null);
+    if (pg) { walk(QA.present && QA.present.of ? QA.present.of(pg) : null, 0); walk((QA.S.results || {})[pg], 0); }
+    return Array.from(u);
+  };
+  // A bound with no figure ("<", "> —", "≤ dBV"), a dash or nothing before a unit ("— dBV", "dBV" alone) in a card, a row
+  // of the shared form or a table cell; a column that holds only operators or only units (a key, a Units column) is
+  // that column's job, never an alarm
   QA.boundsAndUnits = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-    document.querySelectorAll('#tiles .pc .trow').forEach((r) => {
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const units = QA.units().sort((a, b) => b.length - a.length).map(esc).join('|') || 'dB';
+    const U = '(?:' + units + ')';
+    const bound = new RegExp('^[<>≤≥]\\s*(?:—|n/a)?\\s*' + '(?:' + U + ')?$'), dashUnit = new RegExp('^(?:—|–|-)\\s*' + U + '$'), unitOnly = new RegExp('^' + U + '$');
+    const judge = (t, where, el) => {
+      if (bound.test(t)) out.push('a bound with no figure' + where + ': “' + txt(el).slice(0, 60) + '”');
+      else if (dashUnit.test(t)) out.push('a dash before a unit' + where + ': “' + txt(el).slice(0, 60) + '”');
+      else if (unitOnly.test(t)) out.push('a unit with no number' + where + ': “' + txt(el).slice(0, 60) + '”');
+    };
+    document.querySelectorAll('#main .pc .trow, #main .tile .trow').forEach((r) => {
       if (!shown(r)) return;
       const v = txt(r.querySelector('.tval')), u = txt(r.querySelector('.tunit'));
-      if (/^[<>≤≥]\s*(?:—)?$/.test(v)) out.push('a bound with no figure: “' + txt(r).slice(0, 50) + '”');
-      if (u && !/\d/.test(v)) out.push('a card with a unit and no number: “' + txt(r).slice(0, 50) + '”');
+      if (/^[<>≤≥]\s*(?:—|n\/a)?$/.test(v)) out.push('a bound with no figure: “' + txt(r).slice(0, 50) + '”');
+      else if (u && !/\d/.test(v)) out.push('a card with a unit and no number: “' + txt(r).slice(0, 50) + '”');
+      else if (v) judge(v, ' in a card', r);
     });
-    document.querySelectorAll('#tiles table td, #pageExtra table td').forEach((c) => {
-      if (!shown(c)) return;
-      const t = txt(c);
-      if (/^[<>≤≥]\s*(?:—)?$/.test(t)) out.push('a bound with no figure in a table: “' + txt(c.parentElement).slice(0, 60) + '”');
-      if (/^(?:dB(?:V|u|c|FS|r|A)?|[kMmµn]?(?:Hz|V|W|s|Ω)|%|ppm)$/.test(t)) out.push('a unit with no number in a table: “' + txt(c.parentElement).slice(0, 60) + '”');
+    // (a table: its columns judged as columns, one of only operators or only units left alone)
+    document.querySelectorAll('#main table').forEach((tb) => {
+      const cols = {};
+      Array.prototype.forEach.call(tb.querySelectorAll('tr'), (tr) => Array.prototype.forEach.call(tr.children, (c, i) => { if (c.tagName === 'TD' && shown(c)) (cols[i] = cols[i] || []).push(c); }));
+      Object.keys(cols).forEach((i) => {
+        const cs = cols[i], ts = cs.map(txt).filter(Boolean), th = tb.querySelector('thead tr') ? txt(tb.querySelector('thead tr').children[i]) : '';
+        if (ts.length && (ts.length > 1 || /\b(?:units?|sign|bound)\b/i.test(th)) && (ts.every((t) => /^[<>≤≥=]$/.test(t)) || ts.every((t) => unitOnly.test(t)))) return;
+        cs.forEach((c) => { const t = txt(c); if (t) judge(t, ' in a table', c.parentElement); });
+      });
     });
+    document.querySelectorAll('#main .table-row').forEach((row) => Array.prototype.forEach.call(row.children, (c) => { if (shown(c)) { const t = txt(c); if (t) judge(t, ' in a list', row); } }));
     return out;
   };
   QA.offEdges = () => {
@@ -2092,7 +2141,7 @@
     // tones, channels, the overlays drawn) and the zoom on show
     const M = QA.graph.model(), sel = QA.graph.selection(page);
     if (!sel) return;
-    if (!sel.channels) { QA.toast('No channel is on show: show L or R to save a picture.', 6000); return; }
+    if (!sel.channels) { QA.toast('No channel is shown: show L or R to save a picture.', 6000); return; }
     // the axes the window drew, their range and ticks in the plot's data coordinates (QA.graph.pictureAxes), so the
     // picture's axes say what the window's say; a zoom as well, as the window has it
     const z = M && M.zoomed ? { x0: M.x.lo, x1: M.x.hi, y0: M.y.lo, y1: M.y.hi } : null;

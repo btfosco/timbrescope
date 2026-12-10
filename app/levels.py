@@ -163,7 +163,7 @@ def fmt(x: float, unit: str) -> str:
 def _check_stated(d: dict, where: str) -> Dict[str, float]:
     st = {STATED[k]: _in_bounds(_num(d[k], f"{where}: {k}"), STATED[k], f"{where}: {k}") for k in STATED if k in d}
     if not st:
-        raise LevelError(f"{where}: give the level in volts, mv, dbv, watts or mw")
+        raise LevelError(f"{where}: give the level in V, mV, dBV, W or mW")
     kinds = {u in VOLT_UNITS for u in st}
     if len(kinds) > 1:
         raise LevelError(f"{where}: a level is a voltage or a power, not both (which is which depends on the load)")
