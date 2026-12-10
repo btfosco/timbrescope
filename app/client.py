@@ -155,11 +155,12 @@ class Client:
 
     def revert(self, measurement: str, kind: str = "", group: str = "", key: str = ""):
         """Back to the run on show: {measurement, kind: 'run'|'applied'|'all'}, or one setting by group and key."""
+        # (all that is given is sent: a kind beside a group and key is refused by the app, 400 bad_request, as raised here)
         body = {"measurement": measurement}
+        if kind or not (group or key):
+            body["kind"] = kind
         if group or key:
             body.update(group=group, key=key)
-        else:
-            body["kind"] = kind
         return self.request("POST", "/api/v1/settings/revert", body, timeout=60)
 
     def hookup(self):

@@ -545,25 +545,38 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   details may be typed meanwhile; the load a recipe's step connects is the run's own change. The window shows those
   fields held, saying why.
   `changes` (and the state's) lists per measurement the settings changed since its run on show, each item `{group,
-  key, label, was}`; `was` (since 0.17.0) is the value the run on show had (a setting of the measurement's own group
-  that the run was made before has its default, as the run was read with it); an item a recipe's step set carries
-  `recipe`, "Set by the recipe “Line stage”, step 2" (see the state's `recipeSet`).
+  key, label, was, recorded, used}` (the last three since 0.17.0): `was` is the value the run on show had, or the
+  setting's default where its record does not hold it, `recorded` false then (a run made before the setting existed;
+  an earlier version may not have read it as that default does: Intermodulation's runs before "An order's products add
+  as" added powers); `used` false where the run on show did not read it (not relevant under the run's own settings, or
+  of the other route: a DAC's settings on a run from the analyzer's outputs, the analyzer's on a DAC run); neither
+  changes which settings are listed. An `applied` item carries `inReadings` (since 0.17.0): false where the readings on
+  show do not use it yet (a run shown as measured, but for what such a page draws with today's settings at once, such as
+  Noise & hum's units). An item a recipe's step set carries `recipe`, "Set by the recipe “Line stage”, step 2" (see the
+  state's `recipeSet`). While live readings of a measurement run its `changes` list nothing (every change applies at once).
 - `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"|"all"}` or `{measurement, group, key}`: puts
-  settings of one measurement back to those of the run on show (a live view held after a stop: as it stopped).
-  `run`: what waits for the next run; `applied`: the analysis settings; `all` (since 0.17.0): every change its
-  `changes` lists but those a recipe's step set (the window's Undo all); `group` and `key` (since 0.17.0): that one
-  setting, if its `changes` lists it (the Undo on a changed row in the window), refused 409 `set_by_recipe` when a
-  recipe's step set it, and taken with nothing changed when it is not listed; an unknown setting is 400
-  `bad_request`. The answer is the PATCH's: `settings` and `changes`. Taking back the last change, whatever it was, is
-  `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)). While a recipe runs it answers 409 `busy`:
-  the recipe's steps are setting the settings.
+  settings of one measurement back to those of the run on show (a live view held after a stop: as it stopped), and only
+  what its `changes` list now: where they list nothing (no change, or live readings of it running) nothing changes
+  (`reverted` empty). `run`: what waits for the next run; `applied`: the analysis settings; `all` (since 0.17.0): every
+  change listed but those a recipe's step set (the window's Undo all); `group` and `key` (since 0.17.0): that one
+  setting, if listed (the Undo on a changed row in the window), refused 409 `set_by_recipe` when a recipe's step set
+  it; one not listed is taken with nothing changed. Where putting the settings back would move another by the rules
+  that tie settings together (Noise & hum's weighting and its detector, a sweep's fit and window), the other moves with
+  them and the answer names it in `with` ({group, key, label, value}); where that other is one a recipe's step set,
+  nothing changes: 409 `set_by_recipe` naming it (`group`, `key`). Where what is put back is not valid with what stays
+  (a sweep's start above its stop: one side of a pair only valid together), nothing changes: 400 `invalid_setting`
+  with the app's words, `group` and `key`. A `measurement`, `kind`, `group` or `key` that is not text, a kind beside a
+  group and key, or an unknown setting is 400 `bad_request`. The answer is the PATCH's (`settings`, `changes`,
+  `stamps`, `liveStopped`) with `reverted` ({group, key} of each put back) and `with`. Taking back the last change,
+  whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)); a revert is one step for
+  it. While a recipe runs it answers 409 `busy`: the recipe's steps are setting the settings.
 
 `kind` decides what a change does:
 
 | kind | Effect after a run | In the window |
 |---|---|---|
 | `run` | Needs a new acquisition (range, FFT size, level, wiring …) | its row tinted amber in the settings column, "Next run" |
-| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | its row tinted blue, "Applied" ("Not applied" on a run shown as measured) |
+| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | its row tinted blue, "Applied" ("Not applied" where `inReadings` is false) |
 | `view` | What is shown or checked (graph view, limits) | not marked |
 | `label` | Describes the project | not marked |
 

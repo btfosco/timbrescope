@@ -4,6 +4,8 @@ group and key, or every change at once (kind "all"), beside what it took before 
 
 The back end only: the window's drawing of it is in tests/test_changed_column_window.py and
 tests/test_changed_column_browser.py."""
+import json
+
 import pytest
 
 from app import settings as ST
@@ -52,7 +54,7 @@ def test_a_run_from_before_a_setting_existed_had_its_default(ctl):
     assert ST.SCHEMA["thd"]["units"].default == "dBV"
     ctl.patch_settings({"thd": {"units": "dBu"}})
     got = ST.changes("thd", ctl.settings, rec["settings"])
-    assert {"group": "thd", "key": "units", "label": ST.SCHEMA["thd"]["units"].label, "was": "dBV"} in got["applied"]
+    assert {"group": "thd", "key": "units", "label": ST.SCHEMA["thd"]["units"].label, "was": "dBV", "recorded": False, "used": True} in got["applied"]
     ctl.patch_settings({"thd": {"units": "dBV"}})                    # its default again: nothing changed from that run
     assert ("thd", "units") not in {(c["group"], c["key"]) for c in ST.changes("thd", ctl.settings, rec["settings"])["applied"]}
 
@@ -143,6 +145,114 @@ def test_the_route_takes_one_setting_and_all(tmp_path):
         with pytest.raises(ClientError) as e:
             c.revert("thd", group="thd", key="nonesuch")
         assert e.value.code == "bad_request"
+        with pytest.raises(ClientError) as e:                # a kind beside a group and key: sent, refused, raised
+            c.revert("thd", "all", group="thd", key="win")
+        assert e.value.code == "bad_request"
+        with pytest.raises(ClientError) as e:                # not text: 400, never a 500
+            c.request("POST", "/api/v1/settings/revert", {"measurement": "thd", "group": ["thd"], "key": "freq"})
+        assert (e.value.status, e.value.code) == (400, "bad_request")
     finally:
         c0.shutdown()
         srv.stop()
+
+
+# -- the one fix round: what a revert may do, and what each change says of the run on show ----------------------------------
+
+def test_a_revert_under_a_live_view_changes_nothing(ctl):
+    """While live readings of a measurement run, `changes` lists nothing for it (every change applies at once): a revert,
+    of one setting or of all, of the older kinds too, then changes nothing either."""
+    ctl.live_start("thd")
+    try:
+        ctl.patch_settings({"thd": {"freq": 2000.0, "win": "Flat top"}})
+        assert ctl.all_changes()["thd"]["run"] == [] and ctl.all_changes()["thd"]["applied"] == []
+        for ask in ({"group": "thd", "key": "freq"}, {"kind": "all"}, {"kind": "run"}, {"kind": "applied"}):
+            out = ctl.revert("thd", **ask)
+            assert out["reverted"] == [] and ctl.settings["thd"]["freq"] == 2000.0 and ctl.settings["thd"]["win"] == "Flat top", ask
+    finally:
+        ctl.live_stop()
+
+
+@pytest.fixture
+def noise(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    c.new_project("Noise")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "noise": {"fft": 8192, "range": 0, "weight": "CCIR-RMS", "detector": "RMS"}})
+    c.connect()
+    assert c.wait_job(c.run("noise")["id"], 60)["state"] == "done"
+    yield c
+    c.shutdown()
+
+
+def test_an_undo_that_moves_a_second_setting_names_it_and_never_moves_a_recipe_s(noise):
+    c = noise
+    c.patch_settings({"noise": {"weight": "468", "detector": "Quasi-peak"}})
+    before = c.get_settings()
+    # a recipe's step set the detector: putting the weighting back alone would turn it to RMS, so nothing changes
+    c.recipe_set[("noise", "detector")] = {"name": "Phono", "step": 1}
+    e = refused(c.revert, "noise", group="noise", key="weight")
+    assert (e.status, e.code, e.extra.get("key")) == (409, "set_by_recipe", "detector") and c.get_settings() == before
+    e = refused(c.revert, "noise", "all")                  # Undo all leaves the recipe's, and so cannot move it either
+    assert e.code == "set_by_recipe" and c.get_settings() == before
+    c.recipe_set.clear()
+    out = c.revert("noise", group="noise", key="weight")
+    assert c.settings["noise"]["weight"] == "CCIR-RMS" and c.settings["noise"]["detector"] == "RMS"
+    assert out["reverted"] == [{"group": "noise", "key": "weight"}]
+    assert out["with"] == [{"group": "noise", "key": "detector", "label": ST.SCHEMA["noise"]["detector"].label, "value": "RMS"}]
+
+
+def test_putting_back_one_side_of_a_pair_that_is_only_valid_together_is_refused_with_why(ctl):
+    ctl.patch_settings({"tvf": {"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 100.0, "stop": 200.0}})
+    assert ctl.wait_job(ctl.run("tvf")["id"], 120)["state"] == "done"
+    ctl.patch_settings({"tvf": {"start": 300.0, "stop": 400.0}})
+    before = ctl.get_settings()
+    e = refused(ctl.revert, "tvf", group="tvf", key="stop")
+    assert (e.status, e.code) == (400, "invalid_setting") and "above" in str(e) and ctl.get_settings() == before
+    ctl.revert("tvf", "all")                                # both together are valid
+    assert (ctl.settings["tvf"]["start"], ctl.settings["tvf"]["stop"]) == (100.0, 200.0)
+
+
+def test_each_change_says_whether_the_run_on_show_recorded_and_used_it():
+    s = ST.defaults()
+    snap = json.loads(json.dumps(s))
+    # a run from before a setting existed: the default stands in for it, said not recorded
+    del snap["imd"]["sum"]
+    now = json.loads(json.dumps(s))
+    now["imd"]["sum"] = "Powers"
+    it = {(c["group"], c["key"]): c for c in ST.changes("imd", now, snap)["applied"]}[("imd", "sum")]
+    assert (it["was"], it["recorded"], it["used"]) == ("Voltages", False, True)
+    # a setting not relevant under the run's own settings: listed as before, said not used by it
+    now = json.loads(json.dumps(s))
+    now["thd"].update(drive="Output volts", outV=2.0)
+    got = {(c["group"], c["key"]): c for c in ST.changes("thd", now, s)["run"]}
+    assert got[("thd", "drive")]["used"] is True and got[("thd", "outV")]["used"] is False and got[("thd", "outV")]["recorded"] is True
+    # the other route: a DAC's rate on a run from the analyzer's outputs, the analyzer's rate on a DAC run
+    now = json.loads(json.dumps(s))
+    now["dac"].update(source="Test files", rate=96000)
+    got = {(c["group"], c["key"]): c for c in ST.changes("thd", now, s)["run"]}
+    assert got[("dac", "source")]["used"] is True and got[("dac", "rate")]["used"] is False
+    dig = json.loads(json.dumps(s))
+    dig["dac"]["source"] = "Test files"
+    now = json.loads(json.dumps(s))
+    now["analyzer"]["rate"] = 96000
+    got = {(c["group"], c["key"]): c for c in ST.changes("thd", now, dig)["run"]}
+    assert got[("analyzer", "rate")]["used"] is False and got[("dac", "source")]["used"] is True
+
+
+def test_an_applied_change_says_whether_the_readings_on_show_use_it(noise):
+    c = noise
+    c.set_analysis("noise", "analysed again")
+    c.patch_settings({"noise": {"units": "dBu", "win": "Flat top"}})
+    got = {x["key"]: x["inReadings"] for x in c.all_changes()["noise"]["applied"]}
+    assert got == {"units": True, "win": True}
+    c.set_analysis("noise", "as measured")
+    got = {x["key"]: x["inReadings"] for x in c.all_changes()["noise"]["applied"]}
+    assert got == {"units": True, "win": False}         # the units are drawn with today's even as measured; the window not
+
+
+def test_a_request_not_well_formed_is_refused_not_a_crash(ctl, tmp_path):
+    ctl.patch_settings({"thd": {"freq": 2000.0}})
+    for ask in ({"group": ["thd"], "key": "freq"}, {"group": "thd", "key": {"k": 1}}, {"kind": 3}):
+        e = refused(ctl.revert, "thd", **ask)
+        assert (e.status, e.code) == (400, "bad_request"), ask
+    e = refused(ctl.revert, ["thd"], "all")
+    assert e.code == "bad_request" and ctl.settings["thd"]["freq"] == 2000.0
