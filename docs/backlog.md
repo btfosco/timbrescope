@@ -4,15 +4,14 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 9 December 2026, at version 0.16.0.
+Last updated: 9 December 2026, at version 0.17.0.
 
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
-   to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form. Next step 10 as written
-   and what is carried, first of them the rework asked for on 8 December (the chip beside the title replaced by
-   the settings column): built on a branch from 9 December on the owner's word, shown to him as pictures, not
-   released. Nothing else is started until he says go.
+   to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form; the rework asked for on
+   8 December (the chip beside the title replaced by the settings column) is released too (0.17.0). Next step 10
+   as written and what is carried (the "Left from" lists below).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -26,9 +25,18 @@ Last updated: 9 December 2026, at version 0.16.0.
    plays; everything put back however the run ends (the restore record, the guard process and the check at the
    next start are built and tested on simulated devices; the part that talks to the Mac's audio is not built);
    the Mac's default output among what is put back. Its first trial is at the bench with a real DAC, on the
-   owner's hookup statement. Where it stands in the order is his call: placed here because it is the same path.
+   owner's hookup statement. Settled with him on 9 December: samples are handed to the Mac as 32-bit floating
+   point, which carries 24-bit samples exactly while the volume is at unity, the rate matches and nothing else
+   plays to the device, so the integer mode some drivers offer is left out unless the bench trial shows the path
+   is not exact; the rate is set for each file under sole use and read back, the lead-in covering the DAC's
+   relock ("automatic sample rate switching you can definitely do in hog mode"); and while it is built the Mac's
+   audio system may be called, playing only silence or short quiet signals and putting back everything changed
+   ("I think the builders can contact Mac's audio system. Just don't play anything objectionable through it").
 
-The owner's word to work down this list in order, at a measured pace, was given on 5 December.
+The owner's word to work down this list in order, at a measured pace, was given on 5 December. On 9 December he
+confirmed the order ("Chip rework (0.17.0), then step 10 and the carried items, then settle time, then exclusive
+control") and that a release does not wait for his answer to its pictures: they are sent with it, and questions
+and feedback are queued in issue #6.
 
 ## Released
 
@@ -61,6 +69,9 @@ The owner's word to work down this list in order, at a measured pace, was given 
 - [x] 0.16.0 Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter in the
       same form, the second half of step 9: every measurement page is now drawn from its run's presentation; on a
       DAC project three of them say why they are not read there, and two listen and say so
+- [x] 0.17.0 What changed since this run is said in the settings column, not in a chip beside the title: a card
+      with the count and Undo all, each changed setting's row marked with both values and its own Undo, a count
+      on a folded panel's head, a row in the card for a setting set on another page
 
 ## 1. The plan of record (issue #5), in order
 
@@ -163,10 +174,9 @@ The owner's word to work down this list in order, at a measured pace, was given 
     - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
           as jitter; the DSD pictures were made on the audio-device route
   - Asked for on 8 December 2026 (queued; every measurement page):
-    - [ ] the chip beside the title ("Next run: Measure" with Undo) goes: it is confusing, and the settings column
+    - [x] the chip beside the title ("Next run: Measure" with Undo) goes: it is confusing, and the settings column
           takes its place (the owner, 8 December, after 0.16.0: "we need to get rid of the chip that is there
-          now"). First of the next builds, shown to him as pictures before release, since he is not sure it
-          works visually:
+          now"). Released in 0.17.0; what was asked:
           - at the top of the settings column, only when something has changed since the run on show, one line:
             how many settings changed, and "Undo all"
           - on each changed setting's row a clear marker, the value the run on show had ("run on show: IEC's
@@ -181,6 +191,22 @@ The owner's word to work down this list in order, at a measured pace, was given 
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (noted, not yet
           asked for)
+  - Left from 0.17.0 (changed settings in the settings column):
+    - [ ] "the run on show" is still said elsewhere in the program (hints, the Guide, notices): "this run"
+          everywhere (the owner, 9 December: "this run is still better than run on show"); with step 10
+    - [ ] "next run 2000 Hz" stands above "Plays 2000.98 Hz": the setting, then what the generator rounds it to;
+          the two are not told apart in words
+    - [ ] an Intermodulation run made before the setting "An order's products add as" existed is analysed again with
+          today's default (voltages), which is not what that version computed (powers); the row says "Not
+          recorded with this run" (question in issue #6)
+    - [ ] a live view held after Stop tags every change "Next run", an analysis setting too
+    - [ ] "Applied" stands on an averaging change when the run kept one block, which no averaging changes
+    - [ ] the card's second line wraps to two lines in the narrow column
+    - [ ] on the DAC check page a changed list of formats is counted, though the check does not read it
+    - [ ] Noise & hum: "The analyzer's own outputs play the signal" in the Signal panel beside "Nothing played"
+          (older than 0.17.0)
+    - [ ] a revert chooses its values and applies them in two steps, as before 0.17.0: a recipe starting between
+          them is not excluded
   - Left from 0.16.0 (Square & triangle, Maximum output, Switching transients, Signal generator, Wow & flutter):
     - [ ] the box "This page's limit" shows the verdict of the run shown before for a moment while another run is
           fetched, and says a bare PASS where the card says "PASS on L" (shared, every page)

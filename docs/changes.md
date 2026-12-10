@@ -3,6 +3,61 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.17.0, 9 December 2026: what changed since this run is said in the settings column
+
+**What changed.** The notes beside a measurement's title about changed settings are gone ("Next run: Measure, Level
+[Undo] (i)", "Applied: …", "Changed since: …"); the settings column says it instead, on every measurement page and in
+every layout (issue #5, the rework asked for on 8 December). "This run" is the run whose results are on the page.
+
+- **A card at the top of the column**, there only while settings differ from this run: "5 settings changed since this
+  run", with Undo all (one setting: Undo; it puts each back as this run had it, one step for the top bar's Undo; its
+  hover line says when the readings on the page go back too) and an (i). The line under it says where they are, adding
+  up to the count: "4 marked on their rows (2 in folded sections) · 1 set on another page:". Pressing the count takes
+  the keyboard to the next changed row's Undo, or to the head of the fold that holds it. With nothing changed, no run on
+  the page, or live readings running, the card is not there. A recipe that set any of them is named in the card.
+- **Each changed setting's row** is tinted, with a rule down its left edge and its tag (Next run; Applied: the readings
+  on show use it, or draw it with today's value, as the units are drawn; Not applied: they do not yet, the run being
+  shown as measured), and gives both values as its control
+  writes them: "This run 1000 Hz → next run 2000 Hz", or "Was Hann → now Flat top" for one the readings already use or
+  are to use; "Not recorded with this run → …" for a run made before the setting existed (its Undo puts back the
+  default, and Undo all says so), "Not used by this run → …" for a setting this run did not read (a control's showing on
+  one view of the graph is no sign of what the run read); a value whose unit hangs on another setting (a level sweep's
+  own list in volts or watts) in the unit each side had; a live view held after Stop: "When it
+  stopped 1000 Hz → next run 2000 Hz". Each has an Undo of that setting alone.
+- **A folded panel** says in its head how many of its settings changed and of which kind ("1 for next run", "1
+  applied", "1 not applied", "2 changed" for a mix); nothing is opened for you. A page not read on a DAC project counts
+  its changed rows on the line that folds its panels.
+- **A change the column has no row for** (the sample rate, the wiring, the gain before the inputs, the attenuator after
+  the outputs, the output range, the load, a DAC's format, rate, level and its other settings) has a row of its own in
+  the card, under the page it is set on (a link to it); a setting of the page's own whose control another choice hides,
+  under "No control showing now"; one the window has no control for, under "Set by a recipe or a script". A row folded
+  with panels a DAC run does not use stands in the card alone, under that fold's name; a change under a row's own fold
+  (the DAC check's "Not read by the check") is counted on that fold, and the count goes to it.
+- **An Undo does what it says.** Where putting a setting back moves another by the rules that tie settings together
+  (Noise & hum's weighting and its detector), the other goes with it and the window says so; where that other is a
+  recipe's, or what is put back is not valid with what stays (a sweep's start above its stop), nothing is put back and
+  the row says why. Undo all leaves nothing behind (a setting hidden by another goes back with it); the load put back
+  keeps the rating into the load it is into. After an Undo a field's refused text and its red mark go and the top bar's
+  Undo says it at once, as after any change; a failure after the settings were written is said as any change's.
+- The Guide's "Changed settings", "Settings", "The signal's path, in a line" and "Undo, Redo and Defaults" say what is
+  now on the screen; the self-test's two steps about changed settings are made on the column.
+
+**How far readings move.** Nowhere. No reading, bound, standing, check word or grade changes; what a run stores is as
+0.16.0 stores it. Which settings count as changed, and the value a revert puts back, are as they were.
+
+**What programs read now.** Each item of `changes` (in `PATCH /api/v1/settings`'s answer, the state and
+`GET /api/v1/results/{m}`) carries `was` (the run's value, or the default where its record does not hold it),
+`recorded` (false then), `used` (false where the run did not read the setting, judged with today's view settings) and,
+for an applied one, `inReadings` (true on a run shown as measured for what every page draws in today's settings: its
+units, THD's unit, a level's dBr reference and value).
+`POST /api/v1/settings/revert` takes, beside `{measurement, kind: "run"|"applied"}`, `{measurement, kind: "all"}`
+(every change but a recipe step's) and `{measurement, group, key}` (that one setting); it puts back only what `changes`
+lists (nothing under live readings of that measurement), by kind to a fixed point (nothing left behind); its answer adds
+`reverted`, `with` (a second setting that moved, from the settings before against after) and `history` (the top bar's
+Undo and Redo); 409 `set_by_recipe` where a recipe's setting would move, 400 `invalid_setting` where what
+is put back is not valid with what stays, 400 `bad_request` for a field that is not text or a kind beside a group and
+key. The client's `revert` and the command line's `revert M all|group.key` follow. Nothing else changes.
+
 ## Version 0.16.0, 8 December 2026: Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter in the shared form
 
 **What changed.** The last five pages still drawn from tiles take the shared form; with them every measurement page, twenty-one in all, is drawn from its run's presentation.
