@@ -1,9 +1,10 @@
 """The settings column's changes measured where they are drawn, in a rendering browser (tests/browser.py), at 1280 by
 800 and 1440 by 900 in each of the three layouts: Level & distortion on the simulated analyzer with five settings
-changed since its run on show (two in folded panels, one set on another page). The line at the top is one line and the
-first thing in the column; no changed row's words run past its box or over its control (QA.unreadable, and each run on
-show's line under its control); the column does not scroll sideways; an Undo is reached by the keyboard and Enter on it
-puts back that setting alone; Undo all puts back the rest."""
+changed since this run (two in folded panels, one set on another page). The count line is the first thing in the
+column and wraps, if at all, only before "since"; the line under it says where the five are; each changed setting's
+two values are one line; no changed row's words run past its box or over its control (QA.unreadable); the column does
+not scroll sideways; an Undo is reached by the keyboard and Enter on it puts back that setting alone; Undo all puts
+back the rest."""
 from __future__ import annotations
 
 import sys
@@ -64,7 +65,9 @@ MEASURE = r"""
            sideways: QA.S.ui.arr === 'C' ? box.scrollWidth > box.clientWidth + 1 : P.scrollWidth > P.clientWidth + 1,
            over: over, bad: QA.unreadable(), undos: undos, rows: P.querySelectorAll('.row.chg[data-chg]').length,
            folds: Array.prototype.map.call(P.querySelectorAll('.fold-count'), function (x) { return x.textContent; }),
-           own: P.querySelectorAll('[data-chg-top]').length };
+           own: P.querySelectorAll('[data-chg-top]').length, say: (box.querySelector('.chg-say') || {}).textContent || '',
+           sinceLines: (function (e) { return e ? Math.round(e.getBoundingClientRect().height / lh) : 0; })(box.querySelector('.chg-n .nw')),
+           wasLines: Array.prototype.map.call(P.querySelectorAll('.was-text'), function (e) { var l = parseFloat(getComputedStyle(e).lineHeight) || 16; return Math.round(e.getBoundingClientRect().height / l); }) };
 })()
 """
 
@@ -79,8 +82,11 @@ def test_the_line_and_the_changed_rows_are_read_whole_in_every_layout(browser, s
     finally:
         ctl.revert("thd", "all")
     got = out[-1]
-    assert got["first"] and got["lines"] == 1, (arr, size, got["lines"])
-    assert got["count"] == "5 changed since the run on show", got["count"]
+    # (the count line may wrap before "since", never inside a word or the phrase; the line under it says where they are)
+    assert got["first"] and got["lines"] <= 2 and got["sinceLines"] == 1, (arr, size, got["lines"], got["sinceLines"])
+    assert got["count"] == "5 settings changed since this run", got["count"]
+    assert got["say"] == "4 marked on their rows below · 1 set on another page:", got["say"]
+    assert got["wasLines"] == [1] * len(got["wasLines"]), (arr, size, got["wasLines"])
     assert got["rows"] == 2 and got["folds"] == ["1 changed", "1 changed"] and got["own"] == 1, got
     assert not got["sideways"] and got["over"] == [] and got["bad"] == [], (arr, size, got["over"][:3], got["bad"][:3])
     assert len(got["undos"]) == 4                                     # two rows, the one of its own, Undo all
@@ -110,5 +116,5 @@ def test_an_undo_is_reached_and_pressed_by_the_keyboard_and_undo_all_puts_back_t
     finally:
         ctl.revert("thd", "all")
     assert out[1] is True                                             # (each eval's answer, in order)
-    assert out[2] == {"n": 4, "freq": 1000.0, "count": "4 changed since the run on show"}, out[2]
+    assert out[2] == {"n": 4, "freq": 1000.0, "count": "4 settings changed since this run"}, out[2]
     assert out[4] is True and ctl.all_changes()["thd"]["run"] == [] and ctl.all_changes()["thd"]["applied"] == []
