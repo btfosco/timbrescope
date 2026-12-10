@@ -1953,9 +1953,9 @@ class Controller:
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and self._analysis_changed(m, old, new):
-                    self._move_token(m)                # (an analysis at work under the settings before: never written)
                     if m in PR.PAGES and not self._analysis_changed(m, self._drawn_alike(m, old, new), new):
-                        continue                       # a unit: drawn from the reading on show, nothing analysed again
+                        continue                       # a unit: drawn from the reading on show, nothing of a read moved
+                    self._move_token(m)                # (an analysis at work under the settings before: never written)
                     if m in PR.PAGES and self._reads_otherwise(m, old, new) and not self._as_its_own(m, new):
                         self._set_mode(m, "analysed again")     # its readings now are today's analysis's: said
                     if m in PR.PAGES and getattr(self, "_quiet_pages", False):
@@ -10251,6 +10251,18 @@ class Controller:
         from .plots import VIEW_MAP, render_png, views_of
         if theme not in ("light", "dark", "bw"):
             raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
+        # (a picture of the run on show while its recording is read waits for it, as GET /results does: never the
+        # earlier result drawn with today's settings; the lock is not held while it waits)
+        if not self.lock._is_owned():
+            with self.lock:
+                want = rid or (self.current.get(m) if m else None)
+                page = None
+                try:
+                    page = self.run_record(want)["meas"] if want and self.session is not None else None
+                except ApiError:
+                    page = None
+            if page and self.current.get(page) == want:
+                self.results(page)
         with self.lock:
             self._need_project("export a graph")
             rid = rid or (self.current.get(m) if m else None)
@@ -10274,6 +10286,9 @@ class Controller:
             else:
                 res = rec["results"]
             settings = copy.deepcopy(self.settings)
+            eg = self._gain_shown(meas, rid, mode)     # (drawn with the external gain the window says it is drawn with)
+            if eg is not None:
+                settings.setdefault(meas, {})["extGain"] = eg
             stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted, kept, zoom)
             if stim is None and meas in PR.SWEEPS and E.is_generic(res) and channels in ("L", "R"):
                 stim = {"id": None, "name": "", "sweepLevel": True}        # (a DAC sweep: the channels on show alone)
@@ -10635,9 +10650,11 @@ class Controller:
         # what reads a recording, off the window's path (app.reads): one registry, its reads of the project left dropped
         if getattr(self, "_reads", None) is None:
             self._reads = RD.Reads(self.lock, self._bump)
+            self._reads.held = self._held_for_capture
         else:
             self._reads.drop_all()
-        self._read_failed: Dict[str, dict] = {}         # page: {run, why} of an analysis again that failed (the last good stays)
+        self._read_failed: Dict[str, dict] = {}         # page: {run, why, keys} of an analysis again that failed (the last good stays)
+        self._analysed_with: Dict[str, dict] = {}       # page: the settings the analysis on show (_results) was made with
         self._reads_landed: Dict[str, int] = {}         # page: how many reads have brought it something (the stamps move too)
 
     @property
@@ -10653,6 +10670,8 @@ class Controller:
         return self.analysis_mode.get(m, "as measured")
 
     def _set_mode(self, m: str, mode: str) -> None:
+        if mode == "as measured" and getattr(self, "_reads", None) is not None:
+            self._reads.drop(("analysis", m))          # (shown as measured: an analysis again under way is no longer wanted)
         self.analysis_mode[m] = mode
         self._mode_run[m] = self.current.get(m)
         self._move_token(m)
@@ -10697,11 +10716,19 @@ class Controller:
             return None
         ident = (rid, json.dumps(snap, sort_keys=True, default=str))
         cur = self._reads.find(("analysis", m))
-        if cur is not None and cur.ident == ident:
+        if cur is not None and cur.ident == self._ident(ident):
             return cur
-        token = self._move_token(m)
-        self._read_failed.pop(m, None)
+        self._move_token(m)
+        failed_before = self._read_failed.pop(m, None)
         self._stamps[m] = self._stamps.get(m, 0) + 1    # (to be analysed again: whoever follows the stamps asks again)
+        # the settings this analysis applies: those that differ from what the figures on show were made with
+        try:
+            base = self._analysed_with.get(m) if self._results.get(m) is not None else (sess.run_record(rid).get("settings") or {})
+        except (KeyError, OSError, ValueError):
+            base = {}
+        keys = self._keys_between(m, base or {}, snap)
+        if failed_before and failed_before.get("run") == rid:
+            keys = sorted(set(keys) | set(failed_before.get("keys") or []))
 
         def work():
             try:
@@ -10711,21 +10738,59 @@ class Controller:
             return E.ANALYSE[m](raw, snap)
 
         def apply(r):
-            if self.session is not sess or self.current.get(m) != rid or self._page_token.get(m) != token:
-                r.superseded = True                    # (the page moved on meanwhile: never written)
+            # (written only for the run and project it was read for, and only if nothing took its place: another run
+            # opened, "Show as measured", another project, a newer analysis each drop it, app.reads)
+            if self.session is not sess or self.current.get(m) != rid:
+                r.superseded = True
                 return
             if r.error is None:
                 self._results[m] = r.result
+                self._analysed_with[m] = snap
                 self.analysis_mode[m], self._mode_run[m] = "analysed again", rid
             else:
                 e = r.error
                 why = str(e) if isinstance(e, _Unread) else f"Couldn't analyse {rid} again: {_failed_words(e)}"
-                self._read_failed[m] = {"run": rid, "why": why, "unread": isinstance(e, _Unread)}
+                self._read_failed[m] = {"run": rid, "why": why, "unread": isinstance(e, _Unread), "keys": keys}
                 self._to_file("error", f"Couldn't analyse {rid} again: {type(e).__name__}: {e}")
                 if self._results.get(m) is None:     # (nothing analysed to keep: shown as measured, as it was)
                     self.analysis_mode[m], self._mode_run[m] = "as measured", rid
             self._landed(m)
-        return self._reads.start(("analysis", m), ident, m, rid, "analysis", work, apply)
+        rd = self._read_start(("analysis", m), ident, m, rid, "analysis", work, apply)
+        if rd.ident == self._ident(ident):
+            rd.extra["keys"] = keys                    # (the settings column tags these "Being applied", these alone)
+        return rd
+
+    def _keys_between(self, m: str, a: dict, b: dict) -> List[str]:
+        """The settings that bear on page m's analysis ("group.key") whose values differ between two sets of settings."""
+        out = []
+        for k, f in ST.SCHEMA.get(m, {}).items():
+            if f.kind == "analysis" and (a.get(m) or {}).get(k) != (b.get(m) or {}).get(k):
+                out.append(f"{m}.{k}")
+        for k in ST.DAC_ANALYSIS_KEYS:
+            if (a.get("dac") or {}).get(k) != (b.get("dac") or {}).get(k):
+                out.append(f"dac.{k}")
+        if (a.get("noise") or {}).get("mains") != (b.get("noise") or {}).get("mains"):
+            out.append("noise.mains")
+        return out
+
+    def _ident(self, ident, sess=None):
+        """A read's identity with the project it is read in: the same run number in another project is another read."""
+        sess = sess if sess is not None else self.session
+        return (str(getattr(sess, "path", "")), id(sess), ident)
+
+    def _read_start(self, slot, ident, page: str, run: str, what: str, work, apply=None, sess=None):
+        """(the lock held) A read started through the registry, its identity with its project. `sess`: the project the
+        request took its run from: refused (409 project_changed) if another is open now, so nothing of one project
+        lands in another's caches."""
+        if sess is not None and sess is not self.session:
+            raise ApiError(409, "project_changed", "Another project was opened while this was asked: nothing was read. "
+                                                   "Ask again if it is meant for the project open now.")
+        return self._reads.start(slot, self._ident(ident, sess), page, run, what, work, apply)
+
+    def _held_for_capture(self) -> bool:
+        """(the lock held) A measurement captures: a read waits before its work starts (app.reads)."""
+        j = self.job
+        return j is not None and j.state == "running"
 
     def _landed(self, m: str) -> None:
         """(the lock held) A read brought page m something: its stamp moves (the window and a script that follows the
@@ -10868,21 +10933,27 @@ class Controller:
         answers at once with what is to hand, `reading` saying what is being read and for what. Asked with the lock
         held, what is missing is worked out there, as before."""
         outer = self.lock._is_owned()
-        out: dict = {}
-        for _ in range(4):
+        end = time.monotonic() + self.READ_WAIT_S
+        while True:
             reads: list = []
             with self.lock:
                 out = self._results_now(m, None if outer else reads)
+            if wait and reads and time.monotonic() < end:
+                # (a read under way: waited for, the lock released, then asked again; each newer read replacing the
+                # one waited for is waited for too, up to READ_WAIT_S in all)
+                for r in reads:
+                    RD.wait(r, max(0.0, end - time.monotonic()))
+                continue
+            if wait and reads:
+                # (never an answer from before the wait as if it were today's: said plainly)
+                raise ApiError(503, "still_reading", f"The run on show's recording is still being read after "
+                                                     f"{self.READ_WAIT_S:.0f} s: ask again, or with ?wait=0 for what is to hand.")
             # (the presentation, made from what was taken under the lock, with it released: on a long DAC run it is the
             # costliest part of an answer, and nothing else need wait for it)
             args = out.pop("_present", None)
             if args is not None:
                 out["present"] = PR.present(*args)
-            if not wait or not reads:
-                return out
-            for r in reads:
-                RD.wait(r, self.READ_WAIT_S)
-        return out
+            return out
 
     def _results_now(self, m: str, reads: Optional[list]) -> dict:
         """(the lock held) results(): what is to hand now; each read it needs started (or joined) and put in `reads`
@@ -10924,9 +10995,15 @@ class Controller:
                     made = dict(made, appVersion=self.session.run_record(rid).get("appVersion"))
                 except (KeyError, AttributeError, OSError, ValueError):
                     pass
+            # the external gain this run's figures are said with, one for every place that draws them (cards, Detail,
+            # spectrum, Bands, the headline, the readings' rows, a picture): its own shown as measured (0 dB where it
+            # kept none: nothing was taken off then), today's analysed again
+            eg = self._gain_shown(m, rid, "as measured" if measured is not None else "analysed again")
             out = {"measurement": m, "runId": rid, "created": made.get("created"), "appVersion": made.get("appVersion"),
                    "results": res, "verdict": v,
-                   "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=float((self.settings.get(m) or {}).get("extGain") or 0.0))}
+                   "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=eg or 0.0)}
+            if eg is not None:
+                out["extGainShown"] = eg
             # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
             ug = None if v is not None or _cut_short(res) or not (self.settings["limits"] or {}).get("on") else E.ungraded(m, res, self.settings["limits"])
             if ug:
@@ -10988,20 +11065,29 @@ class Controller:
         f = self._read_failed.get(m)
         if f and rid and f.get("run") == rid:
             out["readFailed"] = f["why"]
+            out["readFailedKeys"] = list(f.get("keys") or [])     # (the settings that couldn't be applied)
         return out
 
     def _measured_with(self, m: str, rid: str) -> dict:
         """(the lock held) What run `rid` was measured with that the window draws its readings with, shown as measured:
-        {extGain}: the external gain its levels were read through, dB. None where the run kept none (an older run): the
-        window then draws it with today's and says so. Noise & hum's cards take 0 for such a run (_drawn_with), and its
-        graph follows them."""
+        {extGain}: the external gain its levels were read through, dB. None where the run kept none (an older run, made
+        before the setting: nothing was taken off its levels, and _gain_shown draws it at 0 dB, the window saying so)."""
         try:
             g = (self.session.run_record(rid).get("settings") or {}).get(m) or {}
         except (KeyError, AttributeError, OSError, ValueError):
             g = {}
         x = g.get("extGain")
-        own = float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
-        return {"extGain": own if own is not None or m not in PR.TABLED else 0.0}
+        return {"extGain": float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None}
+
+    def _gain_shown(self, m: str, rid: Optional[str], mode: str) -> Optional[float]:
+        """(the lock held) The external gain, dB, run `rid`'s figures are drawn and said with on page m: shown as
+        measured, its own (0 where it kept none: it was made before the setting, nothing was taken off); analysed again,
+        today's (its analysis took today's settings). None for a page with no external gain."""
+        if "extGain" not in ST.SCHEMA.get(m, {}):
+            return None
+        if rid and mode == "as measured":
+            return self._measured_with(m, rid)["extGain"] or 0.0
+        return float((self.settings.get(m) or {}).get("extGain") or 0.0)
 
     def _drawn_with(self, m: str, snap: Optional[dict]) -> dict:
         """What a page drawn from its presentation draws a reading with beside the run: the external gain the readings
@@ -11063,7 +11149,7 @@ class Controller:
                     if self.current.get(m) == rid:
                         self._landed(m)
                 if defer is not None:                  # (the stored columns meanwhile, on the axis they were made for)
-                    defer.append(self._reads.start(("axis", f"{m}:{rid}"), key, m, rid, "axis", work, keep))
+                    defer.append(self._read_start(("axis", f"{m}:{rid}"), key, m, rid, "axis", work, keep))
                     sp = False
                 else:
                     sp = work()
@@ -11107,7 +11193,7 @@ class Controller:
             if self.current.get(m) == rid:
                 self._landed(m)
         if defer is not None:
-            defer.append(self._reads.start(("spectrum", f"{m}:{rid}"), key, m, rid, "spectrum", work, keep))
+            defer.append(self._read_start(("spectrum", f"{m}:{rid}"), key, m, rid, "spectrum", work, keep))
             return None
         try:
             out = work()
@@ -11207,10 +11293,11 @@ class Controller:
                 self._bump()
         if r is not None and wait:
             RD.wait(r, self.READ_WAIT_S)
-            with self.lock:
-                f = self._read_failed.get(m)
-                if f and f.get("unread") and f.get("run") == rid and self.current.get(m) == rid and self._results.get(m) is None:
-                    raise ApiError(409, "no_recording", f["why"])
+            while r.state == "superseded" and r.successor is not None:      # (a newer analysis took its place: that one)
+                r = RD.wait(r.successor, self.READ_WAIT_S)
+            if r.state == "failed" and isinstance(r.error, _Unread):
+                # (the request that could not read the recording says so, whatever earlier analysis is still shown)
+                raise ApiError(409, "no_recording", str(r.error))
         return self.results(m, wait=wait)
 
     @staticmethod
@@ -11269,7 +11356,7 @@ class Controller:
                         return work()
                     except (KeyError, OSError, ValueError, AttributeError):
                         return None
-                sp = self._read_here(("zoom", m), key, m, rid, "zoom", dac_work)
+                sp = self._read_here(("zoom", m), key, m, rid, "zoom", dac_work, sess=sess)
                 with self.lock:
                     if self.session is sess:
                         self._keep_display(key, sp)
@@ -11288,13 +11375,13 @@ class Controller:
             if not sp:
                 raise ApiError(409, "no_spectrum", "This run has no spectrum (an intermodulation sweep has one per level, not one).")
             return sp
-        sp = self._read_here(("zoom", m), (rid, mode, box, json.dumps(s, sort_keys=True, default=str)), m, rid, "zoom", zoom_work)
+        sp = self._read_here(("zoom", m), (rid, mode, box, json.dumps(s, sort_keys=True, default=str)), m, rid, "zoom", zoom_work, sess=sess)
         out = {"measurement": m, "runId": rid, "spectrum": sp}
         if m in PR.PAGES:
             out["analysis"] = mode
         return out
 
-    def _read_here(self, slot, ident, page: str, run: str, what: str, work, follow: bool = False):
+    def _read_here(self, slot, ident, page: str, run: str, what: str, work, follow: bool = False, sess=None):
         """A read a request waits for (a zoom, an overlay analysed again): worked out off the window's path with the
         lock released (app.reads), the same one asked again joined, its result answered; asked with the lock held, it
         is worked out here, as before. A read whose place a newer one of its slot took answers with that one's result
@@ -11302,7 +11389,7 @@ class Controller:
         if self.lock._is_owned():
             return work()
         with self.lock:
-            r = self._reads.start(slot, ident, page, run, what, work)
+            r = self._read_start(slot, ident, page, run, what, work, sess=sess)
         while True:
             RD.wait(r, self.READ_WAIT_S)
             if r.state == "superseded" and follow and r.successor is not None:
@@ -11347,8 +11434,8 @@ class Controller:
                 settings = self._analysis_settings(rec["meas"], rid)
         if analysis == "now":
             try:
-                got = self.run_results(rid)
-                rec.update(results=got["results"], verdict=got["verdict"], settings=settings,
+                got = self.run_results(rid, own_settings=True)
+                rec.update(results=got["results"], verdict=got["verdict"], settings=got.get("_settings") or settings,
                            analysis=as_now_words(_dt.datetime.now()))
             except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
                 rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
@@ -11362,7 +11449,7 @@ class Controller:
             write_csv(p, rec["meas"], rec, entry, stim)
             return p.read_text(encoding="utf-8")
 
-    def run_results(self, rid: str, analysis: str = "now") -> dict:
+    def run_results(self, rid: str, analysis: str = "now", own_settings: bool = False) -> dict:
         """One run analysed with the current analysis settings: what an overlay of it shows. analysis "measured": as it
         was measured (its stored results; its stored grade unless the limits changed since), as an overlay on a page
         that shows its own run so (a page built on `present`). Its recording is read off the window's path, the lock
@@ -11385,8 +11472,12 @@ class Controller:
                     if got is not None and m in PR.ANALOG2 and not got["results"]:
                         got = None                      # (an empty stored result: answered as the page answers it)
                     if got is not None and not reads:
-                        return {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
-                                "verdict": got["verdict"], "analysis": "as measured"}
+                        out = {"runId": rid, "measurement": m, "created": rec["created"], "results": got["results"],
+                               "verdict": got["verdict"], "analysis": "as measured"}
+                        eg = self._gain_shown(m, rid, "as measured")
+                        if eg is not None:
+                            out["extGainShown"] = eg       # (an overlay is drawn with its own gain, never the run's under it)
+                        return out
                     if got is None and m in PR.PAGES:
                         # (a record that kept no results: an overlay of it as measured has nothing to draw, and its
                         # recording is read only when asked, never on opening)
@@ -11408,12 +11499,20 @@ class Controller:
             except Exception as e:
                 raise ApiError(500, "analysis_failed", f"Couldn't read {rid}'s recordings: {e}")
             try:
-                return E.ANALYSE[m](raw, settings)
+                # (the settings and the limits it is analysed and graded with travel with it: a request that follows a
+                # newer read answers that read's analysis with that read's own set, never a mix)
+                return E.ANALYSE[m](raw, settings), settings, limits, more
             except Exception as e:
                 raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
-        res = self._read_here(("overlay", rid), json.dumps(settings, sort_keys=True, default=str), m, rid, "overlay", work, follow=True)
-        return {"runId": rid, "measurement": m, "created": rec["created"], "results": res,
-                "verdict": _graded(m, res, limits, more, marginal=((rec.get("recipe") or {}).get("marginal") is not False))}
+        res, used, limits, more = self._read_here(("overlay", rid), json.dumps([settings, limits, more], sort_keys=True, default=str),
+                                                  m, rid, "overlay", work, follow=True, sess=sess)
+        out = {"runId": rid, "measurement": m, "created": rec["created"], "results": res,
+               "verdict": _graded(m, res, limits, more, marginal=((rec.get("recipe") or {}).get("marginal") is not False))}
+        if "extGain" in (used.get(m) or {}):
+            out["extGainShown"] = float(used[m].get("extGain") or 0.0)     # (the gain this analysis was made with)
+        if own_settings:
+            out["_settings"] = used                    # (run_csv's: the settings this analysis was made with)
+        return out
 
     def open_run(self, rid: str, settings: str = "page", wait: bool = True) -> dict:
         """Put a run on show. settings "page" (the default): analysed with the page's analysis settings, as they stand.
@@ -11509,6 +11608,7 @@ class Controller:
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
             self._log("run", f"{rid} ({ST.TITLES[rec['meas']]}) moved to the trash", run=rid)
+            self._reads.drop_run(rid)                  # (its reads: nothing of them shown, listed or kept)
             m = rec["meas"]
             if self.current[m] == rid:
                 left = [r["id"] for r in self.session.runs if r["meas"] == m]
@@ -12272,7 +12372,9 @@ class Controller:
             made = _dt.datetime.now()
             for rec in recs:
                 try:
-                    got = self.results(m) if rec["id"] == shown and not (m in PR.PAGES and self._mode_of(m, shown) == "as measured") else None      # the run on show: the page's own results, when they are today's
+                    with self.lock:                    # (_mode_of writes the page's mode: under the lock)
+                        own_page = rec["id"] == shown and not (m in PR.PAGES and self._mode_of(m, shown) == "as measured")
+                    got = self.results(m) if own_page else None      # the run on show: the page's own results, when they are today's
                     if not got or got.get("runId") != rec["id"] or got.get("results") is None:
                         got = self.run_results(rec["id"])                       # any other: as its overlay is analysed
                     rec["results"], rec["verdict"] = got["results"], got["verdict"]
@@ -13009,6 +13111,10 @@ class Controller:
         with self.lock:
             self._closing = True
             self._reconnect_stop.set()
+            self._reads.drop_all()                     # (reads at work end on their own, nothing of them kept)
+            gate, self._reads.gate = self._reads.gate, None
+            if gate is not None:
+                gate.set()
             job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
             if job is not None:
                 job.cancel_why = "the app is quitting"

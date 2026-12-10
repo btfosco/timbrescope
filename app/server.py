@@ -671,11 +671,13 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, self.ctl.spectrum_zoom(m, fmin, fmax, q.get("run") or None, q.get("stimulus") or None,
                                                q.get("analysis") or None))
 
-    @route("GET", r"/api/v1/results/" + M_RE + r"/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them.")
+    @route("GET", r"/api/v1/results/" + M_RE + r"/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them (?wait=0: at once, as GET /results?wait=0).")
     def get_results_readings(self, m):
         from .readings import readings_rows
-        res = self.ctl.results(m)
-        rows = readings_rows(m, res["results"], self.ctl.settings.get(m)) if res["results"] else []
+        res = self.ctl.results(m, wait=self.query.get("wait") != "0")
+        # (the rows said with the external gain the page draws this run with: one truth, extGainShown)
+        g = dict(self.ctl.settings.get(m) or {}, **({"extGain": res["extGainShown"]} if res.get("extGainShown") is not None else {}))
+        rows = readings_rows(m, res["results"], g) if res["results"] else []
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
@@ -1105,13 +1107,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.app.selftest_trace is None:
             raise ApiError(409, "not_a_self_test", "Only the self-test holds the reads of a recording (python -m app --smoke).")
         hold = self._body().get("hold") is True
-        with self.ctl.lock:
-            gate = self.ctl._reads.gate
-            if hold and gate is None:
-                self.ctl._reads.gate = threading.Event()
-            elif not hold and gate is not None:
-                self.ctl._reads.gate = None
-                gate.set()
+        if hold:
+            with self.ctl.lock:
+                if self.ctl._reads.gate is None:
+                    self.ctl._reads.gate = threading.Event()
+            # (a hold lapses on its own: a self-test that lost its window never leaves every later read waiting)
+            threading.Timer(self.app.READS_HOLD_S, self.app.release_reads).start()
+        else:
+            self.app.release_reads()
         self._json(200, {"held": hold})
 
     @route("GET", r"/api/v1/selftest", "The window's last self-test result, or null.")
@@ -1393,8 +1396,20 @@ class AppServer:
         with self.trace_lock:
             return {"inflight": list(trace["inflight"].values()), "done": list(trace["done"])}
 
+    READS_HOLD_S = 60.0                   # how long the self-test's hold on the reads lasts at most
+
+    def release_reads(self) -> None:
+        """The self-test's hold on the reads let go (its step's end, its final report, the hold's own time)."""
+        reads = self.ctl._reads
+        with self.ctl.lock:
+            gate, reads.gate = reads.gate, None
+        if gate is not None:
+            gate.set()
+
     def selftest_done(self, report: dict) -> None:
         final = report.get("done", True)
+        if final:
+            self.release_reads()
         if not final and self.selftest is not None and self.selftest.get("done", True):
             return                                  # a progress report that arrived after the final one
         if self.selftest_trace is not None and not final:

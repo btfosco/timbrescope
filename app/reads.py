@@ -32,6 +32,7 @@ class Read:
         self.error: Optional[BaseException] = None
         self.superseded = False
         self.successor: Optional["Read"] = None        # the read of its slot that took its place
+        self.extra: Dict[str, Any] = {}                # said with it in the state (an analysis: the settings it applies)
         self.ended = threading.Event()
 
     @property
@@ -39,90 +40,152 @@ class Read:
         return self.state in ("waiting", "reading")
 
     def public(self) -> dict:
-        return {"page": self.page, "run": self.run, "for": self.what, "state": self.state,
-                "since": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.since))}
+        return dict({"page": self.page, "run": self.run, "for": self.what, "state": self.state,
+                     "since": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.since))}, **self.extra)
 
 
 class Reads:
-    """The reads of the open project. Every method but `wait` is called with the controller's lock held."""
+    """The reads of the open project. Every method but `wait` is called with the controller's lock held.
+
+    A slot has at most one worker (the read at work, known to the slot until it ends, even once dropped) and at most
+    one read waiting for it, the newest: a newer one takes its place and the one it replaced ends at once (its
+    successor named, so whoever waited on it can follow). A read always ends: its thread's every path sets `ended`,
+    and a thread that cannot be started ends its read as failed. While `held()` (a measurement capturing), a read
+    waits before its work starts: the measurement's capture and timing come first."""
 
     def __init__(self, lock, changed: Callable[[], None]):
         self.lock = lock
         self.changed = changed                         # (the lock held) the state moved: the window is told
-        self.slots: Dict[Tuple[str, str], Read] = {}   # the newest read of each slot, while it is at work
+        self.workers: Dict[Tuple[str, str], Read] = {}     # the read at work in each slot (dropped ones too, till they end)
+        self.waiting: Dict[Tuple[str, str], tuple] = {}    # the newest read waiting for the slot's worker: (read, work, apply)
+        self.held: Callable[[], bool] = lambda: False
+        self.calm = threading.Condition(lock)          # notified when a measurement ends (Controller._reads_free)
         # a test hook (the tests and the self-test, never the program's own path): while set to an Event not yet set,
         # a read's result waits for it before it is applied, so a slow read can be watched without a slow computer
         self.gate: Optional[threading.Event] = None
 
     def find(self, slot) -> Optional[Read]:
-        r = self.slots.get(slot)
-        return r if r is not None and r.active else None
+        w = self.waiting.get(slot)
+        if w is not None and not w[0].superseded:
+            return w[0]
+        r = self.workers.get(slot)
+        return r if r is not None and r.active and not r.superseded else None
 
     def start(self, slot, ident, page: str, run: str, what: str, work: Callable[[], Any],
               apply: Optional[Callable[[Read], None]] = None) -> Read:
-        """The read of `slot` with identity `ident`: the one at work if it is the same, else a new one that takes the
-        place of any still waiting in that slot. `work` runs without the lock; `apply(read)` runs with it held, once
-        the read has ended and only if nothing took its place (read.result or read.error set)."""
-        cur = self.slots.get(slot)
-        if cur is not None and cur.active and cur.ident == ident and not cur.superseded:
+        """The read of `slot` with identity `ident` (the caller puts the project in it): the one at work or waiting if
+        it is the same, else a new one that takes the place of any still waiting in that slot and of the one at work
+        (whose result is then dropped). `work` runs without the lock; `apply(read)` runs with it held, once the read
+        has ended and only if nothing took its place (read.result or read.error set)."""
+        cur = self.find(slot)
+        if cur is not None and cur.ident == ident:
             return cur
-        before = cur if cur is not None and cur.active else None
-        if before is not None:
-            before.superseded = True                   # its result, if it comes, is dropped
-        r0 = Read(slot, ident, page, run, what)
-        if before is not None:
-            before.successor = r0
-        r = r0
-        self.slots[slot] = r
-        threading.Thread(target=self._run, args=(r, before, work, apply), name=f"qa403-read-{what}", daemon=True).start()
+        r = Read(slot, ident, page, run, what)
+        w = self.waiting.pop(slot, None)
+        if w is not None:                              # the one waiting never starts: it ends now, its place taken
+            w[0].superseded, w[0].successor = True, r
+            self._end(w[0], "superseded")
+        worker = self.workers.get(slot)
+        if worker is not None and worker.active:
+            if not worker.superseded:
+                worker.superseded, worker.successor = True, r
+            self.waiting[slot] = (r, work, apply)      # it starts when the worker ends: one at a time a slot
+        else:
+            self._launch(r, work, apply)
         self.changed()
         return r
 
+    def _launch(self, r: Read, work, apply) -> None:
+        self.workers[r.slot] = r
+        try:
+            threading.Thread(target=self._run, args=(r, work, apply), name=f"qa403-read-{r.what}", daemon=True).start()
+        except BaseException as e:                     # noqa: BLE001  (no thread: the read ends, failed, and says why)
+            r.error = e
+            if self.workers.get(r.slot) is r:
+                del self.workers[r.slot]
+            self._end(r, "failed")
+
     def drop(self, slot) -> None:
-        """What `slot` reads is no longer wanted (its run let go, its page shown otherwise): its result is dropped."""
-        r = self.slots.pop(slot, None)
-        if r is not None and r.active:
+        """What `slot` reads is no longer wanted (its run let go, its page shown otherwise): the read waiting ends at
+        once; the worker, which can't be stopped, stays known to the slot until it ends, its result dropped."""
+        w = self.waiting.pop(slot, None)
+        if w is not None:
+            w[0].superseded = True
+            self._end(w[0], "superseded")
+        r = self.workers.get(slot)
+        if r is not None and r.active and not r.superseded:
             r.superseded = True
             self.changed()
 
+    def drop_run(self, run: str) -> None:
+        """Every read of run `run` (gone to the Trash, or purged)."""
+        for slot in set(self.workers) | set(self.waiting):
+            r = self.find(slot)
+            if r is not None and r.run == run:
+                self.drop(slot)
+
     def drop_all(self) -> None:
-        for slot in list(self.slots):
+        for slot in set(self.workers) | set(self.waiting):
             self.drop(slot)
 
     def public(self) -> List[dict]:
-        return [r.public() for r in self.slots.values() if r.active and not r.superseded]
+        out = [r.public() for r in self.workers.values() if r.active and not r.superseded]
+        return out + [w[0].public() for w in self.waiting.values() if not w[0].superseded]
 
-    def _run(self, r: Read, before: Optional[Read], work, apply) -> None:
-        if before is not None:
-            before.ended.wait()                        # one at a time a slot: never a pile of the same work
-        with self.lock:
-            if r.superseded:
-                return self._end(r, "superseded")
-            r.state = "reading"
-            self.changed()
+    def at_work(self) -> int:
+        """How many threads are reading just now (dropped ones included)."""
+        return sum(1 for r in self.workers.values() if r.active)
+
+    def _run(self, r: Read, work, apply) -> None:
+        state = "failed"
         try:
-            r.result = work()
-        except BaseException as e:                     # noqa: BLE001  (said where the read is shown)
-            r.error = e
-        gate = self.gate
-        if gate is not None:
-            gate.wait(120.0)
-        with self.lock:
-            if r.superseded:
-                return self._end(r, "superseded")
-            if apply is not None:
-                try:
-                    apply(r)                           # (it may find the page moved on, and mark the read superseded)
-                except Exception as e:                 # noqa: BLE001
-                    r.error = r.error or e
-            self._end(r, "superseded" if r.superseded else "failed" if r.error is not None else "done")
+            with self.lock:
+                while self.held() and not r.superseded:    # (a measurement capturing: it comes first)
+                    self.calm.wait(1.0)
+                if r.superseded:
+                    state = "superseded"
+                    return
+                r.state = "reading"
+                self.changed()
+            try:
+                r.result = work()
+            except BaseException as e:                 # noqa: BLE001  (said where the read is shown)
+                r.error = e
+            gate = self.gate
+            if gate is not None:
+                gate.wait(120.0)
+            with self.lock:
+                if r.superseded:
+                    state = "superseded"
+                    return
+                if apply is not None:
+                    try:
+                        apply(r)                       # (it may find the page moved on, and mark the read superseded)
+                    except Exception as e:             # noqa: BLE001
+                        r.error = r.error or e
+                state = "superseded" if r.superseded else "failed" if r.error is not None else "done"
+        except BaseException as e:                     # noqa: BLE001  (whatever it was: the read still ends)
+            r.error = r.error or e
+            state = "failed"
+        finally:
+            with self.lock:
+                self._end(r, state)
+                if self.workers.get(r.slot) is r:
+                    del self.workers[r.slot]
+                    nxt = self.waiting.pop(r.slot, None)
+                    if nxt is not None:                # the newest waiting read: its turn
+                        self._launch(*nxt)
 
     def _end(self, r: Read, state: str) -> None:
+        if r.ended.is_set():
+            return
         r.state = state
-        if self.slots.get(r.slot) is r:
-            del self.slots[r.slot]
+        r.result = r.result if state == "done" else None      # (nothing kept of a read whose result is dropped)
         r.ended.set()
-        self.changed()
+        try:
+            self.changed()
+        except Exception:                              # noqa: BLE001  (the read has ended whatever the state's bump did)
+            pass
 
 
 def wait(read: Read, timeout: float = 600.0) -> Read:

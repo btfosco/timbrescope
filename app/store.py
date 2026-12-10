@@ -728,6 +728,7 @@ class Session:
         self.file = file
         self._raw_cache: "collections.OrderedDict[str, Raw]" = collections.OrderedDict()
         self._raw_lock = threading.Lock()              # the cache's own: recordings are read off the app's lock (app.reads)
+        self._raw_loading: Dict[str, dict] = {}        # a recording being read: a second miss waits for it and takes it
         # Set by whoever keeps the project open (the controller): a log line then marks the file as behind (dirty) and
         # calls this, which writes it a little later with the lines that follow, rather than the whole file at each line.
         # None: each line is written at once.
@@ -771,7 +772,8 @@ class Session:
         before it let go are in the index before this one keeps any."""
         fresh = read_project(self.path)
         self.data, self.file = fresh.data, fresh.file
-        self._raw_cache.clear()
+        with self._raw_lock:
+            self._raw_cache.clear()
 
     def release(self) -> None:
         """No longer in use by this session (the project closed): the lock is let go when no session of this process
@@ -969,18 +971,41 @@ class Session:
             return json.load(f)
 
     def raw(self, rid: str) -> Raw:
+        """A run's recording, kept in a small cache. Read off the app's lock (app.reads): one reader a recording (a
+        second miss waits for the first and takes what it read), and nothing cached for a run no longer there (gone to
+        the Trash meanwhile)."""
+        path = self.path / "runs" / f"{rid}.npz"
         with self._raw_lock:
             if rid in self._raw_cache:
                 self._raw_cache.move_to_end(rid)
                 return self._raw_cache[rid]
+            load = self._raw_loading.get(rid)
+            mine = load is None
+            if mine:
+                load = self._raw_loading[rid] = {"done": threading.Event(), "raw": None, "error": None}
+        if not mine:
+            load["done"].wait(120.0)
+            if load["error"] is not None:
+                raise load["error"]
+            if load["raw"] is None:
+                raise KeyError(rid)
+            return load["raw"]
         try:
-            raw = read_capture(self.path / "runs" / f"{rid}.npz")
+            load["raw"] = read_capture(path)
         except KeyError:
+            load["error"] = KeyError(rid)
             raise KeyError(rid) from None
-        with self._raw_lock:
-            self._raw_cache[rid] = raw
+        except BaseException as e:                     # noqa: BLE001  (said to whoever waited for it too)
+            load["error"] = e
+            raise
+        finally:
+            with self._raw_lock:
+                self._raw_loading.pop(rid, None)
+                if load["raw"] is not None and path.is_file():     # (moved to the Trash while it was read: not kept)
+                    self._raw_cache[rid] = load["raw"]
+            load["done"].set()
         self._trim()
-        return raw
+        return load["raw"]
 
     def delete_run(self, rid: str) -> dict:
         """Into the trash: the run's files move to trash/, its line in the index to the trash's, ready to come back."""
@@ -994,7 +1019,8 @@ class Session:
             p = self.path / "runs" / f"{rid}.{ext}"
             if p.exists():
                 p.replace(trash / p.name)
-        self._raw_cache.pop(rid, None)
+        with self._raw_lock:
+            self._raw_cache.pop(rid, None)
         entry = dict(info, deletedAt=_now())
         self.data.setdefault("trash", []).append(entry)
         self._mark_recipe_steps(rid, True)

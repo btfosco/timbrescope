@@ -78,6 +78,9 @@ def test_a_second_request_while_one_is_at_work_joins_it_and_the_first_lands(save
     c.open_run(ids["dc_tvf"])
     gate = threading.Event()
     _slow(c, monkeypatch, gate)
+    from app import engine as E
+    ran, inner = [], E.ANALYSE["tvf"]
+    monkeypatch.setitem(E.ANALYSE, "tvf", lambda raw, st: (ran.append(1), inner(raw, st))[1])    # (each analysis counted)
     t, box = _start(c)
     t2, box2 = _start(c)
     assert c.results("tvf", wait=False)["reading"][0]["for"] == "analysis"
@@ -86,6 +89,7 @@ def test_a_second_request_while_one_is_at_work_joins_it_and_the_first_lands(save
     t2.join(5)
     assert box["got"]["analysis"] == "analysed again" and not c.analysing.get("tvf")
     assert box2["got"]["results"]["summary"] == box["got"]["results"]["summary"] == "worked out again"
+    assert len(ran) == 1                                  # (one analysis for both requests, never a second)
 
 
 def test_show_as_measured_or_a_setting_changed_meanwhile_is_never_undone_by_the_result(saved, monkeypatch):

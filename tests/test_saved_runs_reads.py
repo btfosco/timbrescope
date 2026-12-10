@@ -2,18 +2,20 @@
 settings, a spectrum's columns for another axis, a zoomed stretch, an overlay analysed as the page is set) never holds
 the program's lock while it is read, so the window's state, its other pages and Stop answer meanwhile; the page says
 what is being read; a newer change takes the place of an older one and an older result never lands over a newer one; a
-failure leaves the last good analysis and says why; a script that asks and waits gets what it always got.
+failure leaves the last good analysis and says why; a script that asks and waits gets what it always got, or a clear
+refusal.
 
-The reads are made slow by a test hook (the analysis or the columns wrapped to wait for an event the test sets), never
-by sleeping in the program."""
+The reads are made slow by a test hook (the analysis or the columns wrapped to wait for an event the test sets), and
+the tests wait on events (a read's end, the hook's "started"), never on sleeps or timers."""
 from __future__ import annotations
 
 import threading
-import time
+import types
 
 import pytest
 
 from app import engine as E
+from app import reads as RD
 
 
 @pytest.fixture()
@@ -37,197 +39,379 @@ def two(tmp_path):
     c.shutdown()
 
 
-def _held(monkeypatch, key="thd"):
-    """The analysis of `key` held until the event is set (the test's hook); each call counted."""
-    gate, calls, real = threading.Event(), [], E.ANALYSE[key]
+class Hold:
+    """The analysis of `key` held by the test: each call is counted, says it started, and waits for its own gate."""
 
-    def slow(raw, s):
-        calls.append(dict(s.get(key) or {}))
-        assert gate.wait(30), "the test never let the analysis go"
-        return real(raw, s)
-    monkeypatch.setitem(E.ANALYSE, key, slow)
-    return gate, calls
+    def __init__(self, monkeypatch, key="thd"):
+        self.real, self.calls, self.started, self.gates = E.ANALYSE[key], [], [], []
+        self.active, self.most, self._lk = 0, 0, threading.Lock()
+        for _ in range(8):
+            self.started.append(threading.Event())
+            self.gates.append(threading.Event())
+        monkeypatch.setitem(E.ANALYSE, key, self)
+        self.key = key
+
+    def __call__(self, raw, s):
+        with self._lk:
+            n = len(self.calls)
+            self.calls.append(dict(s.get(self.key) or {}))
+            self.active += 1
+            self.most = max(self.most, self.active)
+        self.started[n].set()
+        try:
+            assert self.gates[n].wait(30), "the test never let the analysis go"
+            return self.real(raw, s)
+        finally:
+            with self._lk:
+                self.active -= 1
+
+    def go(self, n=None):
+        for g in (self.gates if n is None else [self.gates[n]]):
+            g.set()
 
 
-def _answers_soon(fn, within=1.0):
+def _soon(fn, within=1.0):
     """fn() run in a thread: its answer if it came within `within` seconds, else the string 'waited'."""
-    box = {}
-    t = threading.Thread(target=lambda: box.setdefault("v", fn()), daemon=True)
-    t.start()
-    t.join(within)
-    return box.get("v", "waited")
+    box, done = {}, threading.Event()
+    threading.Thread(target=lambda: (box.setdefault("v", fn()), done.set()), daemon=True).start()
+    return box["v"] if done.wait(within) else "waited"
 
 
-def _until(cond, timeout=20.0):
-    t0 = time.monotonic()
-    while time.monotonic() - t0 < timeout:
-        if cond():
-            return True
-        time.sleep(0.02)
-    return False
+def _read(c, slot):
+    with c.lock:
+        return c._reads.find(slot)
+
+
+def _ended(r, within=20.0):
+    assert r is not None and r.ended.wait(within), r
 
 
 def test_a_changed_analysis_setting_never_holds_the_window_while_the_run_is_analysed_again(two, monkeypatch):
     c, ids = two
     c.set_analysis("thd", "analysed again")              # (analysed again under today's settings, at once: not held yet)
     before = c.results("thd")["results"]
-    gate, calls = _held(monkeypatch)
+    h = Hold(monkeypatch)
     try:
-        # the change answers at once, and so does everything else while the recording is read
-        assert _answers_soon(lambda: c.patch_settings({"thd": {"win": "Flat top"}})) != "waited"
-        assert _until(lambda: len(calls) == 1)
-        assert _answers_soon(lambda: c.state()) != "waited"
-        assert _answers_soon(lambda: c.set_view({"page": "noise"})) != "waited"
+        assert _soon(lambda: c.patch_settings({"thd": {"win": "Flat top"}})) != "waited"
+        assert h.started[0].wait(10)
+        assert _soon(lambda: c.state()) != "waited"
+        assert _soon(lambda: c.set_view({"page": "noise"})) != "waited"
         st = c.state()
         assert [(r["page"], r["for"], r["run"]) for r in st["reading"]] == [("thd", "analysis", ids[1])]
-        assert st["analysing"] == {"thd": ids[1]}
-        # the page keeps the last analysis, marked as such, till the new one is in
+        assert st["analysing"] == {"thd": ids[1]} and "thd.win" in st["reading"][0]["keys"]
         now = c.results("thd", wait=False)
         assert now["analysis"] == "analysed again" and now["results"]["summary"] == before["summary"]
         assert now["reading"][0]["for"] == "analysis"
+        r = _read(c, ("analysis", "thd"))
     finally:
-        gate.set()
-    assert _until(lambda: not c.state()["reading"])
+        h.go()
+    _ended(r)
     done = c.results("thd")
-    assert "reading" not in done and done["analysis"] == "analysed again"
-    assert calls[0]["win"] == "Flat top"
+    assert "reading" not in done and done["analysis"] == "analysed again" and h.calls[0]["win"] == "Flat top"
 
 
-def test_a_script_that_asks_and_waits_still_gets_the_new_analysis(two, monkeypatch):
+def test_a_script_that_asks_and_waits_gets_the_new_analysis_and_one_that_waits_too_long_is_told(two, monkeypatch):
     c, ids = two
     c.set_analysis("thd", "analysed again")
-    gate, calls = _held(monkeypatch)
+    h = Hold(monkeypatch)
     c.patch_settings({"thd": {"win": "Flat top"}})
-    threading.Timer(0.5, gate.set).start()
-    got = c.results("thd")                               # (a script's GET /results: it waits for the read, the lock free)
-    assert "reading" not in got and got["analysis"] == "analysed again" and len(calls) == 1
+    assert h.started[0].wait(10)
+    monkeypatch.setattr(type(c), "READ_WAIT_S", 0.3)
+    from app.controller import ApiError
+    with pytest.raises(ApiError) as e:                   # (never the answer from before the wait as if it were today's)
+        c.results("thd")
+    assert e.value.status == 503 and e.value.code == "still_reading"
+    monkeypatch.setattr(type(c), "READ_WAIT_S", 600.0)
+    box = {}
+    t = threading.Thread(target=lambda: box.setdefault("got", c.results("thd")), daemon=True)
+    t.start()
+    h.go()
+    t.join(20)
+    assert "reading" not in box["got"] and box["got"]["analysis"] == "analysed again" and len(h.calls) == 1
 
 
 def test_a_second_change_takes_the_place_of_the_first_and_the_older_result_never_lands(two, monkeypatch):
     c, ids = two
     c.set_analysis("thd", "analysed again")
-    gates, calls, real = [threading.Event(), threading.Event()], [], E.ANALYSE["thd"]
-
-    def slow(raw, s):
-        n = len(calls)
-        calls.append(s["thd"]["win"])
-        assert gates[min(n, 1)].wait(30)
-        out = real(raw, s)
-        out["summary"] = "analysis " + str(n + 1)
-        return out
-    monkeypatch.setitem(E.ANALYSE, "thd", slow)
+    h = Hold(monkeypatch)
     c.patch_settings({"thd": {"win": "Flat top"}})
-    assert _until(lambda: len(calls) == 1)
+    assert h.started[0].wait(10)
+    first = _read(c, ("analysis", "thd"))
     c.patch_settings({"thd": {"win": "Blackman-Harris"}})           # while the first is at work
+    middle = _read(c, ("analysis", "thd"))
     c.patch_settings({"thd": {"win": "Hann"}})                      # ... and again: the one between never starts
-    gates[1].set()                                                  # (the newest would land first, were it running)
-    time.sleep(0.2)
-    assert len(calls) == 1                                          # one at a time: the newest waits for the one at work
-    gates[0].set()                                                  # the first ends: its result is dropped
-    assert _until(lambda: not c.state()["reading"])
-    assert calls == ["Flat top", "Hann"]                            # no pile: the middle change was never analysed
-    got = c.results("thd")
-    assert got["results"]["summary"] == "analysis 2"
+    _ended(middle, 2.0)                                             # (it ended at once, replaced)
+    assert middle.state == "superseded" and len(h.calls) == 1        # one at a time: the newest waits for the one at work
+    newest = _read(c, ("analysis", "thd"))
+    h.go(1)
+    h.go(0)                                                         # the first ends: its result is dropped
+    _ended(first)
+    _ended(newest)
+    assert [x["win"] for x in h.calls] == ["Flat top", "Hann"]       # no pile: the middle change was never analysed
+    assert c.results("thd")["results"]["window"] == "Hann" and h.most == 1
 
 
-def test_show_as_measured_while_it_is_read_drops_the_read(two, monkeypatch):
+def test_a_unit_changed_while_it_is_analysed_again_never_throws_the_analysis_away(two, monkeypatch):
     c, ids = two
-    gate, calls = _held(monkeypatch)
+    c.set_analysis("thd", "analysed again")
+    h = Hold(monkeypatch)
+    c.patch_settings({"thd": {"win": "Flat top"}})
+    assert h.started[0].wait(10)
+    r = _read(c, ("analysis", "thd"))
+    c.patch_settings({"thd": {"units": "dBu"}})                      # drawn only: nothing of the read moves
+    assert _read(c, ("analysis", "thd")) is r
+    h.go()
+    _ended(r)
+    got = c.results("thd")
+    assert r.state == "done" and got["results"]["window"] == "Flat top" and len(h.calls) == 1
+
+
+def test_show_as_measured_then_analyse_again_never_runs_two_analyses_of_one_page_at_once(two, monkeypatch):
+    c, ids = two
+    h = Hold(monkeypatch)
     c.set_analysis("thd", "analysed again", wait=False)
-    assert _until(lambda: len(calls) == 1)
+    assert h.started[0].wait(10)
+    first = _read(c, ("analysis", "thd"))
     c.set_analysis("thd", "as measured")
     assert not c.state()["reading"]
-    gate.set()
-    time.sleep(0.3)
-    assert c.results("thd")["analysis"] == "as measured"
+    for _ in range(5):                                               # replaced again and again while the first is at work
+        c.set_analysis("thd", "analysed again", wait=False)
+        c.set_analysis("thd", "as measured")
+    c.set_analysis("thd", "analysed again", wait=False)
+    last = _read(c, ("analysis", "thd"))
+    assert len(h.calls) == 1 and h.most == 1                         # the worker known to the slot: nothing beside it
+    readers = [t for t in threading.enumerate() if t.name.startswith("qa403-read-")]
+    assert len(readers) == 1, readers                                # no pile of waiting threads
+    h.go()
+    _ended(first)
+    _ended(last)
+    assert len(h.calls) == 2 and h.most == 1 and c.results("thd")["analysis"] == "analysed again"
 
 
-def test_a_failed_analysis_again_leaves_the_last_good_one_and_says_why(two, monkeypatch):
+def test_a_read_always_ends_whatever_goes_wrong_around_it(two, monkeypatch):
+    c, ids = two
+    calls = []
+
+    def bad_changed():
+        calls.append(1)
+        if len(calls) == 2:                                          # (the state's bump as the read starts: it raises)
+            raise RuntimeError("the state could not be told")
+        c._bump()
+    monkeypatch.setattr(c._reads, "changed", bad_changed)
+    c.set_analysis("thd", "analysed again", wait=False)
+    monkeypatch.setattr(c._reads, "changed", c._bump)
+    c.patch_settings({"thd": {"win": "Flat top"}})                  # the next read of the slot: never stuck behind it
+    got = _soon(lambda: c.results("thd"), within=30)
+    assert got != "waited" and got["analysis"] == "analysed again" and got["results"]["window"] == "Flat top"
+    assert not c.state()["reading"]
+    # a thread that cannot be started ends its read as failed, never "reading" for ever
+    monkeypatch.setattr(RD.threading.Thread, "start", lambda self: (_ for _ in ()).throw(RuntimeError("no thread")))
+    c.patch_settings({"thd": {"win": "Hann"}})
+    with c.lock:
+        assert not c._reads.public() and not c._reads.workers
+
+
+def test_a_failed_analysis_again_keeps_the_last_good_one_and_says_which_setting_it_could_not_apply(two, monkeypatch):
     c, ids = two
     c.set_analysis("thd", "analysed again")
     good = c.results("thd")["results"]["summary"]
-
-    def broken(raw, s):
-        raise ValueError("no tone in the band")
-    monkeypatch.setitem(E.ANALYSE, "thd", broken)
+    monkeypatch.setitem(E.ANALYSE, "thd", lambda raw, s: (_ for _ in ()).throw(ValueError("no tone in the band")))
     c.patch_settings({"thd": {"win": "Flat top"}})
-    assert _until(lambda: not c.state()["reading"])
+    r = _read(c, ("analysis", "thd"))
+    _ended(r)
     got = c.results("thd")
     assert got["analysis"] == "analysed again" and got["results"]["summary"] == good
-    assert "Couldn't analyse" in got["readFailed"] and ids[1] in got["readFailed"]
+    assert "Couldn't analyse" in got["readFailed"] and ids[1] in got["readFailed"] and got["readFailedKeys"] == ["thd.win"]
 
 
-def test_opening_another_run_while_one_is_analysed_again_never_shows_its_result(two, monkeypatch):
+def test_analyse_again_now_on_a_run_whose_recording_is_gone_says_so_even_with_an_earlier_analysis_on_show(two, monkeypatch):
+    from app.controller import ApiError
     c, ids = two
-    gate, calls = _held(monkeypatch)
+    c.set_analysis("thd", "analysed again")
+    c.patch_settings({"thd": {"win": "Flat top"}})
+    c.results("thd")
+    monkeypatch.setattr(c.session, "raw", lambda rid: (_ for _ in ()).throw(FileNotFoundError("gone")))
+    c.patch_settings({"thd": {"win": "Hann"}})
+    with pytest.raises(ApiError) as e:
+        c.set_analysis("thd", "analysed again")
+    assert e.value.status == 409 and e.value.code == "no_recording" and "gone" in e.value.message
+
+
+def test_opening_another_run_or_trashing_it_while_it_is_analysed_again_never_shows_lists_or_keeps_it(two, monkeypatch):
+    c, ids = two
+    h = Hold(monkeypatch)
     c.set_analysis("thd", "analysed again", wait=False)
-    assert _until(lambda: len(calls) == 1)
+    assert h.started[0].wait(10)
+    r = _read(c, ("analysis", "thd"))
     c.open_run(ids[0], wait=False)
-    gate.set()
-    time.sleep(0.3)
+    assert not c.state()["reading"]
+    h.go(0)
+    _ended(r)
     got = c.results("thd")
     assert got["runId"] == ids[0] and got["analysis"] == "as measured" and "reading" not in got
+    # the run on show to the Trash while its analysis again is read: dropped, nothing of it shown or cached
+    c.set_analysis("thd", "analysed again", wait=False)
+    assert h.started[1].wait(10)
+    r = _read(c, ("analysis", "thd"))
+    c.delete_run(ids[0])
+    assert not c.state()["reading"]
+    h.go(1)
+    _ended(r)
+    assert r.state == "superseded" and ids[0] not in c.session._raw_cache
+
+
+def test_a_read_waits_while_a_measurement_captures(two, monkeypatch):
+    c, ids = two
+    h = Hold(monkeypatch)
+    with c.lock:
+        c.job = types.SimpleNamespace(state="running", id="jtest", kind="measure", public=lambda: None)
+    try:
+        c.set_analysis("thd", "analysed again", wait=False)
+        r = _read(c, ("analysis", "thd"))
+        assert not h.started[0].wait(1.5) and r.state == "waiting"   # (the measurement's capture comes first)
+    finally:
+        with c.lock:
+            c.job = None
+            c._reads.calm.notify_all()
+    assert h.started[0].wait(10)
+    h.go()
+    _ended(r)
+    assert r.state == "done"
 
 
 def test_a_zoom_and_an_overlay_analysed_again_are_read_with_the_lock_free(two, monkeypatch):
     c, ids = two
-    gate, calls = _held(monkeypatch)
+    h = Hold(monkeypatch)
     box = {}
     t = threading.Thread(target=lambda: box.setdefault("ov", c.run_results(ids[0], "now")), daemon=True)
     t.start()
-    assert _until(lambda: len(calls) == 1)
-    assert _answers_soon(lambda: c.state()) != "waited"
+    assert h.started[0].wait(10)
+    assert _soon(lambda: c.state()) != "waited"
     assert [(r["for"], r["run"]) for r in c.state()["reading"]] == [("overlay", ids[0])]
-    gate.set()
-    t.join(10)
+    h.go()
+    t.join(20)
     assert box["ov"]["results"] and box["ov"]["runId"] == ids[0]
-    # a zoom: the columns of a stretch, read the same way
-    held, real = threading.Event(), c._columns
-    seen = []
+    held, started, real = threading.Event(), threading.Event(), c._columns
 
     def slow_columns(m, raw, s):
-        seen.append(1)
+        started.set()
         assert held.wait(30)
         return real(m, raw, s)
     monkeypatch.setattr(c, "_columns", slow_columns)
     t = threading.Thread(target=lambda: box.setdefault("z", c.spectrum_zoom("thd", 900.0, 1100.0)), daemon=True)
     t.start()
-    assert _until(lambda: seen)
-    assert _answers_soon(lambda: c.state()) != "waited"
+    assert started.wait(10)
+    assert _soon(lambda: c.state()) != "waited"
     assert [r["for"] for r in c.state()["reading"]] == ["zoom"]
     held.set()
-    t.join(10)
+    t.join(20)
     assert box["z"]["spectrum"]
+
+
+def test_an_overlay_that_follows_a_newer_analysis_is_graded_with_that_analysis_s_own_limits(two, monkeypatch):
+    c, ids = two
+    c.patch_settings({"limits": {"on": True, "thd": -20.0}})
+    h = Hold(monkeypatch)
+    box = {}
+    t = threading.Thread(target=lambda: box.setdefault("first", c.run_results(ids[0], "now")), daemon=True)
+    t.start()
+    assert h.started[0].wait(10)
+    c.patch_settings({"limits": {"thd": -30.0}, "thd": {"win": "Flat top"}})
+    t2 = threading.Thread(target=lambda: box.setdefault("second", c.run_results(ids[0], "now")), daemon=True)
+    t2.start()
+    h.go()
+    t.join(20)
+    t2.join(20)
+    for k in ("first", "second"):
+        assert box[k]["results"]["window"] == "Flat top" and box[k]["verdict"]["limit"] == -30.0, (k, box[k]["verdict"])
+
+
+def test_a_zoom_asked_in_one_project_never_lands_in_another(two, monkeypatch, tmp_path):
+    from app.controller import ApiError
+    c, ids = two
+    real = c._read_here
+    proj_a = c.session.path
+
+    def switch_then_read(*a, **k):                                  # (another project opened between asking and reading)
+        c.new_project("Another", {"dut": "none"})
+        return real(*a, **k)
+    monkeypatch.setattr(c, "_read_here", switch_then_read)
+    with pytest.raises(ApiError) as e:
+        c.spectrum_zoom("thd", 900.0, 1100.0, ids[0])
+    assert e.value.code == "project_changed" and c.session.path != proj_a
+    assert c._ident("x") != (str(proj_a), 0, "x")
+
+
+def test_the_recordings_cache_reads_a_recording_once_and_keeps_nothing_of_a_run_gone_to_the_trash(two, monkeypatch):
+    from app import store as STO
+    c, ids = two
+    sess, rid = c.session, ids[0]
+    with sess._raw_lock:
+        sess._raw_cache.clear()
+    gate, started, n, real = threading.Event(), threading.Event(), [], STO.read_capture
+
+    def slow_read(p):                                              # (read, then held before it is kept)
+        n.append(1)
+        raw = real(p)
+        started.set()
+        assert gate.wait(30)
+        return raw
+    monkeypatch.setattr(STO, "read_capture", slow_read)
+    got = []
+    ts = [threading.Thread(target=lambda: got.append(sess.raw(rid)), daemon=True) for _ in range(2)]
+    for t in ts:
+        t.start()
+    assert started.wait(10)
+    c.delete_run(rid)                                               # gone to the Trash while it is read
+    gate.set()
+    for t in ts:
+        t.join(20)
+    assert len(n) == 1 and len(got) == 2 and got[0] is got[1]       # one read for both
+    assert rid not in sess._raw_cache                               # nothing cached of a run no longer there
 
 
 def test_the_spectrum_on_another_axis_is_read_off_the_window_s_path_and_the_stored_one_shown_meanwhile(two, monkeypatch):
     c, ids = two
-    held, real, seen = threading.Event(), c._columns, []
+    held, started, real = threading.Event(), threading.Event(), c._columns
 
     def slow_columns(m, raw, s):
-        seen.append(1)
+        started.set()
         assert held.wait(30)
         return real(m, raw, s)
     monkeypatch.setattr(c, "_columns", slow_columns)
     c.patch_settings({"thd": {"fscale": "Linear"}})
-    now = _answers_soon(lambda: c.results("thd", wait=False))
+    now = _soon(lambda: c.results("thd", wait=False))
     assert now != "waited" and now["analysis"] == "as measured"
     assert [r["for"] for r in now["reading"]] == ["axis"]
     assert not now["results"]["graph"]["spectrum"].get("lin")      # the stored columns meanwhile, on their own axis
+    r = _read(c, ("axis", f"thd:{ids[1]}"))
     stamp = c.state()["stamps"]["thd"]
     held.set()
-    assert _until(lambda: c.state()["stamps"]["thd"] != stamp)     # its stamp moves when it is in: the window fetches it
+    _ended(r)
+    assert c.state()["stamps"]["thd"] != stamp                     # its stamp moves when it is in: the window fetches it
     got = c.results("thd", wait=False)
     assert "reading" not in got and got["results"]["graph"]["spectrum"].get("lin") and got["drawnAgain"] is True
     assert c.state()["readsLanded"]["thd"] >= 1
 
 
-def test_a_past_run_says_the_external_gain_it_was_measured_through_or_that_it_kept_none(two):
+def test_a_past_run_is_drawn_with_the_external_gain_it_was_measured_through_and_zero_where_it_kept_none(two):
     c, ids = two
     got = c.results("thd")
-    assert got["measuredWith"] == {"extGain": 0.0}
+    assert got["measuredWith"] == {"extGain": 0.0} and got["extGainShown"] == 0.0
+    c.patch_settings({"thd": {"extGain": 6.0}})
+    c.set_analysis("thd", "as measured")
+    got = c.results("thd")
+    lv = got["results"]["channels"]["L"]["level"]
+    card = next(f for f in got["present"]["figures"] if f["id"] == "level")
+    assert got["extGainShown"] == 0.0 and abs(card["per"]["L"]["value"] - lv) < 1e-9     # its own 0 dB, not today's 6
+    c.set_analysis("thd", "analysed again")
+    got = c.results("thd")
+    card = next(f for f in got["present"]["figures"] if f["id"] == "level")
+    assert got["extGainShown"] == 6.0 and abs(card["per"]["L"]["value"] - (got["results"]["channels"]["L"]["level"] - 6.0)) < 1e-9
+    assert "less the +6.0 dB external gain" in got["present"]["pageNote"]
     rec = c.session.run_record(ids[1])
     rec["settings"]["thd"].pop("extGain")                        # a run saved before the setting existed
     c.session.update_run(ids[1], settings=rec["settings"])
     c.open_run(ids[1])
-    assert c.results("thd")["measuredWith"] == {"extGain": None}
+    got = c.results("thd")
+    assert got["measuredWith"] == {"extGain": None} and got["extGainShown"] == 0.0
