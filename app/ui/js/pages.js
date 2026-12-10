@@ -361,7 +361,9 @@
     if (r.runId) {
       parts.push('Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + (known ? ' · ' + day(run.created) + ' ' + time(run.created) : ''));
       if (!known) { /* (what was connected: said once the project's runs are to hand) */ }
-      else if (!QA.isGeneric(res)) parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+      // (nothing named, on a converter project: the DAC played or was listened to, never a loopback)
+      else if (!QA.isGeneric(res)) parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig'
+        : QA.isDigital(QA.settings()) ? 'the DAC' : 'loopback check');
       else if (run.dut === 'device' && run.device) parts.push(run.device);
     } else {
       // a Repeat's pass on show, not a run until the Repeat ends: what is connected as the Project page says now
@@ -372,6 +374,7 @@
     }
     const pres = QA.present && QA.present.of(page);
     if (pres) parts.push(pres.mode.analysis);            // the mode on show, beside the run (its flags: the line under)
+    if (pres && QA.olderVersion(pres.appVersion)) parts.push('saved by version ' + pres.appVersion);    // (an earlier version's run, either source)
     if ((run.flags || []).length && !pres) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
       // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
@@ -960,7 +963,20 @@
         : page === 'dac' && QA.present ? noPath(QA.present.checkPlain(QA.keptWords(x))) : QA.keptWords(x));
       // (the DAC check on show: its verdict line, as its page says it; never the stored sentence of what the path was
       // checked for, which its summary table says check by check)
-      const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || (pr.results && pr.results.summary) || '') : (r.summary || ''));
+      // (this run's: each check its summary names in the word its page's checks give it, so the card never says
+      // "inconclusive" of a check the page says was not checked; the run's own summary is kept as it was)
+      const asPage = (t) => {
+        const rows = pr && pr.present && pr.present.checkTable ? pr.present.checkTable.run || [] : [];
+        if (!rows.length) return t;
+        const m = /^(In this run, )(.*?)(\.?\s*)$/.exec(String(t));
+        if (!m) return t;
+        const groups = [];
+        m[2].split('; ').forEach((g) => { const k = /^(confirmed|failed|inconclusive|not checked|not shown|cannot tell): (.*)$/.exec(g); if (!k) { groups.push([null, [g]]); return; }
+          k[2].split(', ').forEach((name) => { const row = rows.find((x) => x.name === name), w = row && row.labelWord ? row.labelWord : k[1];
+            const at = groups.find((x) => x[0] === w); if (at) at[1].push(name); else groups.push([w, [name]]); }); });
+        return m[1] + groups.map((x) => (x[0] ? x[0] + ': ' : '') + x[1].join(', ')).join('; ') + m[3];
+      };
+      const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || asPage((pr.results && pr.results.summary) || '')) : (r.summary || ''));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
@@ -985,8 +1001,11 @@
       const note = noteOn ? `<div class="fnote-edit"><input type="text" id="nameInput" class="fname-input" maxlength="60" value="${esc(QA.S.ui.noteEdit.name || '')}" placeholder="A name for this run (optional)" aria-label="Name of ${esc(r.id)}" autocomplete="off" spellcheck="false"><textarea id="noteInput" rows="3" maxlength="2000" placeholder="What you changed, what you heard, why it matters" aria-label="Note on ${esc(r.id)}">${esc(QA.S.ui.noteEdit.text)}</textarea><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn" data-act="note-cancel">Cancel</button><button type="button" class="fbtn on" data-act="note-save" data-id="${esc(r.id)}">Save</button></div></div>`
         : r.note ? `<small class="fnote" title="${esc(r.note)}">${esc(r.note)}</small>` : '';
       // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
-      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
-      const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || ''));
+      // (this run, saved by an earlier version: said, as its page's run line says it)
+      const older = pr && pr.present && QA.olderVersion(pr.present.appVersion) ? ' · saved by ' + pr.present.appVersion : '';
+      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '') + older;
+      // (nothing named on the Project page: on a converter project the DAC played it, never a loopback)
+      const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : QA.isDigital(S) || r.meas === 'dac' || QA.DAC_ONLY.indexOf(r.meas) >= 0 ? 'the DAC' : 'loopback') + ' · ' + (r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || ''));
       return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${esc((on ? 'Shown' : 'Show this run') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
         + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' || ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 ? ' tabindex="0"' : ''} title="${esc(QA.flagWords(fl(r)).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')

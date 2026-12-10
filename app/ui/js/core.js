@@ -98,6 +98,14 @@ window.QA = (() => {
   // What Run does on a page: once, or until stopped (live readings where the page reads live, else run after run, the
   // last kept). Pages that can do both show the choice as a pressed or unpressed Until stopped beside Run; the
   // window remembers it per page. Live pages start pressed, as Run on them always went live.
+  // Whether a version is earlier than the one running ("0.12.0" before "0.17.1"): a run saved by it says so
+  QA.olderVersion = (v) => {
+    const now = ((QA.S.server || {}).app || {}).version, n = (x) => String(x || '').split('.').map((y) => parseInt(y, 10));
+    if (!v || !now) return false;
+    const a = n(v), b = n(now);
+    for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); }
+    return false;
+  };
   QA.runWays = (page) => {
     const live = (page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings());
     return live ? 'live' : QA.REPEAT(page) ? 'repeat' : '';

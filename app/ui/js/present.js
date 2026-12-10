@@ -207,7 +207,9 @@
   // a level's code in the words a run kept, where the run's own stimuli are not to hand (a run in the history that is
   // not on show): said as the level it is, the way the run's page names it ("dsd:lvl:-30": −30 dB SA-CD)
   P.codeWords = (t) => String(t).replace(/\bdsd:lvl:([−-]?\d+(?:\.\d+)?)\b/g, (m, v) => v.replace('-', '−') + ' dB SA-CD')
-    .replace(/\blvl:([−-]?\d+(?:\.\d+)?)\b/g, (m, v) => v.replace('-', '−') + ' dBFS');
+    .replace(/\blvl:([−-]?\d+(?:\.\d+)?)\b/g, (m, v) => v.replace('-', '−') + ' dBFS')
+    // (a tone by its level: "t60" is the tone at −60 dBFS, "dsd:t20" the DSD tone at −20 dB SA-CD)
+    .replace(/\bdsd:t(\d{1,3})\b/g, (m, v) => (+v ? '−' + v : '0') + ' dB SA-CD').replace(/(^|[^\w:-])t(\d{1,3})\b/g, (m, pre, v) => pre + (+v ? '−' + v : '0') + ' dBFS');
   // the check page's own words, after the shared ones (P.named applies them there): the standard's L1 and L2 and the
   // Scarlet Book's annex said as what they are; every other page keeps its words as they were
   const CHECK_PLAIN = [

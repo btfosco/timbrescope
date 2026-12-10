@@ -648,6 +648,7 @@ CLASSES = [
     ("code", re.compile(r"\b[a-z][A-Za-z]*:(?:-?\d|[a-z]+:)")),         # a series or part key: thdn:997, lvl:-60, dsd:f:
     ("code", re.compile(r"\b(?:dac|thd|noise|imd|fr|tvf|tvl|xtalk|run|pop|wf|wave|maxout|gen|zout|imp|cmrr|trend|nmod|oob|lowlevel|jtest|path|session|analyzer)\.[a-z][A-Za-z_]+\b")),
     ("code", re.compile(r"\bsim-[a-z0-9]")),                            # a device's id where it has a name
+    ("code", re.compile(r"(?<![\w:-])(?:dsd:)?t\d{1,3}\b")),            # a tone's code: t60, dsd:t20
     # a file name or a path
     ("file", re.compile(r"\b[\w.-]+\.(?:wav|json|jsonl|npz|csv|pdf|png|dsf|dff|zma|frd|txt|qa403|flac|aiff?)\b|(?:^|[\s(“\"'])(?:~|/(?:Users|private|tmp|var|Volumes))/|\b(?:recordings|reports|runs|cache|files)/[\w.-]")),
     # what can't be read: a value the code never filled, a doubled full stop, a doubled space
@@ -716,7 +717,7 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
     """Each class, a string that has it and the same said plainly: the first named, the second not."""
     bad = {"clause": ["THD+N by the method of AES17 6.3.1", "the notch (7.3)", "Signal modulation (6.4.4)", "read after 9.2's low-pass",
                       "clause 6.3.6 allows it", "[design 12.7]", "6.3.7 allows 500 Hz at most"],
-           "code": ["cmrrBalanced", "gainRaw", "K5 two methods", "re L1", "answer_needed", "the series thdn:997", "dac.foldingRate", "sim-dsd"],
+           "code": ["cmrrBalanced", "gainRaw", "K5 two methods", "re L1", "answer_needed", "the series thdn:997", "dac.foldingRate", "sim-dsd", "two ranges (t1) inconclusive"],
            "file": ["noise_t60.wav", "api.json", "kept in /Users/someone/x here", "recordings/r0001"],
            "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB", "level (None)", "level: None", "the kHz tone, against"],
            "retired": ["Tiles… at the corner", "the run on show", "Tone wanders"]}
