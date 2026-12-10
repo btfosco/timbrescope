@@ -616,3 +616,352 @@ def test_the_guides_describe_run_and_the_sweep_s_source_as_the_converter_s_pages
         assert "Until stopped" in run and "From a DAC" in run.replace("from a DAC", "From a DAC") and "one run each time" in run, run
     tvf = " ".join(G["tvf"]["reading"])
     assert "To sweep a DAC, choose it under Signal from" in tvf and "To sweep a DAC, a test record" not in tvf, tvf
+
+
+# == The words guard ======================================================================================================
+# Every string the window receives or draws, over a run of every measurement page on an analogue project and on a DAC
+# project by both sources (Test files played by This computer, the acceptance case, first; the audio-device route, PCM,
+# and DSD where the page has a DSD form), with the runs earlier releases kept beside them (an empty result, one channel,
+# a clipped run, a run stopped half way, a failed check of each kind those hold, a run saved by an earlier version: every
+# fixture of tests/fixtures/present was), a project with nothing run, and each stop at the bench the runs made: the
+# presentation as drawn (run line, flags, notices and their evidence, cards and their Detail, checks and their evidence,
+# every reading, the steps), banners and prompts, the graph's views with legends, axes, captions, the cursor's readout and
+# a marker's details, the history strip, the settings column with every panel open, the Project, Analyzer, Signal path,
+# DAC and Recipes pages; and, read from where the window gets them, the Guide and every (i), the settings' names, hints
+# and choices, the checks' registry, the recipes, the hookup sheets and the characterisation's sheet.
+# It fails on the classes below, naming the page, the state and the string.
+from window_project import WORDS_PROJECTS, WORDS_PROMPTS, serve_words  # noqa: E402
+
+GUARD_JS = (Path(__file__).resolve().parent / "words_guard.js").read_text(encoding="utf-8")
+UNITS_WORDS = {"dBu", "dBc", "dBr", "dBm", "kHz", "mHz", "dBrG", "dBSPL", "dBqps", "hPa"}
+# the classes the guard fails on: (name, pattern); a pattern finds the offending part of a string
+CLASSES = [
+    # a standard's or a design's clause or section number (a standard may be named: "by the method of AES17")
+    ("clause", re.compile(r"\b(?:AES17|AES-?6id|IEC(?: \d{5}(?:-\d+)?)?|BS\.?468(?:-4)?|ITU-R BS\.468(?:-4)?|CCIR|JIS|DIN \d+)(?:-\d{4})?,?\s(?:clauses?\s|§\s?)?\d+(?:\.\d+)+")),
+    ("clause", re.compile(r"(?<!version )(?<!versions )(?<!Version )\((?:clauses? |section |design |§\s?)?(?:[1-9]\d?\.)+[1-9]\d?[a-z]?\)")),
+    ("clause", re.compile(r"\bclauses?\s\d|§\s?\d|\[design\b|\bdesign (?:section|errata|Decision)\b|\bAppendix \d|\bAMH p|\bpp?\.\s?\d|(?<!Julian )\bDunn\b")),
+    ("clause", re.compile(r"(?<![\d.])\d+\.\d+(?:\.\d+)?['’]s\b(?! \d)|\b\d+\.\d+\.\d+ (?:allows|asks|reads|says|sets|has)\b")),
+    # a part, check or reason code, or any internal key
+    ("code", re.compile(r"\b[KXS]\d{1,2}\b(?!\.\d)|\bL[12]\b")),
+    ("code", re.compile(r"\b[a-z]+(?:[A-Z][a-z0-9]+)+\b")),            # camelCase: gainRaw, cmrrBalanced
+    ("code", re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")),               # snake_case: answer_needed, full_scale
+    ("code", re.compile(r"\b[a-z][A-Za-z]*:(?:-?\d|[a-z]+:)")),         # a series or part key: thdn:997, lvl:-60, dsd:f:
+    ("code", re.compile(r"\b(?:dac|thd|noise|imd|fr|tvf|tvl|xtalk|run|pop|wf|wave|maxout|gen|zout|imp|cmrr|trend|nmod|oob|lowlevel|jtest|path|session|analyzer)\.[a-z][A-Za-z_]+\b")),
+    ("code", re.compile(r"\bsim-[a-z0-9]")),                            # a device's id where it has a name
+    # a file name or a path
+    ("file", re.compile(r"\b[\w.-]+\.(?:wav|json|jsonl|npz|csv|pdf|png|dsf|dff|zma|frd|txt|qa403|flac|aiff?)\b|(?:^|[\s(“\"'])(?:~|/(?:Users|private|tmp|var|Volumes))/|\b(?:recordings|reports|runs|cache|files)/[\w.-]")),
+    # what can't be read: a value the code never filled, a doubled full stop, a doubled space
+    ("unreadable", re.compile(r"\bundefined\b|\bNaN\b|\bnull\b|\[object|\bInfinity\b|\bNone(?=\s?(?:dB\w*|Hz|V|%|s|ms|Ω)\b|\))|(?<=[:=] )None$|\bnan\b|(?<![.…])\.\.(?!\.)|\S {2,}\S")),
+    # a bound or a limit with no unit after its figure
+    ("unreadable", re.compile(r"[≤≥<>]\s?[−+-]?\d+(?:\.\d+)?(?=$|[,;)·]|\s(?:·|on|for|at|and)\b)")),
+]
+_FILE_NAME = re.compile(r"\b[\w.-]+\.(?:wav|dsf|dff|csv|pdf|png|qa403|zma|frd|txt)\b")
+# the places an internal code stands on purpose: the standard's own name for a level, said once where the Guide says
+# what the window calls it
+EXEMPT_CODES = [("the standard's own names for its levels", re.compile(r"\b(?:standard calls (?:it|them)|it calls it) L[12]\b|The standard calls them L1 and L2"))]
+# a unit alone, where it stands as words (never a column's head, an axis or a field's unit beside its box)
+UNIT_ALONE = re.compile(r"^(?:dB(?:V|u|c|FS|r|A|rG)?|[kMmµn]?(?:Hz|V|W|s|Ω|A)|%|ppm|°)$")
+# the places a file's name or path is shown on purpose, the person having chosen the file or needing to find it:
+EXEMPT_FILES = [
+    # (a test file the person plays by hand: its name, to find it in the folder named beside it)
+    ("a test file to play by hand", re.compile(r"\b(?:play|Play)\b.*\.(?:wav|dsf|dff)\b|\.(?:wav|dsf|dff) in\b")),
+    # (a recording, a report or an export just made: where it went, to find it; the project's own folder)
+    ("a file a report writes beside its CSV, named so it can be found", re.compile(r"\bthe CSV has\b.*\.csv\b")),
+    ("where a saved file went", re.compile(r"^(?:Recorded|Saved|Written|Wrote|Exported|Kept)\b|\bShow in Finder\b|\.qa403\b|(?:in|to) the project’s [\w/]+ folder|\bwrites it as a\b")),
+    # (the project's own folder, and the folders the person chose or opens: the projects' and the recipes', each a
+    # path alone where the settings column or a button names it)
+    ("the project's own folder", re.compile(r"^The open project: |^Folder: |^(?:~|/)[^\s]*$|^Show (?:the|its) folder\b|^Open (?:the|its) folder\b")),
+    # (the kind of file a setup is kept in, named where the person chooses one to apply)
+    ("a setup file the person chooses", re.compile(r"\.qa403setup\.json file\b")),
+    # (a file the person chose: a loudspeaker's impedance file, the generator's own file)
+    ("a file the person chose", re.compile(r"\b(?:Imported|imported|from the file|Your file|your file)\b")),
+]
+# the retired names: a sentence that holds one says it was so called in earlier versions
+RETIRED_GUARD = RETIRED + ("Tiles…", "run on show", "Tone wanders")
+
+
+def offences(text: str, where: str = "text") -> list:
+    """[(class, the offending part)] in one string as the window shows it; `where` is what kind of place holds it:
+    text, cell, graph (a drawing's), panel (the settings column), an attribute's name, typed (the person's own words,
+    never judged)."""
+    if where == "typed" or not text:
+        return []
+    out = []
+    exempt = any(rx2.search(text) for _, rx2 in EXEMPT_FILES)
+    if exempt:
+        text = re.sub(r"(?:~|/)[^\s)]*", "the path", text)        # (a path shown on purpose: none of it a code either)
+    if any(rx2.search(text) for _, rx2 in EXEMPT_CODES):
+        text = re.sub(r"\bL[12]\b", "them", text)
+    for name, rx in CLASSES:
+        # (a file shown on purpose: its name is no code either)
+        for m in rx.finditer(_FILE_NAME.sub("", text) if exempt and name == "code" else text):
+            s = m.group(0).strip()
+            if name == "code" and (s in UNITS_WORDS or s in ("macOS", "iPhone", "iPad", "iMac", "eBay")):
+                continue
+            if name == "file" and exempt:
+                continue
+            if name == "unreadable" and s.startswith(("<", ">", "≤", "≥")) and where in ("cell", "graph"):
+                continue                                         # (a column's or an axis's unit is in its head)
+            out.append((name, s))
+    if where == "text" and UNIT_ALONE.match(text.strip()):
+        out.append(("unreadable", "a unit alone: " + text.strip()))
+    for s in _sentences(text):
+        if any(r in s for r in RETIRED_GUARD) and "earlier versions" not in s and "Earlier versions" not in s:
+            out.append(("retired", next(r for r in RETIRED_GUARD if r in s)))
+    return out
+
+
+def test_the_guard_finds_each_class_and_passes_its_plain_form():
+    """Each class, a string that has it and the same said plainly: the first named, the second not."""
+    bad = {"clause": ["THD+N by the method of AES17 6.3.1", "the notch (7.3)", "Signal modulation (6.4.4)", "read after 9.2's low-pass",
+                      "clause 6.3.6 allows it", "[design 12.7]", "6.3.7 allows 500 Hz at most"],
+           "code": ["cmrrBalanced", "gainRaw", "K5 two methods", "re L1", "answer_needed", "the series thdn:997", "dac.foldingRate", "sim-dsd"],
+           "file": ["noise_t60.wav", "api.json", "kept in /Users/someone/x here", "recordings/r0001"],
+           "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB", "level (None)", "level: None"],
+           "retired": ["Tiles… at the corner", "the run on show", "Tone wanders"]}
+    good = ["THD+N by the method of AES17", "Saved by version 1.0.0 (1.0.0)", "version (0.17.1)", "the notch", "Signal modulation",
+            "re the maximum usable level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
+            "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "None: every frequency counts the same", "ANSI S3.22-1996", "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min"]
+    for cls, xs in bad.items():
+        for x in xs:
+            assert cls in [c for c, _ in offences(x)], (cls, x, offences(x))
+    for x in good:
+        assert offences(x) == [], (x, offences(x))
+    assert offences("dBV") and not offences("dBV", "cell") and not offences("x.wav", "typed")
+    assert not offences("Play noise_t60.wav from the folder") and not offences("Saved to reports/2026-12-09 report.pdf")
+
+
+def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool):
+    states = []
+    for pg in pages:
+        if nothing:
+            states.append({"page": pg, "state": "nothing run yet", "views": False})
+            continue
+        got = runs.get(pg) or []
+        if not got:
+            states.append({"page": pg, "state": "no run of this page", "views": False})
+        for k, (rid, label) in enumerate(got):
+            states.append({"page": pg, "state": label, "run": rid, "views": k == 0 or label.startswith("words_")})
+    if not nothing:
+        for k, p in enumerate(prompts):
+            if p["page"] in pages:
+                states.append({"page": p["page"], "state": f"a stop at the bench ({p['store']}, {k + 1})", "prompt": {"prompt": p["prompt"]}})
+    return states
+
+
+def _guard_read(b, url: str, states: list, sizes) -> list:
+    got = []
+    for i in range(0, len(states), 5):
+        plan = {"states": states[i:i + 5], "sizes": sizes}
+        got += b.run(url, 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                     [{"eval": GUARD_JS + f"\n;GUARD({json.dumps(plan)})"}], timeout=600)[0]
+    return got
+
+
+def guard_collect(tmp, kind: str) -> list:
+    """Every state of a project kind, read in the window: [{kind, page, state, texts, attrs, empty, unreadable, missing,
+    visible}]."""
+    import os
+    prompts_file = Path(__file__).resolve().parent / "fixtures" / "present" / "words_prompts.json"
+    prompts = [p for p in json.loads(prompts_file.read_text(encoding="utf-8")) if p["store"] in WORDS_PROMPTS[kind]] if prompts_file.exists() else []
+    sizes = [[1440, 900], [1280, 800]]
+    out = []
+    with Browser(tmp / "browser") as b:
+        ctl, srv, empty, path, runs = serve_words(tmp / "serve", kind)
+        try:
+            pages = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.page)",
+                          [{"eval": "Array.prototype.map.call(document.querySelectorAll('#nav [data-act=nav][data-page]'), function (b) { return b.getAttribute('data-page'); }).filter(function (p, i, a) { return a.indexOf(p) === i; })"}])[0]
+            assert len([p for p in pages if p in ("thd", "dac", "fr")]) == 3, pages
+            out += [dict(g, kind=kind, project="the project") for g in _guard_read(b, srv.url + "/", _guard_states(runs, prompts, pages, False), sizes)]
+            ctl.open_project(empty)
+            out += [dict(g, kind=kind, project="nothing run yet") for g in _guard_read(b, srv.url + "/", _guard_states({}, [], pages, True), sizes)]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    keep = os.environ.get("TIMBRESCOPE_WORDS_OUT")
+    if keep:
+        Path(keep).mkdir(parents=True, exist_ok=True)
+        (Path(keep) / f"guard_{kind}.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def guard_findings(got: list) -> list:
+    bad = []
+    for g in got:
+        at = f"{g['kind']}/{g['page']} ({g['state']})"
+        for t, (where, spot) in g["texts"]:
+            bad += [f"{at}: {c}: {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, where)]
+        for t, (attr, typed, spot) in g["attrs"]:
+            bad += [f"{at}: {c} ({attr}): {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, typed or "attr")]
+            if not t.strip() and attr in ("aria-label", "title", "data-tip"):
+                bad.append(f"{at}: unreadable: an empty {attr}")
+        bad += [f"{at}: unreadable: an empty label: {e}" for e in g["empty"]]
+        bad += [f"{at}: unreadable at {k}: {x}" for k, xs in g["unreadable"].items() for x in xs]
+        bad += [f"{at}: not read: {x}" for x in g["missing"]]
+    return sorted(set(bad))
+
+
+@pytest.mark.parametrize("kind", list(WORDS_PROJECTS))
+def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
+    got = guard_collect(tmp_path, kind)
+    # (every measurement page read with a run of it on show, where the project's kind reads that page)
+    shown = {g["page"] for g in got if g["project"] == "the project" and not g["state"].startswith(("no run", "a stop"))}
+    want = {"thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend"} | ({"dac", "nmod", "oob", "lowlevel", "jtest", "pop", "wf"} if kind != "an"
+                                                                       else {"fr", "zout", "imp", "cmrr", "wave", "maxout", "pop", "gen", "wf"})
+    assert want <= shown, sorted(want - shown)
+    bad = guard_findings(got)
+    assert not bad, f"{len(bad)} findings:\n" + "\n".join(bad[:300])
+
+
+# what the window is sent beside its pages, read where it comes from: the Guide (every topic, each (i) is one), the
+# checks' registry, the built-in recipes, the hookup sheet of every page on each project kind, the characterisation's
+# sheet, and the stops at the bench the fixture maker met (words_prompts.json)
+# (the Guide's pages on the program's interface for scripts, and where it keeps its logs and recipe files, name keys,
+# files and folders because a script or a person opening them needs them: they are exempt, and said so here)
+GUIDE_EXEMPT = ("api", "logs", "recipe_folder")
+
+
+def _strings(v, path=""):
+    if isinstance(v, str):
+        yield path, v
+    elif isinstance(v, dict):
+        for k, x in v.items():
+            yield from _strings(x, f"{path}.{k}")
+    elif isinstance(v, (list, tuple)):
+        for i, x in enumerate(v):
+            yield from _strings(x, f"{path}[{i}]")
+
+
+def static_findings() -> list:
+    from app import settings as ST
+    from dac import names as NM
+    root = Path(__file__).resolve().parent.parent
+    bad = []
+    H = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    for k, t in H["topics"].items():
+        if k.startswith(GUIDE_EXEMPT):
+            continue
+        for path, s in _strings(t, f"Guide/{k}"):
+            # (a table's first column and a topic's title are terms the topic explains: a unit there is its name)
+            bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s, "cell" if ".table" in path or path.endswith(".title") else "text")]
+    for path, s in _strings({"guides": H["guides"], "explain": H["explain"]}, "Guide"):
+        bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+    for name in ("FAMILIES", "INFO", "ANALOGUE", "LABEL_TIPS", "RECORD_WORDS", "SLIP_NOT_WORKED_OUT"):
+        for path, s in _strings(getattr(NM, name), f"checks/{name}"):
+            if "{" not in s:                                     # (a pattern a sentence is made from: checked as made)
+                bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+    for f in sorted((root / "app" / "recipes").glob("*.json")):
+        r = json.loads(f.read_text(encoding="utf-8"))
+        for path, s in _strings({"name": r.get("name"), "about": r.get("about"), "steps": [{k: st.get(k) for k in ("name", "ask", "note")} for st in r.get("steps") or []]}, f"recipe/{f.stem}"):
+            bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+    prompts = Path(__file__).resolve().parent / "fixtures" / "present" / "words_prompts.json"
+    for p in json.loads(prompts.read_text(encoding="utf-8")) if prompts.exists() else []:
+        for path, s in _strings({k: v for k, v in p["prompt"].items() if k not in ("n", "needs", "drawing", "emphasis", "next", "kind", "id")}, f"prompt/{p['store']}/{p['page']}"):
+            bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+    return bad, ST
+
+
+def test_the_words_guard_over_what_the_window_is_sent_beside_its_pages(tmp_path):
+    bad, ST = static_findings()
+    # the hookup sheet of every measurement page, on each kind of project, and the characterisation's sheet
+    from app.controller import Controller
+    from app.store import Store
+    for kind, (name, fields, patch, _) in WORDS_PROJECTS.items():
+        ctl = Controller(Store(tmp_path / kind / "d", config_dir=tmp_path / kind / "c"), demo=True, fake_realtime=False)
+        try:
+            ctl.connect()
+            ctl.new_project(name, dict(fields))
+            ctl.patch_settings(patch)
+            for m in ST.MEASUREMENTS:
+                ctl.set_view({"page": m})
+                for path, s in _strings({k: v for k, v in ctl.hookup_info().items() if k not in ("key", "drawing", "emphasis")}, f"hookup/{kind}/{m}"):
+                    bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+            for path, s in _strings({k: (v if k != "wirings" else [{a: b for a, b in w.items() if a != "state"} for w in v]) for k, v in ctl.characterisation().items() if k not in ("figures", "key", "drawing")}, f"characterisation/{kind}"):
+                bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+        finally:
+            ctl.shutdown()
+    bad = sorted(set(bad))
+    assert not bad, f"{len(bad)} findings:\n" + "\n".join(bad[:300])
+
+
+# == The guard must be able to fail ======================================================================================
+# A made-up record (an analogue Noise & hum run of the fixtures with checks it never had, each carrying one offending
+# string): the guard reads its page in the window and names the page and each string. The checks' words are drawn as
+# the run kept them, so what is planted there is what the window shows.
+PLANTED = {"clause": ("[design 12.7]", "Read again by the band of [design 12.7] here."),
+           "code": ("gainRaw", "Read again: gainRaw was off."),
+           "file": ("noise_t60.wav", "Its file noise_t60.wav was short."),
+           "unreadable": ("NaN", "The floor read NaN dB."),
+           "retired": ("Tiles…", "Tiles… hides this reading."),
+           "bound": ("≤ 1.0", "The pop's peak ≤ 1.0, at the switch.")}
+
+
+def test_the_guard_names_the_page_and_the_string_of_each_class_planted_in_a_record(tmp_path):
+    import copy
+    import gzip
+    from app import engine as E
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    with gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "pages_an_noise.json.gz", "rt", encoding="utf-8") as f:
+        r = json.load(f)
+    r = copy.deepcopy(r)
+    r["results"]["checks"] = [{"level": "warn", "text": t} for _, t in PLANTED.values()]
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    try:
+        ctl.connect()
+        ctl.new_project("Planted", {"dut": "device", "device": "Power amplifier"})
+        rid = ctl.session.add_run("noise", r["settings"], E.Raw("noise", 48000, {}), r["results"], r.get("verdict"))["id"]
+        with Browser(tmp_path / "b") as b:
+            got = [dict(g, kind="planted") for g in _guard_read(b, srv.url + "/", [{"page": "noise", "state": "a made-up record", "run": rid, "views": False}], [[1440, 900]])]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    bad = guard_findings(got)
+    for cls, (s, _) in PLANTED.items():
+        hit = [x for x in bad if x.startswith("planted/noise (a made-up record):") and s.replace("≤ ", "≤") in x.replace("≤ ", "≤")]
+        assert hit, (cls, s, bad[:20])
+        assert any((": " + ("unreadable" if cls == "bound" else cls)) in x for x in hit), (cls, hit)
+
+
+def test_the_window_s_list_for_stored_words_keeps_a_version_and_the_readability_check_finds_each_new_class(tmp_path):
+    """The list that takes clause numbers out of the words a run kept (present.public, and the window's own) takes only
+    the numbers earlier releases stored: a version alone in brackets and a figure stay. QA.unreadable finds a bound with
+    no figure and a unit with no number, in a card and in a table, and a table's cell past its column, and passes each
+    said properly. The self-test's reading of every page fails a page with a run on show and nothing of it read."""
+    from app import present as PR
+    for t in ("Saved by version (1.0.0)", "version (0.17.1)", "a level (2.83)", "from 1.2.3: words", "(2.0.0)"):
+        assert PR.public(t) == t, t
+    for t, want in (("the notch (7.3)", "the notch"), ("noise (6.4.4; 7.3) read", "noise read"), ("(it has not been characterised, 7.6)", "(it has not been characterised)")):
+        assert PR.public(t) == want, t
+    js = """(function () {
+      var keep = ['Saved by version (1.0.0)', 'version (0.17.1)', 'a level (2.83)', '(2.0.0)'].map(function (t) { return [t, QA.present.plain(QA.present.public(t))]; });
+      var cut = ['the notch (7.3)', "read after 9.2's 50 kHz low-pass", 'x (AES17 6.2.3)'].map(function (t) { return QA.present.plain(QA.present.public(t)); });
+      var host = document.getElementById('tiles');
+      var card = function (v, u) { return '<div class="pc" style="width: 300px"><div class="trow"><span class="tfig nw"><span class="tval num">' + v + '</span>' + (u ? '<span class="tunit">' + u + '</span>' : '') + '</span></div></div>'; };
+      var table = function (cell, w) { return '<table style="table-layout: fixed; width: 200px"><tbody><tr><td style="width: 60px; white-space: nowrap">' + cell + '</td><td>1</td></tr></tbody></table>'; };
+      var ask = function (html) { var keep = host.innerHTML; host.innerHTML = html; var x = QA.unreadable().filter(function (s) { return /bound|unit and no number|unit with no number|runs past its column/.test(s); }); host.innerHTML = keep; return x; };
+      return { keep: keep, cut: cut, sections: QA.present.STORED_SECTIONS,
+               bound: ask(card('&lt;', 'dB')), boundOk: ask(card('&lt; −120', 'dB')), unit: ask(card('n/a', 'dBV')), unitOk: ask(card('−90.1', 'dBV')),
+               cellBound: ask(table('&gt;')), cellUnit: ask(table('dBV')), cellOk: ask(table('&lt; −97 dB')), past: ask(table('a long cell of words held whole −98.3 dBc · 0.0012 %')),
+               skipped: QA.pageReadRule('thd', 'r0001', false, false), passed: QA.pageReadRule('nmod', null, false, false), read: QA.pageReadRule('thd', 'r0001', true, false),
+               four: QA.pageReadRule('fr', null, false, true) };
+    })()"""
+    with Browser(tmp_path) as b:
+        ctl, srv = serve_run(tmp_path / "s", ux("e"))
+        try:
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": js}])[0]
+        finally:
+            ctl.shutdown()
+            srv.stop()
+    assert all(a == b for a, b in got["keep"]), got["keep"]
+    assert got["cut"] == ["the notch", "read after the 50 kHz low-pass", "x (AES17)"], got["cut"]
+    assert got["sections"] == list(PR.STORED_SECTIONS)
+    assert got["bound"] and not got["boundOk"] and got["unit"] and not got["unitOk"], got
+    assert got["cellBound"] and got["cellUnit"] and not got["cellOk"] and got["past"], got
+    # (the self-test's step uses this rule for every page it opens: a page with its run on show and nothing read fails)
+    assert got["skipped"] == "thd: run r0001 on show, nothing of it read" and got["passed"] == "skip" and got["read"] == "read"
+    assert got["four"] == "fr: no run on show to read"
+    st = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "selftest.js").read_text(encoding="utf-8")
+    assert "QA.pageReadRule(pg, cur(), false, ANALOGUE_PAGES.indexOf(pg) >= 0)" in st

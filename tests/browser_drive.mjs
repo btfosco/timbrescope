@@ -24,6 +24,7 @@ const ev = async (expr) => {
   return r.result.value;
 };
 const out = [];
+let line = '';
 try {
   await send('Runtime.enable');
   await send('Page.enable');
@@ -42,11 +43,13 @@ try {
       }
     } else if (s.wait) await sleep(s.wait);
   }
-  console.log(JSON.stringify({ ok: true, out, dialogs }));
+  line = JSON.stringify({ ok: true, out, dialogs });
 } catch (e) {
-  console.log(JSON.stringify({ ok: false, error: String(e && e.message || e), out, dialogs }));
+  line = JSON.stringify({ ok: false, error: String(e && e.message || e), out, dialogs });
 } finally {
   await fetch(plan.devtools + '/json/close/' + tab.id).catch(() => {});
   ws.close();
+  // (the answer written whole before the process ends: on a pipe a write is finished only when its callback runs)
+  await new Promise((r) => process.stdout.write(line + '\n', r));
   process.exit(0);
 }

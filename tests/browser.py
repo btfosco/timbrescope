@@ -54,11 +54,11 @@ class Browser:
         self.devtools = "http://127.0.0.1:" + port_file.read_text().split()[0]
         return self
 
-    def run(self, url: str, width: int, height: int, ready: str, steps: List[Dict[str, Any]]) -> List[Any]:
+    def run(self, url: str, width: int, height: int, ready: str, steps: List[Dict[str, Any]], timeout: float = 120) -> List[Any]:
         plan = self.tmp / f"plan-{time.monotonic_ns()}.json"
         plan.write_text(json.dumps({"devtools": self.devtools, "url": url, "width": width, "height": height, "ready": ready,
                                     "steps": steps}), encoding="utf-8")
-        p = subprocess.run([NODE, str(HERE / "browser_drive.mjs"), str(plan)], capture_output=True, text=True, timeout=120)
+        p = subprocess.run([NODE, str(HERE / "browser_drive.mjs"), str(plan)], capture_output=True, text=True, timeout=timeout)
         ans = json.loads(p.stdout.strip().splitlines()[-1])
         assert ans["ok"], ans.get("error")
         return ans["out"]

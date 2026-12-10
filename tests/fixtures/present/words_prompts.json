@@ -1,0 +1,318 @@
+[
+{
+"store": "wa",
+"page": "zout",
+"prompt": {
+"head": "second load, 4 Ω",
+"bench": {
+"load": 4.0,
+"sense": true
+},
+"caution": [
+"The result uses the loads as given, 8 Ω and 4 Ω, not their measured values: the 8 Ω load a few % off its value puts about as much into the figure, the 4 Ω load about 2 times that; more where the output impedance is a sizeable part of the loads, and when both are off in opposite directions.",
+"The 4 Ω load must be rated for at least 384 mW: it takes at most 192 mW at this level, and a load is best run at half its rating.",
+"The analyzer's inputs stay on the amplifier's own output terminals, with separate wires from there to the load: speaker-cable resistance in the sensing path reads as output impedance."
+],
+"continueLabel": "Done: load swapped",
+"steps": [
+"Swap the 8 Ω load for the 4 Ω load on each measured output.",
+"Leave the analyzer's inputs on the amplifier's own output terminals, and connect the load by its own wires."
+],
+"from": 8.0,
+"to": 4.0,
+"measurement": "zout",
+"reads": "the second pass, into 4 Ω",
+"share": 0.5,
+"next": {
+"meas": "zout",
+"share": 0.5
+},
+"drawing": {
+"blocks": [
+{
+"id": "out",
+"title": "QA403 outputs",
+"sub": "balanced",
+"pins": [
+{
+"id": "OUT L+",
+"label": "OUT L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "OUT L−",
+"label": "OUT L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "used"
+},
+{
+"id": "OUT R+",
+"label": "OUT R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "OUT R−",
+"label": "OUT R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "used"
+}
+],
+"changed": false
+},
+{
+"id": "dev",
+"title": "Power amplifier",
+"sub": "4 Ω load on each output; each output's hot (+) side to IN+, its common (−) side to IN−; the inputs sensed at the output terminals, as the words say",
+"pins": [
+{
+"id": "dev:iL+",
+"label": "in L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "dev:iL−",
+"label": "in L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "used"
+},
+{
+"id": "dev:iR+",
+"label": "in R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "dev:iR−",
+"label": "in R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "used"
+},
+{
+"id": "dev:oL+",
+"label": "out L+",
+"side": "r",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "dev:oL−",
+"label": "out L−",
+"side": "r",
+"ch": "L",
+"row": 1,
+"state": "used"
+},
+{
+"id": "dev:oR+",
+"label": "out R+",
+"side": "r",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "dev:oR−",
+"label": "out R−",
+"side": "r",
+"ch": "R",
+"row": 3,
+"state": "used"
+}
+],
+"changed": true
+},
+{
+"id": "in",
+"title": "QA403 inputs",
+"sub": "balanced",
+"pins": [
+{
+"id": "IN L+",
+"label": "IN L+",
+"side": "l",
+"ch": "L",
+"row": 0,
+"state": "used"
+},
+{
+"id": "IN L−",
+"label": "IN L−",
+"side": "l",
+"ch": "L",
+"row": 1,
+"state": "used"
+},
+{
+"id": "IN R+",
+"label": "IN R+",
+"side": "l",
+"ch": "R",
+"row": 2,
+"state": "used"
+},
+{
+"id": "IN R−",
+"label": "IN R−",
+"side": "l",
+"ch": "R",
+"row": 3,
+"state": "used"
+}
+],
+"changed": false
+}
+],
+"links": [],
+"leads": [
+{
+"from": "OUT L+",
+"to": "dev:iL+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "OUT L−",
+"to": "dev:iL−",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "dev:oL+",
+"to": "IN L+",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "dev:oL−",
+"to": "IN L−",
+"ch": "L",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "OUT R+",
+"to": "dev:iR+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "OUT R−",
+"to": "dev:iR−",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "dev:oR+",
+"to": "IN R+",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+},
+{
+"from": "dev:oR−",
+"to": "IN R−",
+"ch": "R",
+"kind": "signal",
+"dashed": false,
+"mark": null,
+"changed": false
+}
+],
+"apart": [],
+"label": "OUT L+ to in L+; OUT L− to in L−; out L+ to IN L+; out L− to IN L−; OUT R+ to in R+; OUT R− to in R−; out R+ to IN R+; out R− to IN R−."
+},
+"text": "Second load, 4 Ω. The result uses the loads as given, 8 Ω and 4 Ω, not their measured values: the 8 Ω load a few % off its value puts about as much into the figure, the 4 Ω load about 2 times that; more where the output impedance is a sizeable part of the loads, and when both are off in opposite directions. The 4 Ω load must be rated for at least 384 mW: it takes at most 192 mW at this level, and a load is best run at half its rating. The analyzer's inputs stay on the amplifier's own output terminals, with separate wires from there to the load: speaker-cable resistance in the sensing path reads as output impedance. Swap the 8 Ω load for the 4 Ω load on each measured output. Leave the analyzer's inputs on the amplifier's own output terminals, and connect the load by its own wires. Then it reads: the second pass, into 4 Ω.",
+"n": 1,
+"needs": null
+}
+},
+{
+"store": "wa",
+"page": "cmrr",
+"prompt": {
+"head": "tie the two legs of the input together",
+"steps": [
+"Put a BNC tee on OUT L+.",
+"Cable one side of the tee to the device's left input's + leg (pin 2 on an XLR).",
+"Cable the other side to the device's left input's − leg (pin 3 on an XLR).",
+"Put a BNC tee on OUT R+.",
+"Cable one side of the tee to the device's right input's + leg (pin 2 on an XLR).",
+"Cable the other side to the device's right input's − leg (pin 3 on an XLR).",
+"Leave OUT L− and OUT R− with nothing on them.",
+"Connect the device's ground (pin 1 on an XLR) to the analyzer's shell.",
+"Leave the device's output on the analyzer's inputs as it is."
+],
+"bench": {
+"tee": true
+},
+"notes": [
+"Both legs are then fed from the one output together."
+],
+"continueLabel": "Done: legs tied together",
+"measurement": "cmrr",
+"step": "common mode",
+"reads": "the common-mode pass",
+"share": 0.5,
+"next": {
+"meas": "cmrr",
+"share": 0.5
+},
+"drawing": {
+"blocks": [],
+"links": [],
+"leads": [],
+"apart": [],
+"notDrawn": "the common-mode connection (the tee on the analyzer's output, a cable from each side to the device's + and − legs, the device's ground to the analyzer's shell) is made as the steps say",
+"label": "Not drawn for this wiring: the common-mode connection (the tee on the analyzer's output, a cable from each side to the device's + and − legs, the device's ground to the analyzer's shell) is made as the steps say."
+},
+"text": "Tie the two legs of the input together. Put a BNC tee on OUT L+. Cable one side of the tee to the device's left input's + leg (pin 2 on an XLR). Cable the other side to the device's left input's − leg (pin 3 on an XLR). Put a BNC tee on OUT R+. Cable one side of the tee to the device's right input's + leg (pin 2 on an XLR). Cable the other side to the device's right input's − leg (pin 3 on an XLR). Leave OUT L− and OUT R− with nothing on them. Connect the device's ground (pin 1 on an XLR) to the analyzer's shell. Leave the device's output on the analyzer's inputs as it is. Both legs are then fed from the one output together. Then it reads: the common-mode pass.",
+"n": 1,
+"emphasis": [
+"OUT R−",
+"OUT L−",
+"OUT R+",
+"OUT L+"
+],
+"needs": null
+}
+}
+]

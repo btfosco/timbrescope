@@ -82,3 +82,67 @@ def serve_converter(tmp: Path):
         ctl.open_run(info["id"])
     ctl.set_view({"page": "dac"})
     return ctl, srv
+
+
+# -- the words guard's projects (tests/test_window_words.py) -------------------------------------------------------------
+# Every measurement page's runs, kept as runs of one project of each kind on the simulated analyzer (nothing plays): the
+# runs made for the guard by this version (words_<store>_<page>, tests/fixtures/present/make_words_fixtures.py) first,
+# then the runs earlier releases kept beside the page tests (their stored words as those versions wrote them: an empty
+# result, one channel, a clipped run, a failed check of each kind the fixtures hold, a run stopped half way).
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "present"
+WORDS_PROJECTS = {
+    # the acceptance case first: a DAC fed by test files played by this computer
+    "dc": ("DAC, test files", {"dut": "none"}, {"dac": {"source": "Test files", "player": "This computer"}},
+           ("words_wc_*", "check_dc_*", "check_dx_*", "pages_dc_*", "pages_dx_*", "sweep_dc_*", "sweep_dx_*", "sweep_olddac_*",
+            "analog2_dc_*", "ux_[abcdf]")),
+    # the audio-device route: PCM, and DSD where the page has a DSD form (the DSD runs earlier releases kept were made
+    # on this route)
+    "da": ("DAC, audio device", {"dut": "none"}, {"dac": {"source": "Audio device"}},
+           ("words_wd_*", "words_ws_*", "dac_thd", "dac_thd_old_*", "check_dc_dsd", "pages_dc_*_dsd")),
+    "an": ("Power amplifier", {"dut": "device", "device": "Power amplifier"}, {"session": {"load": 8}},
+           ("words_wa_*", "pages_an_*", "pages_ax_*", "sweep_aw_*", "sweep_ac_*", "sweep_old_*", "analog2_an_*", "analog2_ae_*",
+            "analog2_ao_*", "analog2_ax_*", "analog2_ay_*", "analog/*", "analogue_thd*", "ux_e")),
+}
+# the prompts the fixture maker met, by the store they belong to
+WORDS_PROMPTS = {"dc": ("wc", "wp"), "da": ("wd", "ws"), "an": ("wa",)}
+
+
+def words_records(kind: str):
+    """[(fixture name, record)] of a project kind, in the order they are kept (this version's runs first)."""
+    import gzip
+    import json
+    out = []
+    for pat in WORDS_PROJECTS[kind][3]:
+        for f in sorted(FIXTURES.glob(pat + ".json*")):
+            if kind == "dc" and "dsd" in f.name:
+                continue                                  # (a DSD run: the audio-device route's)
+            r = json.load(gzip.open(f, "rt", encoding="utf-8") if f.suffix == ".gz" else open(f, encoding="utf-8"))
+            if isinstance(r, dict) and isinstance(r.get("results"), dict) and r.get("meas"):
+                out.append((str(f.relative_to(FIXTURES)).split(".json")[0], r))
+    return out
+
+
+def serve_words(tmp: Path, kind: str):
+    """(controller, server, empty project's path, project's path, {page: [(run id, fixture name)]}) for a project kind:
+    a project with nothing run, then the project with every run of the kind kept (open, on show). The caller shuts both
+    down."""
+    from app import engine as E
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    name, fields, patch, _ = WORDS_PROJECTS[kind]
+    ctl = Controller(Store(tmp / "d", config_dir=tmp / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    ctl.patch_settings({"analyzer": {"settle": 0.1}})
+    ctl.connect()
+    empty = ctl.new_project(name + ", nothing run yet", dict(fields))["path"]
+    ctl.patch_settings(patch)
+    path = ctl.new_project(name, dict(fields))["path"]
+    ctl.patch_settings(patch)
+    runs: dict = {}
+    for label, r in words_records(kind):
+        m = r["meas"]
+        extra = {k: r[k] for k in ("appVersion", "created", "createdUtc", "name", "note") if r.get(k)}
+        info = ctl.session.add_run(m, r.get("settings") or ctl.settings, E.Raw(m, 48000, {}), r["results"], r.get("verdict"), extra or None)
+        runs.setdefault(m, []).append((info["id"], label))
+    return ctl, srv, empty, path, runs
