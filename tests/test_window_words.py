@@ -652,8 +652,9 @@ CLASSES = [
     ("file", re.compile(r"\b[\w.-]+\.(?:wav|json|jsonl|npz|csv|pdf|png|dsf|dff|zma|frd|txt|qa403|flac|aiff?)\b|(?:^|[\s(“\"'])(?:~|/(?:Users|private|tmp|var|Volumes))/|\b(?:recordings|reports|runs|cache|files)/[\w.-]")),
     # what can't be read: a value the code never filled, a doubled full stop, a doubled space
     ("unreadable", re.compile(r"\bundefined\b|\bNaN\b|\bnull\b|\[object|\bInfinity\b|\bNone(?=\s?(?:dB\w*|Hz|V|%|s|ms|Ω)\b|\))|(?<=[:=] )None$|\bnan\b|(?<![.…])\.\.(?!\.)|\S {2,}\S")),
-    # a bound or a limit with no unit after its figure
+    # a bound or a limit with no unit after its figure; a unit with its figure gone ("the kHz tone")
     ("unreadable", re.compile(r"[≤≥<>]\s?[−+-]?\d+(?:\.\d+)?(?=$|[,;)·]|\s(?:·|on|for|at|and)\b)")),
+    ("unreadable", re.compile(r"\b(?:the|a|at) [kM]?Hz\b(?! (?:per|scale|axis|bins?))")),
 ]
 _FILE_NAME = re.compile(r"\b[\w.-]+\.(?:wav|dsf|dff|csv|pdf|png|qa403|zma|frd|txt)\b")
 # the places an internal code stands on purpose: the standard's own name for a level, said once where the Guide says
@@ -717,11 +718,11 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
                       "clause 6.3.6 allows it", "[design 12.7]", "6.3.7 allows 500 Hz at most"],
            "code": ["cmrrBalanced", "gainRaw", "K5 two methods", "re L1", "answer_needed", "the series thdn:997", "dac.foldingRate", "sim-dsd"],
            "file": ["noise_t60.wav", "api.json", "kept in /Users/someone/x here", "recordings/r0001"],
-           "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB", "level (None)", "level: None"],
+           "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB", "level (None)", "level: None", "the kHz tone, against"],
            "retired": ["Tiles… at the corner", "the run on show", "Tone wanders"]}
     good = ["THD+N by the method of AES17", "Saved by version 1.0.0 (1.0.0)", "version (0.17.1)", "the notch", "Signal modulation",
             "re the maximum usable level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
-            "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "None: every frequency counts the same", "ANSI S3.22-1996", "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min"]
+            "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "the 12.5 kHz tone", "frequency in kHz", "None: every frequency counts the same", "ANSI S3.22-1996", "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min"]
     for cls, xs in bad.items():
         for x in xs:
             assert cls in [c for c, _ in offences(x)], (cls, x, offences(x))

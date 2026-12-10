@@ -1135,6 +1135,14 @@ def _dsd_rate_readings(figs: dict, results: Any) -> dict:
     return out
 
 
+
+def _failed_words(e: BaseException) -> str:
+    """Why an analysis failed, in words the window can show: a part of the recording missing (a key or an index the
+    code looked for) said so, never the key itself; any other error by its own words."""
+    if isinstance(e, (KeyError, IndexError)):
+        return "its recording lacks part of what the analysis reads"
+    return str(e) or type(e).__name__
+
 class Controller:
     def __init__(self, store: Store, demo: bool = False, fake_realtime=True, project: Optional[str] = None,
                  fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False):
@@ -10692,7 +10700,7 @@ class Controller:
             self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, rid))
         except Exception as e:
             self._results[m] = None
-            self.error = f"Couldn't analyse {rid} again: {str(e) or type(e).__name__}"
+            self.error = f"Couldn't analyse {rid} again: {_failed_words(e)}"
 
     def _analysis_settings(self, m: str, rid: str) -> dict:
         """The run's own acquisition settings (its Project page too: the rated output, load and device it was made with,
@@ -11021,7 +11029,7 @@ class Controller:
         try:
             res = E.ANALYSE[m](raw, snap)
         except Exception as e:
-            err = f"Couldn't analyse {rid} again: {str(e) or type(e).__name__}"
+            err = f"Couldn't analyse {rid} again: {_failed_words(e)}"
         finally:
             with self.lock:
                 if self._analysing_token.get(m) == token:     # (only its own request clears it)

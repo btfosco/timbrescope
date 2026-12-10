@@ -157,10 +157,12 @@
   // figure ("(2.83)") is never taken out of the words
   P.STORED_SECTIONS = ['2.2', '2.3', '2.5', '3.3', '3.4', '3.7', '3.9', '3.12.1', '3.12.2', '3.12.3', '3.13', '3.14', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '5.1', '5.1.3', '5.2', '5.2.4', '5.2.5', '5.2.6', '5.2.7', '5.2.8', '5.2.9', '5.2.10', '5.2.11', '5.3', '5.4', '5.5', '5.5.2', '5.5.3', '6.1', '6.2', '6.2.1', '6.2.3', '6.2.3.1', '6.2.3.2', '6.2.4', '6.2.5', '6.2.6', '6.2.7', '6.2.8', '6.3.1', '6.3.2', '6.3.3', '6.3.4', '6.3.5', '6.3.6', '6.3.7', '6.4', '6.4.1', '6.4.2', '6.4.3', '6.4.4', '6.4.5', '6.5', '6.5.1', '6.5.2', '6.6', '6.6.7', '6.6.8', '6.7.3', '6.8.1', '6.8.2', '6.8.3', '6.8.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '9.1', '9.2', '9.3', '9.5', '10.1', '10.2', '10.3', '10.4', '10.5', '11.1', '11.2', '12.1', '12.2', '12.3', '12.4', '12.5', '12.6', '12.7', '12.8', '12.9', '12.10', '13.1', '14.5', '15.2'];
   const SEC = '(?:' + P.STORED_SECTIONS.slice().sort((x, y) => y.length - x.length).map((x) => x.replace(/\./g, '\\.')).join('|') + ')[a-z]?(?![\\d.]*\\d)';
+  // (a clause of three parts or more: one naming a thing, "the 6.7.3 toggle", never a figure before its unit, "the 12.5 kHz")
+  const SEC3 = '(?:' + P.STORED_SECTIONS.filter((x) => x.split('.').length > 2).sort((x, y) => y.length - x.length).map((x) => x.replace(/\./g, '\\.')).join('|') + ')[a-z]?(?![\\d.]*\\d)';
   const CITED = new RegExp('\\s*\\((?:(?:clauses? |section |design )(?:\\d+(?:\\.\\d+)*[a-z]?|\\d+\\.\\d+(?:\\.\\d+)* item \\d+)|' + SEC + '(?: item \\d+)?)(?:[;,] (?:' + SEC + '(?: item \\d+)?))*\\)|\\s*\\(SB [A-Z](?:\\.\\d+)*\\)', 'g');
   const CLAUSE = /\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a-z]?(?:(?:,| and) \d+(?:\.\d+)+[a-z]?)*/g;
   const DECIDED = /\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)/g, CLAUSE_OF = /\bclauses?\s\d+(?:\.\d+)*[a-z]?(?:(?:,| and) \d+(?:\.\d+)*[a-z]?)*/g, CODE = /\b[KX]\d{1,2}\b\s*/g;
-  const CITED_TAIL = new RegExp(',\\s(?:clauses?\\s)?(?:' + SEC + '|SB [A-Z](?:\\.\\d+)*)(?=\\))', 'g'), NAMED_BY = new RegExp("(?:(?<='s )|(?<=the ))" + SEC + ' (?=[a-z])', 'g');
+  const CITED_TAIL = new RegExp(',\\s(?:clauses?\\s)?(?:' + SEC + '|SB [A-Z](?:\\.\\d+)*)(?=\\))', 'g'), NAMED_BY = new RegExp("(?:(?<='s )|(?<=the ))" + SEC3 + ' (?=[a-z])', 'g');
   const SECTION_OWNS = new RegExp('\\b' + SEC + "'s (?=\\d)", 'g');        // (present._SECTION_OWNS)
   const PAGE_REF = /\s*\[[A-Z][^\]]*?\bpp?\.\s?\d+[^\]]*\]/g, SECTION_SAYS = new RegExp('\\s*\\(' + SEC + ' (?:reads|item|items|and)\\b[^()]*\\)', 'g');
   // (and the producer's "cannot tell" in the page's word, as dac.names.said_words has it)
@@ -177,11 +179,14 @@
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
     [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
+    // (the program's own word for a recording timed against the DAC's clock: said as that)
+    [/\bthe capture was not brought onto the DAC's grid\b/g, "the recording could not be timed against the DAC's clock"],
+    [/\bnot brought onto the DAC's grid\b/g, "not timed against the DAC's clock"],
     [new RegExp('\\bof ' + SEC + "['’]s third way\\b", 'g'), 'of the dither check'],          // a run kept before its words lost the design's section
     // (a step named by its level: never "the the maximum usable level step")
     // (a design or clause number said as what it is, never the number)
     [new RegExp('\\(its characterisation, ' + SEC + ', holds no such figure\\)', 'g'), '(its characterisation holds no such figure)'],
-    [new RegExp('\\b' + SEC + ' allows\\b', 'g'), 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
+    [new RegExp('\\b' + SEC3 + ' allows\\b', 'g'), 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [new RegExp('\\s*\\((?:AES17(?:-2020)? )?' + SEC + '\\)', 'g'), ''], [new RegExp('\\((?:AES17(?:-2020)? )?' + SEC + ':\\s*', 'g'), '('],
     [new RegExp("(^|[\\s(])(?:AES17(?:-2020)? )?" + SEC + "'s\\b", 'g'), "$1the standard's"],

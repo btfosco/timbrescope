@@ -150,7 +150,11 @@ def _reach_named(out: Any, res: Dict[str, Any]) -> Any:
 
     def fix(v: Any, key: str = "") -> Any:
         if isinstance(v, str):
-            return v if key in _KEEP else rx.sub(lambda m: f"{m.group(1)}{m.group(2) or ' kHz'} to {top}", v)
+            # (what the stream carries, as sent, is read from the codes to 100 kHz: its clause's words stand)
+            if key in _KEEP:
+                return v
+            return "; ".join(x if re.search(r"stream's|as sent|\bsent\b", x) else rx.sub(lambda m: f"{m.group(1)}{m.group(2) or ' kHz'} to {top}", x)
+                             for x in v.split("; "))
         if isinstance(v, dict):
             return {k: fix(x, k) for k, x in v.items()}
         if isinstance(v, list):
@@ -232,6 +236,8 @@ STORED_SECTIONS = ("2.2", "2.3", "2.5", "3.3", "3.4", "3.7", "3.9", "3.12.1", "3
                    "11.2", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "13.1", "14.5",
                    "15.2")
 _SEC = "(?:" + "|".join(re.escape(x) for x in sorted(STORED_SECTIONS, key=len, reverse=True)) + r")[a-z]?(?![\d.]*\d)"
+# (a clause of three parts or more: one naming a thing, "the 6.7.3 toggle", never a figure before its unit, "the 12.5 kHz")
+_SEC3 = "(?:" + "|".join(re.escape(x) for x in sorted(STORED_SECTIONS, key=len, reverse=True) if x.count(".") >= 2) + r")[a-z]?(?![\d.]*\d)"
 # what the page prints names a standard, never its clause numbers, and no design reference: a citation is left out of
 # the words, never a qualification a claim needs ("relative to an unverified input" stays whole)
 _CITED = re.compile(r"\s*\((?:(?:clauses? |section |design )(?:\d+(?:\.\d+)*[a-z]?|\d+\.\d+(?:\.\d+)* item \d+)|" + _SEC +
@@ -240,7 +246,7 @@ _CLAUSE = re.compile(r"\b(AES17|IEC 60268-3|BS\.468)((?:-\d+)?)\s\d+(?:\.\d+)+[a
 # a clause number at the end of a bracket ("(it has not been characterised, 7.6)"), and one naming a thing ("the 6.7.3
 # toggle"): left out, the words round it kept
 _CITED_TAIL = re.compile(r",\s(?:clauses?\s)?" + _SEC + r"(?=\))")
-_NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))" + _SEC + r" (?=[a-z])")
+_NAMED_BY = re.compile(r"(?:(?<='s )|(?<=the ))" + _SEC3 + r" (?=[a-z])")
 # a section owning what follows a figure ("read after 9.2's 50 kHz low-pass"): said as "the"
 _SECTION_OWNS = re.compile(r"\b" + _SEC + r"'s (?=\d)")
 # what a record keeps to find itself by, never printed: a reading's key beside its label, a header's file name

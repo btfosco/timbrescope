@@ -1061,7 +1061,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .cs-line .cs-text { flex: 1 1 auto; min-width: 0; }
 .cs-summary .table-scroll.ck-scroll { margin-top: 0; max-height: none; }
 .cs-table { width: 100%; table-layout: fixed; }
-.cs-table col.c-check { width: 29%; } .cs-table col.c-found { width: 32%; } .cs-table col.c-result { width: auto; } .cs-table col.c-open { width: 84px; }
+.cs-table col.c-check { width: 26%; } .cs-table col.c-found { width: 27%; } .cs-table col.c-result { width: auto; } .cs-table col.c-open { width: 84px; }
 .cs-table .ck-ev-btn, .cs-notes .ck-ev-btn { font-size: 11.5px; white-space: nowrap; padding: 0; }
 .cs-notes { border-top: 1px solid var(--line); padding: 3px 12px 4px; font-size: 12px; line-height: 1.35; }
 .cs-note-row { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; } .cs-note-row .cs-note-text { flex: 1 1 auto; min-width: 0; }

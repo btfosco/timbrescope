@@ -1162,15 +1162,17 @@ def reading_name(key: str, labels: Optional[Dict[str, str]] = None) -> str:
     code = str(key).split(":")[0]
     if code in READINGS:
         return READINGS[code]
-    if labels and labels.get(code):
-        return re.sub(r"\s*\((?:by the method of|a reading of|after the method of)[^()]*\)", "", str(labels[code])).strip() or "a reading of this run"
     m = re.fullmatch(r"repeat:(\w+):(\d+)", str(key))            # one of the repeats, by what it read and its place
     if m:
-        return f"{reading_name(m.group(1))}, reading {int(m.group(2)) + 1}"
+        return f"{reading_name(m.group(1), labels)}, reading {int(m.group(2)) + 1}"
     m = re.fullmatch(r"k\d+([A-Z]\w*)", code)
     if m:
         inner = m.group(1)[0].lower() + m.group(1)[1:]
-        return READINGS.get(inner, CHECK_READINGS.get(inner, READINGS.get(inner.lower(), "a reading of this run")))
+        got = READINGS.get(inner, CHECK_READINGS.get(inner, READINGS.get(inner.lower())))
+        if got:
+            return got
+    if labels and labels.get(code):
+        return re.sub(r"\s*\((?:by the method of|a reading of|after the method of)[^()]*\)", "", str(labels[code])).strip() or "a reading of this run"
     return "a reading of this run"
 
 
