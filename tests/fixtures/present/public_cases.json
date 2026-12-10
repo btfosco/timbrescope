@@ -1,0 +1,162 @@
+[
+ [
+  "K3 for DSD: not shown: K3 is not optional for DSD (10.3 S12), and no low-pass comparison was made in this run: more",
+  "The comparison through a low-pass, required for DSD, was not made in this run: more"
+ ],
+ [
+  "Departs from 10.3: K3 is not optional for DSD (10.3 S12)",
+  "The comparison through a low-pass is required for DSD"
+ ],
+ [
+  "K3 is not optional for DSD (10.3 S12)",
+  "The comparison through a low-pass is required for DSD"
+ ],
+ [
+  "K3 for DSD: not shown (no low-pass comparison in this run)",
+  "The comparison through a low-pass, required for DSD, was not made in this run"
+ ],
+ [
+  "the gate of 8.4 does not apply",
+  "the clock's gate does not apply"
+ ],
+ [
+  "(7.6 does not measure its response here)",
+  "(the characterisation does not measure its response here)"
+ ],
+ [
+  "7.6 does not measure its response",
+  "the characterisation does not measure its response"
+ ],
+ [
+  "Departures, 6.2.1",
+  "Departures"
+ ],
+ [
+  "K3 for DSD: not shown: the reason",
+  "The comparison through a low-pass, required for DSD: not shown: the reason"
+ ],
+ [
+  "7.3: the notch's own words",
+  "the notch's own words"
+ ],
+ [
+  "departs from 6.3.1: the band",
+  "departs from the standard: the band"
+ ],
+ [
+  "reason not recorded: The comparison through a low-pass is required for DSD",
+  "The comparison through a low-pass is required for DSD"
+ ],
+ [
+  "it stays: the DAC's own",
+  "it stays as the profile changes"
+ ],
+ [
+  "Cannot tell: harmonic 2; cannot tell here",
+  "Inconclusive: harmonic 2; inconclusive here"
+ ],
+ [
+  "a figure [Dunn p.109] read",
+  "a figure read"
+ ],
+ [
+  "noise (7.6 reads 2 to 20) read",
+  "noise read"
+ ],
+ [
+  "the gate (design Decision 13) held",
+  "the gate held"
+ ],
+ [
+  "(it has not been characterised, 7.6)",
+  "(it has not been characterised)"
+ ],
+ [
+  "(a peak, SB D.2)",
+  "(a peak)"
+ ],
+ [
+  "noise (7.3) here",
+  "noise here"
+ ],
+ [
+  "band (7.2 item 4)",
+  "band"
+ ],
+ [
+  "mute (10.3 S4) here",
+  "mute here"
+ ],
+ [
+  "noise (6.4.4; 7.3) read",
+  "noise read"
+ ],
+ [
+  "level (SB D.2) read",
+  "level read"
+ ],
+ [
+  "level (clause 6.2.1) read",
+  "level read"
+ ],
+ [
+  "level (design 12.7) read",
+  "level read"
+ ],
+ [
+  "THD+N by the method of AES17 6.3.1",
+  "THD+N by the method of AES17"
+ ],
+ [
+  "read after 9.2's 50 kHz low-pass",
+  "read after the 50 kHz low-pass"
+ ],
+ [
+  "the 6.7.3 toggle",
+  "the toggle"
+ ],
+ [
+  "as clause 6.3.6 has it",
+  "as the standard has it"
+ ],
+ [
+  "K5 two methods",
+  "two methods"
+ ],
+ [
+  "the 12.5 kHz tone",
+  "the 12.5 kHz tone"
+ ],
+ [
+  "Saved by version (1.0.0)",
+  "Saved by version (1.0.0)"
+ ],
+ [
+  "a level (2.83)",
+  "a level (2.83)"
+ ],
+ [
+  "6.3 V at the output",
+  "6.3 V at the output"
+ ],
+ [
+  "low-pass of 12.5 kHz",
+  "low-pass of 12.5 kHz"
+ ],
+ [
+  "from 6.2.3: changed",
+  "from the standard: changed"
+ ],
+ [
+  "count (3)",
+  "count (3)"
+ ],
+ [
+  "macOS 15.2",
+  "macOS 15.2"
+ ],
+ [
+  "1.0.0 and (0.17.1)",
+  "1.0.0 and (0.17.1)"
+ ]
+]

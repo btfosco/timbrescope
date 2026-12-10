@@ -633,13 +633,43 @@ def test_the_guides_describe_run_and_the_sweep_s_source_as_the_converter_s_pages
 from window_project import WORDS_PROJECTS, WORDS_PROMPTS, serve_words  # noqa: E402
 
 GUARD_JS = (Path(__file__).resolve().parent / "words_guard.js").read_text(encoding="utf-8")
+def _registry_ids():
+    """The names the program gives the parts a DAC run plays (app.dacsource.plans, every measurement, PCM and DSD, both
+    routes) and the parts' plain-word table: each one a person would read as a code. A plain English word among them
+    ("zero", "floor", "square") is a word, and left out."""
+    import copy
+    from app import dacsource as DS
+    from app import settings as ST
+    words = {"zero", "left", "right", "floor", "square", "impulse", "staircase", "silence", "over", "wide", "slow", "multitone",
+             "offset", "plain", "codes", "under", "control", "periodic", "noise", "burst", "n", "known", "pair", "mid", "image", "filter",
+             "peaks", "headroom", "ladder", "toggle", "sweep", "ref", "mod", "sequence", "two-tone", "low", "high"}
+    s0 = ST.defaults()
+    names = set(DS._SIMPLE_PART_WORDS)
+    for fmt in ("PCM", "DSD"):
+        for src in ("Audio device", "Test files"):
+            s = copy.deepcopy(s0)
+            s["dac"].update(format=fmt, source=src)
+            for m in ("dac", "thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend", "nmod", "oob", "lowlevel", "jtest"):
+                try:
+                    names.update(p.name for p in DS.plans(m, s, l1_dbfs=0.0, input_bits=24))
+                except Exception:                       # (a page with no DSD form refuses: it plays nothing)
+                    pass
+    out = set()
+    for n in names:
+        out.add(n)
+        out.update(x for x in n.split(":") if x and not re.fullmatch(r"[−-]?\d+(?:\.\d+)?|[LR]", x))
+    return sorted((x for x in out if x not in words and len(x) > 1), key=len, reverse=True)
+
+
+REGISTRY_IDS = _registry_ids()
+_REGISTRY = re.compile(r"(?<![\w:./-])(?:" + "|".join(re.escape(x) for x in REGISTRY_IDS) + r")(?![\w-]|:[\w-])")
 UNITS_WORDS = {"dBu", "dBc", "dBr", "dBm", "kHz", "mHz", "dBrG", "dBSPL", "dBqps", "hPa"}
 # the classes the guard fails on: (name, pattern); a pattern finds the offending part of a string
 CLASSES = [
     # a standard's or a design's clause or section number (a standard may be named: "by the method of AES17")
     ("clause", re.compile(r"\b(?:AES17|AES-?6id|IEC(?: \d{5}(?:-\d+)?)?|BS\.?468(?:-4)?|ITU-R BS\.468(?:-4)?|CCIR|JIS|DIN \d+)(?:-\d{4})?,?\s(?:clauses?\s|§\s?)?\d+(?:\.\d+)+")),
     ("clause", re.compile(r"(?<!version )(?<!versions )(?<!Version )\((?:clauses? |section |design |§\s?)?(?:[1-9]\d?\.)+[1-9]\d?[a-z]?\)")),
-    ("clause", re.compile(r"\bclauses?\s\d|§\s?\d|\[design\b|\bdesign (?:section|errata|Decision)\b|\bAppendix \d|\bAMH p|\bpp?\.\s?\d|(?<!Julian )\bDunn\b")),
+    ("clause", re.compile(r"\bclauses?\s\d|§|\[design\b|\bdesign (?:section|errata|Decision)\b|\bAppendix \d|\bAMH p|\bpp?\.\s?\d|(?<!Julian )\bDunn\b")),
     ("clause", re.compile(r"(?<![\d.])\d+\.\d+(?:\.\d+)?['’]s\b(?! \d)|\b\d+\.\d+\.\d+ (?:allows|asks|reads|says|sets|has)\b")),
     # a part, check or reason code, or any internal key
     ("code", re.compile(r"\b[KXS]\d{1,2}\b(?!\.\d)|\bL[12]\b")),
@@ -648,38 +678,55 @@ CLASSES = [
     ("code", re.compile(r"\b[a-z][A-Za-z]*:(?:-?\d|[a-z]+:)")),         # a series or part key: thdn:997, lvl:-60, dsd:f:
     ("code", re.compile(r"\b(?:dac|thd|noise|imd|fr|tvf|tvl|xtalk|run|pop|wf|wave|maxout|gen|zout|imp|cmrr|trend|nmod|oob|lowlevel|jtest|path|session|analyzer)\.[a-z][A-Za-z_]+\b")),
     ("code", re.compile(r"\bsim-[a-z0-9]")),                            # a device's id where it has a name
-    ("code", re.compile(r"(?<![\w:-])(?:dsd:)?t\d{1,3}\b")),            # a tone's code: t60, dsd:t20
+    ("code", re.compile(r"(?<![\w:-])(?:dsd:|pcm:)?t\d{1,3}\b")),       # a tone's code: t60, dsd:t20, pcm:t0
+    ("code", _REGISTRY),                                                 # a part's name in the program's registry: sigmod, pcm:t0
+    ("code", re.compile(r"\b(?:u?int|float)(?:8|16|24|32|64)\b")),      # a sample format's code: int24, float32
     # a file name or a path
-    ("file", re.compile(r"\b[\w.-]+\.(?:wav|json|jsonl|npz|csv|pdf|png|dsf|dff|zma|frd|txt|qa403|flac|aiff?)\b|(?:^|[\s(“\"'])(?:~|/(?:Users|private|tmp|var|Volumes))/|\b(?:recordings|reports|runs|cache|files)/[\w.-]")),
+    ("file", re.compile(r"\b[\w.-]+\.(?:wav|json|jsonl|npz|csv|pdf|png|dsf|dff|zma|frd|txt|qa403|flac|aiff?)\b|(?:^|[\s(“\"'])(?:~|/(?:Users|private|tmp|var|Volumes))/|\b(?:recordings|reports|runs|cache|files)/[\w.-]|\b[A-Z]:\\")),
     # what can't be read: a value the code never filled, a doubled full stop, a doubled space
     ("unreadable", re.compile(r"\bundefined\b|\bNaN\b|\bnull\b|\[object|\bInfinity\b|\bNone(?=\s?(?:dB\w*|Hz|V|%|s|ms|Ω)\b|\))|(?<=[:=] )None$|\bnan\b|(?<![.…])\.\.(?!\.)|\S {2,}\S")),
     # a bound or a limit with no unit after its figure; a unit with its figure gone ("the kHz tone")
     ("unreadable", re.compile(r"[≤≥<>]\s?[−+-]?\d+(?:\.\d+)?(?=$|[,;)·]|\s(?:·|on|for|at|and)\b)")),
     ("unreadable", re.compile(r"\b(?:the|a|at) [kM]?Hz\b(?! (?:per|scale|axis|bins?))")),
+    # a unit in the wrong case, a unit said twice, a hyphen for a minus before a figure with its unit
+    ("unreadable", re.compile(r"(?<![\w.-])(?:hz|khz|mhz|db|dbv|dbu|dbfs|dbc|dbr)(?![\w.-])")),
+    ("unreadable", re.compile(r"\b(dB(?:FS|V|u|c|r)?|[kM]?Hz|V|%|dB SA-CD)[ \u00a0]\1(?![\w-])")),
+    ("unreadable", re.compile(r"(?<![\w\-–./])-\d+(?:\.\d+)?[ \u00a0]?(?:dB\w*|[mµ]?V|[kM]?Hz|%)(?![\w])")),
+    # a reading's name lower-cased whole, as code writes it
+    ("unreadable", re.compile(r"(?<![\w.-])(?:thd\+n|thd|enob|snr)(?![\w.-])")),
 ]
 _FILE_NAME = re.compile(r"\b[\w.-]+\.(?:wav|dsf|dff|csv|pdf|png|qa403|zma|frd|txt)\b")
 # the places an internal code stands on purpose: the standard's own name for a level, said once where the Guide says
-# what the window calls it
+# what the window calls it (the exemption covers those words alone)
 EXEMPT_CODES = [("the standard's own names for its levels", re.compile(r"\b(?:standard calls (?:it|them)|it calls it) L[12]\b|The standard calls them L1 and L2"))]
 # a unit alone, where it stands as words (never a column's head, an axis or a field's unit beside its box)
 UNIT_ALONE = re.compile(r"^(?:dB(?:V|u|c|FS|r|A|rG)?|[kMmµn]?(?:Hz|V|W|s|Ω|A)|%|ppm|°)$")
-# the places a file's name or path is shown on purpose, the person having chosen the file or needing to find it:
+_PATH = r"(?:~|/)[^\s)”\"']*"
+# the places a file's name or path is shown on purpose, the person having chosen the file or needing to find it: (why,
+# where it applies, what it lets stand there). Only that path or name is let stand; every other word of the string is
+# judged as any other.
 EXEMPT_FILES = [
     # (a test file the person plays by hand: its name, to find it in the folder named beside it)
-    ("a test file to play by hand", re.compile(r"\b(?:play|Play)\b.*\.(?:wav|dsf|dff)\b|\.(?:wav|dsf|dff) in\b")),
-    # (a recording, a report or an export just made: where it went, to find it; the project's own folder)
-    ("a file a report writes beside its CSV, named so it can be found", re.compile(r"\bthe CSV has\b.*\.csv\b")),
-    ("where a saved file went", re.compile(r"^(?:Recorded|Saved|Written|Wrote|Exported|Kept)\b|\bShow in Finder\b|\.qa403\b|(?:in|to) the project’s [\w/]+ folder|\bwrites it as a\b")),
-    # (the project's own folder, and the folders the person chose or opens: the projects' and the recipes', each a
-    # path alone where the settings column or a button names it)
-    ("the project's own folder", re.compile(r"^The open project: |^Folder: |^(?:~|/)[^\s]*$|^Show (?:the|its) folder\b|^Open (?:the|its) folder\b")),
+    ("a test file to play by hand", re.compile(r"\b(?:[Pp]lay|track \d+)\b|\.(?:wav|dsf|dff) in\b"), re.compile(r"\b[\w.-]+\.(?:wav|dsf|dff)\b|" + _PATH)),
+    # (a file a report writes beside its CSV, named so it can be found)
+    ("a report's CSV", re.compile(r"\bthe CSV has\b"), re.compile(r"\b[\w.-]+\.csv\b")),
+    # (a recording, a report or an export just made: where it went, to find it)
+    ("where a saved file went", re.compile(r"^(?:Recorded|Saved|Written|Wrote|Exported|Kept)\b|\bShow in Finder\b|(?:in|to) the project’s [\w/]+ folder|\bwrites it as a\b"),
+     re.compile(r"(?<=[\s:(])" + _PATH + r"\.(?:wav|pdf|csv|png|txt|zip|qa403runs)\b|\b[\w .-]+\.(?:wav|pdf|csv|png|txt)\b|\b(?:recordings|reports)/[\w .-]+")),
+    # (the project's own file and folder, and the folders the person chose or opens, each a path alone where the settings
+    # column or a button names it)
+    ("the project's own folder", re.compile(r"^The open project: |^Folder: |^(?:~|/)[^\s]*$|^/(?:Users|private|tmp|var|Volumes)/|^Show (?:the|its) folder\b|^Open (?:the|its) folder\b|\.qa403\b"),
+     re.compile(r"\((?:~|/)[^()]*\.qa403\)|\(?" + _PATH + r"\.qa403\)?|^/(?:Users|private|tmp|var|Volumes)/.*$|^" + _PATH + r"$|\b[\w ,.-]+\.qa403\b")),
+    # (the folder a recipe file is kept in, named in the recipe creator so the file can be found)
+    ("the recipes' folder", re.compile(r"^Its file is named after it, in "), re.compile(r"(?<=, in )(?:~|/).*$")),
     # (the kind of file a setup is kept in, named where the person chooses one to apply)
-    ("a setup file the person chooses", re.compile(r"\.qa403setup\.json file\b")),
+    ("a setup file the person chooses", re.compile(r"\.qa403setup\.json file\b"), re.compile(r"\.qa403setup\.json")),
     # (a file the person chose: a loudspeaker's impedance file, the generator's own file)
-    ("a file the person chose", re.compile(r"\b(?:Imported|imported|from the file|Your file|your file)\b")),
+    ("a file the person chose", re.compile(r"\b(?:Imported|imported|from the file|Your file|your file)\b"), re.compile(r"\b[\w .-]+\.(?:zma|frd|txt|wav|csv)\b|" + _PATH)),
 ]
 # the retired names: a sentence that holds one says it was so called in earlier versions
 RETIRED_GUARD = RETIRED + ("Tiles…", "run on show", "Tone wanders")
+RETIRED_WORDS = re.compile(r"\bon show\b|\b[Tt]iles?\b")
 
 
 def offences(text: str, where: str = "text") -> list:
@@ -689,41 +736,55 @@ def offences(text: str, where: str = "text") -> list:
     if where == "typed" or not text:
         return []
     out = []
-    exempt = any(rx2.search(text) for _, rx2 in EXEMPT_FILES)
-    if exempt:
-        text = re.sub(r"(?:~|/)[^\s)]*", "the path", text)        # (a path shown on purpose: none of it a code either)
-    if any(rx2.search(text) for _, rx2 in EXEMPT_CODES):
-        text = re.sub(r"\bL[12]\b", "them", text)
+    # (a doubled space within a line: judged before anything below takes a span out)
+    if re.search(r"\S {2,}\S", text):
+        out.append(("unreadable", "a doubled space"))
+    for _, cue, lets in EXEMPT_FILES:
+        if cue.search(text):
+            text = lets.sub(" the file ", text)        # (only the path or name it is for: the rest is judged)
+    for _, rx2 in EXEMPT_CODES:
+        text = rx2.sub(lambda m: re.sub(r"\bL[12]\b", "them", m.group(0)), text)
     for name, rx in CLASSES:
-        # (a file shown on purpose: its name is no code either)
-        for m in rx.finditer(_FILE_NAME.sub("", text) if exempt and name == "code" else text):
+        for m in rx.finditer(text):
             s = m.group(0).strip()
+            if s.startswith("a doubled") or (name == "unreadable" and re.fullmatch(r"\S {2,}\S", m.group(0))):
+                continue                                 # (said above)
             if name == "code" and (s in UNITS_WORDS or s in ("macOS", "iPhone", "iPad", "iMac", "eBay")):
                 continue
-            if name == "file" and exempt:
-                continue
             if name == "unreadable" and s.startswith(("<", ">", "≤", "≥")) and where in ("cell", "graph"):
-                continue                                         # (a column's or an axis's unit is in its head)
+                continue                                 # (a column's or an axis's unit is in its head)
             out.append((name, s))
     if where == "text" and UNIT_ALONE.match(text.strip()):
         out.append(("unreadable", "a unit alone: " + text.strip()))
     for s in _sentences(text):
-        if any(r in s for r in RETIRED_GUARD) and "earlier versions" not in s and "Earlier versions" not in s:
+        if "earlier versions" in s or "Earlier versions" in s:
+            continue
+        if any(r in s for r in RETIRED_GUARD):
             out.append(("retired", next(r for r in RETIRED_GUARD if r in s)))
+        elif RETIRED_WORDS.search(s):
+            out.append(("retired", RETIRED_WORDS.search(s).group(0)))
     return out
 
 
 def test_the_guard_finds_each_class_and_passes_its_plain_form():
     """Each class, a string that has it and the same said plainly: the first named, the second not."""
     bad = {"clause": ["THD+N by the method of AES17 6.3.1", "the notch (7.3)", "Signal modulation (6.4.4)", "read after 9.2's low-pass",
-                      "clause 6.3.6 allows it", "[design 12.7]", "6.3.7 allows 500 Hz at most"],
-           "code": ["cmrrBalanced", "gainRaw", "K5 two methods", "re L1", "answer_needed", "the series thdn:997", "dac.foldingRate", "sim-dsd", "two ranges (t1) inconclusive"],
-           "file": ["noise_t60.wav", "api.json", "kept in /Users/someone/x here", "recordings/r0001"],
-           "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB", "level (None)", "level: None", "the kHz tone, against"],
-           "retired": ["Tiles… at the corner", "the run on show", "Tone wanders"]}
+                      "clause 6.3.6 allows it", "[design 12.7]", "6.3.7 allows 500 Hz at most", "AES17 § A.2", "§"],
+           "code": ["cmrrBalanced", "gainRaw", "K5 two methods", "re L1", "answer_needed", "the series thdn:997", "dac.foldingRate", "sim-dsd",
+                    "two ranges (t1) inconclusive", "the record of sigmod", "PCM full scale read on pcm:t0", "48000 Hz, int24, 24 bits",
+                    "a float32 file", "Saved: /Users/x/api.json gainRaw"],
+           "file": ["noise_t60.wav", "api.json", "kept in /Users/someone/x here", "recordings/r0001", "C:\\bench\\capture.bin",
+                    "Saved: /tmp/x/api.json", "/tmp/private.json alone", "Imported a file; also see notes.json"],
+           "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB",
+                          "level (None)", "level: None", "the kHz tone, against", "dBFS against hz", "at 0 db", "−1 dBFS dBFS", "the At most you set, -10.0 dBV",
+                          "About thd+n", "About enob (effective number of bits)"],
+           "retired": ["Tiles… at the corner", "the run on show", "Tone wanders", "no DAC check on show", "in the tiles and the table", "The Even, odd and group tile"]}
     good = ["THD+N by the method of AES17", "Saved by version 1.0.0 (1.0.0)", "version (0.17.1)", "the notch", "Signal modulation",
             "re the maximum usable level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
-            "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "the 12.5 kHz tone", "frequency in kHz", "None: every frequency counts the same", "ANSI S3.22-1996", "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min"]
+            "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "the 12.5 kHz tone", "frequency in kHz", "None: every frequency counts the same", "ANSI S3.22-1996",
+            "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min", "48 kHz, 24-bit integer", "the 20 Hz – 80 kHz band",
+            "Play track 3 from /Volumes/X/dac files/03 t60.wav", "The open project: DAC (/tmp/p/DAC.qa403)", "Saved to reports/2026-12-09 report.pdf",
+            "the signal modulation noise", "THD+N at the zero crossing", "A DAC run plays nothing from the analyzer"]
     for cls, xs in bad.items():
         for x in xs:
             assert cls in [c for c, _ in offences(x)], (cls, x, offences(x))
@@ -731,9 +792,12 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
         assert offences(x) == [], (x, offences(x))
     assert offences("dBV") and not offences("dBV", "cell") and not offences("x.wav", "typed")
     assert not offences("Play noise_t60.wav from the folder") and not offences("Saved to reports/2026-12-09 report.pdf")
+    # (an exemption lets stand the path or name it is for, never another word of the string)
+    assert [c for c, _ in offences("Saved: /tmp/r/report.pdf, gainRaw was off")] == ["code"]
+    assert "sigmod" in REGISTRY_IDS and "pcm:t0" in REGISTRY_IDS and "zero" not in REGISTRY_IDS
 
 
-def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool):
+def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool, kind: str = ""):
     states = []
     for pg in pages:
         if nothing:
@@ -746,8 +810,19 @@ def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool):
             states.append({"page": pg, "state": label, "run": rid, "views": k == 0 or label.startswith("words_")})
     if not nothing:
         for k, p in enumerate(prompts):
-            if p["page"] in pages:
-                states.append({"page": p["page"], "state": f"a stop at the bench ({p['store']}, {k + 1})", "prompt": {"prompt": p["prompt"]}})
+            pg = p["page"] if p["page"] in pages else "analyzer" if p["page"] == "characterisation" else "recipes" if p["page"] == "recipes" else None
+            if pg in pages:
+                states.append({"page": pg, "state": f"a stop at the bench ({p['store']}, {p['page']}, {k + 1})", "prompt": {"prompt": p["prompt"]}})
+        # the window's own dialogs, editors and views, each once: the Guide, the Report dialog, the Trash, the recipe
+        # creator and a recipe's progress, the limit curve editor, and the live view (an analogue project's)
+        thd = (runs.get("thd") or [(None, "")])[0][0]
+        states += [{"page": "thd", "state": "the Guide", "ui": "guide", "run": thd}, {"page": "thd", "state": "the Report dialog", "ui": "report", "run": thd},
+                   {"page": "recipes", "state": "the recipe creator", "ui": "creator"}, {"page": "thd", "state": "a recipe's progress", "ui": "progress", "run": thd}]
+        if kind == "an":
+            # (the limit curve is Frequency response's, an analogue page; live mode an analogue project's)
+            states.append({"page": "fr", "state": "the limit curve editor", "ui": "curve", "run": (runs.get("fr") or [(None, "")])[0][0]})
+            states.append({"page": "thd", "state": "the live view", "ui": "live"})
+        states.append({"page": "thd", "state": "the Trash", "ui": "trash", "run": thd})
     return states
 
 
@@ -756,16 +831,29 @@ def _guard_read(b, url: str, states: list, sizes) -> list:
     for i in range(0, len(states), 5):
         plan = {"states": states[i:i + 5], "sizes": sizes}
         got += b.run(url, 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
-                     [{"eval": GUARD_JS + f"\n;GUARD({json.dumps(plan)})"}], timeout=600)[0]
+                     [{"eval": GUARD_JS + f"\n;GUARD({json.dumps(plan)})"}], timeout=900)[0]
     return got
+
+
+PROMPTS_FILE = Path(__file__).resolve().parent / "fixtures" / "present" / "words_prompts.json"
+
+
+def words_prompts(kind: str) -> list:
+    """The stops at the bench a project kind's runs made (words_prompts.json), each store of the kind with some: a file
+    missing or a store with none fails by name."""
+    assert PROMPTS_FILE.exists(), f"{PROMPTS_FILE.name} is missing: make it again (make_words_fixtures.py)"
+    allp = json.loads(PROMPTS_FILE.read_text(encoding="utf-8"))
+    out = [p for p in allp if p["store"] in WORDS_PROMPTS[kind]]
+    for store in WORDS_PROMPTS[kind]:
+        assert any(p["store"] == store for p in allp), f"{PROMPTS_FILE.name} holds no stop of the store {store}"
+    return out
 
 
 def guard_collect(tmp, kind: str) -> list:
     """Every state of a project kind, read in the window: [{kind, page, state, texts, attrs, empty, unreadable, missing,
     visible}]."""
     import os
-    prompts_file = Path(__file__).resolve().parent / "fixtures" / "present" / "words_prompts.json"
-    prompts = [p for p in json.loads(prompts_file.read_text(encoding="utf-8")) if p["store"] in WORDS_PROMPTS[kind]] if prompts_file.exists() else []
+    prompts = words_prompts(kind)
     sizes = [[1440, 900], [1280, 800]]
     out = []
     with Browser(tmp / "browser") as b:
@@ -774,7 +862,7 @@ def guard_collect(tmp, kind: str) -> list:
             pages = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.page)",
                           [{"eval": "Array.prototype.map.call(document.querySelectorAll('#nav [data-act=nav][data-page]'), function (b) { return b.getAttribute('data-page'); }).filter(function (p, i, a) { return a.indexOf(p) === i; })"}])[0]
             assert len([p for p in pages if p in ("thd", "dac", "fr")]) == 3, pages
-            out += [dict(g, kind=kind, project="the project") for g in _guard_read(b, srv.url + "/", _guard_states(runs, prompts, pages, False), sizes)]
+            out += [dict(g, kind=kind, project="the project") for g in _guard_read(b, srv.url + "/", _guard_states(runs, prompts, pages, False, kind), sizes)]
             ctl.open_project(empty)
             out += [dict(g, kind=kind, project="nothing run yet") for g in _guard_read(b, srv.url + "/", _guard_states({}, [], pages, True), sizes)]
         finally:
@@ -791,26 +879,39 @@ def guard_findings(got: list) -> list:
     bad = []
     for g in got:
         at = f"{g['kind']}/{g['page']} ({g['state']})"
-        for t, (where, spot) in g["texts"]:
-            bad += [f"{at}: {c}: {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, where)]
-        for t, (attr, typed, spot) in g["attrs"]:
-            bad += [f"{at}: {c} ({attr}): {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, typed or "attr")]
-            if not t.strip() and attr in ("aria-label", "title", "data-tip"):
-                bad.append(f"{at}: unreadable: an empty {attr}")
+        if not g["texts"] and not g["missing"]:
+            bad.append(f"{at}: not read: nothing gathered")
+        for t, places in g["texts"]:
+            for where, spot in places:
+                bad += [f"{at}: {c}: {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, where)]
+        for t, places in g["attrs"]:
+            for attr, typed, spot in places:
+                bad += [f"{at}: {c} ({attr}): {s!r} in {t[:140]!r} [{spot}]" for c, s in offences(t, typed or "attr")]
+                if not t.strip() and attr in ("aria-label", "title", "data-tip"):
+                    bad.append(f"{at}: unreadable: an empty {attr} [{spot}]")
         bad += [f"{at}: unreadable: an empty label: {e}" for e in g["empty"]]
         bad += [f"{at}: unreadable at {k}: {x}" for k, xs in g["unreadable"].items() for x in xs]
         bad += [f"{at}: not read: {x}" for x in g["missing"]]
     return sorted(set(bad))
 
 
+# the DSD runs a project on the audio-device route must have read, page by page (the store "ws")
+DSD_PAGES = ("dac", "thd", "tvf", "tvl", "noise", "imd", "oob", "lowlevel")
+
+
 @pytest.mark.parametrize("kind", list(WORDS_PROJECTS))
 def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
     got = guard_collect(tmp_path, kind)
     # (every measurement page read with a run of it on show, where the project's kind reads that page)
-    shown = {g["page"] for g in got if g["project"] == "the project" and not g["state"].startswith(("no run", "a stop"))}
+    shown = {g["page"] for g in got if g["project"] == "the project" and g.get("texts") and not g["state"].startswith(("no run", "a stop", "the ", "a recipe"))}
     want = {"thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend"} | ({"dac", "nmod", "oob", "lowlevel", "jtest", "pop", "wf"} if kind != "an"
                                                                        else {"fr", "zout", "imp", "cmrr", "wave", "maxout", "pop", "gen", "wf"})
     assert want <= shown, sorted(want - shown)
+    if kind == "da":
+        dsd = {g["page"] for g in got if g["state"].startswith("words_ws_") and g["texts"]}
+        assert set(DSD_PAGES) <= dsd, ("DSD states missing", sorted(set(DSD_PAGES) - dsd))
+    stops = [g for g in got if g["state"].startswith("a stop")]
+    assert stops and all(g["texts"] for g in stops), "a stop at the bench not read"
     bad = guard_findings(got)
     assert not bad, f"{len(bad)} findings:\n" + "\n".join(bad[:300])
 
@@ -820,7 +921,7 @@ def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
 # sheet, and the stops at the bench the fixture maker met (words_prompts.json)
 # (the Guide's pages on the program's interface for scripts, and where it keeps its logs and recipe files, name keys,
 # files and folders because a script or a person opening them needs them: they are exempt, and said so here)
-GUIDE_EXEMPT = ("api", "logs", "recipe_folder")
+GUIDE_EXEMPT = ("api", "logs", "recipe_folder", "session_saved")     # (and what a project's folder holds, by its files' names)
 
 
 def _strings(v, path=""):
@@ -832,6 +933,83 @@ def _strings(v, path=""):
     elif isinstance(v, (list, tuple)):
         for i, x in enumerate(v):
             yield from _strings(x, f"{path}[{i}]")
+
+
+def _filled(s: str) -> str:
+    """A pattern a sentence is made from, with a sample in each of its places ("{n} records" as "3 records")."""
+    return re.sub(r"\{[^{}]*\}", "3", s)
+
+
+def _said_of(node, consts: dict):
+    """The words of a call's argument as a person reads them: a string, an f-string with a sample in each place, a
+    constant of the module named by it; None where it is none of those."""
+    import ast
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(v.value if isinstance(v, ast.Constant) else "3" for v in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        a, b = _said_of(node.left, consts), _said_of(node.right, consts)
+        return (a or "3") + (b or "3") if a is not None or b is not None else None
+    if isinstance(node, ast.Name) and node.id in consts:
+        return consts[node.id]
+    if isinstance(node, ast.Attribute) and node.attr in consts:
+        return consts[node.attr]
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+        x = _said_of(node.func.value, consts)
+        return _filled(x) if x is not None else None
+    return None
+
+
+# the errors, refusals and notices a person is shown, read where they are made: the API's errors and refusals (ApiError,
+# Refusal, MeasureError and the like, their words), the refusals' words the measurements keep as constants (*_WORDS),
+# and the window's own toasts and failures (QA.toast, QA.fail's words)
+# (what is made for a script or a file's writer alone, named so: an answer of the program's interface for scripts names
+# the request's own fields and routes, as its Guide pages do (GUIDE_EXEMPT); a recipe file's own keys are named so the
+# person writing the file can mend it)
+SCRIPT_ONLY = re.compile(r"/api/v1|^(?:3: )?[a-z]+[A-Za-z.]* is |\(one recipe run: recipeRun|as restorePending gives|condition names the one that failed|"
+                         r"^session\.kind: |^dac\.formats: |with recipeRun |^A spectrum belongs to thd")
+FILE_KEYS = ("recipes.py",)
+_RAISERS = ("ApiError", "Refusal", "MeasureError", "LevelError", "RecipeError", "_HookupLost", "Cancelled", "SettingError", "PlayerError")
+
+
+def made_where_said() -> list:
+    import ast
+    root = Path(__file__).resolve().parent.parent
+    bad = []
+    for f in sorted(list((root / "app").glob("*.py")) + list((root / "dac").glob("*.py"))):
+        src = f.read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        consts = {}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id.endswith("_WORDS"):
+                v = _said_of(n.value, {})
+                if v is not None:
+                    consts[n.targets[0].id] = _filled(v)
+        for k, v in consts.items():
+            bad += [f"{f.name}:{k}: {c}: {x!r} in {v[:140]!r}" for c, x in offences(v)]
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                fn = n.func.id if isinstance(n.func, ast.Name) else n.func.attr if isinstance(n.func, ast.Attribute) else ""
+                if fn in _RAISERS:
+                    for a in n.args:
+                        w = _said_of(a, consts)
+                        # (an error code is a code on purpose: the words beside it are what is shown)
+                        if w is None or re.fullmatch(r"[a-z]+(?:_[a-z0-9]+)*", w) or SCRIPT_ONLY.search(w):
+                            continue
+                        if f.name in FILE_KEYS:
+                            w = re.sub(r"\b[a-z]+(?:[A-Z][a-z0-9]+)+\b", "the key", w)
+                        bad += [f"{f.name}:{n.lineno}: {c}: {x!r} in {w[:140]!r}" for c, x in offences(_filled(w))]
+    js = root / "app" / "ui" / "js"
+    for f in sorted(js.glob("*.js")):
+        if f.name == "selftest.js":
+            continue
+        for m in re.finditer(r"QA\.(?:toast|fail)\(\s*((?:'[^'\n]*'|`[^`\n]*`|\"[^\"\n]*\")(?:\s*\+\s*(?:'[^'\n]*'|`[^`\n]*`|[\w.()]+))*)", f.read_text(encoding="utf-8")):
+            parts = re.findall(r"'([^'\n]*)'|`([^`\n]*)`|\"([^\"\n]*)\"|([\w.()]+)", m.group(1))
+            w = "".join(a or b or c or ("3" if d else "") for a, b, c, d in parts)
+            w = re.sub(r"\$\{[^}]*\}", "3", w)
+            bad += [f"{f.name} toast: {c}: {x!r} in {w[:140]!r}" for c, x in offences(w)]
+    return bad
 
 
 def static_findings() -> list:
@@ -848,17 +1026,21 @@ def static_findings() -> list:
             bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s, "cell" if ".table" in path or path.endswith(".title") else "text")]
     for path, s in _strings({"guides": H["guides"], "explain": H["explain"]}, "Guide"):
         bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
-    for name in ("FAMILIES", "INFO", "ANALOGUE", "LABEL_TIPS", "RECORD_WORDS", "SLIP_NOT_WORKED_OUT"):
-        for path, s in _strings(getattr(NM, name), f"checks/{name}"):
-            if "{" not in s:                                     # (a pattern a sentence is made from: checked as made)
-                bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
+    for name in ("FAMILIES", "INFO", "ANALOGUE", "LABEL_TIPS", "RECORD_WORDS", "SLIP_NOT_WORKED_OUT", "REASONS"):
+        for path, s in _strings(getattr(NM, name, {}), f"checks/{name}"):
+            # (a pattern a sentence is made from: judged with sample values in its places)
+            bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(_filled(s))]
+    bad += made_where_said()
     for f in sorted((root / "app" / "recipes").glob("*.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
         for path, s in _strings({"name": r.get("name"), "about": r.get("about"), "steps": [{k: st.get(k) for k in ("name", "ask", "note")} for st in r.get("steps") or []]}, f"recipe/{f.stem}"):
             bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
     prompts = Path(__file__).resolve().parent / "fixtures" / "present" / "words_prompts.json"
-    for p in json.loads(prompts.read_text(encoding="utf-8")) if prompts.exists() else []:
-        for path, s in _strings({k: v for k, v in p["prompt"].items() if k not in ("n", "needs", "drawing", "emphasis", "next", "kind", "id")}, f"prompt/{p['store']}/{p['page']}"):
+    assert prompts.exists(), f"{prompts.name} is missing"
+    for p in json.loads(prompts.read_text(encoding="utf-8")):
+        # (what a stop carries for a script alone, never drawn: its part's name, its file and number; the guard's walk of
+        # each stop as the window draws it reads what is shown)
+        for path, s in _strings({k: v for k, v in p["prompt"].items() if k not in ("n", "needs", "drawing", "emphasis", "next", "kind", "id", "name", "file", "number", "seconds")}, f"prompt/{p['store']}/{p['page']}"):
             bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
     return bad, ST
 
@@ -887,44 +1069,82 @@ def test_the_words_guard_over_what_the_window_is_sent_beside_its_pages(tmp_path)
 
 
 # == The guard must be able to fail ======================================================================================
-# A made-up record (an analogue Noise & hum run of the fixtures with checks it never had, each carrying one offending
-# string): the guard reads its page in the window and names the page and each string. The checks' words are drawn as
-# the run kept them, so what is planted there is what the window shows.
-PLANTED = {"clause": ("[design 12.7]", "Read again by the band of [design 12.7] here."),
-           "code": ("gainRaw", "Read again: gainRaw was off."),
-           "file": ("noise_t60.wav", "Its file noise_t60.wav was short."),
-           "unreadable": ("NaN", "The floor read NaN dB."),
-           "retired": ("Tiles…", "Tiles… hides this reading."),
-           "bound": ("≤ 1.0", "The pop's peak ≤ 1.0, at the switch.")}
+# Made-up records and states, each carrying one offending string where only one of the guard's walkers can see it: a
+# hover line (attributes), a check's kept words (a fold), a view's axis (the views), the DAC page of each source (the
+# run's own words, test files and audio device), a stop at the bench (the prompts) and a string the graph draws (the
+# canvas). The guard reads each in the window and names the page, the state and the exact string. Weakening any one of
+# those walkers turns this red (each was tried by hand once when the walkers were written).
+PLANTED = {"record": ("dac", "dc, a check's words", "Read through answer_needed again."),
+           "record-da": ("dac", "da, a check's words", "Read through gainRaw again."),
+           "fold": ("thd", "da, a check's kept words", "the band of [design 12.7] here"),
+           "view": ("tvl", "dc, a view's axis", "Level answer_needed"),
+           "prompt": ("dac", "a planted stop", "Set dac.foldingRate first."),
+           "hover": ("noise", "a planted hover", "PASS · Pop, peak ≤ 1.0"),
+           "canvas": ("thd", "a planted drawing", "NaN dBFS dBFS")}
 
 
-def test_the_guard_names_the_page_and_the_string_of_each_class_planted_in_a_record(tmp_path):
+def test_the_guard_names_the_page_the_state_and_the_string_planted_for_each_walker(tmp_path):
     import copy
     import gzip
     from app import engine as E
     from app.controller import Controller
     from app.server import AppServer
     from app.store import Store
-    with gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "pages_an_noise.json.gz", "rt", encoding="utf-8") as f:
-        r = json.load(f)
-    r = copy.deepcopy(r)
-    r["results"]["checks"] = [{"level": "warn", "text": t} for _, t in PLANTED.values()]
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+
+    def rec(name):
+        with gzip.open(here / f"{name}.json.gz", "rt", encoding="utf-8") as f:
+            return copy.deepcopy(json.load(f))
+    dc, da, tvl, thd, noise = rec("words_wc_dac"), rec("words_wd_dac"), rec("words_wc_tvl"), rec("words_wd_thd"), rec("words_wc_noise")
+    # (the DAC page of each route: a check's kept words, as the check page draws them)
+    for r, what in ((dc, "record"), (da, "record-da")):
+        kc = next(k for p in r["results"]["dac"]["results"] for k in p.get("checks") or [] if k.get("detail"))
+        kc["detail"] = PLANTED[what][2] + " " + str(kc["detail"])
+        for c in r["results"].get("checks") or []:
+            if str(c.get("text", "")).startswith(str(kc.get("name"))):
+                c["text"] = c["text"].replace(": ", ": " + PLANTED[what][2] + " ", 1)
+    # (a check's kept words: drawn only in its evidence, a fold)
+    k2 = next(k for p in thd["results"]["dac"]["results"] for k in p.get("checks") or [] if str(k.get("name", "")).startswith("K2"))
+    k2["detail"] = PLANTED["fold"][2] + ". " + str(k2.get("detail") or "")
+    for c in thd["results"].get("checks") or []:
+        if str(c.get("text", "")).startswith(k2["name"]):
+            c["text"] = c["text"].replace(": ", ": " + PLANTED["fold"][2] + ". ", 1)
+    # (a view that is not the first: its axis named in its caption once it is drawn)
+    views = tvl["results"]["graph"]["views"]
+    other = next(k for k in views if k not in ("thdn-level",))
+    views[other]["y"] = dict(views[other]["y"], label=PLANTED["view"][2])
     ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
     srv = AppServer(ctl, port=0, api_file=None).start()
     try:
         ctl.connect()
-        ctl.new_project("Planted", {"dut": "device", "device": "Power amplifier"})
-        rid = ctl.session.add_run("noise", r["settings"], E.Raw("noise", 48000, {}), r["results"], r.get("verdict"))["id"]
+        ctl.new_project("Planted", {"dut": "none"})
+        ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer"}})
+        ids = {}
+        for k, r in (("dc", dc), ("da", da), ("tvl", tvl), ("thd", thd), ("noise", noise)):
+            ids[k] = ctl.session.add_run(r["meas"], r["settings"], E.Raw(r["meas"], 48000, {}), r["results"], r.get("verdict"))["id"]
+        prompt = {"text": "Play it.", "head": "play track 3 on your player", "steps": [PLANTED["prompt"][2]], "continueLabel": "Done: it is playing", "n": 1}
+        states = [{"page": "dac", "state": PLANTED["record"][1], "run": ids["dc"], "views": False},
+                  {"page": "dac", "state": PLANTED["record-da"][1], "run": ids["da"], "views": False},
+                  {"page": "thd", "state": PLANTED["fold"][1], "run": ids["thd"], "views": False},
+                  {"page": "tvl", "state": PLANTED["view"][1], "run": ids["tvl"]},
+                  {"page": "dac", "state": PLANTED["prompt"][1], "prompt": {"prompt": prompt}},
+                  {"page": "noise", "state": PLANTED["hover"][1], "run": ids["noise"], "views": False, "plant": {"where": "hover", "text": PLANTED["hover"][2]}},
+                  {"page": "thd", "state": PLANTED["canvas"][1], "run": ids["thd"], "plant": {"where": "canvas", "text": PLANTED["canvas"][2]}}]
         with Browser(tmp_path / "b") as b:
-            got = [dict(g, kind="planted") for g in _guard_read(b, srv.url + "/", [{"page": "noise", "state": "a made-up record", "run": rid, "views": False}], [[1440, 900]])]
+            got = [dict(g, kind="planted") for g in _guard_read(b, srv.url + "/", states, [[1440, 900]])]
     finally:
         ctl.shutdown()
         srv.stop()
     bad = guard_findings(got)
-    for cls, (s, _) in PLANTED.items():
-        hit = [x for x in bad if x.startswith("planted/noise (a made-up record):") and s.replace("≤ ", "≤") in x.replace("≤ ", "≤")]
-        assert hit, (cls, s, bad[:20])
-        assert any((": " + ("unreadable" if cls == "bound" else cls)) in x for x in hit), (cls, hit)
+    missed = []
+    for what, (page, state, s) in PLANTED.items():
+        hit = [x for x in bad if x.startswith(f"planted/{page} ({state}):") and repr(s)[1:-1] in x]
+        if not hit:
+            missed.append((what, page, state, s, [x for x in bad if x.startswith(f"planted/{page} ({state})")][:6]))
+    assert not missed, missed
+    # (and where each was seen: the hover in an attribute, the drawing on the canvas)
+    assert any("(data-tip)" in x for x in bad if PLANTED["hover"][2] in x)
+    assert any("#graph canvas" in x for x in bad if PLANTED["canvas"][2] in x)
 
 
 def test_the_window_s_list_for_stored_words_keeps_a_version_and_the_readability_check_finds_each_new_class(tmp_path):
@@ -943,10 +1163,15 @@ def test_the_window_s_list_for_stored_words_keeps_a_version_and_the_readability_
       var host = document.getElementById('tiles');
       var card = function (v, u) { return '<div class="pc" style="width: 300px"><div class="trow"><span class="tfig nw"><span class="tval num">' + v + '</span>' + (u ? '<span class="tunit">' + u + '</span>' : '') + '</span></div></div>'; };
       var table = function (cell, w) { return '<table style="table-layout: fixed; width: 200px"><tbody><tr><td style="width: 60px; white-space: nowrap">' + cell + '</td><td>1</td></tr></tbody></table>'; };
-      var ask = function (html) { var keep = host.innerHTML; host.innerHTML = html; var x = QA.unreadable().filter(function (s) { return /bound|unit and no number|unit with no number|runs past its column/.test(s); }); host.innerHTML = keep; return x; };
-      return { keep: keep, cut: cut, sections: QA.present.STORED_SECTIONS,
+      // (a column of its own: two rows, the column's head given)
+      var column = function (a, b, head) { return '<table style="width: 300px"><thead><tr><th>Reading</th><th>' + head + '</th></tr></thead><tbody><tr><td>THD</td><td>' + a + '</td></tr><tr><td>Noise</td><td>' + b + '</td></tr></tbody></table>'; };
+      var ask = function (html) { var keep = host.innerHTML; host.innerHTML = html; var x = QA.unreadable().filter(function (s) { return /bound|unit and no number|unit with no number|dash before a unit|past its column|cut off by its column/.test(s); }); host.innerHTML = keep; return x; };
+      return { keep: keep, cut: cut, sections: QA.present.STORED_SECTIONS, units: QA.units(),
                bound: ask(card('&lt;', 'dB')), boundOk: ask(card('&lt; −120', 'dB')), unit: ask(card('n/a', 'dBV')), unitOk: ask(card('−90.1', 'dBV')),
                cellBound: ask(table('&gt;')), cellUnit: ask(table('dBV')), cellOk: ask(table('&lt; −97 dB')), past: ask(table('a long cell of words held whole −98.3 dBc · 0.0012 %')),
+               boundUnit: ask(table('≤ dBV')), boundDash: ask(table('&gt; — dB')), dashUnit: ask(table('— dBV')), dashAlone: ask(table('—')),
+               opColumn: ask(column('&lt;', '≤', 'Sign')), unitColumn: ask(column('dBV', 'dB', 'Unit')),
+               decor: ask('<table style="table-layout: fixed; width: 200px"><tbody><tr><td style="width: 60px; white-space: nowrap"><span>1 dB</span><div style="width: 300px; height: 2px; background: currentColor"></div></td><td>1</td></tr></tbody></table>'),
                skipped: QA.pageReadRule('thd', 'r0001', false, false), passed: QA.pageReadRule('nmod', null, false, false), read: QA.pageReadRule('thd', 'r0001', true, false),
                four: QA.pageReadRule('fr', null, false, true) };
     })()"""
@@ -962,8 +1187,152 @@ def test_the_window_s_list_for_stored_words_keeps_a_version_and_the_readability_
     assert got["sections"] == list(PR.STORED_SECTIONS)
     assert got["bound"] and not got["boundOk"] and got["unit"] and not got["unitOk"], got
     assert got["cellBound"] and got["cellUnit"] and not got["cellOk"] and got["past"], got
+    # (each new class: one that must be flagged, one that must not)
+    assert got["boundUnit"] and got["boundDash"] and got["dashUnit"] and not got["dashAlone"], got
+    assert not got["opColumn"] and not got["unitColumn"] and not got["decor"], got
+    assert {"dBV", "Hz"} <= set(got["units"]), got["units"]
     # (the self-test's step uses this rule for every page it opens: a page with its run on show and nothing read fails)
     assert got["skipped"] == "thd: run r0001 on show, nothing of it read" and got["passed"] == "skip" and got["read"] == "read"
     assert got["four"] == "fr: no run on show to read"
     st = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "selftest.js").read_text(encoding="utf-8")
     assert "QA.pageReadRule(pg, cur(), false, ANALOGUE_PAGES.indexOf(pg) >= 0)" in st
+
+
+# == A person's own words never go through the list of clause numbers ======================================================
+# Planted in every field a person types or the system names (a project's, a device's, a run's name and note, a recipe's
+# name, a DAC's name and what was said of it, a file's name): the window shows each as written, "(4.2)" and "(5.1.3)"
+# kept, which the list would take out of the program's own stored prose.
+TYPED = "fw (5.1.3) (4.2)"
+
+
+def test_a_person_s_own_words_pass_through_the_window_untouched(tmp_path):
+    import copy
+    import gzip
+    from app import engine as E
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    with gzip.open(here / "words_wd_dac.json.gz", "rt", encoding="utf-8") as f:
+        chk = json.load(f)
+    chk = copy.deepcopy(chk)
+    d = chk["results"]["dac"]
+    d["device"] = dict(d["device"], name="DAC " + TYPED)
+    d["record"]["answers"] = dict(d["record"]["answers"], shows="Filter " + TYPED, volume="Vol " + TYPED, shownRate="48 " + TYPED)
+    d["record"]["power"] = dict(d["record"]["power"], supply="Supply " + TYPED)
+    d["record"]["playback"] = dict(d["record"]["playback"], player="Player " + TYPED)
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    try:
+        ctl.connect()
+        ctl.new_project("Bench " + TYPED, {"dut": "device", "device": "Amp " + TYPED})
+        ctl.patch_settings({"dac": {"source": "Audio device", "shows": "Now " + TYPED}, "gen": {"signal": "File", "file": "take " + TYPED + ".wav"}})
+        ctl.save_recipe({"name": "Recipe " + TYPED, "device": "amp", "steps": [{"name": "Step " + TYPED, "meas": "thd"}]})
+        rid = ctl.session.add_run("dac", chk["settings"], E.Raw("dac", 48000, {}), chk["results"], chk.get("verdict"))["id"]
+        ctl.set_run_name(rid, "Run " + TYPED)
+        ctl.set_note(rid, "Note " + TYPED)
+        ctl.open_run(rid)
+        js = """(async function () {
+          var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+          var out = {};
+          for (var pg of ['dac', 'session', 'recipes', 'gen']) {
+            document.querySelector('#nav [data-act=nav][data-page="' + pg + '"]').click();
+            for (var i = 0; i < 60 && QA.page() !== pg; i++) await sleep(100);
+            await sleep(900);
+            var e = document.querySelector('[data-act="present-detail"][data-fig="*"]'); if (e && e.getAttribute('aria-expanded') !== 'true') { e.click(); await sleep(500); }
+            out[pg] = document.body.innerText + ' ' + Array.prototype.map.call(document.querySelectorAll('[title], [data-tip], input'), function (x) { return (x.getAttribute('title') || '') + ' ' + (x.getAttribute('data-tip') || '') + ' ' + (x.value || ''); }).join(' ');
+          }
+          return out;
+        })()"""
+        with Browser(tmp_path / "b") as b:
+            got = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)", [{"eval": js}], timeout=300)[0]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    every = " ".join(got.values())
+    for what in ("Bench", "Amp", "DAC", "Filter", "Vol", "48", "Supply", "Player", "Now", "Run", "Note", "Recipe", "take"):
+        assert f"{what} {TYPED}" in every, (what, [x for x in got if what in got[x]])
+
+
+def test_the_program_and_the_window_take_the_same_numbers_out_of_stored_words():
+    """One table (tests/fixtures/present/public_cases.json: a stored sentence, then the words shown), every rule of the
+    list with a case and the words that must survive with theirs, run through present.public and the window's
+    P.public alike: the two give the same words for every case."""
+    import shutil
+    import subprocess
+    from app import present as PR
+    from dac import names as NM
+    cases = json.loads((Path(__file__).resolve().parent / "fixtures" / "present" / "public_cases.json").read_text(encoding="utf-8"))
+    assert len(cases) >= 40
+    for stored, shown in cases:
+        # (the window's P.public says the producer's "cannot tell" in its word too, as dac.names.said_words does where the
+        # program says a check's words; present.public never does, a verdict's word being a field programs read)
+        assert NM.said_words(PR.public(stored)) == shown, (stored, PR.public(stored), shown)
+    if not shutil.which("node"):
+        pytest.skip("node is needed to run the window's words")
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {}, ui: {}, server: {}}, settings: () => ({}), on: () => {},"
+           " infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x};\n" + js
+           + "\nconsole.log(JSON.stringify(" + json.dumps([c[0] for c in cases]) + ".map(QA.present.public)));")
+    p = subprocess.run(["node", "-e", src], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr[-2000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    bad = [(c[0], g, c[1]) for c, g in zip(cases, got) if g != c[1]]
+    assert not bad, bad
+    # (and the window's own figure words: a low-pass's frequency and a figure before its unit stay)
+    src2 = src.rsplit("\nconsole.log", 1)[0] + "\nconsole.log(JSON.stringify(['low-pass of 12.5 kHz', 'the low-pass of 30 dB per octave of 9.2', 'the 12.5 kHz tone'].map((t) => QA.present.checkPlain(QA.present.plain(t)))));"
+    p = subprocess.run(["node", "-e", src2], capture_output=True, text=True, timeout=60)
+    assert json.loads(p.stdout.strip().splitlines()[-1]) == ["low-pass of 12.5 kHz", "the low-pass of 30 dB per octave", "the 12.5 kHz tone"], p.stdout
+
+
+def test_the_window_s_tables_of_names_are_the_program_s():
+    """The window's names for a check (P.CHECK_NAMES) and for a part a DAC run plays (P.PART_WORDS) are the program's
+    own (dac.names.CHECKS through FAMILIES; app.dacsource._SIMPLE_PART_WORDS), and a tone's code is said in the run's
+    own figures: with a maximum usable level of −3 dBFS, "t1" played at −4 dBFS."""
+    import shutil
+    import subprocess
+    from app import dacsource as DS
+    from dac import names as NM
+    if not shutil.which("node"):
+        pytest.skip("node is needed to run the window's words")
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {}, ui: {}, server: {}}, settings: () => ({}), on: () => {},"
+           " infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x};\n" + js
+           + "\nconsole.log(JSON.stringify([QA.present.CHECK_NAMES, QA.present.PART_WORDS, QA.present.codeWords('read on t1 and t60; at lvl:-20', -3),"
+             " QA.present.codeWords('read on t1'), QA.present.codeWords('the record of sigmod: block 4; dsd:lvl:3.1'),"
+             " QA.present.plain('In this run, confirmed: level; failed: continuity.'), QA.present.checkNames('Continuity failed: Continuity: left: a splice')]));")
+    p = subprocess.run(["node", "-e", src], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr[-2000:]
+    names, parts, l1, nol1, part, run, flag = json.loads(p.stdout.strip().splitlines()[-1])
+    want = {k: NM.FAMILIES[v][0] for k, v in NM.CHECKS.items() if v in NM.FAMILIES}
+    want["lock and switching"] = NM.FAMILIES["dsdlock"][0]
+    assert names == want
+    assert parts == DS._SIMPLE_PART_WORDS
+    assert l1 == "read on −4 dBFS and −63 dBFS; at −23 dBFS", l1
+    assert nol1 == "read on 1 dB under the maximum usable level", nol1
+    assert part == "the record of the signal modulation noise: block 4; +3.1 dB SA-CD", part
+    assert run == "In this run, confirmed: Output level vs maker and past runs; failed: No dropouts.", run
+    assert flag == "No dropouts failed: left: a splice", flag
+
+
+def test_one_band_per_reading_wherever_the_window_says_it():
+    """A band a DAC run kept as reaching 100 kHz is said to the capture's reach with the run's results (as the page's
+    own words, present._reach_named), and from its lower edge up where they are not to hand (a run in the history);
+    the stream's own figure keeps its band."""
+    import shutil
+    import subprocess
+    from app import present as PR
+    if not shutil.which("node"):
+        pytest.skip("node is needed to run the window's words")
+    res = {"dac": {"record": {"capture": {"nominalHz": 192000}}}}
+    t = "Ultrasonic noise, 40 kHz to 100 kHz, the modulator fed zero; the stream's own, 40 kHz to 100 kHz"
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {}, ui: {}, server: {}}, settings: () => ({}), on: () => {},"
+           " infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x, sig: (v, n) => String(+v.toPrecision(n))};\n" + js
+           + f"\nconsole.log(JSON.stringify([QA.present.reach({json.dumps(t)}, {json.dumps(res)}), QA.present.reach({json.dumps(t)}, null)]));")
+    p = subprocess.run(["node", "-e", src], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr[-2000:]
+    shown, history = json.loads(p.stdout.strip().splitlines()[-1])
+    page = PR._reach_named({"t": t}, res)["t"]
+    assert shown == page == "Ultrasonic noise, 40 kHz to 86.4 kHz, the modulator fed zero; the stream's own, 40 kHz to 100 kHz", (shown, page)
+    assert history == "Ultrasonic noise, above 40 kHz, the modulator fed zero; the stream's own, 40 kHz to 100 kHz", history

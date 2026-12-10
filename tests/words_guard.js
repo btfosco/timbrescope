@@ -2,12 +2,20 @@
 // it is given and gathers every string the window draws there: each run of text in the page (the settings column with
 // every panel opened, the run's line, flags, notices and their evidence, cards and each card's Detail, the checks and
 // each check's evidence, "Every reading", the steps, the graph's views with their legends, axes and captions, the
-// cursor's readout and a marker's details, the history strip, banners), and every hover line, label and placeholder.
-// It reads what is there, never changes what a run holds, and says what QA.unreadable finds at each of the sizes asked
-// (the window laid out as one that wide, as the self-test does).
+// cursor's readout and a marker's details, the history strip, banners), every string the graph draws on its canvas
+// (by a hook on the canvas's text calls, never by reading pixels), and every hover line, label and placeholder. Each
+// string is kept with every place it stands, each judged there. It reads what is there, never changes what a run holds,
+// and says what QA.unreadable finds at each of the sizes asked (the window laid out as one that wide, as the self-test
+// does). What it could not open or read it says by name (`missing`): nothing is passed over in silence.
 //
-// GUARD(plan) -> [{page, state, texts: [..], attrs: [..], visible, unreadable: {"1440x900": [..], ...}, missing: [..]}]
-//   plan: {states: [{page, state, run?: id, prompt?: {...}, views?: bool}], sizes: [[w, h], ...]}
+// What it leaves out, by design: of a checks-by-tone or by-step table, the first cell of each row and of each column
+// is opened (every check and every tone or step is so opened once; the other cells' reasons are the same words with
+// another figure); of the graph, the cursor at the middle of its axis and the first marker of each view.
+//
+// GUARD(plan) -> [{page, state, texts: [[t, [[kind, place], ..]], ..], attrs: [[t, [[attr, typed, place], ..]], ..],
+//                  visible, unreadable: {"1440x900": [..], ...}, missing: [..], opened: {...}}]
+//   plan: {states: [{page, state, run?: id, prompt?: {...}, views?: bool, ui?: 'guide'|'report'|'trash'|'creator'|
+//          'curve'|'progress'|'live', plant?: {where: 'hover'|'canvas', text}}], sizes: [[w, h], ...]}
 window.GUARD = async function (plan) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const frame = async () => { QA.renderNow && QA.renderNow(); await sleep(60); QA.renderNow && QA.renderNow(); };
@@ -17,40 +25,65 @@ window.GUARD = async function (plan) {
     if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
     return until(() => QA.page() === page, 8000);
   };
-  // what one state shows, gathered into `got` (a string once a state)
+  // every string the graph draws on its canvas, as it draws it (a hook on the text calls; the drawing is unchanged)
+  if (!window.__guardCanvas && window.CanvasRenderingContext2D) {
+    const C = CanvasRenderingContext2D.prototype;
+    ['fillText', 'strokeText'].forEach((fn) => { const o = C[fn]; C[fn] = function (t) { if (window.__guardDrawn) window.__guardDrawn.add(String(t)); return o.apply(this, arguments); }; });
+    window.__guardCanvas = true;
+  }
+  window.__guardDrawn = new Set();
   // where a string stands: the nearest box the window names (its id), and the part of the page that holds it
-  const PLACES = ['.pc', '.notice', '.checks', '.cs-summary', '.ck-ev', 'section.detail', '.fcard', '.banner', '.panel', '.tile', '.legend', '.cursor-tip', '.mk-box', '.caption', '.run-line', '.flags', '.recipe-card', '.dialog', '.card'];
+  const PLACES = ['.pc', '.notice', '.checks', '.cs-summary', '.ck-ev', 'section.detail', '.fcard', '.banner', '.panel', '.tile', '.legend', '.cursor-tip', '.mcard', '.caption', '.run-line', '.flags', '.recipe-card', '.dialog', '.card', '.topic', '.trash', '.creator'];
   const place = (el) => {
     const id = el.closest('[id]'), k = PLACES.find((c) => el.closest(c));
     return (id ? '#' + id.id : '') + (k ? ' ' + k : '') + ' ' + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '');
   };
   const kindOf = (el) => (el.closest('.fnote, .note-text, [data-typed], .fname, #noteInput, .proj-name') ? 'typed'
-    : el.closest('svg') ? 'graph' : el.closest('#panels, .field, .unit') ? 'panel'
+    : el.closest('svg') ? 'graph' : el.closest('#panels, .field, .unit, .seg, .panel button, button') ? 'panel'
     // (a table's cell of words is prose; one of figures, a card's figure and a unit set beside a table or a figure, a cell)
-    : el.closest('td.w, td.nt') ? 'text' : el.closest('td, th, .table-row, .table-head, .tfig, .tval, .tunit, .pc-name-end, [class*="unit"]') ? 'cell' : 'text');
-  const gather = (got) => {
+    : el.closest('td.w, td.nt') ? 'text'
+    // (a unit set just after its figure, in a span of its own)
+    : (el.previousElementSibling && /\d$/.test((el.previousElementSibling.textContent || '').trim())) ? 'cell' : el.closest('td, th, .table-row, .table-head, .tfig, .tval, .tunit, .pc-name-end, [class*="unit"]') ? 'cell' : 'text');
+  // (each place a string stands, once: an exempt place never stands for another)
+  const keep = (map, t, ctx) => { const xs = map[t] || (map[t] = []); const k = JSON.stringify(ctx); if (!xs.some((x) => JSON.stringify(x) === k)) xs.push(ctx); };
+  // a run of text as drawn: its line breaks and tabs one space, a doubled space within a line kept (so it is seen)
+  const asDrawn = (s) => s.replace(/[ \t]*[\n\r]+[ \t]*/g, ' ').replace(/\t/g, ' ').trim();
+  const gather = (got, withGuide) => {
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = w.nextNode())) {
       const el = n.parentElement;
-      if (!el || el.closest('#guide, script, style, template, .sr')) continue;
-      const t = n.nodeValue.replace(/\s+/g, ' ').trim();
-      // (whose: a run's note and a name a person typed are theirs, never the window's words)
-      if (t && !got.texts[t]) got.texts[t] = [kindOf(el), place(el)];
+      if (!el || el.closest('script, style, template, .sr') || (!withGuide && el.closest('#guide'))) continue;
+      const t = asDrawn(n.nodeValue);
+      if (t) keep(got.texts, t, [kindOf(el), place(el)]);
     }
     $$('[title], [aria-label], [data-tip], [placeholder], [aria-description]').forEach((x) => {
-      if (x.closest('#guide')) return;
-      ['title', 'aria-label', 'data-tip', 'placeholder', 'aria-description'].forEach((a) => { const t = x.getAttribute(a); if (t !== null && !got.attrs[t]) got.attrs[t] = [a, x.closest('.fnote, .fname, [data-typed]') ? 'typed' : '', place(x)]; });
+      if (!withGuide && x.closest('#guide')) return;
+      ['title', 'aria-label', 'data-tip', 'placeholder', 'aria-description'].forEach((a) => { const t = x.getAttribute(a); if (t !== null) keep(got.attrs, t, [a, x.closest('.fnote, .fname, [data-typed]') ? 'typed' : '', place(x)]); });
     });
+    // the options of every chooser that is a <select>: each choice's words, as the list shows them
+    $$('select option').forEach((o) => { if (withGuide || !o.closest('#guide')) { const t = asDrawn(o.textContent || ''); if (t) keep(got.texts, t, ['text', place(o.parentElement)]); } });
+    // what the graph drew on its canvas since the last look
+    window.__guardDrawn.forEach((t) => { const s = asDrawn(t); if (s) keep(got.texts, s, ['graph', '#graph canvas']); });
+    window.__guardDrawn.clear();
     // an element that names itself by nothing: a button, a heading of a table, a label with no words and no name
     $$('button, th, .row-label, .pc-name, .legend, label').forEach((x) => {
-      if (x.closest('#guide') || !x.getBoundingClientRect().width) return;
+      if ((!withGuide && x.closest('#guide')) || !x.getBoundingClientRect().width) return;
       const t = (x.textContent || '').replace(/\s+/g, ' ').trim(), named = x.getAttribute('aria-label') || x.getAttribute('title') || x.getAttribute('data-tip');
       if (!t && !named && !x.querySelector('svg, canvas, img, input, select') && x.tagName !== 'TH') got.empty.push(x.tagName.toLowerCase() + '.' + String(x.className || '').split(' ')[0]);
     });
   };
   const click = async (el) => { if (el) { el.click(); await frame(); } };
   const opens = (el) => el && el.getAttribute('aria-expanded') !== 'true';
+  // a fold opened and seen open, else said by name
+  const openFold = async (got, sel, what) => {
+    const b = $(sel);
+    if (!b) return false;
+    if (opens(b)) await click(b);
+    const ok = await until(() => { const x = $(sel); return x && x.getAttribute('aria-expanded') === 'true'; }, 3000);
+    if (!ok) got.missing.push(what + ' did not open');
+    return !!ok;
+  };
   // the window laid out as one `w` wide (CSS zoom scales its layout to it), QA.unreadable asked there
   const atSizes = (got, label) => {
     const root = document.documentElement, was = root.style.zoom;
@@ -58,17 +91,105 @@ window.GUARD = async function (plan) {
       for (const [w, h] of plan.sizes) {
         root.style.zoom = String(window.innerWidth / w);
         QA.render(); QA.renderNow && QA.renderNow();
+        QA.scrollCues && QA.scrollCues();             // (a wide table's rows as wide as what they hold, as after a layout)
         const k = w + 'x' + h;
         (got.unreadable[k] = got.unreadable[k] || []).push(...QA.unreadable().map((x) => label + ': ' + x));
       }
     } finally { root.style.zoom = was; QA.render(); QA.renderNow && QA.renderNow(); }
   };
+  const plant = async (st) => {
+    if (!st.plant) return;
+    if (st.plant.where === 'hover') { const b = $('#tiles [data-tip], #tiles [title]') || $('[data-tip]'); if (b) b.setAttribute('data-tip', st.plant.text); }
+    if (st.plant.where === 'canvas') { const c = $('#graph canvas'); if (c) { const x = c.getContext('2d'); x.fillText(st.plant.text, 10, 10); } }
+  };
+  // a stop at the bench or a recipe's progress as the window draws it (a job with this prompt or progress), then put back
+  const asJob = async (got, st, job) => {
+    const was = QA.S.server.job;
+    QA.S.server.job = job;
+    QA.render(); await frame();
+    gather(got); atSizes(got, st.prompt ? 'prompt' : 'progress');
+    got.visible = ($('#banners') || document.body).innerText;
+    if (!got.visible.trim()) got.missing.push('nothing drawn for it');
+    QA.S.server.job = was; QA.render(); await frame();
+  };
+  const ui = {
+    // the Guide open on the page's own topic and on its list of topics: its own words, as it draws them
+    guide: async (got) => {
+      const i = $('#main .info[data-topic]') || $('.info[data-topic]');
+      if (!i) { got.missing.push('no (i) to open the Guide from'); return; }
+      await click(i);
+      if (!(await until(() => $('#guide') && $('#guide').innerText.trim().length > 40, 5000))) { got.missing.push('the Guide did not open'); return; }
+      gather(got, true); atSizes(got, 'the Guide');
+      const all = $('[data-act="guide-all"]'); if (all) { await click(all); gather(got, true); }
+      const close = $('#guide [data-act="topic-close"]') || $('[data-act="guide"]'); if (close) await click(close);
+      if (QA.S.ui.guide) { QA.S.ui.guide = false; QA.S.ui.topic = null; QA.render(); await frame(); }
+    },
+    report: async (got) => {
+      if (!$('[data-act="report-open"]')) { got.missing.push('no Report… button'); return; }
+      await click($('[data-act="report-open"]'));
+      if (!(await until(() => $('.dialog, [role="dialog"]'), 5000))) { got.missing.push('the Report dialog did not open'); return; }
+      await sleep(300); await frame();
+      gather(got); atSizes(got, 'the Report dialog');
+      const x = $('.dialog [data-act$="close"], [role="dialog"] [data-act$="close"], .dialog [data-act$="cancel"], [role="dialog"] [data-act$="cancel"]'); if (x) await click(x);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await frame();
+    },
+    trash: async (got, st) => {
+      // (a run of the page put in the trash, the last state read: the Trash then has one to show)
+      if (!$('[data-act="trash-toggle"]')) {
+        const r = (QA.S.server.runs || []).filter((x) => x.meas === st.page && x.id !== st.run).pop() || (QA.S.server.runs || []).filter((x) => x.id !== st.run).pop();
+        if (r) await QA.api('DELETE', '/api/v1/runs/' + r.id).catch((e) => got.missing.push('trash: ' + e.message));
+        await until(() => $('[data-act="trash-toggle"]'), 8000);
+      }
+      if (!$('[data-act="trash-toggle"]')) { got.missing.push('no Trash button (nothing in the trash)'); return; }
+      await click($('[data-act="trash-toggle"]'));
+      if (!(await until(() => $('[data-act="trash-restore"]'), 5000))) { got.missing.push('the Trash did not open'); return; }
+      gather(got); atSizes(got, 'the Trash');
+      await click($('[data-act="trash-toggle"]'));
+    },
+    creator: async (got) => {
+      if (!$('[data-act="creator-open"]')) { got.missing.push('no way to the recipe creator'); return; }
+      await click($('[data-act="creator-open"]'));
+      if (!(await until(() => $('[data-act="creator-close"]'), 5000))) { got.missing.push('the recipe creator did not open'); return; }
+      await sleep(300); await frame();
+      gather(got); atSizes(got, 'the recipe creator');
+      for (const b of $$('[data-act="creator-step-open"]').slice(0, 2)) { await click(b); gather(got); }
+      await click($('[data-act="creator-close"]'));
+    },
+    curve: async (got) => {
+      // (the limits on, as the curve editor is offered only then; put back after)
+      const was = QA.settings().limits.on;
+      if (!was) { await QA.set('limits', 'on', true); await until(() => $('[data-act="curve-edit"]'), 8000); }
+      const b = $('[data-act="curve-edit"]');
+      if (!b) { got.missing.push('no way to the limit curve editor'); return; }
+      await click(b);
+      if (!(await until(() => QA.S.ui.curveEdit, 3000))) { got.missing.push('the limit curve editor did not open'); return; }
+      await sleep(300); await frame();
+      gather(got); atSizes(got, 'the limit curve editor');
+      QA.S.ui.curveEdit = null; QA.render(); await frame();
+      if (!was) await QA.set('limits', 'on', false);
+    },
+    progress: async (got, st) => asJob(got, st, { id: 'jguard', kind: 'recipe', state: 'running', created: '2026-12-09T00:00:00', measurements: [st.page], runIds: [],
+      progress: Object.assign({ measurement: st.page, index: 0, of: 3, k: 1, n: 3 }, { recipe: { name: 'DAC quick look', stepName: 'The DAC check', round: null, rounds: null, level: null } }) }),
+    live: async (got, st) => {
+      const h = await QA.api('GET', '/api/v1/hookup').catch(() => null);
+      if (h && !h.confirmed) await QA.api('POST', '/api/v1/hookup/confirm', { key: h.key, checks: (h.checks || []).map(() => true), by: 'the words guard' }).catch((e) => got.missing.push('hookup: ' + e.message));
+      const on = await QA.api('POST', '/api/v1/live/start', { measurement: st.page, show: true }).catch((e) => { got.missing.push('live: ' + e.message); return null; });
+      if (!on) return;
+      if (!(await until(() => QA.S.live && QA.S.live.measurement === st.page && QA.S.live.live, 15000))) got.missing.push('no live reading drawn');
+      await sleep(800); await frame();
+      gather(got); atSizes(got, 'live');
+      await QA.api('POST', '/api/v1/live/stop', {}).catch(() => null);
+      await until(() => QA.S.live && QA.S.live.stopped, 8000); await frame();
+      gather(got); atSizes(got, 'live, stopped');
+      await QA.api('POST', '/api/v1/hookup/revoke', {}).catch(() => null);
+    },
+  };
   const out = [];
   for (const st of plan.states) {
-    const got = { page: st.page, state: st.state, texts: {}, attrs: {}, empty: [], unreadable: {}, missing: [], visible: '' };
+    const got = { page: st.page, state: st.state, texts: {}, attrs: {}, empty: [], unreadable: {}, missing: [], visible: '', opened: { cells: 0, views: 0, cursor: 0, marker: 0, folds: 0 } };
     out.push(got);
     try {
-      await nav(st.page);
+      if (!(await nav(st.page))) { got.missing.push('the page never arrived'); continue; }
       if (st.run) {
         await QA.api('POST', '/api/v1/runs/' + st.run + '/open', {});
         const ok = await until(() => QA.page() === st.page && QA.S.results[st.page] && QA.S.results[st.page].runId === st.run && $('#tiles') && $('#tiles').innerHTML.length > 40, 20000);
@@ -80,75 +201,100 @@ window.GUARD = async function (plan) {
       $$('#panels details').forEach((d) => { d.open = true; });
       await sleep(250); await frame();
       if (st.prompt) {
-        // a stop at the bench as the window draws it (a job waiting with this prompt), then put back
-        const was = QA.S.server.job;
-        QA.S.server.job = { id: 'jguard', kind: st.prompt.kind || 'measure', state: 'waiting', created: '2026-12-09T00:00:00', prompt: st.prompt.prompt,
-                            progress: { measurement: st.page, index: 0, of: 1, k: 0, n: 1 }, measurements: [st.page], runIds: [] };
-        QA.render(); await frame();
-        gather(got); atSizes(got, 'prompt');
-        got.visible = ($('#banners') || document.body).innerText;
-        QA.S.server.job = was; QA.render(); await frame();
+        await asJob(got, st, { id: 'jguard', kind: st.prompt.kind || 'measure', state: 'waiting', created: '2026-12-09T00:00:00', prompt: st.prompt.prompt,
+          progress: { measurement: st.page, index: 0, of: 1, k: 0, n: 1 }, measurements: [st.page], runIds: [] });
         continue;
       }
+      if (st.ui) { await ui[st.ui](got, st); continue; }
+      await plant(st);
       gather(got);
       atSizes(got, 'as opened');
       got.visible = ($('#main') || document.body).innerText;
       const P = QA.present && QA.present.of(st.page);
-      if (P) {
+      if (P && st.run) {
         // the checks, each check's evidence in turn, each notice's evidence, every reading, the steps, each card's Detail
-        if (opens($('[data-act="present-checks"]'))) await click($('[data-act="present-checks"]'));
+        if ($('[data-act="present-checks"]')) { if (await openFold(got, '[data-act="present-checks"]', 'the checks')) got.opened.folds++; }
         gather(got); atSizes(got, 'checks open');
         for (const id of $$('[data-act="present-check"]').map((b) => b.dataset.id).filter((x, i, a) => a.indexOf(x) === i)) {
-          const b = $('[data-act="present-check"][data-id="' + CSS.escape(id) + '"]');
-          if (opens(b)) await click(b);
+          if (await openFold(got, '[data-act="present-check"][data-id="' + CSS.escape(id) + '"]', 'the evidence of the check ' + id)) got.opened.folds++;
           gather(got);
         }
         atSizes(got, 'a check’s evidence open');
         for (const id of $$('[data-act="present-notice"]').map((b) => b.dataset.id).filter((x, i, a) => a.indexOf(x) === i)) {
-          await click($('[data-act="present-notice"][data-id="' + CSS.escape(id) + '"]'));
+          if (await openFold(got, '[data-act="present-notice"][data-id="' + CSS.escape(id) + '"]', 'the evidence of the notice ' + id)) got.opened.folds++;
           gather(got);
         }
-        // a cell of the checks by tone: the first of each row
-        for (const b of $$('[data-act="present-cell"]').slice(0, 12)) { await click($('[data-act="present-cell"][data-row="' + CSS.escape(b.dataset.row) + '"][data-part="' + CSS.escape(b.dataset.part) + '"]')); gather(got); }
-        const every = $('[data-act="present-detail"][data-fig="*"]');
-        if (opens(every)) await click(every);
+        // a cell of the checks by tone or by step: the first of each row and of each column (see the head of this file)
+        const cells = $$('[data-act="present-cell"]').map((b) => [b.dataset.row, b.dataset.part]);
+        const pick = cells.filter((c, i) => cells.findIndex((x) => x[0] === c[0]) === i || cells.findIndex((x) => x[1] === c[1]) === i);
+        for (const [row, part] of pick) {
+          const sel = '[data-act="present-cell"][data-row="' + CSS.escape(row) + '"][data-part="' + CSS.escape(part) + '"]';
+          await click($(sel));
+          if (!(await until(() => { const x = $(sel); return x && x.classList.contains('on'); }, 3000))) got.missing.push('the cell ' + row + ' · ' + part + ' did not open');
+          else got.opened.cells++;
+          gather(got);
+        }
+        if ($('[data-act="present-detail"][data-fig="*"]')) { if (await openFold(got, '[data-act="present-detail"][data-fig="*"]', 'Every reading')) got.opened.folds++; }
         gather(got); atSizes(got, 'every reading');
-        const steps = $('[data-act="present-detail"][data-fig="#steps"]');
-        if (opens(steps)) { await click(steps); gather(got); atSizes(got, 'the steps'); }
+        if ($('[data-act="present-detail"][data-fig="#steps"]')) { if (await openFold(got, '[data-act="present-detail"][data-fig="#steps"]', 'the steps')) got.opened.folds++; gather(got); atSizes(got, 'the steps'); }
         for (const fig of $$('#tiles .pc [data-act="present-detail"]').map((b) => b.dataset.fig)) {
-          const b = $('#tiles .pc [data-act="present-detail"][data-fig="' + CSS.escape(fig) + '"]');
-          if (opens(b)) await click(b);
+          if (await openFold(got, '#tiles .pc [data-act="present-detail"][data-fig="' + CSS.escape(fig) + '"]', 'the Detail of ' + fig)) got.opened.folds++;
           gather(got);
         }
         atSizes(got, 'a card’s Detail');
+        // the more-on-this-row folds of every opened evidence
+        for (const d of $$('details.ck-more, details.ck-stored')) { d.open = true; }
+        await frame(); gather(got);
         if ($('[data-act="tiles-edit"]')) { await click($('[data-act="tiles-edit"]')); gather(got); await click($('[data-act="tiles-edit"]')); }
       }
-      // the graph: each view it offers (the folded ones too), its legend, axes and caption; the cursor's readout at the
-      // middle of its axis, and a marker's details
+      // the graph: each view it offers (the folded ones too, and a chooser that is a list), its legend, axes, caption and
+      // what it draws on its canvas; the cursor's readout at the middle of its axis, and the first marker's details
       if (QA.isMeas(st.page) && st.views !== false) {
         if (opens($('[data-act="present-views-more"]'))) await click($('[data-act="present-views-more"]'));
         const views = $$('#graph [data-act="present-view"], #graph [data-act="dac-view"], #graph .seg[aria-label="Graph"] [data-set]').map((b) => [b.getAttribute('data-act') || 'set', b.dataset.v, b.getAttribute('data-set')]);
-        const take = async () => {
+        const take = async (what) => {
           await sleep(400); await frame();
           const M = QA.graph && QA.graph.model ? QA.graph.model() : null;
-          if (M && M.cursor && M.x) {
+          // (a view with nothing of this run to draw says so in the graph's place: that is read; a graph with neither is not)
+          if (!M) { const e = $('#plotEmpty'); if (!(e && e.textContent.trim())) got.missing.push(what + ': a graph with no model and no words in its place'); gather(got); return; }
+          if (M.x && M.cursor) {
             const lo = M.x.lo, hi = M.x.hi, x = M.x.log && lo > 0 ? Math.sqrt(lo * hi) : (lo + hi) / 2;
-            QA.S.ui.cur = M.x.map(x); QA.render(); await frame();
+            QA.S.ui.cur = M.x.map ? M.x.map(x) : x; QA.render(); await frame();
+            if ($('.cursor-tip') && ($('.cursor-tip').textContent || '').trim()) got.opened.cursor++;
+            else got.missing.push(what + ': no cursor readout');
           }
-          if (M && (M.markers || []).length) { QA.S.ui.mk = M.markers[0].id; QA.markerAt(st.page); QA.render(); await frame(); }
+          if ((M.markers || []).length) {
+            QA.S.ui.mk = M.markers[0].id; QA.markerAt && QA.markerAt(st.page); QA.render(); await frame();
+            if ($('#graph .mcard')) got.opened.marker++; else got.missing.push(what + ': no marker details');
+          }
           gather(got);
           QA.S.ui.cur = null; QA.S.ui.mk = null;
         };
-        await take();
+        await take('the first view');
+        await plant(st);
+        if (st.plant && st.plant.where === 'canvas') gather(got);
         const find = (act, v, set) => (act === 'set' ? $('#graph [data-set="' + set + '"][data-v="' + CSS.escape(v) + '"]') : $('#graph [data-act="' + act + '"][data-v="' + CSS.escape(v) + '"]'));
         const was = views.find((x) => { const b = find(x[0], x[1], x[2]); return b && b.classList.contains('on'); });
-        for (const [act, v, set] of views.slice(0, 16)) {
+        for (const [act, v, set] of views) {
           const b = find(act, v, set);
           if (!b || b.classList.contains('on')) continue;
           await click(b);
-          // (a view that is a setting of the page: its value reaches the server first)
-          if (act === 'set') await until(() => { const x = find(act, v, set); return x && x.classList.contains('on'); }, 5000);
-          await take();
+          if (!(await until(() => { const x = find(act, v, set); return x && x.classList.contains('on'); }, 5000))) { got.missing.push('the view ' + v + ' did not open'); continue; }
+          got.opened.views++;
+          await take('the view ' + v);
+        }
+        // (a chooser of views that is a list: each of its choices drawn in turn, the first put back)
+        for (const sel of $$('#graph select[data-set]')) {
+          const key = sel.getAttribute('data-set'), first = sel.value;
+          for (const o of Array.prototype.map.call(sel.options, (x) => x.value)) {
+            if (o === first) continue;
+            const s2 = $('#graph select[data-set="' + key + '"]'); if (!s2) break;
+            s2.value = o; s2.dispatchEvent(new Event('change', { bubbles: true }));
+            if (!(await until(() => { const x = $('#graph select[data-set="' + key + '"]'); return x && x.value === o; }, 5000))) { got.missing.push('the view ' + o + ' did not open'); continue; }
+            got.opened.views++;
+            await take('the view ' + o);
+          }
+          const s3 = $('#graph select[data-set="' + key + '"]'); if (s3 && s3.value !== first) { s3.value = first; s3.dispatchEvent(new Event('change', { bubbles: true })); await until(() => { const x = $('#graph select[data-set="' + key + '"]'); return x && x.value === first; }, 5000); }
         }
         // (and the view the page had put back, so nothing of the project is left changed)
         if (was) { const b = find(was[0], was[1], was[2]); if (b && !b.classList.contains('on')) { await click(b); await until(() => { const x = find(was[0], was[1], was[2]); return x && x.classList.contains('on'); }, 5000); } }

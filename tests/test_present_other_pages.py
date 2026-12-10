@@ -36,6 +36,8 @@ def test_every_other_page_s_presentation_is_main_s(page):
         key = f"{n}|{page}"
         pr = PR.present(page, MK.got_of(r))
         if pr is None:
+            if key in MAIN:
+                differ.append(key + ": vanished")    # (a presentation main gave that this one no longer gives)
             continue
         if key not in MAIN:
             differ.append(key + ": no baseline")      # (a presentation main gave none of is never passed over)
@@ -51,3 +53,10 @@ def test_the_test_sees_a_change_to_another_page():
     assert MK.digest(pr) == MAIN[f"{n}|thd"]
     pr["line"] = dict(pr.get("line") or {}, text="changed")
     assert MK.digest(pr) != MAIN[f"{n}|thd"]
+
+
+def test_the_test_fails_on_a_presentation_that_has_vanished(monkeypatch):
+    """The control: a page that no longer presents a fixture main presented fails, never passed over."""
+    monkeypatch.setattr(PR, "present", lambda page, got: None)
+    with pytest.raises(AssertionError, match="vanished"):
+        test_every_other_page_s_presentation_is_main_s("thd")
