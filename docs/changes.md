@@ -3,6 +3,98 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.17.1, 10 December 2026: the words guard over everything the window shows
+
+**What changed.** The last step of the presentation rework (issue #5, item 4, step 10): a guard that reads, in the
+window itself, every page in every state a run of it can leave, on an analogue project and on a DAC project by both
+sources (test files played by this computer first, then the audio-device route, PCM and DSD), with the stops at the
+bench, the Guide, the Report dialog, the Trash, the recipe creator and a recipe's progress, the limit curve editor,
+the
+live view and what the graph draws on its canvas; and, where they are made, the errors, refusals and toasts. It fails
+on a clause or section number, a code or internal key (the program's own part names among them), a file name or path,
+a figure or unit that can't be read (a unit in the wrong case or said twice, a hyphen for a minus) and a retired name.
+What it found is said in words where it was said in codes. Nothing measured, judged or stored changes.
+
+- **No clause numbers, codes or keys on the screen.** A DAC run's words name the standard's two levels as the window
+  does everywhere ("relative to the maximum usable level", "the full-level output"), never L1 or L2; a setting's or a
+  function's name and a design section after a reason are left out; a part named by what it is wherever its code stood
+  ("the record of the signal modulation noise", "a PCM tone at full scale"), a tone's code by the level it played in
+  the
+  run's own figures (with a maximum usable level of −3 dBFS, "t1" is −4 dBFS; a run in the history: "1 dB under the
+  maximum usable level"); a sample format in words ("48 kHz, 24-bit integer"); a band by its words ("20 Hz – 80 kHz").
+- **A person's own words are never changed.** The list that takes clause numbers out of a run's stored words takes
+  only the numbers earlier releases stored, and is never given a person's own words or a name the system gave: a
+  project's, device's, DAC's, run's or recipe's name, a note, a file's name, what was said of the DAC, its firmware
+  and
+  filter keep "(5.1.3)" and "(4.2)" as typed. A frequency after "low-pass of" ("12.5 kHz") is kept whole. The program
+  and the window take out the same numbers, held to one table of cases.
+- **One name for one thing.** A check has the name its page gives it everywhere, Run history included ("No dropouts",
+  "Bits in use, by toggling", "Output level vs maker and past runs"), and a flag names it once ("No dropouts failed:
+  left: …"). A check the shorter set doesn't play is "not played" everywhere on the page, its row included. The value
+  line says the
+  choice's own label ("Rate, level and continuity"). Gain non-linearity has that name in its table and its views. A
+  reading and the analyzer check's copy of it are said once. "Every reading" and "Hide every reading" open and close
+  the
+  readings wherever they are offered.
+- **True where it stands.** A DSD run's levels are in dB SA-CD, with their sign ("+3.1 dB SA-CD"), never dBFS; a step
+  is named once ("20 Hz, −1 dBFS", never "dBFS dBFS"). A band read to the capture's reach is named so on the page, in
+  its hover and in Run history ("40 kHz to 86.4 kHz"; a run in the history not shown: "above 40 kHz"); the stream's
+  own
+  figure keeps its band. A run's history card says "the DAC" only of a run the DAC played, by the run's own record;
+  the limit beside the graph takes its unit from the run's own verdict, in its hover too. A run's summary no longer
+  says "Path checked for rate and word length only" beside what the run in fact checked. The characterisation's notice
+  offers nothing for balanced inputs and says this version makes none for them. The Signal path page of a DAC project
+  says the DAC's outputs go to the inputs and the analyzer's outputs only for the pages it plays. The next-run line
+  and Set now say
+  alike when no device is chosen. A clipped input is named as such in a run's checks, never "Note kept with the run".
+- **A record in words.** A DAC run's record says its units and readings as written (dB, Hz, THD+N), a sample format
+  and an intermodulation pair in words ("the pair of 19 kHz and 20 kHz", "the high-frequency pair"), a signal by its
+  kind ("rate check", "low bits"); the other-peaks table scrolls sideways rather than squeeze a figure; a recipe's
+  progress names a pair's tones rightly ("19-20k" is 19 and 20 kHz).
+- **Last words put right.** The stream as sent through a band said with the band as read; the Signal path's pins on a
+  DAC project say what a DAC run connects; a listening page on a DAC project hears "the DAC"; no "Characterise"
+  offered
+  for balanced inputs in a check's evidence either; a figure never cut by the words for the maximum usable level
+  ("−20.0 dB from the maximum usable level"); a history card says its own run's levels; a DSD file to play is asked
+  for in dB SA-CD.
+- **No overclaims.** Switch-on pop's range says the inputs are rated for ±56 V; Impedance: "A meter's reading is
+  closer"; the AES17 recipe "checks the path".
+- **Words.** "This run" and "shown" for "on show", "card" for "tile" (the window, the Guide, toasts); a hover's
+  "About …"
+  keeps a name's capitals ("About THD+N"); "the level you set under At most, −10.0 dBV"; nested brackets one less
+  deep;
+  refusals and notes without clause numbers or setting names.
+- **The window's readability check** also fails a bound with no figure ("≤ dBV", "> — dB"), a dash before a unit
+  ("— dBV") and words cut by their column, from the window's own units; a column of signs or of units and a cell's
+  decoration never count.
+
+**How far readings move.** Nowhere: no reading, bound, interval, standing, verdict or grade moves, and a run stores
+what 0.17.0 stores apart from the words below.
+
+**What programs read now.** The same readings, bounds, standings, verdicts and stored records of past runs. Beside
+words, a program reads these differently from 0.17.0:
+- the runs list's entry of a run the DAC played carries `dac: true` (entries made before have none);
+- every presentation carries `typed`, the run's own words a person typed or the system named (the window sets them
+  aside, as the program does, so no rule changes them);
+- a check the shorter set of path checks does not play has the word `not played` (`labelWord`), the cell "with the
+  shorter set of checks";
+- a DAC level sweep's `steps.unit` names what its `axis` holds: "dB from the maximum usable level" for PCM (the axis's
+  figures as before), "dB SA-CD" for DSD; a DSD level step's name and level choices are in dB SA-CD, a level over full
+  scale with its sign ("+3.1 dB SA-CD");
+- Maximum output's `steps.note` keys only the signs its table holds (empty where none);
+- `/readings` and the record's rows say a file header (every margin, where its signal starts, its pilot's edge), an
+  earlier record's repeats (every reading, one with no figure as "—"), a record's keys (units in their case: dB, Hz,
+  THD+N; "output at full scale" in dBV; a figure by channel with its unit), a signal's kind, a sample format and an
+  intermodulation pair in words;
+- view, card and check names worded anew (among them "Gain non-linearity", "Harmonics against level, in dBc",
+  "Worst crosstalk", "Margin over loopback"), and the built-in recipes' step names (a run keeps the `recipe.stepName`
+  it was made under; nothing finds a step by its name: a recipe runs, resumes and reports by its steps' order);
+- an analysis that failed for want of part of its recording says so in its error, its detail in the app's log file;
+  `nothing_on_show` says "is shown" (its code unchanged);
+- the words new runs store in a few notes and refusals: no clause or section numbers (the pilots' timing, the
+  low-level tone, the PCM full-scale tone, the highest usable level of DSD, the clock's scatter), no setting's code
+  name, a band as the Band setting names it ("20 Hz – 80 kHz").
+
 ## Version 0.17.0, 9 December 2026: what changed since this run is said in the settings column
 
 **What changed.** The notes beside a measurement's title about changed settings are gone ("Next run: Measure, Level

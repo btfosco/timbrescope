@@ -4,14 +4,16 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 9 December 2026, at version 0.17.0.
+Last updated: 10 December 2026, at version 0.17.1.
 
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
    to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form; the rework asked for on
-   8 December (the chip beside the title replaced by the settings column) is released too (0.17.0). Next step 10
-   as written and what is carried (the "Left from" lists below).
+   8 December (the chip beside the title replaced by the settings column) is released too (0.17.0), and so is
+   step 10, the words guard (0.17.1). Next what is carried (the "Left from" lists below), each kind in a build
+   of its own: saved runs and overlays that read recordings, drawing points, the layout at 1280 wide, the report
+   and the CSV, a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -72,6 +74,11 @@ and feedback are queued in issue #6.
 - [x] 0.17.0 What changed since this run is said in the settings column, not in a chip beside the title: a card
       with the count and Undo all, each changed setting's row marked with both values and its own Undo, a count
       on a folded panel's head, a row in the card for a setting set on another page
+- [x] 0.17.1 The words guard, step 10: a test reads every page of the window in a browser, in every state a run
+      can leave, on an analogue project and a DAC project by both sources, with the stops at the bench, the
+      dialogs and what the graph draws, and fails on clause numbers, codes and keys, file names, figures and
+      units that can't be read, and retired names; what it found is said in words, and the wording carried on
+      this list is done
 
 ## 1. The plan of record (issue #5), in order
 
@@ -97,7 +104,7 @@ and feedback are queued in issue #6.
         measured; the same verdict words as Level & distortion; no internal part names (0.14.0)
   - [x] 9 the analogue-only pages: Frequency response, Output & input impedance, CMRR and Impedance (0.15.0);
         Square & triangle, Maximum output, Pop, Generator, Wow & flutter (0.16.0)
-  - [ ] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
+  - [x] 10 the words guard over every string the window receives (0.9.2 tests every page's text for two projects;
         not yet every prompt, legend and cursor readout)
   - Carried with these steps:
     - [ ] a saved run opens as measured on every page, at once, and never blocks the window (done on the twelve
@@ -109,11 +116,11 @@ and feedback are queued in issue #6.
           analogue-only pages fold every panel there and say where their reading is made instead, in 0.16.0 three
           more; Switching transients and Wow & flutter are read there and keep their panels)
     - [x] notices on the sweep pages: one a cause, one line, the rest on demand (0.11.0)
-    - [ ] one name for the card chooser ("Cards…" on the pages in the shared form, "Tiles…" on the others)
+    - [x] one name for the card chooser ("Cards…" on the pages in the shared form, "Tiles…" on the others)
     - [x] the sweep setting "Points" given a plain name: "Steps", as the pages call a sweep's rows (0.12.0)
     - [x] crosstalk: the standing against the analyzer's own loopback curve shown on the page; a bound keeps
           its bound in that comparison (0.11.0)
-    - [ ] crosstalk: one line of cabling advice in the Guide (the page's notice has it)
+    - [x] crosstalk: one line of cabling advice in the Guide (the page's notice has it)
     - [x] Noise & hum: no standing where the weighting or detector has no matching baseline figure (0.12.0)
     - [x] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band (0.11.0)
     - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
@@ -125,16 +132,16 @@ and feedback are queued in issue #6.
     - [ ] an earlier DAC sweep ticked to be laid over the graph is not drawn
     - [ ] the full-level crosstalk reading has a card and no curve
     - [ ] a DAC level sweep's graph caption counts more traces than it draws
-    - [ ] a dash stands for both "not scheduled" and "lost"; the check name "Tone wanders"; the 25 labels a
+    - [x] a dash stands for both "not scheduled" and "lost"; the check name "Tone wanders"; the 25 labels a
           reader of the screens marked as unclear
     - [ ] crosstalk directions whose frequency lists differ slightly: a row each, and a gap in each curve
     - [ ] a cause repeated on many rows is not grouped ("12 steps from −70 dBFS down")
-    - [ ] Run history says "with caveats" on an analogue run; an old analogue run does not say it was saved by
+    - [x] Run history says "with caveats" on an analogue run; an old analogue run does not say it was saved by
           an earlier version; the characterisation notice's "the next run's readings"
     - [ ] small drawing points: the legend's seventh mark; the cursor's decimals; one figure shown for both
           channels where the stored values differ beyond the digits shown
     - [ ] a margin "at least" over a bound of the analyzer's can read 0.1 dB lower than it need
-    - [ ] the window's list that replaces clause numbers in stored text: the words changed where the text is
+    - [x] the window's list that replaces clause numbers in stored text: the words changed where the text is
           made instead (the list would drop a version number alone in brackets from 1.0.0 on); with step 10
     - [ ] a new DAC sweep's flags in Run history are one a cause, where earlier versions kept one a tone
     - [ ] a setup that changes the response correction and the band together still analyses while the window
@@ -146,9 +153,9 @@ and feedback are queued in issue #6.
     - [ ] while another run loads or fails to load, Limits and Other peaks still show the run before (the run
           line names the run being read since 0.13.0)
     - [ ] a kept live view, and an older run with no load stored, are drawn with today's external gain or load
-    - [ ] a by-hand Readings over time run line gives a time that was not kept ("3 readings over 0:03")
-    - [ ] the Noise & hum graph's caption names today's mains setting, not the run's
-    - [ ] Run history's stored words can say "inconclusive: No dropouts" where the page's checks say "not checked"
+    - [x] a by-hand Readings over time run line gives a time that was not kept ("3 readings over 0:03")
+    - [x] the Noise & hum graph's caption names today's mains setting, not the run's
+    - [x] Run history's stored words can say "inconclusive: No dropouts" where the page's checks say "not checked"
     - [ ] with an external gain, the noise card alone is referred to the device's input: the hum cards, the grade
           and Run history's figure are at the analyzer's inputs (the page says which is which)
     - [ ] Level & distortion: its cards do not follow the Display units, and an axis change reloads the recording
@@ -169,7 +176,7 @@ and feedback are queued in issue #6.
           characterised
     - [ ] on the simulated analyzer a dropout planted in a Low-level signals or J-test run is not seen by the
           stream check (not looked into)
-    - [ ] the self-test's step that reads every page's figures has no test of its own that it fails when a page
+    - [x] the self-test's step that reads every page's figures has no test of its own that it fails when a page
           with a run on show is skipped
     - [ ] not seen with a figure on the simulated analyzer: Noise modulation's low-level part, J-test's sidebands
           as jitter; the DSD pictures were made on the audio-device route
@@ -191,19 +198,39 @@ and feedback are queued in issue #6.
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (noted, not yet
           asked for)
+  - Left from 0.17.1 (the words guard, step 10):
+    - [ ] Run history still says "with caveats" on an analogue run: taking the page's flags in its place dropped
+          the warning "within 1 dB of clipping", so the card keeps the flags its run kept
+    - [ ] labels two readers marked as unclear that stand as they were, because each run stores them or they are
+          a view's or a report's name: "Harmonics: resampled vs not", "Path checks", "Two methods compared", "LR",
+          "Read at", "departs from", "right only", "Gain at the probe"
+    - [ ] what the guard reads where it is made, not as drawn: toasts, refusals and errors; a recipe's pauses on
+          a DAC project (no built-in DAC recipe pauses on the simulated analyzer). Not read at all: a marker on
+          a DAC view (none exists there); the limit curve editor and the live view on a DAC project
+    - [ ] the guard's DAC projects are not characterised, so every card it reads there says "not judged": a
+          judged DAC run's words are read only in the fixtures earlier releases kept
+    - [ ] a history card that is not the run shown takes no figures from the run shown: fixed, with no test of
+          its own (the history strip cannot be loaded outside a browser test)
+    - [ ] the DAC check's summary still overlaps at 1280 wide with the Guide open (with the 1280 layout)
+    - [ ] "Same readings through a low-pass: not checked" gives as its reason "Its own words, in its evidence,
+          say why": the reason itself belongs in the row
+    - [ ] the line "Next run: This computer, to its sound output … → its unbalanced outputs → IN L, R balanced"
+          can be read as the computer's outputs being unbalanced (with the long "Next run" line, noted above)
+    - [ ] a typed word with a figure in it ("4.2") also keeps the same figure in the program's own stored
+          sentence from being replaced on that run's page (rare; the figure then shows as it was stored)
   - Left from 0.17.0 (changed settings in the settings column):
-    - [ ] "the run on show" is still said elsewhere in the program (hints, the Guide, notices): "this run"
+    - [x] "the run on show" is still said elsewhere in the program (hints, the Guide, notices): "this run"
           everywhere (the owner, 9 December: "this run is still better than run on show"); with step 10
-    - [ ] "next run 2000 Hz" stands above "Plays 2000.98 Hz": the setting, then what the generator rounds it to;
+    - [x] "next run 2000 Hz" stands above "Plays 2000.98 Hz": the setting, then what the generator rounds it to;
           the two are not told apart in words
     - [ ] an Intermodulation run made before the setting "An order's products add as" existed is analysed again with
           today's default (voltages), which is not what that version computed (powers); the row says "Not
           recorded with this run" (question in issue #6)
     - [ ] a live view held after Stop tags every change "Next run", an analysis setting too
     - [ ] "Applied" stands on an averaging change when the run kept one block, which no averaging changes
-    - [ ] the card's second line wraps to two lines in the narrow column
+    - [x] the card's second line wraps to two lines in the narrow column
     - [ ] on the DAC check page a changed list of formats is counted, though the check does not read it
-    - [ ] Noise & hum: "The analyzer's own outputs play the signal" in the Signal panel beside "Nothing played"
+    - [x] Noise & hum: "The analyzer's own outputs play the signal" in the Signal panel beside "Nothing played"
           (older than 0.17.0)
     - [ ] a revert chooses its values and applies them in two steps, as before 0.17.0: a recipe starting between
           them is not excluded
@@ -218,15 +245,15 @@ and feedback are queued in issue #6.
           "0.0000074 %"); "Listen for" accepts 7 s over the hint "Ten seconds or more"; with one channel played,
           the other's figures are read from the tone leaking into it at −71 dBV and stand as "measured"; to check:
           whether the JIS choice's hint (a slower detector) says what is computed
-    - [ ] Maximum output across frequency: the line explaining "≤" and ">" stands under a table that has neither
-    - [ ] the graph's limit chip gives the limit with no unit ("PASS · Pop, peak ≤ 1.0") (shared, every page)
+    - [x] Maximum output across frequency: the line explaining "≤" and ">" stands under a table that has neither
+    - [x] the graph's limit chip gives the limit with no unit ("PASS · Pop, peak ≤ 1.0") (shared, every page)
   - Left from 0.15.0 (Frequency response, Output & input impedance, Impedance, CMRR):
     - [ ] a run's line in the history strip is the summary the run stored: it rounds as before ("1.1 Ω" beside the
           card's 1.103 Ω), does not mark IEC's method, and Frequency response's does not say the largest departure
     - [ ] "Largest departure from 1 kHz" gives the band searched but not the frequency it lies at (the run keeps
           none)
     - [ ] the table of the response at the typed frequencies cannot be sorted (it says so)
-    - [ ] the run line says "15 tones from 20 Hz to 20 kHz" over tones played from 26.4 Hz to 16 kHz
+    - [x] the run line says "15 tones from 20 Hz to 20 kHz" over tones played from 26.4 Hz to 16 kHz
     - [ ] with IEC's method a pass that read nothing says "nothing through": the run keeps no floor for each pass,
           so no bound can be given
     - [ ] an overlay being fetched again stays drawn with its earlier analysis until the new one arrives (every
@@ -235,10 +262,10 @@ and feedback are queued in issue #6.
     - [ ] the Graph setting "Checks" draws nothing on the check page and shows the first view (it stays a valid
           stored value, and the report draws it)
     - [ ] a DSD check's "Every reading" is still long before its fold (the noise above the band, the rates)
-    - [ ] inside the folded table of signals, a file header's rows read like "drift ppm per: 0 s"
-    - [ ] "Ultrasonic noise, 40 kHz to 100 kHz" is named so on a capture that reads to 86.4 kHz
-    - [ ] the evidence of the readings limited by the analyzer names each row "a reading of this run"
-    - [ ] on a DSD check the two decode rows ("DSD arrives whole", "DSD locks and stays locked") share one reason
+    - [x] inside the folded table of signals, a file header's rows read like "drift ppm per: 0 s"
+    - [x] "Ultrasonic noise, 40 kHz to 100 kHz" is named so on a capture that reads to 86.4 kHz
+    - [x] the evidence of the readings limited by the analyzer names each row "a reading of this run"
+    - [x] on a DSD check the two decode rows ("DSD arrives whole", "DSD locks and stays locked") share one reason
     - [ ] no fixture over the analyzer's range (the run stops at the input limit first) and none at 50 Hz mains
           (covered by made-up records in the tests only)
     - [ ] older and partial records (one channel, unequal maximum levels, a bound output) are covered by made-up
