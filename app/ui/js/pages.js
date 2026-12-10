@@ -980,14 +980,14 @@
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
-      // counts, an analogue run's too, so a run the page reads with no caveat is never marked with one; every other
-      // run's as it was kept)
+      // counts; every other run's as it was kept, an analogue run's included: its kept flags, a level within 1 dB of
+      // clipping among them, are what its title line says)
       // (a DAC's Noise & hum, Intermodulation or Readings over time, and the four pages only a DAC plays: the page's
       // flags, as such a run keeps them now)
       const line = page === 'dac' && pr && pr.present && pr.present.summary ? pr.present.summary.line || {} : null;
       // (the check on show: its mark as its verdict line stands, a failure or a reservation, in that line's words)
       const pf = line ? (line.level === 'bad' || line.level === 'warn' ? [{ level: line.level, text: line.text }] : [])
-        : pr && pr.present && pr.present.flags && (pr.present.source === 'analogue' || ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0) ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+        : pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
       // (a check on show that kept no results: no mark of a result it does not show)
       const fl = (x) => (x === r && pr && pr.noResults && page === 'dac' ? [] : x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
