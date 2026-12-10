@@ -615,6 +615,7 @@ window.QA = (() => {
     if (!el.querySelectorAll || !document.createElement || el.id !== 'panels') return;
     const box = document.createElement('div');
     box.innerHTML = html;
+    if (!box.querySelector || !el.querySelector) return;
     const key = (r) => { const x = r.querySelector('[data-set]'); return x ? x.getAttribute('data-set') : null; };
     const card = el.querySelector('.chg-box'), next = box.querySelector('.chg-box');
     if (card && !card.contains(active)) { if (next) card.outerHTML = next.outerHTML; else card.remove(); }
