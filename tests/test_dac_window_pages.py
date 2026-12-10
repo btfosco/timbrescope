@@ -800,7 +800,7 @@ def test_a_view_chosen_on_one_run_is_never_the_next_run_s_and_the_run_before_is_
     assert ans["a"] == ans["other"] and ans["b"] == ans["set0"] and ans["c"] == ans["other"] and ans["d"] == ans["want"], ans
     assert ans["e"] == ans["set0"], ans
     # (while run r0003 is read, the run line names it, never the run before's number)
-    assert ans["line"].startswith("Run r0003 · analysing") and "r0002" not in ans["line"], ans["line"]
+    assert ans["line"].startswith("Run r0003 · being read") and "r0002" not in ans["line"], ans["line"]
     assert not ans["model"] and 'data-act="present-view"' not in ans["head"] and 'data-act="dac-view"' not in ans["head"], ans
 
 

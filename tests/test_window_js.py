@@ -483,8 +483,8 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     bench(c, ctl)
     c.run("gen", wait=True) if False else c.run("thd", wait=True)
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results = {}; return { line: QA.pages.runLine('thd'), tiles: QA.tiles('thd') };")
-    assert ans["line"].endswith("· analysing…") and "Not run yet" not in ans["line"]
-    assert "not run" not in ans["tiles"] and "analysing…" in ans["tiles"]
+    assert ans["line"].endswith("· being read…") and "Not run yet" not in ans["line"]
+    assert "not run" not in ans["tiles"] and "being read…" in ans["tiles"]
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'wave'; QA.S.results = {}; return { line: QA.pages.runLine('wave'), tiles: QA.tiles('wave') };")
     # (changed on purpose: Square & triangle is drawn from its run's presentation since 0.16.0, so with no run at all its
     # page has no card that could say "not run"; the run line says it, and nothing says it is analysing)
@@ -493,7 +493,7 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     ans = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results = {}; QA.S.resultsFailed = { thd: QA.S.server.current.thd };"
               " return { line: QA.pages.runLine('thd'), tiles: QA.tiles('thd'), fetching: QA.fetching('thd') };")
     assert ans["line"].endswith("· couldn’t be read") and ans["fetching"] is False
-    assert "couldn’t be read" in ans["tiles"] and "analysing…" not in ans["tiles"] and "not run" not in ans["tiles"]
+    assert "couldn’t be read" in ans["tiles"] and "being read…" not in ans["tiles"] and "not run" not in ans["tiles"]
 
 
 def test_a_page_that_only_listens_says_in_the_title_bar_what_it_listens_for_and_names_no_output(app):
@@ -1891,6 +1891,8 @@ SEQUENCE = [
     "the three arrangements: settings on the right, on the left, above",
     "tiles: one hidden, remembered, and all back",
     "the steps table sorted by a heading, and back",
+    "a run analysed again while its recording is read: the state, another page and back answer at once, the page says so in place",
+    "runs switched quickly: everything under the run line is the run it names, or nothing",
     "a name for a run: on its card, in the title, and off again",
     "a note on a run, delete it, Undo, delete, restore from the trash, empty it",
     "more than 60 runs: every one still within reach (the strip, the report, the export)",
@@ -1934,7 +1936,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 119        # (the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 121        # (a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:
@@ -4140,3 +4142,30 @@ def test_a_results_reply_for_another_run_is_asked_again_a_few_times_then_said_un
       done({ asked: asked, failed: failed, left: left, during: during, after: after, then: QA.S.server.view.page });""", st, c.schema())
     assert ans["asked"] == 6 and ans["failed"] == "r0001" and ans["left"] == 0, ans
     assert ans["during"] == "thd" and ans["after"] == "imd" and ans["then"] == "noise", ans
+
+
+def test_an_earlier_dac_sweep_is_laid_on_a_dac_sweep_where_both_have_the_view_and_says_why_where_not(app):
+    """The saved-runs build: an earlier DAC sweep ticked to be laid over the graph was never drawn (every overlay of a DAC
+    run's page was "left out"). It is drawn where the two runs have the view on show, from the view as each run kept it;
+    a run that isn't a DAC run is not drawn, and its legend says why."""
+    import copy
+    import gzip
+    from app import engine as E
+    c, ctl, tmp = app
+    rec = json.load(gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "words_wc_tvf.json.gz", "rt", encoding="utf-8"))
+    ctl.new_project("DAC sweeps", {"dut": "none"})
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer"}})
+    info = ctl.session.add_run("tvf", rec["settings"], E.Raw("tvf", 192000, {}), rec["results"], rec.get("verdict"))
+    ctl.open_run(info["id"])
+    main = ctl.results("tvf")
+    assert main["present"]["source"] == "dac"
+    earlier = copy.deepcopy(rec["results"])
+    alone = _laid(tmp, c, ctl, "tvf", main, {})
+    ans = _laid(tmp, c, ctl, "tvf", main, {"r0090": earlier})
+    assert alone["series"] and _ov(alone) == []
+    assert _ov(ans) and ans["left"] == [], ans["left"]                    # drawn, under the run on show's own lines
+    assert "nothing to draw" not in ans["head"] and "r0090" in ans["head"]
+    analogue = {"steps": [], "graph": {}, "summary": "an analogue sweep"}
+    other = _laid(tmp, c, ctl, "tvf", main, {"r0091": analogue})
+    assert _ov(other) == [] and other["left"] == [{"id": "r0091", "why": "not a DAC run"}]
+    assert "nothing to draw in this view: not a DAC run" in other["head"]

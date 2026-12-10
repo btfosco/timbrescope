@@ -142,7 +142,7 @@
   const row = (c, value, unit, sub, fail, dim) => {
     if (!/\d/.test(String(value))) unit = '';             // a dash (or two) is not so many decibels
     // a dash never stands alone: its note says why. A tile that knows the reason gives it; without one it is at least "not run" or "no reading"
-    if (!sub && String(value).indexOf(DASH) >= 0 && !/\d/.test(String(value))) sub = notRun ? 'not run' : fetching ? 'analysing…' : unread ? 'couldn’t be read' : 'no reading';
+    if (!sub && String(value).indexOf(DASH) >= 0 && !/\d/.test(String(value))) sub = notRun ? 'not run' : fetching ? 'being read…' : unread ? 'couldn’t be read' : 'no reading';
     if (unit === '°' && /\d/.test(String(value))) { value = String(value) + '°'; unit = ''; }     // the degree sign beside its figure, as the tables print it
     const two = /\S \/ \S/.test(String(value));
     const inner = `<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${two ? QA.keepUnits(esc(value)) : esc(value)}</span>${unit ? `${two ? '\u00a0' : ''}<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${QA.keepUnits(esc(sub))}</span>` : ''}`;
@@ -817,6 +817,14 @@
       if (box) box.classList.remove('present-on', 'clamped', 'stale');
       // (a page not read on a DAC project: its one line; one that runs there differently: what it does there, in one line)
       return elsewhere + (QA.present && QA.present.converterNote ? QA.present.converterNote(page) : '') + (QA.present && QA.isMeas(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.waiting(page) : '');
+    }
+    // another run put on show and its results not here yet, or not readable: never the run before's readings under the
+    // run line that names this one (while a measurement of the page runs, the run before stays, dimmed and said so)
+    const liveOn = QA.S.live && QA.S.live.measurement === page;
+    if (!liveOn && QA.present && QA.present.waiting && QA.arriving(page) && !QA.measuring(page)) {
+      const box0 = document.getElementById('tiles');
+      if (box0) box0.classList.remove('present-on', 'clamped', 'stale');
+      return elsewhere + QA.present.waiting(page);
     }
     // a page drawn from its run's presentation: its cards, detail and checks (present.js); every other as before
     const pres = QA.present ? QA.present.page(page) : null;

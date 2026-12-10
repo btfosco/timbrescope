@@ -1833,7 +1833,10 @@
     const M = genericModel(page, only(name), name);
     if (!M) return null;
     M.title = 'Spectrum';                             // one spectrum, its log axis a way of drawing it, never a view of its own
-    M.hint = st.name + ' · fitted tones and leftover noise' + (v === 'spectrum' ? ': the raw capture was not kept, so the noise left after the fitted tones is drawn, each tone a stem' : ', as the run kept them') + ' · ' + M.hint;
+    // (a tone whose raw capture is being read: what the run kept meanwhile, never "not kept")
+    const why = v !== 'spectrum' ? ', as the run kept them' : QA.readingOf(page, 'spectrum') ? ', drawn until its raw capture is read'
+      : ': the raw capture was not kept, so the noise left after the fitted tones is drawn, each tone a stem';
+    M.hint = st.name + ' · fitted tones and leftover noise' + why + ' · ' + M.hint;
     if (zk) {
       let n = 0;
       M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zk.x0 && pt[0] <= zk.x1) n++; }));
@@ -1897,7 +1900,7 @@
     const lin = ((QA.settings() || {})[page] || {}).fscale === 'Linear';
     if (QA.readingOf(page, 'spectrum')) return 'Reading the recording for this tone’s spectrum… the kept points meanwhile';
     if (QA.readingOf(page, 'axis')) return 'Reading the recording to draw the spectrum on a ' + (lin ? 'linear' : 'log') + ' axis…';
-    if (QA.zoomReading && QA.zoomReading(page)) return 'Reading the recording for the stretch zoomed into…';
+    if (QA.zoomReading && QA.zoomReading(page)) return 'Reading the recording for the zoomed stretch at full detail…';
     return '';
   };
 
@@ -1932,11 +1935,16 @@
           if (!QA.isGeneric(o.res)) return { why: 'not a DAC run' };
           const V = keptView(o.res, v);
           if (!V) return { why: 'that run has no view “' + ((D.title || v)) + '”' };
-          const Mo = genericModel(page, o.res, v);
+          // (its view as the run kept it: an older run's from its procedures' series, as the run on show's is drawn; the
+          // level chosen for the run on show, where the other run has it, else every one it has)
+          const st = QA.present.stim(page), codes = ((r.present || {}).stimuli || []).map((x) => x.id);
+          const mine = st ? (V.series || []).filter((x) => PART_OF(x, st.id, codes)) : [];
+          const V2 = mine.length ? Object.assign({}, V, { series: mine }) : V;
+          const Mo = genericModel(page, Object.assign({}, o.res, { graph: Object.assign({}, o.res.graph || {}, { views: Object.assign({}, (o.res.graph || {}).views || {}, { [v]: V2 }) }) }), v);
           return Mo ? { M: Mo } : { why: 'that run has nothing to draw in this view' };
         });
       }
-      if (D) D.selection = selectionOf(page, r, S, drawn);
+      if (D) { D.selection = selectionOf(page, r, S, drawn); D.ovDrawn = drawn; }   // (a picture of it draws none yet)
       return D;
     }
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
@@ -1949,6 +1957,7 @@
     // its points are converted; one that can't be (another quantity) is left off, and the legend says so (M.ovLeftOut).
     if (M && ovs.length && !M.ownOverlays && !view) layUnder(M, ovs, (o) => { let Mo = null; try { Mo = dispatch(page, o.res, S, [], cvId); } catch (e) { Mo = null; } return { M: Mo }; });
     if (M && !live && !view && r.runId) M.selection = selectionOf(page, r, S, ovs.map((o) => o.id).filter((id) => !(M.ovLeftOut || []).some((x) => x.id === id)));
+    if (M && !view) M.ovDrawn = ovs.map((o) => o.id).filter((id) => !(M.ovLeftOut || []).some((x) => x.id === id));    // (the legend's)
     return M;
   }
 

@@ -583,7 +583,7 @@
     const off = M && M.ovLeftOut ? M.ovLeftOut.find((x) => x.id === id) : null;
     if (off) return { state: 'none', why: off.why };
     if (!M) return { state: 'none', why: 'no graph of the run on show' };
-    if (M.selection && (M.selection.overlays || []).indexOf(id) < 0) return { state: 'none', why: 'this view has no lines to lay on' };
+    if (M.ovDrawn && M.ovDrawn.indexOf(id) < 0) return { state: 'none', why: 'this view has no lines to lay on' };
     return { state: 'drawn' };
   };
   async function syncOverlays(page) {

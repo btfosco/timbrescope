@@ -1163,11 +1163,14 @@
     const note = p.source === 'dac' ? [on.hz ? QA.hzShort(on.hz) : '', on.belowL1 ? '1 dB below the maximum usable level' : on.re && on.re.reference !== 'L1' ? 're ' + on.re.reference : ''].filter(Boolean).join(' · ') : on.hz ? QA.hzShort(on.hz) : '';
     const trace = P.trace(page);
     const tone = p.source === 'dac' && (P.view(page) === 'spectrum' || P.view(page) === 'kept');
-    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted tones and leftover noise' + (P.view(page) === 'spectrum' ? ': the raw capture was not kept' : ', as the run kept them') : 'no trace kept of this tone') : '';
+    // (its raw capture being read: said so, what the run kept drawn meanwhile)
+    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted tones and leftover noise' + (P.view(page) !== 'spectrum' ? ', as the run kept them' : QA.readingOf(page, 'spectrum') ? ' for now' : ': the raw capture was not kept') : 'no trace kept of this tone') : '';
     const fit = tone && trace === 'full' ? `<button type="button" class="legend${P.fitted(page) ? ' on' : ''}" data-act="present-fitted" aria-pressed="${P.fitted(page)}" title="The fitted level of each tone and harmonic, as stems">Fitted tones</button>` : '';
     // overlays and a second pane are drawn on the analogue spectrum; on one tone of a DAC run they are not offered
     const S = (QA.settings() || {})[page] || {};
-    const off = p.source === 'dac' && ((QA.S.server.overlays[page] || []).length || (S.panes && S.panes !== 'None')) ? '<span class="muted" style="font-size: 12px">Overlays and the second pane are not drawn on one tone of a DAC run.</span>' : '';
+    // (a DAC sweep's views take earlier sweeps laid over them: only the second pane is not drawn there)
+    const sweepView = ['tvf', 'tvl', 'xtalk'].indexOf(page) >= 0 && !tone, ovOn = !sweepView && (QA.S.server.overlays[page] || []).length;
+    const off = p.source === 'dac' && (ovOn || (S.panes && S.panes !== 'None')) ? '<span class="muted" style="font-size: 12px">' + (ovOn ? 'Overlays and the second pane are' : 'The second pane is') + ' not drawn on ' + (sweepView ? 'a DAC sweep' : 'one tone of a DAC run') + '.</span>' : '';
     const sel = have.length > 1 ? `<span class="seg" role="group" aria-label="${word}">${have.map((s) => `<button type="button" data-act="present-stim" data-v="${esc(s.id)}" class="${s.id === on.id ? 'on' : ''}" aria-pressed="${s.id === on.id}">${esc(s.name)}</button>`).join('')}</span>` : `<span class="stim-one"><b>${esc(on.name)}</b></span>`;
     return `<div class="stim-row" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><span class="stim"><span>${word}</span>${sel}</span><span class="muted" style="font-size: 12px">${esc([note, tr].filter(Boolean).join(' · '))}</span>${fit}${off}</div>`;
   };

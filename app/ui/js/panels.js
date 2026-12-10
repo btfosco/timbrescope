@@ -93,10 +93,13 @@
   const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || QA.about(lbl)) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null) : ''}</div>`;
   // A changed setting's tag, a word or two: whether the readings on show use it, as the app says of that setting
   // (changes' kind and inReadings: a run shown as measured draws some settings with today's at once). On a measurement's
-  // page: the next run (a held live view's every change), the readings, or not yet; on another page, a setting some
-  // measurement's next run reads. Reached by the keyboard, its hover line its description.
+  // page: the next run (a held live view's every change), the readings (or being analysed again with it), or not yet;
+  // on another page, a setting some measurement's next run reads. Reached by the keyboard, its hover line its description.
   const tagWords = (st, it) => (st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since this run: the next run uses it']
-    : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it'] : ['Applied', 'Changed since this run: its readings already use it']);
+    : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it']
+    // (the run on show being analysed again with it: not in the readings shown yet)
+    : QA.isMeas(QA.page()) && QA.readingOf(QA.page(), 'analysis') ? ['Being applied', 'The run is being analysed again with it; shown when in']
+    : ['Applied', 'Changed since this run: its readings already use it']);
   const chgTag = (st, it) => {
     const t = tagWords(st, it);
     return `<span class="tag ${st}" tabindex="0" data-tip="${t[1]}" aria-description="${t[1]}">${t[0]}</span>`;

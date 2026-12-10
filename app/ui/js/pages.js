@@ -350,12 +350,12 @@
     // (another run on show than the one these results are of, while it is read or once it could not be: that run, never
     // the run before's number, format or flags)
     const cur = (st.current || {})[page];
-    if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · analysing…');
+    if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · being read…');
     const res = r && r.results;
     if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0 ? '' : ': Analyse again now reads its recording');
     // (a page only the analyzer's generator plays, on a converter project: nothing it would play is said)
-    if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : 'Not read on a DAC project';
-    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
+    if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : 'Not read on a DAC project';
+    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
     // (the run among every run of the project, not only the latest 60 the state carries: one not yet to hand says no
     // date and nothing of what was connected, never a "loopback check" it was not)
     const known = QA.runs().find((x) => x.id === r.runId) || null, run = known || {};
