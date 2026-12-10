@@ -86,6 +86,8 @@
     const out = [];
     const past = (c) => {
       const r = c.getBoundingClientRect(); if (!r.width || !r.height || (c.closest && c.closest('.sr'))) return;
+      // (a card laid out with no width of its own, as a container sized by its query is for a moment: no column to read)
+      const box = c.closest('.card, section'); if (box && box.clientWidth < 40) return;
       const cs = getComputedStyle(c); if (cs.textOverflow === 'ellipsis') return;
       if (!document.createRange || !String(c.textContent || '').trim()) return;
       // (a window laid out narrower by a CSS zoom on its root, as the words guard lays it out: a range's rectangles are
@@ -102,8 +104,13 @@
         let own = true;
         for (let e = tn.parentElement; e && e !== c; e = e.parentElement) { const x = getComputedStyle(e).overflowX; if (x === 'auto' || x === 'scroll') { own = false; break; } }
         if (!own) continue;
-        const rg = document.createRange(); rg.selectNodeContents(tn);
-        Array.prototype.forEach.call(rg.getClientRects(), (q) => { if (q.width) { t.left = Math.min(t.left, q.left); t.right = Math.max(t.right, q.right); } });
+        // (word by word: a space where a line breaks hangs past the edge and is no word of the cell's)
+        const rg = document.createRange(), re = /\S+/g;
+        let wm;
+        while ((wm = re.exec(tn.nodeValue))) {
+          rg.setStart(tn, wm.index); rg.setEnd(tn, wm.index + wm[0].length);
+          Array.prototype.forEach.call(rg.getClientRects(), (q) => { if (q.width) { t.left = Math.min(t.left, q.left); t.right = Math.max(t.right, q.right); } });
+        }
       }
       if (t.right < t.left) return;
       // (past the cell's own edge: into its padding is still its column)
