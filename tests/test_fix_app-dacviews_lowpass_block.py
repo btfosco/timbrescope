@@ -65,7 +65,7 @@ def test_the_report_s_points_row_says_the_low_pass_block_once_in_words():
     rows = {r[0]: r[1] for r in V.readings_rows(_res(points))}
     row = rows["Points of t1"]
     lp = V._averaging_words(e["lowpassBlock"])
-    assert f"remainder through the 20 Hz low-pass: {lp}" in row, row
+    assert f"remainder through the low-pass, its band from 20 Hz: {lp}" in row, row
     assert row.count("32768 points") == 1, row                            # said once: not again as K1's or K5's own
     assert "in longer blocks: " + V._averaging_words(e["ownBlocks"][0]) in row, row     # another procedure's stays
     assert "lowpassBlock" not in row and "lowpass block" not in row.lower() and "remainderPoints" not in row, row
@@ -83,7 +83,7 @@ def test_the_check_page_s_every_reading_says_the_low_pass_block_once_in_words():
     e = points["t1"]
     p = PR.present("dac", {"results": _res(points), "runId": "r1", "appVersion": "0.14.0"})
     cells = [str(x) for sec in p["record"] for row in sec["rows"] for x in row[1:]]
-    lp = "remainder through the 20 Hz low-pass: " + V._averaging_words(e["lowpassBlock"])
+    lp = "remainder through the low-pass, its band from 20 Hz: " + V._averaging_words(e["lowpassBlock"])
     said = [c for c in cells if lp in c]
     assert len(said) == 1 and said[0].count("32768 points") == 1, cells
     assert "in longer blocks: " + V._averaging_words(e["ownBlocks"][0]) in said[0]
