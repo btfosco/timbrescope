@@ -64,6 +64,14 @@ window.GUARD = async function (plan) {
       if (!withGuide && x.closest('#guide')) return;
       ['title', 'aria-label', 'data-tip', 'placeholder', 'aria-description'].forEach((a) => { const t = x.getAttribute(a); if (t !== null) keep(got.attrs, t, [a, x.closest('.fnote, .fname, [data-typed]') ? 'typed' : '', place(x)]); });
     });
+    // (and an element's words whole, where they run over several of its parts: "−1 dBFS" in a span of its own and
+    // " dBFS" after it read as one, so a unit said twice across them is seen)
+    $$('th, td, li, p, dt, dd, h1, h2, h3, b, .ntext, .pc-name, .run-line, .banner').forEach((x) => {
+      if ((!withGuide && x.closest('#guide')) || !x.children.length || x.querySelector('table, ul, ol, p, div')) return;
+      if ([x].concat(Array.prototype.slice.call(x.querySelectorAll('*'))).some((e) => /flex|grid/.test(getComputedStyle(e).display))) return;      // (its parts laid out apart, with gaps that are no words)
+      const t = asDrawn(x.innerText || '');          // (as laid out: a part on a line of its own is apart)
+      if (t && t.length <= 400) keep(got.texts, t, [kindOf(x), place(x)]);
+    });
     // the options of every chooser that is a <select>: each choice's words, as the list shows them
     $$('select option').forEach((o) => { if (withGuide || !o.closest('#guide')) { const t = asDrawn(o.textContent || ''); if (t) keep(got.texts, t, ['text', place(o.parentElement)]); } });
     // what the graph drew on its canvas since the last look

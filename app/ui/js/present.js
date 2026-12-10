@@ -136,7 +136,7 @@
     const ss = (p.stimuli || []).concat(p.parts || []).filter((s, i, a) => s && s.id && s.name && a.findIndex((x) => x && x.id === s.id) === i).slice().sort((a, b) => b.id.length - a.id.length);
     if (!ss.length) return t;
     // (a code whose level the run's words kept with a true minus, "dsd:lvl:−30", is the same code)
-    const rx = new RegExp('(^|[^\\w-])(' + ss.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/-(?=\d)/g, '[-−]')).join('|') + ')(?![\\w-])(?![ \\u00a0](?:dB|[kM]?Hz|[mµ]?V|%|ppm|ps)\\b)', 'g');     // (a figure with its unit is a figure, never a code: "−1 dBFS")
+    const rx = new RegExp('(^|[^\\w-])(' + ss.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/-(?=\d)/g, '[-−]')).join('|') + ')(?![\\w-])(?![ \\u00a0](?:dB[\\w ]*|[kM]?Hz|[mµ]?V|%|ppm|ps)(?![\\w]))', 'g');     // (a figure with its unit is a figure, never a code: "−1 dBFS")
     return t.replace(rx, (all, pre, id0, at) => {
       const id = id0.replace(/−/g, '-'), s = ss.find((x) => x.id === id), name = s ? s.name : id0, start = at + pre.length;
       // (a part whose code is a word, "floor", "square": named only where the words name a part, never "the floor")
