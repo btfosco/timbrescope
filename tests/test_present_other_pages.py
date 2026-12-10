@@ -1,7 +1,8 @@
 """0.14.0 moved the DAC check page onto the shared presentation and changed no other page: every one of the other
 eleven pages' presentations of every existing fixture is the one main (0.13.0) gave, hash for hash
 (tests/fixtures/present/make_main_presentations.py made the table from main's source). A difference meant on another
-page is listed in MEANT with what it is, and said in the changes; there is none."""
+page is listed in MEANT with what it is, and said in the changes; there is none. (The table was made again from 0.17.1,
+whose words guard changed these pages' words on purpose: what changed is said in docs/changes.md under 0.17.1.)"""
 from __future__ import annotations
 
 import json

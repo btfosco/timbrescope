@@ -190,10 +190,10 @@
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [new RegExp('\\s*\\((?:AES17(?:-2020)? )?' + SEC + '\\)', 'g'), ''], [new RegExp('\\((?:AES17(?:-2020)? )?' + SEC + ':\\s*', 'g'), '('],
     [new RegExp("(^|[\\s(])(?:AES17(?:-2020)? )?" + SEC + "'s\\b", 'g'), "$1the standard's"],
-    [/\bthe 0 dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?) dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
-    [/\bat 0 dB re L1\b/g, 'at the maximum usable level'], [/\b0 dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?) dB re L1\b/g, '$1 dB from the maximum usable level'],
+    [/\bthe 0[ \u00a0]dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−-]\d+(?:\.\d+)?)[ \u00a0]dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
+    [/\bat 0[ \u00a0]dB re L1\b/g, 'at the maximum usable level'], [/\b0[ \u00a0]dB re L1\b/g, 'the maximum usable level'], [/([−-]\d+(?:\.\d+)?)[ \u00a0]dB re L1\b/g, '$1 dB from the maximum usable level'],
     // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
-    [/\b0 dB re L2\b/g, 'the full-level output'], [/([−-]\d+(?:\.\d+)?) dB re L2\b/g, '$1 dB from the full-level output'],
+    [/\b0[ \u00a0]dB re L2\b/g, 'the full-level output'], [/([−-]\d+(?:\.\d+)?)[ \u00a0]dB re L2\b/g, '$1 dB from the full-level output'],
     [/\bdB re L1\b/g, 'dB from the maximum usable level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
     [/\bre L1\b/g, 'from the maximum usable level'], [/\bre L2\b/g, 'from the full-level output'],
     [/\brelative to L1\b/g, 'relative to the maximum usable level'], [/\brelative to L2\b/g, 'relative to the full-level output'],
@@ -621,7 +621,7 @@
     const w = p.source === 'dac' && page !== 'trend' && p.judgesOwn !== false ? todayChar() : null;
     if (w && (w.state === 'none' || w.state === 'outOfDate') && !out.some((x) => x.cause === 'characterisation')) {
       out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: 'characterise',
-        text: w.state === 'none' ? 'The analyzer has no characterisation for these inputs: runs made from now on will not be judged against its own figures until it has one.' : 'The analyzer’s characterisation is out of date: runs made from now on will not be judged against its own figures until it is done again.' });
+        text: w.state === 'none' ? 'No characterisation of the analyzer for these inputs: runs from now on are not judged against it.' : 'The analyzer’s characterisation is out of date: runs from now on are not judged against it.' });
     }
     return out;
   };

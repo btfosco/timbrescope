@@ -1,5 +1,7 @@
 """The other eleven pages' presentations of every existing fixture as `main` (0.13.0) gives them, kept as one hash each
 (main_presentations.json), so tests/test_present_other_pages.py can hold that 0.14.0's check page changed none of them.
+Made again from 0.17.1 as it was built: its words guard changed the words of these pages on purpose (docs/changes.md,
+0.17.1); the words guard's own runs (words_*) are not among them.
 
 Run once against a copy of main's source (nothing else of the repository is read from it):
 
@@ -23,7 +25,7 @@ PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend", "nmod", "oob", "
 def fixtures():
     for p in sorted(HERE.iterdir()):
         n = p.name
-        if not (n.endswith(".json.gz") or n.endswith(".json")) or n.startswith(("claims_", "main_tiles_", "check_", "main_presentations")):
+        if not (n.endswith(".json.gz") or n.endswith(".json")) or n.startswith(("claims_", "main_tiles_", "check_", "main_presentations", "words_")):
             continue
         r = json.load(gzip.open(p, "rt", encoding="utf-8")) if n.endswith(".gz") else json.loads(p.read_text(encoding="utf-8"))
         if isinstance(r, dict) and "results" in r:

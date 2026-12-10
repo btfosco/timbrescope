@@ -901,7 +901,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_waiting` | 409 | Job … isn't waiting for anything (it is …). |
 | `notes_in_the_way` | 409 | … beside … is not an export's notes, so it isn't written over: choose |
 | `nothing_live` | 409 | Nothing live to keep. |
-| `nothing_on_show` | 404, 409 | No … run on show to go back to. |
+| `nothing_on_show` | 404, 409 | No … run is shown to go back to. |
 | `nothing_ticked` | 400 | Nothing to measure: tick a step of the characterisation (steps) |
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |

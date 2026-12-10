@@ -658,7 +658,7 @@ def test_a_dac_measurement_needs_the_dac_checked_for_the_device_and_format_in_fo
     confirm(ctl)
     with pytest.raises(ApiError) as e:                               # [design 12.6]: no dac run at all
         ctl.run("noise")
-    assert e.value.status == 409 and e.value.code == "dac_not_checked" and SLOW in e.value.message
+    assert e.value.status == 409 and e.value.code == "dac_not_checked" and SLOW_NAME in e.value.message and SLOW not in e.value.message   # (by its name, 0.17.1)
     assert ctl.settings["analyzer"]["rate"] == 48000 and not ctl.dac_info()["open"]     # nothing changed, nothing held
     digital(ctl, device=SHARP)
     checked(ctl, l1=-0.5)                                            # another DAC's check is not this one's

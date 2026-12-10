@@ -980,8 +980,10 @@ def test_the_help_explains_x12_s_readings_and_a_pair_product_on_an_image():
     t = topics["oob_peaks_readings"]
     assert t["title"] and len(t["paras"]) >= 3
     text = " ".join(t["paras"])
-    for key in ("peaksLine:<d>:<h>", "peaksProducts:<d>", "pairProducts:<pair>"):
-        assert key in text, key
+    # (each reading by what it is, never its key: changed on purpose in 0.17.1, the window names no key)
+    for said in ("Line at each odd multiple", "Products:", "summed products"):
+        assert said in text, said
+    assert not any(k in text for k in ("peaksLine", "peaksProducts", "pairProducts"))
     # the lines named for what lies there (on a linear DAC, the tone's own images); the products the change between
     # the two copies, a "<" bound on a linear DAC and a dash without the lower copy; a pair product on an image a dash
     assert "images" in text and "3.01 dB lower" in text and "“<” bound" in text and "dash" in text

@@ -45,6 +45,8 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
 VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "i", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
+# (a check whose name already says the fault, "Input clipped": named alone, never "Input clipped failed")
+FAULT_SAID = {"clipped", "heard", "tone", "apart", "band", "settled", "note"}
 FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
@@ -1062,7 +1064,7 @@ SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts 
                  # (a DSD procedure's and a spectrum's title by what it reads, never its code: since 0.17.1)
                  "S2 highest": "DSD: the highest usable level", "S3 thdn": "DSD: THD+N", "S4 dynamic range": "DSD: dynamic range",
                  "S7 response": "DSD: frequency response", "S8 pairs": "DSD: intermodulation pairs", "Deemphasis": "De-emphasis",
-                 "X16 pairs": "Intermodulation pairs", "X26 own noise": "The analyzer's own noise", "X18 clock": "The DAC's clock"}
+                 "X16 pairs": "Intermodulation pairs", "X26 own noise": "The analyzer's own noise"}
 
 
 def _section_title(title: str) -> str:
@@ -1971,7 +1973,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         return len({str(a).replace(MINUS, "-") for a in r.get("at") or []}) <= 1
     failed = [(("A dropout" if one_record(r) else FAULT_NAMES[r["family"]])
                + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
-               if r["family"] in FAULT_NAMES else (r.get("fault") or r["name"] + " failed") + (r["where"] or ""))
+               if r["family"] in FAULT_NAMES else (r.get("fault") or r["name"] + ("" if r["family"] in FAULT_SAID else " failed")) + (r["where"] or ""))
               for r in rows_run + rows_tone if r["label"] == "failed"]
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [r["name"] for r in rows_run + rows_tone if r["label"] == "noted"]

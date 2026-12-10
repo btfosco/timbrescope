@@ -572,7 +572,7 @@
     const win = String((s.path.mode === 'Mixed' ? s.path.in : s.path.mode) || '').toLowerCase();
     const w = (C.wirings || []).find((x) => x.wiring === win);
     if (!w || w.state === 'current' || w.state === 'skipped') return '';
-    return `<div class="banner warn char-wanted"><span class="grow">${esc(w.words)} Readings that need it say “not judged”.</span><button type="button" data-act="nav" data-page="analyzer">This analyzer’s own figures</button></div>`;
+    return `<div class="banner warn char-wanted"><span class="grow">${esc(w.words)}${/not judged/.test(w.words || '') ? '' : ' Readings that need it say “not judged”.'}</span><button type="button" data-act="nav" data-page="analyzer">This analyzer’s own figures</button></div>`;
   };
   QA.staleChecks = (r, live) => {
     const j = QA.S.server.job;

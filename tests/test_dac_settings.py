@@ -572,5 +572,5 @@ def test_the_temperature_help_leaves_room_for_the_maker_s_own_conditions():
     """[AES17 4.1]: 23 +/- 5 C unless the maker specifies otherwise; a temperature outside that range is a departure
     only where the maker has given no conditions of its own."""
     text = " ".join(HELP["dac_temperature"]["paras"])
-    assert "23 ± 5 °C" in text and "4.1" in text
+    assert "23 ± 5 °C" in text and "AES17-2020" in text and "4.1" not in text      # (the standard named, no clause number: 0.17.1)
     assert "unless the maker specifies other conditions" in text and "Filter, mode and firmware" in text
