@@ -4,18 +4,29 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 8 December 2026, at version 0.16.0.
+Last updated: 9 December 2026, at version 0.16.0.
 
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6
    to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form. Next step 10 as written
-   and what is carried, first of them the rework asked for on 8 December (the chip beside the title replaced by the settings column).
-   Work is paused after 0.16.0 until the owner says go.
+   and what is carried, first of them the rework asked for on 8 December (the chip beside the title replaced by
+   the settings column): built on a branch from 9 December on the owner's word, shown to him as pictures, not
+   released. Nothing else is started until he says go.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
    timing tone and cannot be timed, so that part of Noise modulation gives no figure (the page says so).
+3. **Then, asked about on 9 December: the program plays to the DAC itself, with sole use of it** (the Mac to the
+   DAC), in place of the Mac's own player and the step in Audio MIDI Setup. The owner: "ensuring that the Mac
+   doesn't resample something behind our back is hugely valuable"; "Taking exclusive control is highly desirable,
+   as long as it doesn't leave the Mac in an unknown state where the user then needs to debug why normal audio
+   output for anything else isn't working". What it needs: the device chosen in the program (the Mac's own sound
+   output left alone); its rate and integer format set and read back before every file; sole use while a run
+   plays; everything put back however the run ends (the restore record, the guard process and the check at the
+   next start are built and tested on simulated devices; the part that talks to the Mac's audio is not built);
+   the Mac's default output among what is put back. Its first trial is at the bench with a real DAC, on the
+   owner's hookup statement. Where it stands in the order is his call: placed here because it is the same path.
 
 The owner's word to work down this list in order, at a measured pace, was given on 5 December.
 
