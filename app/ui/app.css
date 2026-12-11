@@ -1115,6 +1115,9 @@ details.menu:not([open]) > .menu-items { display: none; }
 .pc { min-height: 0; }
 .pc-foot .grow, .pc-foot .pc-toggle, .pc-foot .pc-detail { order: 1; }
 .pc-foot .stand { white-space: normal; flex: 0 1 auto; min-width: 0; }     /* a long standing wraps in a card three to a row */
+/* where a card's figure was read stays on its line while it fits there; longer than the card, it takes a line of its
+   own under the figure and wraps there (the figures themselves never break) */
+.pc .trow .tsub { white-space: normal; max-width: 100%; }
 /* from 1240 to 1439 wide: a narrower list at the left and settings column, the page's margins and gaps a little
    smaller, so the cards take three a row where they did two */
 @media (min-width: 1240px) and (max-width: 1439px) {
