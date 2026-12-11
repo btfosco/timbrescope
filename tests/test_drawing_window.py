@@ -57,45 +57,95 @@ TVL = {"graph": {"views": {"thdn-level": {"title": "THD+N against level", "x": {
 
 
 @need_node
-def test_a_dac_view_s_caption_counts_the_traces_it_draws_and_its_cursor_reads_each_once_to_one_place():
+def test_a_dac_view_s_caption_counts_every_trace_and_says_which_lie_under_another_and_its_cursor_reads_to_one_place():
+    """Two measurements that coincide (the THD+N kept again among its parts) are both drawn, named and counted, the
+    caption saying how many lie exactly under another; only the same series twice (one key, one channel) is drawn once.
+    The cursor reads every trace (a seventh too), each value one decimal finer than its axis as it is now (zoomed)."""
     got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('tvl', args, 'thdn-level');"
-               " return { chip: M.chip, dp: M.y.dp, xdp: M.x.dp, lines: M.series.filter(function (s) { return s.type === 'line' && s.width !== 0.001 && s.pts.some(function (p) { return p[1] !== null; }); }).length,"
-               " cur: M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; }) };", TVL)
-    assert got["chip"].startswith("3 traces"), got                  # (L, R and the noise part: the repeat drawn once)
-    assert got["lines"] == 3
+               " var c0 = M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; });"
+               " var dp0 = M.y.dp; M.y = Object.assign({}, M.y, { dp: M.y.dp + 2 });"
+               " return { chip: M.chip, dp: dp0, xdp: M.x.dp, cur: c0, zoomed: M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; }) };", TVL)
+    assert got["chip"].startswith("4 traces, 1 of them lying exactly under another"), got
     vals = got["cur"][1:]
-    assert len(vals) == 3 and all(v.endswith(" dB") for v in vals), got["cur"]
+    assert len(vals) == 4 and all(v.endswith(" dB") for v in vals), got["cur"]
     places = {len(m.group(1)) for v in vals for m in [re.search(r"\.(\d+) dB$", v)] if m}
     assert places == {got["dp"] + 1}, got                           # (one decimal finer than the axis's ticks, every value)
     assert got["cur"][0] == "−40." + "0" * (got["xdp"] + 1) + " dB"
+    zp = {len(m.group(1)) for v in got["zoomed"][1:] for m in [re.search(r"\.(\d+) dB$", v)] if m}
+    assert zp == {min(got["dp"] + 3, 3)}, got["zoomed"]               # (the axis as it is now, never finer than 0.001 dB)
+    twice = {"graph": {"views": {"thdn-level": dict(TVL["graph"]["views"]["thdn-level"], series=TVL["graph"]["views"]["thdn-level"]["series"][:2]
+                                                     + [TVL["graph"]["views"]["thdn-level"]["series"][0]])}}}
+    got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; return QA.graph.dacModel('tvl', args, 'thdn-level').chip;", twice)
+    assert got.startswith("2 traces ·"), got                        # (one key of one channel twice: drawn once)
 
 
+@need_node
+def test_the_cursor_reads_every_trace_the_legend_names_the_seventh_too():
+    got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('tvl', args, 'thdn-level');"
+               " return M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; });", SEVEN)
+    assert len(got) == 1 + 7 and got[-1].endswith(" dB") and "−86" in got[-1], got
+
+
+FS = [20.0, 31.5, 63.0, 125.0]
 XT = {"graph": {"views": {"crosstalk": {"title": "Crosstalk", "x": {"label": "Frequency", "unit": "Hz", "log": True}, "y": {"label": "Level", "unit": "dB"},
-                                        "series": [_series("crosstalk:L", "L", [20.0, 31.5, 63.0, 125.0], [-98.0, -98.1, -98.2, -98.3], xUnit="Hz", logX=True),
-                                                   _series("crosstalk:R", "R", [20.08, 31.6, 63.2, 125.4], [-97.0, -97.1, -97.2, -97.3], xUnit="Hz", logX=True)]}}}}
+                                        "series": [_series("crosstalk:L", "L", [f * 1.004 for f in FS], [-98.0, -98.1, -98.2, -98.3], xUnit="Hz", logX=True,
+                                                           bounds=["<", "<", "<", "<"]),
+                                                   _series("crosstalk:R", "R", FS, [-97.0, -97.1, -97.2, -97.3], xUnit="Hz", logX=True,
+                                                           bounds=["<", "<", "<", "<"])]}}}}
 
 
 @need_node
-def test_two_crosstalk_directions_a_little_apart_are_drawn_whole_with_no_gap():
+def test_two_crosstalk_directions_are_drawn_on_the_rows_the_program_gives_and_read_in_the_legend_s_order():
+    """The window draws the rows app.present_sweeps.xtalk_rows gives with the view (never a matching of its own): each
+    direction whole, no gap; the cursor L→R before R→L, each direction's own frequency said where it is not the row's;
+    a view all of bounds says what its rings mean, never "measured solid"."""
+    view = XT["graph"]["views"]["crosstalk"]
+    al = SW._xtalk_view_rows({}, view)
+    res = {"graph": {"views": {"crosstalk": dict(view, align=al)}}}
     got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('xtalk', args, 'crosstalk');"
-               " return M.series.filter(function (s) { return s.type === 'line' && s.data; }).map(function (s) { return s.pts.map(function (p) { return p[1]; }); });", XT)
-    assert len(got) == 2 and all(len(ys) == 4 and all(y is not None for y in ys) for ys in got), got
-
-
-@need_node
-def test_the_window_lists_two_directions_steps_as_the_program_does():
-    cases = [[[20.0, 31.5, 63.0], [20.08, 31.6, 63.2, 125.0]], [[1000.0, 1059.5], [1000.0]], [[20.0, 25.0], [20.02, 25.03]], [[], [50.0]]]
-    got = node("return args.map(function (c) { return [QA.stepsOf(c), QA.stepTol(c)]; });", cases)
-    assert got == [[SW.steps_of(c), pytest.approx(SW.step_tol(c))] for c in cases]
+               " return { ys: M.series.filter(function (s) { return s.type === 'line' && s.data && !s.ring; }).map(function (s) { return s.pts.map(function (p) { return p[1]; }); }),"
+               " xs: M.series.filter(function (s) { return s.type === 'line' && s.data && !s.ring; }).map(function (s) { return s.pts.map(function (p) { return p[0]; }); }),"
+               " cur: M.cursor(M.x.map(63)).parts.map(function (p) { return p.t; }), chip: M.chip };", res)
+    assert len(got["ys"]) == 2 and all(len(ys) == 4 and all(y is not None for y in ys) for ys in got["ys"]), got
+    assert all(xs == [r["f"] for r in al["rows"]] for xs in got["xs"]), got
+    assert got["cur"][1].startswith("L→R") and got["cur"][2].startswith("R→L") and got["cur"][2].endswith("at 63.3 Hz"), got["cur"]
+    assert "measured solid" not in got["chip"] and "ringed: a bound; the true figure is at or below it" in got["chip"], got["chip"]
 
 
 @need_node
 def test_an_axis_of_levels_and_the_cursor_sign_each_figure():
-    got = node("return { tick: QA.fig.signed('20'), zero: QA.fig.signed('0'), line: QA.fig.signedLevels('L 7.7 dBV · 0.5 V'),"
-               " sg: QA.sg(0.0004, 3) };")
-    assert got == {"tick": "+20", "zero": "0", "line": "L +7.7 dBV · 0.5 V", "sg": "0.000"}
-    graph = (JS / "graph.js").read_text(encoding="utf-8")
-    assert "fillText(tickText(t, M.y.pct ? '%' : M.yUnit)" in graph and "QA.fig.signedLevels(QA.minus(p.t))" in graph
+    """The ticks the graph draws (QA.graph.tickWords, what pictureAxes hands a picture) of an axis of levels signed; the
+    cursor's and the pins' words signed by the one rule, a person's own words in them never."""
+    view = {"title": "Residual", "x": {"label": "Level", "unit": "dB"}, "y": {"label": "Level", "unit": "dBV"},
+            "series": [_series("residual:L", "L", LEVELS, [-20.0, -5.0, 5.0, 20.0], yUnit="dBV")]}
+    got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('tvl', args, 'residual');"
+               " var A = QA.graph.pictureAxes(M); return { y: A.y.ticks.map(function (t) { return t[1]; }).filter(Boolean),"
+               " line: QA.fig.signedLevels('L 7.7 dBV · 0.5 V', []), keep: QA.fig.signedLevels('Amp 2 dBV at 2 dBV', ['Amp 2 dBV']),"
+               " sg: QA.sg(0.0004, 3) };", {"graph": {"views": {"residual": view}}})
+    assert any(t.startswith("+") for t in got["y"]) and all(not re.match(r"^\d*[1-9]", t) for t in got["y"]), got["y"]
+    assert got["line"] == "L +7.7 dBV · 0.5 V" and got["keep"] == "Amp 2 dBV at +2 dBV" and got["sg"] == "0.000", got
+
+
+@need_node
+def test_the_strip_names_the_readings_the_page_shows_a_line_each_never_a_figure_cut():
+    parts = [{"id": "thdn", "name": "THD+N", "figure": "−116 dB"},
+             {"id": "dynamicRange", "name": "Dynamic range", "figure": "L 117, R 116 dB CCIR-RMS"},
+             {"id": "enob", "name": "ENOB", "figure": "18.5 bits"}]
+    got = node("return [QA.present.stripLines(args, []), QA.present.stripLines(args, ['dynamicRange'])];", parts)
+    assert got[0] == [{"text": "THD+N: −116 dB", "title": "THD+N: −116 dB"},
+                      {"text": "L 117, R 116 dB CCIR-RMS", "title": "Dynamic range: L 117, R 116 dB CCIR-RMS"}], got[0]
+    assert [x["text"] for x in got[1]] == ["THD+N: −116 dB", "ENOB: 18.5 bits"]          # (a card hidden: never named)
+    got = node("return QA.present.stripLines([{ id: 'a', name: 'Largest departure from 1 kHz', figure: '+0.271 dB' }], []);")
+    assert got == [{"text": "Largest…: +0.271 dB", "title": "Largest departure from 1 kHz: +0.271 dB"}], got
+
+
+@need_node
+def test_a_note_said_once_for_its_rows_is_left_out_of_them_and_back_on_them_when_sorted():
+    t = {"rows": [["−10 dBFS", "x", "a; b"], ["−20 dBFS", "x", "b"], ["−30 dBFS", "x", "b"], ["−40 dBFS", "x", "b; c"]],
+         "groups": [{"text": "b", "rows": [0, 1, 2, 3], "where": "4 steps"}]}
+    got = node("return QA.present.ungrouped(args);", t)
+    assert [r[2] for r in got] == ["a", "", "", "c"]
+    assert node("return QA.present.ungrouped(args);", dict(t, groups=[])) == t["rows"]     # (no group: as stored)
 
 
 # == the settings column (JavaScriptCore) ==============================================================================
@@ -130,31 +180,39 @@ def test_a_dac_level_and_distortion_s_column_speaks_of_the_dac_page_s_readings_a
         srv.stop()
 
 
-def test_a_clipped_run_is_never_advised_a_lower_range_and_a_gain_not_applied_says_so():
-    """The settings column's words, read where they are made (app/ui/js/panels.js)."""
-    src = (JS / "panels.js").read_text(encoding="utf-8")
-    hint = src[src.index("const rangeHint = "):src.index("const rangeRow = ")]
-    clipped, lower = hint.index("results.overloaded === true"), hint.index("a lower range would read less noise")
-    assert clipped < lower and "This run clipped the input: a higher range reads it." in hint
-    eg = src[src.index("const egHint = "):src.index("const egHint0 = ")]
-    assert "it.inReadings === false" in eg and "Once applied (Analyse again now)" in eg
-
+@osa
+def test_a_clipped_run_is_never_advised_a_lower_range_nor_one_it_has_and_a_gain_not_applied_says_so(tmp_path):
+    """The settings column drawn (JavaScriptCore): a run whose input clipped on +6 dBV, with +6 dBV set, is told a higher
+    range reads it, never that a lower one would read less noise; with +12 set, that this range is higher; on the highest,
+    clipped on the highest, that it clipped there; an external gain changed and not yet applied says what it will do once applied."""
+    from test_window_js import window_js
+    from test_changed_column_window import item
+    from app.client import Client
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        c = Client(api_file=tmp_path / "api.json")
+        c.new_project("Amp", dut="device", device="an amplifier", load=8)
+        out = {}
+        for rng, on in ((6, 6), (12, 6), (42, 42)):
+            c.set(thd={"range": rng, "level": -10.0, "extGain": 6.0})
+            st = ctl.state()
+            st["view"]["page"] = "thd"
+            st.setdefault("current", {})["thd"] = "r0009"
+            st["changes"]["thd"] = {"run": [], "applied": [item("thd", "extGain", 0.0, inReadings=False)]}
+            body = ("QA.S.results.thd = { runId: 'r0009', results: { overloaded: true, inputRange: " + str(on) + ", channels: {} } };"
+                    " return QA.panels('thd');")
+            out[rng] = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", window_js(tmp_path, body, st, c.schema(), {})))
+        assert "This run clipped the input: a higher range reads it." in out[6] and "a lower range would read less noise" not in out[6], out[6][:600]
+        assert "This run clipped the input on the +6 dBV range; this range is higher." in out[12]
+        assert "This run clipped the input on the highest range." in out[42] and "a higher range" not in out[42]
+        assert "Once applied (Analyse again now)" in out[6]
+    finally:
+        ctl.shutdown()
+        srv.stop()
 
 SEVEN = {"graph": {"views": {"thdn-level": {"title": "THD+N against level", "x": {"label": "Level", "unit": "dB"}, "y": {"label": "Level", "unit": "dB"},
                                             "series": [_series(f"part{i}:L", "L", LEVELS, [-60.0 - i, -70.0 - i, -80.0 - i, -90.0 - i]) for i in range(7)]}}}}
-
-
-@need_node
-def test_the_cursor_reads_every_trace_the_legend_names_the_seventh_too():
-    got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('tvl', args, 'thdn-level');"
-               " return M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; });", SEVEN)
-    assert len(got) == 1 + 7 and got[-1].endswith(" dB") and "−86" in got[-1], got
-
-
-@need_node
-def test_the_window_says_a_note_once_for_the_rows_it_covers_and_leaves_it_out_of_them():
-    t = {"rows": [["−10 dBFS", "x", "a; b"], ["−20 dBFS", "x", "b"], ["−30 dBFS", "x", "b"], ["−40 dBFS", "x", "b; c"]],
-         "groups": [{"text": "b", "rows": [0, 1, 2, 3], "where": "4 steps"}]}
-    got = node("return QA.present.ungrouped(args);", t)
-    assert [r[2] for r in got] == ["a", "", "", "c"]
-    assert node("return QA.present.ungrouped(args);", dict(t, groups=[])) == t["rows"]     # (no group: as stored)

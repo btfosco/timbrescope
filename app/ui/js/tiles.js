@@ -804,7 +804,7 @@
     ungradedNow = !v && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, r.live ? settings[page] : QA.drawSettings(page, r), v, settings)).filter(Boolean);
     // (every level a tile writes with its sign, as every level the window writes: QA.fig)
-    return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html: QA.fig.signedLevels(html) }; });
+    return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html: QA.fig.signedHtml(html) }; });
   };
 
   QA.tiles = (page) => {

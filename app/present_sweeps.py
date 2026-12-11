@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextvars
 import math
 import re
+from decimal import ROUND_FLOOR, Decimal
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from dac import names as NM
@@ -85,8 +86,8 @@ def _played(res: Dict[str, Any]) -> str:
 # -- the steps a check was found at, as rows of the step table ------------------------------------------------------------
 
 def step_tol(lists: Sequence[Sequence[Any]]) -> float:
-    """The tolerance within which two lists' steps (a crosstalk sweep's two directions) are one step: a quarter of the
-    sweep's closest two steps, relative, from 0.2 % to 1 % (QA.stepTol, the same rule)."""
+    """The tolerance within which a point of one crosstalk direction and a point of the other are one step: a quarter
+    of the closest two steps of either direction, relative, from 0.2 % to 1 %."""
     r = math.inf
     for xs in lists:
         v = sorted(float(x) for x in xs or [] if _ok(x) and float(x) > 0)
@@ -94,13 +95,32 @@ def step_tol(lists: Sequence[Sequence[Any]]) -> float:
     return max(2e-3, min(0.01, r / 4))
 
 
-def steps_of(lists: Sequence[Sequence[Any]]) -> List[float]:
-    """The steps of two lists, each once (QA.stepsOf): the lowest of each group within step_tol of its first."""
-    tol, out = step_tol(lists), []
-    for x in sorted(float(x) for xs in lists for x in xs or [] if _ok(x)):
-        if not out or abs(x - out[-1]) > tol * abs(out[-1]):
-            out.append(x)
-    return out
+def xtalk_rows(lr: Sequence[Any], rl: Sequence[Any], nominal: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+    """The rows of a crosstalk sweep, the one place that decides them (the table, the window's graph and the picture
+    draw what it gives): [{"f", "lr", "rl"}], "lr" and "rl" the index of each direction's point on the row or None. A
+    point of one direction is paired with at most one of the other, the closest within step_tol; two points of one
+    direction are never one row. A row's frequency is the run's nominal step where it has one within the tolerance, else
+    the L→R point's, else the R→L point's; rows in order of frequency."""
+    a = [float(x) if _ok(x) and float(x) > 0 else None for x in lr or []]
+    b = [float(x) if _ok(x) and float(x) > 0 else None for x in rl or []]
+    tol = step_tol([[x for x in a if x], [x for x in b if x]])
+    near = sorted((abs(x - y) / max(x, y), i, j) for i, x in enumerate(a) if x for j, y in enumerate(b) if y
+                  and abs(x - y) <= tol * max(x, y))
+    used_a, used_b, rows = set(), set(), []
+    for _, i, j in near:
+        if i not in used_a and j not in used_b:
+            used_a.add(i)
+            used_b.add(j)
+            rows.append({"lr": i, "rl": j})
+    rows += [{"lr": i, "rl": None} for i, x in enumerate(a) if x and i not in used_a]
+    rows += [{"lr": None, "rl": j} for j, y in enumerate(b) if y and j not in used_b]
+    noms = [float(x) for x in nominal or [] if _ok(x) and float(x) > 0]
+    for r in rows:
+        own = a[r["lr"]] if r["lr"] is not None else b[r["rl"]]
+        hit = min(noms, key=lambda n: abs(n - own)) if noms else None
+        r["f"] = hit if hit is not None and abs(hit - own) <= tol * max(hit, own) else own
+    rows.sort(key=lambda r: (r["f"], r["lr"] is None))
+    return rows
 
 
 def _match(values: Sequence[float], want: float, rel: float = 2e-3) -> Optional[int]:
@@ -589,17 +609,16 @@ def _tries_once(table: Dict[str, Any], steps: List[dict]) -> None:
 
 def _said_once(table: Dict[str, Any]) -> None:
     """What every row's note says alike is said once above the table (table "allRows"), each row's note left with only
-    what is its own: a note of a quantity ("THD+N: limited by the analyzer") counts as every row's where every row that
-    has that quantity's reading says it (table "_have": the quantities each row read)."""
+    what is its own; a note some rows lack (a row that did not read that quantity among them) stays on the rows that
+    say it, said once for a run of neighbouring rows where there is one (_said_by_run)."""
     flags = table.get("flags") or []
-    have = table.pop("_have", None)
+    table.pop("_have", None)
     if len(flags) < 2:
         return
     every = {x for f in flags for x in f}
     def shared(x):
-        q = x.split(":")[0]
-        rows = [i for i in range(len(flags)) if have is None or q in have[i]]
-        return len(rows) >= 2 and all(x in flags[i] for i in rows)
+        # (every row says it: a row that did not read that quantity is not "every step", and keeps the rest their notes)
+        return all(x in flags[i] for i in range(len(flags)))
     common = {x for x in every if shared(x) and "left out" not in x and "read again" not in x and "not read" not in x}
     if common:
         # (in the order the rows say them: the first row that says one, then its place in that row's notes; never a
@@ -625,8 +644,7 @@ def _said_by_run(table: Dict[str, Any]) -> None:
     if len(flags) < GROUP_LEAST or len(said) != len(rows):
         return
     notes = [[x for x in str(r[-1] or "").split("; ") if x] if isinstance(r, list) and r else [] for r in rows]
-    axis = [v for v in table.get("axis") or [] if _ok(v)]
-    falling = len(axis) > 1 and axis[-1] < axis[0]
+    axis = list(table.get("axis") or [])
     w = "tones" if "tone" in str(table.get("title") or "").lower() else "steps"      # (as the table names its rows)
     groups = []
     for x in dict.fromkeys(n for ns in notes for n in ns):
@@ -642,9 +660,12 @@ def _said_by_run(table: Dict[str, Any]) -> None:
         runs.append(cur)
         for run in (r for r in runs if len(r) >= GROUP_LEAST):
             a, b = run[0], run[-1]
-            where = (f"{len(run)} {w} from {said[a]} {'down' if falling else 'up'}" if b == len(rows) - 1 and a > 0 else
-                     f"{len(run)} {w} up to {said[b]}" if a == 0 and not falling and b < len(rows) - 1 else
-                     f"{len(run)} {w} down to {said[b]}" if a == 0 and falling and b < len(rows) - 1 else
+            # ("from … down" only where the steps it covers really fall, step after step; "up" where they rise)
+            v = [axis[i] if i < len(axis) and _ok(axis[i]) else None for i in run]
+            way = ("down" if all(y < x for x, y in zip(v, v[1:])) else "up" if all(y > x for x, y in zip(v, v[1:])) else None) \
+                if None not in v else None
+            where = (f"{len(run)} {w} from {said[a]} {way}" if way and b == len(rows) - 1 and a > 0 else
+                     f"{len(run)} {w} {way} to {said[b]}" if way and a == 0 and b < len(rows) - 1 else
                      f"{len(run)} {w}, {said[a]} to {said[b]}")
             groups.append({"text": x, "rows": run, "where": where})
             for i in run:
@@ -987,10 +1008,16 @@ def _standing_own(o: Dict[str, Any]) -> Tuple[str, str]:
     if m < BL.THREE_TIMES_DB:
         return "limited by the analyzer", f"only {_m(m, 1)} dB above the analyzer's own"
     if o["bound"]:
-        # (over a bound of the analyzer's: at least, rounded down once, at the end, from the margin itself; a baseline
+        # (over a bound of the analyzer's: at least, rounded down once, at the end, from the margin itself, exactly (never
+        # over it); where its tenth would read under the three-times rule its standing keeps, to its hundredth. A baseline
         # that gave only the margin as shown, to its tenth, the tenth under it)
-        least = math.floor(float(o["raw"]) * 10 + 1e-9) / 10 if _ok(o.get("raw")) else math.floor((float(m) - 0.05) * 10 + 1e-9) / 10
-        return "measured", f"at least {_m(least, 1)} dB above the analyzer's own"
+        if _ok(o.get("raw")):
+            raw = Decimal(repr(float(o["raw"])))
+            least, dp = (raw * 10).to_integral_value(rounding=ROUND_FLOOR) / 10, 1
+            if float(least) < BL.THREE_TIMES_DB <= float(raw):
+                least, dp = (raw * 100).to_integral_value(rounding=ROUND_FLOOR) / 100, 2
+            return "measured", f"at least {_m(float(least), dp)} dB above the analyzer's own"
+        return "measured", f"at least {_m(math.floor((float(m) - 0.05) * 10 + 1e-9) / 10, 1)} dB above the analyzer's own"
     return "measured", f"{_m(m, 1)} dB above the analyzer's own"
 
 
@@ -1187,8 +1214,9 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
     (a direction that lacks one is a dash there, never another frequency's reading)."""
     D = res.get("directions") or {}
     # (the two directions' frequencies are one step where they lie within the sweep's own rounding of each other)
-    tol = step_tol([(D.get(d) or {}).get("f") or [] for d in ("LR", "RL")])
-    fs_ = steps_of([(D.get(d) or {}).get("f") or [] for d in ("LR", "RL")])
+    # (the rows, one function's: each direction's own point on each, never two of one direction)
+    align = xtalk_rows((D.get("LR") or {}).get("f") or [], (D.get("RL") or {}).get("f") or [], res.get("nominal") or [])
+    fs_ = [r["f"] for r in align]
     head, top, numeric = ["Frequency"], [["", 1]], []
     for lbl, d, c in WAYS:
         top.append([f"{lbl} (driven {c}, heard on {'R' if c == 'L' else 'L'})", 3 if own else 1])
@@ -1205,13 +1233,19 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         v = X.get(k) or []
         return v[j] if j is not None and j < len(v) else None
     rows, flags = [], []
-    for f in fs_:
+    tips = []
+    for rw in align:
+        f = rw["f"]
         row, notes = [_hz_col(f)], []
+        owns = {}
         for lbl, d, c in WAYS:
             X = D.get(d) or {}
-            j = _match(X.get("f") or [], f, rel=tol)
+            j = rw["lr" if d == "LR" else "rl"]
+            fj = float((X.get("f") or [])[j]) if j is not None else None      # (this direction's own frequency here)
+            if fj is not None:
+                owns[lbl] = fj
             db, bd = at(X, "db", j), at(X, "bound", j)
-            if j is not None and any(_ok(u) and abs(float(u) - f) <= 2e-3 * f for u in X.get("unheard") or []):
+            if j is not None and any(_ok(u) and abs(float(u) - fj) <= 2e-3 * fj for u in X.get("unheard") or []):
                 row.append(DASH)
                 notes.append(f"{lbl}: driven input heard no tone")
             elif _ok(db):
@@ -1219,7 +1253,7 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
             elif _ok(bd):
                 row.append(_lt(bd, 0))
                 hum = list(X.get("hum") or []) + list(X.get("mainsOther") or [])
-                if any(abs(float(h) - float(f)) < 0.01 for h in hum):
+                if any(abs(float(h) - float(fj)) < 0.01 for h in hum):
                     notes.append(f"{lbl}: a bound, the hum beside it")
             else:
                 row.append(DASH)
@@ -1240,14 +1274,21 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
             notes = [n for n in notes if n not in lim] + ["limited by the analyzer, both ways"]
         ways = list(res.get("retakenDriven") or [])
         for k, x in enumerate(res.get("retaken") or []):
-            if _ok(x) and abs(float(x) - float(f)) <= 1e-3 * float(f):
-                w = WAY_OF_DRIVEN.get(ways[k]) if k < len(ways) else None
+            w = WAY_OF_DRIVEN.get(ways[k]) if k < len(ways) else None
+            mine = [owns[w]] if w in owns else list(owns.values())     # (the direction read again, at its own frequency)
+            if _ok(x) and any(abs(float(x) - fo) <= 1e-3 * fo for fo in mine):
                 notes.append(f"{w} read again" if w else "read again")
         row.append("; ".join(dict.fromkeys(notes)))
         rows.append(row)
         flags.append(notes)
-    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
-            "axis": list(fs_), "said": [_hz(f) for f in fs_], "unit": "Hz"}
+        # (where the two directions were read at frequencies apart, both, on the row's frequency)
+        tips.append(", ".join(f"{k} read at {_hz(v)}" for k, v in owns.items()) if len({round(v, 6) for v in owns.values()}) > 1 else "")
+    out = {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
+           "axis": list(fs_), "said": [_hz(f) for f in fs_], "unit": "Hz",
+           "align": [{"f": r["f"], "lr": r["lr"], "rl": r["rl"]} for r in align]}
+    if any(tips):
+        out["rowTips"] = tips
+    return out
 
 
 # == the DAC source =========================================================================================================
@@ -1345,15 +1386,21 @@ def _dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for proc, rs in other:
         keys = list(dict.fromkeys(str(r.get("key")) for r in rs))
         xt = [k for k in keys if m == "xtalk" and k.startswith("crosstalk")]      # (a crosstalk reading: by its direction)
-        rows = [[PR._by_name(str(x), named) for x in row] for k in keys if k not in xt
-                for row in DV._rows_of([r for r in rs if str(r.get("key")) == k], levels)]
+        rows, once = [], []
+        for k in keys:
+            if k in xt:
+                continue
+            here: List[int] = []
+            got = DV._rows_of([r for r in rs if str(r.get("key")) == k], levels, True, here)
+            once += [len(rows) + i for i in here]
+            rows += [[PR._by_name(str(x), named) for x in row] for row in got]
         if rows:
-            rec.append({"title": PR._section_title(DV._procedure_title(proc)), "rows": rows,
+            rec.append({"title": PR._section_title(DV._procedure_title(proc)), "rows": rows, **({"once": once} if once else {}),
                         "notes": [PR._by_name(str(x), named) for x in DV._notes_of(rs)]})
         if xt:
             # each reading is the channel that heard it: R's (L→R) first, then L's (R→L), as the cards and the table
             ways = [[PR._by_name(str(row[0]), named)] + ([row[2], row[1]] if len(row) == 3 and row[2] != "" else list(row[1:]))
-                    for k in xt for row in DV._rows_of([r for r in rs if str(r.get("key")) == k], levels)]
+                    for k in xt for row in DV._rows_of([r for r in rs if str(r.get("key")) == k], levels, True)]
             rec.append({"title": PR._section_title(DV._procedure_title(proc)) + ", by direction", "rows": ways, "notes": [], "ways": True})
     rec, shared = PR.hoist_shared(rec)
     stimuli = _dac_levels(m, res, by, l1)
@@ -1421,7 +1468,26 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
             # (the readings at full level, drawn from what the run kept: the view and its series given here, the run's
             # own graph data unchanged)
             out[-1]["series"], out[-1]["axes"] = v["series"], {"title": v["title"], "x": v["x"], "y": v["y"]}
+        ways = _xtalk_view_rows(res, v)
+        if ways:
+            out[-1]["align"] = ways                      # (the window draws these rows: xtalk_rows, never its own matching)
     return out
+
+
+def _xtalk_view_rows(res: Dict[str, Any], v: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A DAC crosstalk view's rows (xtalk_rows over its two series, each the channel that heard it: L→R is heard on R),
+    the run's nominal steps from its readings' keys: {"keys": {"L", "R"}, "rows": [{"f", "L", "R"}]}, each index into
+    that series' points; None for a view with no crosstalk series of both channels."""
+    by: Dict[str, dict] = {}
+    for s0 in v.get("series") or []:
+        if str(s0.get("key") or "").startswith("crosstalk") and s0.get("channel") in ("L", "R") and s0["channel"] not in by:
+            by[s0["channel"]] = s0
+    if len(by) < 2:
+        return None
+    nominal = sorted({float(m.group("f")) for p in (res.get("dac") or {}).get("results") or [] for r in p.get("readings") or []
+                      for m in [_FREQ_KEY.match(str(r.get("key") or ""))] if m and m.group("q").startswith("crosstalk")})
+    rows = xtalk_rows(by["R"].get("x") or [], by["L"].get("x") or [], nominal)
+    return {"keys": {c: str(by[c].get("key")) for c in "LR"}, "rows": [{"f": r["f"], "R": r["lr"], "L": r["rl"]} for r in rows]}
 
 
 # a DAC reading's reason for having no value, in a card's few words, by the words its producer begins it with
@@ -1663,6 +1729,15 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
                     sub = "L→R" if c == "R" else "R→L"
                 cols.append((code, lv, c, group, sub))
     xs = sorted({x for code in codes for (x, lv) in (by.get(code) or {})}, reverse=(m == "tvl"))
+    # (a crosstalk sweep: its rows as xtalk_rows gives them, each direction its own frequency on each row; the readings'
+    # keys are the run's nominal steps)
+    own_x: List[Dict[str, float]] = [{"L": x, "R": x} for x in xs]
+    if m == "xtalk":
+        per = {c: sorted({x for code in codes for (x, lv), rs in (by.get(code) or {}).items() if c in rs}) for c in "LR"}
+        align = xtalk_rows(per["R"], per["L"], xs)
+        xs = [r["f"] for r in align]
+        own_x = [{"R": per["R"][r["lr"]] if r["lr"] is not None else None, "L": per["L"][r["rl"]] if r["rl"] is not None else None}
+                 for r in align]
     head = ["Level" if m == "tvl" else "Frequency"]
     top = [["", 1]]
     for col in cols:
@@ -1674,14 +1749,15 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
     head.append("Note")
     top.append(["", 1])
     rows, flags, have = [], [], []
-    for x in xs:
+    for xi, x in enumerate(xs):
         row = [_level_name(x, l1) if m == "tvl" else _hz_col(x)]
         said: List[str] = []
+        xc = lambda c: own_x[xi].get(c, x) if c in "LR" else x          # noqa: E731  (a channel's own step on the row)
         have.append({codes[code][0] for code, lv, c, group, sub in cols
-                     if _ok((((by.get(code) or {}).get((x, lv)) or {}).get(c) or {}).get("value"))})
+                     if _ok((((by.get(code) or {}).get((xc(c), lv)) or {}).get(c) or {}).get("value"))})
         missing: Dict[str, List[str]] = {}               # why a cell is no reading: the readings and channels it took
         for code, lv, c, group, sub in cols:
-            r = ((by.get(code) or {}).get((x, lv)) or {}).get(c)
+            r = ((by.get(code) or {}).get((xc(c), lv)) or {}).get(c)
             if not r:
                 row.append(DASH)                         # (no reading kept there: not played, or a record lost, as 0.17.0 said it)
                 continue
@@ -1700,7 +1776,7 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
             elif st and st not in ("measured", "verified", "between"):
                 said.append(f"{codes[code][0]}: {PR.STANDING_WORDS(st, None)}")
         # each reason once, with what it cost: every reading of the row, or the readings (and directions) named
-        cells = sum(1 for code, lv, c, group, sub in cols if ((by.get(code) or {}).get((x, lv)) or {}).get(c))
+        cells = sum(1 for code, lv, c, group, sub in cols if ((by.get(code) or {}).get((xc(c), lv)) or {}).get(c))
         for key, who in missing.items():
             if len(who) == cells:
                 said.append(key)

@@ -218,22 +218,28 @@ def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes
     assert "the greater level less the lesser" in ans["text"] and "the left channel the louder" in ans["text"]
     rows = [c for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Gain matching") for c in r[1:2]]
     cells = [str(c).replace("\u00a0", " ") for c in ans["cells"]]        # (a figure and its unit kept together)
-    # (a figure with no channel of its own is marked so beside it, in its one cell across both channels)
-    cells = [re.sub(r" not per channel$", "", c) for c in cells]
     assert rows and all(c in cells for c in rows), (rows, ans["cells"])
 
 
-def test_a_figure_the_stream_has_once_has_one_cell_set_left_and_marked_as_not_a_channel_s(tmp_path):
-    """A DAC's "other readings" table: a value read once for the run (the gain matching, the stream's clock) is one cell
-    across L and R, set left as its neighbours and marked "not per channel", never centred where it reads as a channel
-    missing."""
+def test_a_figure_the_stream_has_once_has_one_cell_set_left_and_the_table_says_so_once(tmp_path):
+    """A DAC's "other readings" table: a value read once for the run (the gain matching, the stream's clock), as the back
+    end names it, is one cell across L and R, set left as its neighbours, with no words in the row; the table says once,
+    under its head, what such a cell is. A row whose third cell is merely empty is never taken for one."""
     got = _got(load("dac_thd"))
-    ans = _drawn(tmp_path, got, DETAIL + " var d = __detail('thd', 'gainMatching'); var sec = __select(__lay(QA.tiles('thd')), '#tiles section.detail')[0];"
+    sec = [s for f in got["present"]["figures"] for s in f.get("record") or [] if s.get("once")]
+    assert sec, "no record section names a figure of the run"
+    ans = _drawn(tmp_path, got, DETAIL + " var d = __detail('thd', '*'); var sec = __select(__lay(QA.tiles('thd')), '#tiles section.detail')[0];"
                  " d.stream = sec.querySelectorAll('td').filter(function (x) { return /(^| )stream( |$)/.test(x.getAttribute('class') || ''); })"
-                 ".map(function (x) { return [x.getAttribute('colspan'), x.textContent]; }); return d;")
-    assert ans["stream"] and all(c == "2" and t.replace("\u00a0", " ").endswith(" not per channel") for c, t in ans["stream"]), ans["stream"]
+                 ".map(function (x) { return [x.getAttribute('colspan'), x.textContent]; });"
+                 " d.said = sec.querySelectorAll('td').filter(function (x) { return /once-note/.test(x.getAttribute('class') || ''); }).map(function (x) { return x.textContent; });"
+                 " return d;")
+    assert ans["stream"] and all(c == "2" and "per channel" not in t for c, t in ans["stream"]), ans["stream"]
+    assert ans["said"] and all(t == "A figure across both columns is one figure, not one for each channel." for t in ans["said"]), ans["said"]
     css = (Path(__file__).resolve().parents[1] / "app" / "ui" / "app.css").read_text(encoding="utf-8")
     assert re.search(r"(?m)^td\.stream \{ text-align: left; \}", css) and "td.stream { text-align: center" not in css
+    # (a row of the record whose third cell is empty but which the back end does not name as one figure: never marked)
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    assert "onceRows.has(r)" in js and "not per channel" not in js
 
 
 def test_the_checks_open_only_when_asked_even_when_one_matters(tmp_path):

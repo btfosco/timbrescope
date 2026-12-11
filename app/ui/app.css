@@ -417,6 +417,7 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .fcard .fopen > * { max-width: 100%; }
 .fcard b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard small { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcard small.fline { white-space: normal; overflow: visible; }      /* a reading's line: whole, its name shortened first */
 .fcard .fbtns { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }      /* the card keeps its width: its marks and buttons wrap */
 .fcard .fbtns > button:last-child { margin-left: auto; }      /* ✕ stays at the row's end, never alone on a line below */
 .fbtn { height: 20px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text-3); font-size: 10.5px; font-weight: 600; }
@@ -750,7 +751,6 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .pc-rule { font-size: 11.5px; line-height: 1.3; margin-top: 2px; }
 .tfig.nw { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 td.stream { text-align: left; }
-.stream-mark { font-size: 11px; white-space: nowrap; }
 .pc-detail { margin-left: auto; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 500; padding: 0 2px; cursor: pointer; white-space: nowrap; }
 .pc-detail:hover { text-decoration: underline; }
 .pc.on .pc-detail { color: var(--text-2); }

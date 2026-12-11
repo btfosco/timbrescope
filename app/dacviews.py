@@ -354,7 +354,11 @@ def _groups(readings: Sequence[dict]) -> List[Tuple[str, List[dict]]]:
     return [(k[0], by[k]) for k in order]
 
 
-def _rows_of(readings: Sequence[dict], levels: _Levels) -> List[List[str]]:
+def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once: Optional[List[int]] = None) -> List[List[str]]:
+    """[label, L, R] a reading a row. pair: the two channels written to one place (app.figs), for the window only:
+    what grades and compares (app.readings, app.limits, app.compare), the CSV and the report read every figure as its
+    own channel wrote it. once: given a list, the index of each row that is one figure with no channel of its own (the
+    gain matching, the stream's clock) is put in it."""
     rows: List[List[str]] = []
     groups = _groups(readings)
     per_channel = {k for k, rs in groups if any(r.get("channel") for r in rs)}
@@ -370,11 +374,14 @@ def _rows_of(readings: Sequence[dict], levels: _Levels) -> List[List[str]]:
             said = next((str(n) for r in rs for n in (r.get("notes") or ()) if "two channels" in str(n)), "")
             lab = _words(f"{lab}, {said or 'both channels as one figure'}")
         if "" in chans:
+            if once is not None:
+                once.append(len(rows))
             rows.append([lab, cell(chans[""], levels), ""])
         else:
             cs = [{"text": cell(chans[c], levels), "value": None if _is_dash(chans[c]) else _finite(chans[c].get("value"))}
                   if c in chans else {"text": T.dash("not read on this channel"), "value": None} for c in ("L", "R")]
-            FG.pair(cs)                                  # (the two channels written to one place: app.figs)
+            if pair:
+                FG.pair(cs)                              # (the two channels written to one place: app.figs)
             rows.append([lab] + [x["text"] for x in cs])
         deps: Dict[str, List[str]] = {}
         for r in rs:
@@ -1276,15 +1283,17 @@ def aes17_notes(res: Optional[dict]) -> List[str]:
     return out
 
 
-def _sections(res: Optional[dict]) -> List[dict]:
-    """The result as blocks {title, rows, notes}: the headline readings, each procedure's other readings and checks,
-    the path checks, the record."""
+def _sections(res: Optional[dict], pair: bool = False) -> List[dict]:
+    """The result as blocks {title, rows, notes, once}: the headline readings, each procedure's other readings and
+    checks, the path checks, the record. pair: each row's two channels written to one place (the window's); once: the
+    rows that are one figure with no channel of its own."""
     levels = _Levels(res)
     blocks: List[dict] = []
     hl, taken = _headline_readings(res)
     if hl:
         rs = [r for _, group in hl for r in group]
-        blocks.append({"title": "Headline readings", "rows": _rows_of(rs, levels), "notes": _notes_of(rs)})
+        once: List[int] = []
+        blocks.append({"title": "Headline readings", "rows": _rows_of(rs, levels, pair, once), "notes": _notes_of(rs), "once": once})
     paths = [_json(p) for p in (_dac(res).get("paths") or []) if p is not None]
     in_paths = {(str(p.get("name")), str(p.get("word")), str(p.get("detail"))) for p in paths}
     unasked: List[str] = []
@@ -1296,11 +1305,12 @@ def _sections(res: Optional[dict]) -> List[dict]:
             # a procedure this run did not ask for: named once with the others, not a dash for each of its readings
             unasked.append(_procedure_title(str(result.get("procedure") or "")))
             continue
-        rows = _rows_of(rs, levels) + [row for c in checks for row in _check_rows(c)]
+        once = []
+        rows = _rows_of(rs, levels, pair, once) + [row for c in checks for row in _check_rows(c)]
         if not rows:
             continue
         notes = ([_words(result["summary"])] if result.get("summary") else []) + _notes_of(rs)
-        blocks.append({"title": _procedure_title(str(result.get("procedure") or "")), "rows": rows, "notes": notes})
+        blocks.append({"title": _procedure_title(str(result.get("procedure") or "")), "rows": rows, "notes": notes, "once": once})
     if unasked:
         blocks.append({"title": NOT_ASKED_TITLE, "rows": [[NOT_ASKED_LABEL, _words("; ".join(unasked)), ""]],
                        "notes": [NOT_ASKED_NOTE]})
@@ -1474,13 +1484,16 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     series = [as_driven(_json(s)) for s in (meta.get("series") or []) if of_part(_json(s).get("key"), part, codes)]
     series = [s for s in series if not channels or s.get("channel") not in ("L", "R") or s.get("channel") in channels]
     ways = [s for s in series if str(s.get("key") or "").startswith("crosstalk") and s.get("x")]
-    if len(ways) > 1:                                  # (a step one direction lost: a gap in its line, every array in step)
-        # (the two directions' frequencies one step where they lie within the sweep's own rounding of each other)
-        from . import present_sweeps as SW
-        lists = [s["x"] for s in ways]
-        xs0, tol = SW.steps_of(lists), SW.step_tol(lists)
+    from . import present_sweeps as SW
+    al = SW._xtalk_view_rows(res, meta) if len(ways) > 1 else None
+    if al:                                             # (a step one direction lost: a gap in its line, every array in step)
+        # (the rows the table has, app.present_sweeps.xtalk_rows: each direction's own point on each, never two of one)
+        xs0 = [r["f"] for r in al["rows"]]
         for s in ways:
-            at = [next((i for i, x in enumerate(s["x"]) if x is not None and abs(float(x) - f) <= tol * abs(f)), None) for f in xs0]
+            heard = next((c for c in "LR" if al["keys"][c] == str(s.get("key"))), None)
+            if heard is None:
+                continue
+            at = [r[heard] for r in al["rows"]]
             n = len(s["x"])
             for k, v in list(s.items()):
                 if k != "x" and isinstance(v, list) and len(v) == n:
@@ -1576,12 +1589,12 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     return title
 
 
-def report_section(res: dict) -> List[dict]:
+def report_section(res: dict, pair: bool = False) -> List[dict]:
     """Blocks app.report can lay out, each {"title", "rows", "notes"}: rows are readings rows ([label, L, R], as
     report._reading_rows_drawn draws them, a row with nothing under R spanning both columns), notes plain sentences
     (each reading's band, weighting, detector, notch and reference, its standing's sentence, the path sentence)."""
-    return [{"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"])}
-            for b in _sections(res) if b["rows"]]
+    return [{"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"]), "once": list(b.get("once") or [])}
+            for b in _sections(res, pair) if b["rows"]]
 
 
 def _csv_num(v: Any) -> str:

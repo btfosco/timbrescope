@@ -462,8 +462,15 @@
         const room = r - sig;
         if (room < 0) { t += ' Too small for the ' + m(sig, 1) + ' dBV signal: it will clip.'; c = 'bad'; }
         else if (room < 1) { t += ' Only ' + room.toFixed(1) + ' dB above the signal: any gain in the device will clip it.'; c = 'warn'; }
-        // (the run on show clipped on this page: never advised to go lower, whatever the generator's level)
-        else if (results && results.overloaded === true) { t += ' This run clipped the input: a higher range reads it.'; c = 'warn'; }
+        // (the run on show clipped on this page: never advised to go lower, whatever the generator's level; a higher range
+        // offered only where there is one above both this setting and the range the run clipped on)
+        else if (results && results.overloaded === true) {
+          const on = +results.inputRange, top = Math.max.apply(null, RANGES);
+          const run = Number.isFinite(on) ? (on === 0 ? '0' : '+' + on) + ' dBV range' : 'its range';
+          t += r > on ? ' This run clipped the input on the ' + run + '; this range is higher.'
+            : r >= top ? ' This run clipped the input on the highest range.' : ' This run clipped the input: a higher range reads it.';
+          c = 'warn';
+        }
         else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the signal: a lower range would read less noise.'; c = 'warn'; }
         else t += ' The ' + m(sig, 1) + ' dBV signal has ' + Math.round(room) + ' dB to spare.';
       }

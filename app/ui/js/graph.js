@@ -1398,11 +1398,16 @@
       // f alone); an uncounted tone gives its bound (the floor with the threshold on it, as the tiles do), rounded outward
       const fx = M.x.inv(t);
       const near = (f) => { let i = 0; f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; }); return i; };
-      const at = lines.filter(([d]) => D[d].f.length).map(([d, color, lbl]) => ({ d, color, lbl, i: near(D[d].f) }));
+      // (the rows the table has, app.present_sweeps.xtalk_rows: the nearest row, each direction's own point on it)
+      const pr = QA.present && QA.present.of ? QA.present.of('xtalk') : null, al = pr && pr.steps && Array.isArray(pr.steps.align) ? pr.steps.align : null;
+      const fits = al && al.every((r) => (r.lr === null || r.lr < (D.LR || { f: [] }).f.length) && (r.rl === null || r.rl < (D.RL || { f: [] }).f.length));
+      const row = fits && al.length ? al[near(al.map((r) => r.f))] : null;
+      const at = lines.filter(([d]) => D[d].f.length).map(([d, color, lbl]) => ({ d, color, lbl, i: row ? row[d === 'LR' ? 'lr' : 'rl'] : near(D[d].f) }))
+        .filter((a) => a.i !== null && a.i !== undefined);
       if (!at.length) return null;
       const hzs = at.map((a) => D[a.d].f[a.i]);
-      const one = hzs.every((h) => h === hzs[0]);
-      const head = hzs.reduce((b, h) => (Math.abs(Math.log(h / fx)) < Math.abs(Math.log(b / fx)) ? h : b), hzs[0]);
+      const one = hzs.every((h) => h === hzs[0]) && (!row || hzs[0] === row.f);
+      const head = row ? row.f : hzs.reduce((b, h) => (Math.abs(Math.log(h / fx)) < Math.abs(Math.log(b / fx)) ? h : b), hzs[0]);
       const parts = [{ t: QA.hz(head), head: true }];
       at.forEach(({ d, color, lbl, i }) => {
         const X = D[d], hz = X.f[i], b = ok((X.bound || [])[i]) ? X.bound[i] : null;
@@ -1415,7 +1420,7 @@
           : has('hum') || has('mainsOther') ? 'a bound (the hum there), ' + lt(b)
           : has('lone') ? 'a bound (no neighbour stood clear), ' + lt(b)
           : 'below the noise, ' + lt(b);
-        parts.push({ t: lbl + ' ' + v + (one ? '' : ' at ' + QA.hz(hz)), color });
+        parts.push({ t: lbl + ' ' + v + (one || hz === head ? '' : ' at ' + QA.hz(hz)), color });
       });
       return { x: head, parts };
     };
@@ -1773,7 +1778,7 @@
     if (!v) return null;
     const codes = (p.stimuli || []).map((s) => s.id);
     const viewOf = (name) => keptView(res, name, p);
-    const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)) }) }) }) }) : res; };
+    const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)), align: ((p.views || []).find((x) => x.id === name) || {}).align }) }) }) }) : res; };
     // overlays of another run and a second pane are not drawn on a DAC run's page: each said so in the legend
     const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
     // (a DAC sweep's views: an earlier sweep is laid on where both runs have the view, model0 does it)
@@ -1949,6 +1954,8 @@
         drawn = layUnder(D, ovs, (o) => {
           if (!QA.isGeneric(o.res)) return { why: 'not a DAC run' };
           const V = keptView(o.res, v);
+          // (a view the window draws from a run's presentation, the full-level crosstalk: an earlier run's is not to hand)
+          if (!V && v === 'crosstalk-full') return { why: 'an earlier run’s readings at full level are not laid under this one' };
           if (!V) return { why: 'that run has no view “' + ((D.title || v)) + '”' };
           // (its view as the run kept it: an older run's from its procedures' series, as the run on show's is drawn; the
           // level chosen for the run on show, where the other run has it, else every one it has)
@@ -2070,23 +2077,25 @@
     const V = res && res.graph && res.graph.views ? res.graph.views[name] : null;
     if (!V) return null;
     let all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y)).map((s) => asDriven(page, s));
-    if (page === 'xtalk') {
-      // a step one direction lost: a gap in its curve, every array beside x (its bounds, its keys) moved in step; the
-      // two directions' frequencies are one step where they lie within the sweep's own rounding of each other
-      // (QA.stepsOf), never a row each and a gap in each curve
-      const xs0 = QA.stepsOf(all.filter((s) => s.way).map((s) => s.x));
-      const near = (a, b) => Math.abs(a - b) <= QA.stepTol(all.filter((s) => s.way).map((s) => s.x)) * Math.abs(b);
-      const inStep = (s) => { const at = xs0.map((x) => s.x.findIndex((v) => ok(v) && near(v, x))), o = Object.assign({}, s, { x: xs0 });
+    if (page === 'xtalk' && V.align && V.align.rows && V.align.keys) {
+      // the rows the table has (app.present_sweeps.xtalk_rows, given with the view): each direction's own point on each
+      // row, a step one direction lost a gap in its curve, every array beside x (its bounds, its keys) moved in step; each
+      // point keeps its own measured frequency for the cursor (xOwn)
+      const rows = V.align.rows, xs0 = rows.map((r) => r.f);
+      const inStep = (s) => {
+        const heard = ['L', 'R'].find((c) => V.align.keys[c] === String(s.key));
+        if (!heard) return s;
+        const at = rows.map((r) => (r[heard] === null || r[heard] === undefined || r[heard] >= s.x.length ? -1 : r[heard])), o = Object.assign({}, s, { x: xs0, xOwn: at.map((i) => (i >= 0 ? s.x[i] : null)) });
         Object.keys(s).forEach((k) => { if (k !== 'x' && Array.isArray(s[k]) && s[k].length === s.x.length) o[k] = at.map((i) => (i >= 0 ? s[k][i] : null)); });
         return o; };
       all = all.map((s) => (s.way ? inStep(s) : s));
     }
     const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
-    // a series that only repeats another of its channel point for point (a sweep's THD+N kept again among its parts) is
-    // drawn and counted once: the caption counts the traces drawn, the cursor reads each once
-    const repeats = (a, b) => a.channel === b.channel && (a.role || 'measured') === (b.role || 'measured') && a.x.every((x, i) => !ok(a.y[i])
-      || b.x.some((bx, j) => ok(bx) && ok(b.y[j]) && Math.abs(bx - x) <= 1e-9 * Math.abs(x) + 1e-12 && Math.abs(b.y[j] - a.y[i]) <= 1e-9 * Math.abs(a.y[i]) + 1e-12));
-    all = all.filter((s, i) => !all.slice(0, i).some((b) => s.y.some(ok) && repeats(s, b)));
+    // (one series kept twice, the same key of the same channel, is drawn once; two measurements that happen to coincide
+    // are both drawn, named and counted: the caption says how many lie exactly under another)
+    all = all.filter((s, i) => !(s.key && all.slice(0, i).some((b) => b.key === s.key && b.channel === s.channel)));
+    const under = (a, b) => a.y.some(ok) && a.x.every((x, i) => !ok(a.y[i]) || b.x.some((bx, j) => ok(bx) && ok(b.y[j])
+      && Math.abs(bx - x) <= 1e-9 * Math.abs(x) + 1e-12 && Math.abs(b.y[j] - a.y[i]) <= 1e-9 * Math.abs(a.y[i]) + 1e-12));
     const shown = all.filter((s) => !(s.channel === 'L' || s.channel === 'R') || chOn(s.channel));
     const xs = [], ys = [];
     let spanOnly = false;
@@ -2143,8 +2152,10 @@
       // cursor reads on one axis to the same place)
       const dpOf = (A, unit) => { const st = QA.dacStepFor(unit), cap = st === null ? 6 : Math.max(0, -Math.floor(Math.log10(st) + 1e-9)); return Math.min((A.dp || 0) + 1, cap); };
       const at = (v, A, unit, toward) => QA.fig.fixed(v, dpOf(A, unit), false, toward) + (unit ? (unit === '°' ? '' : ' ') + unit : '');
-      const parts = [{ t: log ? QA.dacNum(best, xUnit) : at(best, x, xUnit), head: true }];
-      named.forEach((s) => {
+      const parts = [{ t: log ? QA.dacNum(best, xUnit) : at(best, M.x, xUnit), head: true }];
+      // (in the legend's order: L→R before R→L)
+      const ORDER = { 'L→R': 0, 'R→L': 1 };
+      named.slice().sort((a, b) => (ORDER[a.way] === undefined ? -1 : ORDER[a.way]) - (ORDER[b.way] === undefined ? -1 : ORDER[b.way])).forEach((s) => {
         let k = -1, kd = Infinity;
         s.x.forEach((xv, i) => { if (ok(xv) && ok(s.y[i]) && Math.abs(xv - best) < kd) { kd = Math.abs(xv - best); k = i; } });
         // the series' name up to its notes in brackets (the window, the averages), its channel, the value
@@ -2153,7 +2164,9 @@
         // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
         const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
         const b = sign ? sign + ' ' : '', toward = sign === '<' ? 'up' : sign === '>' ? 'down' : undefined;
-        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + at(s.y[k], y, plainU(String(s.yUnit || yUnit)), toward), color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
+        // (a direction read at its own frequency apart from the row's: said)
+        const own = Array.isArray(s.xOwn) && k >= 0 && ok(s.xOwn[k]) && Math.abs(s.xOwn[k] - best) > 1e-9 * Math.abs(best) ? ' at ' + QA.dacNum(s.xOwn[k], xUnit) : '';
+        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + at(s.y[k], M.y, plainU(String(s.yUnit || yUnit)), toward) + own, color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
       });
       return { x: best, parts, fx };
     };
@@ -2165,7 +2178,15 @@
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
     const yWords = yq ? axisWords(Object.assign({}, V.y, { label: yq[1] }), yUnit) : axisWords(V.y, yUnit);
     M.hint = yWords + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
-    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + ' · ' + Object.keys(roles).map((r) => DAC_ROLE_WORDS[r]).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
+    const hidden = named.filter((s, i) => named.some((b, j) => j !== i && under(s, b) && (j < i || !under(b, s)))).length;
+    // (a curve all of bounds is no measured line: its rings say what it is; a ring's words by the bounds it holds)
+    const kinds = {};
+    shown.forEach((s) => (Array.isArray(s.bounds) ? s.bounds : []).forEach((b, i) => { if ((b === '<' || b === '>') && ok(s.y[i])) kinds[b] = true; }));
+    const allBound = shown.filter((s) => (s.role || 'measured') === 'measured' && s.y.some(ok)).every((s) => s.y.every((v, i) => !ok(v) || (Array.isArray(s.bounds) && (s.bounds[i] === '<' || s.bounds[i] === '>'))));
+    const ring = kinds['<'] && kinds['>'] ? 'ringed: a bound, the true figure at or below a “<”, at or above a “>”'
+      : kinds['>'] ? 'ringed: a bound; the true figure is at or above it' : 'ringed: a bound; the true figure is at or below it';
+    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + (hidden ? ', ' + hidden + ' of them lying exactly under another' : '') + ' · '
+      + Object.keys(roles).filter((r) => !(r === 'measured' && allBound && roles.bound)).map((r) => (r === 'bound' ? ring : DAC_ROLE_WORDS[r])).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
     return M;
   }
 

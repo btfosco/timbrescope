@@ -165,35 +165,43 @@ def _fig_text(c: Dict[str, Any]) -> str:
     return t
 
 
-def headline(out: Dict[str, Any]) -> Dict[str, str]:
+def headline(out: Dict[str, Any]) -> Dict[str, Any]:
     """The run's line in the history strip, made from its cards as the page shows them (never the summary the run
-    stored, which stays as it was): the first HEADLINE_CARDS cards that hold a figure (the one the limit grades and the
-    page's chief reading, HEADLINE_FIRST, ahead of the rest), each its name and its figure per channel, one figure where the channels read alike to the digits shown ("THD+N: −116 dB · Dynamic range: L 117 dB,
-    R 116 dB"); empty where no card holds one."""
+    stored, which stays as it was): {"text", "parts"}. parts: every card that holds a figure, in order (the one the
+    limit grades and the page's chief reading, HEADLINE_FIRST, ahead of the rest), each {"id", "name", "figure"}, its
+    figure per channel, one figure where the channels read alike, a unit the channels share said once ("L 117, R 116
+    dB"), where a figure lies after it; the window shows the first HEADLINE_CARDS the page shows, a line each. text: the
+    first HEADLINE_CARDS of them in one line ("THD+N: −116 dB · Dynamic range: L 117, R 116 dB"); empty where no card
+    holds a figure."""
     none = {x.get("id") for x in out.get("missing") or []}
     first = {out.get("gradeFigure") or (out.get("grade") or {}).get("figure")} | set(HEADLINE_FIRST.get(out.get("measurement"), ()))
     cards = sorted((f for f in out.get("figures") or [] if f.get("card") and f.get("id") not in none and not f.get("count")),
                    key=lambda f: (f.get("id") not in first, f.get("order") or 0))
-    said = []
+    parts = []
     for f in cards:
         per = {k: c for k, c in (f.get("per") or {}).items() if isinstance(c, dict)}
         texts = {k: _fig_text(c) for k, c in per.items()}
         if not texts or all(t == DASH for t in texts.values()):
             continue
         # (where a figure lies, as its card says it: "−60.3 dB at 10 kHz"; a band in brackets)
-        texts = {k: t + (_where_after(per[k].get("where")) if t != DASH else "") for k, t in texts.items()}
+        wh = {k: (_where_after(per[k].get("where")) if t != DASH else "") for k, t in texts.items()}
         if len(texts) == 1 and set(texts) <= {"L", "R"}:
-            fig = " ".join(next(iter(texts.items())))       # (one channel played: which, with its figure)
-        elif len(set(texts.values())) == 1:
-            fig = next(iter(texts.values()))
+            k, t = next(iter(texts.items()))
+            fig = f"{k} {t}{wh[k]}"                    # (one channel played: which, with its figure)
+        elif len({t + wh[k] for k, t in texts.items()}) == 1:
+            fig = next(iter(texts.values())) + next(iter(wh.values()))
         else:
-            fig = ", ".join(f"{k} {t}" for k, t in texts.items())
-        said.append(f"{f.get('name')}: {fig}")
-        if len(said) >= HEADLINE_CARDS:
-            break
+            # (a unit the channels share said once, after the last: "L 117, R 116 dB CCIR-RMS")
+            units = {k: (re.match(r"^\S+\s(.+)$", t).group(1) if re.match(r"^[<>]?\s?[+−-]?\d", t) and " " in t.lstrip("<> ") else None)
+                     for k, t in texts.items()}
+            one = len(set(units.values())) == 1 and None not in units.values() and not any(wh.values())
+            items = list(texts.items())
+            fig = ", ".join(f"{k} {t[: -len(units[k]) - 1] if one and n < len(items) - 1 else t}{wh[k]}" for n, (k, t) in enumerate(items))
+        parts.append({"id": f.get("id"), "name": str(f.get("name") or ""), "figure": fig})
+    said = [f"{x['name']}: {x['figure']}" for x in parts[:HEADLINE_CARDS]]
     # (the method a page's cards name where it is not the usual one: IEC's imbalance on CMRR)
     marks = [m for m in HEADLINE_MARKS if said and any(m in str(f.get("short") or "") for f in cards)]
-    return {"text": " · ".join(said + marks)}
+    return {"text": " · ".join(said + marks), "parts": parts, "marks": marks}
 
 
 HEADLINE_MARKS = ("IEC's 10 Ω imbalance",)
@@ -487,12 +495,13 @@ def _ok(v: Any) -> bool:
 
 
 def _m(v: float, dp: int) -> str:
-    s = f"{float(v):.{dp}f}"
-    return (MINUS + s[1:]) if s.startswith("-") else s
+    """v to dp decimals by the one rule (app.figs.fixed): a tie to the even digit, nought unsigned."""
+    return FG.fixed(float(v), dp)
 
 
 def _sg(v: float, dp: int) -> str:
-    return ("+" if float(v) > 0 else "") + _m(v, dp)
+    """The same with a "+" before a figure above nought once rounded."""
+    return FG.fixed(float(v), dp, True)
 
 
 def _outward(v: float, dp: int, up: bool) -> float:
@@ -534,6 +543,8 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
     is not its own: the window shows the figure's tile, or its rows of the record (a DAC run's `record` by key)."""
     cells = [c for c in per.values() if c]
     FG.pair(cells)                                   # (the channels of one reading written to one place: app.figs)
+    for c in cells:
+        c.pop("shown", None)                         # (the figure as shown, for the pair rule alone: never given out)
     # the weaker channel; between equals, the one that carries the range its own lies in
     weak = min(cells, key=lambda c: (_rank(c.get("standing")), not c.get("vectorRange"))) if cells else {}
     why = weak.get("why", "")
@@ -550,17 +561,28 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
 def _level_in_units(lv: float, res: Dict[str, Any], got: Dict[str, Any], eg: float, clipped: bool) -> Dict[str, Any]:
     """Level & distortion's level in the Display panel's units (dBu, V, dBr, W: as the Signal generator's card writes it,
     app.present_analog2), the external gain already taken off (`lv`), its dBV beside it; a clipped one what it was at
-    least, in both forms."""
+    least, in both forms. Watts with no load named: the level in dBV, measured, and why there are no watts. Its shown
+    figure ("shown") is kept for the pair rule (app.figs), which _figure takes off."""
     from . import present_analog2 as A2
     C = res.get("channels") or {}
     left = (C.get("L") or {}).get("level")
     # (dBr against the left channel's level: the left channel's referred as this one is)
     ref_res = dict(res, channels=dict(C, L=dict(C.get("L") or {}, level=float(left) - eg))) if _ok(left) else res
     cl = A2._level_in_units(float(lv), ref_res, dict(got, extGain=0.0))
-    shown, alt_shown, against_left = cl.pop("shown", None), cl.pop("altShown", None), cl.pop("againstLeft", False)
+    if cl.get("value") is None and str(got.get("units")) == "W":
+        # (no watts without a load: the level as measured, in dBV, never "not measured")
+        why = cl.get("why") or "no load named"
+        cl = dict(_level_in_units(lv, res, dict(got, units="dBV"), eg, clipped))
+        cl["why"] = "; ".join(x for x in (cl.get("why"), f"in dBV: {why}") if x)
+        return cl
+    shown, alt_shown, against_left = cl.get("shown"), cl.pop("altShown", None), cl.pop("againstLeft", False)
     if clipped and cl.get("value") is not None and _ok(shown):
         if against_left:
-            cl.update(standing="clipped", why="against the left channel's level, itself clipped")
+            # (in dBr against the left channel's own level, itself clipped: a ratio of two bounds is no figure; the level
+            # in dBV beside it keeps its bound)
+            cl.update(text=DASH, value=None, standing="clipped", why="against the left level, itself clipped", shown=None,
+                      alt=f"> {_m(_outward(float(alt_shown), 3, False), 3)} dBV" if _ok(alt_shown) else "")
+            cl["alt"] = FG.signed_levels(cl["alt"])
         else:
             cl.update(text=">" + A2._away(cl["text"], float(shown), False).lstrip(), bound=">", standing="clipped",
                       why="at least: " + CLIPPED_WHY,
@@ -568,6 +590,22 @@ def _level_in_units(lv: float, res: Dict[str, Any], got: Dict[str, Any], eg: flo
     elif clipped:
         cl.update(standing="clipped", why=CLIPPED_WHY)
     return cl
+
+
+def _one_prefix(per: Dict[str, Dict[str, Any]]) -> None:
+    """Volts or watts of the two channels written in the larger's prefix, to that prefix's own decimals (the tile's:
+    "998.800 mV" beside "1.0012 V" reads "0.9988 V" beside "1.0012 V"), so the pair rule sees one unit; in place."""
+    cells = [c for c in per.values() if isinstance(c, dict) and _ok(c.get("shown")) and FG._split_unit(c.get("unit") or "")
+             and not str(c.get("text") or "").startswith(("<", ">"))]
+    if len(cells) < 2 or len({c["unit"] for c in cells}) < 2 or len({FG._split_unit(c["unit"])[1] for c in cells}) != 1:
+        return
+    big = max(cells, key=lambda c: abs(float(c["shown"])) * FG._fac(c["unit"]))
+    m = re.match(r"^[+−-]?\d+(?:\.(\d+))?", str(big.get("text") or ""))
+    dp = len((m.group(1) or "") if m else "")
+    for c in cells:
+        if c is not big:
+            v = float(c["shown"]) * FG._fac(c["unit"]) / FG._fac(big["unit"])
+            c.update(text=FG.fixed(v, dp), unit=big["unit"], shown=v)
 
 
 def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -650,6 +688,8 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         lv = x["level"] - eg if _ok(x.get("level")) else None
         if lv is not None and units != "dBV":
             per[c] = _level_in_units(lv, res, got, eg, clipped)
+            if c == "R" and units in ("V", "W"):
+                _one_prefix(per)
         elif clipped and lv is not None:
             per[c] = cell(lv, ">" + _m(_outward(lv, 3, False), 3), "dBV", "level", bound=">", standing="clipped",
                           why="at least: " + CLIPPED_WHY)
@@ -1099,9 +1139,11 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
         f = _figure(k, name, per, k in cards, i + 1, stim)
         # its detail: its rows of the record, procedure by procedure, as every reading prints them, notes and all
         f["record"] = [{"title": _section_title(DV._procedure_title(str(p.get("procedure") or ""))),
-                        "rows": [[_by_name(str(x), named0) for x in row] for row in DV._rows_of(rk, levels)],
+                        "rows": [[_by_name(str(x), named0) for x in row] for row in DV._rows_of(rk, levels, True, once_k)],
+                        **({"once": once_k} if once_k else {}),
                         "notes": [_by_name(_glitch_said(str(x), named0, (d.get("record") or {}).get("ranges") or {}), named0) for x in DV._notes_of(rk)]}
-                       for p in results for rk in [[r for r in p.get("readings") or [] if r.get("key") == k]] if rk]
+                       for p in results for rk in [[r for r in p.get("readings") or [] if r.get("key") == k]] if rk
+                       for once_k in [[]]]
         figures.append(f)
     checks = dac_checks_named(res, got, stimuli, figures)
     named = dict({str(p.get("procedure")): _section_title(DV._procedure_title(str(p.get("procedure") or "")))
@@ -1110,10 +1152,11 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
     missing = [{"id": f["id"], "name": f["name"], "why": _one_why(f)} for f in figures if f["card"] and all(
         (x or {}).get("value") is None and (x or {}).get("text") in ("—", "") for x in f["per"].values())]
     record = []
-    for sec in DV.report_section(res):
+    for sec in DV.report_section(res, pair=True):
         title = _section_title(sec.get("title") or "")
         record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
                                            if NM.family(sec.get("title") or "")[0] else {}),
+                       **({"once": list(sec["once"])} if sec.get("once") else {}),
                        "rows": [[str(x) for x in row] if str(row[0]).strip() in TYPED_ROWS else   # (a person's words, as written)
                                 [_RECORD_KEYS.sub("", _by_name(str(x), named)) if i or not str(row[0]).startswith("Procedures whose parts")
                                  else str(x) for i, x in enumerate(row)] if not str(row[0]).startswith("Procedures whose parts") else

@@ -376,7 +376,7 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
             o = _interp_db(float(w["hz"]), own["f"], own_vals)
             if o is not None:
                 worst[d] = float(w["db"]) - o
-                chans[d] = {"own": round(o, 1), "above": shown_margin(worst[d]), "alone": None, "hz": w["hz"],
+                chans[d] = {"own": round(o, 1), "above": shown_margin(worst[d]), "aboveRaw": float(worst[d]), "alone": None, "hz": w["hz"],
                             "ownIsBound": _own_is_bound(float(w["hz"]), own["f"], own_db, own_vals)}
     if not dirs:
         return None

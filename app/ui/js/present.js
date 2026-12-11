@@ -445,6 +445,22 @@
     const f = (p.figures || []).find((y) => y.id === x.id), t = f && (tiles || []).find((y) => y.key === f.tile);
     return !(t && /<div class="tfoot[^"]*">[^<]*\S/.test(t.html));
   });
+  // the run's lines in the history strip: the first two readings its page shows as cards (a card hidden with Cards… is
+  // not named), a line each, each whole; one too long for its line has its name shortened, never its figure, and is
+  // given whole in its hover; [{text, title}]
+  P.STRIP_CHARS = 28;
+  P.stripLines = (parts, offs, budget) => {
+    const n = budget || P.STRIP_CHARS, off = offs || [];
+    return (parts || []).filter((x) => off.indexOf(x.id) < 0).slice(0, 2).map((x) => {
+      const whole = x.name + ': ' + x.figure;
+      if (whole.length <= n) return { text: whole, title: whole };
+      const room = n - x.figure.length - 3;
+      // (cut at a word where one ends far enough in: "Largest departure…", never "Largest departur…")
+      const cut = x.name.slice(0, room), sp = cut.lastIndexOf(' ');
+      return { text: room >= 4 ? (sp > 3 ? cut.slice(0, sp) : cut).replace(/[\s,(]+$/, '') + '…: ' + x.figure : x.figure, title: whole };
+    });
+  };
+  P.cardsOff = (page) => ui('cardsOff', page) || [];
   P.cards = (page, p, tiles) => {
     const offs = ui('cardsOff', page) || [];
     const none = P.missing(p, tiles).map((x) => x.id);
@@ -481,6 +497,7 @@
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
   const noteParts = (n) => { const m = /^(.*?\((?:left|right)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
+  const ONCE_SAID = 'A figure across both columns is one figure, not one for each channel.', ONCE_TIP = 'One figure across both columns, not one for each channel';
   const sectionsHtml = (page, secs, shared) => (secs || []).map((sec0) => {
     const hd = new Set((shared || []).filter((x) => x.kind === 'departure').map((x) => x.raw)), hc = new Set((shared || []).filter((x) => x.kind === 'clause').map((x) => x.raw));
     // (a list packed into one cell, "name: value; name: value", as the test levels and input ranges are: a row each)
@@ -490,8 +507,11 @@
       if (parts.length < 2 || !parts.every((x) => /^[^:]{1,80}: \S/.test(x))) return [r];
       return [[r[0], '', '']].concat(parts.map((x) => { const i = x.indexOf(': '); return ['  ' + x.slice(0, i), x.slice(i + 2), '']; }));
     };
+    // (the rows the back end names as one figure with no channel of its own: the gain matching, the stream's clock)
+    const onceAt = new Set(sec0.once || []), onceRows = new Set();
     const sec = Object.assign({}, sec0, {
-      rows: (sec0.rows || []).filter((r) => !(String(r[0]).trim() === 'departs from' && hd.has(String(r[1])))).reduce((a, r) => a.concat(unpack(r)), []),
+      rows: (sec0.rows || []).map((r, i) => [r, onceAt.has(i)]).filter(([r]) => !(String(r[0]).trim() === 'departs from' && hd.has(String(r[1]))))
+        .reduce((a, [r, once]) => { const got = unpack(r); if (once && got.length === 1) onceRows.add(got[0]); return a.concat(got); }, []),
       notes: (sec0.notes || []).map((n) => { const [h, cs] = noteParts(String(n)), keep = cs.filter((c) => !hc.has(c)); return keep.length ? (h ? h + ': ' : '') + keep.join('; ') : ''; }).filter(Boolean) });
     const two = (sec.rows || []).filter((r) => !(String(r[2] || '') === '' && r[1]));
     const fig = [1, 2].map((i) => two.length > 0 && two.every((r) => { const t = String(r[i] || '').trim(); return !t || P.isFigure(t); }));
@@ -501,15 +521,18 @@
     const span = (sec.rows || []).length > 0 && (sec.rows || []).every((r) => String(r[2] || '') === '');
     // (a record's table: a reading's name wraps in its column, its figures each on one line: never wider than the page)
     const table = `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
+      // (said once, under the head, where a figure stands across both columns: never on a table of one column of figures)
+      + (!span && onceRows.size ? `<tr><td colspan="3" class="nt once-note">${esc(ONCE_SAID)}</td></tr>` : '')
     + (sec.rows || []).map((r) => P.TYPED_ROWS.indexOf(String(r[0]).trim()) >= 0
       // (a row of a person's own words or a name the system gave: as written, never through the list of clause numbers)
       ? `<tr><th scope="row" class="what">${escNb(String(r[0]).trim())}</th><td colspan="2" class="w" data-typed>${escNb(r[1] || '')}</td></tr>`
-      : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? ((P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
-      // (one figure with no channel of its own, as the stream's clock, the gain matching or the phase between the channels:
-      // one cell across both columns, set left as its neighbours, marked as not a channel's; never under L alone, never
-      // centred where it reads as a channel missing)
-      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure, not one for each channel" aria-label="${esc(String(r[1]) + ': one figure, not one for each channel')}">${escNb(r[1])}</span> <span class="muted stream-mark">not per channel</span></td>`
-      : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
+      : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (!span && onceRows.has(r)
+      // (one figure with no channel of its own, as the back end names it: the stream's clock, the gain matching, the
+      // phase between the channels: one cell across both columns, set left as its neighbours, its hover saying so)
+      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-label="${esc(String(r[1]) + ': ' + ONCE_TIP)}">${escNb(r[1])}</span></td>`
+      : (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
+        ? `<td colspan="2" class="w">${escNb(r[1])}</td>`
+        : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
     // (what a record keeps of each signal played: one table, folded closed, its rows counted on its fold)
@@ -556,7 +579,8 @@
     });
   };
   // the notes said once for neighbouring rows: "12 steps from −70 dBFS down: …", each a line above the table
-  const groupsHtml = (page, t) => (t.groups || []).map((g) => `<div class="ck-words steps-all">${esc(QA.present.named(page, P.public(g.where)))}: ${esc(QA.present.named(page, P.public(g.text)))}</div>`).join('');
+  // (a table sorted otherwise than as played: no group line, each row keeps its own notes)
+  const groupsHtml = (page, t, sorted) => (sorted ? [] : t.groups || []).map((g) => `<div class="ck-words steps-all">${esc(QA.present.named(page, P.public(g.where)))}: ${esc(QA.present.named(page, P.public(g.text)))}</div>`).join('');
   const stepsHtml = (page, p, on) => {
     P.built.steps += 1;
     const t = p.steps || {};
@@ -572,7 +596,7 @@
       const key = (ri) => P.sortValue(cellText(t.rows[ri][sort.col]));
       order.sort((a, b) => { const x = key(a), y = key(b); if (x === null || y === null) return x === null ? (y === null ? a - b : 1) : -1; return (sort.dir < 0 ? y - x : x - y) || a - b; });
     }
-    const drawn = P.ungrouped(t), rows = order.map((i) => drawn[i]), onSorted = (on || []).map((i) => order.indexOf(i));
+    const drawn = sort ? t.rows : P.ungrouped(t), rows = order.map((i) => drawn[i]), onSorted = (on || []).map((i) => order.indexOf(i));
     const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
     const sortable = (i) => i === 0 || (t.numeric || []).indexOf(i) >= 0;      // (a note is words: nothing to sort by)
     const head = (i, h) => {
@@ -582,7 +606,9 @@
     };
     const all = (t.allRows || []).length ? `<div class="ck-words steps-all">${esc(stepsTitle(p))}: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
     // (a note neighbouring rows share, said once for the rows it covers: "12 steps from −70 dBFS down: …")
-    return all + groupsHtml(page, t) + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
+    // (a row's own hover on its first cell: the two directions' own frequencies, where they were read apart)
+    const rowTips = t.rowTips ? order.map((i) => (t.rowTips[i] ? { 0: t.rowTips[i] } : null)) : null;
+    return all + groupsHtml(page, t, sort) + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, rowTips, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
       + (t.note ? `<div class="ck-words">${esc(t.note)}</div>` : '');           // (the key to its marks, where it holds both)
   };
   // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played

@@ -20,9 +20,8 @@ READY = "!!(window.QA && QA.S && QA.S.results && QA.S.results.thd && document.qu
 STRIP = r"""
 (function () {
   var r = QA.S.results.thd, on = document.querySelector('#film .fcard.on .fopen');
-  var small = on ? on.querySelectorAll('small') : [];
-  return { headline: r.present && r.present.headline ? r.present.headline.text : null, stored: (r.results || {}).summary || null,
-           line: small.length ? small[small.length - 1].textContent.trim() : null };
+  var lines = on ? Array.prototype.map.call(on.querySelectorAll('small.fline'), function (x) { return [x.textContent.trim(), x.getAttribute('title')]; }) : [];
+  return { parts: r.present && r.present.headline ? r.present.headline.parts : null, stored: (r.results || {}).summary || null, lines: lines };
 })()
 """
 PLANT = r"""
@@ -57,12 +56,18 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     with Browser(tmp_path) as b:
         out = b.run(srv.url + "/", 1440, 900, READY, [{"wait": 600}, {"eval": "QA.pairsApart()"},
                                                      {"eval": "Array.prototype.map.call(document.querySelectorAll('#tiles .pc .tval'), function (x) { return x.textContent; })"},
-                                                     {"eval": STRIP},
+                                                     {"eval": STRIP}, {"eval": "QA.unreadable()"},
                                                      {"eval": PLANT}, {"wait": 100}, {"eval": "QA.unreadable()"}])
     clean, figs, strip, bad = out[0], out[1], out[2], out[-1]
-    # (the run on show's line in the history strip: its cards as the page shows them, never the summary it stored)
-    assert strip["headline"] and strip["line"] == strip["headline"], strip
-    assert strip["line"] != strip["stored"] and "+2.917" in strip["line"], strip
+    assert out[3] == [], out[3]                      # (the whole check clean before anything is planted)
+    # (the run on show's lines in the history strip: its first two cards as the page shows them, a line each, each figure
+    # whole, never the summary it stored)
+    assert strip["parts"] and len(strip["lines"]) == 2, strip
+    for (text, title), part in zip(strip["lines"], strip["parts"]):
+        assert title == "As the page shows it now: " + part["name"] + ": " + part["figure"] and text.endswith(part["figure"]), (text, part)
+        assert len(text) <= 28 or text == part["figure"], text
+    assert strip["stored"] not in " ".join(t for t, _ in strip["lines"]), strip
+    assert clean == [], clean
     assert clean == [], clean
     assert any(v.startswith(">") for v in figs), figs                 # (the clipped run's bounds are on the page)
     pairs = [x for x in bad if x.startswith("a pair of channels written to different places")]

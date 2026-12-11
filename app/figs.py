@@ -1,44 +1,57 @@
 """One way to write a figure: how many decimals, which sign, which prefix. The window's twin is QA.fig in
 app/ui/js/core.js; tests/test_figs.py runs one table of cases through both and holds them equal.
 
-Two rules, each written here once:
-
-- A level carries its sign. A level in dBV, dBu, dBFS (and the other level units, LEVEL_UNITS) is written with its sign
-  always: "+7.730 dBV", "−10.0 dBV"; nought carries none ("0.000 dBV", never "+0.000" or "−0.000"), the sign taken
-  after rounding. A bound keeps it ("> +7.730 dBV"). A quantity that cannot be negative (volts, watts, %, Ω, Hz) carries
-  none. The minus sign is U+2212.
-- A pair is written to one place: the place of the larger. The channels of one reading (two cells of one figure, two
-  cells of a table's row) share their decimals and their unit's prefix: the prefix of the larger figure, and the place
-  its own significant figures reach (as many as the pair's figure written with the most has, three at least, never
-  finer than 0.001 dB), never finer than the finer of the two as they were written: "−100 dB" beside "−98.7 dB" reads
-  "−100" beside "−99", never a fourth figure "−100.1"; "0.000007 %" beside "0.0000074 %" reads "0.0000070" beside
-  "0.0000074". A bound is rounded outward ("<" up, ">" down), any other to the nearest; its value stays the run's.
-  Where the smaller would read nought at that place, a reading stands beside a bound, or a figure cannot be written
-  again from its value, each keeps its own. Where one figure stands for both channels the two values agree to the digits shown (app.present's merge
-  only joins equal ones)."""
+- A figure to dp decimals is rounded to the nearest, an exact tie to the even digit (the figure's exact value, never its
+  printed one), or outward for a bound; a figure that rounds to nought is written without a sign ("0.000", never
+  "−0.000" or "+0.000"); the minus sign is U+2212; decimals are counted from 0 to 20, and a figure of 1e21 or more, or
+  one that is not a number, is a dash.
+- A level carries its sign. A level in dBV, dBu, dBFS, dBr, dBW, dB SA-CD (LEVEL_UNITS) is written with its sign always:
+  "+7.730 dBV", "−10.0 dBV"; nought carries none. A bound keeps it after its own sign ("> +7.730 dBV"). A quantity that
+  cannot be negative (volts, watts, %, Ω, Hz) carries none, nor does a density ("dBV/√Hz") or a step or difference
+  between levels ("6 dBV apart").
+- A pair is written to one place. The channels of one reading (two cells of one figure, two cells of a table's row) are
+  brought to one unit prefix, the larger magnitude's, and both written at the finer of the two places each was written
+  at there, never coarser than either, a gained digit taken from the figure's own value; never finer than the unit's
+  step (0.001 dB) where neither was written finer. A bound is rounded outward ("<", "≤", "at most" up; ">", "≥",
+  "at least" down) and never to a nought its value is not. The pair is left as it is where one of them is not a figure
+  (a dash, a word, nought), where a reading stands beside a bound or a bound of the other kind, where the two are
+  different quantities, where a text does not read back from its value, where one prefix would take more than
+  MAX_PREFIX_DP decimals, or where a figure would gain more than MAX_GAIN decimals ("12.3 %" beside "0.0000074 %").
+  One figure stands for both channels only where the two values are equal (app.present's merge joins only equal
+  ones)."""
 from __future__ import annotations
 
 import math
 import re
+from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from dac import text as T
 
 MINUS = "−"
 DASH = "—"
+MAX_DP = 20                         # the decimals a figure can be written to (the window's toFixed reaches 20 safely)
+TOO_LARGE = 1e21                    # a figure this large or larger is not written (the window would write "1e+21")
 # the units of a level: a figure in one of these is signed always (the rule above)
 LEVEL_UNITS = ("dBV", "dBu", "dBFS", "dB FS", "dBr", "dBW", "dBqps", "dB SA-CD", "dBm")
 # an SI prefix and its factor, for the units that take one (a dB, a % or a ppm takes none)
 PREFIXES = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "m": 1e-3, "": 1.0, "k": 1e3, "M": 1e6}
 PREFIXED = ("V", "W", "Ω", "s", "Hz", "A", "F", "H")
-SIG_LEAST = 3                       # a pair's figures are read as written to three significant figures at least
-DB_DECIMALS = 3                     # never finer than a decibel's step, 0.001 dB (dac.text.STEPS)
+MAX_PREFIX_DP = 4                   # a pair brought to one prefix takes at most this many decimals, else each keeps its own
+MAX_GAIN = 3                        # a figure gains at most this many decimals from its pair, else each keeps its own
+# a bound's words and signs, each rounded outward that way
+BOUND_WAY = {"<": "up", "≤": "up", "at most": "up", ">": "down", "≥": "down", "at least": "down"}
 
 # a figure as a cell writes it: a bound, a sign, the digits, then the rest (its unit and anything after)
-FIGURE = re.compile(r"^([<>≥≤]\s?)?([+−-]?)(\d+(?:\.(\d+))?)(.*)$", re.S)
-_UNITS_RX = "|".join(re.escape(u) for u in LEVEL_UNITS)
-# a level's figure: before its unit, or before " to " and the other end of a range in that unit ("2.41 to 2.44 dBV")
-_LEVEL_IN_TEXT = re.compile(r"(?<![\w.+−-])(\d+(?:\.\d+)?)(?=\s(?:%s)\b|\sto\s[+−-]?\d+(?:\.\d+)?\s(?:%s)\b)" % (_UNITS_RX, _UNITS_RX))
+FIGURE = re.compile(r"^((?:at least|at most|[<>≥≤])\s?)?([+−-]?)(\d+(?:\.(\d+))?)(.*)$", re.S)
+_UNITS_RX = "|".join(re.escape(u) for u in sorted(LEVEL_UNITS, key=len, reverse=True))
+# words after a level's unit that make the figure a difference or a step, never a level ("6 dBV apart")
+_NOT_A_LEVEL_AFTER = r"(?!\s(?:steps?|apart|wide|more|less|higher|lower|above|below|louder|quieter)\b)"
+_UNIT_END = r"(?![\w/])"            # a unit followed by "/" is a density ("dBV/√Hz"), never a level
+# a level's figure in a line: before its unit, or before " to " and the other end of a range in that unit ("2.41 to
+# 2.44 dBV"); never after a sign, a "±", a dash of a range ("0–20 dBV") or anything of a word
+_LEVEL_IN_TEXT = re.compile(r"(?<![\w.+−\-–±/])(\d+(?:\.\d+)?)(?=\s(?:%s)%s%s|\sto\s[+−-]?\d+(?:\.\d+)?\s(?:%s)%s)"
+                            % (_UNITS_RX, _UNIT_END, _NOT_A_LEVEL_AFTER, _UNITS_RX, _UNIT_END))
 
 
 def ok(v: Any) -> bool:
@@ -46,24 +59,36 @@ def ok(v: Any) -> bool:
 
 
 def is_level(unit: Any) -> bool:
-    """Whether a figure in `unit` is a level, signed always: dBV, dBu, dBFS, dBr, dBW, dB SA-CD ..."""
+    """Whether a figure in `unit` is a level, signed always: dBV, dBu, dBFS, dBr, dBW, dB SA-CD ... (never a density)."""
     u = str(unit or "").strip()
     return any(u == x or u.startswith(x + " ") for x in LEVEL_UNITS)
 
 
+def _dp(dp: Any) -> int:
+    try:
+        return min(max(int(dp), 0), MAX_DP)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _rounded(v: float, dp: int, toward: Optional[str] = None) -> Decimal:
+    return T._rounded(float(v), _dp(dp), toward)
+
+
 def rounded(v: float, dp: int, toward: Optional[str] = None) -> float:
     """v to dp decimals, to the nearest (an exact tie to the even digit), or toward "up" or "down" (a bound outward)."""
-    return float(T._rounded(float(v), int(dp), toward))
+    return float(_rounded(v, dp, toward))
 
 
 def fixed(v: Any, dp: int, signed: bool = False, toward: Optional[str] = None) -> str:
-    """A figure to dp decimals: the minus sign U+2212, never "−0.0"; signed, a "+" before one above nought once
-    rounded; a dash where there is none."""
-    if not ok(v):
+    """A figure to dp decimals (0 to MAX_DP): the minus sign U+2212, never "−0.0"; signed, a "+" before one above nought
+    once rounded; a dash where there is none, or where it is 1e21 or more."""
+    if not ok(v) or abs(float(v)) >= TOO_LARGE:
         return DASH
-    x = rounded(float(v), max(int(dp), 0), toward)
-    t = f"{abs(x):.{max(int(dp), 0)}f}"
-    if float(t) == 0:
+    dp = _dp(dp)
+    x = _rounded(float(v), dp, toward)
+    t = f"{abs(x):.{dp}f}"
+    if x == 0:
         return t
     return (MINUS if x < 0 else "+" if signed else "") + t
 
@@ -73,18 +98,31 @@ def level(v: Any, dp: int, toward: Optional[str] = None) -> str:
     return fixed(v, dp, True, toward)
 
 
+def unsigned_nought(text: str) -> str:
+    """A figure that reads nought written with no sign: "−0.00" and "+0.000" read "0.00" and "0.000"."""
+    return re.sub(r"(^|[\s(<>≤≥])[+−-](0(?:\.0+)?)(?![\d.])", r"\1\2", str(text))
+
+
 def signed(text: str) -> str:
-    """A level's figure written by another rule given its sign: "7.730" reads "+7.730", "> 7.7" reads "> +7.7"; a
-    figure of nought, a dash or a word as it was."""
+    """A level's figure written by another rule given its sign: "7.730" reads "+7.730", "> 7.7" reads "> +7.7"; nought
+    unsigned ("−0.0" reads "0.0"); a dash or a word as it was."""
+    text = unsigned_nought(text)
     m = FIGURE.match(str(text))
     if not m or m.group(2) or float(m.group(3)) == 0:
         return text
     return (m.group(1) or "") + "+" + str(text)[len(m.group(1) or ""):]
 
 
-def signed_levels(text: str) -> str:
-    """Every unsigned figure of a level in a line given its sign: "2.437 V, 7.73 dBV" reads "2.437 V, +7.73 dBV"."""
-    return _LEVEL_IN_TEXT.sub(lambda m: m.group(1) if float(m.group(1)) == 0 else "+" + m.group(1), str(text))
+def signed_levels(text: str, keep: Sequence[str] = ()) -> str:
+    """Every unsigned figure of a level in a line the program made given its sign: "2.437 V, 7.73 dBV" reads "2.437 V,
+    +7.73 dBV". `keep`: words a person typed or named inside it (a device's name), never changed."""
+    s = str(text)
+    held: List[str] = []
+    for i, k in enumerate(sorted({str(k) for k in keep if k and str(k) in s}, key=len, reverse=True)):
+        held.append(k)
+        s = s.replace(k, f"\x00{len(held) - 1}\x00")
+    s = _LEVEL_IN_TEXT.sub(lambda m: m.group(1) if float(m.group(1)) == 0 else "+" + m.group(1), s)
+    return re.sub(r"\x00(\d+)\x00", lambda m: held[int(m.group(1))], s)
 
 
 # -- the pair ----------------------------------------------------------------------------------------------------------
@@ -99,135 +137,124 @@ def _split_unit(unit: str):
     return None
 
 
+def _fac(unit: str) -> float:
+    return PREFIXES[(_split_unit(unit) or ("", ""))[0]]
+
+
 def _parse(text: str, unit: str) -> Optional[Dict[str, Any]]:
     """A cell's figure: its bound, sign, digits, decimals, its unit (in its text or beside it) and what follows."""
     m = FIGURE.match(str(text or ""))
     if not m:
         return None
     rest = m.group(5)
-    inner = re.match(r"^(\s?)([^\s(;,]+)(.*)$", rest, re.S) if rest.strip() else None
-    if inner and (inner.group(2) == "%" or _split_unit(inner.group(2)) or inner.group(2).startswith(("dB", "ppm"))):
-        u, gap, tail, own = inner.group(2), inner.group(1), inner.group(3), True
+    u, gap, tail, own = str(unit or ""), "", rest, False
+    lead = re.match(r"^(\s?)", rest).group(1)
+    after = rest[len(lead):]
+    for lu in sorted(LEVEL_UNITS, key=len, reverse=True):          # (a unit of two words, "dB SA-CD", whole)
+        if after.startswith(lu) and not re.match(r"[\w/]", after[len(lu):len(lu) + 1] or " "):
+            u, gap, tail, own = lu, lead, after[len(lu):], True
+            break
     else:
-        u, gap, tail, own = str(unit or ""), "", rest, False
+        inner = re.match(r"^(\s?)([^\s(;,]+)(.*)$", rest, re.S) if rest.strip() else None
+        if inner and (inner.group(2) == "%" or _split_unit(inner.group(2)) or inner.group(2).startswith(("dB", "ppm"))):
+            u, gap, tail, own = inner.group(2), inner.group(1), inner.group(3), True
     num = float(m.group(3)) * (-1.0 if m.group(2) in (MINUS, "-") else 1.0)
-    return {"bound": m.group(1) or "", "sign": m.group(2), "num": num, "dp": len(m.group(4) or ""), "digits": m.group(3), "unit": u, "gap": gap,
-            "tail": tail, "own": own}
+    bound = m.group(1) or ""
+    return {"bound": bound, "way": BOUND_WAY.get(bound.strip()), "sign": m.group(2), "num": num,
+            "dp": len(m.group(4) or ""), "unit": u, "gap": gap, "tail": tail, "own": own}
 
 
 def _shown(value: Any, p: Dict[str, Any], shown: Any = None) -> Optional[float]:
     """The value in the unit its text is written in: the cell's own `shown`, else its value scaled by the power of ten
-    its text is written at, where the text reads back as it ("911.2" of 0.9112 V in mV); None where it doesn't."""
+    its text is written at, where the text reads back as it ("911.2" of 0.9112 V in mV); None where it doesn't, and for
+    a text of nought (which tells no scale)."""
+    if p["num"] == 0:
+        return None
     if ok(shown):
-        cand = [float(shown)]
+        x = float(shown)
     elif ok(value) and float(value) != 0:
-        r = p["num"] / float(value) if p["num"] else 1.0
-        k = 10.0 ** round(math.log10(abs(r))) if r else 1.0
-        cand = [float(value) * k]
-    elif ok(value):
-        cand = [0.0]
+        k = 10.0 ** round(math.log10(abs(p["num"] / float(value))))
+        x = float(value) * k
     else:
         return None
     half = 0.5 * 10.0 ** -p["dp"] + 1e-9 * max(1.0, abs(p["num"]))
-    x = cand[0]
     # (a bound written outward is a step off at most; any other the nearest)
     return x if abs(x - p["num"]) <= (2 * half if p["bound"] else half) else None
 
 
-def _digits(p: Dict[str, Any]) -> int:
-    """How many significant figures a parsed figure is written with ("0.0000074": 2, "−100": 3, "0.000": 0)."""
-    d = str(p["digits"]).replace(".", "").lstrip("0")
-    return len(d)
+def _step_dp(unit: str) -> Optional[int]:
+    st = T.step_for(unit)
+    return None if st is None else max(0, -int(math.floor(math.log10(st) + 1e-9)))
 
 
-def _place(nums: Sequence[float], digits: Sequence[int], unit: str = "", finest: Optional[int] = None) -> Optional[int]:
-    """The decimals a pair is written to: the place the larger figure's significant figures reach, as many as the pair's
-    most and three at least (a figure written to three that dropped its trailing nought, "0.19" of 0.190, is read as
-    three), never finer than a decibel's step (0.001 dB, dac.text.STEPS); None where the larger is nought or a smaller
-    one other than nought would read nought there."""
-    big = max(abs(x) for x in nums)
-    if big == 0:
-        return None
-    n = max(max(digits), SIG_LEAST)
-    dp = max(0, n - 1 - math.floor(math.log10(big) + 1e-12))
-    if str(unit or "").startswith("dB"):
-        dp = min(dp, DB_DECIMALS)
-    if finest is not None:
-        dp = min(dp, max(0, int(finest)))                # (never a decimal neither figure was written with)
-    if dp > 12 or any(x != 0 and abs(x) < 0.5 * 10.0 ** -dp for x in nums):
-        return None
-    return dp
-
-
-def _finest(places: Sequence[Any], to_u: str) -> int:
-    """The finer of the places the figures were written to, in the unit `to_u` ("911" mV is written to 0.001 V)."""
-    fac = lambda u: PREFIXES[(_split_unit(u) or ("", ""))[0]]       # noqa: E731
-    return max(int(dp) + int(round(math.log10(fac(u) / fac(to_u)))) for dp, u in places)
-
-
-def pair(cells: Iterable[Dict[str, Any]]) -> None:
-    """The channels' cells of one figure written to one place (the rule above), in place: each a dict with its "text",
-    "value" (and "unit", "bound", "shown" where it has them). A cell with no figure (a dash, a word) is left out."""
+def _plan(cells: Iterable[Dict[str, Any]]):
+    """What pair() writes: [(cell, new text, new unit or None)], or None where the pair is left as it is."""
     got = []
     for c in cells:
         if not isinstance(c, dict):
-            continue
+            return None
         p = _parse(c.get("text"), c.get("unit") or "")
         if p is None:
-            continue
+            return None                                  # (a dash or a word: the pair as it is)
         x = _shown(c.get("value"), p, c.get("shown"))
         if x is None:
-            continue
+            return None
         got.append((c, p, x))
-    if len(got) < 2 or len({p["bound"].strip() for _, p, _ in got}) > 1:
-        return                                           # (a reading beside a bound: each written by its own rule)
+    if len(got) < 2:
+        return None
+    if len({p["way"] for _, p, _ in got}) > 1 or len({bool(p["bound"]) for _, p, _ in got}) > 1:
+        return None                                      # (a reading beside a bound, or bounds of two kinds)
     units = {p["unit"] for _, p, _ in got}
     if len(units) > 1:
         sp = [_split_unit(u) for u in units]
         if any(s is None for s in sp) or len({s[1] for s in sp}) != 1:
-            return                                       # (two quantities, or units with no prefix that differ)
-    if len(units) == 1 and len({p["dp"] for _, p, _ in got}) == 1:
-        return                                           # (one unit, one place already: as written)
-    fac = lambda u: PREFIXES[(_split_unit(u) or ("", ""))[0]]       # noqa: E731
-    big = max(got, key=lambda g: abs(g[1]["num"]) * fac(g[1]["unit"]))
+            return None                                  # (two quantities, or units with no prefix that differ)
+    big = max(got, key=lambda g: abs(g[2]) * _fac(g[1]["unit"]))
     to_u = big[1]["unit"]
-    plan = [(c, p, x * fac(p["unit"]) / fac(to_u), p["num"] * fac(p["unit"]) / fac(to_u)) for c, p, x in got]
-    dp = _place([q[3] for q in plan], [_digits(p) for _, p, _ in got], to_u, _finest([(p["dp"], p["unit"]) for _, p, _ in got], to_u))
-    if dp is None:
-        return
-    for c, p, x, _ in plan:
-        toward = T.TOWARD.get(p["bound"].strip()) if p["bound"].strip() in ("<", ">") else None
-        t = fixed(x, dp, signed=p["sign"] == "+" or is_level(to_u), toward=toward)
-        unit_txt = (p["gap"] + to_u) if p["own"] else ""
-        c["text"] = p["bound"] + t + unit_txt + p["tail"]
-        if not p["own"] and c.get("unit") and c.get("unit") != to_u:
-            c["unit"] = to_u
+    places = [p["dp"] + int(round(math.log10(_fac(to_u) / _fac(p["unit"])))) for _, p, _ in got]
+    dp = max(places)
+    if dp < 0 or dp > MAX_DP or (len(units) > 1 and dp > MAX_PREFIX_DP) or dp - min(places) > MAX_GAIN:
+        return None                                      # ("12.3 %" beside "0.0000074 %": each as it is)
+    sd = _step_dp(to_u)
+    own_here = [p["dp"] for _, p, _ in got if p["unit"] == to_u]
+    if sd is not None and dp > sd:
+        dp = max([sd] + own_here)                        # (never finer than the unit's step where neither was written finer)
+    out = []
+    for c, p, x in got:
+        xt = x * _fac(p["unit"]) / _fac(to_u)
+        if p["way"] and _rounded(xt, dp, p["way"]) == 0:
+            return None                                  # (a bound never rounded to a nought its value is not)
+        t = fixed(xt, dp, signed=p["sign"] == "+" or is_level(to_u), toward=p["way"])
+        text = p["bound"] + t + ((p["gap"] + to_u) if p["own"] else "") + p["tail"]
+        out.append((c, text, to_u if (not p["own"] and c.get("unit") and c.get("unit") != to_u) else None))
+    if all(text == c.get("text") and u is None for c, text, u in out):
+        return None
+    return out
 
 
-def pair_texts(texts: Sequence[str], values: Sequence[Any], bounds: Sequence[Optional[str]] = ()) -> List[str]:
+def pair(cells: Iterable[Dict[str, Any]]) -> None:
+    """The channels' cells of one figure written to one place (the rule above), in place: each a dict with its "text",
+    "value" (and "unit", "shown" where it has them)."""
+    plan = _plan(list(cells))
+    for c, text, u in plan or []:
+        c["text"] = text
+        if u:
+            c["unit"] = u
+
+
+def pair_texts(texts: Sequence[str], values: Sequence[Any]) -> List[str]:
     """pair() for the cells of a table's row given as texts and the values they were written from."""
-    cells = [{"text": t, "value": v, "bound": (list(bounds) + [None] * len(texts))[i]} for i, (t, v) in enumerate(zip(texts, values))]
+    cells = [{"text": t, "value": v} for t, v in zip(texts, values)]
     pair(cells)
     return [c["text"] for c in cells]
 
 
 def differ(a: str, b: str) -> bool:
-    """Whether two channels' texts of one reading are written to different places where the rule would write them to
-    one (the readability check's class, QA.fig.differ its twin): one unit, or one quantity in two prefixes, and a place
-    the rule gives that one of them is not written to."""
+    """Whether two channels' texts of one reading, as shown, are written to different places where the rule would write
+    them to one (the readability check's class, QA.fig.differ its twin): read from their texts alone, each taken as its
+    own value; a pair the rule leaves alone by what its texts show is never said to differ."""
     pa, pb = _parse(a, ""), _parse(b, "")
-    if not pa or not pb or pa["bound"].strip() != pb["bound"].strip():
+    if not pa or not pb:
         return False
-    sa, sb = _split_unit(pa["unit"]), _split_unit(pb["unit"])
-    if pa["unit"] != pb["unit"] and (not sa or not sb or sa[1] != sb[1]):
-        return False
-    if pa["unit"] == pb["unit"] and pa["dp"] == pb["dp"]:
-        return False
-    fa, fb = PREFIXES[(sa or ("", ""))[0]], PREFIXES[(sb or ("", ""))[0]]
-    to = fa if abs(pa["num"]) * fa >= abs(pb["num"]) * fb else fb
-    to_u = pa["unit"] if abs(pa["num"]) * fa >= abs(pb["num"]) * fb else pb["unit"]
-    dp = _place([pa["num"] * fa / to, pb["num"] * fb / to], [_digits(pa), _digits(pb)], pa["unit"],
-                _finest([(pa["dp"], pa["unit"]), (pb["dp"], pb["unit"])], to_u))
-    if dp is None:
-        return False
-    return pa["unit"] != pb["unit"] or pa["dp"] != dp or pb["dp"] != dp
+    plan = _plan([{"text": a, "value": pa["num"], "shown": pa["num"]}, {"text": b, "value": pb["num"], "shown": pb["num"]}])
+    return bool(plan) and any(text != t for (_, text, _), t in zip(plan, (a, b)))

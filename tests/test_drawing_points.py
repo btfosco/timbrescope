@@ -190,7 +190,8 @@ def test_level_and_distortion_s_level_card_follows_the_display_units(units, unit
     cells = list(level["per"].values())
     lv = (r["results"]["channels"]["L"])["level"]
     if units == "W" and r["results"].get("loadOhms") is None:
-        assert all(c["text"] == "—" and c["why"] == "the run named no load" for c in cells), cells      # (watts need a load)
+        # (watts need a load: with none, the level as measured in dBV, never "not measured")
+        assert all(c["unit"] == "dBV" and c["standing"] == "measured" and "in dBV: the run named no load" in c["why"] for c in cells), cells
     elif unit:
         assert all(c["unit"] == unit for c in cells), cells
     else:
@@ -199,6 +200,20 @@ def test_level_and_distortion_s_level_card_follows_the_display_units(units, unit
         assert cells[0]["text"] == FG.level(lv + 2.2185, 3) and cells[0]["alt"] == FG.level(lv, 3) + " dBV"
     dbv = next(f for f in PR.present("thd", dict(got, units="dBV"))["figures"] if f["id"] == "level")
     assert all(c["unit"] == "dBV" for c in dbv["per"].values())
+
+
+def test_volts_either_side_of_a_prefix_are_one_pair_and_a_clipped_level_against_the_left_is_no_figure():
+    import copy
+    r = copy.deepcopy(_load(HERE / "analogue_thd.json"))
+    r["results"]["channels"]["L"]["level"] = 20 * math.log10(0.9988)
+    r["results"]["channels"]["R"]["level"] = 20 * math.log10(1.0012)
+    level = next(f for f in PR.present("thd", {"results": r["results"], "runId": "r1", "units": "V"})["figures"] if f["id"] == "level")
+    assert [(c["text"], c["unit"]) for c in level["per"].values()] == [("0.9988", "V"), ("1.0012", "V")], level["per"]
+    assert all("shown" not in c for c in level["per"].values())             # (the shown figure never given out)
+    c = _load(HERE / "analogue_thd_clipped.json")
+    level = next(f for f in PR.present("thd", {"results": c["results"], "runId": "r1", "units": "dBr"})["figures"] if f["id"] == "level")
+    for x in level["per"].values():
+        assert x["text"] == "—" and x["value"] is None and x["standing"] == "clipped" and x["alt"].startswith("> +"), x
 
 
 def test_a_clipped_level_in_another_unit_stays_a_bound_rounded_down():
@@ -217,6 +232,18 @@ def test_a_margin_over_a_bound_of_the_analyzer_s_is_rounded_down_once_from_the_m
     assert SW._standing_own(o)[1] == "at least 12.3 dB above the analyzer's own"
     o = {"value": -140.0, "bound": True, "margin": 12.4, "raw": 12.399}
     assert SW._standing_own(o)[1] == "at least 12.3 dB above the analyzer's own"      # (down, never to the nearest)
+    # (never over the margin, however near: 12.29999999995 is "at least 12.2"; where the tenth would read under the
+    # three-times rule the standing keeps, its hundredth)
+    o = {"value": -140.0, "bound": True, "margin": 12.3, "raw": 12.29999999995}
+    assert SW._standing_own(o)[1] == "at least 12.2 dB above the analyzer's own"
+    o = {"value": -140.0, "bound": True, "margin": 9.6, "raw": 9.56}
+    assert SW._standing_own(o) == ("measured", "at least 9.56 dB above the analyzer's own")
+    # (the margin before rounding given wherever the directions' entries are: per point and at the worst point)
+    from app import baseline as BL
+    res = {"directions": {"LR": {"f": [1000.0], "db": [-120.0], "bound": [None], "worst": {"hz": 1000.0, "db": -120.0}}}}
+    base = {"crosstalkCurve": {"LR": {"f": [900.0, 1100.0], "db": [-133.26, -133.26], "bound": [None, None]}}}
+    got = BL._against_xtalk(res, base)
+    assert got["directions"]["LR"]["aboveRaw"][0] == pytest.approx(13.26) and got["channels"]["LR"]["aboveRaw"] == pytest.approx(13.26), got
 
 
 # == 8. the full-level crosstalk is drawn =============================================================================
@@ -244,8 +271,59 @@ def test_two_directions_whose_frequencies_differ_slightly_are_one_row_each_frequ
     t = SW._xtalk_table(res, None)
     assert len(t["rows"]) == len(fs), [r[0] for r in t["rows"]]
     assert all(r[1] != "—" and r[2] != "—" for r in t["rows"])
-    assert SW.steps_of([fs, [f * 1.005 for f in fs]]) == fs
-    assert len(SW.steps_of([[1000.0, 1059.5], [1000.0]])) == 2                 # (a 24th of an octave apart: two steps)
+    # (the row's frequency the L→R point's, both in its hover where they differ)
+    assert t["align"][0] == {"f": 20.0, "lr": 0, "rl": 0} and t["rowTips"][0] == "L→R read at 20 Hz, R→L read at 20.1 Hz", t["rowTips"]
+
+
+def test_one_function_decides_a_crosstalk_sweep_s_rows_and_never_joins_two_points_of_one_direction():
+    """1000 and 1001.5 Hz in one direction stay two rows, whatever the tolerance's floor; 1000 Hz one way and 1005 Hz the
+    other are one row; a point is paired with the closest of the other direction, once."""
+    assert SW.xtalk_rows([1000.0, 1001.5, 2000.0], [1000.0, 2000.0]) == [
+        {"lr": 0, "rl": 0, "f": 1000.0}, {"lr": 1, "rl": None, "f": 1001.5}, {"lr": 2, "rl": 1, "f": 2000.0}]
+    assert SW.xtalk_rows([1000.0, 2000.0], [1005.0, 2010.0]) == [{"lr": 0, "rl": 0, "f": 1000.0}, {"lr": 1, "rl": 1, "f": 2000.0}]
+    assert SW.xtalk_rows([1000.0, 1001.5], [1001.4]) == [{"lr": 0, "rl": None, "f": 1000.0}, {"lr": 1, "rl": 0, "f": 1001.5}]
+    # (the run's nominal step names the row where it has one)
+    assert SW.xtalk_rows([1000.3], [1004.0], [1000.0])[0]["f"] == 1000.0
+    # the analogue table: two points of one direction two rows, each with its own figure, the marks at its own frequency
+    res = {"directions": {"LR": {"f": [1000.0, 1001.5], "db": [-90.0, -80.0], "bound": [None, None], "unheard": []},
+                          "RL": {"f": [1005.0], "db": [-91.0], "bound": [None], "hum": []}}}
+    t = SW._xtalk_table(res, None)
+    # (L→R's own steps 0.15 % apart: the tolerance is the floor, 0.2 %, and 1005 Hz the other way is a row of its own)
+    assert [r[:3] for r in t["rows"]] == [["1000.0 Hz", "−90.0 dB", "—"], ["1001.5 Hz", "−80.0 dB", "—"], ["1005.0 Hz", "—", "−91.0 dB"]], t["rows"]
+    res["directions"]["LR"] = {"f": [1000.0, 2000.0], "db": [-90.0, -80.0], "bound": [None, None]}
+    t = SW._xtalk_table(res, None)
+    assert [r[:3] for r in t["rows"]] == [["1000.0 Hz", "−90.0 dB", "−91.0 dB"], ["2000.0 Hz", "−80.0 dB", "—"]], t["rows"]
+
+
+def test_a_dac_crosstalk_sweep_s_table_and_graph_take_one_set_of_rows():
+    """The DAC table, the window's graph (the view's rows given with it) and the picture (app.dacviews.draw) take the rows
+    of xtalk_rows: a direction read at a frequency the other was not is its own row, never merged into its neighbour."""
+    import copy
+    r = copy.deepcopy(_load(HERE / "sweep_dc_xtalk.json.gz"))
+    res = r["results"]
+    v = res["graph"]["views"]["crosstalk"]
+    fs = [20.0, 31.5, 63.0, 125.0, 250.0, 500.0, 997.0, 2000.0, 4000.0, 8000.0, 16000.0, 20000.0]
+    for s0 in v["series"]:
+        # (heard on L, R→L: each read 0.5 % above the other way)
+        s0["x"], s0["y"] = [f * (1.005 if s0["channel"] == "L" else 1.0) for f in fs], [-98.0] * len(fs)
+    p = PR.present("xtalk", {"results": res, "runId": "r1"})
+    al = next(x for x in p["views"] if x["id"] == "crosstalk")["align"]
+    rows = al["rows"]
+    assert len(rows) == len(fs) and all(x["L"] is not None and x["R"] is not None for x in rows), rows
+    from app import dacviews as DV2
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    try:
+        DV2.draw(ax, res, "crosstalk")                    # (the picture: one point a row, each direction on each)
+        lines = [ln for ln in ax.get_lines() if len(ln.get_xdata()) == len(fs)]
+        assert len(lines) >= 2 and all(list(ln.get_xdata()) == [x["f"] for x in rows] for ln in lines[:2])
+    finally:
+        plt.close(fig)
+    assert [x["f"] for x in rows] == sorted(x["f"] for x in rows)
+    assert len(p["steps"]["rows"]) == len(rows)          # (the table's rows: the readings' nominal steps, one each)
+
 
 
 # == 11. a note neighbouring rows share is said once for them =========================================================
@@ -272,3 +350,28 @@ def test_a_one_channel_maximum_search_s_steps_have_no_column_for_the_other_chann
     assert all(len(row) == 4 for row in t["rows"]) and not any(c == "—" for row in t["rows"] for c in row[1:3])
     both = A2._steps_table(dict(r["results"], channelsPlayed="LR"))
     assert both["head"] == ["Generator", "L", "R", "L", "R", "Note"]
+
+
+# == what grades and compares never reads a paired or signed text ======================================================
+
+def test_a_dac_run_s_limits_and_comparison_read_each_channel_as_it_was_written_never_the_pair():
+    """A DAC run's limits (app.limits.grade_rules) and the runs side by side (app.compare) read the printed rows of
+    app.dacviews.readings_rows, there being no raw values behind them: those rows keep each channel's figure as 0.18.0
+    wrote it ("−100 dB" of −100.4), while the window's record pairs them ("−100.4 dB" beside "−99.6 dB"). A rule at
+    most −100.2 dB on L fails as it did, never passes because the window shows a digit more."""
+    import copy
+    from app import limits as LM
+    r = copy.deepcopy(_load(HERE / "dac_thd.json"))
+    for p in r["results"]["dac"]["results"]:
+        for x in p.get("readings") or []:
+            if x.get("key") == "thdnWide":
+                x["value"] = -100.4 if x["channel"] == "L" else -99.6
+    res = r["results"]
+    row = next(x for x in DV.readings_rows(res) if str(x[0]).startswith("THD+N, out of band beside"))
+    assert [str(row[1]).split(" (")[0], str(row[2]).split(" (")[0]] == ["−100 dB", "−99.6 dB"], row
+    rule = {"meas": "thd", "reading": row[0], "channel": "LR", "min": None, "max": -100.2, "margin": 0.0}
+    got = LM.grade_rules("thd", res, [rule])[0]
+    assert got["values"]["L"] == -100.0 and got["passes"]["L"] is False, got
+    shown = PR.present("thd", {"results": res, "runId": "r1"})
+    rec = [x for sec in shown["record"] for x in sec["rows"] if str(x[0]).startswith("THD+N, out of band beside")]
+    assert rec and str(rec[0][1]).startswith("−100.4 dB") and str(rec[0][2]).startswith("−99.6 dB"), rec
