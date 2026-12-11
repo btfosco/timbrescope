@@ -918,7 +918,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `set_by_recipe` | 409 | … was set by a recipe’s step: change it |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | What was playing could not be confirmed stopped within |
-| `still_reading` | 503 | The run on show's recording is still being read after |
+| `still_reading` | 503 | Run …'s recording is still being read after |
 | `superseded` | 409 | A newer request of the same kind for this page took this one's place |
 | `too_big` | 400 | That file is too big to read. |
 | `too_large` | 413 | Request body too large. |
