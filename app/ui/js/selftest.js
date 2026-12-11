@@ -2055,7 +2055,7 @@
         await QA.post('/api/v1/selftest/reads', { hold: false });
       }
       if (worst > 1000 || navMs > 4000) throw new Error('the window waited: the state ' + Math.round(worst) + ' ms, another page and back ' + Math.round(navMs) + ' ms');
-      if (!/showing (the analysis before|it as measured) meanwhile/.test(said)) throw new Error('what is shown meanwhile is not said: ' + said);
+      if (!/(the earlier analysis|the run as measured) is shown meanwhile/.test(said)) throw new Error('what is shown meanwhile is not said: ' + said);
       await until('the new analysis in place', () => !(QA.S.server.reading || []).length && $('#tiles .cards-bar .mode-on'), 60000);
       await QA.post('/api/v1/results/thd/analysis', { mode: 'as measured' });
       await until('as measured again', () => !$('#tiles .cards-bar .mode-on'));
