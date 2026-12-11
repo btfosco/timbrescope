@@ -1120,6 +1120,20 @@
       + `<table class="dt cs-played-t"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
   };
 
+  // Four cards take one row where the column holds them with every figure whole (app.css, 1240 to 1439 wide: .row4);
+  // a figure that would run past its card's edge keeps them two by two. Run after the cards are drawn, on every render.
+  QA.cardsFit = (el) => {
+    if (!el || !el.querySelectorAll) return;
+    Array.prototype.forEach.call(el.querySelectorAll('.cards.four'), (c) => {
+      c.classList.add('row4');
+      const over = Array.prototype.some.call(c.querySelectorAll('.pc'), (pc) => {
+        const R = pc.getBoundingClientRect();
+        return Array.prototype.some.call(pc.querySelectorAll('.tfig, .tsub, .pc-alt, .tile-head .nw, .stand, .pc-detail'), (x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.right > R.right - 11; });
+      });
+      if (over) c.classList.remove('row4');
+    });
+  };
+
   // -- the page ------------------------------------------------------------------------------------------------------------
   P.page = (page) => {
     const p = P.of(page);

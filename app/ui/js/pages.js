@@ -487,7 +487,7 @@
     const today = QA.isMeas(page) && !QA.measuring(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.todayFlags(page, QA.resultsOn(page)) : [];
     const todayHtml = today.map((f) => `<span class="rf today" tabindex="0" data-tip="${esc(f.tip)}">${esc(f.text)}${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')))}</span>`);
     const flags = fl.length || today.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).concat(todayHtml).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
-    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${QA.keepUnits(esc(chain))}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
+    return `<div class="tb-text"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${QA.keepUnits(esc(chain))}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------

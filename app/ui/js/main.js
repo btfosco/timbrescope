@@ -820,6 +820,7 @@
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (isMeas) QA.tilesHold($('tiles'), page);                 // live: no tile shrinks between updates, so the graph stays put
+    if (isMeas) QA.cardsFit($('tiles'));                        // four cards in a row only where each figure fits its card
     if (page === 'fr' || page === 'thd') loadRefs();
     // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
     const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;

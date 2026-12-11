@@ -1,0 +1,105 @@
+// The layout's measure (tests/test_layout_1280_browser.py): run in the window, in a rendering browser, it opens a page
+// in a state and measures what is drawn: whether the page scrolls sideways, where the first graph's plot stands in the
+// first screen, what runs past the box that holds it (text, a control, a table) among the top bar, the settings column,
+// the run's tables, the history strip and the Guide, a box that scrolls sideways inside the page, children of a row that
+// overlap, and what QA.unreadable finds. It reads; it changes nothing a run holds.
+//
+// LAYOUT(states) -> [{page, state, sideways, graph, past, overlaps, unreadable, opened}]
+//   state: {page, arr?: 'A'|'B'|'C', guide?: bool, open?: [selector, ...], noNotices?: bool, js?: 'code run after'}
+window.LAYOUT = async function (states) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (s) => document.querySelector(s), $$ = (s, root) => Array.prototype.slice.call((root || document).querySelectorAll(s));
+  const until = async (fn, ms) => { const end = Date.now() + (ms || 15000); for (;;) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) return null; await sleep(80); } };
+  const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+  const name = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
+  const settle = async () => { QA.renderNow && QA.renderNow(); await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); };
+  const nav = async (page) => {
+    if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
+    await until(() => QA.page() === page, 8000);
+    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), 20000);
+  };
+  const BOX = '.chip, .pill, .bar, .panel, .chg-box, .fcard, .card, .pc, .notice, .cs-summary, .checks, .detail, .banner, td, th, .guide, .topic, .seg, .field, .dialog, .recipe-card, .tile, #main, #panels, #nav, .film-row';
+  const past = (scope) => {
+    const out = [], W = document.documentElement.clientWidth, range = document.createRange();
+    const check = (el, r, what) => {
+      if (getComputedStyle(el).textOverflow === 'ellipsis') return;                // (shortened with an ellipsis: QA.unreadable's)
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX === 'auto' || cs.overflowX === 'scroll' || cs.textOverflow === 'ellipsis') return;      // (measured itself; or QA.unreadable's)
+        if (!a.matches(BOX) && cs.overflowX === 'visible') continue;
+        const b = a.getBoundingClientRect();
+        if (r.right > b.right + 1.5 || r.left < b.left - 1.5) out.push(what + ' past ' + name(a) + ' by ' + Math.round(Math.max(r.right - b.right, b.left - r.left)) + ': “' + txt(el).slice(0, 50) + '”');
+        return;
+      }
+      if (r.right > W + 1) out.push(what + ' past the window: “' + txt(el).slice(0, 50) + '”');
+    };
+    $$(scope).forEach((root) => {
+      if (!shown(root)) return;
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && shown(n.parentElement) && !n.parentElement.closest('svg, canvas, .sr, .hidden') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+      let n;
+      while ((n = w.nextNode())) { range.selectNodeContents(n); const r = range.getBoundingClientRect(); if (r.width) check(n.parentElement, r, 'text'); }
+      $$('button, select, input, table, .info, .pc, .fcard, .chip, .pill', root).forEach((el) => { if (shown(el)) check(el, el.getBoundingClientRect(), el.tagName.toLowerCase()); });
+      $$('*', root).concat([root]).forEach((el) => {
+        if (!shown(el)) return;
+        const cs = getComputedStyle(el);
+        // (a box that scrolls sideways: the film strip's row of runs, a graph's views and the settings laid above the page
+        // are meant to; a step table with more columns than its column holds may, its first column held in view)
+        const held = () => { const c = el.querySelector('.dt.steps tbody tr > :first-child, .dt.ev tbody tr > :first-child'); return !!c && c.parentElement.children.length >= 10 && getComputedStyle(c).position === 'sticky'; };
+        if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1 && !el.matches('.film-row, .seg-row, #app.arr-C #panels') && !held()) out.push('scrolls sideways: ' + name(el) + ' (' + el.scrollWidth + ' for ' + el.clientWidth + ') “' + txt(el).slice(0, 40) + '”');
+      });
+    });
+    return out;
+  };
+  const overlaps = (sel) => {
+    const out = [];
+    $$(sel).forEach((row) => {
+      if (!shown(row)) return;
+      const kids = Array.prototype.filter.call(row.children, (k) => shown(k) && getComputedStyle(k).position !== 'absolute');
+      for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
+        const a = kids[i].getBoundingClientRect(), b = kids[j].getBoundingClientRect();
+        const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (x > 1 && y > 1) out.push('overlap in ' + name(row) + ': “' + txt(kids[i]).slice(0, 30) + '” / “' + txt(kids[j]).slice(0, 30) + '”');
+      }
+    });
+    return out;
+  };
+  const sideways = () => {
+    const out = [], d = document.documentElement;
+    ['main', 'app', 'bar', 'creator', 'sheet'].forEach((id) => { const e = document.getElementById(id); if (e && shown(e) && e.scrollWidth > e.clientWidth + 1) out.push(id + ' ' + e.scrollWidth + ' for ' + e.clientWidth); });
+    if (d.scrollWidth > d.clientWidth + 1) out.push('the page ' + d.scrollWidth + ' for ' + d.clientWidth);
+    return out;
+  };
+  const graphAt = () => {
+    const m = $('#main'), g = $('#graph'), p = $('#plotBox'), h = $('#graphHead');
+    if (!g || g.classList.contains('hidden') || !shown(p)) return null;
+    const M = m.getBoundingClientRect(), P = p.getBoundingClientRect(), H = h.getBoundingClientRect();
+    return { plotTop: Math.round(P.top), inFirst: Math.max(0, Math.round(Math.min(P.bottom, M.bottom) - Math.max(P.top, M.top))), headIn: H.top >= M.top - 1 && H.bottom <= M.bottom + 1 };
+  };
+  const out = [];
+  for (const st of states) {
+    const rec = { page: st.page, state: st.state || '' };
+    try {
+      await nav(st.page);
+      const ui = QA.S.ui;
+      ['presentChecks', 'presentDetail', 'presentCheck', 'presentCell'].forEach((k) => { ui[k] = {}; });
+      ui.arr = st.arr || 'A'; ui.guide = !!st.guide; ui.topic = null; ui.explain = false;
+      QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render();
+      await settle();
+      $('#main').scrollTop = 0;
+      rec.opened = [];
+      // (a selector after "?" is opened where the page has it: a checks line with nothing to open has no toggle)
+      for (const sel of st.open || []) { const may = sel[0] === '?', b = $(may ? sel.slice(1) : sel); if (!may) rec.opened.push(!!b); if (b) { b.click(); await settle(); } }
+      if (st.js) { rec.js = await (0, eval)(st.js); await settle(); }
+      if (st.noNotices) $$('#tiles .notices, #banners > *').forEach((n) => { n.style.display = 'none'; });
+      await sleep(60);
+      rec.sideways = sideways();
+      rec.graph = graphAt();
+      rec.unreadable = QA.unreadable();
+      rec.past = past('#bar, #panels, #film, #main table, #main .table-scroll, #tiles, #guide, #pageExtra, #steps, #titlebar, #welcome, .overlay:not(.hidden)');
+      rec.overlaps = overlaps('#bar, #bar .bar-run, .fcard, .fcard .fbtns, .fcard .fopen, .panel-head, .titlebar, .chips, .cards-bar, .ck-line, .notice, .cs-line, .cs-note-row');
+    } catch (e) { rec.error = String(e && e.message || e); }
+    out.push(rec);
+  }
+  return out;
+};

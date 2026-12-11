@@ -115,11 +115,15 @@ main > * { flex: 0 0 auto; }
 .work-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .work-main > * { flex: 0 0 auto; }
 .work-main > section:empty { display: none; }
-@media (min-width: 1240px) {
+/* The settings beside the results while the page's column is 940 px or wider (a window 1240 or wider with the Guide
+   closed; a wider one with it open); narrower, as with the Guide open at 1280, they go under the results (on the right)
+   or above them (on the left), so neither is squeezed into a strip */
+main { container: page / inline-size; }
+#app.arr-A main.meas #panels { order: 2; }
+@container page (min-width: 940px) {
   #app.arr-A main.meas .work, #app.arr-B main.meas .work { flex-direction: row; align-items: flex-start; gap: 16px; }
   #app.arr-A main.meas .work-main, #app.arr-B main.meas .work-main { flex: 1 1 0; }
   #app.arr-A main.meas #panels, #app.arr-B main.meas #panels { flex: 0 0 344px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain; padding: 1px 3px 1px 1px; scrollbar-width: thin; }
-  #app.arr-A main.meas #panels { order: 2; }
   #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel { flex: 0 0 auto; }
   /* every panel of the column one width, the column's, whatever its content or fold */
   #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-A main.meas #panels > *, #app.arr-B main.meas #panels > * { align-self: stretch; box-sizing: border-box; width: 100%; }
@@ -1098,3 +1102,61 @@ details.menu:not([open]) > .menu-items { display: none; }
 .row-unused[open] > summary { margin-bottom: 6px; }
 /* a file's fingerprint in the runs side by side: it breaks anywhere rather than run past its column */
 .compare-table .dg { overflow-wrap: anywhere; word-break: break-all; }
+
+/* -- the window at 1280 wide, a laptop's: room used before anything is hidden or made smaller --------------------------- */
+/* the page's title with Limits and Report… beside it on its own line; the run's line, its flags and the next run's line
+   across the whole width under them */
+.titlebar { display: grid; grid-template-columns: minmax(40%, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: start; }
+.titlebar > .tb-text { display: contents; }
+.titlebar > .tb-text > * { grid-column: 1 / -1; min-width: 0; }
+.titlebar > .tb-text > h1 { grid-column: 1; grid-row: 1; align-self: center; }
+.titlebar > .chips { grid-column: 2; grid-row: 1; max-width: none; }
+/* a card as tall as what it holds; its Detail on the line of its standing, the reason under both */
+.pc { min-height: 0; }
+.pc-foot .grow, .pc-foot .pc-toggle, .pc-foot .pc-detail { order: 1; }
+/* from 1240 to 1439 wide: a narrower list at the left and settings column, the page's margins and gaps a little
+   smaller, so the cards take three a row where they did two */
+@media (min-width: 1240px) and (max-width: 1439px) {
+  .nav { flex-basis: 216px; padding: 14px 8px; }
+  main { padding: 10px 16px 18px; gap: 10px; }
+  .work, .work-main, .tiles.present-on { gap: 10px; }
+  .cards { gap: 10px; }
+  .tiles.present-on > .cards { margin-top: 0; }
+  .pc { padding: 8px 12px 8px; gap: 4px; }
+  .ck-line { padding-top: 6px; padding-bottom: 6px; }
+  .graph { padding-top: 10px; }
+  .plot { margin-top: 6px; }
+  /* the run's tables in a column of about 680: a name or a reason wraps sooner, the figures stay whole */
+  .dt.every tbody th { min-width: 8em; }
+  .dt.every td.w, .dt.facts td.w { min-width: 6em; }
+  .ck-ev .dt th, .ck-ev .dt td { padding-left: 7px; padding-right: 7px; }
+  .dt.every th, .dt.every td, .dt.facts th, .dt.facts td { padding-left: 7px; padding-right: 7px; }
+  .dt.every tr > :first-child, .dt.facts tr > :first-child { padding-left: 14px; }
+  .dt.steps td.w:last-child { min-width: 6em; }
+  /* the pages of panels (the Project page's, the Analyzer's): three across as before, not four too narrow for a pair of choices */
+  .panels { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+}
+/* a step table, or a check's evidence, with more columns than its column holds scrolls in its own box, its first column
+   (the step, the tone) staying in view at the left */
+.table-scroll > :is(.dt.steps, .dt.ev) tbody tr > :first-child, .table-scroll > :is(.dt.steps, .dt.ev) thead tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.table-scroll > :is(.dt.steps, .dt.ev) tbody tr:nth-child(even) > :first-child { background: var(--panel-2); }
+.table-scroll > :is(.dt.steps, .dt.ev) thead tr > th:first-child { z-index: 2; }
+@media (min-width: 1240px) and (max-width: 1439px) {
+  /* four cards in one row of the column at this width, where they took two rows, when every figure fits its card whole
+     (QA.cardsFit marks them row4; else two by two, as before) */
+  @container (min-width: 640px) { .cards.four.row4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container page (min-width: 940px) {
+    #app.arr-A main.meas #panels, #app.arr-B main.meas #panels { flex-basis: 316px; }
+    #app.arr-A main.meas .work, #app.arr-B main.meas .work { gap: 12px; }
+  }
+}
+/* settings above: the fold of panels a run does not read is a box of the row as wide as a panel, never squeezed to a
+   strip by the panels beside it */
+#app.arr-C main.meas #panels > details.panel-unused { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
+#app.arr-C main.meas #panels > details.panel-unused > .panel { max-height: none; }
+/* the graph's head: the line under its title and the tone's line take the room beside the title and the tone's choice,
+   wrapping there, rather than a line of their own under them */
+#graphHead > div:first-of-type > .sub { flex: 1 1 260px; min-width: 0; }
+#graphHead .stim-row > .muted { flex: 1 1 220px; min-width: 0; }
+/* a panel's head: a long chip beside its title wraps in itself, so Defaults and the (i) stay inside the panel */
+.panel-head .panel-chip { white-space: normal; flex: 0 1 auto; line-height: 1.3; }
