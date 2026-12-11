@@ -1160,8 +1160,10 @@
         bar.style.gridColumn = 'span ' + (k - (n % k));
         return;
       }
+      // (not while a card's detail or Every reading is open: it stands between the cards and the checks line, and the
+      // buttons stay above it, where the one that opened it is)
       const line = el.querySelector('.checks > .ck-line'), counts = line && line.querySelector('.ck-counts');
-      if (!line || !counts) return;
+      if (!line || !counts || el.querySelector('.detail')) return;
       line.appendChild(bar);
       bar.classList.add('on-checks');
       const one = counts.getBoundingClientRect().height <= parseFloat(getComputedStyle(counts).lineHeight || '18') * 1.5;
