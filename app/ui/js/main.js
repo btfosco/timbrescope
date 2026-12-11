@@ -289,6 +289,33 @@
   // with a run on show and nothing of it read, or one that must be read with a run and has none, fails the step
   QA.pageReadRule = (pg, cur, drawn, mustHaveRun) => (drawn ? 'read' : cur ? pg + ': run ' + cur + ' on show, nothing of it read'
     : mustHaveRun ? pg + ': no run on show to read' : 'skip');
+  // The channels of one reading written to two places ("0.000007 %" beside "0.0000074 %", "> 0.741 W" beside
+  // "> 0.74 W"), where the one rule (QA.fig, app.figs) writes them to one: on a card, its rows' figures; in a table, a
+  // row's cells under two neighbouring headers of a pair (L and R, L→R and R→L)
+  QA.pairsApart = () => {
+    const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const PAIR = { L: 'R', 'L→R': 'R→L', 'R→L': 'L→R' };
+    const check = (a, b, where) => { if (QA.fig.differ(a, b)) out.push('a pair written to two places (' + where + '): “' + a + '” beside “' + b + '”'); };
+    document.querySelectorAll('#tiles .pc').forEach((t) => {
+      if (!shown(t)) return;
+      const figs = Array.prototype.map.call(t.querySelectorAll('.pc-figs .trow'), (r) => (txt(r.querySelector('.tval')) + ' ' + txt(r.querySelector('.tunit'))).trim());
+      for (let i = 1; i < figs.length; i++) check(figs[0], figs[i], txt(t.querySelector('.pc-name')) || t.getAttribute('data-fig') || 'a card');
+    });
+    document.querySelectorAll('table').forEach((tb) => {
+      if (!shown(tb)) return;
+      const hr = tb.querySelectorAll('thead tr'), head = hr.length ? Array.prototype.map.call(hr[hr.length - 1].children, (th) => txt(th)) : [];
+      const at = [];
+      head.forEach((h, i) => { if (PAIR[h] && head[i + 1] === PAIR[h]) at.push(i); });
+      if (!at.length) return;
+      tb.querySelectorAll('tbody tr').forEach((tr) => {
+        const cells = Array.prototype.slice.call(tr.children);
+        if (cells.length !== head.length || cells.some((c) => +(c.getAttribute('colspan') || 1) > 1)) return;
+        at.forEach((i) => check(txt(cells[i]), txt(cells[i + 1]), txt(cells[0]).slice(0, 40) || 'a row'));
+      });
+    });
+    return out;
+  };
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -314,6 +341,7 @@
     out.push(...QA.boundsAndUnits());
     out.push(...QA.misaligned());
     out.push(...QA.unitsAsWritten());
+    out.push(...QA.pairsApart());
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
     document.querySelectorAll('#tiles .tile, #tiles .pc, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;

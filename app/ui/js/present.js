@@ -498,8 +498,9 @@
       // (a row of a person's own words or a name the system gave: as written, never through the list of clause numbers)
       ? `<tr><th scope="row" class="what">${escNb(String(r[0]).trim())}</th><td colspan="2" class="w" data-typed>${escNb(r[1] || '')}</td></tr>`
       : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? ((P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
-      // (one figure of both channels, as the stream's clock: centred across both columns, never under L alone)
-      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure for both channels" aria-label="${esc(String(r[1]) + ': one figure for both channels')}">${escNb(r[1])}</span></td>`
+      // (one figure of both channels, as the stream's clock: one cell across both columns, set left as its neighbours,
+      // marked as the stream's; never under L alone, never centred where it reads as a channel missing)
+      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="The stream's own: one figure for both channels" aria-label="${esc(String(r[1]) + ': the stream’s own, one figure for both channels')}">${escNb(r[1])}</span> <span class="muted stream-mark">the stream’s, both channels</span></td>`
       : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
@@ -558,7 +559,9 @@
       return { attr: ` aria-sort="${now}"`, html: `<button type="button" class="th-sort" data-act="steps-sort" data-page="${esc(page)}" data-col="${i}" title="Sort by ${esc(name || 'this column')}" aria-label="Sort by ${esc(name || 'this column')}">${esc(h)}${now === 'none' ? '' : now === 'descending' ? ' ↓' : ' ↑'}</button>` };
     };
     const all = (t.allRows || []).length ? `<div class="ck-words steps-all">${esc(stepsTitle(p))}: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
-    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
+    // (a note neighbouring rows share, said once for the rows it covers: "12 steps from −70 dBFS down: …")
+    const groups = (t.groups || []).map((g) => `<div class="ck-words steps-all">${esc(QA.present.named(page, P.public(g.where)))}: ${esc(QA.present.named(page, P.public(g.text)))}</div>`).join('');
+    return all + groups + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
       + (t.note ? `<div class="ck-words">${esc(t.note)}</div>` : '');           // (the key to its marks, where it holds both)
   };
   // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played
@@ -1091,7 +1094,7 @@
     const held = rdA && rdA.state === 'held';
     const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · ${before} is shown, without the last change</span>` : '';
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : rdA
-      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="${held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in'}">${held ? 'Waits for the measurement to finish, then analyses its recording again' : 'Analysing its recording again…'}</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
+      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="${held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in'}">${held ? 'Analysed again once the measurement ends' : 'Analysing its recording again…'}</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
       : coming ? `<span class="mode-busy" role="status" aria-busy="true">The new analysis is on its way…</span><span class="muted">${before} is shown meanwhile</span>`
       : p.mode.analysis === 'analysed again'
       // (after a failure the figures are an earlier analysis: never said to be today's)

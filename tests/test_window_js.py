@@ -4246,7 +4246,10 @@ def test_a_read_held_for_a_measurement_is_said_to_wait_everywhere_it_is_named(ap
             "  ov: QA.overlayState('thd', 'r0090', null).state };")
     got = run(tmp, c, ctl, body)
     assert "analysed again once the measurement ends" in got["line"], got["line"]
-    assert "Waits for the measurement to finish, then analyses its recording again" in got["page"] and "Analysing its recording again" not in got["page"]
+    # (said in few enough words to stay on one line at 1440 wide: "Waits for the measurement to finish, then analyses its
+    # recording again" took two)
+    assert "Analysed again once the measurement ends" in got["page"] and "Analysing its recording again" not in got["page"]
+    assert "Waits for the measurement to finish, then analyses" not in got["page"]
     assert got["graph"].startswith("Waits for the measurement to finish") and got["ov"] == "held", got
 
 

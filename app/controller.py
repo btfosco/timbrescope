@@ -11057,6 +11057,12 @@ class Controller:
                             got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
                         except (KeyError, AttributeError):
                             pass
+                if m == "thd" and not (res or {}).get("dac"):
+                    # (Level & distortion's level card in today's Display units, as the other pages' cards: its dBr
+                    # reference and the load named beside them)
+                    pg, sess = dict(self.settings.get(m) or {}), self.settings.get("session") or {}
+                    got = dict(got, units=str(pg.get("units") or "dBV"), dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"),
+                               load=float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0)
                 if m in PR.ANALOGUE_ONLY and rid:
                     # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
                     # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)

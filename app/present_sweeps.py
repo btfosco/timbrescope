@@ -84,6 +84,25 @@ def _played(res: Dict[str, Any]) -> str:
 
 # -- the steps a check was found at, as rows of the step table ------------------------------------------------------------
 
+def step_tol(lists: Sequence[Sequence[Any]]) -> float:
+    """The tolerance within which two lists' steps (a crosstalk sweep's two directions) are one step: a quarter of the
+    sweep's closest two steps, relative, from 0.2 % to 1 % (QA.stepTol, the same rule)."""
+    r = math.inf
+    for xs in lists:
+        v = sorted(float(x) for x in xs or [] if _ok(x) and float(x) > 0)
+        r = min([r] + [b / a - 1 for a, b in zip(v, v[1:]) if b > a])
+    return max(2e-3, min(0.01, r / 4))
+
+
+def steps_of(lists: Sequence[Sequence[Any]]) -> List[float]:
+    """The steps of two lists, each once (QA.stepsOf): the lowest of each group within step_tol of its first."""
+    tol, out = step_tol(lists), []
+    for x in sorted(float(x) for xs in lists for x in xs or [] if _ok(x)):
+        if not out or abs(x - out[-1]) > tol * abs(out[-1]):
+            out.append(x)
+    return out
+
+
 def _match(values: Sequence[float], want: float, rel: float = 2e-3) -> Optional[int]:
     """The index of the step whose value is `want` (a frequency to 0.2 %, a level to 0.01 dB)."""
     best = None
@@ -582,14 +601,55 @@ def _said_once(table: Dict[str, Any]) -> None:
         rows = [i for i in range(len(flags)) if have is None or q in have[i]]
         return len(rows) >= 2 and all(x in flags[i] for i in rows)
     common = {x for x in every if shared(x) and "left out" not in x and "read again" not in x and "not read" not in x}
-    if not common:
+    if common:
+        order = sorted(common, key=lambda x: next((i for i, f in enumerate(flags) if x in f), 0))
+        table["allRows"] = order
+        for i, f in enumerate(flags):
+            own = [x for x in f if x not in common]
+            table["flags"][i] = own
+            table["rows"][i][-1] = "; ".join(own)
+    _said_by_run(table)
+
+
+GROUP_LEAST = 3                                        # a note on this many neighbouring rows or more is said once for them
+
+
+def _said_by_run(table: Dict[str, Any]) -> None:
+    """What neighbouring rows' notes say alike, GROUP_LEAST rows or more, said once for the rows it covers (table
+    "groups": [{"text", "rows", "where"}], "12 steps from −70 dBFS down"), each row's note left with what is its own; the
+    rows' flags keep it (the notices count by them)."""
+    flags, rows, said = table.get("flags") or [], table.get("rows") or [], table.get("said") or []
+    if len(flags) < GROUP_LEAST or len(said) != len(rows):
         return
-    order = sorted(common, key=lambda x: next((i for i, f in enumerate(flags) if x in f), 0))
-    table["allRows"] = order
-    for i, f in enumerate(flags):
-        own = [x for x in f if x not in common]
-        table["flags"][i] = own
-        table["rows"][i][-1] = "; ".join(own)
+    notes = [[x for x in str(r[-1] or "").split("; ") if x] if isinstance(r, list) and r else [] for r in rows]
+    axis = [v for v in table.get("axis") or [] if _ok(v)]
+    falling = len(axis) > 1 and axis[-1] < axis[0]
+    groups = []
+    for x in dict.fromkeys(n for ns in notes for n in ns):
+        if "left out" in x or "read again" in x:
+            continue
+        at = [i for i, ns in enumerate(notes) if x in ns]
+        runs, cur = [], []
+        for i in at:
+            if cur and i != cur[-1] + 1:
+                runs.append(cur)
+                cur = []
+            cur.append(i)
+        runs.append(cur)
+        for run in (r for r in runs if len(r) >= GROUP_LEAST):
+            a, b = run[0], run[-1]
+            where = (f"{len(run)} steps from {said[a]} {'down' if falling else 'up'}" if b == len(rows) - 1 and a > 0 else
+                     f"{len(run)} steps up to {said[b]}" if a == 0 and not falling and b < len(rows) - 1 else
+                     f"{len(run)} steps down to {said[b]}" if a == 0 and falling and b < len(rows) - 1 else
+                     f"{len(run)} steps, {said[a]} to {said[b]}")
+            groups.append({"text": x, "rows": run, "where": where})
+            for i in run:
+                notes[i] = [n for n in notes[i] if n != x]
+    if not groups:
+        return
+    table["groups"] = groups
+    for i, r in enumerate(rows):
+        r[-1] = "; ".join(notes[i])
 
 
 def _rows_to_table(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:
@@ -910,7 +970,7 @@ def _own_step(own: Optional[dict], d: str, j: Optional[int]) -> Optional[Dict[st
     if j is None or j >= len(owns) or owns[j] is None:
         return None
     at = lambda k: (dd.get(k) or [None] * len(owns))[j] if j < len(dd.get(k) or []) else None      # noqa: E731
-    return {"value": owns[j], "bound": bool(at("ownBound")), "margin": at("above")}
+    return {"value": owns[j], "bound": bool(at("ownBound")), "margin": at("above"), "raw": at("aboveRaw")}
 
 
 def _standing_own(o: Dict[str, Any]) -> Tuple[str, str]:
@@ -925,8 +985,11 @@ def _standing_own(o: Dict[str, Any]) -> Tuple[str, str]:
         return "limited by the analyzer", f"{_m(m, 1)} dB above the analyzer's own: can't be told from it"
     if m < BL.THREE_TIMES_DB:
         return "limited by the analyzer", f"only {_m(m, 1)} dB above the analyzer's own"
-    if o["bound"]:                                     # (over a bound of the analyzer's: at least, rounded down)
-        return "measured", f"at least {_m(math.floor((float(m) - 0.05) * 10 + 1e-9) / 10, 1)} dB above the analyzer's own"
+    if o["bound"]:
+        # (over a bound of the analyzer's: at least, rounded down once, at the end, from the margin itself; a baseline
+        # that gave only the margin as shown, to its tenth, the tenth under it)
+        least = math.floor(float(o["raw"]) * 10 + 1e-9) / 10 if _ok(o.get("raw")) else math.floor((float(m) - 0.05) * 10 + 1e-9) / 10
+        return "measured", f"at least {_m(least, 1)} dB above the analyzer's own"
     return "measured", f"{_m(m, 1)} dB above the analyzer's own"
 
 
@@ -944,7 +1007,7 @@ def _against_own(c: Dict[str, Any], counted: bool, own: Optional[dict], d: str, 
         o = _own_step(own, d, j)
         if not o:
             return
-        c["own"] = o
+        c["own"] = {k: v for k, v in o.items() if k != "raw"}
         if not counted:
             c["why"] = "; ".join(x for x in (c.get("why"), f"the analyzer's own here: {('< ' if o['bound'] else '') + _db(o['value'], 1)}") if x)
             return
@@ -961,7 +1024,7 @@ def _against_own(c: Dict[str, Any], counted: bool, own: Optional[dict], d: str, 
         return
     said = sorted(((_standing_own(o), k, o) for k, o in both), key=lambda t: (_RANK.get(t[0][0], 3), t[2]["margin"]))
     (st, why), k, o = said[0]
-    c["own"] = dict(o, at=fs_[k])
+    c["own"] = dict({k2: v for k2, v in o.items() if k2 != "raw"}, at=fs_[k])
     c.update(standing=st, why=f"at {_hz(fs_[k])}, the step beside it: {why}",
              **({"limitOf": "crosstalk"} if st == "limited by the analyzer" else {}))
 
@@ -1122,12 +1185,9 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
     """Every frequency either direction read a row, each direction's figures from its own points at that frequency
     (a direction that lacks one is a dash there, never another frequency's reading)."""
     D = res.get("directions") or {}
-    fs_: List[float] = []
-    for d in ("LR", "RL"):
-        for f in (D.get(d) or {}).get("f") or []:
-            if _ok(f) and _match(fs_, float(f)) is None:
-                fs_.append(float(f))
-    fs_.sort()
+    # (the two directions' frequencies are one step where they lie within the sweep's own rounding of each other)
+    tol = step_tol([(D.get(d) or {}).get("f") or [] for d in ("LR", "RL")])
+    fs_ = steps_of([(D.get(d) or {}).get("f") or [] for d in ("LR", "RL")])
     head, top, numeric = ["Frequency"], [["", 1]], []
     for lbl, d, c in WAYS:
         top.append([f"{lbl} (driven {c}, heard on {'R' if c == 'L' else 'L'})", 3 if own else 1])
@@ -1148,7 +1208,7 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         row, notes = [_hz_col(f)], []
         for lbl, d, c in WAYS:
             X = D.get(d) or {}
-            j = _match(X.get("f") or [], f)
+            j = _match(X.get("f") or [], f, rel=tol)
             db, bd = at(X, "db", j), at(X, "bound", j)
             if j is not None and any(_ok(u) and abs(float(u) - f) <= 2e-3 * f for u in X.get("unheard") or []):
                 row.append(DASH)
@@ -1346,13 +1406,20 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
              "thdn-level-db-re-l1-dbv": "Residual in dBV", "thdn-level-db-sa-cd-dbc": "Harmonics against level, in dBc", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
              "linearity": "Gain non-linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
              "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks"}
+    from . import dacviews as DV
+    full = DV.full_crosstalk_view(res) if DV.FULL_XTALK_VIEW not in views else None
+    names[DV.FULL_XTALK_VIEW] = f"Crosstalk at {_level_name(XTALK_FULL_DB, l1)}, at the tone"
     out = []
-    for vid, v in views.items():
+    for vid, v in list(views.items()) + ([(DV.FULL_XTALK_VIEW, full)] if full else []):
         keys = [str(s.get("key") or "") for s in v.get("series") or []]
         per = {s["id"]: ("reduced" if any(f":{s['id']}:" in f":{k}:" for k in keys) else "none") for s in stimuli}
         have = [k for k, x in per.items() if x != "none"]
         out.append({"id": vid, "name": names.get(vid) or str(v.get("title") or vid).split(":")[0], "trace": "reduced",
                     "stimuli": have if len(have) > 1 else None, "per": per if len(have) > 1 else None})
+        if vid == DV.FULL_XTALK_VIEW and v is full:
+            # (the readings at full level, drawn from what the run kept: the view and its series given here, the run's
+            # own graph data unchanged)
+            out[-1]["series"], out[-1]["axes"] = v["series"], {"title": v["title"], "x": v["x"], "y": v["y"]}
     return out
 
 

@@ -255,11 +255,12 @@ def test_a_page_not_read_on_a_dac_project_counts_its_changes_on_the_line_that_fo
 MIXES = [
     # (changes, folded, the line under the count, rows marked, rows in the card)
     # (the line under the count in shorter words since 0.17.1, so it stays on one line in the narrow column)
-    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "On its row.", 1, 0),
+    # (one change on its row: the row named, never "its row" alone)
+    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "On its row: Frequency.", 1, 0),
     ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {}, "All on their rows.", 2, 0),
     ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True},
      "All on their rows (1 folded).", 2, 0),
-    ({"run": [], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True}, "On its row (folded).", 1, 0),
+    ({"run": [], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True}, "On its row: Window (folded).", 1, 0),
     ({"run": [item("analyzer", "rate", 48000), item("path", "pad", 0.0)], "applied": []}, {}, None, 0, 2),
     ({"run": [item("thd", "freq", 1000.0), item("analyzer", "rate", 48000), item("path", "pad", 0.0)], "applied": []}, {},
      "1 on its row · 2 on other pages:", 1, 2),
@@ -449,7 +450,7 @@ def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_
     st["settings"]["dac"]["level"] = -3.0
     st["changes"]["dac"] = {"run": [item("dac", "level", -1.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('dac');", st, c.schema(), {})
-    assert "On its row (folded)." in text(top(col))
+    assert "On its row: Level, outside the AES17 set (folded)." in text(top(col))
     summary = col.split('<details class="row-unused"><summary>', 1)[1].split("</summary>")[0]
     assert summary.startswith("Not read by the check") and ">1 for next run</span>" in summary
     # an analogue run's weighting changed, the source then switched to test files: its panel folds as not used by a

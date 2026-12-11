@@ -373,7 +373,7 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .plot-busy.strip b { font-size: 12px; } .plot-busy.strip .track { width: 120px; }
 .tiles.stale .tile, .tiles.stale .headline { opacity: .4; }
 .stale-note { color: var(--text-2); }
-.cursor-tip { position: absolute; top: 6px; transform: translateX(-50%); display: flex; gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none !important; z-index: 4; }
+.cursor-tip { position: absolute; top: 6px; transform: translateX(-50%); display: flex; flex-wrap: wrap; row-gap: 2px; column-gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none !important; z-index: 4; box-sizing: border-box; }
 .marker { position: absolute; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap; cursor: pointer; z-index: 2; }
 .marker.on { color: var(--accent); border-color: var(--accent); }
 .pin { position: absolute; transform: translateX(4px); font-size: 10.5px; color: var(--text-2); background: var(--panel); border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px; line-height: 17px; white-space: nowrap; cursor: pointer; z-index: 3; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
@@ -749,7 +749,8 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .pc-why { font-size: 11.5px; line-height: 1.3; color: var(--text-3); min-width: 0; }
 .pc-rule { font-size: 11.5px; line-height: 1.3; margin-top: 2px; }
 .tfig.nw { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-td.stream { text-align: center; }
+td.stream { text-align: left; }
+.stream-mark { font-size: 11px; white-space: nowrap; }
 .pc-detail { margin-left: auto; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 500; padding: 0 2px; cursor: pointer; white-space: nowrap; }
 .pc-detail:hover { text-decoration: underline; }
 .pc.on .pc-detail { color: var(--text-2); }
@@ -1026,7 +1027,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .dt.every.compact th.what .ev-name { all: unset; cursor: pointer; color: inherit; text-decoration: underline dotted var(--text-3); text-underline-offset: 3px; }
 .dt.every.compact th.what .ev-name:hover { color: var(--accent); }
 .dt.every.compact th.what .ev-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
-.dt.every.compact td.stream { text-align: center; }
+.dt.every.compact td.stream { text-align: left; }
 .dt.every.compact td.n .ev-at { font-size: 11.5px; color: var(--text-3); white-space: normal; text-align: right; line-height: 1.3; margin-top: 2px; }
 .ck-ev .dt.steps { min-width: 0; }
 .ck-ev .table-scroll, .ck-ev .ev-box { overflow-x: auto; max-width: 100%; }

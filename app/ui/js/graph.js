@@ -71,6 +71,8 @@
   const DIST_VIEWS = ['THD+N', 'Harmonics', 'Even and odd', 'Harmonics, normalised', 'THD, normalised'];
   // a sweep's views as the list names them (the setting keeps its value): what each draws, in a person's words
   const sgFmt = (v, dp) => (Math.abs(v) < 1e-9 ? m(0, dp) : sg(v, dp));
+  // a tick's words: an axis of levels (dBV, dBu, dBFS ...) signs each figure, as every level is written (QA.fig)
+  const tickText = (t, unit) => (t.label && QA.fig.isLevel(unit) ? QA.fig.signed(t.label) : t.label || '');
   const degFmt = (v, dp) => sgFmt(v, dp) + '°';
 
   // Interpolate a series at x (log x for frequency axes).
@@ -1739,9 +1741,12 @@
   // fitted lines, the near view zoomed in, the log view on a log axis), named so; the other views, that tone's series.
   const PART_OF = (s, id, codes) => { const k = ':' + String(s.key || '') + ':'; return k.indexOf(':' + id + ':') >= 0 || !codes.some((c) => k.indexOf(':' + c + ':') >= 0); };
   // a view of a DAC run's own: from its views, or (an older run) from its procedures' series of that view
-  const keptView = (res, name) => {
+  const keptView = (res, name, p) => {
     const V = res.graph && res.graph.views && res.graph.views[name];
     if (V) return V;
+    // (a view the presentation draws from the readings the run kept: a crosstalk sweep's at full level)
+    const pv = p && (p.views || []).find((x) => x.id === name && Array.isArray(x.series));
+    if (pv) return Object.assign({}, pv.axes || {}, { series: pv.series });
     const series = [];
     ((res.dac || {}).results || []).forEach((q) => (q.series || []).forEach((s) => { if (s && s.view === name) series.push(s); }));
     return series.length ? { title: name, series } : null;
@@ -1767,7 +1772,7 @@
     const pick = dacPick(page, r, S), v = pick.v, st = pick.st;
     if (!v) return null;
     const codes = (p.stimuli || []).map((s) => s.id);
-    const viewOf = (name) => keptView(res, name);
+    const viewOf = (name) => keptView(res, name, p);
     const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)) }) }) }) }) : res; };
     // overlays of another run and a second pane are not drawn on a DAC run's page: each said so in the legend
     const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
@@ -2066,14 +2071,22 @@
     if (!V) return null;
     let all = (V.series || []).filter((s) => s && Array.isArray(s.x) && Array.isArray(s.y)).map((s) => asDriven(page, s));
     if (page === 'xtalk') {
-      // a step one direction lost: a gap in its curve, every array beside x (its bounds, its keys) moved in step
-      const xs0 = Array.from(new Set(all.filter((s) => s.way).reduce((a, s) => a.concat(s.x), []))).sort((a, b) => a - b);
-      const inStep = (s) => { const at = xs0.map((x) => s.x.indexOf(x)), o = Object.assign({}, s, { x: xs0 });
+      // a step one direction lost: a gap in its curve, every array beside x (its bounds, its keys) moved in step; the
+      // two directions' frequencies are one step where they lie within the sweep's own rounding of each other
+      // (QA.stepsOf), never a row each and a gap in each curve
+      const xs0 = QA.stepsOf(all.filter((s) => s.way).map((s) => s.x));
+      const near = (a, b) => Math.abs(a - b) <= QA.stepTol(all.filter((s) => s.way).map((s) => s.x)) * Math.abs(b);
+      const inStep = (s) => { const at = xs0.map((x) => s.x.findIndex((v) => ok(v) && near(v, x))), o = Object.assign({}, s, { x: xs0 });
         Object.keys(s).forEach((k) => { if (k !== 'x' && Array.isArray(s[k]) && s[k].length === s.x.length) o[k] = at.map((i) => (i >= 0 ? s[k][i] : null)); });
         return o; };
       all = all.map((s) => (s.way ? inStep(s) : s));
     }
     const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
+    // a series that only repeats another of its channel point for point (a sweep's THD+N kept again among its parts) is
+    // drawn and counted once: the caption counts the traces drawn, the cursor reads each once
+    const repeats = (a, b) => a.channel === b.channel && (a.role || 'measured') === (b.role || 'measured') && a.x.every((x, i) => !ok(a.y[i])
+      || b.x.some((bx, j) => ok(bx) && ok(b.y[j]) && Math.abs(bx - x) <= 1e-9 * Math.abs(x) + 1e-12 && Math.abs(b.y[j] - a.y[i]) <= 1e-9 * Math.abs(a.y[i]) + 1e-12));
+    all = all.filter((s, i) => !all.slice(0, i).some((b) => s.y.some(ok) && repeats(s, b)));
     const shown = all.filter((s) => !(s.channel === 'L' || s.channel === 'R') || chOn(s.channel));
     const xs = [], ys = [];
     let spanOnly = false;
@@ -2126,8 +2139,12 @@
       let best = null, bd = Infinity;
       named.forEach((s) => s.x.forEach((xv, i) => { if (!ok(xv) || !ok(s.y[i])) return; const d = Math.abs(M.x.map(xv) - t); if (d < bd) { bd = d; best = xv; } }));
       if (best === null) return null;
-      const parts = [{ t: QA.dacNum(best, xUnit), head: true }];
-      named.slice(0, 6).forEach((s) => {
+      // (each figure to one decimal finer than its axis's ticks, never finer than its unit's step: every value the
+      // cursor reads on one axis to the same place)
+      const dpOf = (A, unit) => { const st = QA.dacStepFor(unit), cap = st === null ? 6 : Math.max(0, -Math.floor(Math.log10(st) + 1e-9)); return Math.min((A.dp || 0) + 1, cap); };
+      const at = (v, A, unit, toward) => QA.fig.fixed(v, dpOf(A, unit), false, toward) + (unit ? (unit === '°' ? '' : ' ') + unit : '');
+      const parts = [{ t: log ? QA.dacNum(best, xUnit) : at(best, x, xUnit), head: true }];
+      named.forEach((s) => {
         let k = -1, kd = Infinity;
         s.x.forEach((xv, i) => { if (ok(xv) && ok(s.y[i]) && Math.abs(xv - best) < kd) { kd = Math.abs(xv - best); k = i; } });
         // the series' name up to its notes in brackets (the window, the averages), its channel, the value
@@ -2136,7 +2153,7 @@
         // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
         const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
         const b = sign ? sign + ' ' : '', toward = sign === '<' ? 'up' : sign === '>' ? 'down' : undefined;
-        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + QA.dacNum(s.y[k], String(s.yUnit || yUnit), false, toward), color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
+        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + at(s.y[k], y, plainU(String(s.yUnit || yUnit)), toward), color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
       });
       return { x: best, parts, fx };
     };
@@ -2210,16 +2227,16 @@
     // grid; the x axis's title sits at the left of the tick row, and a tick figure it would print over is left out
     const xTitleEnd = M.xUnit ? 6 + ctx.measureText(M.xUnit).width + 8 : 0;
     M.x.ticks.forEach((t) => {
-      const xx = Math.round(X(t.v)) + 0.5;
+      const xx = Math.round(X(t.v)) + 0.5, lab = tickText(t, M.xUnit);
       ctx.strokeStyle = css(t.major ? '--grid-major' : '--grid');
       ctx.beginPath(); ctx.moveTo(xx, PAD.t); ctx.lineTo(xx, PAD.t + ph); ctx.stroke();
-      if (t.label && xx - ctx.measureText(t.label).width / 2 >= xTitleEnd) { ctx.fillStyle = css('--text-3'); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(t.label, xx, PAD.t + ph + 7); }
+      if (lab && xx - ctx.measureText(lab).width / 2 >= xTitleEnd) { ctx.fillStyle = css('--text-3'); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(lab, xx, PAD.t + ph + 7); }
     });
     M.y.ticks.forEach((t, i) => {
       const yy = Math.round(Y(t.v)) + 0.5;
       ctx.strokeStyle = css(Math.abs(t.v) < 1e-12 || t.strong ? '--grid-major' : '--grid');
       ctx.beginPath(); ctx.moveTo(PAD.l, yy); ctx.lineTo(PAD.l + pw, yy); ctx.stroke();
-      ctx.fillStyle = css('--text-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(t.label, PAD.l - 8, yy);
+      ctx.fillStyle = css('--text-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(tickText(t, M.y.pct ? '%' : M.yUnit), PAD.l - 8, yy);
     });
     if (M.y2) {
       // a second scale, for the dashed traces: its figures inside the right edge
@@ -2227,7 +2244,7 @@
       M.y2.ticks.forEach((t) => {
         const yy = Math.round(Y(M.y2.to(t.v))) + 0.5;
         if (yy < PAD.t + 8 || yy > PAD.t + ph - 6) return;
-        ctx.fillStyle = css('--text-3'); ctx.fillText(t.label, PAD.l + pw - 7, yy);
+        ctx.fillStyle = css('--text-3'); ctx.fillText(tickText(t, M.y2.unit), PAD.l + pw - 7, yy);
       });
       ctx.textBaseline = 'top'; ctx.fillStyle = css('--text-3'); ctx.fillText(M.y2.unit + ' (dashed)', PAD.l + pw - 2, 2);
     }
@@ -2527,7 +2544,7 @@
       QA.S.ui.snap = save;
       const x = X(px);
       parts.push(`<div style="position: absolute; left: ${x.toFixed(1)}px; top: ${PAD.t}px; height: ${ph}px; border-left: 1px solid var(--accent); opacity: 0.7; pointer-events: none"></div>`);
-      parts.push(`<button type="button" class="pin" data-act="pin-remove" data-n="${n}" style="left: ${x.toFixed(1)}px; top: ${(PAD.t + ph - 22 - (n % 2) * 20).toFixed(1)}px" title="Remove this pin"><b>${n + 1}</b>${c ? ' ' + esc(c.parts.map((p) => p.t).join(' · ')) : ''}</button>`);
+      parts.push(`<button type="button" class="pin" data-act="pin-remove" data-n="${n}" style="left: ${x.toFixed(1)}px; top: ${(PAD.t + ph - 22 - (n % 2) * 20).toFixed(1)}px" title="Remove this pin"><b>${n + 1}</b>${c ? ' ' + esc(c.parts.map((p) => QA.fig.signedLevels(p.t)).join(' · ')) : ''}</button>`);
     });
     // the cursor
     const cur = QA.S.ui.cur;
@@ -2536,8 +2553,12 @@
       if (c) {
         const x = X(c.x);
         parts.push(`<div style="position: absolute; left: ${x.toFixed(1)}px; top: ${PAD.t}px; height: ${ph}px; border-left: 1px dashed var(--text-3); pointer-events: none"></div>`);
-        const tipLeft = Math.min(Math.max(x, 130), box.w - 130);
-        parts.push(`<div class="cursor-tip num" style="left: ${tipLeft.toFixed(1)}px">${c.parts.map((p) => `<span style="color: ${p.head ? 'var(--text)' : 'var(' + p.color + ')'}; font-weight: ${p.head ? 600 : 400}">${esc(QA.minus(p.t))}</span>`).join('')}</div>`);
+        // (kept inside the plot: its width guessed from its words, at most the plot's, centred on the cursor where it
+        // fits; a long one wraps its parts onto a second line, never past the plot's edge)
+        const words = c.parts.map((p) => QA.fig.signedLevels(QA.minus(p.t)));
+        const half = Math.min(words.reduce((a, t) => a + t.length * 6.4 + 10, 20), box.w - 16) / 2;
+        const tipLeft = Math.min(Math.max(x, half + 8), box.w - half - 8);
+        parts.push(`<div class="cursor-tip num" style="left: ${tipLeft.toFixed(1)}px; max-width: ${(box.w - 16).toFixed(0)}px">${c.parts.map((p, i) => `<span style="color: ${p.head ? 'var(--text)' : 'var(' + p.color + ')'}; font-weight: ${p.head ? 600 : 400}">${esc(words[i])}</span>`).join('')}</div>`);
       }
     }
     return parts.join('');
@@ -2760,7 +2781,7 @@
       const one = (A, unit, off, words) => {
         if (!A || !unit || !ok(A.lo) || !ok(A.hi) || !(A.hi > A.lo)) return null;
         const at = (v) => (A.log10 ? Math.pow(10, v) : v - off);
-        const ticks = (A.ticks || []).filter((t) => ok(t.v) && t.v >= A.lo - 1e-9 * Math.abs(A.hi - A.lo) && t.v <= A.hi + 1e-9 * Math.abs(A.hi - A.lo)).map((t) => [at(t.v), t.label || '']);
+        const ticks = (A.ticks || []).filter((t) => ok(t.v) && t.v >= A.lo - 1e-9 * Math.abs(A.hi - A.lo) && t.v <= A.hi + 1e-9 * Math.abs(A.hi - A.lo)).map((t) => [at(t.v), tickText(t, words || unit)]);
         return { lo: at(A.lo), hi: at(A.hi), unit, words: words || unit, ticks, zoomed: !!Mo.zoomed };
       };
       if (!Mo || !Mo.x || !Mo.y) return null;

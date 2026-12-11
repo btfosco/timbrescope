@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from dac import names as NM
 from dac import text as T
 
+from . import figs as FG
 from . import present as PR
 from . import present_sweeps as SW
 
@@ -1211,6 +1212,7 @@ def _cmrr_table(res: Dict[str, Any], pl: str, iec: bool) -> Dict[str, Any]:
         row = [_hz(hz)]
         notes = []
         for g, key in groups:
+            at = len(row)
             for c in chans:
                 g_c = G.get(c) or {}
                 arr = g_c.get(key) or []
@@ -1232,6 +1234,9 @@ def _cmrr_table(res: Dict[str, Any], pl: str, iec: bool) -> Dict[str, Any]:
                     row.append("nothing through")
                 else:
                     row.append(DASH)
+            # (the channels of one reading written to one place: app.figs)
+            vals = [((G.get(c) or {}).get(key) or [None] * (i + 1))[i] if i < len((G.get(c) or {}).get(key) or []) else None for c in chans]
+            row[at:] = FG.pair_texts(row[at:], vals)
         if _ok(hz) and any(abs(a - float(hz)) <= max(1e-3 * float(hz), 0.01) for a in again):
             notes.append("read again")
         row.append("; ".join(notes))

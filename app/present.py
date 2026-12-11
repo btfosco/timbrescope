@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from dac import names as NM
 
+from . import figs as FG
 from . import limits as LM
 from dac import text as T
 
@@ -129,6 +130,7 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
     if out["stopped"] == FLOOR_CANCELLED:             # every step was read: only the floor after them is left out
         out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
+    out["headline"] = headline(out)
     if m in CHECK:                                    # (the check page's verdict line and summary table, first on it)
         from . import present_check as PC
         out["summary"] = PC.summary(out, res, got)
@@ -145,6 +147,49 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
         return _public(out)
     finally:
         _TYPED_NOW.reset(token)
+
+
+DASH = "—"
+HEADLINE_CARDS = 2                                  # the cards a run's line in the history strip names, at most
+HEADLINE_FIRST = {"thd": ("thdn",)}                 # the card it names first on a page, beside the one the limit grades
+
+
+def _fig_text(c: Dict[str, Any]) -> str:
+    """A cell's figure as its card writes it (present.js cellHtml): its text, a space after its bound, its unit after it
+    where the text lacks it, a figure of nought unsigned."""
+    t = re.sub(r"(^|[\s(<>])[−-](0(?:\.0+)?)(?![\d.])", r"\1\2", str((c or {}).get("text") or DASH))
+    t = re.sub(r"^([<>≥≤])(?=\S)", r"\1 ", t)
+    u = (c or {}).get("unit") or ""
+    if u and t != DASH and u not in t and (c or {}).get("kind") not in ("dac", "word", "count"):
+        t += ("" if u == "°" else " ") + u
+    return t
+
+
+def headline(out: Dict[str, Any]) -> Dict[str, str]:
+    """The run's line in the history strip, made from its cards as the page shows them (never the summary the run
+    stored, which stays as it was): the first HEADLINE_CARDS cards that hold a figure (the one the limit grades and the
+    page's chief reading, HEADLINE_FIRST, ahead of the rest), each its name and its figure per channel, one figure where the channels read alike to the digits shown ("THD+N: −116 dB · Dynamic range: L 117 dB,
+    R 116 dB"); empty where no card holds one."""
+    none = {x.get("id") for x in out.get("missing") or []}
+    first = {out.get("gradeFigure") or (out.get("grade") or {}).get("figure")} | set(HEADLINE_FIRST.get(out.get("measurement"), ()))
+    cards = sorted((f for f in out.get("figures") or [] if f.get("card") and f.get("id") not in none and not f.get("count")),
+                   key=lambda f: (f.get("id") not in first, f.get("order") or 0))
+    said = []
+    for f in cards:
+        per = {k: c for k, c in (f.get("per") or {}).items() if isinstance(c, dict)}
+        texts = {k: _fig_text(c) for k, c in per.items()}
+        if not texts or all(t == DASH for t in texts.values()):
+            continue
+        if len(texts) == 1 and set(texts) <= {"L", "R"}:
+            fig = " ".join(next(iter(texts.items())))       # (one channel played: which, with its figure)
+        elif len(set(texts.values())) == 1:
+            fig = next(iter(texts.values()))
+        else:
+            fig = ", ".join(f"{k} {t}" for k, t in texts.items())
+        said.append(f"{f.get('name')}: {fig}")
+        if len(said) >= HEADLINE_CARDS:
+            break
+    return {"text": " · ".join(said)}
 
 
 # A person's own words and the names of the run inside a sentence the program made: set aside before any rule runs
@@ -363,11 +408,44 @@ _LIMITED_SAID = re.compile(r" \([LR]\) is limited by the (?:analyzer|test signal
 _BY_METHOD = re.compile(r"\s*\(by the method of AES17[^()]*\)")
 
 
+def _signed_public(text: str) -> str:
+    """public(), then every level written in the line given its sign (app.figs: "7.73 dBV" reads "+7.73 dBV")."""
+    return FG.signed_levels(public(text))
+
+
+# a table's column of figures whose unit is named only over it ("Level, dBV", "Level (dBV)")
+_LEVEL_HEAD = re.compile(r"(?:^|[,(]\s?)(%s)\)?$" % "|".join(re.escape(u) for u in FG.LEVEL_UNITS))
+
+
+def _signed_columns(d: Dict[str, Any]) -> None:
+    """A table's columns of levels whose cells are bare figures, their unit in the header or the group over it: each
+    figure signed (app.figs), in place."""
+    head, rows = d.get("head"), d.get("rows")
+    if not isinstance(head, list) or not isinstance(rows, list):
+        return
+    over: List[str] = []
+    for g in d.get("top") or []:
+        if isinstance(g, (list, tuple)) and len(g) == 2 and isinstance(g[1], int):
+            over += [str(g[0] or "")] * g[1]
+    cols = [i for i, h in enumerate(head) if _LEVEL_HEAD.search(str(h or "")) or (i < len(over) and _LEVEL_HEAD.search(over[i]))]
+    for r in rows:
+        if isinstance(r, list):
+            for i in cols:
+                if i < len(r) and isinstance(r[i], str):
+                    r[i] = FG.signed(r[i])
+
+
 def _public(v: Any, key: str = "") -> Any:
     if isinstance(v, str):
-        return v if key in _KEEP else _set_aside(v, public)
+        return v if key in _KEEP else _set_aside(v, _signed_public)
     if isinstance(v, dict):
-        return {k: (x if k in _TYPED_KEYS or k == "typed" else _public(x, k)) for k, x in v.items()}
+        out = {k: (x if k in _TYPED_KEYS or k == "typed" else _public(x, k)) for k, x in v.items()}
+        # a level carries its sign always (app.figs): a figure's text whose unit is beside it, and a table's column of
+        # levels whose unit is over it
+        if isinstance(out.get("text"), str) and FG.is_level(out.get("unit")):
+            out["text"] = FG.signed(out["text"])
+        _signed_columns(out)
+        return out
     if isinstance(v, list):
         if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
             return [v[0]] + list(v[1:])                # (a row of a person's words: as written)
@@ -440,6 +518,7 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
     """A figure: the card's standing and reason are the weaker channel's (each channel's own in its cell). Its detail
     is not its own: the window shows the figure's tile, or its rows of the record (a DAC run's `record` by key)."""
     cells = [c for c in per.values() if c]
+    FG.pair(cells)                                   # (the channels of one reading written to one place: app.figs)
     # the weaker channel; between equals, the one that carries the range its own lies in
     weak = min(cells, key=lambda c: (_rank(c.get("standing")), not c.get("vectorRange"))) if cells else {}
     why = weak.get("why", "")
@@ -452,6 +531,29 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------
+
+def _level_in_units(lv: float, res: Dict[str, Any], got: Dict[str, Any], eg: float, clipped: bool) -> Dict[str, Any]:
+    """Level & distortion's level in the Display panel's units (dBu, V, dBr, W: as the Signal generator's card writes it,
+    app.present_analog2), the external gain already taken off (`lv`), its dBV beside it; a clipped one what it was at
+    least, in both forms."""
+    from . import present_analog2 as A2
+    C = res.get("channels") or {}
+    left = (C.get("L") or {}).get("level")
+    # (dBr against the left channel's level: the left channel's referred as this one is)
+    ref_res = dict(res, channels=dict(C, L=dict(C.get("L") or {}, level=float(left) - eg))) if _ok(left) else res
+    cl = A2._level_in_units(float(lv), ref_res, dict(got, extGain=0.0))
+    shown, alt_shown, against_left = cl.pop("shown", None), cl.pop("altShown", None), cl.pop("againstLeft", False)
+    if clipped and cl.get("value") is not None and _ok(shown):
+        if against_left:
+            cl.update(standing="clipped", why="against the left channel's level, itself clipped")
+        else:
+            cl.update(text=">" + A2._away(cl["text"], float(shown), False).lstrip(), bound=">", standing="clipped",
+                      why="at least: " + CLIPPED_WHY,
+                      alt=("> " + A2._away(cl["alt"], float(alt_shown), False)) if cl.get("alt") and _ok(alt_shown) else "")
+    elif clipped:
+        cl.update(standing="clipped", why=CLIPPED_WHY)
+    return cl
+
 
 def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     C = res.get("channels") or {}
@@ -526,11 +628,14 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     # Level: less the external gain the page draws this run with (extGainShown: the spectrum, Bands, Detail, the headline
     # and the readings take the same off)
     eg = float(got.get("extGainShown") or 0.0) if _ok(got.get("extGainShown")) else 0.0
+    units = str(got.get("units") or "dBV")
     per = {}
     for c in "LR":
         x = C.get(c) or {}
         lv = x["level"] - eg if _ok(x.get("level")) else None
-        if clipped and lv is not None:
+        if lv is not None and units != "dBV":
+            per[c] = _level_in_units(lv, res, got, eg, clipped)
+        elif clipped and lv is not None:
             per[c] = cell(lv, ">" + _m(_outward(lv, 3, False), 3), "dBV", "level", bound=">", standing="clipped",
                           why="at least: " + CLIPPED_WHY)
         elif lv is not None:

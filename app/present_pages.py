@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from dac import names as NM
 from dac import text as T
 
+from . import figs as FG
 from . import present as PR
 from . import present_sweeps as SW
 
@@ -1488,47 +1489,14 @@ def _same_place_row(texts: List[str], values: List[Any]) -> List[str]:
 
 
 def _same_place(f: Dict[str, Any]) -> None:
-    """The channels of one card read to the same place ("< −91.1" beside "< −91.0", "48.9 kHz" beside "50.0 kHz"): each
-    to the larger count of decimals, a bound rounded outward (a "<" up, a ">" down), the rest to nearest. Its value
-    stays the run's."""
-    cells = [c for c in (f.get("per") or {}).values() if isinstance(c, dict) and _ok(c.get("value"))]
-    got = [(c, _NUM_TEXT.match(str(c.get("text") or ""))) for c in cells]
-    if len(got) < 2 or not all(g for _, g in got) or len({g.group(5) for _, g in got}) != 1 or len({g.group(1) for _, g in got}) != 1:
-        return
-    dps = [len(g.group(4) or "") for _, g in got]
-    dp = max(dps)
-    if len(set(dps)) < 2:
-        return
-    for c, g in got:
-        shown = float(g.group(3)) * (-1.0 if g.group(2) in ("−", "-") else 1.0)
-        v = float(c["value"])
-        scale = shown / v if v else 1.0                  # (a text in another unit than its value: ps of a value in ns)
-        scale = 10.0 ** round(math.log10(abs(scale))) if scale else 1.0
-        x = v * scale * 10 ** dp
-        b = (g.group(1) or "").strip()
-        x = (math.ceil(x - 1e-9) if b == "<" else math.floor(x + 1e-9) if b == ">" else round(x)) / 10 ** dp
-        num = f"{abs(x):.{dp}f}"
-        c["text"] = (g.group(1) or "") + (MINUS if x < 0 else "") + num + g.group(5)
+    """The channels of one card written to one place ("< −91.1" beside "< −91.0", "48.9 kHz" beside "50.0 kHz"): the one
+    rule, app.figs.pair. Its value stays the run's."""
+    FG.pair([c for c in (f.get("per") or {}).values() if isinstance(c, dict)])
 
 
 def _same_decimals(f: Dict[str, Any]) -> None:
-    """One number of decimals to a figure: the channels' texts of one unit, where they differ ("−0.04 dB" beside
-    "0.035 dB"), each to the larger count of decimals (a bound keeps its own, rounded outward)."""
-    cells = [c for c in (f.get("per") or {}).values() if isinstance(c, dict) and _ok(c.get("value")) and not c.get("bound")
-             and c.get("kind") in ("dac", "db") and re.match(r"^[+−-]?\d", str(c.get("text") or ""))]
-    if len(cells) < 2:
-        return
-    dps = []
-    for c in cells:
-        mm = re.match(r"^[+−-]?\d+(?:\.(\d+))?", str(c["text"]))
-        dps.append(len(mm.group(1) or "") if mm else 0)
-    if len(set(dps)) < 2:
-        return
-    dp = max(dps)
-    for c in cells:
-        mm = re.match(r"^([+−-]?\d+(?:\.\d+)?)(.*)$", str(c["text"]))
-        signed = str(c["text"]).startswith("+")
-        c["text"] = (_sg if signed else _m)(float(c["value"]), dp) + (mm.group(2) if mm else "")
+    """One number of decimals to a figure ("−0.04 dB" beside "0.035 dB"): the same rule, app.figs.pair."""
+    _same_place(f)
 
 
 def _dac_readings_of(res: Dict[str, Any], prefix: str) -> List[Dict[str, Any]]:

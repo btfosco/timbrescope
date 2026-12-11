@@ -495,7 +495,8 @@ def test_each_channel_s_frequency_in_its_own_unit_and_none_where_no_tone_played(
     R = r["results"]["channels"]["R"]
     R["hz"] = dict(r["results"]["channels"]["L"]["hz"], mean=997.413, span=0.5)
     f = _fig(pres("an_trend", r), "hz")
-    assert _cell(f, "R")["text"].startswith("997.413") and "kHz" not in _cell(f, "R")["text"]
+    # (in Hz, never kHz; to the place of the larger channel since 0.18.1, app.figs: "997.41" beside "1000.49")
+    assert _cell(f, "R")["text"] == "997.41 Hz" and _cell(f, "L")["text"] == "1000.49 Hz"
     r = rec("an_trend")
     r["results"]["channelsPlayed"] = "L"
     for k in ("hz", "thdn"):

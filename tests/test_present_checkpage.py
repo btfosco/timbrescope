@@ -205,7 +205,8 @@ def test_an_older_record_s_figures_come_from_its_record_and_channels_as_the_old_
     p = pres(r=_planted())
     by = {f["id"]: f for f in p["figures"]}
     assert by["l1Dbfs"]["per"]["LR"]["text"] == "−0.5 dBFS"
-    assert {c: x["text"] for c, x in by["l2V"]["per"].items()} == {"L": "1.99 V", "R": "2 V"}
+    # (the two channels written to one place since 0.18.1, app.figs: "2 V" beside "1.99 V" reads "2.00 V")
+    assert {c: x["text"] for c, x in by["l2V"]["per"].items()} == {"L": "1.99 V", "R": "2.00 V"}
     fs = by["#fullScale"]["per"]
     assert fs["L"]["value"] == pytest.approx(10 ** (6.02 / 20)) and fs["L"]["alt"].startswith("+6.02 dBV")
     assert by["compressionFs"]["per"]["L"]["text"] == "−0.04 dB" and "R" not in by["compressionFs"]["per"]

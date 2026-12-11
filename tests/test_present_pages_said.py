@@ -355,19 +355,20 @@ def test_the_one_percent_output_is_in_the_drive_s_unit_and_its_two_ends_never_al
     c = _cell(_fig(present(r), "at1pct"), "L")
     # (the closing patch: the ends told apart with the figures it takes, the unit said with them, for V, W and dBV)
     assert c["text"] == "1.320 to 1.324 V", c                  # (its unit in its text: a range has no value of its own)
-    assert c["alt"] == "2.41 to 2.44 dBV"                       # (two decimals where one would make both ends alike)
+    # (two decimals where one would make both ends alike; each level signed since 0.18.1, app.figs)
+    assert c["alt"] == "+2.41 to +2.44 dBV"
     r["results"]["drive"] = {"unit": "W"}
     c = _cell(_fig(present(r), "at1pct"), "L")
     assert c["text"] == "220 to 221 mW", c
     r["results"]["drive"] = {}
     for ch in r["results"]["channels"].values():
         ch.update(levelAt1pct={"between": [{"dbv": 2.41}, {"dbv": 2.414}]})
-    assert _cell(_fig(present(r), "at1pct"), "L")["text"] == "2.410 to 2.414 dBV"
+    assert _cell(_fig(present(r), "at1pct"), "L")["text"] == "+2.410 to +2.414 dBV"      # (each level signed: app.figs)
     r["results"]["drive"] = {"unit": "W"}
     for ch in r["results"]["channels"].values():
         ch.update(levelAt1pct={"dbv": 2.4, "volts": 1.32, "watts": 0.218, "refined": True})
     c = _cell(_fig(present(r), "at1pct"), "L")
-    assert c["unit"] == "mW" and c["text"] == "218" and c["alt"] == "2.4 dBV"
+    assert c["unit"] == "mW" and c["text"] == "218" and c["alt"] == "+2.4 dBV"
 
 
 def test_the_multitone_figures_the_tiles_gave_are_all_given():
@@ -451,7 +452,7 @@ def test_the_trend_s_frequency_card_gives_each_channel_its_own_unit_and_none_whe
     R = r["results"]["channels"]["R"]
     R["hz"] = dict(r["results"]["channels"]["L"]["hz"], mean=997.413, span=0.5)
     c = _fig(present(r), "hz")["per"]["R"]
-    assert c["text"].startswith("997.413") and "kHz" not in c["text"]
+    assert c["text"] == "997.41 Hz"            # (never kHz; to the place of the larger channel since 0.18.1, app.figs)
 
 
 # -- a DAC run: one count, one scheme of names, what a reading sums, a range a range, said once -----------------------------

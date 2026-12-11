@@ -57,7 +57,8 @@ window.QA = (() => {
 
   // -- formatting ---------------------------------------------------------------------------------------------------------
   QA.m = (v, dp) => { if (v === null || v === undefined || !isFinite(v)) return '—'; let t = Number(v).toFixed(dp); if (/^-0(\.0*)?$/.test(t)) t = t.slice(1); return t.charAt(0) === '-' ? '−' + t.slice(1) : t; };
-  QA.sg = (v, dp) => (v === null || v === undefined || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + QA.m(v, dp));
+  // (a "+" before a figure above nought once rounded: nought is "0.000", never "+0.000")
+  QA.sg = (v, dp) => { if (v === null || v === undefined || !isFinite(v)) return '—'; const t = QA.m(v, dp); return (v > 0 && !/^[0.]+$/.test(t) ? '+' : '') + t; };
   // What a level sweep is drawn against: 'gen' (dBV at the device), 'dbv' (dBV out), 'V' or 'W' (log). As set: the way
   // the levels were set. Watts without a load fall back to volts.
   QA.tvlAxis = (res, choice) => {
@@ -248,8 +249,134 @@ window.QA = (() => {
     if (+t === 0) return '0';
     return (v < 0 ? '−' : signed ? '+' : '') + t;
   };
+  // One way to write a figure: app.figs, line for line (tests/test_figs.py runs one table of cases through both).
+  // A level (dBV, dBu, dBFS ...) carries its sign always, nought none; the channels of one reading are written to the
+  // place of the larger: its prefix, and the place its significant figures reach (as many as the pair's most, three at
+  // least, never finer than 0.001 dB), a bound
+  // rounded outward; where the smaller would read nought there, a reading stands beside a bound, or a figure cannot be
+  // written again from its value, each keeps its own.
+  QA.fig = (() => {
+    const F = {};
+    F.LEVEL_UNITS = ['dBV', 'dBu', 'dBFS', 'dBr', 'dBW', 'dBqps', 'dB SA-CD', 'dBm'];
+    F.PREFIXES = { p: 1e-12, n: 1e-9, 'µ': 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6 };
+    const PREFIXED = ['V', 'W', 'Ω', 's', 'Hz', 'A', 'F', 'H'];
+    const FIGURE = /^([<>≥≤]\s?)?([+−-]?)(\d+(?:\.(\d+))?)([\s\S]*)$/;
+    const ok = (v) => typeof v === 'number' && isFinite(v);
+    F.isLevel = (unit) => { const u = String(unit || '').trim(); return F.LEVEL_UNITS.some((x) => u === x || u.indexOf(x + ' ') === 0); };
+    F.rounded = (v, dp, toward) => {
+      const a = Math.abs(v);
+      let t = roundText(a, dp);
+      if (t === null) t = a.toFixed(dp);
+      let near = (v < 0 ? -1 : 1) * +t;
+      if (toward && near !== v) {
+        const q = Math.pow(10, -dp);
+        if (toward === 'up' && near < v) near += q;
+        if (toward === 'down' && near > v) near -= q;
+      }
+      return near;
+    };
+    F.fixed = (v, dp, signed, toward) => {
+      if (!ok(v)) return '—';
+      dp = Math.max(dp | 0, 0);
+      const x = F.rounded(+v, dp, toward), t = Math.abs(x).toFixed(dp);
+      if (+t === 0) return t;
+      return (x < 0 ? '−' : signed ? '+' : '') + t;
+    };
+    F.level = (v, dp, toward) => F.fixed(v, dp, true, toward);
+    F.signed = (text) => { const m = FIGURE.exec(String(text)); if (!m || m[2] || +m[3] === 0) return text; return (m[1] || '') + '+' + String(text).slice((m[1] || '').length); };
+    const UNITS_RX = F.LEVEL_UNITS.map((u) => u.replace(/[-]/g, '\\-')).join('|');
+    // (a level's figure: before its unit, or before " to " and the other end of a range in that unit)
+    const LEVEL_IN_TEXT = new RegExp('(^|[^\\w.+−-])(\\d+(?:\\.\\d+)?)(?=\\s(?:' + UNITS_RX + ')\\b|\\sto\\s[+−-]?\\d+(?:\\.\\d+)?\\s(?:' + UNITS_RX + ')\\b)', 'g');
+    F.signedLevels = (text) => String(text).replace(LEVEL_IN_TEXT, (all, pre, n) => pre + (+n === 0 ? n : '+' + n));
+    const splitUnit = (unit) => {
+      const u = String(unit || '').trim();
+      if (PREFIXED.indexOf(u) >= 0) return ['', u];
+      if (u.length >= 2 && Object.prototype.hasOwnProperty.call(F.PREFIXES, u.charAt(0)) && PREFIXED.indexOf(u.slice(1)) >= 0) return [u.charAt(0), u.slice(1)];
+      return null;
+    };
+    F.parse = (text, unit) => {
+      const m = FIGURE.exec(String(text === null || text === undefined ? '' : text));
+      if (!m) return null;
+      const rest = m[5], inner = rest.trim() ? /^(\s?)([^\s(;,]+)([\s\S]*)$/.exec(rest) : null;
+      const own = !!inner && (inner[2] === '%' || !!splitUnit(inner[2]) || /^(dB|ppm)/.test(inner[2]));
+      return { bound: m[1] || '', sign: m[2], num: +m[3] * (m[2] === '−' || m[2] === '-' ? -1 : 1), dp: (m[4] || '').length, digits: m[3],
+        unit: own ? inner[2] : String(unit || ''), gap: own ? inner[1] : '', tail: own ? inner[3] : rest, own };
+    };
+    const shownOf = (value, p, shown) => {
+      let x;
+      if (ok(shown)) x = +shown;
+      else if (ok(value) && value !== 0) { const r = p.num ? p.num / value : 1, k = r ? Math.pow(10, Math.round(Math.log10(Math.abs(r)))) : 1; x = value * k; } else if (ok(value)) x = 0;
+      else return null;
+      const half = 0.5 * Math.pow(10, -p.dp) + 1e-9 * Math.max(1, Math.abs(p.num));
+      return Math.abs(x - p.num) <= (p.bound ? 2 * half : half) ? x : null;
+    };
+    const lg = (k) => Math.round(Math.log10(k));
+    const digitsOf = (p) => String(p.digits).replace('.', '').replace(/^0+/, '').length;
+    F.SIG_LEAST = 3;
+    F.DB_DECIMALS = 3;
+    const placeOf = (nums, digits, unit) => {
+      const big = Math.max.apply(null, nums.map(Math.abs));
+      if (big === 0) return null;
+      const n = Math.max(Math.max.apply(null, digits), F.SIG_LEAST);
+      let dp = Math.max(0, n - 1 - Math.floor(Math.log10(big) + 1e-12));
+      if (/^dB/.test(String(unit || ''))) dp = Math.min(dp, F.DB_DECIMALS);
+      if (dp > 12 || nums.some((x) => x !== 0 && Math.abs(x) < 0.5 * Math.pow(10, -dp))) return null;
+      return dp;
+    };
+    const fac = (u) => F.PREFIXES[(splitUnit(u) || [''])[0]];
+    F.pair = (cells) => {
+      const got = [];
+      (cells || []).forEach((c) => {
+        if (!c || typeof c !== 'object') return;
+        const p = F.parse(c.text, c.unit || ''); if (!p) return;
+        const x = shownOf(c.value, p, c.shown); if (x === null) return;
+        got.push([c, p, x]);
+      });
+      if (got.length < 2 || new Set(got.map((g) => g[1].bound.trim())).size > 1) return;
+      const units = Array.from(new Set(got.map((g) => g[1].unit)));
+      if (units.length > 1) { const sp = units.map(splitUnit); if (sp.some((s) => !s) || new Set(sp.map((s) => s[1])).size !== 1) return; }
+      if (units.length === 1 && new Set(got.map((g) => g[1].dp)).size === 1) return;
+      const big = got.reduce((a, g) => (Math.abs(g[1].num) * fac(g[1].unit) > Math.abs(a[1].num) * fac(a[1].unit) ? g : a));
+      const toU = big[1].unit;
+      const plan = got.map(([c, p, x]) => [c, p, x * fac(p.unit) / fac(toU), p.num * fac(p.unit) / fac(toU)]);
+      const dp = placeOf(plan.map((q) => q[3]), got.map((g) => digitsOf(g[1])), toU);
+      if (dp === null) return;
+      plan.forEach(([c, p, x]) => {
+        const b = p.bound.trim(), toward = b === '<' ? 'up' : b === '>' ? 'down' : undefined;
+        c.text = p.bound + F.fixed(x, dp, p.sign === '+' || F.isLevel(toU), toward) + (p.own ? p.gap + toU : '') + p.tail;
+        if (!p.own && c.unit && c.unit !== toU) c.unit = toU;
+      });
+    };
+    F.pairTexts = (texts, values, bounds) => { const cells = texts.map((t, i) => ({ text: t, value: values[i], bound: (bounds || [])[i] })); F.pair(cells); return cells.map((c) => c.text); };
+    F.differ = (a, b) => {
+      const pa = F.parse(a, ''), pb = F.parse(b, '');
+      if (!pa || !pb || pa.bound.trim() !== pb.bound.trim()) return false;
+      const sa = splitUnit(pa.unit), sb = splitUnit(pb.unit);
+      if (pa.unit !== pb.unit && (!sa || !sb || sa[1] !== sb[1])) return false;
+      if (pa.unit === pb.unit && pa.dp === pb.dp) return false;
+      const fa = F.PREFIXES[(sa || [''])[0]], fb = F.PREFIXES[(sb || [''])[0]], to = Math.abs(pa.num) * fa >= Math.abs(pb.num) * fb ? fa : fb;
+      const dp = placeOf([pa.num * fa / to, pb.num * fb / to], [digitsOf(pa), digitsOf(pb)], pa.unit);
+      if (dp === null) return false;
+      return pa.unit !== pb.unit || pa.dp !== dp || pb.dp !== dp;
+    };
+    return F;
+  })();
   QA.dbuOf = (volts) => (volts > 0 ? 20 * Math.log10(volts / Math.sqrt(0.6)) : NaN);     // 0 dBu: 0.775 V RMS, a milliwatt in 600 Ω; a D/A output in dBu as [AES17 5.5.2, Table 4] recommends
   const finite = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
+  // Two lists of a sweep's steps (a crosstalk sweep's two directions) as one: the tolerance within which two of their
+  // frequencies are one step, from the sweep's own spacing (a quarter of its closest two steps, 0.2 % to 1 %), and the
+  // steps of both, each once (app.present_sweeps.step_tol and steps_of, the same rule)
+  QA.stepTol = (lists) => {
+    let r = Infinity;
+    (lists || []).forEach((xs) => { const v = (xs || []).filter((x) => finite(x) && x > 0).map(Number).sort((a, b) => a - b); for (let i = 1; i < v.length; i++) if (v[i] > v[i - 1]) r = Math.min(r, v[i] / v[i - 1] - 1); });
+    return Math.max(2e-3, Math.min(0.01, r / 4));
+  };
+  QA.stepsOf = (lists) => {
+    const tol = QA.stepTol(lists), out = [];
+    (lists || []).reduce((a, xs) => a.concat((xs || []).filter((x) => finite(x)).map(Number)), []).sort((a, b) => a - b)
+      .forEach((x) => { if (!out.length || Math.abs(x - out[out.length - 1]) > tol * Math.abs(out[out.length - 1])) out.push(x); });
+    return out;
+  };
   // A DAC's full-scale output, volts RMS of a full-scale sine [design 9.1; AES17 3.12.1]: from the gain its check
   // measured (the −20 dBFS tone's output scaled up 20 dB, in dB(V/FS)) where there is one, else L2 raised by L1's
   // distance under 0 dBFS, which carries whatever compression L1 was found by [AES17 6.2.1] and so is said as such (from 'L1 and L2', L2 the

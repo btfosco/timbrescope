@@ -368,7 +368,8 @@ def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
         close = [a is not None and db is not None and a < THREE_TIMES_DB for a, db in zip(raw, x.get("db") or [])]
         near = sum(1 for c, b in zip(close, bound) if c and b is False)
         could = sum(1 for c, b in zip(close, bound) if c and b)
-        dirs[d] = {"own": owns, "ownBound": bound, "above": above, "analyzers": near, "couldBe": could,
+        dirs[d] = {"own": owns, "ownBound": bound, "above": above, "aboveRaw": [None if v is None else float(v) for v in raw],
+                   "analyzers": near, "couldBe": could,
                    "counted": sum(1 for v in (x.get("db") or []) if v is not None)}
         w = x.get("worst")
         if w and w.get("hz") is not None and w.get("db") is not None and covers(own["f"], float(w["hz"]), vals=own_vals):

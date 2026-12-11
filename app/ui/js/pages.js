@@ -239,6 +239,7 @@
     };
     let shownMeas = 0;
     const meas = (id, title, sub) => {
+      sub = QA.fig.signedLevels(sub);
       const s = status(id);
       const hit = found(id, title, sub);
       if (hit === null) return '';
@@ -438,8 +439,9 @@
     const notes = [];
     let chain = '';
     if (QA.isMeas(page)) {
-      sub = runLine(page);
-      chain = chainLine(page);
+      // (every level in the two lines with its sign, as every level the window writes: QA.fig)
+      sub = QA.fig.signedLevels(runLine(page));
+      chain = QA.fig.signedLevels(chainLine(page));
       // (what changed since the run on show is said in the settings column: its first line, and each changed row)
       const ch = st.changes[page] || { run: [], applied: [] };
       const byRecipe = (list) => list.map((c) => c.recipe).filter((v, i, a) => v && a.indexOf(v) === i);
@@ -997,7 +999,10 @@
             const at = groups.find((x) => x[0] === w); if (at) at[1].push(name); else groups.push([w, [name]]); }); });
         return m[1] + groups.map((x) => (x[0] ? x[0] + ': ' : '') + x[1].join(', ')).join('; ') + m[3];
       };
-      const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || asPage((pr.results && pr.results.summary) || '')) : (r.summary || ''));
+      // (the run on show: its line made from its cards as the page shows them now, the presentation's headline, never the
+      // summary it stored, which stays as it was; the check page's its verdict line; a run with neither its stored line)
+      const hl = pr && pr.present && pr.present.headline && pr.present.headline.text;
+      const summary = words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || hl || asPage((pr.results && pr.results.summary) || '')) : (r.summary || ''));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and

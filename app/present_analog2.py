@@ -522,19 +522,24 @@ def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _steps_table(res: Dict[str, Any]) -> Dict[str, Any]:
-    """Each level the search played a row: the generator's level, then each channel's output and its distortion."""
+    """Each level the search played a row: the generator's level, then each channel's output and its distortion; a
+    channel the search did not play has no column (never a column of dashes), and the title says which one played."""
     key = "thdn" if res.get("metric", "THD+N") == "THD+N" else "thd"
     name = "THD+N" if key == "thdn" else "THD"
+    played = [c for c in "LR" if c in _played(res)] or ["L", "R"]
     rows = []
     for st in res.get("steps") or []:
-        r = [SW._dbv(st.get("dbv"))]
-        for c in "LR":
+        outs, dist = [], []
+        for c in played:
             x = st.get(c) if isinstance(st.get(c), dict) else {}
-            r += [SW._dbv(x.get("level")), SW._db(x.get(key), 1)]
-        r.append("input clipped" if st.get("overloaded") else "")
-        rows.append(r)
-    return {"id": "steps", "title": "The levels tried, one by one", "head": ["Generator", "L", "R", "L", "R", "Note"],
-            "top": [["", 1], ["Output", 2], [name, 2], ["", 1]], "numeric": [1, 2, 3, 4], "rows": [[r[0], r[1], r[3], r[2], r[4], r[5]] for r in rows],
+            outs.append(SW._dbv(x.get("level")))
+            dist.append(SW._db(x.get(key), 1))
+        rows.append([SW._dbv(st.get("dbv"))] + outs + dist + ["input clipped" if st.get("overloaded") else ""])
+    n = len(played)
+    one = {"L": "the left channel", "R": "the right channel"}.get(played[0], "") if n == 1 else ""
+    return {"id": "steps", "title": "The levels tried, one by one" + (f", {one} played alone" if one else ""),
+            "head": ["Generator"] + played + played + ["Note"],
+            "top": [["", 1], ["Output", n], [name, n], ["", 1]], "numeric": list(range(1, 2 * n + 1)), "rows": rows,
             "empty": "No level was played."}
 
 

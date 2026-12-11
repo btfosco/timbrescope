@@ -1,0 +1,58 @@
+"""The window's readability check (QA.unreadable) in a rendering browser (tests/browser.py) has the class "a pair of
+channels written to two places": a Level & distortion run whose input clipped (its level and watts bounds, the pair the
+owner saw as "> 0.741 W" beside "> 0.74 W") reads clean, and a card and a table row planted with a pair written to two
+places are each caught."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from browser import Browser, need_browser, serve_run  # noqa: E402
+
+pytestmark = need_browser
+HERE = Path(__file__).resolve().parent / "fixtures" / "present"
+READY = "!!(window.QA && QA.S && QA.S.results && QA.S.results.thd && document.querySelector('#tiles .pc'))"
+PLANT = r"""
+(function () {
+  var box = document.getElementById('tiles');
+  var card = document.createElement('div');
+  card.className = 'pc'; card.setAttribute('data-fig', 'planted');
+  card.innerHTML = '<div class="tile-head"><span class="pc-name">Planted</span></div><div class="pc-figs">'
+    + '<div class="trow"><span class="ch l">L</span><span class="tfig nw"><span class="tval num">0.000007</span><span class="tunit">%</span></span></div>'
+    + '<div class="trow"><span class="ch r">R</span><span class="tfig nw"><span class="tval num">0.0000074</span><span class="tunit">%</span></span></div></div>';
+  box.appendChild(card);
+  var t = document.createElement('table');
+  t.className = 'dt';
+  t.innerHTML = '<thead><tr><th>Reading</th><th>L</th><th>R</th></tr></thead><tbody><tr><th>Planted row</th><td>&lt; −92 dBc</td><td>&lt; −90.9 dBc</td></tr></tbody>';
+  box.appendChild(t);
+  return true;
+})()
+"""
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+    rec = json.loads((HERE / "analogue_thd_clipped.json").read_text(encoding="utf-8"))
+    ctl, srv = serve_run(tmp_path_factory.mktemp("served"), rec)
+    yield ctl, srv
+    ctl.shutdown()
+    srv.stop()
+
+
+def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tmp_path, served):
+    ctl, srv = served
+    with Browser(tmp_path) as b:
+        out = b.run(srv.url + "/", 1440, 900, READY, [{"wait": 600}, {"eval": "QA.pairsApart()"},
+                                                     {"eval": "Array.prototype.map.call(document.querySelectorAll('#tiles .pc .tval'), function (x) { return x.textContent; })"},
+                                                     {"eval": PLANT}, {"wait": 100}, {"eval": "QA.unreadable()"}])
+    clean, figs, bad = out[1], out[2], out[-1]
+    assert clean == [], clean
+    assert any(v.startswith(">") for v in figs), figs                 # (the clipped run's bounds are on the page)
+    pairs = [x for x in bad if x.startswith("a pair written to two places")]
+    assert any("“0.000007 %” beside “0.0000074 %”" in x for x in pairs), bad
+    assert any("“< −92 dBc” beside “< −90.9 dBc”" in x for x in pairs), bad

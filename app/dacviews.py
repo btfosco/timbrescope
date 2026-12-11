@@ -53,6 +53,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from dac import standing as S
 from dac import text as T
 
+from . import figs as FG
 from . import words as W
 
 # Standings (dac.model.STANDINGS) as the cell prints them beside the figure [design 11.2, 12.7]. An interval is printed
@@ -371,8 +372,10 @@ def _rows_of(readings: Sequence[dict], levels: _Levels) -> List[List[str]]:
         if "" in chans:
             rows.append([lab, cell(chans[""], levels), ""])
         else:
-            rows.append([lab] + [cell(chans[c], levels) if c in chans else T.dash("not read on this channel")
-                                 for c in ("L", "R")])
+            cs = [{"text": cell(chans[c], levels), "value": None if _is_dash(chans[c]) else _finite(chans[c].get("value"))}
+                  if c in chans else {"text": T.dash("not read on this channel"), "value": None} for c in ("L", "R")]
+            FG.pair(cs)                                  # (the two channels written to one place: app.figs)
+            rows.append([lab] + [x["text"] for x in cs])
         deps: Dict[str, List[str]] = {}
         for r in rs:
             for d in r.get("departures") or ():
@@ -1361,17 +1364,52 @@ def headline(res: dict) -> Optional[dict]:
     return {"text": text, "good": ""}
 
 
+FULL_XTALK_VIEW = "crosstalk-full"
+_FULL_XTALK_KEY = re.compile(r"^crosstalkFull:(\d+(?:\.\d+)?)$")
+
+
+def full_crosstalk_view(res: Optional[dict]) -> Optional[dict]:
+    """A crosstalk sweep's readings at full level, at the tone (crosstalkFull:<Hz>), as a view of their own: a curve each
+    channel that heard them, a bound ringed as every bound is (its sign in `bounds`), drawn from the readings the run
+    kept (nothing stored changes); None where the run read none."""
+    by: Dict[str, List[Tuple[float, dict]]] = {}
+    for result in _results(res):
+        for r in _readings(result):
+            m = _FULL_XTALK_KEY.match(str(r.get("key") or ""))
+            if m and r.get("channel") in ("L", "R"):
+                by.setdefault(str(r["channel"]), []).append((float(m.group(1)), r))
+    if not by:
+        return None
+    series = []
+    for c in ("L", "R"):
+        pts = sorted(by.get(c) or [], key=lambda t: t[0])
+        if not pts:
+            continue
+        series.append({"key": f"crosstalkFull:{c}", "label": f"Crosstalk into {c}, at full level", "view": FULL_XTALK_VIEW,
+                       "x": [f for f, _ in pts], "y": [_finite(r.get("value")) for _, r in pts],
+                       "bounds": [r.get("bound") if r.get("bound") in ("<", ">") else None for _, r in pts],
+                       "xUnit": "Hz", "yUnit": "dB", "channel": c, "kind": "line", "logX": True, "role": "measured"})
+    return {"title": "Crosstalk at full level", "x": {"label": "Frequency", "unit": "Hz", "log": True},
+            "y": {"label": "Level", "unit": "dB", "log": False}, "series": series}
+
+
 def _view_table(res: Optional[dict]) -> Dict[str, dict]:
-    """The views as res["graph"]["views"] has them; else built from the procedures' Series by their view."""
+    """The views as res["graph"]["views"] has them; else built from the procedures' Series by their view; a crosstalk
+    sweep's readings at full level a view of their own beside them (full_crosstalk_view)."""
     got = ((res or {}).get("graph") or {}).get("views")
     if isinstance(got, dict) and got:
-        return {str(k): dict(v or {}) for k, v in got.items()}
-    out: Dict[str, dict] = {}
-    for result in _results(res):
-        for s in result.get("series") or []:
-            s = _json(s)
-            out.setdefault(str(s.get("view") or ""), {"series": []})["series"].append(s)
-    return {k: v for k, v in out.items() if k}
+        out = {str(k): dict(v or {}) for k, v in got.items()}
+    else:
+        out = {}
+        for result in _results(res):
+            for s in result.get("series") or []:
+                s = _json(s)
+                out.setdefault(str(s.get("view") or ""), {"series": []})["series"].append(s)
+        out = {k: v for k, v in out.items() if k}
+    full = full_crosstalk_view(res) if FULL_XTALK_VIEW not in out else None
+    if full:
+        out[FULL_XTALK_VIEW] = full
+    return out
 
 
 def views(res: dict) -> List[str]:
@@ -1437,9 +1475,12 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     series = [s for s in series if not channels or s.get("channel") not in ("L", "R") or s.get("channel") in channels]
     ways = [s for s in series if str(s.get("key") or "").startswith("crosstalk") and s.get("x")]
     if len(ways) > 1:                                  # (a step one direction lost: a gap in its line, every array in step)
-        xs0 = sorted({float(x) for s in ways for x in s["x"] if x is not None})
+        # (the two directions' frequencies one step where they lie within the sweep's own rounding of each other)
+        from . import present_sweeps as SW
+        lists = [s["x"] for s in ways]
+        xs0, tol = SW.steps_of(lists), SW.step_tol(lists)
         for s in ways:
-            at = [next((i for i, x in enumerate(s["x"]) if x is not None and float(x) == f), None) for f in xs0]
+            at = [next((i for i, x in enumerate(s["x"]) if x is not None and abs(float(x) - f) <= tol * abs(f)), None) for f in xs0]
             n = len(s["x"])
             for k, v in list(s.items()):
                 if k != "x" and isinstance(v, list) and len(v) == n:

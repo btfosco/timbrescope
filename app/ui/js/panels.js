@@ -71,7 +71,13 @@
   let page = 'thd', S = null, results = null, cr = null;
   // External gain's hint: what it is taken off, as graph.js draws it (the spectrum and Bands, never in V or in W with no
   // load; the Waveform, Hum, Envelope and Spectrogram views never), and in dBr against the left level nothing but a dBV figure
-  const egHint = (reading, eg, what, ratio, units) => {
+  // (a gain changed that this run's readings do not have yet, tagged "Not applied": what it will do, once applied)
+  const egHint = (reading, eg, what, ratio, units, group) => {
+    const it = group && chg && chg.items ? chg.items[group + '.extGain'] : null;
+    if (it && it.inReadings === false) return 'Once applied (Analyse again now): ' + egHint0(reading, eg, what, ratio, units).replace(/^The /, 'the ');
+    return egHint0(reading, eg, what, ratio, units);
+  };
+  const egHint0 = (reading, eg, what, ratio, units) => {
     if (ratio) return 'In dBr against the left level both levels have the gain in them: nothing is taken off the dBr figures or the graph, only the ' + reading + ' tile’s dBV figure reads ' + eg + ' dB lower. Other levels stay at the analyzer’s inputs.';
     const spec = !(units === 'V' || (units === 'W' && !(QA.loadOf(results) > 0)));
     return 'The ' + reading + ' reading' + (spec ? ', the spectrum and the Bands view read ' : ' reads ') + eg + ' dB lower' + what + ' Other levels' + (spec ? ' and the other views' : ' and the graph') + ' stay at the analyzer’s inputs.';
@@ -173,7 +179,8 @@
   };
   // a setting's hint: what it does now, to act on, in a line or two; a longer explanation folds after its first
   // sentence (a warning or a refusal is given whole)
-  const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : '');
+  // (a setting's hint: every level in it with its sign, as every level the window writes, QA.fig)
+  const hint = (text, cls) => { text = text ? QA.fig.signedLevels(text) : text; return text ? `<div class="hint ${cls || ''}">${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : ''; };
   const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
@@ -453,6 +460,8 @@
         const room = r - sig;
         if (room < 0) { t += ' Too small for the ' + m(sig, 1) + ' dBV signal: it will clip.'; c = 'bad'; }
         else if (room < 1) { t += ' Only ' + room.toFixed(1) + ' dB above the signal: any gain in the device will clip it.'; c = 'warn'; }
+        // (the run on show clipped on this page: never advised to go lower, whatever the generator's level)
+        else if (room > 12 && results && results.overloaded === true) { t += ' This run clipped the input: a higher range reads it.'; c = 'warn'; }
         else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the signal: a lower range would read less noise.'; c = 'warn'; }
         else t += ' The ' + m(sig, 1) + ' dBV signal has ' + Math.round(room) + ' dB to spare.';
       }
@@ -478,6 +487,8 @@
          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(S.userWeighting ? 'Another curve…' : 'Import a weighting curve…', 'weight-import', 'title="A text file of two columns: frequency in Hz, gain in dB"')}${S.userWeighting ? R.button('Remove the curve', 'weight-clear') : ''}</div></div>`]));
     const fftOpts = (list) => list.map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per reading, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
+    // (a DAC run: its readings are the DAC page's, each of a set length; this size is the spectrum drawn of each tone)
+    const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The readings are the DAC page’s, ' + QA.sig(+S.dac.readS) + ' s each.';
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top', 'Kaiser 5', 'Kaiser 7', 'Kaiser 14', 'Equiripple'];
     // A page's window select [design F4/F5 2, 3]: each window by its name, the four the app recommends (the
     // schema's `recommended`, app/settings.py WINDOWS_RECOMMENDED) with the word beside it, and once its costs at this
@@ -547,7 +558,7 @@
     };
     const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
     const outLimit = outPin - 0.5 + (w.bal ? 6.0206 : 0) - pad;      // the most the analyzer can give the device (engine.output_limit_dbv)
-    return { w, digiHint, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
+    return { w, digiHint, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows, dacFftHint };
   }
 
   // -- a DAC fed codes [design 12.2, 12.7]: the dac group's panels -------------------------------------------------------------
@@ -801,7 +812,9 @@
         panel('Generator', 'generator', gen.concat(listen ? [] : c.outRows(dThd ? NaN : lv))),
         c.inputPanel('thd', listen ? null : c.driveSig('thd', lv)),
         c.bandPanel('thd'),
-        panel('Analysis', 'analysis', [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(T.fft)),
+        // (a DAC run reads its readings as the DAC page sets them, each a set length: its spectrum for display alone takes
+        // this page's FFT size and window, so the rest of the panel is not shown there)
+        panel('Analysis', 'analysis', digKeep('thd', ['fft', 'win'], [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', QA.isDigital(S) ? c.dacFftHint(T.fft) : c.fftHint(T.fft)),
           ...(listen ? [R.seg('thd', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', T.fit === 'Window' ? 'The record as it is, through the window below: for a signal that isn’t one steady tone.' : 'Resampled onto a bin, as the analyzer’s own tones are, then read through the window below.')] : []),
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
@@ -813,15 +826,16 @@
           R.seg('thd', 'harm', 'Harmonics counted', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', harmHint),
               R.seg('thd', 'thdUnit', 'THD and THD+N in', ['dB', '%'], 'thdunit', ex === null ? 'Valve gear and loudspeakers are usually quoted in percent, solid-state electronics in dB.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
               R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
-              R.seg('thd', 'snr', 'Signal to noise', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Measured' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in live mode.' : 'The tone against the noise beside it, in the same spectrum.')])),
-        panel('Display', 'display', [R.seg('thd', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),
+              R.seg('thd', 'snr', 'Signal to noise', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Measured' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in live mode.' : 'The tone against the noise beside it, in the same spectrum.')]))),
+        // (a DAC run's tone is drawn in dBFS, one pane, no waveform: its markers and its frequency axis alone are read)
+        panel('Display', 'display', digKeep('thd', ['markers', 'fscale'], [R.seg('thd', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),
           ...(T.view === 'Bands' ? [R.seg('thd', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', T.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + T.rta + ' octave wide.')] : [])]
           .concat(T.units === 'dBr' ? [R.seg('thd', 'dbrRef', '0 dBr is', [{ v: 'Left level', label: 'The left level' }, { v: 'Typed', label: 'Typed' }], 'dbr')] : [],
             T.units === 'dBr' && T.dbrRef === 'Typed' ? [R.inp('thd', 'dbrVal', 'Reference', 'dBV', 'dbr')] : [],
-            [R.inp('thd', 'extGain', 'External gain', 'dB', 'extgain', T.extGain ? egHint('Level', T.extGain, ': at the device’s input.', T.units === 'dBr' && T.dbrRef !== 'Typed', T.units) : 'Levels as the analyzer sees them.'),
+            [R.inp('thd', 'extGain', 'External gain', 'dB', 'extgain', T.extGain ? egHint('Level', T.extGain, ': at the device’s input.', T.units === 'dBr' && T.dbrRef !== 'Typed', T.units, 'thd') : 'Levels as the analyzer sees them.'),
               R.seg('thd', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers', 'Click a marker on the spectrum for its details.'),
               ...c.scopeRows('thd'),
-              R.seg('thd', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', T.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started.' : 'Off: the average alone.')])),
+              R.seg('thd', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', T.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started.' : 'Off: the average alone.')]))),
         panel('LTspice', 'lt_tran', [R.txt('Simulated distortion', 'A transient from LTspice (its .raw file, or exported as text) read for its harmonics: ticks on the spectrum and a column in the harmonics table.', 'var(--text-2)', 'lt_tran'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Import a transient…', 'lt-import', 'data-kind="tran" title="A transient analysis of a sine: the .raw file, or the waveform exported as text"')}</div></div>`]
           .concat((QA.S.server.references || []).filter((r) => r.kind === 'tran').map((r) => { const t = r.traces[0] || {}; return `<div class="row"><div class="trow2"><label class="rl" style="display: flex; gap: 6px; align-items: center"><input type="checkbox" data-act="lt-toggle" data-id="${esc(r.id)}" ${r.shown ? 'checked' : ''}> <b>${esc(r.name)}</b></label><small class="muted grow num">${esc((t.name || '') + ' · THD ' + m(t.thd, 1) + ' dB (' + QA.pct(t.thd) + ') at ' + QA.hzShort(t.f0) + ', ' + m(t.dbv, 1) + ' dBV')}</small><button type="button" class="tool" data-act="lt-delete" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}" title="Delete it">✕</button></div></div>`; })))];
@@ -907,7 +921,7 @@
           ...(N.view === 'Bands' ? [R.seg('noise', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', N.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + N.rta + ' octave wide.')] : []),
           R.seg('noise', 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', N.fscale === 'Linear' ? 'Each hertz the same width: mains multiples like a comb.' : 'Each octave the same width, as hearing has it.'),
           R.sel('noise', 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram'].filter((v) => v !== N.view), 'panes', 'Another view of the same run, under the graph.'),
-          R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? egHint('Noise', N.extGain, ': the device’s equivalent input noise.', false, N.units) : 'Noise as the analyzer sees it.'),
+          R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? egHint('Noise', N.extGain, ': the device’s equivalent input noise.', false, N.units, 'noise') : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
           R.seg('noise', 'density', 'Spectrum per root hertz', ['Off', 'On'], 'noise_density', N.density === 'On' ? 'dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.' : 'dBV per bin, as for tones: the floor falls 3 dB each time the FFT size doubles.'),
           R.seg('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', N.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started. Catches a crackle the average hides.' : 'Off: the average alone.')]))];
@@ -1584,7 +1598,8 @@
     // (short enough to stay on one line in the narrow column: where they are, the folded ones counted)
     const elsewhere = groups.every((w) => w.indexOf('page:') === 0) ? (groups.length > 1 ? 'on other pages' : 'on another page') : 'with no row here';
     const inFolds = folded ? ' (' + (folded === onRows && onRows === 1 ? 'folded' : folded + ' folded') + ')' : '';
-    const say = !lost.length ? (n === 1 ? 'On its row' : 'All on their rows') + inFolds + '.'
+    // (one change: the row it is on named, never "its row" alone)
+    const say = !lost.length ? (n === 1 ? 'On its row: ' + String((list[0] || {}).label || 'below') : 'All on their rows') + inFolds + '.'
       : !onRows ? '' : onRows + ' on ' + (onRows === 1 ? 'its row' : 'their rows') + inFolds + ' · ' + lost.length + ' ' + elsewhere + ':';
     const rows = groups.map((w) => {
       const to = w.indexOf('page:') === 0 ? w.slice(5) : '', tl = to ? (QA.titles[to] || to) : '';

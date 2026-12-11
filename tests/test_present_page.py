@@ -218,7 +218,21 @@ def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes
     assert "the greater level less the lesser" in ans["text"] and "the left channel the louder" in ans["text"]
     rows = [c for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Gain matching") for c in r[1:2]]
     cells = [str(c).replace("\u00a0", " ") for c in ans["cells"]]        # (a figure and its unit kept together)
+    # (a figure the stream has once is marked as the stream's beside it, in its one cell across both channels)
+    cells = [re.sub(r" the stream’s, both channels$", "", c) for c in cells]
     assert rows and all(c in cells for c in rows), (rows, ans["cells"])
+
+
+def test_a_figure_the_stream_has_once_has_one_cell_set_left_and_marked_as_the_stream_s(tmp_path):
+    """A DAC's "other readings" table: a value the stream has once (one figure for both channels) is one cell across L
+    and R, set left as its neighbours and marked as the stream's, never centred where it reads as a channel missing."""
+    got = _got(load("dac_thd"))
+    ans = _drawn(tmp_path, got, DETAIL + " var d = __detail('thd', 'gainMatching'); var sec = __select(__lay(QA.tiles('thd')), '#tiles section.detail')[0];"
+                 " d.stream = sec.querySelectorAll('td').filter(function (x) { return /(^| )stream( |$)/.test(x.getAttribute('class') || ''); })"
+                 ".map(function (x) { return [x.getAttribute('colspan'), x.textContent]; }); return d;")
+    assert ans["stream"] and all(c == "2" and t.replace("\u00a0", " ").endswith(" the stream’s, both channels") for c, t in ans["stream"]), ans["stream"]
+    css = (Path(__file__).resolve().parents[1] / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"(?m)^td\.stream \{ text-align: left; \}", css) and "td.stream { text-align: center" not in css
 
 
 def test_the_checks_open_only_when_asked_even_when_one_matters(tmp_path):
@@ -329,10 +343,11 @@ def _same(mine, main):
     """Every claim of main's tile on this page's copy: the title, each row whole, every foot, the grade and its why; the
     baseline's figures only (its standing and foot are each channel's now). (Changed on purpose: a Detail says the
     standing as its card does, "limited by the analyzer's own THD+N", a departure as "in part" beside the method, and a
-    level re L1 as what L1 is.)"""
-    said = lambda t: re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",       # noqa: E731
+    level re L1 as what L1 is; and since 0.18.1 a level carries its sign always, "+2.917 dBV": a sign before a figure
+    is read on neither side.)"""
+    said = lambda t: re.sub(r"(?<![\w+])\+(?=\d)", "", re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",  # noqa: E731
                             str(t).replace("\u00a0", " ")).replace(" in part", "").replace(
-        "at the maximum usable level", "at 0 dB re L1").replace("the maximum usable level", "0 dB re L1")
+        "at the maximum usable level", "at 0 dB re L1").replace("the maximum usable level", "0 dB re L1"))
     mine = json.loads(said(json.dumps(mine, ensure_ascii=False)))
     main = json.loads(said(json.dumps(main, ensure_ascii=False)))
     if not mine["head"].startswith(main["head"]) or mine["grade"] != main["grade"] or mine["gradeWhy"] != main["gradeWhy"]:

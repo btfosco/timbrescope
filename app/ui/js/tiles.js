@@ -71,16 +71,16 @@
     if (S.units === 'W') {
       if (!QA.loadOf(res)) return [DASH, 'W', res && res.loadOhms === null ? 'the run named no load' : 'name the load first'];
       const w = Math.pow(10, (dbv + off) / 10);
-      return QA.watts(w).concat([m(dbv + off, 1) + ' dBW']);
+      return QA.watts(w).concat([QA.fig.level(dbv + off, 1) + ' dBW']);
     }
     // the small figure is the same level in dBV: less the external gain, as the large one is (never the analyzer's beside an input-referred one)
     const ref = dbv - (isFinite(S.extGain) ? S.extGain : 0);
     if (S.units === 'V') {
       const v = Math.pow(10, (dbv + off) / 20);
-      return v >= 1 ? [v.toFixed(4), 'V', m(ref, 3) + ' dBV'] : v >= 0.001 ? [(v * 1000).toFixed(3), 'mV', m(ref, 3) + ' dBV'] : [(v * 1e6).toFixed(3), 'µV', m(ref, 1) + ' dBV'];
+      return v >= 1 ? [v.toFixed(4), 'V', QA.fig.level(ref, 3) + ' dBV'] : v >= 0.001 ? [(v * 1000).toFixed(3), 'mV', QA.fig.level(ref, 3) + ' dBV'] : [(v * 1e6).toFixed(3), 'µV', QA.fig.level(ref, 1) + ' dBV'];
     }
-    const sub = S.units === 'dBV' ? QA.volts(dbv + off) : m(ref, 3) + ' dBV';
-    return [m(dbv + off, meas === 'noise' ? 1 : 3), S.units, sub];
+    const sub = S.units === 'dBV' ? QA.volts(dbv + off) : QA.fig.level(ref, 3) + ' dBV';
+    return [QA.fig.level(dbv + off, meas === 'noise' ? 1 : 3), S.units, sub];      // (a level with its sign always: QA.fig)
   };
   QA.fmtRatio = (db, unit) => {
     if (db === null || db === undefined || !isFinite(db)) return [DASH, '', 'nothing to count in the band'];
@@ -803,7 +803,8 @@
     clipped = res.overloaded === true && (page === 'thd' || page === 'noise');
     ungradedNow = !v && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, r.live ? settings[page] : QA.drawSettings(page, r), v, settings)).filter(Boolean);
-    return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html }; });
+    // (every level a tile writes with its sign, as every level the window writes: QA.fig)
+    return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html: QA.fig.signedLevels(html) }; });
   };
 
   QA.tiles = (page) => {
