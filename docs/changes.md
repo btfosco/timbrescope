@@ -3,6 +3,54 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.18.0, 10 December 2026: the window never waits on a recording
+
+**What changed.** Whatever needs a kept run's recording is read off the window's path (issue #5, item 4, carried
+with steps 6 to 10): an analysis again under today's settings, a DAC tone's spectrum drawn from its raw capture, a
+spectrum's columns for another axis, a zoomed stretch and a run laid over the graph analysed as the page is set. Each
+is a read with an identity (the project, the run, what it is for, its settings), worked out with the program's lock
+released, so the state, the other pages, the settings, Run history and Stop answer meanwhile. On a long DAC run (a
+Level & distortion run of 28.8 MB, a frequency sweep of 35.5 MB) an analysis setting changed while the run is shown
+analysed again held the whole window for 23.5 s and 21.7 s; it now answers in under 0.1 s.
+- **Said in place.** "Analysing its recording again…" over the cards, "the earlier analysis is shown meanwhile", the
+  run line "being analysed again", the setting it applies tagged "Being applied", and Show as measured to stop it;
+  the graph says when it reads a tone's spectrum ("what the run kept is drawn meanwhile"), another axis or a zoomed
+  stretch.
+- **One read at a time, the newest wins.** A change while a run is analysed again waits for the one at work and
+  takes the place of any still waiting: no pile of analyses, never an older result over a newer one. A unit changed
+  meanwhile moves nothing of it. A read always ends. While a measurement captures, reads wait, and every place
+  that names one says it waits for the measurement to finish; a live view holds none. The window never holds a
+  request on a read: it is answered at once and asked again once the read has ended, and told why if it failed.
+- **A failure said as what it is.** The earlier analysis stays, said "the earlier analysis is shown, without the
+  last change", with why; the setting it could not apply is tagged "Not applied".
+- **Never the run before, nor the run to come.** While another run is fetched or could not be, the limits box,
+  Other peaks, the harmonics, the stretch, the steps, the settings column's hints and the graph's views show nothing;
+  "Reading run r0002…" says which. The box "This page's limit" words its verdict as the card does ("PASS on L").
+- **Overlays end drawn or say why not**, never drawn with an analysis fetched before a change; an earlier DAC sweep is
+  laid on a DAC sweep at the level chosen; the runs side by side of DAC sweeps say a whole run's departures once.
+- **External gain, one truth.** The gain a run's figures are drawn with is said with them everywhere (Level card,
+  spectrum, Bands, headline, readings, picture), an overlay with its own; a run made before the setting is drawn at
+  the analyzer's inputs and says so; one that kept no load says its watts use today's.
+- Axis ticks carry the decimals their step needs ("−115.5", never three "−116"); a dBFS axis tops out near 0.
+
+**How far readings move.** Nowhere: no reading, bound, standing, verdict or grade is computed otherwise, and a run
+stores what 0.17.1 stores. What is shown can differ from 0.17.1: Level & distortion's Level card is less the external
+gain the page draws with (0.17.1: at the analyzer's inputs, while the spectrum took today's gain off); a run shown as
+measured is drawn with its own gain (0.17.1: today's), an overlay with its own; an earlier DAC sweep is drawn on a
+DAC sweep (0.17.1: left out); a failed analysis again leaves the earlier analysis on show (0.17.1: as measured).
+
+**What programs read now.** The same readings and records; `docs/api.md`, "Reading a run's recording", lists what a
+0.17.1 script meets and what to do: the second "Analyse again now" joins the first (no 409 `busy`); `GET /results`
+waits while the run is analysed again, "Analyse again now" included, then 503 `still_reading` after 600 s, and
+`?wait=0` answers at once with `reading` (on overlays, zooms and the runs side by side: 409 `still_reading` or
+`held_for_measurement` at once, then the kept result); every wait has one limit; the stamp moves twice; a failure is
+`readFailed` and `readFailedKeys`, not the state's `error`; "Analyse again now" that can't read the recording is 409
+`no_recording`; a zoom can be 409 `superseded` or `project_changed`; an overlay is graded with the limits of the
+analysis it returns. New: `reading`, `readsLanded`, `analysing`, `analysisMode` in the state; `extGainShown` and
+`measuredWith` in the results; `wait: false` on POST …/analysis and …/open; `?wait=0` on …/readings; `POST
+/selftest/reads`. The client's own `timeout` (30 s by default) is shorter than an analysis again of a long DAC run:
+give it a longer one.
+
 ## Version 0.17.1, 10 December 2026: the words guard over everything the window shows
 
 **What changed.** The last step of the presentation rework (issue #5, item 4, step 10): a guard that reads, in the
