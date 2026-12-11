@@ -246,6 +246,8 @@
   // A panel; its title folds it away (the window remembers, page by page).
   // a DAC run's rows of a panel it uses in part: only those it reads (or its display does), the rest left out
   const digKeep = (meas, keys, rows) => (QA.isDigital(S) ? rows.filter((h) => keys.some((k) => String(h).indexOf('data-set="' + meas + '.' + k + '"') >= 0)) : rows);
+  // (the same on a page only: the creator offers a recipe step's own settings whatever its source)
+  const digShown = (meas, keys, rows) => (cr ? rows : digKeep(meas, keys, rows));
   const panel = (title, topic, rows, chip) => {
     if (cr) {
       const keep = rows.filter(crOwn);
@@ -815,7 +817,7 @@
         c.bandPanel('thd'),
         // (a DAC run reads its readings as the DAC page sets them, each a set length: its spectrum for display alone takes
         // this page's FFT size and window, so the rest of the panel is not shown there)
-        panel('Analysis', 'analysis', digKeep('thd', ['fft', 'win'], [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576], QA.isDigital(S)), 'fft', QA.isDigital(S) ? c.dacFftHint(T.fft) : c.fftHint(T.fft)),
+        panel('Analysis', 'analysis', digShown('thd', ['fft', 'win'], [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576], QA.isDigital(S)), 'fft', QA.isDigital(S) ? c.dacFftHint(T.fft) : c.fftHint(T.fft)),
           ...(listen ? [R.seg('thd', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', T.fit === 'Window' ? 'The record as it is, through the window below: for a signal that isn’t one steady tone.' : 'Resampled onto a bin, as the analyzer’s own tones are, then read through the window below.')] : []),
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
@@ -829,7 +831,7 @@
               R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
               R.seg('thd', 'snr', 'Signal to noise', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Measured' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in live mode.' : 'The tone against the noise beside it, in the same spectrum.')]))),
         // (a DAC run's tone is drawn in dBFS, one pane, no waveform: its markers and its frequency axis alone are read)
-        panel('Display', 'display', digKeep('thd', ['markers', 'fscale'], [R.seg('thd', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),
+        panel('Display', 'display', digShown('thd', ['markers', 'fscale'], [R.seg('thd', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),
           ...(T.view === 'Bands' ? [R.seg('thd', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', T.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + T.rta + ' octave wide.')] : [])]
           .concat(T.units === 'dBr' ? [R.seg('thd', 'dbrRef', '0 dBr is', [{ v: 'Left level', label: 'The left level' }, { v: 'Typed', label: 'Typed' }], 'dbr')] : [],
             T.units === 'dBr' && T.dbrRef === 'Typed' ? [R.inp('thd', 'dbrVal', 'Reference', 'dBV', 'dbr')] : [],

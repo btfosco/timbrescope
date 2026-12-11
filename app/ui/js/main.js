@@ -299,17 +299,17 @@
     const check = (a, b, where) => { if (QA.fig.differ(a, b)) out.push('a pair of channels written to different places (' + where + '): “' + a + '” beside “' + b + '”'); };
     document.querySelectorAll('#tiles .pc').forEach((t) => {
       if (!shown(t)) return;
-      const figs = Array.prototype.map.call(t.querySelectorAll('.pc-figs .trow'), (r) => (txt(r.querySelector('.tval')) + ' ' + txt(r.querySelector('.tunit'))).trim());
+      const figs = Array.prototype.map.call(t.querySelectorAll('.pc-figs .trow') || [], (r) => (txt(r.querySelector('.tval')) + ' ' + txt(r.querySelector('.tunit'))).trim());
       for (let i = 1; i < figs.length; i++) check(figs[0], figs[i], txt(t.querySelector('.pc-name')) || t.getAttribute('data-fig') || 'a card');
     });
     document.querySelectorAll('table').forEach((tb) => {
       if (!shown(tb)) return;
-      const hr = tb.querySelectorAll('thead tr'), head = hr.length ? Array.prototype.map.call(hr[hr.length - 1].children, (th) => txt(th)) : [];
+      const hr = tb.querySelectorAll('thead tr') || [], last = hr.length ? hr[hr.length - 1] : null, head = last && last.children ? Array.prototype.map.call(last.children, (th) => txt(th)) : [];
       const at = [];
       head.forEach((h, i) => { if (PAIR[h] && head[i + 1] === PAIR[h]) at.push(i); });
       if (!at.length) return;
       tb.querySelectorAll('tbody tr').forEach((tr) => {
-        const cells = Array.prototype.slice.call(tr.children);
+        const cells = tr.children ? Array.prototype.slice.call(tr.children) : [];
         if (cells.length !== head.length || cells.some((c) => +(c.getAttribute('colspan') || 1) > 1)) return;
         at.forEach((i) => check(txt(cells[i]), txt(cells[i + 1]), txt(cells[0]).slice(0, 40) || 'a row'));
       });

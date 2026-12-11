@@ -2148,7 +2148,7 @@
         let k = -1, kd = Infinity;
         s.x.forEach((xv, i) => { if (ok(xv) && ok(s.y[i]) && Math.abs(xv - best) < kd) { kd = Math.abs(xv - best); k = i; } });
         // the series' name up to its notes in brackets (the window, the averages), its channel, the value
-        const name = (QA.present ? QA.present.named(page, String(s.label || s.key || '')) : String(s.label || s.key || '')).split(' (')[0].replace(/,\s*[LR]$/, '');
+        const name = (QA.present ? QA.present.pairSaid(QA.present.named(page, String(s.label || s.key || ''))) : String(s.label || s.key || '')).split(' (')[0].replace(/,\s*[LR]$/, '');
         // each value in its own series' unit (a view kept from before may hold more than one), with its bound's sign;
         // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
         const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
@@ -2789,6 +2789,8 @@
       return { x: one(Mo.x, Mo.xUnit, 0), y: one(Mo.y, Mo.y.pct ? '%' : off ? 'dBV' : Mo.yUnit, off, Mo.y.pct ? '%' : Mo.yUnit) };
     },
     model: () => M,
+    // a tick's words as the graph draws them (an axis of levels signed): for a reader of the model's ticks
+    tickWords: (t, unit) => tickText(t, unit),
     // what the page's graph draws, for a writer to be given whole: the drawn model's own, else resolved as it would be
     // (always resolved now, from the page's run and settings as they stand: the overlays drawn are the graph's own only
     // while it is on screen showing that run)

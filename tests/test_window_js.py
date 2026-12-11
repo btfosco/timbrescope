@@ -2529,13 +2529,15 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     c.set(limits={"noise": -40.0})
     _, nav = _film_nav(tmp, c, ctl, {"thd": res})
     assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
-    # (ii) A-weighting and a 400 Hz to 20 kHz band: the card holds the page's summary, not the one kept with the run
+    # (ii) A-weighting and a 400 Hz to 20 kHz band: the card holds the page's line, not the one kept with the run (since
+    # the figures-and-drawing build the line is made from the page's cards, its presentation's headline)
     c.set(thd={"weight": "A", "band": "Custom", "lo": 400.0, "hi": 20000.0})
     res = c.results("thd")
     kept = [r for r in c.runs() if r["id"] == first][0]["summary"]
     assert res["results"]["summary"] != kept
     cards, _ = _film_nav(tmp, c, ctl, {"thd": res})
-    assert res["results"]["summary"] in cards[0][0] and kept not in cards[0][0]
+    line = res["present"]["headline"]["text"]
+    assert line and line in cards[0][0] and kept not in cards[0][0], (line, cards[0][0])
     assert 'title="As the page shows it now' in cards[0][1]
     # (iii) after a second run, the first run's card is as measured, and says so
     c.run("thd", wait=True)
@@ -3244,7 +3246,7 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
             assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
         for name in ("Level", "Output power", "Gain and phase"):
             assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])
-        assert tiles["Level"][0].startswith("L >8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
+        assert tiles["Level"][0].startswith("L >+8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
         assert "%" not in " ".join(tiles["THD"] + tiles["THD+N"])
     finally:
         ctl.shutdown()

@@ -1,5 +1,6 @@
 """A picture of a graph says what the window's graph says, checked where it lands: for every view of every page's
-registry, on a run made in the demo, the ticks the window draws (positions and words, both axes) are the ticks read
+registry, on a run made in the demo, the ticks the window draws (positions and words as drawn, an axis of levels
+signed, both axes) are the ticks read
 back from the Matplotlib figure the PNG button asks for (app/plots.py picture, given the window's axes as
 QA.graph.pictureAxes puts them in the plot's data coordinates), and every trace drawn has points inside the axes.
 An axis the picture draws in a unit the window's can't be put into keeps its painter's ticks, and is named here."""
@@ -104,8 +105,8 @@ def test_every_view_s_picture_ticks_its_axes_as_the_window_does_and_holds_its_tr
                 + " QA.S.server.current = QA.S.server.current || {}; QA.S.server.current[" + json.dumps(m) + "] = " + json.dumps(got.get("runId")) + ";"
                 + " document.getElementById('plot').clientWidth = 0; QA.graph.render(" + json.dumps(m) + "); var M = QA.graph.model();"
                 + " if (!M || !M.x || !M.y) return null;"
-                + " var t = function (A) { return (A.ticks || []).filter(function (k) { return k.v >= A.lo - 1e-9 && k.v <= A.hi + 1e-9 && k.label; }).map(function (k) { return k.label; }); };"
-                + " return { axes: QA.graph.pictureAxes(M), x: t(M.x), y: t(M.y), kind: M.kind };")
+                + " var t = function (A, u) { return (A.ticks || []).filter(function (k) { return k.v >= A.lo - 1e-9 && k.v <= A.hi + 1e-9 && k.label; }).map(function (k) { return QA.graph.tickWords(k, u); }); };"
+                + " return { axes: QA.graph.pictureAxes(M), x: t(M.x, M.xUnit), y: t(M.y, M.y.pct ? '%' : M.yUnit), kind: M.kind };")
         ans = window_js(tmp, body, ctl.state(), c.schema())
         view = plots.VIEW_MAP[m].get(label) or None
         fig = plots.picture(m, got["results"], ctl.get_settings(), view=view, axes=(ans or {}).get("axes"))
@@ -171,8 +172,8 @@ def test_a_picture_of_the_hard_cases_ticks_as_the_window_and_holds_its_traces(ap
     body = ("QA.S.results[" + json.dumps(m) + "] = " + json.dumps(got) + "; QA.S.server.view.page = " + json.dumps(m) + ";"
             + " QA.S.server.current = QA.S.server.current || {}; QA.S.server.current[" + json.dumps(m) + "] = " + json.dumps(got.get("runId")) + ";"
             + " document.getElementById('plot').clientWidth = 0; QA.graph.render(" + json.dumps(m) + "); var M = QA.graph.model();" + zoomed
-            + " var t = function (A) { return (A.ticks || []).filter(function (k) { return k.v >= A.lo - 1e-9 && k.v <= A.hi + 1e-9 && k.label; }).map(function (k) { return k.label; }); };"
-            + " return { axes: QA.graph.pictureAxes(M), x: t(M.x), y: t(M.y), zoomed: !!M.zoomed };")
+            + " var t = function (A, u) { return (A.ticks || []).filter(function (k) { return k.v >= A.lo - 1e-9 && k.v <= A.hi + 1e-9 && k.label; }).map(function (k) { return QA.graph.tickWords(k, u); }); };"
+            + " return { axes: QA.graph.pictureAxes(M), x: t(M.x, M.xUnit), y: t(M.y, M.y.pct ? '%' : M.yUnit), zoomed: !!M.zoomed };")
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert ans and (ans["zoomed"] or not zoom)
     fig = plots.picture(m, got["results"], ctl.get_settings(), view=plots.VIEW_MAP[m].get(label), axes=ans["axes"])

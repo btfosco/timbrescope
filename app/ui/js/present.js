@@ -290,6 +290,13 @@
   // (and a part named alone between a check's word and what was found: "failed: sigmod: the block check …")
   const PART_ALONE = new RegExp('(: )(?:(dsd|pcm):)?(' + Object.keys(P.PART_WORDS).filter((k) => /[:\d]|^[a-z]+[a-z]{3,}$/.test(k) && !/^(?:left|right|zero|silence|impulse|square|staircase|floor|over|wide|slow|multitone)$/.test(k)).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=: )', 'g');
   const partSaid = (t) => t.replace(PART_ALONE, (m, pre, fmt, k) => pre + (fmt ? fmt.toUpperCase() + ' ' : '') + P.PART_WORDS[k].charAt(0).toLowerCase() + P.PART_WORDS[k].slice(1)).replace(PART_RX, (m, pre, fmt, k) => pre + ' ' + (fmt === 'pcm' ? 'the PCM ' : fmt === 'dsd' ? 'the DSD ' : 'the ') + P.PART_WORDS[k].charAt(0).toLowerCase() + P.PART_WORDS[k].slice(1));
+  // an intermodulation pair's code as the pair it is (app.dacsource.part_words, the same rule): "pair 19-20k" reads
+  // "pair of 19 kHz and 20 kHz", a pair's kHz written once at its end for both where the first is the lower
+  P.pairSaid = (t) => String(t).replace(/\bpair (\d[\d.]*k?)-(\d[\d.]*k?)(?![\w-])/g, (m, a, b) => {
+    if (/k$/i.test(b) && !/k$/i.test(a) && +a <= +b.slice(0, -1)) a += 'k';
+    const hz = (x) => { const v = /k$/i.test(x) ? +x.slice(0, -1) * 1000 : +x; return v >= 1000 ? QA.sig(v / 1000, 4) + ' kHz' : QA.sig(v, 4) + ' Hz'; };
+    return 'pair of ' + hz(a) + ' and ' + hz(b);
+  });
   // a sample format a device reports, in words (present_check.sample_words, the same): "int24" as "24-bit integer"
   P.sampleWords = (physical, width) => {
     const m = /^(int|float)(\d+)$/.exec(String(physical || ''));

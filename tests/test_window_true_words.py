@@ -238,7 +238,7 @@ def test_a_level_s_small_figure_is_the_same_level_as_the_large_one(app):
     assert out[0] == ["200.000", "mV", "−13.979 dBV"]
     assert out[1] == ["−11.761", "dBu", "−13.979 dBV"]
     assert out[2] == ["−13.979", "dBV", "200.0 mV"]
-    assert out[3] == ["2.0000", "V", "6.021 dBV"]
+    assert out[3] == ["2.0000", "V", "+6.021 dBV"]                 # (a level above nought signed since the drawing build)
 
 
 def test_a_crosstalk_sweep_s_run_line_says_a_sweep_not_tones(app):

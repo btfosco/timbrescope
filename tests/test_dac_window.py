@@ -233,7 +233,7 @@ def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readab
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
     assert by["l1Dbfs"][0][1] == DT.num(L1, "dBFS")
     assert by["l2V"] == [("L", "1.99 V", [f"{DT.sig(20 * math.log10(L2), signed=True)} dBV · {dbu(L2)} dBu"]),
-                         ("R", "2 V", [f"+6.02 dBV · {dbu(2.0)} dBu"])]
+                         ("R", "2.00 V", [f"+6.02 dBV · {dbu(2.0)} dBu"])]       # (to the place of "1.99 V" beside it: app.figs)
     fs = 10 ** (GAIN / 20)
     assert by["#fullScale"][0] == ("L", DT.num(fs, "V"), [f"{DT.sig(GAIN, signed=True)} dBV · {dbu(fs)} dBu", "from the gain at −20 dBFS"])
     assert by["clockPpm"][0][1] == "−47.1 ppm"

@@ -142,8 +142,9 @@ def test_a_tile_s_head_drops_every_form_of_claim_the_label_carries(app):
 
 
 def test_the_graph_s_read_out_and_ticks_keep_to_the_y_unit_s_step(app):
-    """A flat response: every point within a millionth of a dB. The read-out prints "0.000 dB" (the server's text), and the
-    axis spans a few steps at least, so no two of its labels read alike."""
+    """A flat response: every point within a millionth of a dB. The read-out prints "0.000 dB" (one decimal finer than the
+    axis's ticks, never finer than the unit's step: every value it reads on one axis to the same place), and the axis
+    spans a few steps at least, so no two of its labels read alike."""
     c, ctl, tmp = app
     xs = [20.0, 100.0, 1000.0, 10000.0, 20000.0]
     ys = [7.45e-7, -2.1e-7, 0.0, 3.3e-7, -9.9e-7]
@@ -155,19 +156,20 @@ def test_the_graph_s_read_out_and_ticks_keep_to_the_y_unit_s_step(app):
                       " var M = QA.graph.model(); var c = M.cursor(M.x.map(1000));"
                       " return { parts: c.parts.map(function (p) { return p.t; }), ticks: M.y.ticks.filter(function (t) { return t.label; }).map(function (t) { return t.label; }) };",
                  ctl.state(), c.schema())
-    assert ans["parts"][0] == "1000 Hz" and ans["parts"][1] == "Response L 0 dB", ans["parts"]
+    assert ans["parts"][0] == "1000 Hz" and ans["parts"][1] == "Response L 0.000 dB", ans["parts"]
     for x, y in zip(xs, ys):
         got = window(tmp, "QA.S.results.tvf = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'tvf'; QA.graph.invalidate(); QA.graph.render('tvf');"
                           " var M = QA.graph.model(); return M.cursor(M.x.map(" + json.dumps(x) + ")).parts[1].t;", ctl.state(), c.schema())
-        assert got == "Response L " + T.num(y, "dB"), (x, got)
+        assert got == "Response L 0.000 dB", (x, got)
     ticks = ans["ticks"]
     assert len(ticks) >= 2 and len(set(ticks)) == len(ticks), ticks
     assert all(re.fullmatch(r"−?\d+(\.\d{1,3})?", t) for t in ticks), ticks            # never finer than 0.001 dB
 
 
 def test_the_graph_s_read_out_rounds_a_bound_outward_as_the_report_does(app):
-    """A point that is a bound reads in the cursor as dac.text.bound prints it: a "<" bound rounded up, a ">" bound
-    rounded down ([design errata E20]), so "< −110.68 dBc" reads "< −110 dBc", never "< −111 dBc"."""
+    """A point that is a bound reads in the cursor rounded outward as dac.text.bound rounds it: a "<" bound up, a ">"
+    bound down ([design errata E20]), to the place the cursor reads its axis to (one decimal finer than its ticks), so
+    "< −110.68 dBc" reads "< −110.6 dBc", never "< −110.7 dBc"."""
     c, ctl, tmp = app
     xs, ys, bs = [1000.0, 2000.0], [-110.68, 110.68], ["<", ">"]
     view = {"title": "Spurious", "x": {"label": "Frequency", "unit": "Hz", "log": True}, "y": {"label": "Level", "unit": "dBc"},
@@ -176,8 +178,7 @@ def test_the_graph_s_read_out_rounds_a_bound_outward_as_the_report_does(app):
     res["graph"] = {"views": {"spur": view}}
     got = [window(tmp, "QA.S.results.tvf = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'tvf'; QA.graph.invalidate(); QA.graph.render('tvf');"
                        " var M = QA.graph.model(); return M.cursor(M.x.map(" + json.dumps(x) + ")).parts[1].t;", ctl.state(), c.schema()) for x in xs]
-    assert got == ["Spurs L " + T.bound(b, y, "dBc") for b, y in zip(bs, ys)], got
-    assert got == ["Spurs L < −110 dBc", "Spurs L > 110 dBc"], got
+    assert got == ["Spurs L < −110.6 dBc", "Spurs L > 110.6 dBc"], got
 
 
 def test_each_tick_s_label_names_its_own_value_at_the_unit_s_step(app):
