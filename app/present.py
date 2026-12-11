@@ -1281,7 +1281,7 @@ def _plain_list(text: str) -> str:
 
 def _note_parts(n: str) -> tuple:
     """A reading's note, "<its name> (left): a; b; c", as its head and its clauses."""
-    m = re.match(r"^(.*?\((?:left|right)\)): (.*)$", n, re.S)
+    m = re.match(r"^(.*?\((?:left|right|both channels)\)): (.*)$", n, re.S)
     if not m:
         return "", [n]
     return m.group(1), [c for c in m.group(2).split("; ") if c]

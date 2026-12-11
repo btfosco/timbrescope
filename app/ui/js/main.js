@@ -301,7 +301,8 @@
     const kids = (el) => (el && el.children ? Array.prototype.slice.call(el.children) : []);
     const check = (a, b, where) => { if (QA.fig.differ(a, b)) out.push('a pair of channels written to different places (' + where + '): “' + a + '” beside “' + b + '”'); };
     // (a head's channel and what it is of: "L", "R→L", "L · dBV", "R dBV": [channel, the rest])
-    const chOf = (h) => { const m = /^(L→R|R→L|L|R)(?:\b|$)\s*(?:·\s*)?(.*)$/.exec(h); return m ? [m[1], m[2]] : null; };
+    // ("L→R, heard on R" and "R→L, heard on L" one pair: what each heard is not the rest of the head)
+    const chOf = (h) => { const m = /^(L→R|R→L|L|R)(?:\b|$)\s*(?:·\s*)?(.*)$/.exec(h); return m ? [m[1], m[2].replace(/^,?\s*heard on [LR]\b\s*/, '')] : null; };
     const MATE = { L: 'R', 'L→R': 'R→L' };
     // the pairs of a row of heads: [i, j] the two columns of one reading, in one group
     const pairsOf = (heads, groups) => {

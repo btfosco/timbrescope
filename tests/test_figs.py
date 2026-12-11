@@ -36,7 +36,9 @@ SIGNED_LEVELS = [("2.437 V, 7.73 dBV", "2.437 V, +7.73 dBV"), ("0 dBFS and −3 
                  # (never after an en dash, a "±" or a hyphen-minus; never a density, a step or a figure already signed)
                  ("–3 dBV", "–3 dBV"), ("±2 dBV", "±2 dBV"), ("0–20 dBV", "0–20 dBV"), ("0-20 dBV", "0-20 dBV"),
                  ("10 dBV/√Hz", "10 dBV/√Hz"), ("6 dBV step", "6 dBV step"), ("in 3 dBV steps", "in 3 dBV steps"),
-                 ("+2 dBV", "+2 dBV"), ("+2 dBV, +2 dBV", "+2 dBV, +2 dBV"), ("v2.0 dBV", "v2.0 dBV")]
+                 ("+2 dBV", "+2 dBV"), ("+2 dBV, +2 dBV", "+2 dBV, +2 dBV"), ("v2.0 dBV", "v2.0 dBV"),
+                 ("± 2 dBV", "± 2 dBV"), ("±\u00a02 dBV", "±\u00a02 dBV"), ("Δ2 dBV", "Δ2 dBV"), ("é2 dBV", "é2 dBV"), ("x 2 dBV", "x +2 dBV"),
+                 ("level 2\u00a0dBV", "level +2\u00a0dBV")]
 # a person's own words in a line are never changed: (line, their words, the line as written)
 KEEP = [("Model 2 dBV into 8 Ω at 2 dBV", ["Model 2 dBV"], "Model 2 dBV into 8 Ω at +2 dBV"),
         ("r0003 · My amp 6 dBV mod · 1 kHz at 6 dBV", ["My amp 6 dBV mod"], "r0003 · My amp 6 dBV mod · 1 kHz at +6 dBV")]
@@ -81,7 +83,12 @@ PAIRS = [
     ([{"text": "< 1.2", "value": 1.2, "unit": "V"}, {"text": "> 1.25", "value": 1.25, "unit": "V"}], [("< 1.2", "V"), ("> 1.25", "V")]),
     ([{"text": "12.3", "value": 12.3, "unit": "%"}, {"text": "0.0000074", "value": 7.4e-6, "unit": "%"}], [("12.3", "%"), ("0.0000074", "%")]),
     ([{"text": "3.949", "value": 3.9494, "unit": "V"}, {"text": "460", "value": 0.00046, "unit": "µV"}], [("3.949", "V"), ("460", "µV")]),
-    ([{"text": "< 0.04", "value": 0.0004, "unit": "V"}, {"text": "< 1", "value": 1.0, "unit": "V"}], [("< 0.04", "V"), ("< 1.00", "V")]),
+    ([{"text": "< 0.04", "value": 0.0396, "unit": "V"}, {"text": "< 1", "value": 1.0, "unit": "V"}], [("< 0.04", "V"), ("< 1.00", "V")]),
+    # (a unit that takes no prefix never stands a power of ten from its value: "1.2 dB" of 12.34 is no figure of it)
+    ([{"text": "1.2 dB", "value": 12.34}, {"text": "1.234 dB", "value": 1.234}], [("1.2 dB", None), ("1.234 dB", None)]),
+    ([{"text": "1.2", "value": 0.012, "unit": "%"}, {"text": "1.234", "value": 1.234, "unit": "%"}], [("1.2", "%"), ("1.234", "%")]),
+    # (a prefixed unit only a power of 1000 from its value)
+    ([{"text": "9.11", "value": 0.0911, "unit": "V"}, {"text": "1.234", "value": 1.234, "unit": "V"}], [("9.11", "V"), ("1.234", "V")]),
 ]
 DIFFER = [(("0.000007 %", "0.0000074 %"), True), (("1.234 V", "911.2 mV"), True), (("−74.9", "−74.9"), False),
           (("> 0.741 W", "> 0.74 W"), True), (("12.3 %", "0.0000074 %"), False), (("3.949 V", "460 µV"), False),
@@ -161,7 +168,8 @@ def test_the_test_sees_the_two_formatters_differ(monkeypatch):
 
 
 HTML = [('<span title="2 dBV">2&nbsp;dBV</span>', '<span title="2 dBV">+2&nbsp;dBV</span>'),
-        ("<b>2.9</b> dBV beside 3 dBV", "<b>2.9</b> dBV beside +3 dBV"),       # (a figure parted from its unit by a tag: as written)
+        ("<b>2.9</b> dBV beside 3 dBV", "<b>+2.9</b> dBV beside +3 dBV"),      # (a figure and its unit in neighbouring nodes)
+        ("<b>2</b> dBV", "<b>+2</b> dBV"), ('<span title="± 2 dBV">± 2 dBV</span>', '<span title="± 2 dBV">± 2 dBV</span>'),
         ("x&nbsp;4.5&nbsp;dBu", "x&nbsp;+4.5&nbsp;dBu"), ("&#8211;3 dBV", "&#8211;3 dBV"), ("<i>Amp 2 dBV</i> at 2 dBV", "<i>Amp 2 dBV</i> at +2 dBV")]
 
 

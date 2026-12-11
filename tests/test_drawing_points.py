@@ -396,6 +396,9 @@ def test_one_reading_is_written_one_way_on_a_dac_page():
     assert str(h2[1]).startswith("< −147 dBc") and "Under the noise (< −147 dBc)" in notes, (h2, notes[:300])
     diff = rows["THD+N of −1 dBFS: the chain less the band sums"]
     assert all(str(x).startswith(("+", "−", "0")) for x in diff[1:]) and str(diff[1]).startswith("+"), diff
+    # (the same difference in the check's words beside the table: as the table writes it)
+    words = " ".join(str(row[1]) for sec in p["record"] for row in sec["rows"] if str(row[0]) == "Figures: FFT vs filters")
+    assert "−116 dB, +0.010 dB (within 0.1 dB)" in words and "+0.01 dB (within" not in words, words[:400]
     rep = str(rows["Repeat"][1])
     assert len({len(x.split(".")[1]) for x in re.findall(r"[−-]?\d+\.\d+", rep)}) == 1, rep
     clock = str(rows["Clock gate"][1])
@@ -403,3 +406,47 @@ def test_one_reading_is_written_one_way_on_a_dac_page():
     raw = DV.readings_rows(d["results"])
     assert not any(str(x).startswith("+") for row in raw if "the chain less the band sums" in str(row[0]) for x in row[1:])  # (as graded)
     assert any("0 ns" in str(row[1]) for row in raw if str(row[0]).startswith("Clock gate"))
+
+
+def test_a_note_said_once_for_both_channels_says_so():
+    """The record's notes: a note the two channels share, said once, names both channels, never the first alone."""
+    d = _load(HERE / "dac_thd.json")
+    p = PR.present("thd", {"results": d["results"], "runId": "r1"})
+    notes = [n for sec in p["record"] for n in sec["notes"]]
+    both = [n for n in notes if n.startswith("THD+N (by the method of AES17) (both channels): ")]
+    assert both and not any(n.startswith("THD+N (by the method of AES17) (left): ") for n in notes), notes[:5]
+
+
+def test_a_crosstalk_mark_belongs_to_its_own_point_and_one_direction_drawn_keeps_the_rows():
+    """"Heard no tone" at 1000 Hz marks the 1000 Hz point of its direction alone, never its 1001.5 Hz neighbour (−80 dB
+    there, as the cursor and the picture give it); a DAC picture of one direction draws it on the table's rows."""
+    res = {"directions": {"LR": {"f": [1000.0, 1001.5], "db": [None, -80.0], "bound": [None, None], "unheard": [1000.0]},
+                          "RL": {"f": [1000.0, 1001.5], "db": [-90.0, -91.0], "bound": [None, None]}}}
+    rows = SW._xtalk_table(res, None)["rows"]
+    assert rows[0][1] == "—" and "heard no tone" in rows[0][-1] and rows[1][1] == "−80.0 dB" and "heard no tone" not in rows[1][-1], rows
+    import copy
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    r = copy.deepcopy(_load(HERE / "sweep_dc_xtalk.json.gz"))
+    fs = [20.0, 31.5, 63.0, 125.0]
+    for s0 in r["results"]["graph"]["views"]["crosstalk"]["series"]:
+        # (heard on R, L→R, lost 31.5 Hz; heard on L read every step)
+        s0["x"], s0["y"] = ([20.0, 31.5, 63.0, 125.0] if s0["channel"] == "L" else [20.0, 63.0, 125.0]), [-98.0] * (4 if s0["channel"] == "L" else 3)
+    fig, ax = plt.subplots()
+    try:
+        DV.draw(ax, r["results"], "crosstalk", channels="L")   # (L→R alone: heard on R, a gap at 31.5 Hz on the rows)
+        xs = [list(ln.get_xdata()) for ln in ax.get_lines() if len(ln.get_xdata()) >= 3]
+        assert xs and all(x == fs for x in xs), xs
+    finally:
+        plt.close(fig)
+
+
+def test_read_twice_said_once_never_names_a_step_left_out():
+    """"Every step: read 2 times" only where every row of the table was read so: a step left out says otherwise."""
+    t = {"axis": [100.0, None, 1000.0], "rows": [["100 Hz", ""], ["200 Hz", "left out"], ["1 kHz", ""]], "allRows": []}
+    SW._tries_once(t, [{"tries": 2}, {"tries": 2}])
+    assert t["allRows"] == ["read 2 times, every step but those left out"], t["allRows"]
+    t = {"axis": [100.0, 1000.0], "rows": [["100 Hz", ""], ["1 kHz", ""]], "allRows": []}
+    SW._tries_once(t, [{"tries": 2}, {"tries": 2}])
+    assert t["allRows"] == ["read 2 times"], t["allRows"]

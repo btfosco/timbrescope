@@ -1007,7 +1007,9 @@
       const lines = pr && pr.present && pr.present.headline && Array.isArray(pr.present.headline.parts) && !(pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) && QA.present
         ? QA.present.stripLines(pr.present.headline.parts.map((x) => Object.assign({}, x, { text: QA.fig.signedLevels(QA.minus(x.text)) })), QA.present.cardsOff(page)) : null;
       // (every level in it with its sign, as every level the window writes: QA.fig; what the run stored stays as it was)
-      const summary = QA.fig.signedLevels(words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || hl || asPage((pr.results && pr.results.summary) || '')) : (r.summary || '')));
+      // (every card hidden: the line the run stored, as before this build, never the headline the page no longer shows)
+      const hlShown = lines && !lines.length ? '' : hl;
+      const summary = QA.fig.signedLevels(words(pr ? ((pr.present && pr.present.summary && pr.present.summary.line && pr.present.summary.line.text) || hlShown || asPage((pr.results && pr.results.summary) || '')) : (r.summary || '')));
       const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (summary ? ': ' + summary : '');
       const pv = pr ? pr.verdict : null;
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and

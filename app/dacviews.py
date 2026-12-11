@@ -381,7 +381,26 @@ def _for_window_text(text: str) -> str:
     return text
 
 
-def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once: Optional[List[int]] = None) -> List[List[str]]:
+_SAID_DB = re.compile(r"(?<![\w.])([+−-]?\d+\.\d+) dB(?![\w/])")
+
+
+def _said_as_shown(text: str, shown: Sequence[Tuple[str, str]]) -> str:
+    """A figure in dB a sentence gives as the table beside it wrote it before the window wrote it finer ("+0.01 dB",
+    the row's "0.01 dB" now "+0.010 dB"): written as the table now writes it, where exactly one cell of the table was
+    written that way."""
+    def put(m):
+        t = m.group(1)
+        plain = t.lstrip("+").replace("-", "−")
+        hits = {new for old, new in shown if old.endswith(" dB") and old[:-3].lstrip("+") == plain and new != old and new.endswith(" dB")}
+        if len(hits) != 1:
+            return m.group(0)
+        new = next(iter(hits))[:-3]
+        return (FG.signed(new) if t.startswith("+") else new) + " dB"
+    return _SAID_DB.sub(put, text)
+
+
+def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once: Optional[List[int]] = None,
+             written: Optional[List[Tuple[str, str]]] = None) -> List[List[str]]:
     """[label, L, R] a reading a row. pair: the two channels written to one place (app.figs), for the window only:
     what grades and compares (app.readings, app.limits, app.compare), the CSV and the report read every figure as its
     own channel wrote it. once: given a list, the index of each row that is one figure with no channel of its own (the
@@ -407,11 +426,14 @@ def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once
         else:
             cs = [{"text": cell(chans[c], levels), "value": None if _is_dash(chans[c]) else _finite(chans[c].get("value"))}
                   if c in chans else {"text": T.dash("not read on this channel"), "value": None} for c in ("L", "R")]
+            before = [str(x["text"]).split(" (")[0] for x in cs]
             if pair:
                 if any(_difference(r) for r in rs):
                     for x in cs:                         # (a difference with its sign, as the checks write it)
                         x["text"] = FG.signed(x["text"])
                 FG.pair(cs)                              # (the two channels written to one place: app.figs)
+            if written is not None:                     # (each cell as it was written, and as the window writes it)
+                written += [(b0, str(x["text"]).split(" (")[0]) for b0, x in zip(before, cs) if x.get("value") is not None]
             rows.append([lab] + [x["text"] for x in cs])
         deps: Dict[str, List[str]] = {}
         for r in rs:
@@ -1199,16 +1221,18 @@ def _repeat_words(v: dict) -> str:
     if not rs:
         return ""
     unit = str(v.get("unit") or "")
-    by = {}
+    by, vals = {}, {}
     for r in rs:                                       # (every reading kept, one with no figure as "—": none left out)
         x = _finite(r.get("value"))
         by.setdefault(str(r.get("channel") or ""), []).append(T.num(float(x), "", n=5).strip() if x is not None else "—")
+        vals.setdefault(str(r.get("channel") or ""), []).append(x)
     if _FOR_WINDOW.get():
-        # (every reading of the list at one place, the finest any of them is written at: "−115.50, −115.53")
+        # (every reading of the list at one place, the finest any of them is written at, each from its own value:
+        # "−115.50, −115.53"; a figure the place would give more than three decimals it lacks: the list as it is)
         dps = [len(x.split(".")[1]) if "." in x else 0 for xs in by.values() for x in xs if x != "—"]
-        if dps and len(set(dps)) > 1:
+        if dps and len(set(dps)) > 1 and max(dps) - min(dps) <= FG.MAX_GAIN:
             places = max(dps)
-            by = {c: [FG.fixed(float(x.replace("−", "-")), places) if x != "—" else x for x in xs] for c, xs in by.items()}
+            by = {c: [FG.fixed(v, places) if v is not None else "—" for v in vals[c]] for c in by}
     each = "; ".join((f"{c} " if c else "") + ", ".join(xs) + (f" {unit}" if unit else "") for c, xs in by.items())
     return f"{v.get('label') or 'The reading'}, {len(rs)} readings: {each}"
 
@@ -1287,7 +1311,7 @@ def _notes_of(readings: Iterable[dict]) -> List[str]:
     """Each reading's notes (band, weighting, detector, notch, guard, reference of the dB) and its standing's sentence,
     once each."""
     out: List[str] = []
-    seen = set()
+    seen: Dict[str, Tuple[int, str]] = {}
     for r in readings:
         lab = label(r)
         ch = str(r.get("channel") or "")
@@ -1306,8 +1330,13 @@ def _notes_of(readings: Iterable[dict]) -> List[str]:
         line = _words(f"{lab}{(' (' + _CHANNEL_WORDS[ch] + ')') if ch else ''}: " + "; ".join(bits))
         key = line.split(": ", 1)[1] + "|" + lab
         if key in seen:
+            # (the window's: a note one channel's and now said once for both says so, never the first channel's alone)
+            at = seen[key]
+            if _FOR_WINDOW.get() and ch and at[1] and at[1] != ch:
+                out[at[0]] = _words(f"{lab} (both channels): " + out[at[0]].split(": ", 1)[1])
+                seen[key] = (at[0], "")
             continue
-        seen.add(key)
+        seen[key] = (len(out), ch)
         out.append(line)
     return out
 
@@ -1355,11 +1384,16 @@ def _sections_of(res: Optional[dict], pair: bool) -> List[dict]:
             # a procedure this run did not ask for: named once with the others, not a dash for each of its readings
             unasked.append(_procedure_title(str(result.get("procedure") or "")))
             continue
-        once = []
-        rows = _rows_of(rs, levels, pair, once) + [row for c in checks for row in _check_rows(c)]
+        once, shown = [], []
+        rows = _rows_of(rs, levels, pair, once, shown) + [row for c in checks for row in _check_rows(c)]
         if not rows:
             continue
         notes = ([_words(result["summary"])] if result.get("summary") else []) + _notes_of(rs)
+        if pair and shown:
+            # (a figure of the table said again in the words beside it, its checks' and its notes': as the table writes it)
+            n = len(rows) - sum(len(_check_rows(c)) for c in checks)
+            rows = rows[:n] + [[_said_as_shown(str(x), shown) if k else x for k, x in enumerate(row)] for row in rows[n:]]
+            notes = [_said_as_shown(str(x), shown) for x in notes]
         blocks.append({"title": _procedure_title(str(result.get("procedure") or "")), "rows": rows, "notes": notes, "once": once})
     if unasked:
         blocks.append({"title": NOT_ASKED_TITLE, "rows": [[NOT_ASKED_LABEL, _words("; ".join(unasked)), ""]],
@@ -1456,7 +1490,7 @@ def full_crosstalk_view(res: Optional[dict]) -> Optional[dict]:
             "y": {"label": "Level", "unit": "dB", "log": False}, "series": series}
 
 
-def _view_table(res: Optional[dict]) -> Dict[str, dict]:
+def _view_table(res: Optional[dict], full: bool = True) -> Dict[str, dict]:
     """The views as res["graph"]["views"] has them; else built from the procedures' Series by their view; a crosstalk
     sweep's readings at full level a view of their own beside them (full_crosstalk_view)."""
     got = ((res or {}).get("graph") or {}).get("views")
@@ -1469,9 +1503,9 @@ def _view_table(res: Optional[dict]) -> Dict[str, dict]:
                 s = _json(s)
                 out.setdefault(str(s.get("view") or ""), {"series": []})["series"].append(s)
         out = {k: v for k, v in out.items() if k}
-    full = full_crosstalk_view(res) if FULL_XTALK_VIEW not in out else None
-    if full:
-        out[FULL_XTALK_VIEW] = full
+    more = full_crosstalk_view(res) if full and FULL_XTALK_VIEW not in out else None
+    if more:                                           # (drawn, never written to the CSV: what the run kept is as it was)
+        out[FULL_XTALK_VIEW] = more
     return out
 
 
@@ -1538,7 +1572,7 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     series = [s for s in series if not channels or s.get("channel") not in ("L", "R") or s.get("channel") in channels]
     ways = [s for s in series if str(s.get("key") or "").startswith("crosstalk") and s.get("x")]
     from . import present_sweeps as SW
-    al = SW._xtalk_view_rows(res, meta) if len(ways) > 1 else None
+    al = SW._xtalk_view_rows(res, meta) if ways else None          # (one direction shown: on the same rows)
     if al:                                             # (a step one direction lost: a gap in its line, every array in step)
         # (the rows the table has, app.present_sweeps.xtalk_rows: each direction's own point on each, never two of one)
         xs0 = [r["f"] for r in al["rows"]]
@@ -1701,7 +1735,7 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
     if checks:
         rows += [[], ["check", "word", "detail"]]
         rows += [[str(c.get("name") or ""), str(c.get("word") or ""), str(c.get("detail") or "")] for c in checks]
-    for view, meta in _view_table(res).items():
+    for view, meta in _view_table(res, full=False).items():
         for s in meta.get("series") or []:
             s = _json(s)
             # a point that is a bound carries its sign beside it, as its reading does; a gap (a dash) is left empty
@@ -1740,7 +1774,7 @@ def _tone_rows(res: dict, stimulus: dict) -> List[List[str]]:
     out = [[], ["the spectrum on show" if view.startswith("spectrum") else f"the graph on show, {view}", name,
                 ("remainder floor and fitted lines" + (", as the run kept them" if stimulus.get("kept") else
                                                        " (the raw capture was not kept)")) if view.startswith("spectrum") else "as the run kept it"]]
-    for s in ((_view_table(res).get(view) or {}).get("series") or []):
+    for s in ((_view_table(res, full=False).get(view) or {}).get("series") or []):
         s = _json(s)
         if not of_part(s.get("key"), stimulus.get("id"), codes):
             continue

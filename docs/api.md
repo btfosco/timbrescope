@@ -2689,11 +2689,13 @@ below say, measurement by measurement, what is in it and which settings shape it
   prefix and written at the finer of the places each was written at, never coarser, a bound outward and never to
   nought, a pair with a dash, a word or nought in it left as it is; values unchanged. What grades and compares (the
   limits, the runs side by side), the CSV and the report read a DAC run's rows as 0.18.0 wrote them
-  (`dacviews.readings_rows`), never the window's. Added: `present.headline {text, parts [{id, name, text}], marks}`,
+  (`dacviews.readings_rows`), never the window's; a DAC crosstalk sweep's CSV has no columns for `crosstalk-full`. Added: `present.headline {text, parts [{id, name, text}], marks}`,
   the run's lines in the history strip made from its cards (the window shows the first two its page shows as cards,
   a line each; the stored `summary` is unchanged); a step table's `groups [{text, rows, where}]`, a note three or more
   neighbouring rows say said once ("12 steps from −70 dBFS down"), its rows and `flags` keeping it; `allRows` now
-  only a note every row says (a row that did not read that quantity keeps its own); a crosstalk sweep's `steps.align
+  only a note every row says (a row that did not read that quantity keeps its own; "read N times" adds ", every step
+  but those left out" where a step was); a DAC record note the two channels share, said once, is headed "(both
+  channels)", no longer "(left)"; a crosstalk sweep's `steps.align
   [{f, lr, rl}]` and a DAC crosstalk view's `align {keys {L, R}, rows [{f, L, R}]}`, the rows of
   `present_sweeps.xtalk_rows` (each direction's own point on each row, never two of one direction) that the table,
   the window's graph and the picture draw, with `rowTips` where the directions were read apart; a DAC sweep view's

@@ -24,6 +24,24 @@ STRIP = r"""
   return { parts: r.present && r.present.headline ? r.present.headline.parts : null, stored: (r.results || {}).summary || null, lines: lines };
 })()
 """
+HIDE = r"""
+(function () {
+  var r = QA.S.results.thd;
+  QA.S.ui.cardsOff = QA.S.ui.cardsOff || {};
+  QA.S.ui.cardsOff.thd = (r.present.headline.parts || []).map(function (x) { return x.id; });
+  QA.render();
+  return true;
+})()
+"""
+HIDDEN = r"""
+(function () {
+  var on = document.querySelector('#film .fcard.on .fopen'), small = on ? on.querySelectorAll('small') : [];
+  var out = { lines: on ? on.querySelectorAll('small.fline').length : -1, last: small.length ? small[small.length - 1].textContent.trim() : null };
+  QA.S.ui.cardsOff.thd = [];
+  QA.render();
+  return out;
+})()
+"""
 PLANT = r"""
 (function () {
   var box = document.getElementById('tiles');
@@ -49,6 +67,11 @@ PLANT = r"""
   d.innerHTML = '<div class="table-head"><span>Frequency</span><span>L · dBV</span><span>L · dBc</span><span>R · dBV</span><span>R · dBc</span></div>'
     + '<div class="table-row"><span>1 kHz</span><span>+1.2</span><span>−90.0</span><span>+1.25</span><span>−90.0</span></div>';
   box.appendChild(d);
+  // (a DAC record's columns by direction: "L→R, heard on R" beside "R→L, heard on L")
+  var h = document.createElement('table');
+  h.className = 'dt';
+  h.innerHTML = '<thead><tr><th>Reading</th><th>L→R, heard on R</th><th>R→L, heard on L</th></tr></thead><tbody><tr><th>Heard</th><td>−98 dB</td><td>−98.1 dB</td></tr></tbody>';
+  box.appendChild(h);
   return true;
 })()
 """
@@ -68,7 +91,7 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     with Browser(tmp_path) as b:
         out = b.run(srv.url + "/", 1440, 900, READY, [{"wait": 600}, {"eval": "QA.pairsApart()"},
                                                      {"eval": "Array.prototype.map.call(document.querySelectorAll('#tiles .pc .tval'), function (x) { return x.textContent; })"},
-                                                     {"eval": STRIP}, {"eval": "QA.unreadable()"},
+                                                     {"eval": STRIP}, {"eval": "QA.unreadable()"}, {"eval": HIDE}, {"wait": 400}, {"eval": HIDDEN}, {"wait": 400},
                                                      {"eval": PLANT}, {"wait": 100}, {"eval": "QA.unreadable()"}])
     clean, figs, strip, bad = out[0], out[1], out[2], out[-1]
     assert out[3] == [], out[3]                      # (the whole check clean before anything is planted)
@@ -76,9 +99,11 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     # whole, never the summary it stored)
     assert strip["parts"] and len(strip["lines"]) == 2, strip
     for (text, title), part in zip(strip["lines"], strip["parts"]):
-        assert title == "As the page shows it now: " + part["name"] + ": " + part["text"] and text.endswith(part["text"]), (text, part)
-        assert len(text) <= 28 or text == part["text"], text
+        assert title == "As the page shows it now: " + part["name"] + ": " + part["text"], (title, part)
+        assert text.split(": ")[0] and ": " in text, text                       # (never a figure without its name)
     assert strip["stored"] not in " ".join(t for t, _ in strip["lines"]), strip
+    # (every card hidden: the line the run stored, as before this build)
+    assert out[5]["lines"] == 0 and out[5]["last"] and out[5]["last"][:8] == strip["stored"][:8], (out[5], strip["stored"])
     assert clean == [], clean
     assert clean == [], clean
     assert any(v.startswith(">") for v in figs), figs                 # (the clipped run's bounds are on the page)
@@ -87,3 +112,4 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     assert any("“< −92 dBc” beside “< −90.9 dBc”" in x for x in pairs), bad
     assert any("“+1.2” beside “+1.25”" in x for x in pairs), bad
     assert not any("131.8" in x for x in pairs), bad
+    assert any("“−98 dB” beside “−98.1 dB”" in x for x in pairs), bad

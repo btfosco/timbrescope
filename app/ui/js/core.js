@@ -268,11 +268,15 @@ window.QA = (() => {
     const esc = (u) => u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const UNITS_RX = F.LEVEL_UNITS.slice().sort((a, b) => b.length - a.length).map(esc).join('|');
     const NOT_AFTER = '(?!\\s(?:steps?|apart|wide|more|less|higher|lower|above|below|louder|quieter)\\b)';
-    const UNIT_END = '(?![\\w/])';
+    const UNIT_END = '(?![\\p{L}\\p{N}_/])';
     // (a space is a space or, in markup, a no-break space's entity)
-    const levelRx = (sp, pre) => new RegExp('(' + pre + ')(\\d+(?:\\.\\d+)?)(?=' + sp + '(?:' + UNITS_RX + ')' + UNIT_END + NOT_AFTER.replace('\\s', sp)
-      + '|' + sp + 'to' + sp + '[+−-]?\\d+(?:\\.\\d+)?' + sp + '(?:' + UNITS_RX + ')' + UNIT_END + ')', 'g');
-    const LEVEL_IN_TEXT = levelRx('\\s', '^|[^\\w.+−\\-–±/]'), LEVEL_IN_HTML = levelRx('(?:\\s|&nbsp;)', '^|&nbsp;|[^\\w.+−\\-–±/;&]');
+    // (never after a letter, a digit, a sign, "±" (spaced or not), "Δ", a dash of a range or "/"; in markup a number may
+    // stand after a tag or a no-break space, its unit in the next text node, the tags between them passed over)
+    const levelRx = (sp, before) => '(?:' + before + ')(\\d+(?:\\.\\d+)?)(?=' + sp + '(?:' + UNITS_RX + ')' + UNIT_END + NOT_AFTER.replace('\\s', sp)
+      + '|' + sp + 'to' + sp + '[+−-]?\\d+(?:\\.\\d+)?' + sp + '(?:' + UNITS_RX + ')' + UNIT_END + ')';
+    const TAGS = '(?:<[^>]*>)*';
+    const LEVEL_IN_TEXT = new RegExp(levelRx('\\s', '(?<![\\p{L}\\p{N}_.+−\\-–±/Δ])(?<!±\\s)'), 'gu');
+    const LEVEL_IN_HTML = new RegExp('(<[^>]*>)|' + levelRx(TAGS + '(?:\\s|&nbsp;)' + TAGS, '(?<=&nbsp;)(?<!±&nbsp;)|(?<![\\p{L}\\p{N}_.+−\\-–±/;&Δ])(?<!±\\s)'), 'gu');
     F.isLevel = (unit) => { const u = String(unit || '').trim(); return F.LEVEL_UNITS.some((x) => u === x || u.indexOf(x + ' ') === 0); };
     const dpOf = (dp) => Math.min(Math.max(Number.isFinite(+dp) ? Math.trunc(+dp) : 0, 0), F.MAX_DP);
     // one unit in the last place added to (or taken from) a magnitude's text
@@ -327,11 +331,11 @@ window.QA = (() => {
       const held = [];
       (keep || F.userWords()).filter((k, i, a) => k && s.indexOf(k) >= 0 && a.indexOf(k) === i).sort((a, b) => b.length - a.length)
         .forEach((k) => { held.push(k); s = s.split(k).join('\u0000' + (held.length - 1) + '\u0000'); });
-      s = s.replace(rx || LEVEL_IN_TEXT, (all, pre, n) => pre + (+n === 0 ? n : '+' + n));
+      s = rx ? s.replace(rx, (all, tag, n) => (tag ? tag : +n === 0 ? n : '+' + n)) : s.replace(LEVEL_IN_TEXT, (all, n) => (+n === 0 ? n : '+' + n));
       return s.replace(/\u0000(\d+)\u0000/g, (all, i) => held[+i]);
     };
     // a line of markup: its words signed, never its tags or attributes
-    F.signedHtml = (html, keep) => String(html).split(/(<[^>]*>)/).map((x, i) => (i % 2 ? x : F.signedLevels(x, keep, LEVEL_IN_HTML))).join('');
+    F.signedHtml = (html, keep) => F.signedLevels(String(html), keep, LEVEL_IN_HTML);
     const splitUnit = (unit) => {
       const u = String(unit || '').trim();
       if (PREFIXED.indexOf(u) >= 0) return ['', u];
@@ -357,7 +361,12 @@ window.QA = (() => {
       if (p.num === 0) return null;
       let x;
       if (ok(shown)) x = +shown;
-      else if (ok(value) && value !== 0) x = +(value * Math.pow(10, Math.round(Math.log10(Math.abs(p.num / value))))).toPrecision(12);
+      else if (ok(value) && value !== 0) {
+        // (a unit that takes a prefix may stand a power of 1000 from its value; any other, its text and value are one)
+        const e = Math.round(Math.log10(Math.abs(p.num / value)));
+        if (splitUnit(p.unit) ? e % 3 !== 0 : e !== 0) return null;
+        x = +(value * Math.pow(10, e)).toPrecision(12);
+      }
       else return null;
       const half = 0.5 * Math.pow(10, -p.dp) + 1e-9 * Math.max(1, Math.abs(p.num));
       return Math.abs(x - p.num) <= (p.bound ? 2 * half : half) ? x : null;

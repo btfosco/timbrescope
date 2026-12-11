@@ -604,6 +604,8 @@ def _tries_once(table: Dict[str, Any], steps: List[dict]) -> None:
     tries = [st["tries"] for st in steps if isinstance(st.get("tries"), int)] or [1]
     if min(tries) > 1:
         said = f"read {tries[0]} times" if len(set(tries)) == 1 else f"read more than once ({min(tries)} to {max(tries)} times)"
+        if any(a is None for a in table.get("axis") or []):
+            said += ", every step but those left out"      # (a step left out was never read: not "every step")
         table["allRows"] = [said] + list(table.get("allRows") or [])
 
 
@@ -1233,6 +1235,27 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         v = X.get(k) or []
         return v[j] if j is not None and j < len(v) else None
     rows, flags = [], []
+    # (a mark belongs to the point it was made for: the point of its direction nearest the frequency it names, within
+    # its tolerance, never every point near that frequency)
+    def marked(fs: Sequence[Any], at_hz: Sequence[Any], within) -> set:
+        out = set()
+        for u in at_hz or []:
+            if not _ok(u):
+                continue
+            near = [(abs(float(f) - float(u)), j) for j, f in enumerate(fs or []) if _ok(f) and abs(float(f) - float(u)) <= within(float(f))]
+            if near:
+                out.add(min(near)[1])
+        return out
+    unheard = {d: marked((D.get(d) or {}).get("f"), (D.get(d) or {}).get("unheard"), lambda f: 2e-3 * f) for d in ("LR", "RL")}
+    hummed = {d: marked((D.get(d) or {}).get("f"), list((D.get(d) or {}).get("hum") or []) + list((D.get(d) or {}).get("mainsOther") or []),
+                        lambda f: 0.01) for d in ("LR", "RL")}
+    rways = list(res.get("retakenDriven") or [])
+    again: Dict[str, set] = {"LR": set(), "RL": set()}
+    for k, x in enumerate(res.get("retaken") or []):
+        w = WAY_OF_DRIVEN.get(rways[k]) if k < len(rways) else None
+        for lbl, d, c in WAYS:
+            if w in (None, lbl):
+                again[d] |= {(j, w) for j in marked((D.get(d) or {}).get("f"), [x], lambda f: 1e-3 * f)}
     tips = []
     for rw in align:
         f = rw["f"]
@@ -1245,15 +1268,14 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
             if fj is not None:
                 owns[lbl] = fj
             db, bd = at(X, "db", j), at(X, "bound", j)
-            if j is not None and any(_ok(u) and abs(float(u) - fj) <= 2e-3 * fj for u in X.get("unheard") or []):
+            if j is not None and j in unheard[d]:
                 row.append(DASH)
                 notes.append(f"{lbl}: driven input heard no tone")
             elif _ok(db):
                 row.append(_db(db, 1))                    # (one decimal, as its cards; a bound whole dB, with "<")
             elif _ok(bd):
                 row.append(_lt(bd, 0))
-                hum = list(X.get("hum") or []) + list(X.get("mainsOther") or [])
-                if any(abs(float(h) - float(fj)) < 0.01 for h in hum):
+                if j in hummed[d]:
                     notes.append(f"{lbl}: a bound, the hum beside it")
             else:
                 row.append(DASH)
@@ -1272,12 +1294,11 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         lim = [n for n in notes if n.endswith(": limited by the analyzer")]
         if len(lim) == 2:
             notes = [n for n in notes if n not in lim] + ["limited by the analyzer, both ways"]
-        ways = list(res.get("retakenDriven") or [])
-        for k, x in enumerate(res.get("retaken") or []):
-            w = WAY_OF_DRIVEN.get(ways[k]) if k < len(ways) else None
-            mine = [owns[w]] if w in owns else list(owns.values())     # (the direction read again, at its own frequency)
-            if _ok(x) and any(abs(float(x) - fo) <= 1e-3 * fo for fo in mine):
-                notes.append(f"{w} read again" if w else "read again")
+        for lbl, d, c in WAYS:                           # (read again: the point of the direction read again)
+            j = rw["lr" if d == "LR" else "rl"]
+            for jj, w in sorted(again[d], key=lambda t: str(t[1])):
+                if jj == j:
+                    notes.append(f"{w} read again" if w else "read again")
         row.append("; ".join(dict.fromkeys(notes)))
         rows.append(row)
         flags.append(notes)

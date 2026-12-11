@@ -50,7 +50,8 @@ _NOT_A_LEVEL_AFTER = r"(?!\s(?:steps?|apart|wide|more|less|higher|lower|above|be
 _UNIT_END = r"(?![\w/])"            # a unit followed by "/" is a density ("dBV/√Hz"), never a level
 # a level's figure in a line: before its unit, or before " to " and the other end of a range in that unit ("2.41 to
 # 2.44 dBV"); never after a sign, a "±", a dash of a range ("0–20 dBV") or anything of a word
-_LEVEL_IN_TEXT = re.compile(r"(?<![\w.+−\-–±/])(\d+(?:\.\d+)?)(?=\s(?:%s)%s%s|\sto\s[+−-]?\d+(?:\.\d+)?\s(?:%s)%s)"
+# (never after a letter, a digit, a sign, "±" (spaced or not), "Δ", a dash of a range or "/": the window's twin the same)
+_LEVEL_IN_TEXT = re.compile(r"(?<![\w.+−\-–±/Δ])(?<!±\s)(\d+(?:\.\d+)?)(?=\s(?:%s)%s%s|\sto\s[+−-]?\d+(?:\.\d+)?\s(?:%s)%s)"
                             % (_UNITS_RX, _UNIT_END, _NOT_A_LEVEL_AFTER, _UNITS_RX, _UNIT_END))
 
 
@@ -173,8 +174,12 @@ def _shown(value: Any, p: Dict[str, Any], shown: Any = None) -> Optional[float]:
     if ok(shown):
         x = float(shown)
     elif ok(value) and float(value) != 0:
-        k = 10.0 ** round(math.log10(abs(p["num"] / float(value))))
-        x = float(f"{float(value) * k:.12g}")           # (the scaling's own rounding taken off: 7600 Hz is 7.6 kHz)
+        # (a unit that takes a prefix may stand a power of 1000 from its value, "911.2" mV of 0.9112 V; any other, a dB,
+        # a %, bits, none: its text and its value are one figure, or the pair is left alone)
+        e = round(math.log10(abs(p["num"] / float(value))))
+        if (e % 3 != 0) if _split_unit(p["unit"]) else (e != 0):
+            return None
+        x = float(f"{float(value) * 10.0 ** e:.12g}")   # (the scaling's own rounding taken off: 7600 Hz is 7.6 kHz)
     else:
         return None
     half = 0.5 * 10.0 ** -p["dp"] + 1e-9 * max(1.0, abs(p["num"]))

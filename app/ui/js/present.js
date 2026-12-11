@@ -449,15 +449,28 @@
   // not named), a line each, each whole; one too long for its line has its name shortened, never its figure, and is
   // given whole in its hover; [{text, title}]
   P.STRIP_CHARS = 28;
+  // the words a name is shortened by, in order, where its line does not fit (a fixed list: never a cut mid-word)
+  P.STRIP_SHORT = [['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency', 'Freq.'],
+    ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum usable level', '']];
+  const STRIP_UNIT = /^(?:dB[\w-]*|[pnµmkM]?(?:V|W|Hz|Ω|s)|%|ppm|bits?|°)$/;
   P.stripLines = (parts, offs, budget) => {
     const n = budget || P.STRIP_CHARS, off = offs || [];
     return (parts || []).filter((x) => off.indexOf(x.id) < 0).slice(0, 2).map((x) => {
       const whole = x.name + ': ' + x.text;
       if (whole.length <= n) return { text: whole, title: whole };
-      const room = n - x.text.length - 3;
-      // (cut at a word where one ends far enough in: "Largest departure…", never "Largest departur…")
-      const cut = x.name.slice(0, room), sp = cut.lastIndexOf(' ');
-      return { text: room >= 4 ? (sp > 3 ? cut.slice(0, sp) : cut).replace(/[\s,(]+$/, '') + '…: ' + x.text : x.text, title: whole };
+      // (first the two channels as "117 / 116 dB", L first; then the words after the unit, a weighting or a detector,
+      // "CCIR-RMS"; then the name by the fixed list. The name is never dropped, nor the figure or its unit)
+      let fig = x.text, name = x.name;
+      const two = /^L (.+?), R (.+)$/.exec(fig);
+      if (two && !/ at | \(/.test(fig)) fig = two[1] + ' / ' + two[2];
+      const fits = () => (name + ': ' + fig).length <= n;
+      if (!fits()) {
+        const w = fig.split(' ');
+        const u = w.reduce((a, t, k) => (STRIP_UNIT.test(t) ? k : a), -1);
+        if (u > 0 && u < w.length - 1 && !/ at | \(/.test(fig)) fig = w.slice(0, u + 1).join(' ');
+      }
+      P.STRIP_SHORT.forEach(([a, b]) => { if (!fits()) name = name.split(a).join(b); });
+      return { text: name + ': ' + fig, title: whole };
     });
   };
   P.cardsOff = (page) => ui('cardsOff', page) || [];
@@ -496,7 +509,7 @@
   const scrollBox = (html, label, cls) => `<div class="table-scroll ck-scroll${cls ? ' ' + cls : ''}" data-name="${esc(label)}">${html}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
-  const noteParts = (n) => { const m = /^(.*?\((?:left|right)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
+  const noteParts = (n) => { const m = /^(.*?\((?:left|right|both channels)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
   const ONCE_SAID = 'A figure across both columns is one figure, not one for each channel.', ONCE_TIP = 'One figure across both columns, not one for each channel';
   const sectionsHtml = (page, secs, shared) => (secs || []).map((sec0) => {
     const hd = new Set((shared || []).filter((x) => x.kind === 'departure').map((x) => x.raw)), hc = new Set((shared || []).filter((x) => x.kind === 'clause').map((x) => x.raw));

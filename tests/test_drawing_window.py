@@ -128,15 +128,19 @@ def test_an_axis_of_levels_and_the_cursor_sign_each_figure():
 
 @need_node
 def test_the_strip_names_the_readings_the_page_shows_a_line_each_never_a_figure_cut():
+    """A line a reading, never a figure without its name: two channels as "117 / 116 dB", the words after the unit
+    dropped first, then the name shortened by a fixed list; the whole line in the hover; a card hidden never named."""
     parts = [{"id": "thdn", "name": "THD+N", "text": "−116 dB"},
              {"id": "dynamicRange", "name": "Dynamic range", "text": "L 117, R 116 dB CCIR-RMS"},
              {"id": "enob", "name": "ENOB", "text": "18.5 bits"}]
     got = node("return [QA.present.stripLines(args, []), QA.present.stripLines(args, ['dynamicRange'])];", parts)
     assert got[0] == [{"text": "THD+N: −116 dB", "title": "THD+N: −116 dB"},
-                      {"text": "L 117, R 116 dB CCIR-RMS", "title": "Dynamic range: L 117, R 116 dB CCIR-RMS"}], got[0]
+                      {"text": "Dynamic range: 117 / 116 dB", "title": "Dynamic range: L 117, R 116 dB CCIR-RMS"}], got[0]
     assert [x["text"] for x in got[1]] == ["THD+N: −116 dB", "ENOB: 18.5 bits"]          # (a card hidden: never named)
+    got = node("return QA.present.stripLines([{ id: 'a', name: 'Dynamic range, unweighted', text: 'L 117.5, R 116.5 dB CCIR-RMS' }], []);")
+    assert got[0]["text"] == "Dyn. range, unweighted: 117.5 / 116.5 dB", got
     got = node("return QA.present.stripLines([{ id: 'a', name: 'Largest departure from 1 kHz', text: '+0.271 dB' }], []);")
-    assert got == [{"text": "Largest…: +0.271 dB", "title": "Largest departure from 1 kHz: +0.271 dB"}], got
+    assert got == [{"text": "Largest departure from 1 kHz: +0.271 dB", "title": "Largest departure from 1 kHz: +0.271 dB"}], got
 
 
 @need_node
@@ -227,3 +231,12 @@ def test_a_crosstalk_point_reads_in_the_cursor_as_its_table_writes_it():
     got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('xtalk', args, 'crosstalk');"
                " return M.cursor(M.x.map(20)).parts.map(function (p) { return p.t; });", res)
     assert got[1] == "L→R < −97 dB" and got[2].startswith("R→L < −98 dB"), got
+
+
+@need_node
+def test_the_steps_table_sorts_signed_figures_bounds_and_words_by_their_values():
+    """The step table's sort reads each displayed cell for its value: a signed figure, a bound, a figure with a note,
+    a figure in kHz; a dash or words sort last (the sort puts null last)."""
+    cells = ["+2.0 dB", "−3.1 dB", "< −147.6 dB", "+0.5 dB (not judged)", "—", "1.2 kHz", "980 Hz", "not read"]
+    got = node("return args.map(function (c) { return QA.present.sortValue(c); });", cells)
+    assert got == [2.0, -3.1, -147.6, 0.5, None, 1200.0, 980.0, None], got
