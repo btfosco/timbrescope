@@ -158,3 +158,26 @@ def test_the_test_sees_the_two_formatters_differ(monkeypatch):
     """The control: a Python side that writes one pair another way no longer matches the table."""
     monkeypatch.setattr(F, "MAX_GAIN", 0)
     assert _python()["pair"] != [[list(x) for x in w] for _, w in PAIRS]
+
+
+HTML = [('<span title="2 dBV">2&nbsp;dBV</span>', '<span title="2 dBV">+2&nbsp;dBV</span>'),
+        ("<b>2.9</b> dBV beside 3 dBV", "<b>2.9</b> dBV beside +3 dBV"),       # (a figure parted from its unit by a tag: as written)
+        ("x&nbsp;4.5&nbsp;dBu", "x&nbsp;+4.5&nbsp;dBu"), ("&#8211;3 dBV", "&#8211;3 dBV"), ("<i>Amp 2 dBV</i> at 2 dBV", "<i>Amp 2 dBV</i> at +2 dBV")]
+
+
+def test_the_window_signs_the_words_of_markup_never_its_tags_or_a_name():
+    if shutil.which("node") is None:
+        pytest.fail("node is not installed: the window's formatter cannot be run")
+    script = """
+const fs = require('fs'), vm = require('vm');
+const doc = { addEventListener() {}, querySelector() { return null; }, getElementById() { return null; } };
+const win = { addEventListener() {}, document: doc, location: { search: '' }, setTimeout, clearTimeout, localStorage: { getItem() { return null; }, setItem() {} } };
+win.window = win;
+const ctx = Object.assign({ console }, win, { window: win });
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1] + '/core.js', 'utf8'), ctx);
+process.stdout.write(JSON.stringify(JSON.parse(process.argv[2]).map((h) => ctx.window.QA.fig.signedHtml(h, ['Amp 2 dBV']))));
+"""
+    got = json.loads(subprocess.run(["node", "-e", script, str(JS), json.dumps([h for h, _ in HTML])], capture_output=True, text=True,
+                                    timeout=60, check=True).stdout)
+    assert got == [w for _, w in HTML]

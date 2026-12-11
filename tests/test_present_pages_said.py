@@ -452,7 +452,7 @@ def test_the_trend_s_frequency_card_gives_each_channel_its_own_unit_and_none_whe
     R = r["results"]["channels"]["R"]
     R["hz"] = dict(r["results"]["channels"]["L"]["hz"], mean=997.413, span=0.5)
     c = _fig(present(r), "hz")["per"]["R"]
-    assert c["text"] == "997.41 Hz"            # (never kHz; to the place of the larger channel since 0.18.1, app.figs)
+    assert c["text"] == "997.413 Hz"           # (never kHz; the pair at the finer of its two places, app.figs)
 
 
 # -- a DAC run: one count, one scheme of names, what a reading sums, a range a range, said once -----------------------------

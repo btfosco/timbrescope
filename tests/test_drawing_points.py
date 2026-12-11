@@ -387,7 +387,7 @@ def test_one_reading_is_written_one_way_on_a_dac_page():
     p = PR.present("noise", {"results": r["results"], "runId": "r1"})
     lines = next(t for t in p["tables"] if t["id"] == "lines")["rows"][0]
     rec = next(row for sec in p["record"] for row in sec["rows"] if str(row[0]).startswith("Power-line product at 60 Hz"))
-    assert [lines[2], lines[3]] == [str(rec[1]).split(" (")[0], str(rec[2]).split(" (")[0]], (lines, rec)
+    assert [lines[2].split(" (")[0], lines[3].split(" (")[0]] == [str(rec[1]).split(" (")[0], str(rec[2]).split(" (")[0]], (lines, rec)
     d = _load(HERE / "dac_thd.json")
     p = PR.present("thd", {"results": d["results"], "runId": "r1"})
     rows = {str(row[0]): row for sec in p["record"] for row in sec["rows"]}

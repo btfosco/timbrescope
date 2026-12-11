@@ -2681,21 +2681,30 @@ below say, measurement by measurement, what is in it and which settings shape it
   line. Their result keys and stored record are unchanged; the report's "as shown" and a page's picture take their
   stored result as measured.
   Since 0.19.0 a figure is written one way on every page built on its presentation (app/figs.py; the window's twin is
-  `QA.fig`): a level in dBV, dBu, dBFS, dB FS, dBr, dBW or dB SA-CD above nought carries its "+" wherever `present`
-  writes it (a card's `text` and `alt`, a table's cells, the run line, notices, checks' words, `record`), nought none,
-  a bound its sign after the bound ("> +2.917"); the two channels of one reading (a card's cells, a row's two channel
-  cells) share their decimals and unit prefix: the larger figure's, to the place its significant figures reach (three
-  at least, as many as either had, never finer than either was written, never finer than 0.001 dB), a bound rounded
-  outward; values unchanged. Added: `present.headline {text}`, the run's line in the history strip made from its cards
-  (the first two holding a figure, the graded one first, each with where it lies; the stored `summary` is unchanged);
-  a step table's `groups [{text, rows, where}]`, a note three or more neighbouring rows share said once ("12 steps from
-  −70 dBFS down"), its rows and `flags` keeping it as before; a DAC crosstalk sweep's `views` entry `crosstalk-full`
-  (its readings at full level drawn as a curve each channel, with `series` and `axes`, from the readings the run kept);
-  the crosstalk baseline's `directions[].aboveRaw`, each margin before rounding. An analogue Level & distortion run's
-  `level` figure is in the Display panel's `thd.units` of today (dBu, V, dBr against the left level or typed, W into
-  the load), its `alt` the same level in dBV. A one-channel maximum search's `steps` table has no columns for the
-  channel not played, its title naming the one that played. A crosstalk sweep's two directions are one row a frequency
-  where their frequencies lie within a quarter of the sweep's closest two steps (0.2 % to 1 %).
+  `QA.fig`, and `QA.m` and `QA.sg` round as it does: a tie to the even digit, nought unsigned, 0 to 20 decimals, 1e21
+  and over a dash): a level in dBV, dBu, dBFS, dB FS, dBr, dBW or dB SA-CD above nought carries its "+" wherever
+  `present` writes it (a card's `text` and `alt`, a table's cells, the run line, notices, checks' words, `record`),
+  nought none, a bound its sign after the bound ("> +2.917"), never a density ("dBV/√Hz"), a step or a person's own
+  words; the two channels of one reading (a card's cells, a row's two channel cells) are brought to the larger's unit
+  prefix and written at the finer of the places each was written at, never coarser, a bound outward and never to
+  nought, a pair with a dash, a word or nought in it left as it is; values unchanged. What grades and compares (the
+  limits, the runs side by side), the CSV and the report read a DAC run's rows as 0.18.0 wrote them
+  (`dacviews.readings_rows`), never the window's. Added: `present.headline {text, parts [{id, name, figure}], marks}`,
+  the run's lines in the history strip made from its cards (the window shows the first two its page shows as cards,
+  a line each; the stored `summary` is unchanged); a step table's `groups [{text, rows, where}]`, a note three or more
+  neighbouring rows say said once ("12 steps from −70 dBFS down"), its rows and `flags` keeping it; `allRows` now
+  only a note every row says (a row that did not read that quantity keeps its own); a crosstalk sweep's `steps.align
+  [{f, lr, rl}]` and a DAC crosstalk view's `align {keys {L, R}, rows [{f, L, R}]}`, the rows of
+  `present_sweeps.xtalk_rows` (each direction's own point on each row, never two of one direction) that the table,
+  the window's graph and the picture draw, with `rowTips` where the directions were read apart; a DAC sweep view's
+  `places {dp, boundDp, signed}`, how its table's column writes its quantity (the cursor reads to them); the view
+  `crosstalk-full` with `series` and `axes`; a record section's `once`, the rows that are one figure with no channel
+  of its own (the window draws each across both columns and says once what such a cell is); the crosstalk baseline's
+  `aboveRaw`, each margin before rounding, in `directions[]` and `channels[]`. An analogue Level & distortion run's
+  `level` figure is in the Display panel's `thd.units` of today (dBu, V, dBr, W into the load; with no load named, dBV
+  and why), its `alt` the same level in dBV; clipped, a bound in every unit, and against a left level itself clipped a
+  dash. A one-channel maximum search's `steps` table has no columns for the channel not played, its title naming the
+  one that played.
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same

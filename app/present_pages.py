@@ -1530,7 +1530,7 @@ def _dac_lines(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, Any]]
         hz = float(mm.group(1)) if mm else (mains * n if mains else None)
         # (each line as its card and the record write it, one reading one way on the page: "−142 dBV", never "−141.5"
         # in this table and "−142" in the next)
-        cells = [_dac_cell_text(rows[n][c], "dBV") if c in rows[n] else DASH for c in "LR"]
+        cells = [_dac_table_cell(rows[n][c], levels, "dBV", as_card=True) if c in rows[n] else DASH for c in "LR"]
         out_rows.append([("The mains" if n == 1 else f"{n} × the mains"), SW._hz_col(hz)] + cells)
     return [{"id": "lines", "title": "Mains hum, line by line", "head": ["Line", "Frequency", "L", "R"], "top": [["", 2], ["Level", 2]],
              "numeric": [1, 2, 3], "rows": out_rows, "empty": "No mains line was read in this run."}]
@@ -1616,13 +1616,14 @@ def _dac_products(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, An
              "empty": "No product of a pair was read in this run."}]
 
 
-def _dac_table_cell(r: Dict[str, Any], levels: Any, unit: str) -> str:
+def _dac_table_cell(r: Dict[str, Any], levels: Any, unit: str, as_card: bool = False) -> str:
     """A reading in a table's cell as its card gives it: a bound rounded outward; a range where the reading is one
-    (the card's figure and the range it lies in), never the bare figure in its place."""
+    (the card's figure and the range it lies in), never the bare figure in its place. as_card: the figure written as
+    the card and the record write it (one reading one way on the page), else to one decimal, the column's."""
     if not _ok(r.get("value")):
         return DASH
     iv = r.get("interval") if isinstance(r.get("interval"), (list, tuple)) else ((r.get("standing") or {}).get("interval") if isinstance(r.get("standing"), dict) else None)
-    t = SW._fixed_cell(r, ("", unit, 1, False))
+    t = _dac_cell_text(r, unit) if as_card else SW._fixed_cell(r, ("", unit, 1, False))
     if isinstance(iv, (list, tuple)) and len(iv) == 2 and all(_ok(x) for x in iv) and not r.get("bound"):
         return f"{t} ({_m(PR._outward(float(iv[0]), 0, False), 0)} to {_m(PR._outward(float(iv[1]), 0, True), 0)})"
     return t

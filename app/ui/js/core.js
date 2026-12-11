@@ -269,8 +269,10 @@ window.QA = (() => {
     const UNITS_RX = F.LEVEL_UNITS.slice().sort((a, b) => b.length - a.length).map(esc).join('|');
     const NOT_AFTER = '(?!\\s(?:steps?|apart|wide|more|less|higher|lower|above|below|louder|quieter)\\b)';
     const UNIT_END = '(?![\\w/])';
-    const LEVEL_IN_TEXT = new RegExp('(^|[^\\w.+−\\-–±/])(\\d+(?:\\.\\d+)?)(?=\\s(?:' + UNITS_RX + ')' + UNIT_END + NOT_AFTER
-      + '|\\sto\\s[+−-]?\\d+(?:\\.\\d+)?\\s(?:' + UNITS_RX + ')' + UNIT_END + ')', 'g');
+    // (a space is a space or, in markup, a no-break space's entity)
+    const levelRx = (sp, pre) => new RegExp('(' + pre + ')(\\d+(?:\\.\\d+)?)(?=' + sp + '(?:' + UNITS_RX + ')' + UNIT_END + NOT_AFTER.replace('\\s', sp)
+      + '|' + sp + 'to' + sp + '[+−-]?\\d+(?:\\.\\d+)?' + sp + '(?:' + UNITS_RX + ')' + UNIT_END + ')', 'g');
+    const LEVEL_IN_TEXT = levelRx('\\s', '^|[^\\w.+−\\-–±/]'), LEVEL_IN_HTML = levelRx('(?:\\s|&nbsp;)', '^|&nbsp;|[^\\w.+−\\-–±/;&]');
     F.isLevel = (unit) => { const u = String(unit || '').trim(); return F.LEVEL_UNITS.some((x) => u === x || u.indexOf(x + ' ') === 0); };
     const dpOf = (dp) => Math.min(Math.max(Number.isFinite(+dp) ? Math.trunc(+dp) : 0, 0), F.MAX_DP);
     // one unit in the last place added to (or taken from) a magnitude's text
@@ -320,17 +322,16 @@ window.QA = (() => {
       (st.references || []).forEach((r) => add(r.name));
       return out;
     };
-    F.signedLevels = (text, keep) => {
+    F.signedLevels = (text, keep, rx) => {
       let s = String(text);
       const held = [];
       (keep || F.userWords()).filter((k, i, a) => k && s.indexOf(k) >= 0 && a.indexOf(k) === i).sort((a, b) => b.length - a.length)
         .forEach((k) => { held.push(k); s = s.split(k).join('\u0000' + (held.length - 1) + '\u0000'); });
-      s = s.replace(LEVEL_IN_TEXT, (all, pre, n) => pre + (+n === 0 ? n : '+' + n));
+      s = s.replace(rx || LEVEL_IN_TEXT, (all, pre, n) => pre + (+n === 0 ? n : '+' + n));
       return s.replace(/\u0000(\d+)\u0000/g, (all, i) => held[+i]);
     };
     // a line of markup: its words signed, never its tags or attributes
-    const NBSP = String.fromCharCode(160), NBSP_ALL = new RegExp(NBSP, 'g');
-    F.signedHtml = (html, keep) => String(html).split(/(<[^>]*>)/).map((x, i) => (i % 2 ? x : F.signedLevels(x.replace(/&nbsp;/g, NBSP), keep).replace(NBSP_ALL, '&nbsp;'))).join('');
+    F.signedHtml = (html, keep) => String(html).split(/(<[^>]*>)/).map((x, i) => (i % 2 ? x : F.signedLevels(x, keep, LEVEL_IN_HTML))).join('');
     const splitUnit = (unit) => {
       const u = String(unit || '').trim();
       if (PREFIXED.indexOf(u) >= 0) return ['', u];
