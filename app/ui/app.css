@@ -1142,9 +1142,9 @@ details.menu:not([open]) > .menu-items { display: none; }
 }
 /* a step table, or a check's evidence, with more columns than its column holds scrolls in its own box, its first column
    (the step, the tone) staying in view at the left */
-.table-scroll > :is(.dt.steps, .dt.ev) tbody tr > :first-child, .table-scroll > :is(.dt.steps, .dt.ev) thead tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
-.table-scroll > :is(.dt.steps, .dt.ev) tbody tr:nth-child(even) > :first-child { background: var(--panel-2); }
-.table-scroll > :is(.dt.steps, .dt.ev) thead tr > th:first-child { z-index: 2; }
+.table-scroll:is(.cue-l, .cue-r) > :is(.dt.steps, .dt.ev) tbody tr > :first-child, .table-scroll:is(.cue-l, .cue-r) > :is(.dt.steps, .dt.ev) thead tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.table-scroll:is(.cue-l, .cue-r) > :is(.dt.steps, .dt.ev) tbody tr:nth-child(even) > :first-child { background: var(--panel-2); }
+.table-scroll:is(.cue-l, .cue-r) > :is(.dt.steps, .dt.ev) thead tr > th:first-child { z-index: 2; }
 @media (min-width: 1240px) and (max-width: 1439px) {
   /* four cards in one row of the column at this width, where they took two rows, when every figure fits its card whole
      (QA.cardsFit marks them row4; else two by two, as before) */

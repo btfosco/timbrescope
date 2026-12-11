@@ -188,7 +188,7 @@ def test_the_top_bar_keeps_the_project_s_name_whole_on_every_page(browser, serve
     the bar; of what the bar may drop to keep to one line (QA.barFit) only the analyzer chip's and the output light's
     second words, never the layout menu."""
     kind, ctl, srv, runs, empty, path = served
-    got = measure(browser, srv, [{"page": p, "state": "idle, " + t, "theme": t, "js": NAME_WHOLE} for p in runs for t in ("light", "dark")])
+    got = measure(browser, srv, [{"page": p, "state": "idle, " + t + ", " + a, "theme": t, "arr": a, "js": NAME_WHOLE} for p in runs for t in ("light", "dark") for a in "AC"])
     bad = [(g["page"], g["js"]) for g in got if not (g["js"]["whole"] and set(g["js"]["fit"]) <= {"fit-1", "fit-2"})]
     assert not bad, bad
 
