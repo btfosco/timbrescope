@@ -375,3 +375,31 @@ def test_a_dac_run_s_limits_and_comparison_read_each_channel_as_it_was_written_n
     shown = PR.present("thd", {"results": res, "runId": "r1"})
     rec = [x for sec in shown["record"] for x in sec["rows"] if str(x[0]).startswith("THD+N, out of band beside")]
     assert rec and str(rec[0][1]).startswith("−100.4 dB") and str(rec[0][2]).startswith("−99.6 dB"), rec
+
+
+# == one reading written one way on one page ===========================================================================
+
+def test_one_reading_is_written_one_way_on_a_dac_page():
+    """The mains line in its table as in the record and the card; a harmonic under the noise as its own bound in its
+    note; a difference with its sign; a list of readings at one place; a time of nought in its sentence's unit. Only the
+    window's: the rows what grades and compares read stay as 0.18.0 wrote them."""
+    r = _load(HERE / "pages_dc_noise.json.gz")
+    p = PR.present("noise", {"results": r["results"], "runId": "r1"})
+    lines = next(t for t in p["tables"] if t["id"] == "lines")["rows"][0]
+    rec = next(row for sec in p["record"] for row in sec["rows"] if str(row[0]).startswith("Power-line product at 60 Hz"))
+    assert [lines[2], lines[3]] == [str(rec[1]).split(" (")[0], str(rec[2]).split(" (")[0]], (lines, rec)
+    d = _load(HERE / "dac_thd.json")
+    p = PR.present("thd", {"results": d["results"], "runId": "r1"})
+    rows = {str(row[0]): row for sec in p["record"] for row in sec["rows"]}
+    notes = " ".join(n for sec in p["record"] for n in sec["notes"])
+    h2 = rows["Harmonic 2"]
+    assert str(h2[1]).startswith("< −147 dBc") and "Under the noise (< −147 dBc)" in notes, (h2, notes[:300])
+    diff = rows["THD+N of −1 dBFS: the chain less the band sums"]
+    assert all(str(x).startswith(("+", "−", "0")) for x in diff[1:]) and str(diff[1]).startswith("+"), diff
+    rep = str(rows["Repeat"][1])
+    assert len({len(x.split(".")[1]) for x in re.findall(r"[−-]?\d+\.\d+", rep)}) == 1, rep
+    clock = str(rows["Clock gate"][1])
+    assert "an excess of 0 ps" in clock and "0 ns" not in clock, clock
+    raw = DV.readings_rows(d["results"])
+    assert not any(str(x).startswith("+") for row in raw if "the chain less the band sums" in str(row[0]) for x in row[1:])  # (as graded)
+    assert any("0 ns" in str(row[1]) for row in raw if str(row[0]).startswith("Clock gate"))

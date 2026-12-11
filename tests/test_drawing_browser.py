@@ -37,6 +37,18 @@ PLANT = r"""
   t.className = 'dt';
   t.innerHTML = '<thead><tr><th>Reading</th><th>L</th><th>R</th></tr></thead><tbody><tr><th>Planted row</th><td>&lt; −92 dBc</td><td>&lt; −90.9 dBc</td></tr></tbody>';
   box.appendChild(t);
+  // (two column groups of one direction pair each: never R→L of one beside L→R of the next)
+  var g = document.createElement('table');
+  g.className = 'dt';
+  g.innerHTML = '<thead><tr><th></th><th colspan="2">Crosstalk</th><th colspan="2">In a band</th></tr><tr><th>Frequency</th><th>L→R</th><th>R→L</th><th>L→R</th><th>R→L</th></tr></thead>'
+    + '<tbody><tr><th>20 Hz</th><td>−100 dB</td><td>−100 dB</td><td>−131.8 dB</td><td>−131.8 dB</td></tr></tbody>';
+  box.appendChild(g);
+  // (a table of rows of spans, its channels' columns apart: "L · dBV" and "R · dBV")
+  var d = document.createElement('div');
+  d.className = 'table-scroll';
+  d.innerHTML = '<div class="table-head"><span>Frequency</span><span>L · dBV</span><span>L · dBc</span><span>R · dBV</span><span>R · dBc</span></div>'
+    + '<div class="table-row"><span>1 kHz</span><span>+1.2</span><span>−90.0</span><span>+1.25</span><span>−90.0</span></div>';
+  box.appendChild(d);
   return true;
 })()
 """
@@ -73,3 +85,5 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     pairs = [x for x in bad if x.startswith("a pair of channels written to different places")]
     assert any("“0.000007 %” beside “0.0000074 %”" in x for x in pairs), bad
     assert any("“< −92 dBc” beside “< −90.9 dBc”" in x for x in pairs), bad
+    assert any("“+1.2” beside “+1.25”" in x for x in pairs), bad
+    assert not any("131.8" in x for x in pairs), bad

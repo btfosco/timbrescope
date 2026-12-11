@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from dac import names as NM
 
+from . import dacviews as DV
 from . import figs as FG
 from . import limits as LM
 from dac import text as T
@@ -71,6 +72,16 @@ MINUS = "−"
 
 def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Optional[Dict[str, Any]] = None
             ) -> Optional[Dict[str, Any]]:
+    # (drawn for the window: a DAC record's readings each written one way on the page, app.dacviews._FOR_WINDOW)
+    token = DV._FOR_WINDOW.set(True)
+    try:
+        return _present(m, got, mode, limits)
+    finally:
+        DV._FOR_WINDOW.reset(token)
+
+
+def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Optional[Dict[str, Any]] = None
+             ) -> Optional[Dict[str, Any]]:
     res = (got or {}).get("results")
     if m not in PAGES or not isinstance(res, dict):
         return None
@@ -437,7 +448,7 @@ def _signed_public(text: str) -> str:
 
 
 # a table's column of figures whose unit is named only over it ("Level, dBV", "Level (dBV)")
-_LEVEL_HEAD = re.compile(r"(?:^|[,(]\s?)(%s)\)?$" % "|".join(re.escape(u) for u in FG.LEVEL_UNITS))
+_LEVEL_HEAD = re.compile(r"(?:^|[,(·]\s?|\b[LR]\s)(%s)\)?$" % "|".join(re.escape(u) for u in FG.LEVEL_UNITS))
 
 
 def _signed_columns(d: Dict[str, Any]) -> None:

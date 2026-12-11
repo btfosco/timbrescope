@@ -290,29 +290,55 @@
   QA.pageReadRule = (pg, cur, drawn, mustHaveRun) => (drawn ? 'read' : cur ? pg + ': run ' + cur + ' on show, nothing of it read'
     : mustHaveRun ? pg + ': no run on show to read' : 'skip');
   // The channels of one reading written to two places ("0.000007 %" beside "0.0000074 %", "> 0.741 W" beside
-  // "> 0.74 W"), where the one rule (QA.fig, app.figs) writes them to one: on a card, its rows' figures; in a table, a
-  // row's cells under two neighbouring headers of a pair (L and R, L→R and R→L)
+  // "> 0.74 W"), where the one rule (QA.fig, app.figs) writes them to one (never a pair the rule leaves alone): on a card
+  // or a tile, its rows' figures; in a table, a row's two cells of one pair in one column group (L and R, L→R and R→L,
+  // "L · dBV" and "R · dBV"), each cell counted at its own column (a cell across two columns is no pair); the tables
+  // made of rows of spans (Harmonics, Other peaks) alike
   QA.pairsApart = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-    const PAIR = { L: 'R', 'L→R': 'R→L', 'R→L': 'L→R' };
+    const all = (el, sel) => Array.prototype.slice.call(el.querySelectorAll(sel) || []);
+    const kids = (el) => (el && el.children ? Array.prototype.slice.call(el.children) : []);
     const check = (a, b, where) => { if (QA.fig.differ(a, b)) out.push('a pair of channels written to different places (' + where + '): “' + a + '” beside “' + b + '”'); };
-    document.querySelectorAll('#tiles .pc').forEach((t) => {
-      if (!shown(t)) return;
-      const figs = Array.prototype.map.call(t.querySelectorAll('.pc-figs .trow') || [], (r) => (txt(r.querySelector('.tval')) + ' ' + txt(r.querySelector('.tunit'))).trim());
-      for (let i = 1; i < figs.length; i++) check(figs[0], figs[i], txt(t.querySelector('.pc-name')) || t.getAttribute('data-fig') || 'a card');
-    });
-    document.querySelectorAll('table').forEach((tb) => {
-      if (!shown(tb)) return;
-      const hr = tb.querySelectorAll('thead tr') || [], last = hr.length ? hr[hr.length - 1] : null, head = last && last.children ? Array.prototype.map.call(last.children, (th) => txt(th)) : [];
+    // (a head's channel and what it is of: "L", "R→L", "L · dBV", "R dBV": [channel, the rest])
+    const chOf = (h) => { const m = /^(L→R|R→L|L|R)(?:\b|$)\s*(?:·\s*)?(.*)$/.exec(h); return m ? [m[1], m[2]] : null; };
+    const MATE = { L: 'R', 'L→R': 'R→L' };
+    // the pairs of a row of heads: [i, j] the two columns of one reading, in one group
+    const pairsOf = (heads, groups) => {
       const at = [];
-      head.forEach((h, i) => { if (PAIR[h] && head[i + 1] === PAIR[h]) at.push(i); });
-      if (!at.length) return;
-      tb.querySelectorAll('tbody tr').forEach((tr) => {
-        const cells = tr.children ? Array.prototype.slice.call(tr.children) : [];
-        if (cells.length !== head.length || cells.some((c) => +(c.getAttribute('colspan') || 1) > 1)) return;
-        at.forEach((i) => check(txt(cells[i]), txt(cells[i + 1]), txt(cells[0]).slice(0, 40) || 'a row'));
+      heads.forEach((h, i) => {
+        const a = chOf(h); if (!a || !MATE[a[0]]) return;
+        const j = heads.findIndex((h2, k) => { const b = chOf(h2); return k !== i && b && b[0] === MATE[a[0]] && b[1] === a[1] && (groups[k] || '') === (groups[i] || ''); });
+        if (j >= 0) at.push([i, j]);
       });
+      return at;
+    };
+    // (a row's cells at their columns, a cell across several columns at none of them)
+    const byColumn = (cells) => { const out2 = []; cells.forEach((c) => { const n = +(c.getAttribute && c.getAttribute('colspan') || 1); out2.push(n > 1 ? null : c); for (let k = 1; k < n; k++) out2.push(null); }); return out2; };
+    all(document, '#tiles .pc, #tiles .tile, #pageExtra .tile').forEach((t) => {
+      if (!shown(t)) return;
+      const figs = all(t, '.pc-figs .trow, .trow').map((r) => (txt(r.querySelector('.tval')) + ' ' + txt(r.querySelector('.tunit'))).trim()).filter(Boolean);
+      for (let i = 1; i < figs.length; i++) check(figs[0], figs[i], txt(t.querySelector('.pc-name, .tile-head')) || t.getAttribute('data-fig') || 'a card');
+    });
+    all(document, 'table').forEach((tb) => {
+      if (!shown(tb)) return;
+      const hr = all(tb, 'thead tr'), last = hr.length ? hr[hr.length - 1] : null;
+      const heads = byColumn(kids(last)).map((c) => (c ? txt(c) : ''));
+      const groups = hr.length > 1 ? byColumn(kids(hr[0])).map(() => '') : heads.map(() => '');
+      if (hr.length > 1) { let col = 0; kids(hr[0]).forEach((c) => { const n = +(c.getAttribute && c.getAttribute('colspan') || 1); for (let k = 0; k < n; k++) groups[col + k] = txt(c) + '#' + col; col += n; }); }
+      const at = pairsOf(heads, groups);
+      if (!at.length) return;
+      all(tb, 'tbody tr').forEach((tr) => {
+        const cells = byColumn(kids(tr));
+        at.forEach(([i, j]) => { if (cells[i] && cells[j]) check(txt(cells[i]), txt(cells[j]), txt(kids(tr)[0]).slice(0, 40) || 'a row'); });
+      });
+    });
+    all(document, '.table-scroll').forEach((box) => {
+      const head = box.querySelector('.table-head');
+      if (!head || !shown(box)) return;
+      const at = pairsOf(kids(head).map(txt), []);
+      if (!at.length) return;
+      all(box, '.table-row').forEach((row) => { const cells = kids(row); at.forEach(([i, j]) => { if (cells[i] && cells[j]) check(txt(cells[i]), txt(cells[j]), txt(cells[0]).slice(0, 40) || 'a row'); }); });
     });
     return out;
   };

@@ -1407,7 +1407,7 @@ def _dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     parts = [{"id": x, "name": named[x], "kind": ((record.get("signals") or {}).get(x) or {}).get("spec", {}).get("kind")}
              for x in tests]
     return {"source": "dac", "kind": "sweep", "figures": figs, "steps": table, "stimuli": stimuli, "parts": parts,
-            "views": _dac_sweep_views(res, stimuli, l1), "record": rec, "recordShared": shared, "stimWord": "Level",
+            "views": _dac_sweep_views(res, stimuli, l1, m), "record": rec, "recordShared": shared, "stimWord": "Level",
             "gradeFigure": None}
 
 
@@ -1444,7 +1444,7 @@ def _nm(v: float) -> str:
     return f"{float(v):g}"
 
 
-def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Optional[float] = None) -> List[Dict[str, Any]]:
+def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Optional[float] = None, m: str = "") -> List[Dict[str, Any]]:
     """The run's own views of its curve (the graph data stays where it is), each with the levels it draws one at a
     time: a view whose series carry a level's code offers those levels; any other draws its one."""
     views = ((res.get("graph") or {}).get("views")) or {}
@@ -1468,6 +1468,13 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
             # (the readings at full level, drawn from what the run kept: the view and its series given here, the run's
             # own graph data unchanged)
             out[-1]["series"], out[-1]["axes"] = v["series"], {"title": v["title"], "x": v["x"], "y": v["y"]}
+        # (a view of one step quantity: the places its column of the table writes it to, for the cursor, so that one
+        # reading reads one way on the page: "−98.1 dB", a bound "< −142 dB")
+        cs = {str(s0.get("key") or "").split(":")[0] for s0 in v.get("series") or []}
+        specs = {STEP_CODES.get(m, {}).get(c) for c in cs}
+        if len(specs) == 1 and None not in specs:
+            _, unit, dp, signed = next(iter(specs))
+            out[-1]["places"] = {"dp": dp, "boundDp": 0 if unit in ("dB", "dBV") else dp, "signed": bool(signed)}
         ways = _xtalk_view_rows(res, v)
         if ways:
             out[-1]["align"] = ways                      # (the window draws these rows: xtalk_rows, never its own matching)

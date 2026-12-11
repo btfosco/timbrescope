@@ -1528,7 +1528,9 @@ def _dac_lines(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, Any]]
         lab = next((str(r.get("label")) for r in rows[n].values()), "")
         mm = re.search(r"at (\d+(?:\.\d+)?) Hz", lab)
         hz = float(mm.group(1)) if mm else (mains * n if mains else None)
-        cells = [_dac_table_cell(rows[n][c], levels, "dBV") if c in rows[n] else DASH for c in "LR"]
+        # (each line as its card and the record write it, one reading one way on the page: "−142 dBV", never "−141.5"
+        # in this table and "−142" in the next)
+        cells = [_dac_cell_text(rows[n][c], "dBV") if c in rows[n] else DASH for c in "LR"]
         out_rows.append([("The mains" if n == 1 else f"{n} × the mains"), SW._hz_col(hz)] + cells)
     return [{"id": "lines", "title": "Mains hum, line by line", "head": ["Line", "Frequency", "L", "R"], "top": [["", 2], ["Level", 2]],
              "numeric": [1, 2, 3], "rows": out_rows, "empty": "No mains line was read in this run."}]

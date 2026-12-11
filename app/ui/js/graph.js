@@ -1778,7 +1778,7 @@
     if (!v) return null;
     const codes = (p.stimuli || []).map((s) => s.id);
     const viewOf = (name) => keptView(res, name, p);
-    const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)), align: ((p.views || []).find((x) => x.id === name) || {}).align }) }) }) }) : res; };
+    const only = (name) => { const V = viewOf(name); return V ? Object.assign({}, res, { graph: Object.assign({}, res.graph || {}, { views: Object.assign({}, (res.graph || {}).views || {}, { [name]: Object.assign({}, V, { series: (V.series || []).filter((s) => !st || PART_OF(s, st.id, codes)), align: ((p.views || []).find((x) => x.id === name) || {}).align, places: ((p.views || []).find((x) => x.id === name) || {}).places }) }) }) }) : res; };
     // overlays of another run and a second pane are not drawn on a DAC run's page: each said so in the legend
     const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
     // (a DAC sweep's views: an earlier sweep is laid on where both runs have the view, model0 does it)
@@ -2151,7 +2151,9 @@
       // (each figure to one decimal finer than its axis's ticks, never finer than its unit's step: every value the
       // cursor reads on one axis to the same place)
       const dpOf = (A, unit) => { const st = QA.dacStepFor(unit), cap = st === null ? 6 : Math.max(0, -Math.floor(Math.log10(st) + 1e-9)); return Math.min((A.dp || 0) + 1, cap); };
-      const at = (v, A, unit, toward) => QA.fig.fixed(v, dpOf(A, unit), false, toward) + (unit ? (unit === '°' ? '' : ' ') + unit : '');
+      // (a view of one step quantity reads to the places its column of the table writes it: one reading one way)
+      const P0 = V.places || null;
+      const at = (v, A, unit, toward, value) => QA.fig.fixed(v, value && P0 ? (toward ? P0.boundDp : P0.dp) : dpOf(A, unit), !!(value && P0 && P0.signed), toward) + (unit ? (unit === '°' ? '' : ' ') + unit : '');
       const parts = [{ t: log ? QA.dacNum(best, xUnit) : at(best, M.x, xUnit), head: true }];
       // (in the legend's order: L→R before R→L)
       const ORDER = { 'L→R': 0, 'R→L': 1 };
@@ -2166,7 +2168,7 @@
         const b = sign ? sign + ' ' : '', toward = sign === '<' ? 'up' : sign === '>' ? 'down' : undefined;
         // (a direction read at its own frequency apart from the row's: said)
         const own = Array.isArray(s.xOwn) && k >= 0 && ok(s.xOwn[k]) && Math.abs(s.xOwn[k] - best) > 1e-9 * Math.abs(best) ? ' at ' + QA.dacNum(s.xOwn[k], xUnit) : '';
-        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + at(s.y[k], M.y, plainU(String(s.yUnit || yUnit)), toward) + own, color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
+        if (k >= 0 && kd <= Math.abs(best) * 1e-9 + 1e-12) parts.push({ t: (s.way ? s.way : name + (s.channel ? ' ' + s.channel : '')) + ' ' + b + at(s.y[k], M.y, plainU(String(s.yUnit || yUnit)), toward, true) + own, color: (DAC_ROLE[s.role] || DAC_ROLE.measured)(s.channel).color });
       });
       return { x: best, parts, fx };
     };
@@ -2427,7 +2429,7 @@
         const p0 = (C.L || C.R).products[k];
         title = 'Product ' + p0.name + ', order ' + p0.order;
         sub = QA.hz(p0.hz);
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + m(p.dbv, 1) + ' dBV' : 'below the noise' + (p && ok(p.floorDbc) ? ', <\u2009' + m(QA.roundOut(p.floorDbc, 0, true), 0) + ' dBc' : '') }; });
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + QA.fig.level(p.dbv, 1) + ' dBV' : 'below the noise' + (p && ok(p.floorDbc) ? ', <\u2009' + m(QA.roundOut(p.floorDbc, 0, true), 0) + ' dBc' : '') }; });
         note = p0.order === 2 ? 'Second order: from asymmetry, as single-ended stages make. It rises 1 dB per dB of level.' : 'Order ' + p0.order + ': from symmetric bending, as push-pull stages and transformer cores make. It rises ' + (p0.order - 1) + ' dB per dB of level.';
       } else if (mk.id[0] === 'n') {
         const n0 = (C.L || C.R).notches[k];
@@ -2565,7 +2567,7 @@
       QA.S.ui.snap = save;
       const x = X(px);
       parts.push(`<div style="position: absolute; left: ${x.toFixed(1)}px; top: ${PAD.t}px; height: ${ph}px; border-left: 1px solid var(--accent); opacity: 0.7; pointer-events: none"></div>`);
-      parts.push(`<button type="button" class="pin" data-act="pin-remove" data-n="${n}" style="left: ${x.toFixed(1)}px; top: ${(PAD.t + ph - 22 - (n % 2) * 20).toFixed(1)}px" title="Remove this pin"><b>${n + 1}</b>${c ? ' ' + esc(c.parts.map((p) => QA.fig.signedLevels(p.t)).join(' · ')) : ''}</button>`);
+      parts.push(`<button type="button" class="pin" data-act="pin-remove" data-n="${n}" style="left: ${x.toFixed(1)}px; top: ${(PAD.t + ph - 22 - (n % 2) * 20).toFixed(1)}px" title="Remove this pin"><b>${n + 1}</b>${c ? ' ' + esc(c.parts.map((p) => QA.fig.signedLevels(QA.minus(p.t))).join(' · ')) : ''}</button>`);
     });
     // the cursor
     const cur = QA.S.ui.cur;

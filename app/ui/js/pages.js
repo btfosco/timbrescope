@@ -742,7 +742,8 @@
     const fin = (v) => v !== null && v !== undefined && isFinite(v);
     const toneOf = (c) => { const ch = res.channels[c] || {}, h = (ch.harmonics || []).find((x) => fin(x.dbv) && fin(x.dbc)); return h ? h.dbv - h.dbc : ch.fundamental; };
     // (a floor to one decimal, as the levels read in the same column; each figure kept with its unit)
-    const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 1) + ' dBV' : 'floor ' + m(h.floorDbc, 1) + ' dBc');
+    // (a level with its sign, as every level the window writes: QA.fig)
+    const dbv = (h, c) => (fin(h.dbc) ? QA.fig.level(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + QA.fig.level(h.floorDbc + toneOf(c), 1) + ' dBV' : 'floor ' + m(h.floorDbc, 1) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
     // a cell may break between its two parts ("−111.0 dBc · 0.00028 %", "floor −138.2 dBV"), never between a figure and its
     // unit, and never runs past its column
@@ -783,7 +784,7 @@
     if (page !== 'trend' || !res || !res.hand || (QA.S.live && QA.S.live.measurement === page)) return '';
     const H = res.hand, tone = res.signal === 'Tone';
     const grid = 'grid-template-columns: minmax(120px, 1.6fr) repeat(' + (tone ? 5 : 3) + ', minmax(90px, 1fr))';
-    const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${m(x.L.level, 3)}</span><span style="color: var(--trace-r-text)">${m(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
+    const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${QA.fig.level(x.L.level, 3)}</span><span style="color: var(--trace-r-text)">${QA.fig.level(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
       + (tone ? `<span style="color: var(--trace-l)">${m(x.L.thdn, 1)}</span><span style="color: var(--trace-r-text)">${m(x.R.thdn, 1)}</span>` : '') + '</div>').join('');
     return `<div class="card-head"><b>Every reading</b>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
       + `<div class="table-scroll hand-table"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r-text)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r-text)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
@@ -918,7 +919,7 @@
     rows.sort((a, b) => big(b) - big(a));
     const thd = QA.isThd(page) && res.fundamentalHz;
     // one figure a column: each channel's level, against the tone where read so, and how far above the floor round it
-    const per = (c) => [[c, c + ' · dBV', (p) => (p ? m(p.dbv, 1) : '—'), 'level']].concat(thd ? [[c + 'c', c + ' · dBc', (p) => (p && p.dbc !== null ? m(p.dbc, 1) : '—'), 'against the tone']] : [])
+    const per = (c) => [[c, c + ' · dBV', (p) => (p ? QA.fig.level(p.dbv, 1) : '—'), 'level']].concat(thd ? [[c + 'c', c + ' · dBc', (p) => (p && p.dbc !== null ? m(p.dbc, 1) : '—'), 'against the tone']] : [])
       .concat([[c + 'a', c + ' · over floor, dB', (p) => (p ? '+' + m(p.above, 0) : '—'), 'above the floor round it']]);
     const cols = per('L').concat(per('R'));
     // (the frequency as wide as it needs, never cut; each figure a column of its own beside it)

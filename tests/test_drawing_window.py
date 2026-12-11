@@ -216,3 +216,14 @@ def test_a_clipped_run_is_never_advised_a_lower_range_nor_one_it_has_and_a_gain_
 
 SEVEN = {"graph": {"views": {"thdn-level": {"title": "THD+N against level", "x": {"label": "Level", "unit": "dB"}, "y": {"label": "Level", "unit": "dB"},
                                             "series": [_series(f"part{i}:L", "L", LEVELS, [-60.0 - i, -70.0 - i, -80.0 - i, -90.0 - i]) for i in range(7)]}}}}
+
+
+@need_node
+def test_a_crosstalk_point_reads_in_the_cursor_as_its_table_writes_it():
+    """A view of one step quantity: the cursor writes each figure to the places the table's column does ("−98.1 dB", a
+    bound whole dB "< −142 dB"), one reading one way on the page."""
+    view = XT["graph"]["views"]["crosstalk"]
+    res = {"graph": {"views": {"crosstalk": dict(view, align=SW._xtalk_view_rows({}, view), places={"dp": 1, "boundDp": 0, "signed": False})}}}
+    got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('xtalk', args, 'crosstalk');"
+               " return M.cursor(M.x.map(20)).parts.map(function (p) { return p.t; });", res)
+    assert got[1] == "L→R < −97 dB" and got[2].startswith("R→L < −98 dB"), got

@@ -46,6 +46,7 @@ from the DoP check's measured offset (its figures' "channels"[ch]["offsetDb"] ag
 matplotlib is imported only inside draw(), so importing this module stays cheap."""
 from __future__ import annotations
 
+import contextvars
 import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -354,6 +355,32 @@ def _groups(readings: Sequence[dict]) -> List[Tuple[str, List[dict]]]:
     return [(k[0], by[k]) for k in order]
 
 
+# drawn for the window (app.present's record): one reading written one way on the page (a pair at one place, a
+# difference with its sign, a list of readings at one place, a bound's floor as its bound). What grades, compares, the
+# CSV and the report read every row as 0.18.0 wrote it.
+_FOR_WINDOW: "contextvars.ContextVar" = contextvars.ContextVar("dacviews_for_window", default=False)
+_ZERO_TIME = re.compile(r"(?<![\d.])0 ([nµm]?s)\b")
+_UNDER_NOISE = re.compile(r"Under the noise \(([−-]?\d+(?:\.\d+)?) (dB\w*)\)")
+
+
+def _difference(r: dict) -> bool:
+    """Whether a reading is a difference of two (its key "…Diff…", or its label "… less …"): written with its sign."""
+    return "Diff" in str(r.get("key") or "") or " less " in str(r.get("label") or "")
+
+
+def _for_window_text(text: str) -> str:
+    """A record's sentence for the window: a time of nought in the unit the sentence gives its other times in ("an excess
+    of 0 ns … over the 5.02 ps" reads "0 ps")."""
+    units = re.findall(r"\d\s([pnµm]?s)\b", text)
+    others = [u for u in units if u]
+    m = _ZERO_TIME.search(text)
+    if m and others:
+        other = next((u for u in others if u != m.group(1)), None)
+        if other:
+            text = _ZERO_TIME.sub(lambda x: "0 " + other, text)
+    return text
+
+
 def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once: Optional[List[int]] = None) -> List[List[str]]:
     """[label, L, R] a reading a row. pair: the two channels written to one place (app.figs), for the window only:
     what grades and compares (app.readings, app.limits, app.compare), the CSV and the report read every figure as its
@@ -381,6 +408,9 @@ def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once
             cs = [{"text": cell(chans[c], levels), "value": None if _is_dash(chans[c]) else _finite(chans[c].get("value"))}
                   if c in chans else {"text": T.dash("not read on this channel"), "value": None} for c in ("L", "R")]
             if pair:
+                if any(_difference(r) for r in rs):
+                    for x in cs:                         # (a difference with its sign, as the checks write it)
+                        x["text"] = FG.signed(x["text"])
                 FG.pair(cs)                              # (the two channels written to one place: app.figs)
             rows.append([lab] + [x["text"] for x in cs])
         deps: Dict[str, List[str]] = {}
@@ -1173,6 +1203,12 @@ def _repeat_words(v: dict) -> str:
     for r in rs:                                       # (every reading kept, one with no figure as "—": none left out)
         x = _finite(r.get("value"))
         by.setdefault(str(r.get("channel") or ""), []).append(T.num(float(x), "", n=5).strip() if x is not None else "—")
+    if _FOR_WINDOW.get():
+        # (every reading of the list at one place, the finest any of them is written at: "−115.50, −115.53")
+        dps = [len(x.split(".")[1]) if "." in x else 0 for xs in by.values() for x in xs if x != "—"]
+        if dps and len(set(dps)) > 1:
+            places = max(dps)
+            by = {c: [FG.fixed(float(x.replace("−", "-")), places) if x != "—" else x for x in xs] for c, xs in by.items()}
     each = "; ".join((f"{c} " if c else "") + ", ".join(xs) + (f" {unit}" if unit else "") for c, xs in by.items())
     return f"{v.get('label') or 'The reading'}, {len(rs)} readings: {each}"
 
@@ -1259,6 +1295,12 @@ def _notes_of(readings: Iterable[dict]) -> List[str]:
         st = (r.get("standing") or {}).get("text")
         if st:
             bits.append(str(st))
+        if _FOR_WINDOW.get() and r.get("bound") in ("<", ">") and _finite(r.get("value")) is not None:
+            # (the floor a bound stands at, as the bound's own cell writes it: "< −147 dBc", never "−148" beside it)
+            v = float(r["value"])
+            bits = [_UNDER_NOISE.sub(lambda m: f"Under the noise ({T.bound(r['bound'], v, m.group(2))})"
+                                     if abs(float(m.group(1).replace("−", "-")) - v) <= 0.5 * 10.0 ** -len((m.group(1).split(".") + [""])[1]) + 1e-9
+                                     else m.group(0), b) for b in bits]   # (only where it is that same figure, to the nearest)
         if not bits:
             continue
         line = _words(f"{lab}{(' (' + _CHANNEL_WORDS[ch] + ')') if ch else ''}: " + "; ".join(bits))
@@ -1287,6 +1329,14 @@ def _sections(res: Optional[dict], pair: bool = False) -> List[dict]:
     """The result as blocks {title, rows, notes, once}: the headline readings, each procedure's other readings and
     checks, the path checks, the record. pair: each row's two channels written to one place (the window's); once: the
     rows that are one figure with no channel of its own."""
+    token = _FOR_WINDOW.set(bool(pair))
+    try:
+        return _sections_of(res, pair)
+    finally:
+        _FOR_WINDOW.reset(token)
+
+
+def _sections_of(res: Optional[dict], pair: bool) -> List[dict]:
     levels = _Levels(res)
     blocks: List[dict] = []
     hl, taken = _headline_readings(res)
@@ -1318,7 +1368,10 @@ def _sections(res: Optional[dict], pair: bool = False) -> List[dict]:
         sentence = _dac(res).get("sentence")
         blocks.append({"title": "Path checks (section 6)", "rows": [row for p in paths for row in _check_rows(p)],
                        "notes": [_words(sentence)] if sentence else []})
-    blocks.append({"title": "The record (11.1)", "rows": _record_rows(res, levels), "notes": aes17_notes(res)})
+    rec = _record_rows(res, levels)
+    if pair:
+        rec = [[_for_window_text(str(x)) if i else x for i, x in enumerate(row)] for row in rec]
+    blocks.append({"title": "The record (11.1)", "rows": rec, "notes": aes17_notes(res)})
     return blocks
 
 
