@@ -5,7 +5,8 @@
 // overlap, and what QA.unreadable finds. It reads; it changes nothing a run holds.
 //
 // LAYOUT(states) -> [{page, state, sideways, graph, past, overlaps, unreadable, opened}]
-//   state: {page, arr?: 'A'|'B'|'C', guide?: bool, open?: [selector, ...], noNotices?: bool, js?: 'code run after'}
+//   state: {page, arr?: 'A'|'B'|'C', guide?: bool, theme?: 'light'|'dark' (light), open?: [selector, ...], noNotices?: bool,
+//           js?: 'code run after'}
 window.LAYOUT = async function (states) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (s) => document.querySelector(s), $$ = (s, root) => Array.prototype.slice.call((root || document).querySelectorAll(s));
@@ -83,7 +84,7 @@ window.LAYOUT = async function (states) {
       await nav(st.page);
       const ui = QA.S.ui;
       ['presentChecks', 'presentDetail', 'presentCheck', 'presentCell'].forEach((k) => { ui[k] = {}; });
-      ui.arr = st.arr || 'A'; ui.guide = !!st.guide; ui.topic = null; ui.explain = false;
+      ui.arr = st.arr || 'A'; ui.guide = !!st.guide; ui.topic = null; ui.explain = false; ui.theme = st.theme || 'light';
       QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render();
       await settle();
       $('#main').scrollTop = 0;

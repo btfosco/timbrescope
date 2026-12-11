@@ -40,11 +40,25 @@ LONG_NOTE = "Left channel a little noisier than last week; mains lead moved away
 # the pages whose first graph has its title, its controls and 300 points of its plot in the first screen at 1280 by
 # 800 (settings on the right, the Guide closed, no notice): by project kind
 FIRST_SCREEN = {
-    "dc": (),
-    "an": (),
+    "dc": ("wf", "trend"),
+    "an": ("maxout",),
 }
-# ... and those that cannot, every card kept, with why (the report says by how much each misses)
-MISSES = {}
+# ... and those that cannot, every card kept: what stands above the plot is more than the 467 points the first screen
+# leaves over it (the bar, the title and the run's two lines, the cards, the checks line, the graph's own head)
+MISSES = {
+    "dc": {"thd": "five cards, two notices' worth of checks, and a graph head of five lines (views, tone, traces)",
+           "dac": "the check page: its summary table and the DAC as played stand above the graph",
+           "noise": "two rows of cards and a graph head with the hum's lines",
+           "imd": "two rows of cards and a graph head with the tone pairs", "nmod": "two rows of cards",
+           "jtest": "two rows of cards", "tvf": "two rows of cards", "lowlevel": "a graph head of four lines",
+           "xtalk": "three cards a row and a full row of the cards' buttons", "pop": "the cards and a long graph head",
+           "oob": "a graph head of four lines", "tvl": "a graph head with two rows of views"},
+    "an": {"thd": "six cards", "noise": "two rows of cards", "imd": "two rows of cards", "trend": "two rows of cards",
+           "wave": "two rows of cards", "zout": "a graph head with two rows of views", "fr": "a graph head with two rows of views",
+           "gen": "two rows of cards", "tvf": "a graph head with the tone's line", "wf": "two rows of cards",
+           "pop": "a long graph head", "xtalk": "a full row of the cards' buttons", "cmrr": "a graph head of three lines",
+           "tvl": "two rows of cards", "imp": "a graph head of three lines"},
+}
 
 
 def serve_kind(tmp: Path, kind: str):
@@ -70,7 +84,7 @@ def serve_kind(tmp: Path, kind: str):
         m = r["meas"]
         extra = {k: r[k] for k in ("appVersion", "created", "createdUtc", "name", "note") if r.get(k)}
         runs[m] = ctl.session.add_run(m, r.get("settings") or ctl.settings, E.Raw(m, 48000, {}), r["results"], r.get("verdict"), extra or None)["id"]
-    for m in ("thd", "noise", "dac", "fr", "maxout"):
+    for m in ("thd", "noise", "dac", "fr"):
         if m in runs:
             ctl.set_run_name(runs[m], LONG_NAME)
             ctl.set_note(runs[m], LONG_NOTE)
@@ -122,7 +136,7 @@ def test_each_page_as_opened_with_the_guide_and_the_settings_above_fits_the_wind
     kind, ctl, srv, runs, empty, path = served
     states = []
     for p in runs:
-        states += [{"page": p, "state": "as opened"}, {"page": p, "state": "the Guide open", "guide": True},
+        states += [{"page": p, "state": "as opened"}, {"page": p, "state": "as opened, dark", "theme": "dark"}, {"page": p, "state": "the Guide open", "guide": True},
                    {"page": p, "state": "settings above", "arr": "C"}]
     bad = findings(measure(browser, srv, states))
     assert not bad, "\n".join(bad)
@@ -159,6 +173,24 @@ RUNNING = """(function () { window.__kept = window.__kept || QA.S.server; var s 
 UNPLUGGED = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept;
   QA.S.server = Object.assign({}, s, { analyzer: Object.assign({}, s.analyzer, { connected: false, demo: false, outputOn: null, error: null }) }); return true; })()"""
 BACK = "(function () { if (window.__kept) { QA.S.server = window.__kept; window.__kept = null; } return true; })()"
+
+
+# (the name's whole text set apart in the same font, against the box that shows it: a name shortened with an ellipsis
+# is wider than its box)
+NAME_WHOLE = """(function () { var c = document.querySelector('#bar .chip.proj b'), bar = document.getElementById('bar'), s = document.createElement('span');
+  s.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap; font: ' + getComputedStyle(c).font; s.textContent = c.textContent;
+  document.body.appendChild(s); var t = s.getBoundingClientRect().width, b = c.getBoundingClientRect().width; s.remove();
+  return { whole: t <= b + 0.05, text: t, box: b, fit: Array.prototype.filter.call(bar.classList, function (k) { return /^fit-/.test(k); }) }; })()"""
+
+
+def test_the_top_bar_keeps_the_project_s_name_whole_on_every_page(browser, served):
+    """Idle and connected, on every measurement page with its run on show: the project's name (a short one) whole in
+    the bar; of what the bar may drop to keep to one line (QA.barFit) only the analyzer chip's and the output light's
+    second words, never the layout menu."""
+    kind, ctl, srv, runs, empty, path = served
+    got = measure(browser, srv, [{"page": p, "state": "idle, " + t, "theme": t, "js": NAME_WHOLE} for p in runs for t in ("light", "dark")])
+    bad = [(g["page"], g["js"]) for g in got if not (g["js"]["whole"] and set(g["js"]["fit"]) <= {"fit-1", "fit-2"})]
+    assert not bad, bad
 
 
 def test_the_top_bar_and_the_other_pages_fit_the_window(browser, served):
@@ -203,7 +235,7 @@ def test_a_measurement_in_progress_fits_the_window(browser, tmp_path):
 
 def test_the_history_strip_keeps_long_names_clear_of_the_card_buttons(browser, served):
     kind, ctl, srv, runs, empty, path = served
-    states = [{"page": p, "state": "a run named at length"} for p in ("thd", "dac", "fr", "maxout") if p in runs]
+    states = [{"page": p, "state": "a run named at length"} for p in ("thd", "noise", "dac", "fr") if p in runs]
     got = measure(browser, srv, states)
     for g in got:
         assert g["overlaps"] == [] and [x for x in g["past"] if "fcard" in x or "film" in x] == [], (g["page"], g["overlaps"], g["past"])

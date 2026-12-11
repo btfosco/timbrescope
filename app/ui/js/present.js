@@ -1132,6 +1132,20 @@
       });
       if (over) c.classList.remove('row4');
     });
+    // (1240 to 1439 wide: the cards' buttons, Cards… to Every reading, in the room the last row of cards leaves, where
+    // there is a card's width of it, rather than a row of their own under the cards)
+    const narrow = window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches;
+    Array.prototype.forEach.call(el.querySelectorAll('.cards'), (c) => {
+      const bar = c.querySelector(':scope > .cards-bar');
+      if (!bar) return;
+      bar.classList.remove('in-row');
+      bar.style.removeProperty('grid-column');
+      if (!narrow || c.querySelector(':scope > .pc-missing')) return;
+      const k = getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length, n = c.querySelectorAll(':scope > .pc').length;
+      if (k < 2 || !n || n % k === 0) return;
+      bar.classList.add('in-row');
+      bar.style.gridColumn = 'span ' + (k - (n % k));
+    });
   };
 
   // -- the page ------------------------------------------------------------------------------------------------------------

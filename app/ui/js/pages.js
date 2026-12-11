@@ -200,7 +200,9 @@
     if (!el || !el.querySelectorAll) return [];
     BAR_FIT.forEach((c) => el.classList.remove(c));
     const name = el.querySelector && el.querySelector('.chip.proj'), b = name && name.querySelector('b');
-    if (name && b && name.style) name.style.setProperty('--name-floor', Math.min(NAME_FLOOR, Math.ceil(b.scrollWidth + name.offsetWidth - b.clientWidth)) + 'px');
+    // (a name shorter than the floor keeps its whole width: the widths read here are whole pixels, its text a fraction
+    // more, so one pixel is added rather than its last letters given an ellipsis)
+    if (name && b && name.style) name.style.setProperty('--name-floor', Math.min(NAME_FLOOR, Math.ceil(b.scrollWidth + name.offsetWidth - b.clientWidth) + 1) + 'px');
     const cut = () => el.scrollWidth > el.clientWidth + 1
       || Array.prototype.some.call(el.querySelectorAll('.chip:not(.proj), .chip:not(.proj) > b, .chip > .muted, .pill-text'), (e) => e.scrollWidth > e.clientWidth + 1);
     const on = [];
