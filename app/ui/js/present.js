@@ -1122,15 +1122,25 @@
 
   // Four cards take one row where the column holds them with every figure whole (app.css, 1240 to 1439 wide: .row4);
   // a figure that would run past its card's edge keeps them two by two. Run after the cards are drawn, on every render.
-  QA.cardsFit = (el) => {
+  // While the page's measurement is live (live mode, or a run of it in progress) the figures change at each redraw:
+  // once they are two by two they stay two by two until it ends, so a figure a character longer or shorter never
+  // flips the cards between one row and two, and the graph under them never jumps.
+  QA.cardsLive = (page) => {
+    const j = QA.S.server && QA.S.server.job;
+    return !!page && !!((QA.S.live && QA.S.live.measurement === page) || (QA.jobActive && QA.jobActive(j) && j.progress && j.progress.measurement === page));
+  };
+  QA.cardsFit = (el, page) => {
     if (!el || !el.querySelectorAll) return;
+    const live = QA.cardsLive(page), held = QA.S.cardsTwo || (QA.S.cardsTwo = {});
+    if (!live) delete held[page];
     Array.prototype.forEach.call(el.querySelectorAll('.cards.four'), (c) => {
+      if (live && held[page]) { c.classList.remove('row4'); return; }
       c.classList.add('row4');
       const over = Array.prototype.some.call(c.querySelectorAll('.pc'), (pc) => {
         const R = pc.getBoundingClientRect();
         return Array.prototype.some.call(pc.querySelectorAll('.tfig, .tsub, .pc-alt, .tile-head .nw, .stand, .pc-detail'), (x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.right > R.right - 11; });
       });
-      if (over) c.classList.remove('row4');
+      if (over) { c.classList.remove('row4'); if (live) held[page] = true; }
     });
     // (1240 to 1439 wide: the cards' buttons, Cards… to Every reading, in the room the last row of cards leaves, where
     // there is a card's width of it, rather than a row of their own under the cards)

@@ -1969,7 +1969,7 @@
       await nav('thd');
       const box = (id) => document.getElementById(id).getBoundingClientRect();
       // (beside the results while the page's column is 940 px or wider, app.css; narrower, under them on the right's
-      // arrangement, above them on the left's)
+      // arrangement and the left's alike)
       const main = document.getElementById('main'), cs = getComputedStyle(main);
       const wide = main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) >= 940;
       const said = [];
@@ -1978,7 +1978,7 @@
         await until('arrangement ' + v, () => QA.S.ui.arr === v && document.getElementById('app').classList.contains('arr-' + v));
         await frame(); await frame();
         const p = box('panels'), g = box('graph'), t = box('tiles');
-        if (v === 'A' && !wide) { if (p.top < g.bottom - 2) throw new Error('A: the settings should lie under the readings (' + Math.round(p.top) + ' against ' + Math.round(g.bottom) + ')'); }
+        if (v !== 'C' && !wide) { if (p.top < g.bottom - 2) throw new Error(v + ': the settings should lie under the readings (' + Math.round(p.top) + ' against ' + Math.round(g.bottom) + ')'); }
         else if (v === 'C' || !wide) { if (p.bottom > t.top + 2) throw new Error(v + ': the settings should lie above the readings (' + Math.round(p.bottom) + ' against ' + Math.round(t.top) + ')'); }
         else if (v === 'A') { if (p.left < g.right - 2 || p.width > 380) throw new Error('A: the settings should be a column right of the graph (' + Math.round(p.left) + ' against ' + Math.round(g.right) + ')'); }
         else if (p.right > g.left + 2 || p.width > 380) throw new Error('B: the settings should be a column left of the graph (' + Math.round(p.right) + ' against ' + Math.round(g.left) + ')');
