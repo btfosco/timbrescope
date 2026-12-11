@@ -1905,9 +1905,12 @@
 
   QA.graphReading = (page, M) => {
     const lin = ((QA.settings() || {})[page] || {}).fscale === 'Linear';
-    if (QA.readingOf(page, 'spectrum')) return 'Reading the recording for this tone’s spectrum… what the run kept is drawn meanwhile';
-    if (QA.readingOf(page, 'axis')) return 'Reading the recording to draw the spectrum on a ' + (lin ? 'linear' : 'log') + ' axis…';
-    if (QA.zoomReading && QA.zoomReading(page)) return 'Reading the recording for every bin of the stretch zoomed into… the coarser columns meanwhile';
+    // (a read held while a measurement captures: said to wait, never "reading" while nothing is read)
+    const sp = QA.readingOf(page, 'spectrum'), ax = QA.readingOf(page, 'axis'), zm = QA.readingOf(page, 'zoom');
+    const first = (x) => (x && x.state === 'held' ? 'Waits for the measurement to finish, then reads the recording ' : 'Reading the recording ');
+    if (sp) return first(sp) + 'for this tone’s spectrum… what the run kept is drawn meanwhile';
+    if (ax) return first(ax) + 'to draw the spectrum on a ' + (lin ? 'linear' : 'log') + ' axis…';
+    if ((QA.zoomReading && QA.zoomReading(page)) || zm) return first(zm) + 'for every bin of the stretch zoomed into… the coarser columns meanwhile';
     return '';
   };
 
@@ -1928,7 +1931,7 @@
     const ovIds = (QA.S.server.overlays[page] || []);
     // an overlay is drawn only with the analysis its legend names: fetched for the page as it is set now (never one
     // fetched before a change, while the new one is on its way: main.js marks it `loading` till then)
-    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live && !o.loading);
+    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live && !o.loading && !o.waitRead);
     if (!live && QA.present && QA.present.dac(page)) {
       if (view) return null;                         // a second pane: not drawn beside one tone of a DAC run
       const sweep = SWEEP_PAGES.indexOf(page) >= 0 && ['spectrum', 'kept'].indexOf(QA.present.view(page)) < 0;
@@ -1945,8 +1948,10 @@
           // (its view as the run kept it: an older run's from its procedures' series, as the run on show's is drawn; the
           // level chosen for the run on show, where the other run has it, else every one it has)
           const st = QA.present.stim(page), codes = ((r.present || {}).stimuli || []).map((x) => x.id);
-          const mine = st ? (V.series || []).filter((x) => PART_OF(x, st.id, codes)) : [];
-          const V2 = mine.length ? Object.assign({}, V, { series: mine }) : V;
+          const mine = st ? (V.series || []).filter((x) => PART_OF(x, st.id, codes)) : V.series || [];
+          // (the level chosen, or nothing: a sweep at another level is never drawn under this one's choice)
+          if (st && !mine.length) return { why: 'that run has no sweep at ' + st.name };
+          const V2 = st ? Object.assign({}, V, { series: mine }) : V;
           const Mo = genericModel(page, Object.assign({}, o.res, { graph: Object.assign({}, o.res.graph || {}, { views: Object.assign({}, (o.res.graph || {}).views || {}, { [v]: V2 }) }) }), v);
           return Mo ? { M: Mo } : { why: 'that run has nothing to draw in this view' };
         });
@@ -2567,7 +2572,7 @@
       const run = QA.runs().find((x) => x.id === id) || { id };
       // each overlay ends drawn, or with nothing to draw in this view and why; on its way meanwhile, said what it waits for
       const st = QA.overlayState ? QA.overlayState(page, id, M) : { state: 'drawn' };
-      const words = st.state === 'drawn' ? '' : st.state === 'reading' ? ' · reading its recording…' : st.state === 'fetching' ? ' · on its way…'
+      const words = st.state === 'drawn' ? '' : st.state === 'held' ? ' · waits for the measurement to finish' : st.state === 'reading' ? ' · reading its recording…' : st.state === 'fetching' ? ' · on its way…'
         : st.state === 'failed' ? ' · couldn’t be read: ' + st.why : ' · nothing to draw in this view: ' + st.why;
       const tip = st.state === 'reading' ? 'Analysed from its recording as the page is set; drawn when in' : st.state === 'drawn' ? 'Remove this overlay' : 'Not drawn; click to remove this overlay';
       legend.push(`<button type="button" class="legend on${st.state === 'drawn' ? '' : ' ov-' + st.state}" data-act="overlay-remove" data-id="${esc(id)}" data-ov="${esc(st.state)}" title="${esc(tip)}"><span class="swatch" style="border-color: var(${OVC[k % 4]})${st.state === 'drawn' ? '' : '; opacity: .35'}"></span>${esc(ovLabel(run))}${esc(words)} ✕</button>`);

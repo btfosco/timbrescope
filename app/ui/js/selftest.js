@@ -2067,6 +2067,7 @@
       if (ids.length < 2) throw new Error('two runs of Level & distortion are needed: ' + ids.join(', '));
       const was = QA.S.server.current.thd;
       let n = 0, between = 0, release = null;
+      const switches = new Set();                    // (the switches a moment between two runs was looked at in)
       const shown = (id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden') ? e : null; };
       // (each answer of the page held here until the moment between two runs has been looked at: never left to chance)
       const get = QA.get;
@@ -2085,6 +2086,7 @@
             n++;
             if (!lineRun || !r || r.runId === lineRun) continue;
             between++;
+            switches.add(k);
             const st = shown('steps'), lim = shown('moreLimits');
             const peaks = st && Array.prototype.some.call(st.querySelectorAll('.card-head b'), (b) => b.textContent === 'Other peaks');
             if (peaks || (lim && lim.querySelector('.own-limit .verdict')) || $('#tiles .pc') || $('#graphHead [data-set="thd.view"]')) throw new Error('the run line names ' + lineRun + ' while run ' + r.runId + '’s ' + (peaks ? 'other peaks' : $('#tiles .pc') ? 'cards' : $('#graphHead [data-set="thd.view"]') ? 'views' : 'limit verdict') + ' are shown');
@@ -2096,10 +2098,10 @@
         QA.get = get;
         if (release) release();
       }
-      if (between < 4) throw new Error('only ' + between + ' moments between two runs looked at');
+      if (switches.size < 4) throw new Error('a moment between two runs looked at in ' + switches.size + ' switches of 4');
       await QA.post('/api/v1/runs/' + was + '/open', { wait: false });
       await until('the run on show again', () => (QA.S.results.thd || {}).runId === was && $('#tiles .pc'));
-      return n + ' moments looked at, ' + between + ' between two runs';
+      return n + ' moments looked at, ' + between + ' between two runs, in ' + switches.size + ' switches';
     });
     def('a name for a run: on its card, in the title, and off again', async () => {
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';

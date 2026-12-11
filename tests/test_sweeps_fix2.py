@@ -81,8 +81,18 @@ def test_a_second_request_while_one_is_at_work_joins_it_and_the_first_lands(save
     from app import engine as E
     ran, inner = [], E.ANALYSE["tvf"]
     monkeypatch.setitem(E.ANALYSE, "tvf", lambda raw, st: (ran.append(1), inner(raw, st))[1])    # (each analysis counted)
+    from app import reads as RDS
+    waiting, two_in, real_wait = [], threading.Event(), RDS.wait
+
+    def counted(read, timeout=600.0):                   # (each request that waits on the read, counted as it waits)
+        waiting.append(read)
+        if len(waiting) >= 2:
+            two_in.set()
+        return real_wait(read, timeout)
+    monkeypatch.setattr(RDS, "wait", counted)
     t, box = _start(c)
     t2, box2 = _start(c)
+    assert two_in.wait(10) and waiting[0] is waiting[1]   # (the second request waits on the very read of the first)
     assert c.results("tvf", wait=False)["reading"][0]["for"] == "analysis"
     gate.set()
     t.join(5)

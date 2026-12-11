@@ -104,6 +104,10 @@ def picture_tag(stim: Optional[dict], mode: Optional[str]) -> str:
     return "".join("_" + b for b in bits)
 
 
+_NOTHING = object()                                    # (a kept read's result that isn't there)
+_REQUEST = threading.local()                           # (the request's own form: the window's ?wait=0, Controller.at_once)
+
+
 class _Unread(Exception):
     """A run's recording that can't be read (its words say which and why), as an analysis again meets it."""
 
@@ -10787,8 +10791,27 @@ class Controller:
                                                    "Ask again if it is meant for the project open now.")
         return self._reads.start(slot, self._ident(ident, sess), page, run, what, work, apply)
 
+    @contextlib.contextmanager
+    def at_once(self):
+        """A request in the window's form (?wait=0): a read it needs that has not ended answers 409 still_reading, or
+        held_for_measurement while a measurement captures, at once, never holding the request (nor the browser's
+        connection) on it; asked again once the read has ended, it is answered from what the read kept."""
+        was = getattr(_REQUEST, "at_once", False)
+        _REQUEST.at_once = True
+        try:
+            yield
+        finally:
+            _REQUEST.at_once = was
+
+    @staticmethod
+    def _at_once() -> bool:
+        return getattr(_REQUEST, "at_once", False)
+
     def _held_for_capture(self) -> bool:
-        """(the lock held) A measurement captures: a read waits before its work starts (app.reads)."""
+        """(the lock held) A measurement captures: a read waits before its work starts (app.reads), its state "held".
+        A live view is not such a capture: reads start beside it, so a saved run opens while live listening runs (as
+        0.17.1 had it); only a job running (a measurement, a sequence, a Repeat, a recipe, the characterisation) holds
+        them."""
         j = self.job
         return j is not None and j.state == "running"
 
@@ -11022,7 +11045,7 @@ class Controller:
                     # the external gain the run's noise is referred through: its own, as measured (its density was read
                     # with it); today's, analysed again; the units the Display panel draws it in today's
                     try:
-                        snap = self._display_settings(m, rid, out["analysis"]) if measured is not None else self.settings
+                        snap = self._display_settings(m, rid, out["analysis"]) if measured is not None else self._made_with(m)
                         got = dict(out, **self._drawn_with(m, snap))
                     except Exception:                  # (a record without its settings: today's units, no gain)
                         got = dict(out, **self._drawn_with(m, {}))
@@ -11087,7 +11110,13 @@ class Controller:
             return None
         if rid and mode == "as measured":
             return self._measured_with(m, rid)["extGain"] or 0.0
-        return float((self.settings.get(m) or {}).get("extGain") or 0.0)
+        return float((self._made_with(m).get(m) or {}).get("extGain") or 0.0)
+
+    def _made_with(self, m: str) -> dict:
+        """(the lock held) The settings the analysis on show of page m was made with: the last that landed (an analysis
+        again that failed since leaves the earlier one, and its settings, on show); today's where none is known."""
+        got = self._analysed_with.get(m)
+        return got if got is not None and self._results.get(m) is not None else self.settings
 
     def _drawn_with(self, m: str, snap: Optional[dict]) -> dict:
         """What a page drawn from its presentation draws a reading with beside the run: the external gain the readings
@@ -11183,6 +11212,9 @@ class Controller:
         key, work = self._display_work(m, rid, res, mode, part, zoom)
         if key in self._display_cache:
             return self._display_cache[key]
+        whole = self._display_cache.get(key[:5] + (None, None)) if part is not None and zoom is None else None
+        if whole and part in (whole.get("spectrum") or {}):
+            return whole["spectrum"][part]             # (one tone of the display of every tone: the same columns)
         sess = self.session
 
         def keep(r):
@@ -11292,9 +11324,13 @@ class Controller:
                 self.analysis_mode[m], self._mode_run[m] = "analysed again", rid   # (the token stays the read's)
                 self._bump()
         if r is not None and wait:
+            end = time.monotonic() + self.READ_WAIT_S    # (one limit for the whole request, whatever replaces what)
             RD.wait(r, self.READ_WAIT_S)
             while r.state == "superseded" and r.successor is not None:      # (a newer analysis took its place: that one)
-                r = RD.wait(r.successor, self.READ_WAIT_S)
+                r = RD.wait(r.successor, max(0.0, end - time.monotonic()))
+            if not r.ended.is_set():
+                raise ApiError(503, "still_reading", f"Run {rid}'s recording is still being read after "
+                                                     f"{self.READ_WAIT_S:.0f} s: ask again, or with wait false.")
             if r.state == "failed" and isinstance(r.error, _Unread):
                 # (the request that could not read the recording says so, whatever earlier analysis is still shown)
                 raise ApiError(409, "no_recording", str(r.error))
@@ -11389,9 +11425,19 @@ class Controller:
         if self.lock._is_owned():
             return work()
         with self.lock:
+            done = self._reads.kept.get((slot, self._ident(ident, sess)), _NOTHING)
+            if done is not _NOTHING:                   # (read already: its result kept, never read twice)
+                return done
             r = self._read_start(slot, ident, page, run, what, work, sess=sess)
+            if self._at_once() and not r.ended.is_set():
+                # (the window's form, ?wait=0: never a request held on a read; it asks again once the read has ended)
+                held = r.state == "held" or self._held_for_capture()
+                raise ApiError(409, "held_for_measurement" if held else "still_reading",
+                               f"Run {run}'s recording " + ("waits for the measurement to finish before it is read"
+                                                            if held else "is being read") + ": ask again once it is.")
+        end = time.monotonic() + self.READ_WAIT_S        # (one limit for the whole request, whatever replaces what)
         while True:
-            RD.wait(r, self.READ_WAIT_S)
+            RD.wait(r, max(0.0, end - time.monotonic()))
             if r.state == "superseded" and follow and r.successor is not None:
                 r = r.successor
                 continue
@@ -11429,15 +11475,21 @@ class Controller:
             raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows the run) or "measured" (as it was made).')
         with self.lock:
             rec = self.run_record(rid)
+            sess = self.session                        # (the record's project: the results must be the same one's)
             rec["analysis"] = as_measured_words(rec.get("created"))
             if analysis == "now":
                 settings = self._analysis_settings(rec["meas"], rid)
         if analysis == "now":
             try:
                 got = self.run_results(rid, own_settings=True)
+                if self.session is not sess:
+                    raise ApiError(409, "project_changed", "Another project was opened while this was read: nothing was "
+                                                           "written. Ask again for the project open now.")
                 rec.update(results=got["results"], verdict=got["verdict"], settings=got.get("_settings") or settings,
                            analysis=as_now_words(_dt.datetime.now()))
             except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
+                if e.code == "project_changed":
+                    raise
                 rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
         with self.lock:
             q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
@@ -11458,7 +11510,8 @@ class Controller:
         if analysis not in ("now", "measured"):
             raise ApiError(400, "bad_analysis", 'analysis is "now" (analysed again) or "measured" (as it was made).')
         outer = self.lock._is_owned()
-        for _ in range(4):
+        end = time.monotonic() + self.READ_WAIT_S        # (one limit for the whole request)
+        while True:
             reads: list = []
             with self.lock:
                 rec = self.run_record(rid)
@@ -11490,8 +11543,16 @@ class Controller:
                     sess = self.session
             if not reads:
                 break
+            if self._at_once():                        # (the window's form: never held on the columns being read)
+                held = any(r.state == "held" for r in reads)
+                raise ApiError(409, "held_for_measurement" if held else "still_reading",
+                               f"Run {rid}'s recording " + ("waits for the measurement to finish before it is read" if held
+                                                            else "is being read") + ": ask again once it is.")
+            if time.monotonic() >= end:
+                raise ApiError(503, "still_reading", f"Run {rid}'s recording is still being read after "
+                                                     f"{self.READ_WAIT_S:.0f} s: ask again.")
             for r in reads:                            # (the columns for today's axis, read off the window's path)
-                RD.wait(r, self.READ_WAIT_S)
+                RD.wait(r, max(0.0, end - time.monotonic()))
 
         def work():
             try:
@@ -12374,11 +12435,15 @@ class Controller:
                 try:
                     with self.lock:                    # (_mode_of writes the page's mode: under the lock)
                         own_page = rec["id"] == shown and not (m in PR.PAGES and self._mode_of(m, shown) == "as measured")
-                    got = self.results(m) if own_page else None      # the run on show: the page's own results, when they are today's
+                    got = self.results(m, wait=not self._at_once()) if own_page else None      # the run on show: the page's own results, when they are today's
+                    if got and got.get("reading") and self._at_once():
+                        raise ApiError(409, "still_reading", f"Run {rec['id']}'s recording is being read: ask again once it is.")
                     if not got or got.get("runId") != rec["id"] or got.get("results") is None:
                         got = self.run_results(rec["id"])                       # any other: as its overlay is analysed
                     rec["results"], rec["verdict"] = got["results"], got["verdict"]
                 except ApiError as e:                  # its recording unreadable, or an analysis that fails now: as made, saying why
+                    if e.code in ("still_reading", "held_for_measurement"):
+                        raise                          # (the window's form: the table is asked again once the reads end)
                     notes[rec["id"]] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
             words = as_now_words(made)
             differs: List[str] = []

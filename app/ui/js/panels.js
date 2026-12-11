@@ -98,11 +98,12 @@
   // (an analysis again under way tags only the settings it applies; one that failed tags those it could not apply)
   const pageReads = (key) => {
     const pg = QA.page(), rd = QA.isMeas(pg) ? QA.readingOf(pg, 'analysis') : null, r = QA.isMeas(pg) ? QA.resultsOn(pg) : null;
-    return { applying: !!(rd && key && (rd.keys || []).indexOf(key) >= 0), failed: !!(!rd && r && r.readFailed && key && (r.readFailedKeys || []).indexOf(key) >= 0) };
+    return { applying: !!(rd && key && (rd.keys || []).indexOf(key) >= 0), held: !!(rd && rd.state === 'held'), failed: !!(!rd && r && r.readFailed && key && (r.readFailedKeys || []).indexOf(key) >= 0) };
   };
   const tagWords = (st, it, key) => { const pr = pageReads(key); return st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since this run: the next run uses it']
     : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it']
     : pr.failed ? ['Not applied', 'Its analysis again failed: the figures shown are from before it']
+    : pr.applying && pr.held ? ['After the measurement', 'Applied once the measurement in progress ends']
     : pr.applying ? ['Being applied', 'The run is being analysed again with it; shown when in']
     : ['Applied', 'Changed since this run: its readings already use it']; };
   const chgTag = (st, it, key) => {

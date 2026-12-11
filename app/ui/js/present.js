@@ -1086,9 +1086,13 @@
     // over the last good one)
     const rdA = !live && QA.readingOf(page, 'analysis', runOf(page));
     const before = p.mode.analysis === 'analysed again' ? 'the earlier analysis' : 'the run as measured';
+    // (the analysis landed but its figures not yet fetched: the ones drawn are the earlier, said so till they come)
+    const coming = !live && !rdA && r && (r.reading || []).some((x) => x.for === 'analysis');
+    const held = rdA && rdA.state === 'held';
     const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · ${before} is shown, without the last change</span>` : '';
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : rdA
-      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="Under today’s settings; what is shown stays until it is in">Analysing its recording again…</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
+      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="${held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in'}">${held ? 'Waits for the measurement to finish, then analyses its recording again' : 'Analysing its recording again…'}</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
+      : coming ? `<span class="mode-busy" role="status" aria-busy="true">The new analysis is on its way…</span><span class="muted">${before} is shown meanwhile</span>`
       : p.mode.analysis === 'analysed again'
       // (after a failure the figures are an earlier analysis: never said to be today's)
       ? `${failed ? '' : '<span class="mode-on">Analysed again under today’s settings</span>'}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`

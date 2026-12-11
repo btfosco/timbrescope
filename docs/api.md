@@ -3677,9 +3677,13 @@ overlay) at a time; a newer one waits for it and takes the place of any still wa
 result of the one at work is then dropped: changes made quickly never pile up and an older result never lands over a
 newer one. A unit or another setting that is only drawn moves nothing of a read. Opening another run, "Show as
 measured", a run sent to the Trash, another project and quitting drop the reads they make unwanted: nothing of them is
-shown, listed or kept. While a measurement captures, a read waits before it starts (the capture and its timing come
-first). The state's `reading` lists the reads at work and waiting (an analysis's `keys`: the settings it applies); when
-one brings its page something, the page's stamp moves.
+shown, listed or kept. While a measurement captures (a job running: a measurement, a sequence, a Repeat, a recipe,
+the characterisation), a read waits before it starts, its `state` `held`, and the window says it waits for the
+measurement to finish: the capture and its timing come first. A live view is not such a capture: reads start beside
+it, so a saved run opens while live listening runs, as in 0.17.1. The state's `reading` lists the reads at work,
+waiting behind another, or held (an analysis's `keys`: the settings it applies); when one brings its page something,
+the page's stamp moves. What an overlay's or a zoom's read brought is kept a while (the newest 16): asked again, it is
+answered from there.
 
 What a script written for 0.17.1 meets, and what to do:
 
@@ -3702,9 +3706,21 @@ What a script written for 0.17.1 meets, and what to do:
   answers 409 `project_changed`.
 - `POST /api/v1/results/{m}/analysis {wait: false}` and `POST /api/v1/runs/{id}/open {wait: false}` answer at once, as
   `GET /results/{m}?wait=0`; left out, as before.
-- `GET /api/v1/runs/{id}/results` (an overlay) answers once the run is analysed; if the page's analysis settings or
-  limits change while it waits, it answers with the run analysed under the newer ones and graded with the newer limits
-  (one set, never a mix). Its `extGainShown` is the external gain its figures are drawn with (its own as measured).
+- `GET /api/v1/runs/{id}/results` (an overlay) answers once the run is analysed, graded with the limits taken with
+  the settings it was analysed under: one set, never a mix. If a newer request for the same run, made after a change
+  of settings or limits, takes its place while it waits, it answers with that request's analysis and grade; a change
+  with no newer request leaves it the analysis and the grade it was asked under. Its `extGainShown` is the external
+  gain its figures are drawn with (its own as measured).
+- **`?wait=0`, the window's form**, on `GET /runs/{id}/results`, `GET /results/{m}/spectrum` and `GET /compare/{m}`:
+  a read the request needs that has not ended answers at once, 409 `still_reading` (or `held_for_measurement` while a
+  measurement captures), and the read goes on; ask again once the state's `reading` no longer lists it, and the answer
+  comes from what it kept. Without it, the request waits as before. The window asks so, so its requests never hold the
+  browser's connections while recordings are read, and Stop and the state always get through.
+- **Every wait has one limit**: a request that waits for a read waits `READ_WAIT_S` (600 s) in all, whatever newer
+  reads take its place meanwhile, then 503 `still_reading`. `app/client.py` gives up after its own `timeout` (30 s by
+  default): a script on a long DAC run (an analysis again of a 28 MB Level & distortion run takes about 14 s, of a
+  frequency sweep about 23 s) gives the client a longer one, `Client(timeout=...)`, or asks without waiting
+  (`?wait=0`, `wait: false`) and asks again when the state's `reading` empties.
 - **External gain, one truth**: `extGainShown` is the external gain the run on show's figures are drawn and said
   with everywhere (cards, the spectrum, Bands, the headline, `/readings`, a picture): its own shown as measured, 0 dB
   where it kept none (made before the setting: nothing was taken off its levels), today's analysed again.

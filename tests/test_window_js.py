@@ -4220,3 +4220,66 @@ def test_runs_side_by_side_of_two_dac_sweeps_say_a_whole_run_s_departures_once_a
     assert "Departs from the standard, for the whole run" in html
     assert not re.search(r"AES17 \d+(\.\d+)+", html), re.search(r".{40}AES17 \d+(\.\d+)+.{40}", html).group(0)
     assert CP._delta(["0 %: 1 average", "0 %: 1 average"]) == "+0 %"           # (a colon ends the unit)
+
+
+def _analogue_thd(ctl):
+    """A Level & distortion run of the words fixtures in an amplifier project, on show: (id, its results)."""
+    import gzip
+    from app import engine as E
+    rec = json.load(gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "words_wa_thd.json.gz", "rt", encoding="utf-8"))
+    ctl.new_project("Amplifier", {"dut": "device", "device": "Amplifier"})
+    rid = ctl.session.add_run("thd", rec["settings"], E.Raw("thd", 192000, {}), rec["results"], rec.get("verdict"))["id"]
+    ctl.open_run(rid)
+    return rid, ctl.results("thd")
+
+
+def test_a_read_held_for_a_measurement_is_said_to_wait_everywhere_it_is_named(app):
+    """The closing patch: a read held while a measurement captures was shown as "Analysing its recording again…" and
+    "reading its recording…" for as long as the measurement lasted. Every place that names a read says it waits."""
+    c, ctl, tmp = app
+    rid, main = _analogue_thd(ctl)
+    body = ("QA.S.results.thd = " + json.dumps(main) + "; QA.S.server.view.page = 'thd'; QA.S.server.current.thd = " + json.dumps(rid) + ";"
+            " QA.S.server.overlays.thd = ['r0090']; QA.S.overlayData = { r0090: { id: 'r0090', key: 'k', waitRead: 'k' } };"
+            " QA.S.server.reading = [{ page: 'thd', run: " + json.dumps(rid) + ", for: 'analysis', state: 'held', keys: ['thd.win'] },"
+            "   { page: 'thd', run: " + json.dumps(rid) + ", for: 'axis', state: 'held' }, { page: 'thd', run: 'r0090', for: 'overlay', state: 'held' }];"
+            " return { line: QA.pages.runLine('thd'), page: QA.present.page('thd'), graph: QA.graphReading('thd', null),"
+            "  ov: QA.overlayState('thd', 'r0090', null).state };")
+    got = run(tmp, c, ctl, body)
+    assert "analysed again once the measurement ends" in got["line"], got["line"]
+    assert "Waits for the measurement to finish, then analyses its recording again" in got["page"] and "Analysing its recording again" not in got["page"]
+    assert got["graph"].startswith("Waits for the measurement to finish") and got["ov"] == "held", got
+
+
+def test_the_earlier_analysis_is_never_called_today_s_before_the_new_figures_are_drawn(app):
+    """The closing patch: with the analysis in but its figures not yet fetched, the earlier figures still on show read
+    "Analysed again under today's settings" for a moment. Until the new ones are drawn the page says they are coming."""
+    c, ctl, tmp = app
+    rid, main = _analogue_thd(ctl)
+    main = dict(main, analysis="analysed again", reading=[{"page": "thd", "run": rid, "for": "analysis", "state": "reading"}])
+    main["present"]["mode"]["analysis"] = "analysed again"
+    body = ("QA.S.results.thd = " + json.dumps(main) + "; QA.S.server.view.page = 'thd'; QA.S.server.current.thd = " + json.dumps(rid) + ";"
+            " QA.S.server.reading = []; return { page: QA.present.page('thd'), line: QA.pages.runLine('thd') };")
+    got = run(tmp, c, ctl, body)
+    assert "The new analysis is on its way" in got["page"] and "Analysed again under today’s settings" not in got["page"], got["page"][-600:]
+    assert "new analysis on its way" in got["line"], got["line"]
+
+
+def test_an_earlier_dac_sweep_without_the_chosen_level_is_not_drawn_under_it(app):
+    """The closing patch: with a level chosen and an earlier sweep laid on that holds only another, every series of the
+    earlier one was drawn under the choice. Nothing is drawn, and the legend says the run has no sweep at that level."""
+    c, ctl, tmp = app
+    ids, main = _dac_sweeps(ctl)
+    body = ("QA.S.results.tvf = " + json.dumps(main) + "; QA.S.server.view.page = 'tvf'; QA.S.server.current.tvf = " + json.dumps(ids[0]) + ";"
+            " (QA.S.results.tvf.present.views || []).some(function (v) { if (v.id === 'spectrum' || v.id === 'kept') return false; QA.present.choose('tvf', v.id); return !!QA.present.stim('tvf'); });"
+            " var st = QA.present.stim('tvf'), codes = (QA.S.results.tvf.present.stimuli || []).map(function (x) { return x.id; });"
+            " if (!st || codes.length < 2) return { skip: true, codes: codes };"
+            " var other = JSON.parse(JSON.stringify(QA.S.results.tvf.results)), keep = function (s) { var k = ':' + String(s.key || '') + ':';"
+            "   return codes.some(function (c) { return c !== st.id && k.indexOf(':' + c + ':') >= 0; }); };"
+            " Object.keys((other.graph || {}).views || {}).forEach(function (v) { other.graph.views[v].series = (other.graph.views[v].series || []).filter(keep); });"
+            " ((other.dac || {}).results || []).forEach(function (q) { q.series = (q.series || []).filter(keep); });"
+            " QA.S.server.overlays.tvf = ['r0090']; QA.S.overlayData = { r0090: { key: 'k', page: 'tvf', id: 'r0090', res: other } };"
+            " document.getElementById('plot').clientWidth = 0; QA.graph.invalidate(); QA.graph.render('tvf'); var M = QA.graph.model();"
+            " return { st: st.name, left: M.ovLeftOut || [], laid: M.series.filter(function (s) { return String(s.color).indexOf('--ov') === 0; }).length };")
+    got = run(tmp, c, ctl, body)
+    assert not got.get("skip"), got
+    assert got["laid"] == 0 and got["left"] == [{"id": "r0090", "why": "that run has no sweep at " + got["st"]}], got

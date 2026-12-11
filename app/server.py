@@ -5,6 +5,7 @@ another site's Origin, and every /api call needs the token (Authorization: Beare
 token, port and URL are written to ~/.timbrescope/api.json (readable by this user only) each time the app starts."""
 from __future__ import annotations
 
+import contextlib
 import json
 import mimetypes
 import os
@@ -277,6 +278,11 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(obj, dict) and "results" in obj:
             return dict(obj, results=strip(obj["results"]))
         return obj
+
+    def _form(self):
+        """?wait=0, the window's form: a read of a recording this request needs that has not ended answers 409
+        still_reading (or held_for_measurement) at once (Controller.at_once); without it, the request waits as before."""
+        return self.ctl.at_once() if self.query.get("wait") == "0" else contextlib.nullcontext()
 
     def _int(self, name: str, default: int) -> int:
         try:
@@ -661,15 +667,16 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self._strip(self.ctl.set_analysis(m, b.get("mode"), wait=b.get("wait") is not False)))
 
-    @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display).")
+    @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz (?wait=0: 409 still_reading or held_for_measurement at once while its recording is read), at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display).")
     def get_spectrum_zoom(self, m):
         q = self.query
         try:
             fmin, fmax = float(q.get("fmin", "")), float(q.get("fmax", ""))
         except ValueError:
             raise ApiError(400, "bad_range", "fmin and fmax in Hz.")
-        self._json(200, self.ctl.spectrum_zoom(m, fmin, fmax, q.get("run") or None, q.get("stimulus") or None,
-                                               q.get("analysis") or None))
+        with self._form():
+            self._json(200, self.ctl.spectrum_zoom(m, fmin, fmax, q.get("run") or None, q.get("stimulus") or None,
+                                                   q.get("analysis") or None))
 
     @route("GET", r"/api/v1/results/" + M_RE + r"/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them (?wait=0: at once, as GET /results?wait=0).")
     def get_results_readings(self, m):
@@ -681,11 +688,12 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
-    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv).")
+    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side (?wait=0: 409 still_reading or held_for_measurement at once while a run's recording is read): every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv).")
     def get_compare(self, m):
         from . import compare as CP
         ids = [x for x in (self.query.get("runs") or "").split(",") if x]
-        t = self.ctl.compare(m, ids or None, self.query.get("analysis") or "now")
+        with self._form():
+            t = self.ctl.compare(m, ids or None, self.query.get("analysis") or "now")
         if self.query.get("format") == "csv":
             self._send(200, CP.to_csv(t).encode("utf-8"), "text/csv; charset=utf-8")
         else:
@@ -793,9 +801,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_run_step(self, rid, i):
         self._json(200, self.ctl.step_preview(rid, int(i)))
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/results", "One run analysed with the current analysis settings (as an overlay shows it); ?analysis=measured: as it was made (an overlay on a page showing its own run as measured).")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/results", "One run analysed with the current analysis settings (as an overlay shows it; ?wait=0: 409 still_reading or held_for_measurement at once while its recording is read); ?analysis=measured: as it was made (an overlay on a page showing its own run as measured).")
     def get_run_results(self, rid):
-        self._json(200, self._strip(self.ctl.run_results(rid, self.query.get("analysis") or "now")))
+        with self._form():
+            self._json(200, self._strip(self.ctl.run_results(rid, self.query.get("analysis") or "now")))
 
     @route("POST", r"/api/v1/runs/(r[0-9]+)/analyse", "Analyse a kept run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}.")
     def post_run_analyse(self, rid):

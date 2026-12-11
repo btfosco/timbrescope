@@ -377,7 +377,8 @@
     const pres = QA.present && QA.present.of(page);
     // the mode on show, beside the run (its flags: the line under); while it is analysed again, that (what is shown
     // meanwhile is said over the cards)
-    if (pres) parts.push(QA.readingOf(page, 'analysis', r.runId) ? 'being analysed again' : r.readFailed && pres.mode.analysis === 'analysed again' ? 'analysed again before the last change' : pres.mode.analysis);
+    const rdA = pres ? QA.readingOf(page, 'analysis', r.runId) : null;
+    if (pres) parts.push(rdA ? (rdA.state === 'held' ? 'analysed again once the measurement ends' : 'being analysed again') : (r.reading || []).some((x) => x.for === 'analysis') ? 'new analysis on its way' : r.readFailed && pres.mode.analysis === 'analysed again' ? 'analysed again before the last change' : pres.mode.analysis);
     if (pres && QA.olderVersion(pres.appVersion)) parts.push('saved by version ' + pres.appVersion);    // (an earlier version's run, either source)
     if ((run.flags || []).length && !pres) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A

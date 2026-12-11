@@ -190,25 +190,29 @@ def test_show_as_measured_then_analyse_again_never_runs_two_analyses_of_one_page
 
 def test_a_read_always_ends_whatever_goes_wrong_around_it(two, monkeypatch):
     c, ids = two
-    calls = []
+    calls, fired = [], threading.Event()
 
     def bad_changed():
         calls.append(1)
         if len(calls) == 2:                                          # (the state's bump as the read starts: it raises)
+            fired.set()
             raise RuntimeError("the state could not be told")
         c._bump()
     monkeypatch.setattr(c._reads, "changed", bad_changed)
     c.set_analysis("thd", "analysed again", wait=False)
+    assert fired.wait(10)                                            # (the fault fired before it is taken away)
     monkeypatch.setattr(c._reads, "changed", c._bump)
     c.patch_settings({"thd": {"win": "Flat top"}})                  # the next read of the slot: never stuck behind it
     got = _soon(lambda: c.results("thd"), within=30)
     assert got != "waited" and got["analysis"] == "analysed again" and got["results"]["window"] == "Flat top"
     assert not c.state()["reading"]
-    # a thread that cannot be started ends its read as failed, never "reading" for ever
+    # a thread that cannot be started ends its read as failed, through its apply, as any failed read: the page says so
     monkeypatch.setattr(RD.threading.Thread, "start", lambda self: (_ for _ in ()).throw(RuntimeError("no thread")))
     c.patch_settings({"thd": {"win": "Hann"}})
     with c.lock:
         assert not c._reads.public() and not c._reads.workers
+    got = c.results("thd")
+    assert "no thread" in got.get("readFailed", "") and got["readFailedKeys"] == ["thd.win"] and got["results"]["window"] == "Flat top"
 
 
 def test_a_failed_analysis_again_keeps_the_last_good_one_and_says_which_setting_it_could_not_apply(two, monkeypatch):
@@ -268,7 +272,14 @@ def test_a_read_waits_while_a_measurement_captures(two, monkeypatch):
     try:
         c.set_analysis("thd", "analysed again", wait=False)
         r = _read(c, ("analysis", "thd"))
-        assert not h.started[0].wait(1.5) and r.state == "waiting"   # (the measurement's capture comes first)
+        assert not h.started[0].wait(1.5) and r.state == "held"      # (the measurement's capture comes first, said so)
+        assert [x["state"] for x in c.state()["reading"]] == ["held"]
+        # the window's form never sits on a held read: an overlay asked so answers at once, saying it waits
+        from app.controller import ApiError
+        with pytest.raises(ApiError) as e:
+            with c.at_once():
+                c.run_results(ids[0], "now")
+        assert e.value.code == "held_for_measurement"
     finally:
         with c.lock:
             c.job = None
@@ -317,8 +328,17 @@ def test_an_overlay_that_follows_a_newer_analysis_is_graded_with_that_analysis_s
     t.start()
     assert h.started[0].wait(10)
     c.patch_settings({"limits": {"thd": -30.0}, "thd": {"win": "Flat top"}})
+    registered, start = threading.Event(), c._reads.start
+
+    def counted(*a, **k):                                            # (the second request's read: registered first)
+        rd = start(*a, **k)
+        if a[0] == ("overlay", ids[0]):
+            registered.set()
+        return rd
+    monkeypatch.setattr(c._reads, "start", counted)
     t2 = threading.Thread(target=lambda: box.setdefault("second", c.run_results(ids[0], "now")), daemon=True)
     t2.start()
+    assert registered.wait(10)
     h.go()
     t.join(20)
     t2.join(20)
@@ -415,3 +435,65 @@ def test_a_past_run_is_drawn_with_the_external_gain_it_was_measured_through_and_
     c.open_run(ids[1])
     got = c.results("thd")
     assert got["measuredWith"] == {"extGain": None} and got["extGainShown"] == 0.0
+
+
+def test_a_read_starts_beside_a_live_view(two, monkeypatch):
+    """A live view is not a measurement's capture: a saved run opens and is analysed again beside it, as in 0.17.1."""
+    c, ids = two
+    h = Hold(monkeypatch)
+    with c.lock:
+        c.live = types.SimpleNamespace(meas="noise", public=lambda: None, apply=lambda o, n: None)
+    try:
+        c.set_analysis("thd", "analysed again", wait=False)
+        assert h.started[0].wait(10)
+    finally:
+        h.go()
+        with c.lock:
+            c.live = None
+
+
+def test_the_window_s_form_answers_at_once_and_then_from_what_the_read_kept(two, monkeypatch):
+    from app.controller import ApiError
+    c, ids = two
+    h = Hold(monkeypatch)
+    with pytest.raises(ApiError) as e:
+        with c.at_once():
+            c.run_results(ids[0], "now")                              # (no measurement: still being read, at once)
+    assert e.value.code == "still_reading"
+    assert h.started[0].wait(10)
+    r = _read(c, ("overlay", ids[0]))
+    h.go()
+    _ended(r)
+    with c.at_once():
+        got = _soon(lambda: c.run_results(ids[0], "now"))           # (asked again: from what the read kept, at once)
+    assert got != "waited" and got["results"] and len(h.calls) == 1
+
+
+def test_every_wait_has_one_limit_and_then_a_clear_answer(two, monkeypatch):
+    from app.controller import ApiError
+    c, ids = two
+    held, real = threading.Event(), c._columns
+    monkeypatch.setattr(c, "_columns", lambda m, raw, s: (held.wait(30), real(m, raw, s))[1])
+    c.patch_settings({"thd": {"fscale": "Linear"}})
+    monkeypatch.setattr(type(c), "READ_WAIT_S", 0.3)
+    try:
+        with pytest.raises(ApiError) as e:                            # (an overlay as measured, its columns never read)
+            c.run_results(ids[0], "measured")
+        assert e.value.status == 503 and e.value.code == "still_reading"
+    finally:
+        held.set()
+
+
+def test_a_csv_of_one_project_never_takes_another_s_figures(two, monkeypatch):
+    from app.controller import ApiError
+    c, ids = two
+    real = c.run_results
+
+    def switch_then(*a, **k):                                         # (another project opened while it is read)
+        got = real(*a, **k)
+        c.new_project("Another", {"dut": "none"})
+        return got
+    monkeypatch.setattr(c, "run_results", switch_then)
+    with pytest.raises(ApiError) as e:
+        c.run_csv(ids[0], "now")
+    assert e.value.code == "project_changed"

@@ -313,7 +313,7 @@ def test_a_results_request_that_keeps_failing_is_not_asked_again_on_every_poll(b
     ctl.set_view({"page": "noise"})
     ctl.set_view({"page": "thd"})
     got = browser.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.page() === 'thd')", [{"eval": LOOP}])[0]
-    assert got["asked"] <= 7, got                         # its five tries and the first, then nothing till it changes
+    assert 1 <= got["asked"] <= 7, got                    # asked, its five tries and the first, then nothing till it changes
     monkeypatch.setattr(ctl, "results", real)
     got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": "(function () { var r = []; var g = QA.get; QA.get = function (p, q) { if (/readings$/.test(p)) r.push(q || null); return g(p, q); }; QA.S.resultsKey.thd = null; return QA.syncResults('thd').then(function () { return new Promise(function (ok) { requestAnimationFrame(function () { ok(r); }); }); }); })()"}])[0]
-    assert got and all(q and str(q.get("wait")) == "0" for q in got), got
+    assert len(got) >= 1 and all(q and str(q.get("wait")) == "0" for q in got), got

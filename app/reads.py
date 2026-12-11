@@ -12,6 +12,7 @@ what each is for, and follows nothing that has been superseded.
 The controller owns the one registry (Controller._reads) and its lock."""
 from __future__ import annotations
 
+import collections
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -27,7 +28,8 @@ class Read:
     def __init__(self, slot: Tuple[str, str], ident: Any, page: str, run: str, what: str):
         self.slot, self.ident, self.page, self.run, self.what = slot, ident, page, run, what
         self.since = time.time()
-        self.state = "waiting"                         # waiting (behind another of its slot), reading, done, failed, superseded
+        self.state = "waiting"                         # waiting (behind another of its slot), held (till a measurement's
+                                                       # capture ends), reading, done, failed, superseded
         self.result: Any = None
         self.error: Optional[BaseException] = None
         self.superseded = False
@@ -37,7 +39,7 @@ class Read:
 
     @property
     def active(self) -> bool:
-        return self.state in ("waiting", "reading")
+        return self.state in ("waiting", "held", "reading")
 
     def public(self) -> dict:
         return dict({"page": self.page, "run": self.run, "for": self.what, "state": self.state,
@@ -63,6 +65,9 @@ class Reads:
         # a test hook (the tests and the self-test, never the program's own path): while set to an Event not yet set,
         # a read's result waits for it before it is applied, so a slow read can be watched without a slow computer
         self.gate: Optional[threading.Event] = None
+        # what reads with no page to land on (an overlay, a zoom) brought, by slot and identity, the newest 16: a request asked
+        # again once its read has ended (the window's, which never waits) is answered from here
+        self.kept: "collections.OrderedDict" = collections.OrderedDict()
 
     def find(self, slot) -> Optional[Read]:
         w = self.waiting.get(slot)
@@ -103,6 +108,11 @@ class Reads:
             r.error = e
             if self.workers.get(r.slot) is r:
                 del self.workers[r.slot]
+            if apply is not None and not r.superseded:
+                try:
+                    apply(r)                           # (as any failed read: the page says why, the last good stays)
+                except Exception:                      # noqa: BLE001
+                    pass
             self._end(r, "failed")
 
     def drop(self, slot) -> None:
@@ -118,13 +128,15 @@ class Reads:
             self.changed()
 
     def drop_run(self, run: str) -> None:
-        """Every read of run `run` (gone to the Trash, or purged)."""
+        """Every read of run `run` (gone to the Trash, or purged), and nothing kept of any."""
+        self.kept.clear()
         for slot in set(self.workers) | set(self.waiting):
             r = self.find(slot)
             if r is not None and r.run == run:
                 self.drop(slot)
 
     def drop_all(self) -> None:
+        self.kept.clear()
         for slot in set(self.workers) | set(self.waiting):
             self.drop(slot)
 
@@ -140,7 +152,10 @@ class Reads:
         state = "failed"
         try:
             with self.lock:
-                while self.held() and not r.superseded:    # (a measurement capturing: it comes first)
+                while self.held() and not r.superseded:    # (a measurement capturing: it comes first, said so)
+                    if r.state != "held":
+                        r.state = "held"
+                        self.changed()
                     self.calm.wait(1.0)
                 if r.superseded:
                     state = "superseded"
@@ -163,6 +178,10 @@ class Reads:
                         apply(r)                       # (it may find the page moved on, and mark the read superseded)
                     except Exception as e:             # noqa: BLE001
                         r.error = r.error or e
+                elif r.error is None:
+                    self.kept[(r.slot, r.ident)] = r.result
+                    while len(self.kept) > 16:
+                        self.kept.popitem(last=False)
                 state = "superseded" if r.superseded else "failed" if r.error is not None else "done"
         except BaseException as e:                     # noqa: BLE001  (whatever it was: the read still ends)
             r.error = r.error or e
