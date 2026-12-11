@@ -11426,10 +11426,18 @@ class Controller:
             return work()
         with self.lock:
             done = self._reads.kept.get((slot, self._ident(ident, sess)), _NOTHING)
+            if isinstance(done, RD.Failed):
+                # (a read that failed after a request in the window's form was told to ask again: said once, to that
+                # asking, so the window says why and stops asking; asked after that, the recording is read again)
+                del self._reads.kept[(slot, self._ident(ident, sess))]
+                if self._at_once():
+                    raise done.error
+                done = _NOTHING
             if done is not _NOTHING:                   # (read already: its result kept, never read twice)
                 return done
             r = self._read_start(slot, ident, page, run, what, work, sess=sess)
             if self._at_once() and not r.ended.is_set():
+                r.asked_later = True
                 # (the window's form, ?wait=0: never a request held on a read; it asks again once the read has ended)
                 held = r.state == "held" or self._held_for_capture()
                 raise ApiError(409, "held_for_measurement" if held else "still_reading",

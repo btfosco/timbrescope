@@ -33,6 +33,7 @@ class Read:
         self.result: Any = None
         self.error: Optional[BaseException] = None
         self.superseded = False
+        self.asked_later = False                       # a request in the window's form was told to ask again once it ends
         self.successor: Optional["Read"] = None        # the read of its slot that took its place
         self.extra: Dict[str, Any] = {}                # said with it in the state (an analysis: the settings it applies)
         self.ended = threading.Event()
@@ -44,6 +45,13 @@ class Read:
     def public(self) -> dict:
         return dict({"page": self.page, "run": self.run, "for": self.what, "state": self.state,
                      "since": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.since))}, **self.extra)
+
+
+class Failed:
+    """Why a read with no page to land on failed, kept for the request that was told to ask again once it had ended."""
+
+    def __init__(self, error: BaseException):
+        self.error = error
 
 
 class Reads:
@@ -178,8 +186,9 @@ class Reads:
                         apply(r)                       # (it may find the page moved on, and mark the read superseded)
                     except Exception as e:             # noqa: BLE001
                         r.error = r.error or e
-                elif r.error is None:
-                    self.kept[(r.slot, r.ident)] = r.result
+                elif r.error is None or r.asked_later:
+                    # (a failure is kept only for a request told to ask again: it is told why, never left to ask for ever)
+                    self.kept[(r.slot, r.ident)] = r.result if r.error is None else Failed(r.error)
                     while len(self.kept) > 16:
                         self.kept.popitem(last=False)
                 state = "superseded" if r.superseded else "failed" if r.error is not None else "done"

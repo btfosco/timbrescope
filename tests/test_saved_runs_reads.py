@@ -469,6 +469,36 @@ def test_the_window_s_form_answers_at_once_and_then_from_what_the_read_kept(two,
     assert got != "waited" and got["results"] and len(h.calls) == 1
 
 
+def test_the_window_s_form_is_told_why_a_read_failed_and_never_made_to_ask_for_ever(two, monkeypatch):
+    """An overlay whose analysis fails, asked in the window's form: told to ask again, then told why (once), with one
+    analysis made; a request that waits afterwards reads the recording again and is told why itself."""
+    from app.controller import ApiError
+    c, ids = two
+    made = []
+
+    def fails(raw, s):
+        made.append(1)
+        raise ValueError("no tone found in the band")
+    monkeypatch.setitem(E.ANALYSE, "thd", fails)
+    with pytest.raises(ApiError) as e:
+        with c.at_once():
+            c.run_results(ids[0], "now")
+    assert e.value.code == "still_reading"
+    r = _read(c, ("overlay", ids[0]))
+    if r is not None:                                                 # (None: it has ended already)
+        _ended(r)
+    with pytest.raises(ApiError) as e:
+        with c.at_once():
+            c.run_results(ids[0], "now")                              # (asked again: why, and nothing read again)
+    assert e.value.code == "analysis_failed" and "no tone found in the band" in e.value.message and len(made) == 1
+    assert not c.state()["reading"]
+    with pytest.raises(ApiError) as e:                                # (a request that waits: read again, told why)
+        c.run_results(ids[0], "now")
+    assert e.value.code == "analysis_failed" and len(made) == 2
+    with c.lock:
+        assert not c._reads.kept                                      # (a failure nobody was told to ask for is not kept)
+
+
 def test_every_wait_has_one_limit_and_then_a_clear_answer(two, monkeypatch):
     from app.controller import ApiError
     c, ids = two

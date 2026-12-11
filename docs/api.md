@@ -3714,8 +3714,9 @@ What a script written for 0.17.1 meets, and what to do:
 - **`?wait=0`, the window's form**, on `GET /runs/{id}/results`, `GET /results/{m}/spectrum` and `GET /compare/{m}`:
   a read the request needs that has not ended answers at once, 409 `still_reading` (or `held_for_measurement` while a
   measurement captures), and the read goes on; ask again once the state's `reading` no longer lists it, and the answer
-  comes from what it kept. Without it, the request waits as before. The window asks so, so its requests never hold the
-  browser's connections while recordings are read, and Stop and the state always get through.
+  comes from what it kept; a read that failed answers that asking with why it failed (once: asked after that, the
+  recording is read again). Without it, the request waits as before. The window asks so, so its requests never hold
+  the browser's connections while recordings are read, and Stop and the state always get through.
 - **Every wait has one limit**: a request that waits for a read waits `READ_WAIT_S` (600 s) in all, whatever newer
   reads take its place meanwhile, then 503 `still_reading`. `app/client.py` gives up after its own `timeout` (30 s by
   default): a script on a long DAC run (an analysis again of a 28 MB Level & distortion run takes about 14 s, of a
