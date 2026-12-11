@@ -2,7 +2,10 @@
 eleven pages' presentations of every existing fixture is the one main (0.13.0) gave, hash for hash
 (tests/fixtures/present/make_main_presentations.py made the table from main's source). A difference meant on another
 page is listed in MEANT with what it is, and said in the changes; there is none. (The table was made again from 0.17.1,
-whose words guard changed these pages' words on purpose: what changed is said in docs/changes.md under 0.17.1.)"""
+whose words guard changed these pages' words on purpose: what changed is said in docs/changes.md under 0.17.1; and again
+after 0.18.0 by the build that writes a figure one way: every presentation gained the run's line for the history strip
+(headline), a level above nought its "+", the two channels of one reading one place, a DAC crosstalk sweep its view at
+full level, a note many neighbouring steps share its groups; nothing else moved, string by string.)"""
 from __future__ import annotations
 
 import json

@@ -2680,6 +2680,22 @@ below say, measurement by measurement, what is in it and which settings shape it
   nearest reading is made); Switching transients and Wow & flutter listen and are read there, each saying so in one
   line. Their result keys and stored record are unchanged; the report's "as shown" and a page's picture take their
   stored result as measured.
+  Since 0.19.0 a figure is written one way on every page built on its presentation (app/figs.py; the window's twin is
+  `QA.fig`): a level in dBV, dBu, dBFS, dB FS, dBr, dBW or dB SA-CD above nought carries its "+" wherever `present`
+  writes it (a card's `text` and `alt`, a table's cells, the run line, notices, checks' words, `record`), nought none,
+  a bound its sign after the bound ("> +2.917"); the two channels of one reading (a card's cells, a row's two channel
+  cells) share their decimals and unit prefix: the larger figure's, to the place its significant figures reach (three
+  at least, as many as either had, never finer than either was written, never finer than 0.001 dB), a bound rounded
+  outward; values unchanged. Added: `present.headline {text}`, the run's line in the history strip made from its cards
+  (the first two holding a figure, the graded one first, each with where it lies; the stored `summary` is unchanged);
+  a step table's `groups [{text, rows, where}]`, a note three or more neighbouring rows share said once ("12 steps from
+  −70 dBFS down"), its rows and `flags` keeping it as before; a DAC crosstalk sweep's `views` entry `crosstalk-full`
+  (its readings at full level drawn as a curve each channel, with `series` and `axes`, from the readings the run kept);
+  the crosstalk baseline's `directions[].aboveRaw`, each margin before rounding. An analogue Level & distortion run's
+  `level` figure is in the Display panel's `thd.units` of today (dBu, V, dBr against the left level or typed, W into
+  the load), its `alt` the same level in dBV. A one-channel maximum search's `steps` table has no columns for the
+  channel not played, its title naming the one that played. A crosstalk sweep's two directions are one row a frequency
+  where their frequencies lie within a quarter of the sweep's closest two steps (0.2 % to 1 %).
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same

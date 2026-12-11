@@ -1,7 +1,9 @@
 """The other eleven pages' presentations of every existing fixture as `main` (0.13.0) gives them, kept as one hash each
 (main_presentations.json), so tests/test_present_other_pages.py can hold that 0.14.0's check page changed none of them.
 Made again from 0.17.1 as it was built: its words guard changed the words of these pages on purpose (docs/changes.md,
-0.17.1); the words guard's own runs (words_*) are not among them.
+0.17.1); the words guard's own runs (words_*) are not among them. Made again after 0.18.0 by the build that writes a
+figure one way (the headline, a level's sign, a pair's place, the full-level crosstalk view, the groups of a step table:
+tests/test_present_other_pages.py says which).
 
 Run once against a copy of main's source (nothing else of the repository is read from it):
 

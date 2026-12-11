@@ -138,3 +138,23 @@ def test_a_clipped_run_is_never_advised_a_lower_range_and_a_gain_not_applied_say
     assert clipped < lower and "This run clipped the input: a higher range reads it." in hint
     eg = src[src.index("const egHint = "):src.index("const egHint0 = ")]
     assert "it.inReadings === false" in eg and "Once applied (Analyse again now)" in eg
+
+
+SEVEN = {"graph": {"views": {"thdn-level": {"title": "THD+N against level", "x": {"label": "Level", "unit": "dB"}, "y": {"label": "Level", "unit": "dB"},
+                                            "series": [_series(f"part{i}:L", "L", LEVELS, [-60.0 - i, -70.0 - i, -80.0 - i, -90.0 - i]) for i in range(7)]}}}}
+
+
+@need_node
+def test_the_cursor_reads_every_trace_the_legend_names_the_seventh_too():
+    got = node("QA.S.ui.showL = true; QA.S.ui.showR = true; var M = QA.graph.dacModel('tvl', args, 'thdn-level');"
+               " return M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; });", SEVEN)
+    assert len(got) == 1 + 7 and got[-1].endswith(" dB") and "−86" in got[-1], got
+
+
+@need_node
+def test_the_window_says_a_note_once_for_the_rows_it_covers_and_leaves_it_out_of_them():
+    t = {"rows": [["−10 dBFS", "x", "a; b"], ["−20 dBFS", "x", "b"], ["−30 dBFS", "x", "b"], ["−40 dBFS", "x", "b; c"]],
+         "groups": [{"text": "b", "rows": [0, 1, 2, 3], "where": "4 steps"}]}
+    got = node("return QA.present.ungrouped(args);", t)
+    assert [r[2] for r in got] == ["a", "", "", "c"]
+    assert node("return QA.present.ungrouped(args);", dict(t, groups=[])) == t["rows"]     # (no group: as stored)
