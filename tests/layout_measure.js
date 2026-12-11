@@ -6,7 +6,7 @@
 //
 // LAYOUT(states) -> [{page, state, sideways, graph, past, overlaps, unreadable, opened}]
 //   state: {page, arr?: 'A'|'B'|'C', guide?: bool, theme?: 'light'|'dark' (light), open?: [selector, ...], noNotices?: bool,
-//           js?: 'code run after'}
+//           js?: 'code run after', expect?: 'a condition read after', quick?: bool (no box-by-box measure), tb?: bool}
 window.LAYOUT = async function (states) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (s) => document.querySelector(s), $$ = (s, root) => Array.prototype.slice.call((root || document).querySelectorAll(s));
@@ -20,7 +20,7 @@ window.LAYOUT = async function (states) {
     await until(() => QA.page() === page, 8000);
     return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), 20000);
   };
-  const BOX = '.chip, .pill, .bar, .panel, .chg-box, .fcard, .card, .pc, .notice, .cs-summary, .checks, .detail, .banner, td, th, .guide, .topic, .seg, .field, .dialog, .recipe-card, .tile, #main, #panels, #nav, .film-row';
+  const BOX = '.ck-counts, .chip, .pill, .bar, .panel, .chg-box, .fcard, .card, .pc, .notice, .cs-summary, .checks, .detail, .banner, td, th, .guide, .topic, .seg, .field, .dialog, .recipe-card, .tile, #main, #panels, #nav, .film-row';
   const past = (scope) => {
     const out = [], W = document.documentElement.clientWidth, range = document.createRange();
     const check = (el, r, what) => {
@@ -81,21 +81,29 @@ window.LAYOUT = async function (states) {
   for (const st of states) {
     const rec = { page: st.page, state: st.state || '' };
     try {
-      await nav(st.page);
-      const ui = QA.S.ui;
+      if (!(await nav(st.page))) throw new Error('the page never came: ' + st.page);
+      const ui = QA.S.ui, R = document.documentElement;
       ['presentChecks', 'presentDetail', 'presentCheck', 'presentCell'].forEach((k) => { ui[k] = {}; });
       ui.arr = st.arr || 'A'; ui.guide = !!st.guide; ui.topic = null; ui.explain = false; ui.theme = st.theme || 'light';
+      // (the bar merged with the window's title bar, as the app sets it: app/titlebar.py's class and room)
+      if (st.tb) { R.style.setProperty('--tb-room', '96px'); R.classList.add('tb'); } else { R.classList.remove('tb'); R.style.removeProperty('--tb-room'); }
       QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render();
       await settle();
       $('#main').scrollTop = 0;
       rec.opened = [];
       // (a selector after "?" is opened where the page has it: a checks line with nothing to open has no toggle)
       for (const sel of st.open || []) { const may = sel[0] === '?', b = $(may ? sel.slice(1) : sel); if (!may) rec.opened.push(!!b); if (b) { b.click(); await settle(); } }
-      if (st.js) { rec.js = await (0, eval)(st.js); await settle(); }
+      // (a state laid over the window: drawn before it is read)
+      if (st.js) { rec.js = await (0, eval)(st.js); QA.render(); await settle(); }
+      if (st.expect) rec.expect = !!(0, eval)(st.expect);
       if (st.noNotices) $$('#tiles .notices, #banners > *').forEach((n) => { n.style.display = 'none'; });
+      // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence
+      rec.tables = { every: !!$('#tiles .detail[aria-label="Every reading"]'), steps: $$('#tiles .dt.steps tbody tr').length,
+                     evidence: !!$('#tiles .ck-ev'), strip: $$('#film .fcard').length };
       await sleep(60);
       rec.sideways = sideways();
       rec.graph = graphAt();
+      if (st.quick) { out.push(rec); continue; }              // (only what the state's own code reads, and the two above)
       rec.unreadable = QA.unreadable();
       rec.past = past('#bar, #panels, #film, #main table, #main .table-scroll, #tiles, #guide, #pageExtra, #steps, #titlebar, #welcome, .overlay:not(.hidden)');
       rec.overlaps = overlaps('#bar, #bar .bar-run, .fcard, .fcard .fbtns, .fcard .fopen, .panel-head, .titlebar, .chips, .cards-bar, .ck-line, .notice, .cs-line, .cs-note-row');

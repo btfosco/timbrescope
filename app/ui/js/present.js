@@ -1144,17 +1144,29 @@
     });
     // (1240 to 1439 wide: the cards' buttons, Cards… to Every reading, in the room the last row of cards leaves, where
     // there is a card's width of it, rather than a row of their own under the cards)
-    const narrow = window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches;
+    // Where the last row is full, they stand at the right of the checks line where they fit whole there beside its
+    // words (moved in the markup, so the keyboard reaches them after the checks line); else on a row of their own.
+    const narrow = QA.band1280();
     Array.prototype.forEach.call(el.querySelectorAll('.cards'), (c) => {
-      const bar = c.querySelector(':scope > .cards-bar');
+      const bar = el.querySelector('.cards-bar');
       if (!bar) return;
-      bar.classList.remove('in-row');
+      if (bar.parentElement !== c) c.appendChild(bar);              // (put back where it was drawn, then placed again)
+      bar.classList.remove('in-row', 'on-checks');
       bar.style.removeProperty('grid-column');
       if (!narrow || c.querySelector(':scope > .pc-missing')) return;
       const k = getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length, n = c.querySelectorAll(':scope > .pc').length;
-      if (k < 2 || !n || n % k === 0) return;
-      bar.classList.add('in-row');
-      bar.style.gridColumn = 'span ' + (k - (n % k));
+      if (k >= 2 && n && n % k !== 0) {
+        bar.classList.add('in-row');
+        bar.style.gridColumn = 'span ' + (k - (n % k));
+        return;
+      }
+      const line = el.querySelector('.checks > .ck-line'), counts = line && line.querySelector('.ck-counts');
+      if (!line || !counts) return;
+      line.appendChild(bar);
+      bar.classList.add('on-checks');
+      const one = counts.getBoundingClientRect().height <= parseFloat(getComputedStyle(counts).lineHeight || '18') * 1.5;
+      // (whole: the line not wider than its box, and the counts' words within their own box, on one line)
+      if (!one || line.scrollWidth > line.clientWidth + 1 || counts.scrollWidth > counts.clientWidth + 1) { c.appendChild(bar); bar.classList.remove('on-checks'); }
     });
   };
 
@@ -1202,7 +1214,7 @@
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span>${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide every reading' : 'Every reading'}</button></div>`;
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide every reading' : 'Every reading'}</button></span></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to

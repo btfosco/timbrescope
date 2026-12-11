@@ -1,6 +1,6 @@
 // The window's page in a rendering browser, for tests/browser.py: Chrome's DevTools protocol over its WebSocket (Node's
 // own). usage: node browser_drive.mjs <plan.json>; plan {devtools, url, width, height, ready, steps: [{eval} | {key,
-// times} | {wait}]}; prints [result of each eval] as JSON.
+// times} | {wait} | {mouse: selector}]}; prints [result of each eval] as JSON.
 import fs from 'node:fs';
 
 const plan = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -42,6 +42,12 @@ try {
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.key, windowsVirtualKeyCode: s.vk || 0 });
       }
     } else if (s.wait) await sleep(s.wait);
+    else if (s.mouse) {         // the pointer put over the middle of the first match of a selector
+      const r = await ev(`(function () { var e = document.querySelector(${JSON.stringify(s.mouse)}); if (!e) return null; var b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+      if (!r) throw new Error('nothing to point at: ' + s.mouse);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] });
+      await sleep(200);
+    }
   }
   line = JSON.stringify({ ok: true, out, dialogs });
 } catch (e) {

@@ -38,10 +38,19 @@ LONG_NAME = "Second sample after the new coupling capacitors, warmed up"
 LONG_NOTE = "Left channel a little noisier than last week; mains lead moved away from the input cables"
 
 # the pages whose first graph has its title, its controls and 300 points of its plot in the first screen at 1280 by
-# 800 (settings on the right, the Guide closed, no notice): by project kind
+# 800 (settings on the right, the Guide closed, no notice, the app's own window), each with 10 points to spare
 FIRST_SCREEN = {
     "dc": ("wf", "trend"),
-    "an": ("maxout",),
+    "an": ("maxout", "imp"),
+}
+# every page with a graph: the points of its plot in the first screen it keeps at least (as measured, less 8); a page
+# whose plot is below the first screen keeps its plot's top no lower than measured, plus 8 (BELOW)
+BELOW = {"dc": {"dac": 1651}, "an": {"thd": 806}}
+FLOOR = {
+    "dc": {"dac": 0, "imd": 75, "jtest": 138, "lowlevel": 204, "nmod": 141, "noise": 116, "oob": 226, "pop": 241,
+           "thd": 86, "trend": 362, "tvf": 165, "tvl": 265, "wf": 360, "xtalk": 227},
+    "an": {"cmrr": 269, "fr": 199, "gen": 202, "imd": 149, "imp": 317, "maxout": 320, "noise": 20, "pop": 241,
+           "thd": 0, "trend": 150, "tvf": 227, "tvl": 272, "wave": 175, "wf": 232, "xtalk": 262, "zout": 197},
 }
 # ... and those that cannot, every card kept: what stands above the plot is more than the 467 points the first screen
 # leaves over it (the bar, the title and the run's two lines, the cards, the checks line, the graph's own head)
@@ -122,6 +131,10 @@ CK = "#tiles [data-act=present-checks]"
 EVERY = '#tiles [data-act=present-detail][data-fig="*"]'
 STEPS = '#tiles [data-act=present-detail][data-fig="#steps"]'
 EVID = "#tiles .checks [data-act=present-check]"
+# the pages of each kind whose checks open on a row with evidence in the fixtures (its first row's evidence is opened)
+EVIDENCE = {"dc": ("imd", "jtest", "lowlevel", "nmod", "noise", "oob", "thd", "trend", "tvf", "tvl", "wf", "xtalk"),
+            "an": ("cmrr", "fr", "imd", "imp", "maxout", "thd", "tvf", "tvl", "wave", "xtalk", "zout")}
+SWEEPS = ("tvf", "tvl", "xtalk")
 
 
 @pytest.fixture(scope="module", params=list(KINDS))
@@ -132,87 +145,137 @@ def served(request, tmp_path_factory):
     srv.stop()
 
 
-def test_each_page_as_opened_with_the_guide_and_the_settings_above_fits_the_window(browser, served):
+def test_each_page_as_opened_with_the_guide_and_each_arrangement_fits_the_window(browser, served):
+    """Each page as opened in the app's own window (its bar beside the window's buttons), light and dark, the Guide
+    open, the settings on the left (Guide closed and open) and above."""
     kind, ctl, srv, runs, empty, path = served
     states = []
     for p in runs:
-        states += [{"page": p, "state": "as opened"}, {"page": p, "state": "as opened, dark", "theme": "dark"}, {"page": p, "state": "the Guide open", "guide": True},
-                   {"page": p, "state": "settings above", "arr": "C"}]
+        states += [{"page": p, "state": "as opened", "tb": True}, {"page": p, "state": "as opened, dark", "theme": "dark", "tb": True},
+                   {"page": p, "state": "the Guide open", "guide": True, "tb": True}, {"page": p, "state": "settings on the left", "arr": "B", "tb": True},
+                   {"page": p, "state": "settings on the left, the Guide open", "arr": "B", "guide": True, "tb": True},
+                   {"page": p, "state": "settings above", "arr": "C", "tb": True}]
     bad = findings(measure(browser, srv, states))
     assert not bad, "\n".join(bad)
+
+
+# where the settings stand against the results: beside them, or under them where the column is too narrow for both
+WHERE = """(function () { var p = document.getElementById('panels').getBoundingClientRect(), g = document.getElementById('graph').getBoundingClientRect();
+  return { under: p.top >= g.bottom - 2, beside: p.top < g.bottom && (p.left >= g.right - 2 || p.right <= g.left + 2) }; })()"""
+
+
+def test_the_settings_go_under_the_results_on_either_side_when_the_guide_takes_the_room(browser, served):
+    kind, ctl, srv, runs, empty, path = served
+    got = measure(browser, srv, [{"page": "thd", "state": a + (" Guide" if g else ""), "arr": a, "guide": g, "js": WHERE} for a in "AB" for g in (False, True)])
+    at = {g["state"]: g["js"] for g in got}
+    assert at["A"]["beside"] and at["B"]["beside"], at
+    assert at["A Guide"]["under"] and at["B Guide"]["under"], at
 
 
 def test_each_page_s_tables_opened_fit_their_column(browser, served):
+    """Every reading on every page; the steps where the page has steps; a check's evidence where the fixture has one:
+    each seen open, then measured."""
     kind, ctl, srv, runs, empty, path = served
     states = []
     for p in runs:
-        states += [{"page": p, "state": "its checks and the first evidence", "open": ["?" + CK, "?" + EVID]},
-                   {"page": p, "state": "every reading", "open": [EVERY]}]
-        if p in ("tvf", "tvl", "xtalk"):
-            states.append({"page": p, "state": "every step", "open": [STEPS]})
-    bad = findings(measure(browser, srv, states))
+        states.append({"page": p, "state": "every reading", "open": [EVERY], "tb": True})
+        if p in EVIDENCE[kind]:
+            states.append({"page": p, "state": "its checks and the first evidence", "open": [CK, EVID], "tb": True})
+        if p in SWEEPS:
+            states.append({"page": p, "state": "every step", "open": [STEPS], "tb": True})
+    got = measure(browser, srv, states)
+    for g in got:
+        t = g.get("tables") or {}
+        if g["state"] == "every reading":
+            assert t.get("every"), (g["page"], t)
+        if g["state"] == "every step":
+            assert t.get("steps", 0) > 0, (g["page"], t)
+        if g["state"].startswith("its checks"):
+            assert t.get("evidence"), (g["page"], t)
+    bad = findings(got)
     assert not bad, "\n".join(bad)
 
 
+def first_screen(browser, srv, runs):
+    """{page: {plotTop, inFirst, headIn}} as opened with no notice: "plot" is the plot's box (#plotBox), its axis
+    labels in it."""
+    got = measure(browser, srv, [{"page": p, "state": "as opened, no notice", "noNotices": True, "tb": True} for p in runs])
+    return {g["page"]: g["graph"] for g in got}
+
+
 def test_the_first_graph_is_in_the_first_screen_where_the_page_can_hold_it(browser, served):
+    """The pages of FIRST_SCREEN hold 300 points of their plot and its head in the first screen; every page with a graph
+    keeps at least its floor (FLOOR: what was measured, less 8), so a change that pushes a graph down fails."""
     kind, ctl, srv, runs, empty, path = served
-    got = measure(browser, srv, [{"page": p, "state": "as opened, no notice", "noNotices": True} for p in runs])
-    held = {g["page"]: g["graph"] for g in got}
+    held = first_screen(browser, srv, runs)
     for p in FIRST_SCREEN[kind]:
         g = held[p]
         assert g and g["headIn"] and g["inFirst"] >= 300, (kind, p, g)
-    assert set(FIRST_SCREEN[kind]) <= set(held), (kind, sorted(held))
+    low = [(p, (held.get(p) or {}).get("inFirst"), f, MISSES[kind].get(p, "")) for p, f in FLOOR[kind].items() if not held.get(p) or held[p]["inFirst"] < f]
+    low += [(p, (held.get(p) or {}).get("plotTop"), t, MISSES[kind].get(p, "")) for p, t in BELOW[kind].items() if not held.get(p) or held[p]["plotTop"] > t]
+    assert not low, low
+    assert set(FLOOR[kind]) == {p for p, g in held.items() if g}, (kind, sorted(held))
 
 
 # the top bar while a measurement runs, with the outputs on, and with the analyzer not connected: the state the window
-# is sent then, laid over the one it has (nothing runs or plays)
+# is sent then, laid over the one it has (nothing runs or plays), drawn, and seen on the page before it is measured
 RUNNING = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept, p = QA.page();
   QA.S.server = Object.assign({}, s, { job: { id: 'j-layout', kind: 'run', state: 'running', created: s.rev, measurements: [p],
     progress: { measurement: p, step: 1, steps: 3, label: 'Measuring' } },
     analyzer: Object.assign({}, s.analyzer, { outputOn: '997 Hz at −10.0 dBV on both channels' }) }); return true; })()"""
+RUNNING_SHOWN = "!!document.querySelector('#bar [data-act=stop]') && /Output on/.test(document.getElementById('bar').textContent)"
 UNPLUGGED = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept;
   QA.S.server = Object.assign({}, s, { analyzer: Object.assign({}, s.analyzer, { connected: false, demo: false, outputOn: null, error: null }) }); return true; })()"""
+UNPLUGGED_SHOWN = "/Not connected/.test(document.getElementById('bar').textContent)"
 BACK = "(function () { if (window.__kept) { QA.S.server = window.__kept; window.__kept = null; } return true; })()"
+BACK_SHOWN = "!/Not connected/.test(document.getElementById('bar').textContent) && !document.querySelector('#bar [data-act=stop]')"
 
 
 # (the name's whole text set apart in the same font, against the box that shows it: a name shortened with an ellipsis
-# is wider than its box)
+# is wider than its box); the layout menu shown in the bar, whole
 NAME_WHOLE = """(function () { var c = document.querySelector('#bar .chip.proj b'), bar = document.getElementById('bar'), s = document.createElement('span');
   s.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap; font: ' + getComputedStyle(c).font; s.textContent = c.textContent;
   document.body.appendChild(s); var t = s.getBoundingClientRect().width, b = c.getBoundingClientRect().width; s.remove();
-  return { whole: t <= b + 0.05, text: t, box: b, fit: Array.prototype.filter.call(bar.classList, function (k) { return /^fit-/.test(k); }) }; })()"""
+  var lp = document.getElementById('layoutPick'), r = lp ? lp.getBoundingClientRect() : null;
+  return { whole: t <= b + 0.05, text: t, box: b, pick: !!r && r.width > 0 && r.right <= bar.getBoundingClientRect().right,
+           fit: Array.prototype.filter.call(bar.classList, function (k) { return /^fit-/.test(k); }) }; })()"""
 
 
 def test_the_top_bar_keeps_the_project_s_name_whole_on_every_page(browser, served):
-    """Idle and connected, on every measurement page with its run on show: the project's name (a short one) whole in
-    the bar; of what the bar may drop to keep to one line (QA.barFit) only the analyzer chip's and the output light's
-    second words, never the layout menu."""
+    """In the app's window (the bar beside the window's three buttons, as app/titlebar.py sets it) and in a plain
+    browser, idle and connected, on every measurement page with its run on show, each arrangement: the project's name
+    (a short one) whole in the bar and the layout menu in it; of what the bar may drop to keep to one line
+    (QA.barFit) only the analyzer chip's and the output light's second words."""
     kind, ctl, srv, runs, empty, path = served
-    got = measure(browser, srv, [{"page": p, "state": "idle, " + t + ", " + a, "theme": t, "arr": a, "js": NAME_WHOLE} for p in runs for t in ("light", "dark") for a in "AC"])
-    bad = [(g["page"], g["js"]) for g in got if not (g["js"]["whole"] and set(g["js"]["fit"]) <= {"fit-1", "fit-2"})]
+    got = measure(browser, srv, [{"page": p, "state": f"idle, {t}, {a}, {'app' if tb else 'browser'}", "theme": t, "arr": a, "tb": tb, "js": NAME_WHOLE, "quick": True}
+                                 for p in runs for t, a, tb in (("light", "A", True), ("light", "B", True), ("light", "C", True), ("dark", "A", True), ("light", "A", False))])
+    bad = [(g["page"], g["state"], g["js"]) for g in got if not (g["js"]["whole"] and g["js"]["pick"] and set(g["js"]["fit"]) <= {"fit-1", "fit-2"})]
     assert not bad, bad
 
 
 def test_the_top_bar_and_the_other_pages_fit_the_window(browser, served):
     kind, ctl, srv, runs, empty, path = served
     first = next(iter(runs))
-    states = [{"page": p, "state": "a page of the project"} for p in ("session", "analyzer", "signal", "recipes")]
-    states += [{"page": "recipes", "state": "the Guide open", "guide": True},
-               {"page": "thd", "state": "a measurement running, the outputs on", "js": RUNNING},
-               {"page": "tvl", "state": "a sweep running, the outputs on", "js": RUNNING},
-               {"page": first, "state": "the analyzer not connected", "js": UNPLUGGED},
-               {"page": "thd", "state": "connected again", "js": BACK},
-               {"page": "thd", "state": "the report dialog", "open": ['#titlebar [data-act="report-open"]']},
-               {"page": "recipes", "state": "the recipe creator", "open": ['[data-act="creator-open"]']},
+    states = [{"page": p, "state": "a page of the project", "tb": True} for p in ("session", "analyzer", "signal", "recipes")]
+    states += [{"page": "recipes", "state": "the Guide open", "guide": True, "tb": True}]
+    for a in "ABC":
+        states += [{"page": "thd", "state": "a measurement running, the outputs on, " + a, "arr": a, "tb": True, "js": RUNNING, "expect": RUNNING_SHOWN},
+                   {"page": "tvl", "state": "a sweep running, the outputs on, " + a, "arr": a, "tb": True, "js": RUNNING, "expect": RUNNING_SHOWN},
+                   {"page": "thd", "state": "back", "tb": True, "js": BACK, "expect": BACK_SHOWN},
+                   {"page": first, "state": "the analyzer not connected, " + a, "arr": a, "tb": True, "js": UNPLUGGED, "expect": UNPLUGGED_SHOWN},
+                   {"page": "thd", "state": "connected again", "tb": True, "js": BACK, "expect": BACK_SHOWN}]
+    states += [{"page": "thd", "state": "the report dialog", "open": ['#titlebar [data-act="report-open"]'], "tb": True},
+               {"page": "recipes", "state": "the recipe creator", "open": ['[data-act="creator-open"]'], "tb": True},
                {"page": "fr" if kind == "an" else "tvf", "state": "the limits on other readings and a curve's editor",
-                "open": ['#titlebar [data-set="limits.on"]', '[data-act="curve-edit"]']}]
+                "open": ['#titlebar [data-set="limits.on"]', '[data-act="curve-edit"]'], "tb": True}]
     got = measure(browser, srv, states)
+    assert all(g.get("expect", True) for g in got), [(g["page"], g["state"]) for g in got if not g.get("expect", True)]
     bad = findings(got)
     assert not bad, "\n".join(bad)
     # (nothing run yet: an empty project of the same kind, each measurement page and the Guide)
     ctl.open_project(empty)
     try:
-        got = measure(browser, srv, [{"page": p, "state": "nothing run yet"} for p in runs] + [{"page": "thd", "state": "nothing run yet, the Guide open", "guide": True}])
+        got = measure(browser, srv, [{"page": p, "state": "nothing run yet", "tb": True} for p in runs] + [{"page": "thd", "state": "nothing run yet, the Guide open", "guide": True, "tb": True}])
     finally:
         ctl.open_project(path)
     bad = findings(got)
@@ -220,36 +283,106 @@ def test_the_top_bar_and_the_other_pages_fit_the_window(browser, served):
 
 
 def test_a_measurement_in_progress_fits_the_window(browser, tmp_path):
-    """A repeat of Frequency response on the simulated power amplifier, measuring while the window is read."""
+    """Frequency response on the simulated power amplifier repeated until stopped, seen in progress when the window is
+    read, on its page and on another."""
     ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+    busy = "QA.jobActive(QA.S.server.job) && QA.S.server.job.progress.measurement === 'fr'"
     try:
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
         ctl.repeat("fr", show=False)
-        got = measure(browser, srv, [{"page": "fr", "state": "a measurement in progress"}, {"page": "thd", "state": "another page, one in progress"}])
+        got = measure(browser, srv, [{"page": "fr", "state": "a measurement in progress", "tb": True, "expect": busy},
+                                     {"page": "thd", "state": "another page, one in progress", "tb": True, "expect": busy}])
     finally:
         ctl.shutdown()
         srv.stop()
+    assert all(g.get("expect") for g in got), [(g["page"], g.get("expect"), g.get("error")) for g in got]
     bad = findings(got)
     assert not bad, "\n".join(bad)
 
 
 def test_the_history_strip_keeps_long_names_clear_of_the_card_buttons(browser, served):
     kind, ctl, srv, runs, empty, path = served
-    states = [{"page": p, "state": "a run named at length"} for p in ("thd", "noise", "dac", "fr") if p in runs]
+    states = [{"page": p, "state": "a run named at length", "tb": True} for p in ("thd", "noise", "dac", "fr") if p in runs]
     got = measure(browser, srv, states)
+    assert got and all((g.get("tables") or {}).get("strip", 0) > 0 for g in got), [(g["page"], g.get("tables")) for g in got]
     for g in got:
         assert g["overlaps"] == [] and [x for x in g["past"] if "fcard" in x or "film" in x] == [], (g["page"], g["overlaps"], g["past"])
         assert not [x for x in g["unreadable"] if "Second sample" in x], g["unreadable"]
 
 
-def test_where_the_first_graph_stands(browser, served):
-    """Not an assertion beyond the one above: what the report quotes, each page's plot top and its height in the first
-    screen, written where TIMBRESCOPE_LAYOUT_OUT points."""
-    import os
-    out = os.environ.get("TIMBRESCOPE_LAYOUT_OUT")
-    if not out:
-        pytest.skip("TIMBRESCOPE_LAYOUT_OUT not set")
-    kind, ctl, srv, runs, empty, path = served
-    got = measure(browser, srv, [{"page": p, "state": "as opened, no notice", "noNotices": True} for p in runs])
-    Path(out).mkdir(parents=True, exist_ok=True)
-    (Path(out) / f"first_{kind}.json").write_text(json.dumps({g["page"]: g["graph"] for g in got}))
+# a step table too wide for its column, scrolled to its end: the held first column is under no fade, and each held cell
+# is drawn in its row's colour (an odd row, an even one, a row marked, a row under the pointer), in both themes
+HELD = r"""(async function (mark) {
+  var box = Array.prototype.find.call(document.querySelectorAll('#tiles .table-scroll'), function (b) { return b.querySelector('.dt.steps') && b.scrollWidth > b.clientWidth + 1; });
+  if (!box) return { box: false };
+  box.scrollIntoView({ block: 'center' }); box.scrollLeft = box.scrollWidth; box.dispatchEvent(new Event('scroll')); await new Promise(function (r) { setTimeout(r, 300); });
+  var rows = box.querySelectorAll('.dt.steps tbody tr');
+  if (mark) rows[2].classList.add('on');
+  var rgba = function (t) { var m = /rgba?\(([^)]+)\)/.exec(t || ''); if (!m) return null; var v = m[1].split(',').map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  var over = function (top, base) { return top ? [0, 1, 2].map(function (i) { return top[i] * top[3] + base[i] * (1 - top[3]); }) : base; };
+  var panel = rgba(getComputedStyle(box.closest('.detail, .card') || box).backgroundColor);
+  var held = function (c) { var cs = getComputedStyle(c); return over(rgba(cs.backgroundImage), over(rgba(cs.backgroundColor), panel)); };
+  var plain = function (c) { return over(rgba(getComputedStyle(c).backgroundColor), panel); };
+  var row = function (r) { var a = held(r.children[0]), b = plain(r.children[r.children.length - 1]); return Math.max.apply(null, [0, 1, 2].map(function (i) { return Math.abs(a[i] - b[i]); })); };
+  var c0 = rows[1].children[0], br = box.getBoundingClientRect(), cr = c0.getBoundingClientRect();
+  return { box: true, scrolled: box.scrollLeft > 0, sticky: getComputedStyle(c0).position, atLeft: Math.abs(cr.left - br.left) < 2,
+           mask: getComputedStyle(box).webkitMaskImage || getComputedStyle(box).maskImage || 'none',
+           odd: row(rows[0]), even: row(rows[1]), marked: row(rows[2]), hover: rows[3].matches(':hover') ? row(rows[3]) : null };
+})"""
+
+
+@pytest.mark.parametrize("theme", ("light", "dark"))
+def test_a_step_table_scrolled_keeps_its_first_column_readable_in_its_row_s_colour(browser, tmp_path, theme):
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+    try:
+        setup = (LAYOUT_JS + f"\n;LAYOUT([{{page: 'tvf', state: 'steps', theme: '{theme}', open: [{json.dumps(STEPS)}]}}]).then(function (r) {{ return r[0].tables; }})")
+        got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                          [{"eval": setup}, {"eval": HELD + "(true)"}, {"mouse": "#tiles .dt.steps tbody tr:nth-child(4) > :last-child"}, {"eval": HELD + "(false)"}])
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    opened, first, second = got[0], got[1], got[2]
+    assert opened["steps"] > 0 and first["box"] and first["scrolled"] and first["sticky"] == "sticky" and first["atLeft"], first
+    assert "linear-gradient" not in first["mask"] or first["mask"].startswith("linear-gradient(to right, rgb(0, 0, 0)"), first["mask"]
+    assert first["odd"] <= 2 and first["even"] <= 2 and first["marked"] <= 2, first
+    assert second["hover"] is not None and second["hover"] <= 2, second
+
+
+def test_four_cards_stay_two_by_two_while_the_page_measures(browser, tmp_path):
+    """Four cards a row at 1280 where every figure fits; while the page is live, a figure a little longer puts them two
+    by two and they stay so when it is short again; when it ends, one row again."""
+    js = r"""(function () {
+      var t = document.getElementById('tiles'), c = t.querySelector('.cards.four'), v = c.querySelector('.tval'), was = v.textContent, out = [];
+      var live = QA.cardsLive; QA.cardsLive = function () { return true; };
+      QA.cardsFit(t, 'cmrr'); out.push(c.classList.contains('row4'));
+      v.textContent = was + ' 0000000000000'; QA.cardsFit(t, 'cmrr'); out.push(c.classList.contains('row4'));
+      v.textContent = was; QA.cardsFit(t, 'cmrr'); out.push(c.classList.contains('row4'));
+      QA.cardsLive = live; QA.cardsFit(t, 'cmrr'); out.push(c.classList.contains('row4'));
+      return out; })()"""
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+    try:
+        got = measure(browser, srv, [{"page": "cmrr", "state": "redrawn while live", "js": js}])[0]["js"]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert got == [True, False, False, True], got
+
+
+def export_first_screen(out: Path) -> None:
+    """The measurement script's exporter (not a test): each page's plot top and its height in the first screen, for
+    each project kind, written to <out>/first_<kind>.json."""
+    import tempfile
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        with Browser(Path(tmp) / "browser") as b:
+            for kind in KINDS:
+                ctl, srv, runs, empty, path = serve_kind(Path(tmp) / kind, kind)
+                try:
+                    (out / f"first_{kind}.json").write_text(json.dumps(first_screen(b, srv, runs)))
+                finally:
+                    ctl.shutdown()
+                    srv.stop()
+
+
+if __name__ == "__main__":
+    export_first_screen(Path(sys.argv[1]))

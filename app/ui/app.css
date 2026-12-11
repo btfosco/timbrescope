@@ -1204,3 +1204,8 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   .dt.steps td, .dt.steps th { padding-left: 4px; padding-right: 4px; }
 }
 .plot-caption { margin-top: 4px; color: var(--text-3); }     /* the traces explained, under the plot (1240 to 1439 wide) */
+/* the cards' buttons: Every step and Every reading together at the right; in the room of the last row of cards they keep
+   to its right; at the right of the checks line (QA.cardsFit, 1240 to 1439 wide) on its line, whole */
+.cards-links { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+.ck-line > .cards-bar.on-checks { flex: 0 0 auto; margin: 0 0 0 6px; grid-column: auto; }
+.ck-line > .cards-bar.on-checks > .grow { display: none; }
