@@ -180,6 +180,8 @@ def headline(out: Dict[str, Any]) -> Dict[str, str]:
         texts = {k: _fig_text(c) for k, c in per.items()}
         if not texts or all(t == DASH for t in texts.values()):
             continue
+        # (where a figure lies, as its card says it: "−60.3 dB at 10 kHz"; a band in brackets)
+        texts = {k: t + (_where_after(per[k].get("where")) if t != DASH else "") for k, t in texts.items()}
         if len(texts) == 1 and set(texts) <= {"L", "R"}:
             fig = " ".join(next(iter(texts.items())))       # (one channel played: which, with its figure)
         elif len(set(texts.values())) == 1:
@@ -189,7 +191,20 @@ def headline(out: Dict[str, Any]) -> Dict[str, str]:
         said.append(f"{f.get('name')}: {fig}")
         if len(said) >= HEADLINE_CARDS:
             break
-    return {"text": " · ".join(said)}
+    # (the method a page's cards name where it is not the usual one: IEC's imbalance on CMRR)
+    marks = [m for m in HEADLINE_MARKS if said and any(m in str(f.get("short") or "") for f in cards)]
+    return {"text": " · ".join(said + marks)}
+
+
+HEADLINE_MARKS = ("IEC's 10 Ω imbalance",)
+
+
+def _where_after(w: Any) -> str:
+    """Where a card's figure lies, after it in the run's line: " at 10 kHz", or a band in brackets " (39.6–68.8 Hz)"."""
+    w = str(w or "").strip()
+    if not w:
+        return ""
+    return " " + w if w.startswith(("at ", "read at ")) else f" ({w})"
 
 
 # A person's own words and the names of the run inside a sentence the program made: set aside before any rule runs

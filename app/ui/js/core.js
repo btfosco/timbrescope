@@ -252,12 +252,12 @@ window.QA = (() => {
   // One way to write a figure: app.figs, line for line (tests/test_figs.py runs one table of cases through both).
   // A level (dBV, dBu, dBFS ...) carries its sign always, nought none; the channels of one reading are written to the
   // place of the larger: its prefix, and the place its significant figures reach (as many as the pair's most, three at
-  // least, never finer than 0.001 dB), a bound
+  // least, never finer than 0.001 dB, never finer than the finer of the two as written), a bound
   // rounded outward; where the smaller would read nought there, a reading stands beside a bound, or a figure cannot be
   // written again from its value, each keeps its own.
   QA.fig = (() => {
     const F = {};
-    F.LEVEL_UNITS = ['dBV', 'dBu', 'dBFS', 'dBr', 'dBW', 'dBqps', 'dB SA-CD', 'dBm'];
+    F.LEVEL_UNITS = ['dBV', 'dBu', 'dBFS', 'dB FS', 'dBr', 'dBW', 'dBqps', 'dB SA-CD', 'dBm'];
     F.PREFIXES = { p: 1e-12, n: 1e-9, 'µ': 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6 };
     const PREFIXED = ['V', 'W', 'Ω', 's', 'Hz', 'A', 'F', 'H'];
     const FIGURE = /^([<>≥≤]\s?)?([+−-]?)(\d+(?:\.(\d+))?)([\s\S]*)$/;
@@ -314,16 +314,19 @@ window.QA = (() => {
     const digitsOf = (p) => String(p.digits).replace('.', '').replace(/^0+/, '').length;
     F.SIG_LEAST = 3;
     F.DB_DECIMALS = 3;
-    const placeOf = (nums, digits, unit) => {
+    const placeOf = (nums, digits, unit, finest) => {
       const big = Math.max.apply(null, nums.map(Math.abs));
       if (big === 0) return null;
       const n = Math.max(Math.max.apply(null, digits), F.SIG_LEAST);
       let dp = Math.max(0, n - 1 - Math.floor(Math.log10(big) + 1e-12));
       if (/^dB/.test(String(unit || ''))) dp = Math.min(dp, F.DB_DECIMALS);
+      if (finest !== undefined && finest !== null) dp = Math.min(dp, Math.max(0, finest | 0));      // (never a decimal neither figure was written with)
       if (dp > 12 || nums.some((x) => x !== 0 && Math.abs(x) < 0.5 * Math.pow(10, -dp))) return null;
       return dp;
     };
     const fac = (u) => F.PREFIXES[(splitUnit(u) || [''])[0]];
+    // (the finer of the places the figures were written to, in the unit toU: "911" mV is written to 0.001 V)
+    const finestOf = (places, toU) => Math.max.apply(null, places.map((x) => x[0] + Math.round(Math.log10(fac(x[1]) / fac(toU)))));
     F.pair = (cells) => {
       const got = [];
       (cells || []).forEach((c) => {
@@ -339,7 +342,7 @@ window.QA = (() => {
       const big = got.reduce((a, g) => (Math.abs(g[1].num) * fac(g[1].unit) > Math.abs(a[1].num) * fac(a[1].unit) ? g : a));
       const toU = big[1].unit;
       const plan = got.map(([c, p, x]) => [c, p, x * fac(p.unit) / fac(toU), p.num * fac(p.unit) / fac(toU)]);
-      const dp = placeOf(plan.map((q) => q[3]), got.map((g) => digitsOf(g[1])), toU);
+      const dp = placeOf(plan.map((q) => q[3]), got.map((g) => digitsOf(g[1])), toU, finestOf(got.map((g) => [g[1].dp, g[1].unit]), toU));
       if (dp === null) return;
       plan.forEach(([c, p, x]) => {
         const b = p.bound.trim(), toward = b === '<' ? 'up' : b === '>' ? 'down' : undefined;
@@ -355,7 +358,8 @@ window.QA = (() => {
       if (pa.unit !== pb.unit && (!sa || !sb || sa[1] !== sb[1])) return false;
       if (pa.unit === pb.unit && pa.dp === pb.dp) return false;
       const fa = F.PREFIXES[(sa || [''])[0]], fb = F.PREFIXES[(sb || [''])[0]], to = Math.abs(pa.num) * fa >= Math.abs(pb.num) * fb ? fa : fb;
-      const dp = placeOf([pa.num * fa / to, pb.num * fb / to], [digitsOf(pa), digitsOf(pb)], pa.unit);
+      const toU = Math.abs(pa.num) * fa >= Math.abs(pb.num) * fb ? pa.unit : pb.unit;
+      const dp = placeOf([pa.num * fa / to, pb.num * fb / to], [digitsOf(pa), digitsOf(pb)], pa.unit, finestOf([[pa.dp, pa.unit], [pb.dp, pb.unit]], toU));
       if (dp === null) return false;
       return pa.unit !== pb.unit || pa.dp !== dp || pb.dp !== dp;
     };

@@ -22,11 +22,12 @@ FIXED = [((7.7301, 3, False, None), "7.730"), ((-91.98, 1, False, "up"), "−91.
 SIGNED = [("7.730", "+7.730"), ("> 7.7", "> +7.7"), ("< −3.0", "< −3.0"), ("0.000", "0.000"), ("—", "—"), ("+1.0", "+1.0")]
 SIGNED_LEVELS = [("2.437 V, 7.73 dBV", "2.437 V, +7.73 dBV"), ("0 dBFS and −3 dBFS", "0 dBFS and −3 dBFS"),
                  ("in 18 dBu, 30.5 dB", "in +18 dBu, 30.5 dB"), ("at 1 dB SA-CD", "at +1 dB SA-CD"),
-                 ("2.41 to 2.44 dBV", "+2.41 to +2.44 dBV"), ("−3 to 2 dBFS", "−3 to +2 dBFS"), ("20 to 30 dB", "20 to 30 dB")]
+                 ("2.41 to 2.44 dBV", "+2.41 to +2.44 dBV"), ("−3 to 2 dBFS", "−3 to +2 dBFS"), ("20 to 30 dB", "20 to 30 dB"),
+                 ("peak 3.01 dB FS peak", "peak +3.01 dB FS peak")]
 # a pair: (cells in, texts and units out)
 PAIRS = [
     ([{"text": "0.000007", "value": 7.0e-6, "unit": "%"}, {"text": "0.0000074", "value": 7.4e-6, "unit": "%"}],
-     [("0.00000700", "%"), ("0.00000740", "%")]),
+     [("0.0000070", "%"), ("0.0000074", "%")]),
     ([{"text": "> 0.74", "value": 0.7402, "unit": "W"}, {"text": "> 0.741", "value": 0.7413, "unit": "W"}],
      [("> 0.740", "W"), ("> 0.741", "W")]),
     ([{"text": "911", "value": 0.91124, "unit": "mV"}, {"text": "1.23", "value": 1.2341, "unit": "V"}],
@@ -122,5 +123,5 @@ def test_the_window_writes_every_case_as_the_program_does():
 
 def test_the_test_sees_the_two_formatters_differ(monkeypatch):
     """The control: a Python side that writes one pair another way no longer matches the table."""
-    monkeypatch.setattr(F, "_place", lambda nums, digits, unit="": 6)
+    monkeypatch.setattr(F, "_place", lambda nums, digits, unit="", finest=None: 6)
     assert _python()["pair"] != [[list(x) for x in w] for _, w in PAIRS]

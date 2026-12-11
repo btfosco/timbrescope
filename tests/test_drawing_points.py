@@ -89,7 +89,7 @@ def test_wow_and_flutter_s_smallest_figures_and_a_clipped_level_s_watts_share_th
     """The two the owner saw: "0.000007 %" beside "0.0000074 %", and "> 0.741 W" beside "> 0.74 W"."""
     cells = [PR.cell(7.0e-6, "0.000007", "%"), PR.cell(7.4e-6, "0.0000074", "%")]
     f = PR._figure("x", "x", {"L": cells[0], "R": cells[1]}, True, 1)
-    assert [c["text"] for c in f["per"].values()] == ["0.00000700", "0.00000740"]
+    assert [c["text"] for c in f["per"].values()] == ["0.0000070", "0.0000074"]
     cells = [PR.cell(0.7413, "> 0.741", "W", bound=">"), PR.cell(0.7402, "> 0.74", "W", bound=">")]
     f = PR._figure("x", "x", {"L": cells[0], "R": cells[1]}, True, 1)
     assert [c["text"] for c in f["per"].values()] == ["> 0.741", "> 0.740"]
@@ -157,6 +157,19 @@ def test_the_run_s_line_in_the_strip_is_its_cards_as_the_page_shows_them():
     left = _load(HERE / "analog2_an_maxout_left.json.gz")
     q = PR.present("maxout", {"results": left["results"], "runId": "r0001"})
     assert re.search(r"Maximum output: L [\d.]+ m?W", q["headline"]["text"]), q["headline"]
+
+
+def test_the_strip_s_line_says_where_a_figure_lies_and_marks_iec_s_method():
+    """A worst figure with where it lies ("at 10 kHz", each channel's own where they differ), and CMRR by IEC's method
+    marked as its card marks it."""
+    cell = lambda v, w: dict(PR.cell(v, PR._m(v, 1), "dB", "db"), where=w)          # noqa: E731
+    out = {"measurement": "xtalk", "figures": [
+        {"id": "worst", "name": "Worst crosstalk", "card": True, "order": 1, "per": {"L→R": cell(-60.3, "at 10 kHz"), "R→L": cell(-60.3, "at 10 kHz")}},
+        {"id": "w2", "name": "Worst, full level", "card": True, "order": 2, "per": {"L→R": cell(-98.0, "at 997 Hz"), "R→L": cell(-98.0, "at 63 Hz")}}]}
+    assert PR.headline(out)["text"] == "Worst crosstalk: −60.3 dB at 10 kHz · Worst, full level: L→R −98.0 dB at 997 Hz, R→L −98.0 dB at 63 Hz"
+    out = {"measurement": "cmrr", "figures": [{"id": "worst", "name": "CMRR, lowest", "card": True, "order": 1, "short": "over 20 Hz to 20 kHz; IEC's 10 Ω imbalance",
+                                               "per": {"LR": dict(PR.cell(62.3, "62.3", "dB", "db"), where="39.6–68.8 Hz")}}]}
+    assert PR.headline(out)["text"] == "CMRR, lowest: 62.3 dB (39.6–68.8 Hz) · IEC's 10 Ω imbalance"
 
 
 def test_every_presentation_gives_the_strip_a_line_of_its_cards(every):
@@ -243,7 +256,8 @@ def test_a_note_many_neighbouring_rows_share_is_said_once_for_the_rows_it_covers
          "axis": [-10.0 * i for i in range(15)]}
     SW._said_once(t)
     assert t["groups"] == [{"text": "THD+N: limited by the analyzer", "rows": list(range(3, 15)), "where": "12 steps from −30 dBFS down"}]
-    assert all(r[2] == "" for r in t["rows"]) and t["flags"][5] == ["THD+N: limited by the analyzer"]   # (the flags kept)
+    # (the rows and their flags keep it, as a program reads them: the window leaves it out of the rows it covers)
+    assert t["rows"][5][2] == "THD+N: limited by the analyzer" and t["flags"][5] == ["THD+N: limited by the analyzer"]
     few = {"rows": [r[:] for r in rows[:4]], "flags": [[r[2]] if r[2] else [] for r in rows[:4]], "said": [r[0] for r in rows[:4]]}
     SW._said_once(few)
     assert "groups" not in few                                                  # (one row: said on its row)

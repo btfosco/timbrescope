@@ -616,14 +616,16 @@ GROUP_LEAST = 3                                        # a note on this many nei
 
 def _said_by_run(table: Dict[str, Any]) -> None:
     """What neighbouring rows' notes say alike, GROUP_LEAST rows or more, said once for the rows it covers (table
-    "groups": [{"text", "rows", "where"}], "12 steps from −70 dBFS down"), each row's note left with what is its own; the
-    rows' flags keep it (the notices count by them)."""
+    "groups": [{"text", "rows", "where"}], "12 steps from −70 dBFS down"). The rows and their flags keep it as they were
+    (what a program reads of them is unchanged; the notices count by the flags): the window leaves it out of the rows it
+    covers where it says it once above them."""
     flags, rows, said = table.get("flags") or [], table.get("rows") or [], table.get("said") or []
     if len(flags) < GROUP_LEAST or len(said) != len(rows):
         return
     notes = [[x for x in str(r[-1] or "").split("; ") if x] if isinstance(r, list) and r else [] for r in rows]
     axis = [v for v in table.get("axis") or [] if _ok(v)]
     falling = len(axis) > 1 and axis[-1] < axis[0]
+    w = "tones" if "tone" in str(table.get("title") or "").lower() else "steps"      # (as the table names its rows)
     groups = []
     for x in dict.fromkeys(n for ns in notes for n in ns):
         if "left out" in x or "read again" in x:
@@ -638,18 +640,15 @@ def _said_by_run(table: Dict[str, Any]) -> None:
         runs.append(cur)
         for run in (r for r in runs if len(r) >= GROUP_LEAST):
             a, b = run[0], run[-1]
-            where = (f"{len(run)} steps from {said[a]} {'down' if falling else 'up'}" if b == len(rows) - 1 and a > 0 else
-                     f"{len(run)} steps up to {said[b]}" if a == 0 and not falling and b < len(rows) - 1 else
-                     f"{len(run)} steps down to {said[b]}" if a == 0 and falling and b < len(rows) - 1 else
-                     f"{len(run)} steps, {said[a]} to {said[b]}")
+            where = (f"{len(run)} {w} from {said[a]} {'down' if falling else 'up'}" if b == len(rows) - 1 and a > 0 else
+                     f"{len(run)} {w} up to {said[b]}" if a == 0 and not falling and b < len(rows) - 1 else
+                     f"{len(run)} {w} down to {said[b]}" if a == 0 and falling and b < len(rows) - 1 else
+                     f"{len(run)} {w}, {said[a]} to {said[b]}")
             groups.append({"text": x, "rows": run, "where": where})
             for i in run:
                 notes[i] = [n for n in notes[i] if n != x]
-    if not groups:
-        return
-    table["groups"] = groups
-    for i, r in enumerate(rows):
-        r[-1] = "; ".join(notes[i])
+    if groups:
+        table["groups"] = groups
 
 
 def _rows_to_table(figs: List[Dict[str, Any]], table: Dict[str, Any]) -> None:

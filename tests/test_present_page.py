@@ -218,19 +218,20 @@ def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes
     assert "the greater level less the lesser" in ans["text"] and "the left channel the louder" in ans["text"]
     rows = [c for sec in p["record"] for r in sec["rows"] if str(r[0]).startswith("Gain matching") for c in r[1:2]]
     cells = [str(c).replace("\u00a0", " ") for c in ans["cells"]]        # (a figure and its unit kept together)
-    # (a figure the stream has once is marked as the stream's beside it, in its one cell across both channels)
-    cells = [re.sub(r" the stream’s, both channels$", "", c) for c in cells]
+    # (a figure with no channel of its own is marked so beside it, in its one cell across both channels)
+    cells = [re.sub(r" not per channel$", "", c) for c in cells]
     assert rows and all(c in cells for c in rows), (rows, ans["cells"])
 
 
-def test_a_figure_the_stream_has_once_has_one_cell_set_left_and_marked_as_the_stream_s(tmp_path):
-    """A DAC's "other readings" table: a value the stream has once (one figure for both channels) is one cell across L
-    and R, set left as its neighbours and marked as the stream's, never centred where it reads as a channel missing."""
+def test_a_figure_the_stream_has_once_has_one_cell_set_left_and_marked_as_not_a_channel_s(tmp_path):
+    """A DAC's "other readings" table: a value read once for the run (the gain matching, the stream's clock) is one cell
+    across L and R, set left as its neighbours and marked "not per channel", never centred where it reads as a channel
+    missing."""
     got = _got(load("dac_thd"))
     ans = _drawn(tmp_path, got, DETAIL + " var d = __detail('thd', 'gainMatching'); var sec = __select(__lay(QA.tiles('thd')), '#tiles section.detail')[0];"
                  " d.stream = sec.querySelectorAll('td').filter(function (x) { return /(^| )stream( |$)/.test(x.getAttribute('class') || ''); })"
                  ".map(function (x) { return [x.getAttribute('colspan'), x.textContent]; }); return d;")
-    assert ans["stream"] and all(c == "2" and t.replace("\u00a0", " ").endswith(" the stream’s, both channels") for c, t in ans["stream"]), ans["stream"]
+    assert ans["stream"] and all(c == "2" and t.replace("\u00a0", " ").endswith(" not per channel") for c, t in ans["stream"]), ans["stream"]
     css = (Path(__file__).resolve().parents[1] / "app" / "ui" / "app.css").read_text(encoding="utf-8")
     assert re.search(r"(?m)^td\.stream \{ text-align: left; \}", css) and "td.stream { text-align: center" not in css
 

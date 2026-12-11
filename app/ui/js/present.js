@@ -498,9 +498,10 @@
       // (a row of a person's own words or a name the system gave: as written, never through the list of clause numbers)
       ? `<tr><th scope="row" class="what">${escNb(String(r[0]).trim())}</th><td colspan="2" class="w" data-typed>${escNb(r[1] || '')}</td></tr>`
       : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? ((P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
-      // (one figure of both channels, as the stream's clock: one cell across both columns, set left as its neighbours,
-      // marked as the stream's; never under L alone, never centred where it reads as a channel missing)
-      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="The stream's own: one figure for both channels" aria-label="${esc(String(r[1]) + ': the stream’s own, one figure for both channels')}">${escNb(r[1])}</span> <span class="muted stream-mark">the stream’s, both channels</span></td>`
+      // (one figure with no channel of its own, as the stream's clock, the gain matching or the phase between the channels:
+      // one cell across both columns, set left as its neighbours, marked as not a channel's; never under L alone, never
+      // centred where it reads as a channel missing)
+      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="One figure, not one for each channel" aria-label="${esc(String(r[1]) + ': one figure, not one for each channel')}">${escNb(r[1])}</span> <span class="muted stream-mark">not per channel</span></td>`
       : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
@@ -535,6 +536,20 @@
   const stepWord = (p) => (/tone/i.test(stepsTitle(p)) ? 'tone' : 'step');
   // a column of Every reading by its heading: a channel's letter, or a page's own ("The part")
   const colName = (p, c) => ((p.columns || []).find((x) => x[0] === c) || [c, c])[1];
+  // a table's rows as drawn: a note said once above the rows it covers (the table's groups) left out of each of them
+  P.ungrouped = (t) => {
+    const rows = t.rows || [];
+    if (!(t.groups || []).length) return rows;
+    const drop = rows.map(() => []);
+    t.groups.forEach((g) => (g.rows || []).forEach((i) => { if (drop[i]) drop[i].push(g.text); }));
+    return rows.map((r, i) => {
+      const last = Array.isArray(r) && r.length ? r[r.length - 1] : null;
+      if (!drop[i].length || typeof last !== 'string') return r;
+      return r.slice(0, -1).concat([last.split('; ').filter((x) => x && drop[i].indexOf(x) < 0).join('; ')]);
+    });
+  };
+  // the notes said once for neighbouring rows: "12 steps from −70 dBFS down: …", each a line above the table
+  const groupsHtml = (page, t) => (t.groups || []).map((g) => `<div class="ck-words steps-all">${esc(QA.present.named(page, P.public(g.where)))}: ${esc(QA.present.named(page, P.public(g.text)))}</div>`).join('');
   const stepsHtml = (page, p, on) => {
     P.built.steps += 1;
     const t = p.steps || {};
@@ -550,7 +565,7 @@
       const key = (ri) => P.sortValue(cellText(t.rows[ri][sort.col]));
       order.sort((a, b) => { const x = key(a), y = key(b); if (x === null || y === null) return x === null ? (y === null ? a - b : 1) : -1; return (sort.dir < 0 ? y - x : x - y) || a - b; });
     }
-    const rows = order.map((i) => t.rows[i]), onSorted = (on || []).map((i) => order.indexOf(i));
+    const drawn = P.ungrouped(t), rows = order.map((i) => drawn[i]), onSorted = (on || []).map((i) => order.indexOf(i));
     const group = []; (t.top || []).forEach((g) => { for (let k = 0; k < g[1]; k++) group.push(g[0]); });
     const sortable = (i) => i === 0 || (t.numeric || []).indexOf(i) >= 0;      // (a note is words: nothing to sort by)
     const head = (i, h) => {
@@ -560,8 +575,7 @@
     };
     const all = (t.allRows || []).length ? `<div class="ck-words steps-all">${esc(stepsTitle(p))}: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
     // (a note neighbouring rows share, said once for the rows it covers: "12 steps from −70 dBFS down: …")
-    const groups = (t.groups || []).map((g) => `<div class="ck-words steps-all">${esc(QA.present.named(page, P.public(g.where)))}: ${esc(QA.present.named(page, P.public(g.text)))}</div>`).join('');
-    return all + groups + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
+    return all + groupsHtml(page, t) + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, attr ? [] : onSorted, attr ? (ri) => attr(order[ri]) : null, head), stepsTitle(p), t.rows.length > 14 ? 'ev-tall' : '')
       + (t.note ? `<div class="ck-words">${esc(t.note)}</div>` : '');           // (the key to its marks, where it holds both)
   };
   // how the step table is sorted, in words for its caption ("sorted by THD+N L, largest first"); '' as played
@@ -632,8 +646,8 @@
   const rowsHtml = (page, t, on) => {
     if (!(t.rows || []).length) return `<div class="ck-words">${esc(t.empty || 'Nothing to list.')}</div>`;
     const all = (t.allRows || []).length ? `<div class="ck-words steps-all">Every row: ${esc(QA.present.named(page, P.public(t.allRows.join('; '))))}</div>` : '';
-    const rows = t.rows.map((r) => r.map((x) => QA.present.named(page, P.plain(P.public(cellText(x))))));
-    return all + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, on || []), t.title, t.rows.length > 14 ? 'ev-tall' : '')
+    const rows = P.ungrouped(t).map((r) => r.map((x) => QA.present.named(page, P.plain(P.public(cellText(x))))));
+    return all + groupsHtml(page, t) + scrollBox(tableHtml(t.head, rows, 'steps', t.numeric, null, null, t.top, on || []), t.title, t.rows.length > 14 ? 'ev-tall' : '')
       + (t.note ? `<div class="ck-words">${esc(t.note)}</div>` : '');
   };
   // every figure of the run, a row each: its name, each channel's figure (a figure of both, or of one count, across the

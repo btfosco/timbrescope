@@ -1,6 +1,6 @@
 """The window's readability check (QA.unreadable) in a rendering browser (tests/browser.py) has the class "a pair of
 channels written to two places": a Level & distortion run whose input clipped (its level and watts bounds, the pair the
-owner saw as "> 0.741 W" beside "> 0.74 W") reads clean, and a card and a table row planted with a pair written to two
+owner saw as "> 0.741 W" beside "> 0.74 W") reads clean, its line in the history strip is made from its cards, and a card and a table row planted with a pair written to two
 places are each caught."""
 from __future__ import annotations
 
@@ -17,6 +17,14 @@ from browser import Browser, need_browser, serve_run  # noqa: E402
 pytestmark = need_browser
 HERE = Path(__file__).resolve().parent / "fixtures" / "present"
 READY = "!!(window.QA && QA.S && QA.S.results && QA.S.results.thd && document.querySelector('#tiles .pc'))"
+STRIP = r"""
+(function () {
+  var r = QA.S.results.thd, on = document.querySelector('#film .fcard.on .fopen');
+  var small = on ? on.querySelectorAll('small') : [];
+  return { headline: r.present && r.present.headline ? r.present.headline.text : null, stored: (r.results || {}).summary || null,
+           line: small.length ? small[small.length - 1].textContent.trim() : null };
+})()
+"""
 PLANT = r"""
 (function () {
   var box = document.getElementById('tiles');
@@ -49,8 +57,12 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     with Browser(tmp_path) as b:
         out = b.run(srv.url + "/", 1440, 900, READY, [{"wait": 600}, {"eval": "QA.pairsApart()"},
                                                      {"eval": "Array.prototype.map.call(document.querySelectorAll('#tiles .pc .tval'), function (x) { return x.textContent; })"},
+                                                     {"eval": STRIP},
                                                      {"eval": PLANT}, {"wait": 100}, {"eval": "QA.unreadable()"}])
-    clean, figs, bad = out[1], out[2], out[-1]
+    clean, figs, strip, bad = out[0], out[1], out[2], out[-1]
+    # (the run on show's line in the history strip: its cards as the page shows them, never the summary it stored)
+    assert strip["headline"] and strip["line"] == strip["headline"], strip
+    assert strip["line"] != strip["stored"] and "+2.917" in strip["line"], strip
     assert clean == [], clean
     assert any(v.startswith(">") for v in figs), figs                 # (the clipped run's bounds are on the page)
     pairs = [x for x in bad if x.startswith("a pair written to two places")]

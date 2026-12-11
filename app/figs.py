@@ -10,8 +10,9 @@ Two rules, each written here once:
 - A pair is written to one place: the place of the larger. The channels of one reading (two cells of one figure, two
   cells of a table's row) share their decimals and their unit's prefix: the prefix of the larger figure, and the place
   its own significant figures reach (as many as the pair's figure written with the most has, three at least, never
-  finer than 0.001 dB: "−100 dB" beside "−98.7 dB" reads "−100" beside "−99", never a fourth figure "−100.1";
-  "0.000007 %" beside "0.0000074 %" reads "0.00000700" beside "0.00000740"). A bound is rounded outward ("<" up, ">" down), any other to the nearest; its value stays the run's.
+  finer than 0.001 dB), never finer than the finer of the two as they were written: "−100 dB" beside "−98.7 dB" reads
+  "−100" beside "−99", never a fourth figure "−100.1"; "0.000007 %" beside "0.0000074 %" reads "0.0000070" beside
+  "0.0000074". A bound is rounded outward ("<" up, ">" down), any other to the nearest; its value stays the run's.
   Where the smaller would read nought at that place, a reading stands beside a bound, or a figure cannot be written
   again from its value, each keeps its own. Where one figure stands for both channels the two values agree to the digits shown (app.present's merge
   only joins equal ones)."""
@@ -26,7 +27,7 @@ from dac import text as T
 MINUS = "−"
 DASH = "—"
 # the units of a level: a figure in one of these is signed always (the rule above)
-LEVEL_UNITS = ("dBV", "dBu", "dBFS", "dBr", "dBW", "dBqps", "dB SA-CD", "dBm")
+LEVEL_UNITS = ("dBV", "dBu", "dBFS", "dB FS", "dBr", "dBW", "dBqps", "dB SA-CD", "dBm")
 # an SI prefix and its factor, for the units that take one (a dB, a % or a ppm takes none)
 PREFIXES = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "m": 1e-3, "": 1.0, "k": 1e3, "M": 1e6}
 PREFIXED = ("V", "W", "Ω", "s", "Hz", "A", "F", "H")
@@ -139,7 +140,7 @@ def _digits(p: Dict[str, Any]) -> int:
     return len(d)
 
 
-def _place(nums: Sequence[float], digits: Sequence[int], unit: str = "") -> Optional[int]:
+def _place(nums: Sequence[float], digits: Sequence[int], unit: str = "", finest: Optional[int] = None) -> Optional[int]:
     """The decimals a pair is written to: the place the larger figure's significant figures reach, as many as the pair's
     most and three at least (a figure written to three that dropped its trailing nought, "0.19" of 0.190, is read as
     three), never finer than a decibel's step (0.001 dB, dac.text.STEPS); None where the larger is nought or a smaller
@@ -151,9 +152,17 @@ def _place(nums: Sequence[float], digits: Sequence[int], unit: str = "") -> Opti
     dp = max(0, n - 1 - math.floor(math.log10(big) + 1e-12))
     if str(unit or "").startswith("dB"):
         dp = min(dp, DB_DECIMALS)
+    if finest is not None:
+        dp = min(dp, max(0, int(finest)))                # (never a decimal neither figure was written with)
     if dp > 12 or any(x != 0 and abs(x) < 0.5 * 10.0 ** -dp for x in nums):
         return None
     return dp
+
+
+def _finest(places: Sequence[Any], to_u: str) -> int:
+    """The finer of the places the figures were written to, in the unit `to_u` ("911" mV is written to 0.001 V)."""
+    fac = lambda u: PREFIXES[(_split_unit(u) or ("", ""))[0]]       # noqa: E731
+    return max(int(dp) + int(round(math.log10(fac(u) / fac(to_u)))) for dp, u in places)
 
 
 def pair(cells: Iterable[Dict[str, Any]]) -> None:
@@ -183,7 +192,7 @@ def pair(cells: Iterable[Dict[str, Any]]) -> None:
     big = max(got, key=lambda g: abs(g[1]["num"]) * fac(g[1]["unit"]))
     to_u = big[1]["unit"]
     plan = [(c, p, x * fac(p["unit"]) / fac(to_u), p["num"] * fac(p["unit"]) / fac(to_u)) for c, p, x in got]
-    dp = _place([q[3] for q in plan], [_digits(p) for _, p, _ in got], to_u)
+    dp = _place([q[3] for q in plan], [_digits(p) for _, p, _ in got], to_u, _finest([(p["dp"], p["unit"]) for _, p, _ in got], to_u))
     if dp is None:
         return
     for c, p, x, _ in plan:
@@ -216,7 +225,9 @@ def differ(a: str, b: str) -> bool:
         return False
     fa, fb = PREFIXES[(sa or ("", ""))[0]], PREFIXES[(sb or ("", ""))[0]]
     to = fa if abs(pa["num"]) * fa >= abs(pb["num"]) * fb else fb
-    dp = _place([pa["num"] * fa / to, pb["num"] * fb / to], [_digits(pa), _digits(pb)], pa["unit"])
+    to_u = pa["unit"] if abs(pa["num"]) * fa >= abs(pb["num"]) * fb else pb["unit"]
+    dp = _place([pa["num"] * fa / to, pb["num"] * fb / to], [_digits(pa), _digits(pb)], pa["unit"],
+                _finest([(pa["dp"], pa["unit"]), (pb["dp"], pb["unit"])], to_u))
     if dp is None:
         return False
     return pa["unit"] != pb["unit"] or pa["dp"] != dp or pb["dp"] != dp
