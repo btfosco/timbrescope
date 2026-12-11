@@ -98,8 +98,11 @@ window.LAYOUT = async function (states) {
       if (st.expect) rec.expect = !!(0, eval)(st.expect);
       if (st.noNotices) $$('#tiles .notices, #banners > *').forEach((n) => { n.style.display = 'none'; });
       // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence
-      rec.tables = { every: !!$('#tiles .detail[aria-label="Every reading"]'), steps: $$('#tiles .dt.steps tbody tr').length,
-                     evidence: !!$('#tiles .ck-ev'), strip: $$('#film .fcard').length };
+      // (each a count of rows (a card's rows where Every reading is cards), a check's evidence its rows and its parts with
+      // words: one opened empty counts nought)
+      rec.tables = { every: $$('#tiles .detail[aria-label="Every reading"] tbody tr, #tiles .detail[aria-label="Every reading"] .table-row, #tiles .detail[aria-label="Every reading"] .trow').length,
+                     steps: $$('#tiles .dt.steps tbody tr').length, evidence: $$('#tiles .ck-ev tr, #tiles .ck-ev .table-row, #tiles .ck-ev > td > *').filter((e) => txt(e)).length,
+                     strip: $$('#film .fcard').length };
       await sleep(60);
       rec.sideways = sideways();
       rec.graph = graphAt();

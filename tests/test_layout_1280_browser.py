@@ -187,11 +187,11 @@ def test_each_page_s_tables_opened_fit_their_column(browser, served):
     for g in got:
         t = g.get("tables") or {}
         if g["state"] == "every reading":
-            assert t.get("every"), (g["page"], t)
+            assert t.get("every", 0) > 0, (g["page"], t)
         if g["state"] == "every step":
             assert t.get("steps", 0) > 0, (g["page"], t)
         if g["state"].startswith("its checks"):
-            assert t.get("evidence"), (g["page"], t)
+            assert t.get("evidence", 0) > 0, (g["page"], t)
     bad = findings(got)
     assert not bad, "\n".join(bad)
 
@@ -386,3 +386,50 @@ def export_first_screen(out: Path) -> None:
 
 if __name__ == "__main__":
     export_first_screen(Path(sys.argv[1]))
+
+
+def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp_path):
+    """The owner's ordinary state: the hookup confirmed ("✓ Hookup checked", wider), in the app's window, both projects,
+    idle in each arrangement (with "Until stopped" where the page has it) and running with the outputs on."""
+    bad, seen = [], []
+    for kind in KINDS:
+        ctl, srv, runs, empty, path = serve_kind(tmp_path / kind, kind)
+        try:
+            ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+            # (tvl: "Until stopped" beside it)
+            states = [{"page": p, "state": f"confirmed, {a}", "arr": a, "tb": True, "js": NAME_WHOLE, "quick": True,
+                       "expect": "/Hookup checked/.test(document.getElementById('bar').textContent)" + (" && /Until stopped/.test(document.getElementById('bar').textContent)" if p == "tvl" else "")}
+                      for p in ("thd", "tvl") for a in "ABC"]
+            states += [{"page": p, "state": "confirmed, running", "tb": True, "js": RUNNING, "expect": RUNNING_SHOWN} for p in ("thd", "tvl")]
+            states += [{"page": "thd", "state": "back", "tb": True, "js": BACK, "expect": BACK_SHOWN}]
+            got = measure(browser, srv, states)
+        finally:
+            ctl.shutdown()
+            srv.stop()
+        seen += [(kind, g["page"], g["state"]) for g in got if g.get("expect")]
+        bad += [f"{kind} {x}" for x in findings(got)]
+        bad += [f"{kind} {g['page']} {g['state']}: {g['js']}" for g in got if isinstance(g.get("js"), dict)
+                and not (g["js"]["whole"] and g["js"]["pick"] and set(g["js"]["fit"]) <= {"fit-1", "fit-2"})]
+        bad += [f"{kind} {g['page']} {g['state']}: not shown" for g in got if not g.get("expect")]
+    assert len(seen) == 2 * 9, seen
+    assert not bad, "\n".join(bad)
+
+
+# the keyboard on the cards' "Cards…" button, a redraw and a resize of one point: it keeps the keyboard, where the bar
+# stands on the checks line and where that fit is tried and turned down
+FOCUS = "(function () { var b = document.querySelector('#tiles .cards-bar [data-act=tiles-edit]'); b.focus(); return { on: !!b.closest('.ck-line'), focused: document.activeElement === b }; })()"
+STILL = "(async function () { QA.render(); QA.renderNow && QA.renderNow(); await new Promise(function (r) { setTimeout(r, 300); }); var a = document.activeElement; return !!a && a.getAttribute('data-act') === 'tiles-edit'; })()"
+
+
+@pytest.mark.parametrize("page,on", (("imp", True), ("xtalk", False)))
+def test_a_button_of_the_cards_bar_keeps_the_keyboard_through_a_redraw_and_a_resize(browser, tmp_path, page, on):
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+    try:
+        setup = LAYOUT_JS + f"\n;LAYOUT([{{page: '{page}', state: 'x', tb: true}}]).then(function () {{ return true; }})"
+        got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                          [{"eval": setup}, {"eval": FOCUS}, {"eval": STILL}, {"size": [W + 1, H]}, {"eval": STILL}, {"size": [W, H]}, {"eval": STILL}])
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert got[1] == {"on": on, "focused": True}, got[1]
+    assert got[2:] == [True, True, True], got

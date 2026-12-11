@@ -1301,6 +1301,9 @@
       grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       await until('filling the window', () => QA.S.ui.plotFill && $('#plotBox').offsetHeight > 250 && Math.abs($('#plotBox').offsetHeight - QA.plotHeight()) <= 2);
       const filled = $('#plotBox').offsetHeight;
+      // (the traces' line under the plot, where it stands there, within the window with the graph's head and the plot)
+      const cap = $('#plotCaption'), head = $('#graphHead');
+      if (cap && !cap.classList.contains('hidden') && cap.getBoundingClientRect().bottom - head.getBoundingClientRect().top > $('#main').clientHeight + 1) throw new Error('filling the window, the line under the plot falls below it');
       grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       QA.S.ui.plotH = h0; QA.saveUi(); QA.render();
       await until('as it was', () => !QA.S.ui.plotFill && Math.abs($('#plotBox').offsetHeight - h0) <= 2);

@@ -1126,12 +1126,12 @@ details.menu:not([open]) > .menu-items { display: none; }
   .nav { flex-basis: 216px; padding: 14px 8px; }
   /* the bar: the window's own three buttons take 96 at its left in the app (:root.tb), so its controls sit closer, each
      word whole, the project's name whole where it is short */
-  .bar { gap: 4px; padding-left: 12px; padding-right: 12px; }
+  .bar { gap: 3px; padding-left: 12px; padding-right: 12px; }
   .brand { margin-right: 2px; }
-  .bar .tool { padding: 0 8px; }
-  .bar > .chip { padding: 0 10px; }
-  .bar .pill { padding: 0 10px; }
-  .bar :where(button).run { padding: 0 12px; }
+  .bar .tool { padding: 0 7px; }
+  .bar > .chip { padding: 0 9px; }
+  .bar .pill { padding: 0 9px; }
+  .bar :where(button).run { padding: 0 10px; }
   .bar .bar-run { gap: 6px; }
   main { padding: 10px 16px 18px; gap: 8px; }
   .work, .work-main, .tiles.present-on { gap: 8px; }

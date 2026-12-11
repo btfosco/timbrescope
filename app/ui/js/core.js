@@ -554,8 +554,10 @@ window.QA = (() => {
   QA.band1280 = () => !!(window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches);
   QA.plotHeight = () => {
     if (!QA.S.ui.plotFill) return Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380)));
-    const main = document.getElementById('main'), head = document.getElementById('graphHead');
-    return Math.max(260, (main ? main.clientHeight : 800) - (head ? head.offsetHeight : 60) - 64);
+    const main = document.getElementById('main'), head = document.getElementById('graphHead'), cap = document.getElementById('plotCaption');
+    // (room left for the traces' line under the plot where it stands there: 1240 to 1439 wide)
+    const under = cap && cap.classList && !cap.classList.contains('hidden') ? cap.offsetHeight + 4 : 0;
+    return Math.max(260, (main ? main.clientHeight : 800) - (head ? head.offsetHeight : 60) - 64 - under);
   };
   QA.settings = () => (QA.S.server ? QA.S.server.settings : null);
   // The project's ceiling, dBV at the device: 0 unless raised on the Project page (never on the jig). Typed generator levels
