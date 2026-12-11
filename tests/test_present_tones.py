@@ -76,6 +76,7 @@ def test_a_run_whose_raw_capture_is_gone_draws_what_it_kept_and_says_so(ctl, mon
         raise KeyError(r)
     monkeypatch.setattr(ctl.session, "raw", gone)
     ctl._display_cache.clear()
+    ctl._reads.kept.clear()                 # (and what a zoom read before kept: since the saved-runs build, kept a while)
     got = ctl.results("thd")
     assert "display" not in got
     spec = next(v for v in got["present"]["views"] if v["id"] == "spectrum")
