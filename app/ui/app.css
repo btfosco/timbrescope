@@ -1128,15 +1128,8 @@ details.menu:not([open]) > .menu-items { display: none; }
   .tiles.present-on > .cards { margin-top: 0; }
   .pc { padding: 8px 12px 8px; gap: 4px; }
   .ck-line { padding-top: 6px; padding-bottom: 6px; }
-  .graph { padding-top: 10px; }
+  .graph { padding-top: 8px; }
   .plot { margin-top: 6px; }
-  /* the run's tables in a column of about 680: a name or a reason wraps sooner, the figures stay whole */
-  .dt.every tbody th { min-width: 8em; }
-  .dt.every td.w, .dt.facts td.w { min-width: 6em; }
-  .ck-ev .dt th, .ck-ev .dt td { padding-left: 7px; padding-right: 7px; }
-  .dt.every th, .dt.every td, .dt.facts th, .dt.facts td { padding-left: 7px; padding-right: 7px; }
-  .dt.every tr > :first-child, .dt.facts tr > :first-child { padding-left: 14px; }
-  .dt.steps td.w:last-child { min-width: 6em; }
   /* the pages of panels (the Project page's, the Analyzer's): three across as before, not four too narrow for a pair of choices */
   .panels { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 }
@@ -1168,3 +1161,17 @@ details.menu:not([open]) > .menu-items { display: none; }
 /* the cards' buttons in the room the last row of cards leaves (QA.cardsFit, 1240 to 1439 wide): at the foot of that
    room, wrapping there, Every reading at the right */
 .cards-bar.in-row { flex-wrap: wrap; align-self: end; align-content: flex-end; row-gap: 6px; margin-top: 0; padding-bottom: 2px; }
+/* a measurement's settings under (or over) its results: panels as wide as the column would make them, two across in a
+   column of 600 to 900, never three too narrow for their heads */
+main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+/* the run's tables in a column of about 700 (the page's column up to 1100 wide: 1280 with the settings beside, or a wider
+   window with the Guide open): a name or a reason wraps sooner, the figures stay whole */
+@container page (max-width: 1100px) {
+  .dt.every tbody th { min-width: 8em; }
+  .dt.every td.w, .dt.facts td.w { min-width: 6em; }
+  .ck-ev .dt th, .ck-ev .dt td { padding-left: 7px; padding-right: 7px; }
+  .dt.every th, .dt.every td, .dt.facts th, .dt.facts td { padding-left: 7px; padding-right: 7px; }
+  .dt.every tr > :first-child, .dt.facts tr > :first-child { padding-left: 14px; }
+  .dt.steps td.w:last-child { min-width: 6em; }
+  .dt.steps td, .dt.steps th { padding-left: 4px; padding-right: 4px; }
+}
