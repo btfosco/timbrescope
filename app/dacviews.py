@@ -381,26 +381,7 @@ def _for_window_text(text: str) -> str:
     return text
 
 
-_SAID_DB = re.compile(r"(?<![\w.])([+−-]?\d+\.\d+) dB(?![\w/])")
-
-
-def _said_as_shown(text: str, shown: Sequence[Tuple[str, str]]) -> str:
-    """A figure in dB a sentence gives as the table beside it wrote it before the window wrote it finer ("+0.01 dB",
-    the row's "0.01 dB" now "+0.010 dB"): written as the table now writes it, where exactly one cell of the table was
-    written that way."""
-    def put(m):
-        t = m.group(1)
-        plain = t.lstrip("+").replace("-", "−")
-        hits = {new for old, new in shown if old.endswith(" dB") and old[:-3].lstrip("+") == plain and new != old and new.endswith(" dB")}
-        if len(hits) != 1:
-            return m.group(0)
-        new = next(iter(hits))[:-3]
-        return (FG.signed(new) if t.startswith("+") else new) + " dB"
-    return _SAID_DB.sub(put, text)
-
-
-def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once: Optional[List[int]] = None,
-             written: Optional[List[Tuple[str, str]]] = None) -> List[List[str]]:
+def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once: Optional[List[int]] = None) -> List[List[str]]:
     """[label, L, R] a reading a row. pair: the two channels written to one place (app.figs), for the window only:
     what grades and compares (app.readings, app.limits, app.compare), the CSV and the report read every figure as its
     own channel wrote it. once: given a list, the index of each row that is one figure with no channel of its own (the
@@ -426,14 +407,11 @@ def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once
         else:
             cs = [{"text": cell(chans[c], levels), "value": None if _is_dash(chans[c]) else _finite(chans[c].get("value"))}
                   if c in chans else {"text": T.dash("not read on this channel"), "value": None} for c in ("L", "R")]
-            before = [str(x["text"]).split(" (")[0] for x in cs]
             if pair:
                 if any(_difference(r) for r in rs):
                     for x in cs:                         # (a difference with its sign, as the checks write it)
                         x["text"] = FG.signed(x["text"])
                 FG.pair(cs)                              # (the two channels written to one place: app.figs)
-            if written is not None:                     # (each cell as it was written, and as the window writes it)
-                written += [(b0, str(x["text"]).split(" (")[0]) for b0, x in zip(before, cs) if x.get("value") is not None]
             rows.append([lab] + [x["text"] for x in cs])
         deps: Dict[str, List[str]] = {}
         for r in rs:
@@ -1384,16 +1362,13 @@ def _sections_of(res: Optional[dict], pair: bool) -> List[dict]:
             # a procedure this run did not ask for: named once with the others, not a dash for each of its readings
             unasked.append(_procedure_title(str(result.get("procedure") or "")))
             continue
-        once, shown = [], []
-        rows = _rows_of(rs, levels, pair, once, shown) + [row for c in checks for row in _check_rows(c)]
+        once = []
+        rows = _rows_of(rs, levels, pair, once) + [row for c in checks for row in _check_rows(c)]
         if not rows:
             continue
         notes = ([_words(result["summary"])] if result.get("summary") else []) + _notes_of(rs)
-        if pair and shown:
-            # (a figure of the table said again in the words beside it, its checks' and its notes': as the table writes it)
-            n = len(rows) - sum(len(_check_rows(c)) for c in checks)
-            rows = rows[:n] + [[_said_as_shown(str(x), shown) if k else x for k, x in enumerate(row)] for row in rows[n:]]
-            notes = [_said_as_shown(str(x), shown) for x in notes]
+        # (a figure a check's words or a note give stays as written there: a sentence's figure is never rewritten to a
+        # cell's, which may be another quantity with the same digits, a tolerance or a threshold)
         blocks.append({"title": _procedure_title(str(result.get("procedure") or "")), "rows": rows, "notes": notes, "once": once})
     if unasked:
         blocks.append({"title": NOT_ASKED_TITLE, "rows": [[NOT_ASKED_LABEL, _words("; ".join(unasked)), ""]],

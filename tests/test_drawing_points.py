@@ -396,9 +396,10 @@ def test_one_reading_is_written_one_way_on_a_dac_page():
     assert str(h2[1]).startswith("< −147 dBc") and "Under the noise (< −147 dBc)" in notes, (h2, notes[:300])
     diff = rows["THD+N of −1 dBFS: the chain less the band sums"]
     assert all(str(x).startswith(("+", "−", "0")) for x in diff[1:]) and str(diff[1]).startswith("+"), diff
-    # (the same difference in the check's words beside the table: as the table writes it)
+    # (the check's words beside the table keep their own figures: a sentence's figure is never rewritten to a cell's,
+    # so a tolerance with the same digits as a reading can never be altered)
     words = " ".join(str(row[1]) for sec in p["record"] for row in sec["rows"] if str(row[0]) == "Figures: FFT vs filters")
-    assert "−116 dB, +0.010 dB (within 0.1 dB)" in words and "+0.01 dB (within" not in words, words[:400]
+    assert "+0.01 dB (within 0.1 dB)" in words, words[:400]
     rep = str(rows["Repeat"][1])
     assert len({len(x.split(".")[1]) for x in re.findall(r"[−-]?\d+\.\d+", rep)}) == 1, rep
     clock = str(rows["Clock gate"][1])
