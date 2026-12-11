@@ -550,6 +550,8 @@ window.QA = (() => {
     return d.toLocaleDateString(undefined, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   };
   // The graph's height: as dragged, or, filling, what the window leaves under the header and the graph's own head.
+  // a window 1240 to 1439 wide (a laptop's 1280): where the graph's head and the cards' buttons are laid out for it
+  QA.band1280 = () => !!(window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches);
   QA.plotHeight = () => {
     if (!QA.S.ui.plotFill) return Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380)));
     const main = document.getElementById('main'), head = document.getElementById('graphHead');

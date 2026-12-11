@@ -1203,3 +1203,4 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   .dt.steps td.w:last-child { min-width: 6em; }
   .dt.steps td, .dt.steps th { padding-left: 4px; padding-right: 4px; }
 }
+.plot-caption { margin-top: 4px; color: var(--text-3); }     /* the traces explained, under the plot (1240 to 1439 wide) */

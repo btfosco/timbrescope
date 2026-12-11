@@ -2705,7 +2705,9 @@
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span><span class="graph-acts">` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn + '</span>');
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
-      + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 100%; color: var(--text-3)">${QA.keepUnits(esc(M ? M.chip || '' : ''))}</span></div>` + axesRow;
+      // (what counts and explains the traces: under the controls; from 1240 to 1439 wide under the plot instead, in
+      // #plotCaption, where a legend's explanation belongs)
+      + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}${QA.band1280() ? '' : `<span class="sub" style="flex: 1 1 100%; color: var(--text-3)">${QA.keepUnits(esc(M ? M.chip || '' : ''))}</span>`}</div>` + axesRow;
   }
 
   // What a view needs that the run on show doesn't have
@@ -2851,6 +2853,9 @@
         if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); }
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
+      const cap = document.getElementById('plotCaption'), capText = QA.band1280() && M && M.chip ? M.chip : '';
+      cap.classList.toggle('hidden', !capText);
+      QA.setHTML(cap, capText ? QA.keepUnits(QA.esc(capText)) : '');
       // the notes of this view, by number, under the graph
       const rr = QA.S.results[page], nl = document.getElementById('noteList');
       const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => QA.noteHere(page, a));
