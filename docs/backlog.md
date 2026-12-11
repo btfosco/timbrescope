@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 10 December 2026, at version 0.18.0.
+Last updated: 11 December 2026, at version 0.19.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -12,8 +12,8 @@ Last updated: 10 December 2026, at version 0.18.0.
    to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form; the rework asked for on
    8 December (the chip beside the title replaced by the settings column) is released too (0.17.0), and so is
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
-   of its own: saved runs and overlays that read recordings are released (0.18.0); next drawing points, the
-   layout at 1280 wide, the report and the CSV, a screen-reader pass.
+   of its own: saved runs and overlays that read recordings (0.18.0) and drawing points (0.19.0) are
+   released; next the layout at 1280 wide, the report and the CSV, a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -84,6 +84,12 @@ and feedback are queued in issue #6.
       answers meanwhile; a newer change takes the place of an older one; a failure keeps the last good analysis
       and says why; never the run before under another run's name; an earlier DAC sweep is laid over a DAC
       sweep; a past run is drawn with the external gain it was measured through
+- [x] 0.19.0 One way to write a figure: a level above nought always carries its "+"; the two channels of a
+      reading are written to one place, never losing a digit; one rounding rule in the program and the window;
+      limits, comparisons, the CSV and what a run stores read as before. Drawing points: the cursor reads every
+      trace; coinciding traces are counted and said; the full-level crosstalk reading is drawn; crosstalk rows
+      decided in one place; a note many rows share said once; a figure with no channel of its own in one cell;
+      the strip names the run on show by its cards
 
 ## 1. The plan of record (issue #5), in order
 
@@ -135,24 +141,25 @@ and feedback are queued in issue #6.
     - [ ] a screen-reader pass
   - Left from 0.11.0 (the three sweep pages):
     - [x] an earlier DAC sweep ticked to be laid over the graph is not drawn
-    - [ ] the full-level crosstalk reading has a card and no curve
-    - [ ] a DAC level sweep's graph caption counts more traces than it draws
+    - [x] the full-level crosstalk reading has a card and no curve
+    - [x] a DAC level sweep's graph caption counts more traces than it draws
     - [x] a dash stands for both "not scheduled" and "lost"; the check name "Tone wanders"; the 25 labels a
           reader of the screens marked as unclear
-    - [ ] crosstalk directions whose frequency lists differ slightly: a row each, and a gap in each curve
-    - [ ] a cause repeated on many rows is not grouped ("12 steps from −70 dBFS down")
+    - [x] crosstalk directions whose frequency lists differ slightly: a row each, and a gap in each curve
+    - [x] a cause repeated on many rows is not grouped ("12 steps from −70 dBFS down")
     - [x] Run history says "with caveats" on an analogue run; an old analogue run does not say it was saved by
           an earlier version; the characterisation notice's "the next run's readings"
-    - [ ] small drawing points: the legend's seventh mark; the cursor's decimals; one figure shown for both
+    - [x] small drawing points: the legend's seventh mark; the cursor's decimals; one figure shown for both
           channels where the stored values differ beyond the digits shown
-    - [ ] a margin "at least" over a bound of the analyzer's can read 0.1 dB lower than it need
+    - [x] a margin "at least" over a bound of the analyzer's can read 0.1 dB lower than it need
     - [x] the window's list that replaces clause numbers in stored text: the words changed where the text is
           made instead (the list would drop a version number alone in brackets from 1.0.0 on); with step 10
     - [ ] a new DAC sweep's flags in Run history are one a cause, where earlier versions kept one a tone
     - [x] a setup that changes the response correction and the band together still analyses while the window
           waits
     - [ ] two tests dropped in the fix rounds, to restore: the report's header; the input-range help check
-    - [ ] the window copies a sweep's incoming points on every update (cost, not a fault)
+    - [x] the window copies a sweep's incoming points on every update (cost, not a fault): measured in 0.19.0
+          and left as it is
   - Left from 0.12.0 (Noise & hum, Intermodulation, Readings over time). The first six are as in 0.11.1:
     - [x] a run reopened with its spectrum zoomed asks for the spectrum again, which reads its recording
     - [x] while another run loads or fails to load, Limits and Other peaks still show the run before (the run
@@ -163,8 +170,8 @@ and feedback are queued in issue #6.
     - [x] Run history's stored words can say "inconclusive: No dropouts" where the page's checks say "not checked"
     - [ ] with an external gain, the noise card alone is referred to the device's input: the hum cards, the grade
           and Run history's figure are at the analyzer's inputs (the page says which is which)
-    - [ ] Level & distortion: its cards do not follow the Display units, and an axis change reloads the recording
-    - [ ] a DAC's "other readings" table: a value the stream has once sits centred under L and R
+    - [x] Level & distortion: its cards do not follow the Display units, and an axis change reloads the recording
+    - [x] a DAC's "other readings" table: a value the stream has once sits centred under L and R
     - [x] small drawing points (cured in 0.13.0): a long card name pushes its (i) to a line of its own; the standing word "between"
           says little alone; two cards word one standing differently ("limited by the analyzer's own noise",
           "limited by the analyzer"; 4.6 and 4.55 dB); the settings column's panels have different widths
@@ -176,7 +183,7 @@ and feedback are queued in issue #6.
     - [ ] a DAC run stopped half way is not kept, so these pages never show a part of a run
     - [ ] before its first run a page in the shared form shows nothing (the old pages showed "not run" tiles)
     - [ ] a card name's last word carries no hover line of its own (the (i) stands beside the name)
-    - [ ] a table can show four significant figures where two channels are put to one decimal place
+    - [x] a table can show four significant figures where two channels are put to one decimal place
     - [ ] a record's note can say "The analyzer's own figure is not known here" on a run whose analyzer is
           characterised
     - [ ] on the simulated analyzer a dropout planted in a Low-level signals or J-test run is not seen by the
@@ -203,6 +210,29 @@ and feedback are queued in issue #6.
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (noted, not yet
           asked for)
+  - Left from 0.19.0 (one way to write a figure; drawing points):
+    - [ ] Run history: the cards of runs that are not on show keep the line each run stored (its levels now
+          signed): they do not take the cards' figures, mark IEC's method or say where a departure lies (with
+          the two strip items under 0.16.0 and 0.15.0, done for the run on show only)
+    - [ ] a level is still written without its "+" in: a line for LTspice, toasts, the Guide, and what is
+          exported (a picture, the report, the CSV, which stay as each run stored them)
+    - [ ] not written to one place: the runs side by side (their cells are what the comparison reads), and a
+          card's second, smaller figure; a check's words can give "+0.01 dB" beside its row's "+0.010 dB" (a
+          sentence's figure is never rewritten)
+    - [ ] the readability check judges a pair by what is written only, so it can flag a pair the rule left alone
+          because a cell's value and its text did not agree
+    - [ ] not seen: the strip's two lines at 1280 wide with long names (with the 1280 layout); the cursor naming
+          an intermodulation pair, in a picture; Wow & flutter's smallest figures as a pair, outside the tests
+    - [ ] the cost of copying a sweep's points on every update was measured with made-up points (1.4 ms over a
+          2000-point sweep), not in a running DAC sweep
+    - [ ] wording a reading of this build's pictures found that earlier versions already had, in a DAC run's
+          Every reading: rows that read like a nested list ("harmonics (2 (difference (dBc", "second (up 12");
+          "L2Basis range L: 12; R: 12; : 12"; "window hft248d"; "Procedures whose parts this run did not play |
+          known"; "The DAC's own noise" beside "no analyzer figure"; "807.6 Hz and 1186 Hz" heading both
+          channels; "No dropouts not checked"; "Device Test files"; "earlier run's the full-level output"; the
+          long reasons after a dash and the file-header line; elsewhere: "OUT L alone" then "OUT L, R
+          unbalanced"; two steps of a maximum search both "−0.8 dBV"; "0.000 dB" beside "the left channel the
+          louder"; "1.5 Hz bins" beside "1.46 Hz apart"; "3149.99 Hz against 3150"; "879.357 mV"
   - Left from 0.18.0 (the window never waits on a recording):
     - [ ] still read while the window waits: the free-air recording of an added-mass impedance run when its
           analysis changes; the picture (PNG) of a run that is not on show, or of a zoomed stretch
@@ -213,13 +243,13 @@ and feedback are queued in issue #6.
           its watts worked out with today's load (it says so)
     - [ ] to compare at the bench: dropout counts and how fast Stop acts on a real analyzer while saved runs are
           read beside a live view (a live view holds no read back; a measurement does)
-    - [ ] wording seen in this build's pictures: "a new reading every 683 ms" beside "0.25 s a reading" on a DAC
+    - [x] wording seen in this build's pictures: "a new reading every 683 ms" beside "0.25 s a reading" on a DAC
           page; "Another view of the same run, under the graph" offered on a DAC tone, which has none; "a lower
           range would read less noise" beside "Input clipped … Choose a higher input range"; "the analyzer's
           outputs stay silent" beside "Two extra acquisitions, each output alone"; "On its row" not naming the
           row; "> 0.741 W" beside "> 0.74 W"; a row's hint "the spectrum and the Bands view read 6 dB lower"
           beside "Not applied"; Run history's "inconclusive: No dropouts" on a DAC Level & distortion run
-    - [ ] the line "Waits for the measurement to finish, then analyses its recording again" takes two lines at
+    - [x] the line "Waits for the measurement to finish, then analyses its recording again" takes two lines at
           1440 wide (with the 1280 layout)
   - Left from 0.17.1 (the words guard, step 10):
     - [ ] Run history still says "with caveats" on an analogue run: taking the page's flags in its place dropped
@@ -262,8 +292,8 @@ and feedback are queued in issue #6.
           fetched, and says a bare PASS where the card says "PASS on L" (shared, every page)
     - [x] an overlay with nothing to draw stays "…" after it has loaded (every page)
     - [ ] a run's line in the history strip is the summary the run stored ("2.00 V" beside the card's "+2.000 V")
-    - [ ] these five pages sign a level in dBV ("+18.16 dBV"); Level & distortion does not: one rule for all
-    - [ ] the steps of a one-channel maximum search keep a column of dashes for the channel not played
+    - [x] these five pages sign a level in dBV ("+18.16 dBV"); Level & distortion does not: one rule for all
+    - [x] the steps of a one-channel maximum search keep a column of dashes for the channel not played
     - [ ] Wow & flutter: the two channels' smallest figures are not printed to the same place ("0.000007 %" beside
           "0.0000074 %"); "Listen for" accepts 7 s over the hint "Ten seconds or more"; with one channel played,
           the other's figures are read from the tone leaking into it at −71 dBV and stand as "measured"; to check:

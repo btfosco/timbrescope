@@ -3,6 +3,80 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.19.0, 11 December 2026: one way to write a figure; the small faults of graphs and tables
+
+**What changed.**
+
+- A level carries its sign everywhere the window writes one: a level in dBV, dBu, dBFS, dBr, dBW or dB SA-CD above
+  nought is written "+7.730 dBV", below it "−10.0 dBV", nought "0" with no sign; a bound keeps its sign after the
+  bound ("> +7.730 dBV"). Cards, tables, the run line and the line under it, notices, checks, Every reading, the
+  settings' hints, the history strip, a graph's axis of levels, its cursor and its pins. Volts, watts, %, Ω, Hz, a
+  density (dBV/√Hz), a step between levels and anything you typed or named carry none.
+- One rounding rule in the program and the window: a tie goes to the even digit, a figure that rounds to nought has
+  no sign ("0.000", never "−0.000" or "+0.000").
+- The two channels of one reading are written to one place: brought to the larger's unit prefix and written at the
+  finer of the places each was written at, never coarser, a bound rounded outward. "0.000007 %" beside "0.0000074 %"
+  reads "0.0000070 %"; "> 0.741 W" beside "> 0.74 W" reads "> 0.740 W"; "−100 dB" (−100.4) beside "−99.6 dB" reads
+  "−100.4 dB". A pair with a dash, a word or a nought in it is left as it is. The window's readability check now
+  finds a pair written to two places.
+- Limits, the runs side by side and the CSV read every figure as 0.18.0 wrote it: nothing that grades or
+  compares reads the window's new writing, and a DAC crosstalk sweep's CSV has no columns for the new full-level view.
+- The history strip names the run on show by its first two cards, a line each, as the page shows them (a card hidden
+  with Cards… is not named, and with every card hidden the line the run stored); a long line drops the words after
+  the unit first ("CCIR-RMS"), gives the two channels as "117 / 116 dB", then shortens the name by a fixed list
+  ("Dyn. range"), never the figure, the whole line in its hover. What the run stored is unchanged; the other runs keep
+  the line each stored.
+- Level & distortion's level card follows the Display units (dBV, dBu, V, dBr, W), the level in dBV beside it; with
+  no load named, watts give way to dBV; a clipped level stays a bound in every unit.
+- A crosstalk margin "at least … dB above the analyzer's own" is rounded down once, from the margin itself, never
+  over it; under the three-times rule's tenth it is given to the hundredth.
+- Graphs of a DAC sweep: the cursor reads every trace (it stopped at six), in the legend's order, each figure one
+  decimal finer than its axis as zoomed, or as the page's table writes that quantity; two measurements that coincide
+  are both drawn and counted ("4 traces, 1 of them lying exactly under another"); a view of bounds says what its
+  rings mean ("ringed: a bound; the true figure is at or below it").
+- A DAC crosstalk sweep's readings at full level are drawn: the view "Crosstalk at 0 dBFS, at the tone".
+- A crosstalk sweep's rows are decided in one place for the table, the graph and the picture (a picture of one
+  direction too): a point of one direction pairs with the closest of the other within the sweep's spacing, two points
+  of one direction are never one row; where the two were read apart, the row's hover gives both. "Heard no tone", "the
+  hum beside it" and "read again" mark the one point they were made for, never its close neighbour.
+- A note three or more neighbouring steps say is said once above the table ("12 steps from −70 dBFS down: …"), only
+  over the rows that say it, "down" only where the levels fall through them, and back on its rows when the table is
+  sorted otherwise. "Every step: …" only for what every row says; "read 2 times" says "every step but those left
+  out" where a step was left out.
+- A DAC's Every reading: a figure with no channel of its own (the gain matching, the stream's clock) is one cell
+  across L and R, set left; the table says once under its head what such a cell is. One reading is written one way on
+  the page: the mains lines, a harmonic under the noise and its note, a difference with its sign, a list of readings,
+  a time of nought; a note said once for both channels says "(both channels)". A figure in a sentence (a check's
+  words, a
+  note) stays as that sentence wrote it.
+- A one-channel maximum search's table of levels has no column for the channel not played; its title says which.
+- Words: a DAC Level & distortion's FFT sizes give no time and its hint says what the size is for; the rows a DAC run
+  does not read are left out of its page; a clipped run is never told a lower range would read less noise, nor offered
+  a higher one it already has; an external gain not yet applied says "Once applied"; "On its row" names the row;
+  "Analysed again once the measurement ends" fits on one line.
+
+**How far readings move.** No reading, bound, standing, verdict or grade is computed otherwise, nothing a run stores
+changes, and limits and
+comparisons read what they read before. What is shown moves: a level's "+"; the digits of a pair (a decimal more,
+from the value; never fewer); a tie rounded to the even digit in the window; Level & distortion's level card in
+another unit when the Display units are not dBV; a crosstalk margin "at least", by 0.1 dB at most; the strip of the
+run on
+show; crosstalk rows where the directions were read a little apart.
+
+**What programs read now.**
+
+- `present` strings: every level above nought in a card's `text` and `alt`, a table's cells, the run line, notices,
+  checks' words and `record` carries its "+" (`"2.917"` with unit dBV is now `"+2.917"`).
+- A card's two channels' `text` share decimals and prefix (`"0.000007"` may read `"0.0000070"`); `value` unchanged.
+  An analogue Level & distortion run's `level` figure is in today's `thd.units`, its `alt` in dBV.
+- Added: `present.headline {text, parts, marks}`; a step table's `groups` (rows and `flags` unchanged); a crosstalk
+  sweep's `steps.align` and `rowTips`; a DAC crosstalk view's `align`; a DAC sweep view's `places`; the view
+  `crosstalk-full`; a record section's `once`; the crosstalk baseline's `aboveRaw` in `directions[]` and `channels[]`.
+- `allRows` holds only a note every row says ("read N times" adds ", every step but those left out" where one was).
+  A DAC record note shared by both channels is headed "(both channels)", no longer "(left)" (window only). A
+  one-channel maximum search's `steps` has no columns for the channel
+  not played. A DAC record's notes give a floor under the noise as its bound, and a note alike for both channels once.
+
 ## Version 0.18.0, 10 December 2026: the window never waits on a recording
 
 **What changed.** Whatever needs a kept run's recording is read off the window's path (issue #5, item 4, carried
