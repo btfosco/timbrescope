@@ -602,7 +602,9 @@ def _said_once(table: Dict[str, Any]) -> None:
         return len(rows) >= 2 and all(x in flags[i] for i in rows)
     common = {x for x in every if shared(x) and "left out" not in x and "read again" not in x and "not read" not in x}
     if common:
-        order = sorted(common, key=lambda x: next((i for i, f in enumerate(flags) if x in f), 0))
+        # (in the order the rows say them: the first row that says one, then its place in that row's notes; never a
+        # set's order, which differs from one run of the program to the next)
+        order = sorted(common, key=lambda x: next(((i, list(f).index(x)) for i, f in enumerate(flags) if x in f), (0, 0)))
         table["allRows"] = order
         for i, f in enumerate(flags):
             own = [x for x in f if x not in common]

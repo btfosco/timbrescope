@@ -461,7 +461,7 @@
         if (room < 0) { t += ' Too small for the ' + m(sig, 1) + ' dBV signal: it will clip.'; c = 'bad'; }
         else if (room < 1) { t += ' Only ' + room.toFixed(1) + ' dB above the signal: any gain in the device will clip it.'; c = 'warn'; }
         // (the run on show clipped on this page: never advised to go lower, whatever the generator's level)
-        else if (room > 12 && results && results.overloaded === true) { t += ' This run clipped the input: a higher range reads it.'; c = 'warn'; }
+        else if (results && results.overloaded === true) { t += ' This run clipped the input: a higher range reads it.'; c = 'warn'; }
         else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the signal: a lower range would read less noise.'; c = 'warn'; }
         else t += ' The ' + m(sig, 1) + ' dBV signal has ' + Math.round(room) + ' dB to spare.';
       }
@@ -485,7 +485,8 @@
           S[meas].weight === 'User' && !S.userWeighting ? 'warn' : '', 'repeat(4, minmax(0, 1fr))'),
          ...(S.userWeighting && S[meas].weight !== 'User' ? [R.seg(meas, 'weightUser', 'With the user curve', ['Off', 'On'], 'weight', S[meas].weightUser === 'On' ? 'Your curve, ' + S.userWeighting.name + ', is applied as well.' : 'The standard curve alone.')] : []),
          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(S.userWeighting ? 'Another curve…' : 'Import a weighting curve…', 'weight-import', 'title="A text file of two columns: frequency in Hz, gain in dB"')}${S.userWeighting ? R.button('Remove the curve', 'weight-clear') : ''}</div></div>`]));
-    const fftOpts = (list) => list.map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
+    // (a DAC run's: no time, its readings each of the DAC page's length, never this size's)
+    const fftOpts = (list, noTime) => list.map((n) => ({ v: n, label: QA.kpts(n) + (noTime ? '' : ' · ' + QA.secs(n / rate)) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per reading, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     // (a DAC run: its readings are the DAC page's, each of a set length; this size is the spectrum drawn of each tone)
     const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The readings are the DAC page’s, ' + QA.sig(+S.dac.readS) + ' s each.';
@@ -814,7 +815,7 @@
         c.bandPanel('thd'),
         // (a DAC run reads its readings as the DAC page sets them, each a set length: its spectrum for display alone takes
         // this page's FFT size and window, so the rest of the panel is not shown there)
-        panel('Analysis', 'analysis', digKeep('thd', ['fft', 'win'], [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', QA.isDigital(S) ? c.dacFftHint(T.fft) : c.fftHint(T.fft)),
+        panel('Analysis', 'analysis', digKeep('thd', ['fft', 'win'], [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576], QA.isDigital(S)), 'fft', QA.isDigital(S) ? c.dacFftHint(T.fft) : c.fftHint(T.fft)),
           ...(listen ? [R.seg('thd', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', T.fit === 'Window' ? 'The record as it is, through the window below: for a signal that isn’t one steady tone.' : 'Resampled onto a bin, as the analyzer’s own tones are, then read through the window below.')] : []),
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
