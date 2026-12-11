@@ -1646,7 +1646,8 @@ def report_section(res: dict, pair: bool = False) -> List[dict]:
     """Blocks app.report can lay out, each {"title", "rows", "notes"}: rows are readings rows ([label, L, R], as
     report._reading_rows_drawn draws them, a row with nothing under R spanning both columns), notes plain sentences
     (each reading's band, weighting, detector, notch and reference, its standing's sentence, the path sentence)."""
-    return [{"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"]), "once": list(b.get("once") or [])}
+    return [dict({"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"])},
+                 **({"once": list(b.get("once") or [])} if pair else {}))
             for b in _sections(res, pair) if b["rows"]]
 
 

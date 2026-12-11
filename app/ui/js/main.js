@@ -305,11 +305,12 @@
     const MATE = { L: 'R', 'L→R': 'R→L' };
     // the pairs of a row of heads: [i, j] the two columns of one reading, in one group
     const pairsOf = (heads, groups) => {
-      const at = [];
+      const at = [], used = new Set();
       heads.forEach((h, i) => {
         const a = chOf(h); if (!a || !MATE[a[0]]) return;
-        const j = heads.findIndex((h2, k) => { const b = chOf(h2); return k !== i && b && b[0] === MATE[a[0]] && b[1] === a[1] && (groups[k] || '') === (groups[i] || ''); });
-        if (j >= 0) at.push([i, j]);
+        // (the nearest mate to its right, not yet taken: "L R L R" is two pairs, never L of one with R of the next)
+        const j = heads.findIndex((h2, k) => { const b = chOf(h2); return k > i && !used.has(k) && b && b[0] === MATE[a[0]] && b[1] === a[1] && (groups[k] || '') === (groups[i] || ''); });
+        if (j >= 0) { used.add(j); at.push([i, j]); }
       });
       return at;
     };
@@ -333,9 +334,10 @@
         at.forEach(([i, j]) => { if (cells[i] && cells[j]) check(txt(cells[i]), txt(cells[j]), txt(kids(tr)[0]).slice(0, 40) || 'a row'); });
       });
     });
+    // (never the runs side by side: each run's figures there are as its record wrote them, what the comparison reads)
     all(document, '.table-scroll').forEach((box) => {
       const head = box.querySelector('.table-head');
-      if (!head || !shown(box)) return;
+      if (!head || !shown(box) || /(^| )compare-table( |$)/.test(box.className || '')) return;
       const at = pairsOf(kids(head).map(txt), []);
       if (!at.length) return;
       all(box, '.table-row').forEach((row) => { const cells = kids(row); at.forEach(([i, j]) => { if (cells[i] && cells[j]) check(txt(cells[i]), txt(cells[j]), txt(cells[0]).slice(0, 40) || 'a row'); }); });

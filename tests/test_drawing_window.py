@@ -128,14 +128,14 @@ def test_an_axis_of_levels_and_the_cursor_sign_each_figure():
 
 @need_node
 def test_the_strip_names_the_readings_the_page_shows_a_line_each_never_a_figure_cut():
-    parts = [{"id": "thdn", "name": "THD+N", "figure": "−116 dB"},
-             {"id": "dynamicRange", "name": "Dynamic range", "figure": "L 117, R 116 dB CCIR-RMS"},
-             {"id": "enob", "name": "ENOB", "figure": "18.5 bits"}]
+    parts = [{"id": "thdn", "name": "THD+N", "text": "−116 dB"},
+             {"id": "dynamicRange", "name": "Dynamic range", "text": "L 117, R 116 dB CCIR-RMS"},
+             {"id": "enob", "name": "ENOB", "text": "18.5 bits"}]
     got = node("return [QA.present.stripLines(args, []), QA.present.stripLines(args, ['dynamicRange'])];", parts)
     assert got[0] == [{"text": "THD+N: −116 dB", "title": "THD+N: −116 dB"},
                       {"text": "L 117, R 116 dB CCIR-RMS", "title": "Dynamic range: L 117, R 116 dB CCIR-RMS"}], got[0]
     assert [x["text"] for x in got[1]] == ["THD+N: −116 dB", "ENOB: 18.5 bits"]          # (a card hidden: never named)
-    got = node("return QA.present.stripLines([{ id: 'a', name: 'Largest departure from 1 kHz', figure: '+0.271 dB' }], []);")
+    got = node("return QA.present.stripLines([{ id: 'a', name: 'Largest departure from 1 kHz', text: '+0.271 dB' }], []);")
     assert got == [{"text": "Largest…: +0.271 dB", "title": "Largest departure from 1 kHz: +0.271 dB"}], got
 
 

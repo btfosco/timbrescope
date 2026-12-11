@@ -152,7 +152,8 @@ def test_a_stopped_run_and_a_run_with_no_checks_say_so_and_keep_the_limit():
 
 def test_the_presentation_is_version_two_and_a_reading_s_text_never_moves():
     assert PR.V == 2
-    assert PR._m(-0.0004, 3) == "−0.000"                                    # as 0.8.0 wrote it
+    # (0.8.0 wrote "−0.000"; since the build that writes a figure one way, a figure that rounds to nought has no sign)
+    assert PR._m(-0.0004, 3) == "0.000"
 
 
 def test_continuity_s_records_with_one_finding_are_one_row_marked_failed_first():

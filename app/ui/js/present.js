@@ -452,12 +452,12 @@
   P.stripLines = (parts, offs, budget) => {
     const n = budget || P.STRIP_CHARS, off = offs || [];
     return (parts || []).filter((x) => off.indexOf(x.id) < 0).slice(0, 2).map((x) => {
-      const whole = x.name + ': ' + x.figure;
+      const whole = x.name + ': ' + x.text;
       if (whole.length <= n) return { text: whole, title: whole };
-      const room = n - x.figure.length - 3;
+      const room = n - x.text.length - 3;
       // (cut at a word where one ends far enough in: "Largest departure…", never "Largest departur…")
       const cut = x.name.slice(0, room), sp = cut.lastIndexOf(' ');
-      return { text: room >= 4 ? (sp > 3 ? cut.slice(0, sp) : cut).replace(/[\s,(]+$/, '') + '…: ' + x.figure : x.figure, title: whole };
+      return { text: room >= 4 ? (sp > 3 ? cut.slice(0, sp) : cut).replace(/[\s,(]+$/, '') + '…: ' + x.text : x.text, title: whole };
     });
   };
   P.cardsOff = (page) => ui('cardsOff', page) || [];
@@ -529,7 +529,8 @@
       : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (!span && onceRows.has(r)
       // (one figure with no channel of its own, as the back end names it: the stream's clock, the gain matching, the
       // phase between the channels: one cell across both columns, set left as its neighbours, its hover saying so)
-      ? `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-label="${esc(String(r[1]) + ': ' + ONCE_TIP)}">${escNb(r[1])}</span></td>`
+      ? ((fig1) => `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-label="${esc(fig1 + ': ' + ONCE_TIP)}">${escNb(fig1)}</span></td>`)(
+        (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim())) ? String(r[1]) : QA.present.named(page, P.plain(P.public(r[1]))))
       : (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
         ? `<td colspan="2" class="w">${escNb(r[1])}</td>`
         : `<td colspan="2" class="w">${escNb(QA.present.named(page, P.plain(P.public(r[1]))))}</td>`) : `<td class="${c(1)}">${escNb(r[1] || '')}</td><td class="${c(2)}">${escNb(r[2] || '')}</td>`}</tr>`).join('')

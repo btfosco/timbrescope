@@ -2689,7 +2689,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   prefix and written at the finer of the places each was written at, never coarser, a bound outward and never to
   nought, a pair with a dash, a word or nought in it left as it is; values unchanged. What grades and compares (the
   limits, the runs side by side), the CSV and the report read a DAC run's rows as 0.18.0 wrote them
-  (`dacviews.readings_rows`), never the window's. Added: `present.headline {text, parts [{id, name, figure}], marks}`,
+  (`dacviews.readings_rows`), never the window's. Added: `present.headline {text, parts [{id, name, text}], marks}`,
   the run's lines in the history strip made from its cards (the window shows the first two its page shows as cards,
   a line each; the stored `summary` is unchanged); a step table's `groups [{text, rows, where}]`, a note three or more
   neighbouring rows say said once ("12 steps from −70 dBFS down"), its rows and `flags` keeping it; `allRows` now

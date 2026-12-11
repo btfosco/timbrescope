@@ -431,7 +431,9 @@ def test_crosstalk_takes_the_three_times_rule_against_the_analyzers_own_loopback
             x = o["directions"][d]
             assert x["own"] == [-130.0] * 3 and x["above"] == [9.4, 9.7, 10.5] and x["counted"] == 3, x
             assert x["analyzers"] == 1 and x["couldBe"] == 0, x
-            assert o["channels"][d] == {"own": -130.0, "above": [9.4, 9.7, 10.5][worst], "alone": None, "hz": f[worst], "ownIsBound": False}
+            # (and the margin before rounding beside it, since the figures-and-drawing build)
+            assert o["channels"][d] == {"own": -130.0, "above": [9.4, 9.7, 10.5][worst], "aboveRaw": pytest.approx(dev[worst] + 130.0),
+                                        "alone": None, "hz": f[worst], "ownIsBound": False}
         assert o["close"] is close and not o["same"] and not o["couldBe"], (worst, o)
         assert "L→R: 1 of 3 counted points within 9.54 dB of the analyzer's own loopback reading" in o["text"], o["text"]
     # against a loopback of bounds only, the same margin for "could be"

@@ -179,7 +179,7 @@ def _fig_text(c: Dict[str, Any]) -> str:
 def headline(out: Dict[str, Any]) -> Dict[str, Any]:
     """The run's line in the history strip, made from its cards as the page shows them (never the summary the run
     stored, which stays as it was): {"text", "parts"}. parts: every card that holds a figure, in order (the one the
-    limit grades and the page's chief reading, HEADLINE_FIRST, ahead of the rest), each {"id", "name", "figure"}, its
+    limit grades and the page's chief reading, HEADLINE_FIRST, ahead of the rest), each {"id", "name", "text"}, its
     figure per channel, one figure where the channels read alike, a unit the channels share said once ("L 117, R 116
     dB"), where a figure lies after it; the window shows the first HEADLINE_CARDS the page shows, a line each. text: the
     first HEADLINE_CARDS of them in one line ("THD+N: −116 dB · Dynamic range: L 117, R 116 dB"); empty where no card
@@ -208,8 +208,8 @@ def headline(out: Dict[str, Any]) -> Dict[str, Any]:
             one = len(set(units.values())) == 1 and None not in units.values() and not any(wh.values())
             items = list(texts.items())
             fig = ", ".join(f"{k} {t[: -len(units[k]) - 1] if one and n < len(items) - 1 else t}{wh[k]}" for n, (k, t) in enumerate(items))
-        parts.append({"id": f.get("id"), "name": str(f.get("name") or ""), "figure": fig})
-    said = [f"{x['name']}: {x['figure']}" for x in parts[:HEADLINE_CARDS]]
+        parts.append({"id": f.get("id"), "name": str(f.get("name") or ""), "text": fig})
+    said = [f"{x['name']}: {x['text']}" for x in parts[:HEADLINE_CARDS]]
     # (the method a page's cards name where it is not the usual one: IEC's imbalance on CMRR)
     marks = [m for m in HEADLINE_MARKS if said and any(m in str(f.get("short") or "") for f in cards)]
     return {"text": " · ".join(said + marks), "parts": parts, "marks": marks}

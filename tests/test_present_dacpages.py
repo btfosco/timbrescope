@@ -197,6 +197,20 @@ def test_a_time_reads_as_every_reading_gives_it_and_two_places_are_never_one():
                 assert PP._note_where(xs[0]) == PP._note_where(xs[1]), f["id"]
 
 
+def _same_figure(x: str, y: str) -> bool:
+    """The report's figure and the window's are one figure written to more places in the window (the two channels of one
+    reading at one place, app.figs; a level or a difference with its sign): the window's, rounded to the report's
+    places, is the report's, and the words after it are the same."""
+    num = re.compile(r"^([<>≤≥]\s?)?([+−-]?)(\d+(?:\.(\d+))?)(.*)$")
+    mx, my = num.match(x), num.match(y.replace("\u00a0", " "))
+    if not mx or not my or (mx.group(1) or "") != (my.group(1) or "") or mx.group(5) != my.group(5):
+        return False
+    vx = float(mx.group(3)) * (-1 if mx.group(2) in ("−", "-") else 1)
+    vy = float(my.group(3)) * (-1 if my.group(2) in ("−", "-") else 1)
+    dp = len(mx.group(4) or "")
+    return abs(vy - vx) <= 0.5 * 10 ** -dp + 1e-9 or (mx.group(1) and abs(vy - vx) <= 10 ** -dp + 1e-9)
+
+
 # -- rule 1: nothing the old page said is lost -----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name", ALL)
@@ -215,7 +229,7 @@ def test_every_row_the_old_page_and_the_report_gave_is_in_every_reading(name):
         for a, b in zip(o["rows"], n["rows"]):
             for x, y in zip(a[1:], b[1:]):              # (each figure as the report gives it; codes put as their names)
                 if re.match(r"^[<>]?\s?[−+]?\d", str(x)) and len(str(x)) <= 40 and not re.match(r"^\d+(?:\.\d+)+: ", str(x)):
-                    assert str(x) == str(y) or str(x).split(" ")[0] in str(y), (o["title"], a, b)
+                    assert str(x) == str(y) or str(x).split(" ")[0] in str(y) or _same_figure(str(x), str(y)), (o["title"], a, b)
     assert "Headline readings" in new or not r["results"]["dac"].get("headline")
     for key in r["results"]["dac"].get("headline") or []:
         assert any(f["id"] == key for f in p["figures"]) or len(new.get("Headline readings", {}).get("rows") or []) > 0, key

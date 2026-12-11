@@ -2536,8 +2536,8 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     kept = [r for r in c.runs() if r["id"] == first][0]["summary"]
     assert res["results"]["summary"] != kept
     cards, _ = _film_nav(tmp, c, ctl, {"thd": res})
-    line = res["present"]["headline"]["text"]
-    assert line and line in cards[0][0] and kept not in cards[0][0], (line, cards[0][0])
+    parts = res["present"]["headline"]["parts"][:2]           # (a line a reading, as the page shows its cards)
+    assert parts and all(x["text"] in cards[0][0] for x in parts) and kept not in cards[0][0], (parts, cards[0][0])
     assert 'title="As the page shows it now' in cards[0][1]
     # (iii) after a second run, the first run's card is as measured, and says so
     c.run("thd", wait=True)
@@ -2657,8 +2657,13 @@ def _xtalk_dir(f, db, floor, bound):
 
 
 def _xtalk_cursor(tmp, c, ctl, res, hzs):
+    # (with the rows the program gives the table, app.present_sweeps.xtalk_rows, as its presentation carries them: the
+    # cursor reads them once the graph is drawn)
+    from app import present_sweeps as SW
+    al = SW._xtalk_table(res, None)["align"]
     return run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
                " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk');"
+               " QA.present.of = function (pg) { return pg === 'xtalk' ? { steps: { align: " + json.dumps(al) + " } } : null; };"
                " var M = QA.graph.model(); return " + json.dumps(hzs) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts.map(function (p) { return p.t; }).join(' | ').replace(/\u2212/g, '-').replace(/\u2009/g, ' '); });")
 
 
@@ -2680,8 +2685,9 @@ def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_dir
     assert out[0] == "339.8 Hz | L→R -79.4 dB | R→L -109.5 dB", out
     assert out[1] == "1.260 kHz | L→R -68.0 dB | R→L -98.0 dB", out
     assert out[2] == "20.00 kHz | L→R -58.4 dB | R→L -88.3 dB", out
-    # where the two directions' nearest tones differ, each part names the tone it was read at
-    assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
+    # a tone one direction alone read is its own row, as the table has it (app.present_sweeps.xtalk_rows): the cursor
+    # reads that row, never the other direction's neighbouring tone
+    assert out[3] == "158.2 Hz | R→L -115.8 dB", out
 
 
 

@@ -1420,7 +1420,7 @@
           : has('hum') || has('mainsOther') ? 'a bound (the hum there), ' + lt(b)
           : has('lone') ? 'a bound (no neighbour stood clear), ' + lt(b)
           : 'below the noise, ' + lt(b);
-        parts.push({ t: lbl + ' ' + v + (one || hz === head ? '' : ' at ' + QA.hz(hz)), color });
+        parts.push({ t: lbl + ' ' + v + (one || (row && hz === head) ? '' : ' at ' + QA.hz(hz)), color });
       });
       return { x: head, parts };
     };

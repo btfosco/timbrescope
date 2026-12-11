@@ -357,7 +357,7 @@ window.QA = (() => {
       if (p.num === 0) return null;
       let x;
       if (ok(shown)) x = +shown;
-      else if (ok(value) && value !== 0) x = value * Math.pow(10, Math.round(Math.log10(Math.abs(p.num / value))));
+      else if (ok(value) && value !== 0) x = +(value * Math.pow(10, Math.round(Math.log10(Math.abs(p.num / value))))).toPrecision(12);
       else return null;
       const half = 0.5 * Math.pow(10, -p.dp) + 1e-9 * Math.max(1, Math.abs(p.num));
       return Math.abs(x - p.num) <= (p.bound ? 2 * half : half) ? x : null;
@@ -376,6 +376,7 @@ window.QA = (() => {
       if (new Set(got.map((g) => g[1].way)).size > 1 || new Set(got.map((g) => !!g[1].bound)).size > 1) return null;
       const units = Array.from(new Set(got.map((g) => g[1].unit)));
       if (units.length > 1) { const sp = units.map(splitUnit); if (sp.some((s) => !s) || new Set(sp.map((s) => s[1])).size !== 1) return null; }
+      if (units.length === 1 && new Set(got.map((g) => g[1].dp)).size === 1) return null;      // (one unit, one place already: as written)
       const big = got.reduce((a, g) => (Math.abs(g[2]) * fac(g[1].unit) > Math.abs(a[2]) * fac(a[1].unit) ? g : a));
       const toU = big[1].unit;
       const places = got.map((g) => g[1].dp + Math.round(Math.log10(fac(toU) / fac(g[1].unit))));
@@ -385,7 +386,7 @@ window.QA = (() => {
       if (sd !== null && dp > sd) dp = Math.max.apply(null, [sd].concat(ownHere));
       const out = [];
       for (const [c, p, x] of got) {
-        const xt = x * fac(p.unit) / fac(toU);
+        const xt = +(x * fac(p.unit) / fac(toU)).toPrecision(12);
         if (p.way && F.rounded(xt, dp, p.way) === 0) return null;
         const text = p.bound + F.fixed(xt, dp, p.sign === '+' || F.isLevel(toU), p.way || undefined) + (p.own ? p.gap + toU : '') + p.tail;
         out.push([c, text, !p.own && c.unit && c.unit !== toU ? toU : null]);

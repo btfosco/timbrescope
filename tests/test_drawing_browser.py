@@ -76,8 +76,8 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     # whole, never the summary it stored)
     assert strip["parts"] and len(strip["lines"]) == 2, strip
     for (text, title), part in zip(strip["lines"], strip["parts"]):
-        assert title == "As the page shows it now: " + part["name"] + ": " + part["figure"] and text.endswith(part["figure"]), (text, part)
-        assert len(text) <= 28 or text == part["figure"], text
+        assert title == "As the page shows it now: " + part["name"] + ": " + part["text"] and text.endswith(part["text"]), (text, part)
+        assert len(text) <= 28 or text == part["text"], text
     assert strip["stored"] not in " ".join(t for t, _ in strip["lines"]), strip
     assert clean == [], clean
     assert clean == [], clean

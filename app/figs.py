@@ -174,7 +174,7 @@ def _shown(value: Any, p: Dict[str, Any], shown: Any = None) -> Optional[float]:
         x = float(shown)
     elif ok(value) and float(value) != 0:
         k = 10.0 ** round(math.log10(abs(p["num"] / float(value))))
-        x = float(value) * k
+        x = float(f"{float(value) * k:.12g}")           # (the scaling's own rounding taken off: 7600 Hz is 7.6 kHz)
     else:
         return None
     half = 0.5 * 10.0 ** -p["dp"] + 1e-9 * max(1.0, abs(p["num"]))
@@ -209,6 +209,8 @@ def _plan(cells: Iterable[Dict[str, Any]]):
         sp = [_split_unit(u) for u in units]
         if any(s is None for s in sp) or len({s[1] for s in sp}) != 1:
             return None                                  # (two quantities, or units with no prefix that differ)
+    if len(units) == 1 and len({p["dp"] for _, p, _ in got}) == 1:
+        return None                                      # (one unit, one place already: as written)
     big = max(got, key=lambda g: abs(g[2]) * _fac(g[1]["unit"]))
     to_u = big[1]["unit"]
     places = [p["dp"] + int(round(math.log10(_fac(to_u) / _fac(p["unit"])))) for _, p, _ in got]
@@ -221,7 +223,7 @@ def _plan(cells: Iterable[Dict[str, Any]]):
         dp = max([sd] + own_here)                        # (never finer than the unit's step where neither was written finer)
     out = []
     for c, p, x in got:
-        xt = x * _fac(p["unit"]) / _fac(to_u)
+        xt = float(f"{x * _fac(p['unit']) / _fac(to_u):.12g}")
         if p["way"] and _rounded(xt, dp, p["way"]) == 0:
             return None                                  # (a bound never rounded to a nought its value is not)
         t = fixed(xt, dp, signed=p["sign"] == "+" or is_level(to_u), toward=p["way"])
