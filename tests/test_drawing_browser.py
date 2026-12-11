@@ -65,6 +65,6 @@ def test_a_pair_written_to_two_places_is_caught_and_a_clipped_run_reads_clean(tm
     assert strip["line"] != strip["stored"] and "+2.917" in strip["line"], strip
     assert clean == [], clean
     assert any(v.startswith(">") for v in figs), figs                 # (the clipped run's bounds are on the page)
-    pairs = [x for x in bad if x.startswith("a pair written to two places")]
+    pairs = [x for x in bad if x.startswith("a pair of channels written to different places")]
     assert any("“0.000007 %” beside “0.0000074 %”" in x for x in pairs), bad
     assert any("“< −92 dBc” beside “< −90.9 dBc”" in x for x in pairs), bad

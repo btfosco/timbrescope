@@ -296,7 +296,7 @@
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const PAIR = { L: 'R', 'L→R': 'R→L', 'R→L': 'L→R' };
-    const check = (a, b, where) => { if (QA.fig.differ(a, b)) out.push('a pair written to two places (' + where + '): “' + a + '” beside “' + b + '”'); };
+    const check = (a, b, where) => { if (QA.fig.differ(a, b)) out.push('a pair of channels written to different places (' + where + '): “' + a + '” beside “' + b + '”'); };
     document.querySelectorAll('#tiles .pc').forEach((t) => {
       if (!shown(t)) return;
       const figs = Array.prototype.map.call(t.querySelectorAll('.pc-figs .trow'), (r) => (txt(r.querySelector('.tval')) + ' ' + txt(r.querySelector('.tunit'))).trim());
