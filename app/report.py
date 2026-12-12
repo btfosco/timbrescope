@@ -1121,8 +1121,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             ctl.reports_writing -= 1
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
             "pages": pages, "grades": grades, "analysis": how, "tones": tone_mode,
-            # (the views each run's graphs drew: none where no PDF, or no graph, was made)
-            "views": run_views if fmt in ("pdf", "both") and sec["graph"] else {}}
+            # (the view each run's graphs and its CSV's series are taken from: named for a CSV alone too)
+            "views": run_views}
 
 
 def _drawn_views(rec: dict, views: List[str], view: dict) -> List[str]:

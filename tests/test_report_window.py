@@ -916,14 +916,14 @@ def test_a_csv_keeps_what_a_person_typed_and_the_series_summary_has_plain_signs(
     assert "1.5 dB" in got and "+3 dB step" in got and not [c for c in got if c != "+3 dB step" and re.match(r"^\+\d", c)]
 
 
-def test_the_route_texts_say_what_is_meant_and_a_csv_only_report_draws_no_view(dac, monkeypatch):
+def test_the_route_texts_say_what_is_meant_and_a_csv_only_report_names_its_view(dac, monkeypatch):
     from app import server as S
     docs = {p: d for m, p, _, d in S.ROUTES}
     assert sum("beginning with a plus sign" in d for d in docs.values()) == 2
     assert not any("beginning with )" in d or "beginning with  " in d for d in docs.values())
     ctl, runs = dac
     res, _, _ = made(monkeypatch, ctl, "csv", [runs["thd"]])
-    assert res["views"] == {}
+    assert res["views"][runs["thd"]]            # (the view its series are taken from, as a report with a PDF names it)
 
 
 def test_a_picture_of_a_tone_and_the_typed_words_work_without_the_lock_and_present_nothing(dac, monkeypatch):

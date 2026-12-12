@@ -2792,8 +2792,8 @@ below say, measurement by measurement, what is in it and which settings shape it
     name it always had); the changes as before. `GET /compare/{m}` (JSON) unchanged.
   Besides the CSV, a program sees: the texts `GET /api/v1` lists for `POST /report` (its `sections` take `record`),
   `GET /runs/{id}/data.csv` and `GET /compare/{m}` say the above; the report's reply names in `views` the views each run's
-  graphs drew, the DAC check page's "Checks" replaced by the first view the window shows for it, and is empty (`{}`)
-  where no graph was drawn (a report made as CSV only, or with the section `graph` off).
+  graphs and its CSV's series are taken from (for a report made as CSV only too, as before), the DAC check page's
+  "Checks" replaced by the first view the window shows for it.
   The report: a report of one run of its own has no cover page; the report's own lines (its title, the project, the
   device, the operator, the notes, the analyzer, when and by which version it was made, its grade against the limits)
   head the run's first page, which carries what the window's first screen carries: the run line, its notices (a flag,
