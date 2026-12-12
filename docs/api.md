@@ -5181,7 +5181,7 @@ open, whatever a script does shows there as it happens, without a click:
 
 | A script | The window |
 | --- | --- |
-| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" line and the settings column's changed rows and their count follow |
+| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" box at the head of the settings column, and the column's changed rows and their count follow |
 | confirms or withdraws the hookup | the hookup chip, and Check in the bar |
 | starts a run, a repeat, a sequence, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar, and draws a sweep's curve point by point as it is measured; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
 | a job waits for the bench | the waiting banner with what to do, and Continue (either side may answer) |
