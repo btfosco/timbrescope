@@ -884,6 +884,24 @@ STOPS_WANTED = {"wa": ("zout", "cmrr"), "wc": ("characterisation",), "wd": ("cha
                 "wp": ("characterisation", "dac", "thd")}
 
 
+# the words shown only while something is read, each held so that they are on the page when the guard reads it: a DAC
+# tone's spectrum while its raw capture is read (the window's state saying that read is at work, as a stop is said by a
+# job: see words_guard.js) and a run's results asked for and not yet come (the window's request held, tests/settle.js).
+RESULTS_READ = "a run's results being read"
+RAW_READ = "a DAC tone's spectrum while its raw capture is read"
+
+
+def _loading_read(b, url: str, runs: dict, sizes) -> list:
+    thd = runs.get("thd") or []
+    got = []
+    raw = [rid for rid, label in thd if label in ("words_wc_thd", "words_wd_thd")]
+    if raw:
+        got += _guard_read(b, url, [{"page": "thd", "state": RAW_READ, "run": raw[0], "ui": "rawread"}], sizes)
+    if len(thd) >= 2:
+        got += _guard_read(b, url, [{"page": "thd", "state": RESULTS_READ, "run": thd[0][0], "other": thd[1][0], "ui": "resultsread"}], sizes)
+    return got
+
+
 def guard_collect(tmp, kind: str) -> list:
     """Every state of a project kind, read in the window: [{kind, page, state, texts, attrs, empty, unreadable, missing,
     visible}]."""
@@ -897,6 +915,7 @@ def guard_collect(tmp, kind: str) -> list:
             pages = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.page)",
                           [{"eval": "Array.prototype.map.call(document.querySelectorAll('#nav [data-act=nav][data-page]'), function (b) { return b.getAttribute('data-page'); }).filter(function (p, i, a) { return a.indexOf(p) === i; })"}])[0]
             assert len([p for p in pages if p in ("thd", "dac", "fr")]) == 3, pages
+            out += [dict(g, kind=kind, project="the project") for g in _loading_read(b, srv.url + "/", runs, sizes)]
             out += [dict(g, kind=kind, project="the project") for g in _guard_read(b, srv.url + "/", _guard_states(runs, prompts, pages, False, kind), sizes)]
             ctl.open_project(empty)
             out += [dict(g, kind=kind, project="nothing run yet") for g in _guard_read(b, srv.url + "/", _guard_states({}, [], pages, True), sizes)]
@@ -945,6 +964,11 @@ def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
     if kind == "da":
         dsd = {g["page"] for g in got if g["state"].startswith("words_ws_") and g["texts"]}
         assert set(DSD_PAGES) <= dsd, ("DSD states missing", sorted(set(DSD_PAGES) - dsd))
+    # (the words shown while a run's results or a tone's raw capture are read, read in states that hold the read)
+    loading = {g["state"]: g for g in got if g["state"] in (RESULTS_READ, RAW_READ)}
+    assert any("being read…" in t for t, _ in loading[RESULTS_READ]["texts"]), loading[RESULTS_READ]
+    if kind != "an":
+        assert any("drawn until its raw capture is read" in t for t, _ in loading[RAW_READ]["texts"]), loading[RAW_READ]
     stops = [g for g in got if g["state"].startswith("a stop")]
     assert stops and all(g["texts"] for g in stops), "a stop at the bench not read"
     bad = guard_findings(got)

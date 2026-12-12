@@ -131,6 +131,36 @@ window.GUARD = async function (plan) {
     QA.S.server.job = was; QA.render(); await frame();
   };
   const ui = {
+    // a run's results asked for and not yet come (the window's request for them held, tests/settle.js): the page says
+    // the run is being read, in its title and its tiles; then let go and the run drawn
+    resultsread: async (got, st) => {
+      if (!window.__hold) { got.missing.push('no way to hold the window’s request for the results'); return; }
+      window.__hold(new RegExp('/api/v1/results/' + st.page + '(\\?|$)'));
+      try {
+        await QA.api('POST', '/api/v1/runs/' + st.other + '/open', {});
+        if (!(await until(() => /being read/.test(document.body.innerText), 8000))) got.missing.push('the run ' + st.other + ' was never said to be being read');
+        await frame();
+        gather(got); atSizes(got, 'its results being read');
+        got.visible = document.body.innerText;
+      } finally { window.__release(); }
+      await until(() => QA.S.results[st.page] && QA.S.results[st.page].runId === st.other, 20000); await frame();
+    },
+    // a DAC tone's spectrum while its raw capture is read: the window's state says that read is at work for the run on
+    // show (as asJob says a job), the graph drawn so, then put back. What the run kept is drawn meanwhile, and said so
+    rawread: async (got, st) => {
+      const b = $('#graph [data-act="present-view"][data-v="spectrum"], #graph [data-act="dac-view"][data-v="spectrum"]');
+      if (b && !b.classList.contains('on')) { await click(b); await until(() => { const x = $('#graph [data-v="spectrum"].on'); return !b.isConnected || x; }, 5000); }
+      const was = QA.S.server.reading;
+      QA.S.server.reading = (was || []).concat([{ page: st.page, for: 'spectrum', run: st.run, state: 'reading' }]);
+      try {
+        QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render(); await frame();
+        if (!QA.readingOf(st.page, 'spectrum')) got.missing.push('the raw capture was never being read');
+        gather(got); atSizes(got, 'its raw capture being read');
+        got.visible = ($('#main') || document.body).innerText;
+      } finally {
+        QA.S.server.reading = was; QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render(); await frame();
+      }
+    },
     // an earlier run laid over the graph: the legend, the caption and the runs side by side, read as opened
     overlay: async (got) => { gather(got); atSizes(got, 'an earlier run laid on'); got.visible = ($('#main') || document.body).innerText; },
     // the Guide open on the page's own topic and on its list of topics: its own words, as it draws them

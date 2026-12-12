@@ -8,13 +8,17 @@
 (function () {
   if (window.__settle) return;
   const SHORT = 1000;                      // a timer longer than this is a countdown or a poll, not something to wait for
-  let inflight = 0;
+  let inflight = 0, held = null;
+  const releases = [];
   const timers = new Set();
   const realFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const waits = /\/api\/v1\/state\b/.test(url) && /[?&]after=/.test(url);     // the long wait for the next state
     if (waits) return realFetch(input, init);
+    // (a request the test holds, window.__hold(pattern), is sent only once it lets go, window.__release(): the page
+    // is read meanwhile, as it is drawn while that answer has not come; it is not waited for)
+    if (held && held.test(url)) return new Promise((res) => releases.push(res)).then(() => realFetch(input, init));
     inflight++;
     let done = false;
     const end = () => { if (!done) { done = true; inflight--; } };
@@ -62,4 +66,6 @@
     }
   };
   window.__settleState = () => ({ inflight, timers: timers.size });
+  window.__hold = (pattern) => { held = pattern; };
+  window.__release = () => { held = null; releases.splice(0).forEach((r) => r()); };
 })();
