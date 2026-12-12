@@ -31,9 +31,14 @@ def test_every_number_of_the_csv_is_main_s(tmp_path):
     now = MK.table(tmp_path)
     keys = [k for k in MAIN if k.endswith("|numbers")]
     assert len(keys) > 150 and sum(len(MAIN[k]) for k in keys if isinstance(MAIN[k], dict)) > 300
-    differ = [(k, b) for k in keys for b in set(MAIN[k] if isinstance(MAIN[k], dict) else [MAIN[k]]) |
-              set(now[k] if isinstance(now[k], dict) else [now[k]])
-              if not isinstance(MAIN[k], dict) or not isinstance(now[k], dict) or MAIN[k].get(b) != now[k].get(b)]
+    differ = []
+    for k in keys:
+        a, b = MAIN[k], now[k]
+        if not (isinstance(a, dict) and isinstance(b, dict)):
+            if a != b:                                 # (a CSV main could not write, by the error it met, or one only one wrote)
+                differ.append((k, a if not isinstance(a, dict) else "written", b if not isinstance(b, dict) else "written"))
+            continue
+        differ += [(k, block) for block in sorted(set(a) | set(b)) if a.get(block) != b.get(block)]
     assert differ == [], differ[:10]
 
 
