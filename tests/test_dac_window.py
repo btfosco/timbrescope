@@ -790,11 +790,17 @@ def test_the_next_run_s_first_row_never_changes_a_letter_of_a_name(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "device": DEVICE})
     body = ("var out = {}, real = QA.dacDevice; QA.dacDevice = function () { return { name: 'iFi Zen' }; };"
-            " QA.S.server.view.page = 'tvf'; out.dev = QA.pages.nextRun('tvf'); QA.dacDevice = real;"
+            " QA.S.server.view.page = 'tvf'; out.dev = QA.pages.nextRun('tvf');"
+            " QA.dacDevice = function () { return { name: 'iFi: miniDSP' }; }; out.colon = QA.pages.nextRun('tvf'); QA.dacDevice = real;"
             " var S = QA.settings(); S.dac.source = 'Analyzer outputs'; S.gen.signal = 'File'; S.gen.file = '/x/aTone.wav';"
-            " QA.S.server.view.page = 'gen'; out.file = QA.pages.nextRun('gen'); S.gen.signal = 'Sine'; out.sine = QA.pages.nextRun('gen'); return out;")
+            " QA.S.server.view.page = 'gen'; out.file = QA.pages.nextRun('gen'); S.gen.file = '/x/a: b.wav'; out.fileColon = QA.pages.nextRun('gen');"
+            " S.gen.signal = 'Sine'; out.sine = QA.pages.nextRun('gen'); return out;")
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    first = {k: re.sub(r"<[^>]+>", "", html.unescape(re.findall(r"<li[^>]*>(.*?)</li>", v)[0])) for k, v in ans.items()}
+    rows = {k: [re.sub(r"<[^>]+>", "", html.unescape(x)) for x in re.findall(r"<li[^>]*>(.*?)</li>", v)] for k, v in ans.items()}
+    first = {k: v[0] for k, v in rows.items()}
     assert first["dev"].startswith("iFi Zen, fed PCM"), first
+    # (a name with a colon in it is never split at it, nor given a capital: one row, as typed)
+    assert first["colon"].startswith("iFi: miniDSP, fed PCM") and not any(r.startswith("MiniDSP") or r.startswith("miniDSP") for r in rows["colon"]), rows["colon"]
     assert first["file"].startswith("aTone.wav, looped"), first
+    assert first["fileColon"].startswith("a: b.wav, looped") and not any(r.startswith("B.wav") or r.startswith("b.wav") for r in rows["fileColon"]), rows["fileColon"]
     assert first["sine"].startswith("A sine at "), first

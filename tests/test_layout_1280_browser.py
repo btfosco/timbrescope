@@ -77,14 +77,14 @@ MISSES = {
 # with its axis in the first screen, with the fixtures' notices and with none; the points each keeps at least (as
 # measured, less 8, never under 300), (with the notices, with none). The plot is 380 high as drawn: 380 is all of it.
 GRAPH_FIRST = {
-    "dc": dict({p: (372, 372) for p in ("imd", "jtest", "lowlevel", "nmod", "noise", "oob", "pop", "trend", "tvf", "tvl", "xtalk")},
-               thd=(300, 347), wf=(306, 372)),
+    "dc": dict({p: (372, 372) for p in ("imd", "jtest", "lowlevel", "nmod", "noise", "pop", "trend", "tvf", "tvl", "xtalk")},
+               thd=(300, 347)),
     "an": dict({p: (372, 372) for p in ("cmrr", "gen", "imd", "imp", "maxout", "noise", "pop", "trend", "tvl", "wf", "xtalk", "zout")},
                fr=(357, 372), thd=(326, 372), tvf=(348, 372), wave=(331, 372)),
 }
 # ... of which the pages whose plot is drawn shorter (its height never set by the person), so that the whole graph, or the
 # plot with its axis, stands in the first screen: the height drawn (with the fixture's notices, with none); 380 is all
-FITTED = {"dc": {"thd": (301, 355), "wf": (314, 380)}, "an": {"fr": (365, 380), "thd": (334, 380), "tvf": (356, 380), "wave": (339, 380)}}
+FITTED = {"dc": {"thd": (300, 355)}, "an": {"fr": (365, 380), "thd": (334, 380), "tvf": (356, 380), "wave": (339, 380)}}
 # the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
 # first, under the cards' place otherwise; the same in both
 NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},
@@ -117,10 +117,15 @@ NEXT_ROWS = {
         "zout": ["15 tones from 25 Hz to 16 kHz at −20.0 dBV at the device on both channels, into 8 Ω", "Then, after you swap it, into 4 Ω"] + _AN + ["IN L, R balanced, range automatic", "16k points"],
     },
 }
+# the changed settings' card with the settings above, 1280 wide, as main measured it in 0.20.0 (points)
+CARD_ABOVE = 326
 THREE_LINES = {"an": {"imp": "one statement: the sweep, its output and the jig's resistor", "maxout": "one statement: the tone, how it rises and its ceiling"}}
 # ... and the page where the graph first changes nothing: the DAC check page keeps its verdict, its summary and the DAC
 # as the run played it first in every arrangement, its graph after them where the settings on the right put it
 GRAPH_STAYS = {"dc": {"dac": "the check page: its verdict and summary first, in every arrangement"}, "an": {}}
+# ... and the runs with nothing to draw in any view: the page stands as with the settings on the right
+NO_GRAPH = {"dc": {"oob": "a DAC run that kept no graph: its readings are in the cards and the table",
+                   "wf": "no test tone was heard: nothing to draw"}, "an": {}}
 
 
 def serve_kind(tmp: Path, kind: str):
@@ -185,7 +190,17 @@ EVERY = '#tiles [data-act=present-detail][data-fig="*"]'
 STEPS = '#tiles [data-act=present-detail][data-fig="#steps"]'
 EVID = "#tiles .checks [data-act=present-check]"
 DETAIL = "#tiles .pc [data-act=present-detail]:not([data-fig='*']):not([data-fig='#steps'])"
+# a card's Detail pressed, the page drawn, seen open (under the graph); pressed again, seen closed (null: no card has one)
+DETAIL_SEQ = """(async function () { var sel = %s, b = document.querySelector(sel); if (!b) return null;
+  var draw = async function () { QA.render(); QA.renderNow && QA.renderNow(); await new Promise(function (r) { setTimeout(r, 250); }); };
+  var count = function () { return document.querySelectorAll('#tiles section.detail:not(.cs-played)').length; };
+  b.click(); await draw(); var g = document.getElementById('graph').getBoundingClientRect(), d = document.querySelector('#tiles section.detail:not(.cs-played)');
+  var opened = count(), under = !!d && d.getBoundingClientRect().top >= g.bottom - 2;
+  document.querySelector(sel).click(); await draw();
+  return { opened: opened, under: under, closed: count() }; })()""" % json.dumps(DETAIL)
 # the pages of each kind whose checks open on a row with evidence in the fixtures (its first row's evidence is opened)
+# the pages whose cards have no Detail in the fixtures (a DAC's Wow & flutter that heard no tone: no card has a figure)
+NO_DETAIL = {"dc": ("wf",)}
 EVIDENCE = {"dc": ("imd", "jtest", "lowlevel", "nmod", "noise", "oob", "thd", "trend", "tvf", "tvl", "wf", "xtalk"),
             "an": ("cmrr", "fr", "imd", "imp", "maxout", "thd", "tvf", "tvl", "wave", "xtalk", "zout")}
 SWEEPS = ("tvf", "tvl", "xtalk")
@@ -277,7 +292,7 @@ ORDER = """(function () { var vis = function (e) { var r = e.getBoundingClientRe
   var g = document.getElementById('graph'), t = document.getElementById('tiles'), h = document.getElementById('tilesHead');
   var c = t.querySelector('.cards-box') || t, G = g.getBoundingClientRect(), C = c.getBoundingClientRect();
   var ns = Array.prototype.filter.call(h.querySelectorAll('.notice'), vis), low = Math.max.apply(null, ns.map(function (n) { return n.getBoundingClientRect().bottom; }).concat([-1e9]));
-  var stops = ns.reduce(function (a, n) { return a + Array.prototype.filter.call(n.querySelectorAll('button, [tabindex="0"]'), vis).length; }, 0);
+  var stops = ns.reduce(function (a, n) { return a + Array.prototype.filter.call(n.querySelectorAll('button, [tabindex="0"]'), function (e) { return vis(e) && !e.disabled && e.tabIndex >= 0; }).length; }, 0);
   return { markup: !!(g.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), screen: G.bottom <= C.top + 2,
            noticesFirst: !ns.length || low <= G.top + 2, notices: ns.length, stops: stops,
            tilesNotices: Array.prototype.filter.call(t.querySelectorAll('.notices .notice'), vis).length, details: t.querySelectorAll('section.detail:not(.cs-played)').length,
@@ -297,7 +312,7 @@ def test_with_the_graph_first_every_page_shows_its_graph_in_the_first_screen(bro
     got = measure(browser, srv, states)
     at = {(g["page"], g["state"]): g for g in got}
     held = {p for p in runs if (at[(p, "D")].get("graph"))}
-    assert held == set(GRAPH_FIRST[kind]) | set(GRAPH_STAYS[kind]), (kind, sorted(held))
+    assert held == set(GRAPH_FIRST[kind]) | set(GRAPH_STAYS[kind]) | set(NO_GRAPH[kind]), (kind, sorted(held))
     short = []
     for p, (with_notices, none) in GRAPH_FIRST[kind].items():
         want = NOTICES[kind].get(p, (0, 0))
@@ -310,7 +325,7 @@ def test_with_the_graph_first_every_page_shows_its_graph_in_the_first_screen(bro
             else:
                 ok = ok and abs(gr["plotH"] - FITTED[kind].get(p, (380, 380))[1]) <= 2
             if not ok:
-                short.append((p, st, gr, g.get("js")))
+                short.append((p, st, {k: gr.get(k) for k in ("plotH", "inFirst", "axisIn", "painted", "titleIn", "headIn")}, {k: (g.get("js") or {}).get(k) for k in ("markup", "screen", "noticesFirst", "notices", "stops", "tilesNotices")}))
         # (the same notices with the settings on the right, under the cards' place: the table is the fixture's)
         a = at[(p, "A")]["js"]
         if (a["tilesNotices"], a["notices"]) != (want[0], 0):
@@ -319,7 +334,7 @@ def test_with_the_graph_first_every_page_shows_its_graph_in_the_first_screen(bro
         g = at[(p, "D, a height of the person's")]["graph"]
         if g["plotH"] != 380:
             short.append((p, "a height of the person's", g))
-    for p in GRAPH_STAYS[kind]:
+    for p in list(GRAPH_STAYS[kind]) + list(NO_GRAPH[kind]):
         a, d = at[(p, "A")], at[(p, "D")]
         assert d["graph"]["plotTop"] == a["graph"]["plotTop"] and not d["js"]["markup"], (p, a["graph"], d["graph"], d["js"])
     assert not short, short
@@ -337,7 +352,7 @@ def test_with_the_graph_first_each_page_fits_the_window_and_opens_its_tables_und
                    {"page": p, "state": "graph first, dark", "arr": "D", "theme": "dark", "tb": True, "js": ORDER},
                    {"page": p, "state": "graph first, the Guide open", "arr": "D", "guide": True, "tb": True, "js": ORDER},
                    {"page": p, "state": "graph first, every reading", "arr": "D", "open": [EVERY], "tb": True, "js": ORDER},
-                   {"page": p, "state": "graph first, a card's detail opened and closed", "arr": "D", "open": ["?" + DETAIL, "?" + DETAIL], "tb": True, "js": ORDER}]
+                   {"page": p, "state": "graph first, a card's detail opened and closed", "arr": "D", "tb": True, "js": DETAIL_SEQ}]
         if p in EVIDENCE[kind]:
             states.append({"page": p, "state": "graph first, its checks and the first evidence", "arr": "D", "open": [CK, EVID], "tb": True, "js": ORDER})
         if p in SWEEPS:
@@ -345,7 +360,7 @@ def test_with_the_graph_first_each_page_fits_the_window_and_opens_its_tables_und
     got = measure(browser, srv, states)
     bad = findings(got)
     assert not bad, "\n".join(bad)
-    wrong = [(g["page"], g["state"], g["js"]) for g in got if g["page"] not in GRAPH_STAYS[kind] and (g.get("graph") or g["page"] in GRAPH_FIRST[kind])
+    wrong = [(g["page"], g["state"], g["js"]) for g in got if g["page"] in GRAPH_FIRST[kind] and not g["state"].endswith("opened and closed")
              and not (g["js"]["markup"] and g["js"]["screen"] and g["js"]["noticesFirst"] and g["js"]["detailUnder"])]
     assert not wrong, wrong
     for g in got:
@@ -353,22 +368,30 @@ def test_with_the_graph_first_each_page_fits_the_window_and_opens_its_tables_und
         assert not g["state"].endswith("every reading") or t.get("every", 0) > 0, (g["page"], t)
         assert not g["state"].endswith("every step") or t.get("steps", 0) > 0, (g["page"], t)
         assert not g["state"].endswith("first evidence") or t.get("evidence", 0) > 0, (g["page"], t)
-        assert not g["state"].endswith("opened and closed") or g["js"]["details"] == 0, (g["page"], g["js"])
+    seq = {g["page"]: g["js"] for g in got if g["state"].endswith("opened and closed")}
+    # (each page with a card's Detail: seen open under the graph, then closed; the pages with none named)
+    assert not [p for p, j in seq.items() if j and not (j["opened"] >= 1 and (j["under"] or p not in GRAPH_FIRST[kind]) and j["closed"] == 0)], seq
+    assert sorted(p for p, j in seq.items() if not j) == sorted(NO_DETAIL.get(kind, ())), seq
 
 
 def test_with_the_graph_first_a_page_with_nothing_to_draw_stands_as_with_the_settings_on_the_right(browser, served):
     """An empty project: no page has anything to draw, so each stands as with the settings on the right (the plan of
-    the run first, the graph after it), its graph not first in the markup; nothing past its box."""
+    the run first, the graph after it), its graph not first in the markup; nothing past its box. A measurement of the
+    page started, before its first block: the graph first."""
     kind, ctl, srv, runs, empty, path = served
     ctl.open_project(empty)
     try:
         got = measure(browser, srv, [{"page": p, "state": "graph first, nothing run yet", "arr": "D", "tb": True, "js": ORDER} for p in runs])
+        # (a measurement of the page started, its first block not yet in: something to draw from the moment it starts)
+        started = measure(browser, srv, [{"page": p, "state": "graph first, a measurement starting", "arr": "D", "tb": True, "quick": True,
+                                          "js": "(function () { " + STARTING + "; QA.render(); QA.renderNow && QA.renderNow(); var o = " + ORDER + "; " + BACK + "; return o; })()"} for p in ("thd", "tvl")])
     finally:
         ctl.open_project(path)
     bad = findings(got)
     assert not bad, "\n".join(bad)
     first = [g["page"] for g in got if g["js"]["markup"]]
     assert not first, first
+    assert all(g["js"]["markup"] for g in started), [(g["page"], g["js"], g.get("error")) for g in started]
 
 
 # the order the keyboard meets things: from the last control of the settings column (which comes before the results in
@@ -444,19 +467,86 @@ def test_with_the_graph_first_the_keyboard_stays_where_it_was_when_a_notice_open
     assert all(s["inGraph"] and s["text"] == was for s in seen), (was, seen)
 
 
+# the plot's height one draw after a step, and after the draw that follows it (the same: never one draw late)
+DRAWN = """(function () { var h = function () { return document.getElementById('plotBox').offsetHeight; };
+  QA.render(); QA.renderNow && QA.renderNow(); var one = h(); QA.render(); QA.renderNow && QA.renderNow(); return [one, h()]; })()"""
+STEP = "(function () { %s; return " + DRAWN + "; })()"
+
+
+def test_with_the_graph_first_the_plot_s_height_is_decided_in_the_draw_that_shows_it(browser, tmp_path):
+    """A DAC's Level & distortion with its two notices, the graph first, its height never set: one draw after each step
+    the plot has its height, the same the draw after: the notices removed (taller), the Guide opened, the window taller,
+    "Settings on the right" (the stored height at once)."""
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "dc")
+    try:
+        setup = LAYOUT_JS + "\n;LAYOUT([{page: 'thd', state: 'x', arr: 'D', tb: true}]).then(function () { return true; })"
+        got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                          [{"eval": setup}, {"eval": DRAWN},
+                           {"eval": STEP % "document.querySelectorAll('#tilesHead .notices').forEach(function (n) { n.style.display = 'none'; })"},
+                           {"eval": STEP % "document.querySelectorAll('#tilesHead .notices').forEach(function (n) { n.style.display = ''; }); QA.S.ui.guide = true"},
+                           {"eval": STEP % "QA.S.ui.guide = false"}, {"size": [W, 1000]}, {"eval": DRAWN}, {"size": [W, H]},
+                           {"eval": STEP % "QA.S.ui.arr = 'A'"}], timeout=300)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    first, gone, guide, back, tall, right = got[1:7]
+    assert all(a == b for a, b in (first, gone, guide, back, tall, right)), got
+    assert first[0] == FITTED["dc"]["thd"][0] and gone[0] == FITTED["dc"]["thd"][1], (first, gone)
+    assert 300 <= guide[0] <= 380 and back == first and tall[0] > first[0] and right[0] == 380, got
+
+
+def test_with_the_graph_first_a_measurement_keeps_its_height_and_a_second_pane_takes_the_stored_one(browser, tmp_path):
+    """The analogue Noise & hum, the graph first at 380: a measurement of the page begun, then something new standing above
+    the graph: no change until it ends, then fitted; a second pane shown: the stored height."""
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+    above = "var b = document.createElement('div'); b.id = 'tallNote'; b.style.height = '240px'; document.getElementById('pageExtra').appendChild(b)"
+    try:
+        setup = LAYOUT_JS + "\n;LAYOUT([{page: 'noise', state: 'x', arr: 'D', tb: true}]).then(function () { return true; })"
+        got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                          [{"eval": setup}, {"eval": DRAWN}, {"eval": STEP % RUNNING}, {"eval": STEP % above}, {"eval": STEP % BACK},
+                           {"eval": STEP % "QA.S.server.settings.noise = Object.assign({}, QA.S.server.settings.noise, { panes: 'Waveform' })"}], timeout=300)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    first, begun, during, ended, pane = got[1:6]
+    assert first == [380, 380] and begun == [380, 380] and during == [380, 380], got
+    assert ended[0] == ended[1] and 300 <= ended[0] < 380, got
+    assert pane == [380, 380], got
+
+
+# a harmonic's marker on an analogue spectrum with the keyboard, then Command-Shift-L twice: the same marker has it
+FOCUS_MARKER = """(function () { var b = Array.prototype.find.call(document.querySelectorAll('#plotOverlay [data-act="marker"]'), function (x) { return x.textContent.trim() === 'H3'; });
+  if (!b) return null; b.focus(); return document.activeElement === b ? b.getAttribute('data-id') : null; })()"""
+ON_MARKER = """(function () { var a = document.activeElement; return { id: a && a.getAttribute('data-id'), marker: !!(a && a.closest('#plotOverlay')), arr: QA.S.ui.arr }; })()"""
+
+
+def test_a_marker_of_the_graph_keeps_the_keyboard_when_the_arrangement_changes(browser, tmp_path):
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+    key = {"key": "l", "code": "KeyL", "vk": 76, "mod": 4 | 8}
+    try:
+        setup = LAYOUT_JS + "\n;LAYOUT([{page: 'thd', state: 'x', arr: 'D', tb: true}]).then(function () { return true; })"
+        got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                          [{"eval": setup}, {"eval": FOCUS_MARKER}, key, {"wait": 700}, {"eval": ON_MARKER}, key, {"wait": 700}, {"eval": ON_MARKER}], timeout=300)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    mid = got[1]
+    assert mid, got
+    assert got[2] == {"id": mid, "marker": True, "arr": "A"} and got[3] == {"id": mid, "marker": True, "arr": "B"}, got
+
+
 # the next run's path in the settings column: first of the column's blocks (or of the box it shares with the changed
 # settings, with the settings above), its rows (text, lines), whole in the column, and the title block without it
 NEXT_RUN = """(function () { var P = document.getElementById('panels'), box = P.querySelector('.next-run'), T = document.getElementById('titlebar');
   if (!box) return { box: false, title: /Next run/.test(T.textContent) };
   var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); }), B = box.getBoundingClientRect(), R = P.getBoundingClientRect();
-  var lead = said[0] && said[0].classList.contains('col-pair') ? said[0].firstElementChild : said[0];
+  var lead = said[0], card = P.querySelector('.chg-box');
   var rows = Array.prototype.map.call(box.querySelectorAll('.next-run-rows > li'), function (li) {
     var a = li.querySelector('.nr-arrow'), t = li.textContent.replace(a ? a.textContent : '', '').replace(/\\s+/g, ' ').trim(), lh = parseFloat(getComputedStyle(li).lineHeight) || 17;
     return { text: t, lines: Math.round(li.getBoundingClientRect().height / lh), arrow: !!a, more: li.classList.contains('nr-more') }; });
-  var pair = P.querySelector('.col-pair'), kids = pair ? Array.prototype.reduce.call(pair.children, function (s, k) { return s + k.scrollHeight; }, 0) + 10 : 0;
   return { box: true, first: lead === box, whole: B.left >= R.left - 1 && B.right <= R.right + 1 && box.scrollWidth <= box.clientWidth + 1,
            shown: B.width > 200 && B.height > 40, rows: rows, title: /Next run/.test(T.textContent), head: (box.querySelector('.next-run-head') || {}).textContent || '',
-           pair: pair ? { apart: pair.classList.contains('apart'), tall: kids } : null }; })()"""
+           card: card ? Math.round(card.getBoundingClientRect().width * 10) / 10 : null, boxOwn: !!box.parentElement && box.parentElement.id === 'panels' }; })()"""
 
 
 def test_the_next_run_s_path_heads_the_settings_column_an_item_a_row(browser, served):
@@ -464,7 +554,7 @@ def test_the_next_run_s_path_heads_the_settings_column_an_item_a_row(browser, se
     run on show: the box "Next run" first in the settings column, whole there; its rows the fixture's (NEXT_ROWS: an
     item a row, a second thing an item says on a row of its own with no arrow, the DAC's outputs named as the DAC's,
     never "its outputs"), each two lines at most but those of THREE_LINES; none of it left in the title block. With the
-    settings above, the box and the changed settings' card in one box of the strip exactly where both fit its height."""
+    settings above, the box a column of its own and the changed settings' card as wide as it was in 0.20.0."""
     kind, ctl, srv, runs, empty, path = served
     states = [{"page": p, "state": a + (" Guide" if g else ""), "arr": a, "guide": g, "tb": True, "js": NEXT_RUN}
               for p in runs for a, g in (("A", False), ("B", False), ("C", False), ("D", False), ("A", True))]
@@ -490,8 +580,9 @@ def test_the_next_run_s_path_heads_the_settings_column_an_item_a_row(browser, se
         lines = [r["lines"] for r in j["rows"]]
         if max(lines) > (3 if p in THREE_LINES.get(kind, {}) else 2):
             wrong.append((p, g["state"], "a row of more lines", j["rows"]))
-        if g["state"] == "C" and j["pair"] and j["pair"]["apart"] != (j["pair"]["tall"] > 236.5):
-            wrong.append((p, g["state"], "the shared box", j["pair"]))
+        # (the box a column of its own; with the settings above the changed settings' card as wide as in 0.20.0: 326)
+        if not j["boxOwn"] or (g["state"] == "C" and j["card"] is not None and abs(j["card"] - CARD_ABOVE) > 0.5):
+            wrong.append((p, g["state"], "the box or the card", j["boxOwn"], j["card"]))
     assert not wrong, wrong
 
 
@@ -505,6 +596,11 @@ RUNNING_SHOWN = "!!document.querySelector('#bar [data-act=stop]') && /Output on/
 UNPLUGGED = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept;
   QA.S.server = Object.assign({}, s, { analyzer: Object.assign({}, s.analyzer, { connected: false, demo: false, outputOn: null, error: null }) }); return true; })()"""
 UNPLUGGED_SHOWN = "/Not connected/.test(document.getElementById('bar').textContent)"
+# a measurement of the page just started, as the app sends it: the job running, its progress "Starting" with no
+# measurement named yet (no block in)
+STARTING = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept, p = QA.page();
+  QA.S.server = Object.assign({}, s, { job: { id: 'j-start', kind: 'run', state: 'running', created: s.rev, measurements: [p],
+    progress: { measurement: null, index: 0, of: 1, k: 0, n: 1, message: 'Starting' } } }); return true; })()"""
 BACK = "(function () { if (window.__kept) { QA.S.server = window.__kept; window.__kept = null; } return true; })()"
 BACK_SHOWN = "!/Not connected/.test(document.getElementById('bar').textContent) && !document.querySelector('#bar [data-act=stop]')"
 

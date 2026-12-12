@@ -61,8 +61,7 @@ MEASURE = r"""
   });
   var undos = Array.prototype.map.call(P.querySelectorAll('.was-undo, .chg-all'), function (b) { return { tag: b.tagName, tab: b.tabIndex, tip: b.getAttribute('data-tip') || '' }; });
   // (first of the column's blocks with words, or straight under the next run's path where the column has it)
-  // (with the settings above the two may share a box of the strip: its own two counted in its place)
-  var said = Array.prototype.reduce.call(P.children, function (a, k) { return a.concat(k.classList.contains('col-pair') ? Array.prototype.slice.call(k.children) : [k]); }, []).filter(function (k) { return k.textContent.trim(); });
+  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); });
   return { first: said[0] === box || (!!said[0] && said[0].classList.contains('next-run') && said[1] === box),
            lines: line ? Math.round(line.getBoundingClientRect().height / lh) : 0, count: box ? box.querySelector('.chg-n').textContent : '',
            sideways: QA.S.ui.arr === 'C' ? box.scrollWidth > box.clientWidth + 1 : P.scrollWidth > P.clientWidth + 1,
