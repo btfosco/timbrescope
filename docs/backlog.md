@@ -13,7 +13,8 @@ Last updated: 11 December 2026, at version 0.19.1.
    8 December (the chip beside the title replaced by the settings column) is released too (0.17.0), and so is
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
    of its own: saved runs and overlays that read recordings (0.18.0), drawing points (0.19.0) and the
-   layout at 1280 wide (0.19.1) are released; next the report and the CSV, a screen-reader pass.
+   layout at 1280 wide (0.19.1) are released; next the report and the CSV, then what the owner decided on
+   11 December (under item 4 below), then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -140,9 +141,22 @@ and feedback are queued in issue #6.
     - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
     - [x] at 1280 wide: the step tables and the dropout evidence without sideways scrolling (0.19.1)
     - [ ] at 1280 wide: the graph within the first screen: every graph stands higher in 0.19.1 and four pages
-          hold 300 points of it; the others are 20 to 300 points short and wait on the owner's choice (issue
-          #6): the graph ahead of the cards, the list at the left as a rail, or the settings as a strip
+          hold 300 points of it; the others are 20 to 300 points short. Decided 11 December: "Graph first" as
+          a fourth arrangement (below)
     - [x] reason codes for the checks that only other pages show (DAC check page, DSD) (0.14.0)
+    - [ ] decided by the owner on 11 December (issue #6), after the report and the CSV; the window first:
+      - [ ] "Graph first": a fourth arrangement beside settings on the right, on the left and above, the graph
+            ahead of the cards and the checks
+      - [ ] the line "Next run: …" moves from under the title into the settings column, and names the device
+            (never "its unbalanced outputs")
+      - [ ] the cards' buttons always on a row of their own (0.19.1 put them on the checks line where they fit)
+      - [ ] noted with these, not yet asked for: a flag under the title that a notice repeats ("90 readings not
+            judged") said once
+      - [ ] an Intermodulation run with no record of "An order's products add as" is analysed again as
+            "Powers", as it was made, and says the setting is inferred
+      - [ ] the comparison of harmonics on two input ranges where nothing stood over the noise: listed, with no
+            notice and no "with caveats" in Run history
+      - [ ] limits stay off by default; their defaults follow the project's kind of device
     - [ ] a screen-reader pass
   - Left from 0.11.0 (the three sweep pages):
     - [x] an earlier DAC sweep ticked to be laid over the graph is not drawn
@@ -210,11 +224,11 @@ and feedback are queued in issue #6.
             rate, the pad, the load) is named in the line at the top
           - the same wherever the settings are placed (the "Settings on the right" choice), on every measurement
             page
-    - [ ] the line "Next run: …" under the title is long and reads like a wiring diagram: shorten it (noted, not
-          yet asked for)
+    - [ ] the line "Next run: …" under the title is long and reads like a wiring diagram (decided 11 December:
+          into the settings column, under item 4)
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
-          the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (noted, not yet
-          asked for)
+          the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (decided
+          11 December: off by default still, defaults by kind of device, under item 4)
   - Left from 0.19.1 (the window at 1280 wide):
     - [ ] the window was measured in Chrome only: the app's own web view (its scrollbars that lie over the page,
           a Retina screen) has not been looked at 1280 wide
@@ -363,8 +377,14 @@ and feedback are queued in issue #6.
 - [ ] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
       Taken until answered: the written order, 9 then 10 (steps 6 to 8 are released); items 5 and 6 after
       step 10.
-- [ ] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise): should
-      that read as confirmed to within its bound?
+- [x] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise).
+      Answered 11 December: a quiet outcome, listed, with no notice and no caveat (under item 4).
+- [x] Answered 11 December, as built: a level above nought carries its "+", on a graph's axis too; two channels
+      are written at the finer of their two places; a saved run's recording waits for a capture to end; Run
+      history's two lines; full-level crosstalk as its own view; settings a DAC run does not read left out;
+      settings under the results where the column cannot hold both; the full record of a report off by default.
+- [x] Answered 11 December, with the report and the CSV (0.20.0): in a CSV the minus is the plain "-", no
+      figure begins with "+", and numbers and their units stand in columns of their own.
 - [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.
 - [x] Q1 to Q11, Q13, Q14: answered (see the issue).
 
