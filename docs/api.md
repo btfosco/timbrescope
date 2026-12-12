@@ -2190,8 +2190,9 @@ its own to time the DAC's clock by (digital zero, the low-level signals and the 
 ends with a closing pilot: the header's half second of dither again, then its one-second 997 Hz pilot, starting at
 `closingPilotAt` (frames from the header's first), so the clock is interpolated between the two pilots and the drift
 between them bounds it. Where this computer plays the files, so does the file of every other PCM part too weak to time by
-its own lines: one whose lines the clock is fitted to are all under −40 dBFS (the strongest of them, not its peak), or
-that has none (the low-level noise modulation's lower tones, Level & distortion's part 90 dB down, the gain
+its own lines: one that has no line the clock fit can time by at the capture rate, or whose strongest such line
+(its peak against full scale, times its frequency, times the root of the reading's seconds; not the signal's peak)
+is under 0.2 (the low-level noise modulation's lower tones, Level & distortion's part 90 dB down, the gain
 linearity's lowest steps, the toggles, the offset tones): it is timed by its own lines where they can (the play is
 then stopped, the closing pilot never waited for), by the two pilots otherwise. Files the person plays are written as
 before. The closing pilot follows the signal, so no reading holds it. A file written before files carried

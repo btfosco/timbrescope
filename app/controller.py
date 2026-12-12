@@ -8882,7 +8882,8 @@ class Controller:
         try:
             # written for the wait for the input to settle the run that plays them will keep (DS.files_settle_s)
             man = write_set(folder, plans, DS.files_fmt(d), cache_dir=cache, settle_s=DS.files_settle_s(d),
-                            relay_s=DS.relay_s(getattr(self, "qa", None)), weak_pilots=DS.files_weak_pilots(d))
+                            relay_s=DS.relay_s(getattr(self, "qa", None)), weak_pilots=DS.files_weak_pilots(d),
+                            capture_hz=int(d.get("capture") or 192000))
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write the test files into {folder}: {e}") from None
         except Refused as e:

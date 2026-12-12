@@ -95,10 +95,12 @@ WAIT_PIECE_S = 0.5
 WAIT_ROUND_TRIP_S = 0.1
 READING_SPARE_S = 0.5
 RELAY_S_DEFAULT = 0.3                 # the analyzer's own default wait for its relays (qa403.analyzer settle_s)
-# [design 8.5]: a part too weak to time the DAC's clock by its own lines (weak_tone): none of the lines the clock is
-# fitted to, or the strongest of them under this level (dBFS: a sine's level, its line's peak re full scale less
-# 3.01 dB, so its peak re full scale). The program's own level: in simulation Noise modulation's 41 Hz tone timed itself at -40 dBFS, not at -50
-WEAK_TONE_UNDER_DBFS = -40.0
+# [design 8.5]: a part too weak to time the DAC's clock by its own lines (weak_tone): none of the lines the fit may time
+# by at the capture rate (dac.clock.fit.can_time_by), or the strongest of them, by its timing (its peak re full scale
+# times its frequency times the root of the reading's seconds: a line's timing scatter in noise goes as the inverse),
+# under this figure. The program's own, set between what timed itself in simulation (Noise modulation's 41 Hz tone at
+# -40 dBFS read for 0.3 s: 0.22) and what did not (at -50 dBFS read for 1.4 s: 0.15)
+WEAK_TIMING_UNDER = 0.2
 _SLUG = re.compile(r"[^a-z0-9]+")
 # The names this program gives a set's files (FileSink._path_for): only such a file, listed in a manifest of its own,
 # is ever removed when a set is written again: a manifest.json of someone else's could otherwise name their own files.
@@ -201,16 +203,18 @@ def _sent_for_length(sent: Any, rate: int) -> Any:
     return SimpleNamespace(spec=SimpleNamespace(rate=int(rate), kind="codes"), rate=int(rate), period=0)
 
 
-def weak_tone(sent: Any) -> bool:
-    """Whether a PCM signal may be too weak to time the DAC's clock by its own lines [design 8.5]: decided by the
-    level of the lines the clock fit times by (dac.clock.fit: the signal's own lines, its strongest), as written, not
-    by its peak, which an offset or a code pattern sets without giving the fit anything to time: none of them, or the
-    strongest under WEAK_TONE_UNDER_DBFS."""
-    from dac.clock.fit import NOT_SENT_ROLES
-    amps = [abs(float(ln.amp)) for ln in getattr(sent, "lines", ()) or () if ln.role not in NOT_SENT_ROLES and ln.amp]
-    if not amps:
+def weak_tone(sent: Any, seconds: float, capture_hz: float) -> bool:
+    """Whether a PCM signal read for `seconds` and captured at capture_hz may be too weak to time the DAC's clock by its
+    own lines [design 8.5]: decided by the lines the fit may time by at that capture rate (dac.clock.fit.can_time_by,
+    the fit's own test), as written, not by the signal's peak, which an offset or a code pattern sets without giving
+    the fit anything to time: none of them, or the strongest under WEAK_TIMING_UNDER (see there)."""
+    from dac.clock.fit import can_time_by
+    rate = float(getattr(getattr(sent, "spec", None), "rate", 0) or 0)
+    got = [abs(float(ln.amp)) * float(ln.freq) for ln in getattr(sent, "lines", ()) or ()
+           if can_time_by(ln, float(capture_hz), rate)]
+    if not got:
         return True
-    return 20.0 * math.log10(max(amps)) < WEAK_TONE_UNDER_DBFS
+    return max(got) * math.sqrt(max(float(seconds), 0.0)) < WEAK_TIMING_UNDER
 
 
 def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float = 0.0,
@@ -824,7 +828,8 @@ def check_room(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav",
 
 def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", *, first: int = 1,
               cache_dir: Optional[Path] = None, replace: bool = True, settle_s: float = 0.0,
-              relay_s: float = RELAY_S_DEFAULT, weak_pilots: bool = False) -> Manifest:
+              relay_s: float = RELAY_S_DEFAULT, weak_pilots: bool = False,
+              capture_hz: float = 192000.0) -> Manifest:
     """Write one file per plan into `folder` (each plan: name, spec, seconds, ranges, as dac.run.Plan) and return the
     set's manifest (also written beside the files). PCM signals come from dac.signals.make, DSD streams from
     dac.dsd.render (for play_seconds, cached in cache_dir when given: a stream's period is known only once rendered,
@@ -832,7 +837,7 @@ def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", 
     so every reading a run takes from one play of it lies within it. replace: start the set afresh, removing the
     files an earlier manifest in the folder listed. The folder is held (folder_lock) from its check to the last
     manifest. A plan's `pilots` ends its PCM file with a closing pilot, and with weak_pilots (this computer plays the
-    files) so does a part too weak to time itself (weak_tone); settle_s: the wait for the
+    files) so does a part too weak to time itself at capture_hz (weak_tone); settle_s: the wait for the
     input to settle its PCM files are written for (play_seconds, with the analyzer's wait for its relays relay_s), as
     the run that plays them waits."""
     plans = list(plans)
@@ -840,11 +845,11 @@ def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", 
     pilots = [bool(plan.get("pilots") if isinstance(plan, dict) else getattr(plan, "pilots", False)) for plan in plans]
     with folder_lock(folder):
         return _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, float(settle_s or 0.0),
-                          float(relay_s), bool(weak_pilots))
+                          float(relay_s), bool(weak_pilots), float(capture_hz))
 
 
 def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0.0,
-               relay_s=RELAY_S_DEFAULT, weak_pilots=False) -> Manifest:
+               relay_s=RELAY_S_DEFAULT, weak_pilots=False, capture_hz=192000.0) -> Manifest:
     from dac import signals as _S
     from dac.sink.base import signal_feed
     earlier = check_room(folder, parts, fmt, first=first, replace=replace)
@@ -861,7 +866,7 @@ def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0
                 sig = _S.make(spec)
                 feed = signal_feed(sig)
                 req = OpenRequest(DEVICE_ID, int(spec.rate), int(spec.bits))
-                timed_by_pilots = timed_by_pilots or (weak_pilots and weak_tone(sig))
+                timed_by_pilots = timed_by_pilots or (weak_pilots and weak_tone(sig, seconds, capture_hz))
             with sink.open(req) as st:
                 st.play(feed, seconds=seconds, name=name, ranges=ranges, pilots=timed_by_pilots,
                         settle_s=0.0 if spec.fmt == "dsd" else settle_s, relay_s=relay_s)

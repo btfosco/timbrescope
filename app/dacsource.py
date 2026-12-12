@@ -2064,6 +2064,7 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
     fmt = files_fmt(d)
     settle = files_settle_s(d)
     weak = files_weak_pilots(d)
+    capture = int(d.get("capture") or _T.CAPTURE_RATE_DEFAULT)
     out = []
     with folder_lock(folder):                  # no other writer of this folder between its check and the last file
         # [design 4.3]: the whole set checked before the earlier one is removed, so a name in the way of a later file
@@ -2081,7 +2082,8 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                     feed, req = signal_feed(sent), OpenRequest(DEVICE_ID, int(plan.spec.rate), int(plan.spec.bits))
                 with sink.open(req) as st:
                     entry = st.play(feed, seconds=plan.seconds, name=plan.name, ranges=plan.ranges,
-                                    pilots=plan.pilots or (weak and plan.spec.fmt != "dsd" and weak_tone(sent)),
+                                    pilots=plan.pilots or (weak and plan.spec.fmt != "dsd"
+                                                           and weak_tone(sent, plan.seconds, capture)),
                                     settle_s=0.0 if plan.spec.fmt == "dsd" else settle,
                                     relay_s=relay_s(None) if relay is None else relay)
                 out.append((entry, sent))
@@ -2105,6 +2107,7 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
     fmt = files_fmt(d)
     settle = files_settle_s(d)
     weak = files_weak_pilots(d)
+    capture = int(d.get("capture") or _T.CAPTURE_RATE_DEFAULT)
     for folder in folders:
         if folder is None or not Path(folder).is_dir():
             continue
@@ -2136,7 +2139,10 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             need = play_seconds(plan.seconds, sent, plan.ranges, wait, relay_s(None) if relay is None else relay)
             if e.signal_frames < need * int(e.rate) - 1:
                 break
-            if (plan.pilots or (weak and weak_tone(sent))) and not dsd and e.closing_pilot_at is None:
+            # a closing pilot exactly where this run's files carry one (who plays them and the capture rate decide the
+            # weak parts': a set written for this computer's playing is not the person's set)
+            if not dsd and (e.closing_pilot_at is not None) != bool(
+                    plan.pilots or (weak and weak_tone(sent, plan.seconds, capture))):
                 break
             out.append((e, sent))
         else:

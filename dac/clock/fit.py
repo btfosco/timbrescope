@@ -528,15 +528,21 @@ def _origin(fitted: Sequence[Tuple[_M.Line, complex]], ref: Tuple[_M.Line, compl
 
 # ------------------------------------------------------------------------------------------------------- the fit
 
+def can_time_by(ln: _M.Line, fs: float, rate: float) -> bool:
+    """Whether the fit may time the DAC's clock by line `ln` of a signal at `rate` captured at `fs`: a line in the codes
+    as sent (not of NOT_SENT_ROLES), not nought, under half the signal's rate and under CUT_SHARE of half the capture
+    rate (with the search's reach). The one test of it, the fit's own (_usable) and the test-file writer's
+    (dac.sink.files.weak_tone)."""
+    top = CUT_SHARE * fs / 2.0 / (1.0 + OFFSET_SEARCH_PPM * 1e-6)
+    return ln.role not in NOT_SENT_ROLES and 0.0 < ln.freq <= rate / 2.0 and ln.freq <= top and ln.amp != 0
+
+
 def _usable(lines: Sequence[_M.Line], fs: float, rate: float, chans: Dict[str, _Channel]) -> List[_M.Line]:
     out, seen = [], set()
-    top = CUT_SHARE * fs / 2.0 / (1.0 + OFFSET_SEARCH_PPM * 1e-6)
     for ln in lines:
         if not isinstance(ln, _M.Line):
             raise ValueError("lines must be dac.model.Line objects")
-        if ln.role in NOT_SENT_ROLES or ln.channel not in chans:
-            continue
-        if not (0.0 < ln.freq <= rate / 2.0) or ln.freq > top or ln.amp == 0:
+        if ln.channel not in chans or not can_time_by(ln, fs, rate):
             continue
         key = (round(ln.freq, 9), ln.channel)
         if key in seen:

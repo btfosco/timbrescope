@@ -139,13 +139,6 @@ def _files(tmp_path, meas, player):
     return [(p, e, sent) for p, (e, sent) in zip(ps, written)]
 
 
-def _timing_db(sent):
-    """The strongest of the lines the clock fit times by, dBFS (a sine's level), or None for a signal with none."""
-    from dac.clock.fit import NOT_SENT_ROLES
-    amps = [abs(ln.amp) for ln in sent.lines or () if ln.role not in NOT_SENT_ROLES and ln.amp]
-    return 20 * np.log10(max(amps)) if amps else None
-
-
 @pytest.mark.parametrize("meas", MEAS)
 def test_with_the_person_playing_every_file_is_main_s(tmp_path, meas):
     got = {e.name: [e.file_digest[7:23], e.frames, e.closing_pilot_at] for _, e, _ in _files(tmp_path, meas,
@@ -153,26 +146,61 @@ def test_with_the_person_playing_every_file_is_main_s(tmp_path, meas):
     assert got == MAIN_FILES[meas]
 
 
+# the parts whose files differ from main's with the wait at 0, this computer playing (readings of 0.3 s, captured at
+# 192 kHz): each gains one closing pilot, being too weak to time by its own lines (dac.sink.files.weak_tone). Each gave
+# no figure on main in simulation, but toggle:16, whose 12 kHz line lies near the rule's figure: it timed itself in one
+# simulated run and not in another (where it does, its closing pilot is never waited for, and its figure is main's)
+DIFFER_AT_0 = {
+    "dac": {f"toggle:{n}" for n in range(16, 25)},
+    "nmod": {f"lowmod:{-k}" for k in range(50, 131, 10)},
+    "thd": {"t90"},
+    "tvl": {"lvl:-70", "lvl:-80"} | {f"lin:{-k}" for k in range(70, 126, 5)},
+}
+
+
 @pytest.mark.parametrize("meas", MEAS)
-def test_with_this_computer_playing_every_part_too_weak_to_time_itself_has_one_closing_pilot(tmp_path, meas):
+def test_with_this_computer_playing_only_the_parts_too_weak_to_time_themselves_differ_from_main(tmp_path, meas):
     from dac.files import header as H
-    weak_seen = 0
+    closing = int(round(H.IDLE_S * 48000)) + int(round(H.PILOT_S * 48000))
+    differ = set()
     for plan, e, sent in _files(tmp_path, meas, "This computer"):
-        db = _timing_db(sent)
-        weak = db is None or db < -40.0
         main = MAIN_FILES[meas][e.name]
-        if plan.pilots or not weak:
-            # a part between pilots, or one at or above -40 dBFS by the lines it is timed by: main's bytes
-            assert [e.file_digest[7:23], e.frames, e.closing_pilot_at] == main, (e.name, db)
-        else:
-            weak_seen += 1
-            assert main[2] is None and e.closing_pilot_at is not None, (e.name, db)
-            # one closing pilot, no more: the header, the signal, the header's idle and its pilot
-            closing = int(round(H.IDLE_S * 48000)) + int(round(H.PILOT_S * 48000))
-            assert e.frames == e.header_frames + e.signal_frames + closing, e.name
+        if [e.file_digest[7:23], e.frames, e.closing_pilot_at] != main:
+            differ.add(e.name)
+            # one closing pilot added, nothing else: the header, the signal, the header's idle and its pilot
+            assert main[2] is None and not plan.pilots and e.frames == main[1] + closing, e.name
             assert e.closing_pilot_at == e.header_frames + e.signal_frames + int(round(H.IDLE_S * 48000))
-    if meas in ("nmod", "thd", "tvl", "lowlevel"):
-        assert weak_seen, meas                       # (the parts this was for are among them)
+    assert differ == DIFFER_AT_0.get(meas, set()), sorted(differ ^ DIFFER_AT_0.get(meas, set()))
+
+
+def test_a_part_with_no_line_the_capture_can_time_by_gets_the_closing_pilot(tmp_path):
+    """A 384 kHz filter sweep's part at 153.6 kHz, -20 dBFS: captured at 192 kHz the fit can't time by a line over
+    about 94 kHz (dac.clock.fit.can_time_by), so its file has the closing pilot; captured at 384 kHz it times itself."""
+    got = {}
+    for capture in (192000, 384000):
+        s = ST.defaults()
+        s["dac"].update(source="Test files", player="This computer", format="PCM", rate=384000, bits=24, readS=0.3,
+                        settleS=0, capture=capture)
+        s["oob"]["what"] = "Filter response"
+        plan = next(p for p in DS.plans("oob", s) if p.name == "filter:153600")
+        _, written = DS._write_files(tmp_path / str(capture), DS.dac_settings(s), [plan], None)
+        got[capture] = written[0][0].closing_pilot_at
+    assert got[192000] is not None and got[384000] is None, got
+
+
+def test_a_set_written_for_this_computer_is_not_played_by_the_person(tmp_path):
+    """A set exported while this computer played (its weak parts with closing pilots), the person playing now, the
+    wait at 0: the set is passed over, and the run writes and reads main's files."""
+    s = _settings(0.0, 48000, readS=0.3)
+    by = {p.name: p for m in ("thd", "tvl") for p in DS.plans(m, s)}
+    ps = [by["t90"], by["lin:-100"]]
+    write_set(tmp_path / "export", ps, weak_pilots=True, capture_hz=48000)
+
+    def exported(run):
+        run.ctx.dac_export_dirs = [tmp_path / "export"]
+    run = _Run(tmp_path / "run", "tvl", 0.0, ps, fs=48000, coupled=False, analyse=False, person=True,
+               player="I play them", readS=0.3, before=exported)
+    assert fingerprint(run) == MAIN_PERSON_WEAK
 
 
 def test_with_the_person_playing_a_weak_part_is_read_as_on_main(tmp_path):
@@ -215,11 +243,25 @@ def test_a_part_too_weak_to_time_itself_is_timed_by_its_pilots_and_read(weak, na
     assert weak.parts[name].grid is not None and weak.parts[name].grid.fit.source.startswith("pilots"), name
 
 
-def test_a_part_that_times_itself_is_not_held_for_its_closing_pilot(weak):
-    t0, t1, entry = weak.spans["t60"]
-    m = weak.rows["t60"]["meta"]
-    assert entry.closing_pilot_at is not None and "closingPilot" not in m
-    assert weak.parts["t60"].grid.fit.source.startswith("tone"), weak.parts["t60"].grid.fit.source
+def test_a_part_that_times_itself_is_not_held_for_its_closing_pilot(tmp_path, monkeypatch):
+    # t60 times itself by its longer reading: its file is main's, with no closing pilot
+    s = _settings(0.0, 48000, readS=0.3)
+    t60 = next(p for p in DS.plans("thd", s) if p.name == "t60")
+    from dac.sink import files as FS
+    monkeypatch.setattr(FS, "weak_tone", lambda *a, **k: True)       # (here given one all the same)
+    spans = {}
+    real = DS._FileListener.part
+
+    def part(listener, plan, entry, sent):
+        t0 = float(listener.qa.transport.source_time_s)
+        out = real(listener, plan, entry, sent)
+        spans[plan.name] = (t0, float(listener.qa.transport.source_time_s), entry)
+        return out
+    monkeypatch.setattr(DS._FileListener, "part", part)
+    run = _Run(tmp_path, "thd", 0.0, [t60], fs=48000, coupled=False, analyse=False, readS=0.3)
+    t0, t1, entry = spans["t60"]
+    assert entry.closing_pilot_at is not None and "closingPilot" not in run.rows["t60"]["meta"]
+    assert run.parts["t60"].grid.fit.source.startswith("tone"), run.parts["t60"].grid.fit.source
     # the part ended before its file's closing pilot would have begun to play
     assert t1 - t0 < entry.closing_pilot_at / float(entry.rate), (t1 - t0, entry.closing_pilot_at / entry.rate)
 
