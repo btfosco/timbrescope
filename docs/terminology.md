@@ -1,0 +1,291 @@
+# Terminology: the plan of record
+
+Decided by the owner on 12 December 2026. **Not built yet**: this file is what the build is to do, and the record of
+why each name was chosen. Until it is built the program writes the names in the "Now" column.
+
+## Why
+
+The program was written with plain English in place of jargon, and in places that went too far: settings and
+readings were given invented names that an engineer does not recognise. The setting "Each reading lasts" was taken
+for how long the tone plays; it is the stretch of recording analysed for one result, which Audio Precision calls
+the acquisition length. The owner's instruction: where the industry has a word for a thing, the thing is named by
+it, and the plain explanation stays beside it as the hint.
+
+## The rules
+
+1. **The name is the industry's term** where one exists (Audio Precision's APx500 first, then the standards and the
+   other analyzers). The plain explanation is the hint under the field (twelve words at most) and the (i).
+2. **Specific beats generic where the industry's word is ambiguous here.** The gain of a probe or preamplifier ahead
+   of the analyzer's inputs is "Probe / preamp gain", not "External gain": external to what?
+3. **Whose side a thing is on is said**: "Generator …" for the analyzer's outputs, "Analyzer input …" for its
+   inputs, "DUT …" for the device under test. "Its" is not used in a label.
+4. **Result, acquisition, sample.** A computed figure is a *result* ("All results", "90 results not judged"); one
+   capture is an *acquisition*; one point of a log is a *sample* of the log, and the time between points the
+   "Logging interval". **Run** stays for the button and the saved history; **sweep** for a sweep's settings.
+5. **Sequences and presets.** Recipes become sequences: the page's title is "Test sequences", the word elsewhere is
+   "sequence". Saved setups become "Presets". Where prose says "page" for a measurement it says "measurement".
+6. **Signal source** is one label, with Generator, Audio device, File playback and External source; who plays the
+   files is "Playback mode" (automatic or manual).
+7. **Checks keep their own words** (confirmed, inconclusive, not checked, failed): they judge the measurement, not
+   the device. Pass and fail belong to "Limit check", which replaces "Graded". A check's name must read right
+   beside its verdict: "No gain compression: confirmed".
+8. **The standings stay plain**: verified, measured, not judged, limited by the analyzer, withheld. No other
+   analyzer has them, and the nearest borrowed word would mislead ("verified" is not a pass).
+9. **Sentence case** for every name; **"vs"**, not "against", in a graph's name; a run analysed again is
+   **"recalculated"** (the button is "Recalculate"); "as measured" stays.
+10. **The names programs use do not change**, with one exception already decided: the key `dac.readS` becomes
+    `dac.acquisitionS` (the old key is still read from saved files and accepted from a script).
+11. Nothing a run stores is rewritten: a run saved earlier is shown under the new names. The Guide, the report, the
+    CSV's text cells and these documents follow the window.
+12. A coined phrase found during the build that is not in the table below is brought to the owner as a list. It is
+    not renamed silently.
+
+## The names that change (187)
+
+"Basis" says what the name rests on. *Confirmed* and *close* cite where the wording was read: APX is the APx500
+User's Manual (version 9.3.0), UPV the R&S UPV user manual, QA the QA40x users manual, REW the Room EQ Wizard help;
+AES17 is cited by clause title from AES17-2020. *Plain engineering wording* is a phrase no product owns that any
+engineer reads correctly.
+### Settings
+
+| Now | Becomes | Basis |
+|---|---|---|
+| Each reading lasts | Acquisition length | confirmed: APx "Acq Length": "Set the acquisition length here" (APX p. 660) |
+| Wait for the input to settle | Settling time | confirmed: APx "Settling Time {default: 60.00 ms}" (APX, Ranging and Settling) |
+| Settling | Settling tolerance | confirmed: APx "Settling Tolerance represents the amount of variability" (APX p. 842) |
+| Wait after a range change | Range settling time | not a product's label; plain enough |
+| Wait after a rate change | Sample-rate settling time | not a product's label; plain enough |
+| Level at its input | Generator level | confirmed: "the Generator Level control in AP audio analyzers" (APGEN) |
+| Set the level by | Level control | plain engineering wording |
+| Hold the output at every step | Output regulation | close to the industry's wording: APx "Regulate" control, "Regulated Frequency Sweep" (APX ch. 83) |
+| Ceiling: the most the outputs may play | Generator level limit | close to the industry's wording: UPV "Max Voltage": "Maximum value for the output voltage" (UPV) |
+| Level at its input, peak as a sine | Generator level (equivalent sine) | not a product's label; plain enough |
+| Output level, peak as a sine | DUT output voltage (equivalent sine) | not a product's label; plain enough |
+| Output power, peak as a sine | DUT output power (equivalent sine) | not a product's label; plain enough |
+| Round to the FFT | Round to FFT bin | close to the industry's wording: QA40x log line: "Rounding: True" (QAAPI). APx Flat Top: "move to bin center" (APX) |
+| Block | FFT size | confirmed: UPV "FFT size"; QA40x "set FFT sizes and averaging" (QA) |
+| Band | Measurement bandwidth | confirmed: UPV "The fields for the measurement bandwidth are already preset" |
+| Band from | High-pass | confirmed: APx Signal Path Filters "High-pass" (APX p. 825) |
+| Band to | Low-pass | confirmed: APx Signal Path Filters "Low-pass" (APX p. 826) |
+| Spectrum per root hertz | Spectral density | close to the industry's wording: APx "Amplitude Spectral Density"; UPV "V/√Hz or dBV/√Hz" |
+| Capture rate | Analyzer sample rate | close to the industry's wording: APx "ADC sample rate", "Input Sample Rate" (APX) |
+| Signal from / Where the signal comes from / The tones come from | Signal source | plain engineering wording |
+| Who plays the files | Playback mode | plain engineering wording |
+| DSD carried as | DSD transport | plain engineering wording |
+| DSD test files as | DSD file format | plain engineering wording |
+| Triangular | TPDF dither | confirmed: APx "using TPDF (triangular" (APX, generator dither) |
+| The maker’s full-scale output | Rated full-scale output |  |
+| Each tone lasts | Tone duration | plain engineering wording |
+| Silence between tones | Inter-tone interval | plain engineering wording |
+| Listen for | Acquisition length | confirmed: APx "Acq Length" (APX p. 660) |
+| Listen for at most | Acquisition timeout | close to the industry's wording: APx "Trigger Timeout": "maximum time to wait for the trigger" |
+| Quieter than this is silence | Silence threshold | plain engineering wording |
+| Stop after a silence of | Silence timeout | plain engineering wording |
+| A reading every | Logging interval | close to the industry's wording: APx Measurement Recorder "Reading Rate" (APX ch. 69) |
+| Run for | Measurement duration | plain engineering wording |
+| A reading | Trigger mode (Timed / Manual) | plain engineering wording |
+| What you step | Sweep variable | plain engineering wording |
+| Live updates | FFT overlap | confirmed: APx "Overlap"; REW "Max Overlap" |
+| Generator between runs | Idle output | plain engineering wording |
+| From | Start frequency | plain engineering wording |
+| To | Stop frequency | plain engineering wording |
+| Length | Sweep length | plain engineering wording |
+| Steps | Sweep points | confirmed: APx "sweep points table", field "Points" (APX ch. 83) |
+| Steps per octave | Points per octave | plain engineering wording |
+| Dwell at each tone | Dwell time | confirmed: UPV "Dwell times for automatic generator sweeps" |
+| From, at the device | Start generator level | close to the industry's wording: APx "Start Level" (APX ch. 83) |
+| To, at the device | Stop generator level | close to the industry's wording: APx "Stop Level" |
+| From, at its output | Start DUT output level | plain engineering wording |
+| To, at its output | Stop DUT output level | plain engineering wording |
+| Step | Step size | plain engineering wording |
+| Also at these levels | Nested sweep levels | close to the industry's wording: APx "Nested Sweep" (APX p. 291) |
+| Also at these frequencies | Nested sweep frequencies | close to the industry's wording: as row 48 |
+| Relative to | Reference frequency | confirmed: APx "Enter a global reference frequency here" (APX, References) |
+| Levels against the tone nearest | Reference frequency | confirmed: as row 50 |
+| Read against | Target curve | confirmed: REW "The target curve will rise below the LF Rise" (REWEQ) |
+| Generator shaped by | Generator EQ | confirmed: APx "Generator EQ" (APX p. 305). Also "Output EQ" |
+| 0 dBr is | dBr reference | close to the industry's wording: APx keeps two references, "dBrA" and "dBrB"; QA40x "dBr" |
+| 0 dBrG is | dBrG reference | confirmed: APx "You can enter a known value as dBrG here" |
+| SNR against | SNR reference level | plain engineering wording |
+| Signal to noise | SNR method | plain engineering wording |
+| Fundamental at | Fundamental frequency | plain engineering wording |
+| Harmonics counted | Maximum harmonic order | plain engineering wording |
+| THD and THD+N against | THD reference | plain engineering wording |
+| Read up to order | Maximum IMD order | plain engineering wording |
+| Difference products against | IMD reference | plain engineering wording |
+| Lower tone to upper | Amplitude ratio | close to the industry's wording: APx "FB:FA Level Ratio" (APX, IMD) |
+| Tones to an octave | Tones per octave | plain engineering wording |
+| Maximum is where | Target metric | close to the industry's wording: APx "Regulate" = "RMS Level" or "THD+N Ratio" |
+| reaches | Target distortion | close to the industry's wording: APx "Target Value" |
+| Start at, at the device | Start generator level | close to the industry's wording: APx "Start Level" |
+| At most, at the device | Stop generator level | close to the industry's wording: APx "Stop Level" |
+| Load on its output | Load impedance | plain engineering wording |
+| The load is rated for | Load power rating | plain engineering wording |
+| The load's tolerance | Load impedance tolerance | plain engineering wording |
+| Channels that play | Generator channels | confirmed: APx "on the selected generator channels" (APX) |
+| The device’s input | Input termination |  |
+| Terminated by | Source impedance | confirmed: APx "Source Impedance. Select the output Source Impedance" (APX p. 121) |
+| Mains | Mains frequency | plain engineering wording |
+| Damping factor against | Nominal load impedance | close to the industry's wording: IEC 60268-3 "Rated load impedance" (I3 15.6.1) |
+| Scope shows | Time span | plain engineering wording |
+| Trigger on | Trigger source | plain engineering wording |
+| In every | Burst period | confirmed: UPV "Burst period (Interval)" (UPV §5.6.4) |
+| Cycles on | Burst length | close to the industry's wording: UPV "Burst duration ("On Time")"; APx "High Time" |
+| Between bursts | Interburst attenuation | close to the industry's wording: UPV "Low Level … as a ratio relative to the burst level"; APx "Low/High Ratio" |
+| Modulated at | Modulation frequency | plain engineering wording |
+| Right against left | Interchannel phase | confirmed: APx "Interchannel Phase" result (APX p. 483) |
+| Quote it as | Weighting standard | plain engineering wording |
+| Peak read as | Peak detector | plain engineering wording |
+| External gain | DUT gain (input-referred) | confirmed: APx500 manual: “DUT gain” is the device's own gain |
+| Gain before IN L | Probe / preamp gain (L) | plain engineering wording |
+| Gain before IN R | Probe / preamp gain (R) | plain engineering wording |
+| Blocks averaged | Averages | confirmed: APx "Averages" (APX p. 660) |
+| Outside source | External source | confirmed: APx "External Source (open-loop, no generator output)" |
+| Wiring, both ends | Signal path configuration | close to the industry's wording: APx "Signal Path Setup" |
+| Outputs wired | Generator output configuration | close to the industry's wording: APx "Output Configuration" |
+| Inputs wired | Analyzer input configuration | close to the industry's wording: APx "Input Configuration" |
+| Attenuator after the outputs | External attenuation | close to the industry's wording: QA40x "Output Gain" (a gain block outside the analyzer, QAF). No general APx field |
+| Bands per octave | Octave resolution | close to the industry's wording: REW: "RTA resolutions from 1 octave to 1/48 octave" (REWR) |
+| Band grid | Octave base | not a product's label; plain enough |
+| The noise (Periodic / Random) | Noise type | plain engineering wording |
+| Corners against | Bandwidth reference | not a product's label; plain enough |
+| Read at | Spot frequencies | not a product's label; plain enough |
+| The load the rating is into | Rated load impedance | confirmed: IEC 60268-3 "15.6.1 Rated load impedance" (I3) |
+| The analyzer's input across the part / across the load | Analyzer input impedance | confirmed: UPV "Analyzer input impedance" |
+| Input and cable capacitance at the node / across the load | Shunt capacitance | plain engineering wording |
+| Shape | Waveform | confirmed: APx "setting Waveform, Level and Frequency" (APX ch. 69) |
+| Test tone | Carrier frequency | close to the industry's wording: APx calls a tone's frequency "Frequency" |
+| Noise up to | Generator noise bandwidth | plain engineering wording |
+| Level, outside the AES17 set | Generator level | confirmed: as row 6 |
+| Offset | DC offset | confirmed: UPV "DC Offset"; APx "enter an optional DC offset" |
+| Range, dBV: the largest sine before clipping | Analyzer input range (dBV) | confirmed: APx "Input Range" (APX p. 96); QA40x "Full Scale Input" |
+
+### Readings and cards
+
+| Now | Becomes | Basis |
+|---|---|---|
+| Maximum usable level | Maximum input level | confirmed: AES17-2020 clause 6.2.1 (title) |
+| Output at the maximum usable level | Maximum output level | confirmed: AES17-2020 clause 6.2.6 (title) |
+| Full-scale output | Extrapolated full-scale output | close to the industry's wording: dScope "Output amplitude at full-scale"; IEC 61606-3 "analogue full-scale … output amp… |
+| Level | RMS level | confirmed: APx result "RMS Level" (APX ch. 69) |
+| What came back | RMS level | confirmed: as row 110 |
+| Residual's level | THD+N level | confirmed: APx result "THD+N Level" |
+| Channel match | Gain matching | confirmed: AES17-2020 clause 6.2.4, “Gain matching between channels” |
+| Input for it | DUT input sensitivity | close to the industry's wording: IEC 60268-3 "Minimum source e.m.f. for rated distortion-limited output voltage" |
+| Largest departure from 1 kHz | Frequency response flatness | plain engineering wording |
+| −3 dB, low end | Lower −3 dB cutoff | plain engineering wording |
+| −3 dB, high end | Upper −3 dB cutoff | plain engineering wording |
+| Difference frequency, 18 and 20 kHz | Difference-frequency distortion | confirmed: APx "Difference Frequency Distortion"; IEC 60268-3 15.12.8 |
+| Noise through a weighting | Weighted noise | plain engineering wording |
+| Spectrum floor as a density | Noise spectral density | close to the industry's wording: APx "Noise Density Spectrum"; UPV "Noise Density" |
+| Other peaks | Spurs | plain engineering wording |
+| Closest to −1 | Modulus margin | plain engineering wording |
+| A driver's parameters | Thiele–Small parameters | confirmed: APx "Thiele-Small Parameters" (APX ch. 59) |
+| Peaks between samples | Intersample peaks (ISP) | plain engineering wording |
+| largest sample | Sample peak | plain engineering wording |
+| Where harmonics fold / Harmonics that may fold | Aliased harmonics | plain engineering wording |
+| THD+N, highest less lowest | THD+N range | plain engineering wording |
+| Multitone, between the tones | Multitone TD+N | confirmed: APx "Multitone: TD+N Ratio" (APX) |
+| Above the audio band | Out-of-band noise | close to the industry's wording: IEC 61606-3 "Out-of-band noise ratio method" (I6, Fig. 25) |
+| Tone 1 kHz | Fundamental | plain engineering wording |
+| Delay, outputs to inputs | Round-trip delay | plain engineering wording |
+
+### Checks
+
+| Now | Becomes | Basis |
+|---|---|---|
+| Bits in use, by toggling | Active word length (bit toggle) | close to the industry's wording: IEC 61606-3 "input word length"/"output word length" (I6 3.14, 3.24); APx "Bit test", … |
+| Tone smaller than one bit | Sub-LSB tone | plain engineering wording |
+| How the path shortens words | Word-length reduction | plain engineering wording |
+| Smallest steps rise in order | Monotonicity | plain engineering wording |
+| Left and right not swapped | Channel identification | plain engineering wording |
+| No dropouts | Stream continuity | plain engineering wording |
+| DSD arrives whole (DoP) | DoP decoding | plain engineering wording |
+| Codes pass unchanged | Bit-perfect | close to the industry's wording: APx "bit-accurate" ("passed through a bit-accurate system") |
+| Harmonics by two kinds of average | Power vs synchronous averaging | confirmed: APx Averages "Power" / "Synchronous" (APX p. 660) |
+| Tone’s frequency moves | Frequency instability |  |
+| The stimulus's own edge | Stimulus rise time | plain engineering wording |
+| Gain held up to the target | No gain compression | plain engineering wording |
+| DAC mutes on silence? | Zero-data auto-mute | plain engineering wording |
+| Window leakage near the noise | Spectral leakage | plain engineering wording |
+| Energy above the band | Out-of-band energy | plain engineering wording |
+
+### Graphs and views
+
+| Now | Becomes | Basis |
+|---|---|---|
+| Transfer | Transfer characteristic | plain engineering wording |
+| Phase less a straight line | Deviation from linear phase | plain engineering wording |
+| Bands | RTA (octave spectrum) | confirmed: REW "RTA Window" (REWR) |
+| Density | Spectral density | close to the industry's wording: APx "Amplitude Spectral Density" |
+| Waterfall | Waterfall (CSD) | confirmed: REW help: the graph is “Waterfall”, CSD one of its modes |
+| Impulse | Impulse response | confirmed: APx "Impulse Response" result |
+| THD+N against level | THD+N vs input level | close to the industry's wording: dScope "THD+N vs level"; APx "THD+N Ratio vs. Measured Level" |
+| THD+N against output | THD+N vs output level | close to the industry's wording: as row 154 |
+| Residual in dBV | THD+N level | confirmed: APx "THD+N Level" |
+| THD+N and THD against frequency | THD+N and THD vs frequency | confirmed: dScope "THD+N vs frequency" (DSC) |
+| Drawn against | X-axis | plain engineering wording |
+| Spectrum’s frequency axis | Frequency scale |  |
+| Multitone, gap by gap | Multitone TD+N vs frequency | close to the industry's wording: APx "Multitone: TD+N Ratio" |
+| ...against frequency | ...vs frequency | plain engineering wording |
+
+### Pages
+
+| Now | Becomes | Basis |
+|---|---|---|
+| Readings over time | Data logging | close to the industry's wording: APx "Measurement Recorder": "level … versus elapsed time" (APX ch. 69) |
+| Intermodulation | IMD | confirmed: APx "IMD Ratio" |
+| Common-mode rejection | CMRR | confirmed: APx "CMRR" measurement; IEC 61606-3 "Common-mode rejection ratio method" |
+| Recipes | Test sequences | close to the industry's wording: APx "Sequence", "Sequence Mode", "Sequencer"; "Production Test sequence" |
+
+### States and standings
+
+| Now | Becomes | Basis |
+|---|---|---|
+| Until stopped | Continuous | confirmed: R&S UPV manual: continuous / single measurement |
+| Graded | Limit checking enabled | close to the industry's wording: APx "Limits", "Pass/Fail", "Apply Limit checkbox" (APX) |
+| Not graded | Limit checking disabled | close to the industry's wording: as row 167 |
+| How it stands | Status | plain engineering wording |
+| Output off | Generator off | confirmed: APx "Generator On/Off" |
+| below the noise / below what this reading can show | Below noise floor | plain engineering wording |
+| Analyse again now | Recalculate | plain engineering wording |
+
+### Other
+
+| Now | Becomes | Basis |
+|---|---|---|
+| In a third octave | ⅓-octave crosstalk | plain engineering wording |
+| At the tone | Selective crosstalk | close to the industry's wording: APx: crosstalk measured "selectively … a narrow bandpass filter"; "Crosstalk (at Tone … |
+| Every reading | All results | plain engineering wording |
+| Every step | Sweep data | plain engineering wording |
+| Reading | Result | confirmed: APx uses "result" throughout ("Measurement Results") |
+| noise bandwidth | Equivalent noise bandwidth (ENBW) | plain engineering wording |
+| highest side lobe | Peak sidelobe level | plain engineering wording |
+| Saved setups | Presets | plain engineering wording |
+| Card (the report's column head) | Measurement | plain engineering wording |
+| 468 | ITU-R 468 | close to the industry's wording: APx "CCIR/ITU-R BS 468-4 weighting curve"; UPV "CCIR 1k wtd" |
+| ARM | CCIR-ARM | close to the industry's wording: APx "CCIR-2k" ("Dolby" weighting filter curve) |
+| RIAA inv | Inverse RIAA | plain engineering wording |
+| What (a column head) | Type / parameter | plain engineering wording |
+
+Beside these, by the rules above: the graph "Step" becomes "Step response"; every graph name says "vs"; "Output
+off" and its counterpart become "Generator off" and "Generator on"; "analysed again" becomes "recalculated"
+wherever a run's state is written.
+
+## The names that stay (12)
+
+“Wow and flutter split”, “Fundamental (Typed)”, “Right channel”, “Mains hum, every line”, “Averages in effect”, “Gain non-linearity”, “Noise under the tone”, “Level & distortion”, “Noise & hum”, “DAC: device and path”, “worst error between bins”, “of full scale”.
+
+"Gain non-linearity" stays because it is AES17's own clause title (6.3.7); "Maximum input level" and "Maximum output
+level" are written without the codes L1 and L2, which the window does not show.
+
+## What was checked, and what was not
+
+Each chosen term was looked up in the manuals named above. Of the 187: 51 are confirmed as a source's own wording,
+43 are close to it and would be recognised, 81 are plain engineering wording, and 8 are not any product's label but
+plain enough to be understood (the two "… settling time" names for the range and the rate, the three "… (equivalent
+sine)" names, "Octave base", "Bandwidth reference", "Spot frequencies"). Four are the owner's own wording.
+
+Not checked: AES17's text beyond its clause titles; the IEC standards beyond their public previews; the labels a
+QA40x shows only in its running program. Whether a name reads well on its page is judged when it is built, with
+pictures.

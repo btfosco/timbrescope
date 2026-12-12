@@ -14,8 +14,9 @@ Last updated: 12 December 2026, at version 0.22.0.
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
    of its own: saved runs and overlays that read recordings (0.18.0), drawing points (0.19.0) and the
    layout at 1280 wide (0.19.1), the report and the CSV (0.20.0) are released, and of what the owner decided
-   on 11 December (under item 4 below) the window's three changes (0.21.0); next its analysis and limits
-   changes, then a screen-reader pass.
+   on 11 December (under item 4 below) the window's three changes (0.21.0); next the program's terminology brought to
+   the industry's (decided 12 December: `docs/terminology.md`), then the analysis and limits changes of
+   11 December, then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -168,6 +169,10 @@ and feedback are queued in issue #6.
       - [ ] the comparison of harmonics on two input ranges where nothing stood over the noise: listed, with no
             notice and no "with caveats" in Run history
       - [ ] limits stay off by default; their defaults follow the project's kind of device
+    - [ ] decided by the owner on 12 December: the program's names are the industry's (`docs/terminology.md`):
+          187 names change and 12 stay; a plain hint beside each; "Generator", "Analyzer input" and "DUT" say
+          whose side a thing is on; results, acquisitions and samples; sequences and presets; the key
+          `dac.readS` becomes `dac.acquisitionS`, every other key stays
     - [ ] a screen-reader pass
   - Left from 0.11.0 (the three sweep pages):
     - [x] an earlier DAC sweep ticked to be laid over the graph is not drawn
@@ -257,9 +262,8 @@ and feedback are queued in issue #6.
     - [ ] the run-time estimate counts the wait only on the pages that show an estimate (crosstalk)
   - Left from 0.21.0 (the graph first; the next run's box):
     - [ ] the setting "Each reading lasts" reads as if it were how long the tone plays (the owner asked,
-          12 December): it is the stretch of the recording analysed for one reading; a file's tone plays
-          for every reading taken from it, with the wait before each. Say so under the field and in its
-          explanation
+          12 December): it becomes "Acquisition length" with the terminology (`docs/terminology.md`), its hint
+          saying that it is the stretch analysed for one result and that the tone plays longer
     - [ ] not looked at in the app's own web view: the keyboard kept on a control when the arrangement changes or
           a notice's Evidence opens; the fitted height during a live view; whether the arrangement menu shows
           its options' hover lines (the Mac's own menu probably does not)
