@@ -1681,7 +1681,7 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = 
     from dac.meas import aes17 as A17
     from app import present as PR
     pg = (view or {}).get("page")
-    shown = pg.w.shown if pg is not None else (lambda t: str(t))
+    shown = (lambda t: pg.w.shown(pg.rec_words(str(t)))) if pg is not None else (lambda t: str(t))
     said = pg.w.said if pg is not None else (lambda t: str(t))
     stand = (lambda wd: PR.STANDING_SAID.get(wd, wd)) if pg is not None else (lambda wd: wd)
     rows: List[List[str]] = [["readings at full precision"],
@@ -1735,7 +1735,7 @@ def _series_rows(res: dict, stimulus: Optional[dict], shown) -> List[List[str]]:
             bounds = s.get("bounds") if isinstance(s.get("bounds"), list) else None
             rows += [[], ["series", shown(s.get("label") or s.get("key") or ""), "view", view, "channel",
                           str(s.get("channel") or ""), "role", str(s.get("role") or "measured")],
-                     [str(s.get("xUnit") or "x"), str(s.get("yUnit") or "y")] + (["bound"] if bounds else [])]
+                     [shown(s.get("xUnit") or "x"), shown(s.get("yUnit") or "y")] + (["bound"] if bounds else [])]
             rows += [[_csv_num(x), _csv_num(y)] + ([str((bounds[i] if i < len(bounds) else None) or "")]
                                                    if bounds else [])
                      for i, (x, y) in enumerate(zip(s.get("x") or [], s.get("y") or []))]
@@ -1757,14 +1757,14 @@ def _tone_rows(res: dict, stimulus: dict, shown=str) -> List[List[str]]:
         f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
              else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
         unit = str(sp.get("unit") or "dBFS")
-        out = [[], ["the spectrum on show", name, "drawn from the raw capture, for display: not a reading"],
+        out = [[], ["the spectrum shown", name, "drawn from the raw capture, for display: not a reading"],
                ["Hz"] + [f"{c} {w} {unit}" for c in "LR" for w in ("loudest bin", "power mean")]]
         for i in range(n):
             out.append([_csv_num(float(f[i]))] + [_csv_num(sp[c + k][i] / 10.0) for c in "LR" for k in ("mx", "av")])
         return out
     codes = list(((_dac(res).get("record") or {}).get("testLevels") or {}))
     view = str(stimulus.get("view") or "spectrum")      # the run's own view the graph drew (spectrum-near zoomed, ...)
-    out = [[], ["the spectrum on show" if view.startswith("spectrum") else f"the graph on show, {view}", name,
+    out = [[], ["the spectrum shown" if view.startswith("spectrum") else f"the graph shown, {view}", name,
                 ("remainder floor and fitted lines" + (", as the run kept them" if stimulus.get("kept") else
                                                        " (the raw capture was not kept)")) if view.startswith("spectrum") else "as the run kept it"]]
     for s in ((_view_table(res, full=False).get(view) or {}).get("series") or []):
@@ -1772,6 +1772,6 @@ def _tone_rows(res: dict, stimulus: dict, shown=str) -> List[List[str]]:
         if not of_part(s.get("key"), stimulus.get("id"), codes):
             continue
         out += [["series", shown(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
-                [str(s.get("xUnit") or "x"), str(s.get("yUnit") or "y")]]
+                [shown(s.get("xUnit") or "x"), shown(s.get("yUnit") or "y")]]
         out += [[_csv_num(x), _csv_num(y)] for x, y in zip(s.get("x") or [], s.get("y") or [])]
     return out

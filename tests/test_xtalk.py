@@ -1073,7 +1073,7 @@ def test_a_pass_with_a_channel_not_graded_says_so_in_the_report_and_the_step():
     assert E.partly_graded(v) == ("R", "L") and v["upperBound"] == {"R": True}
     g = dict(RP.grade("xtalk", v), runId="r0007", measurement="xtalk")
     line = RP._grade_line(g)
-    assert "Worst crosstalk R < −131 dB, limit −127 dB  ·  PASS on R by at least 4.4 dB" in line, line
+    assert "Worst crosstalk R < −131 dB, limit −127 dB · PASS on R by at least 4.4 dB" in line, line
     assert line.endswith("(L: the worst crosstalk L→R is only known to be under −123 dB and at least −129.0 dB: whether it is under "
                          "the −126.96 dB limit can't be told, so L is not graded.)"), line
     assert RP._cell_grade(g, 3.0) == "PASS on R, L not graded"

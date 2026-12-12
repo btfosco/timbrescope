@@ -75,15 +75,31 @@ def _line_h(size: float) -> float:
     return size * 1.3 / 72.0 / PAGE_H
 
 
+# a figure's unit: never put on a line of its own, away from its figure ("−148 dBc", "0.000 dB", "2 V")
+_UNIT_WORD = re.compile(r"^(?:dB[\w()/√.-]*|[kMmµnp]?(?:V|W|Hz|Ω|s)|%|ppm(?:/s)?|bits?|°|LSB|frames?|points|p-p|min|°C)[,;:.)]*$")
+_FIGURE_END = re.compile(r"[\d]$")
+
+
+def _words_of(para: str) -> List[str]:
+    """A line's words for wrapping: a figure and the unit after it kept as one ("−148 dBc"), as the window keeps them."""
+    out: List[str] = []
+    for w in para.split(" "):
+        if out and _UNIT_WORD.match(w) and _FIGURE_END.search(out[-1]):
+            out[-1] += " " + w
+        else:
+            out.append(w)
+    return out
+
+
 def _wrap(text, width: float, size: float, weight: str = "normal", style: str = "normal", indent: str = "") -> List[str]:
-    """Text broken into lines no wider than `width` (a share of the page's width) as drawn: at spaces, and inside a word
-    only where one word alone is wider. Never cut."""
+    """Text broken into lines no wider than `width` (a share of the page's width) as drawn: at spaces (never between a
+    figure and its unit), and inside a word only where one word alone is wider. Never cut."""
     out: List[str] = []
     for para in str(text).split("\n"):
         lead = para[:len(para) - len(para.lstrip(" "))]          # a sub-row's indent kept, on every line of it
         para, indent = para[len(lead):], lead + indent
         cur = lead
-        for word in para.split(" "):
+        for word in _words_of(para):
             cand = cur + word if not cur.strip() else cur + " " + word
             if _width(cand, size, weight, style) <= width or not cur.strip():
                 cur = cand
@@ -1396,7 +1412,7 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     if g["grade"] == "pass" and g.get("marginalOff") and _close(g.get("used"), bool(g.get("tight")), g.get("byDb"), g.get("curveUsed"), margin_db):
         why.append("its recipe step grades pass or fail only")
     failed = [_failed_words(x, g) for x in g.get("failed") or []]
-    more = ("  (failed: " + ", ".join(failed) + ")") if failed else ""
+    more = (" (failed: " + ", ".join(failed) + ")") if failed else ""
     kept = "" if g.get("limit") is None or not g.get("values") else (       # the room its own limit kept, where it passed
         f"{100 * g['used']:.0f} % of its own tolerance used" if g.get("used") is not None else
         f"its own limit passed by {abs(g['byDb']):.1f} dB" if g.get("byDb") is not None and abs(g["byDb"]) < 200 else "its own limit passed")
@@ -1412,10 +1428,10 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     by = (('passes ' + by) if passes else by) + "".join(f"; also {x}" for x in near)
     # a step inside the limit curve's span with no THD+N figure was not graded: said, so a pass isn't read as covering it
     ug = g.get("curveUngraded") or []
-    skip = f"  (limit curve not graded at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
-    return W.minus(f"{g['runId']}  {what}  ·  {own}  ·  {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
+    skip = f" (limit curve not graded at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
+    return W.minus(f"{g['runId']} · {what} · {own} · {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
                    f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more + skip + W.minus(
-        "".join(f"  ({g['unsure'][c]})" for c in part[1]) if part else "")
+        "".join(f" ({g['unsure'][c]})" for c in part[1]) if part else "")
 
 
 def _failed_words(what: str, g: dict) -> str:
@@ -1455,9 +1471,9 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
               and (sec["cover"] or sec["summary"] or sec["grades"]))
     report_head = None
     if single:
-        report_head = [title, f"Project: {session.get('name', '')}  ·  Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds))
-                + "  ·  Operator: " + ("; ".join(ops) or "—") + f"  ·  Notes: {session.get('notes') or '—'}",
-                job["analyzer"].lstrip("*") + f"  ·  {made}"] if sec["cover"] else [title]
+        report_head = [title, f"Project: {session.get('name', '')} · Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds))
+                + " · Operator: " + ("; ".join(ops) or "—") + f" · Notes: {session.get('notes') or '—'}",
+                job["analyzer"].lstrip("*") + f" · {made}"] if sec["cover"] else [title]
         if sec["grades"] and job["grades"]:
             report_head.append("Against the limits: " + _grade_line(job["grades"][0], None, job["margin"]))
     elif sec["cover"]:
@@ -1479,7 +1495,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
 
         def run_line(rec, pad=""):
             v = rec.get("verdict")
-            verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})"
+            verdict = "" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})"
             head = _run_title(rec)
             what = head if _ref(rec) is None else f"{head} ({ST.TITLES[rec['meas']]})"
             origin = _origin_words(rec)
@@ -1487,8 +1503,8 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             said = pv.get("headline") or W.minus(str(rec["results"].get("summary", "")))     # the run's lines as the history strip names them
             flags = [f"{f['mark']} {f['text']}" for f in pv.get("flags") or []] if pv else \
                 ["⚠ " + f["text"] for f in E.ranked_flags(rec.get("flags") or [])[:2]]
-            return (f"{pad}{_run_name(rec, head)}  {what}  {rec['created'].replace('T', ' ')}  ·  {said}{verdict}"
-                    + (f"  ·  imported from {origin}" if origin else "") + "".join("  " + f for f in flags))
+            return (f"{pad}{_run_name(rec, head)} · {what} · {rec['created'].replace('T', ' ')} · {said}{verdict}"
+                    + (f" · imported from {origin}" if origin else "") + "".join(" · " + f for f in flags))
         for b in blocks:                               # the recipe runs, then the runs not from a recipe, together
             if b["kind"] == "run":
                 continue
@@ -1526,7 +1542,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
     together = [(m, rs) for m, rs in groups.items() if len(rs) > 1] if sec["combined"] else []
 
     def run_entry(rec):
-        return f"{_run_title(rec)}  ·  {_run_name(rec, _run_title(rec))}"
+        return f"{_run_title(rec)} · {_run_name(rec, _run_title(rec))}"
     # the report's parts in order, each (its line in the contents, what draws it): a series' page of rounds, then each
     # round's runs, the first headed by its recipe run; a recipe run's runs, the first headed by it; a run of its own
     parts: list = []
@@ -1619,7 +1635,7 @@ def _log_line(e: dict, logins: Any = ()) -> str:
     for who in logins:
         head = head.replace(f"({who})", "(this computer's user)")
     head = _ABS_PATH.sub("…/", head)
-    return f"{e.get('at', '').replace('T', ' ')[:16]}  {e.get('kind', '')}: {head}{sep}{typed}"
+    return f"{e.get('at', '').replace('T', ' ')[:16]} · {e.get('kind', '')}: {head}{sep}{typed}"
 
 
 def _page_title(fig, text: str) -> None:
@@ -2023,7 +2039,7 @@ class _Flow:
             laid = []
             for c, a, b in cells:
                 w = sum(widths[a:b]) + TABLE_GAP * (b - a - 1)
-                txt = _tight(c) if (a in numeric or (b - a > 1 and a in numeric)) else c
+                txt = c
                 one_line = b - a == 1 and a in numeric
                 ls = _wrap(txt, w, size) if not one_line or _width(txt, size) > w else [txt]
                 laid.append((ls, a, b, w))
@@ -2141,10 +2157,10 @@ def _table_layout(head: List[str], rows: list, numeric: set, width: float) -> di
                         spans.append((a, b, _width(c, size), max(_width(w, size) for w in c.split(" ") if w) if c.strip() else 0.0))
                     continue
                 if a in numeric:
-                    word_min[a] = max(word_min[a], _width(_tight(c), size))
+                    word_min[a] = max(word_min[a], _width(c, size))
                 else:
                     longest[a] = max(longest[a], _width(c, size))
-                    word_min[a] = max(word_min[a], max(_width(w, size) for w in c.split(" ") if w) if c.strip() else 0.0)
+                    word_min[a] = max(word_min[a], max(_width(w, size) for w in _words_of(c) if w) if c.strip() else 0.0)
         for i in numeric:                              # (a long figure with its words wraps past a quarter of the page)
             word_min[i] = min(max(word_min[i], 0.06), 0.25 * avail)
             longest[i] = word_min[i]
@@ -2276,8 +2292,8 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     m, r = rec["meas"], rec["results"]
     v = view or {}
     title = _run_title(rec)
-    name = f"{title}  ·  {_run_name(rec, title)}"
-    fl = _Flow(book, f"{title}  ·  {rec['id']}")
+    name = f"{title} · {_run_name(rec, title)}"
+    fl = _Flow(book, f"{title} · {rec['id']}")
     fl.fig = plt.figure(figsize=(PAGE_W, PAGE_H))
     fl.y = 0.955
     width = fl.width
@@ -2298,13 +2314,13 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         fl.y = rule - 0.03
     fl.y = _put(fl.fig, LEFT, fl.y, _wrap(name, width, 14, "bold"), 14, weight="bold") + _line_h(14) - 0.024
     ref = _ref(rec)
-    line = v.get("runLine") or W.minus(rec["created"].replace("T", " ") + "  ·  " + str(r.get("summary") or ""))
+    line = v.get("runLine") or W.minus(rec["created"].replace("T", " ") + " · " + str(r.get("summary") or ""))
     if ref is not None:                                # the measurement, and where the run sits in its recipe run
         place = f"step {int(ref.get('step') or 0) + 1} of “{ref.get('name') or ref.get('id')}”"
         if ref.get("pass") is not None:
             of = ((entry or {}).get("series") or {}).get("of")
             place += f", round {int(ref['pass']) + 1}" + (f" of {of}" if of else "") + (f" at {ref['level']}" if ref.get("level") else "")
-        line = f"{ST.TITLES[m]}  ·  {place} ({ref['run']})  ·  " + line
+        line = f"{ST.TITLES[m]} · {place} ({ref['run']}) · " + line
     fl.lines([line], 8.5, indent="")
     if _answers_text(rec):                             # what was typed at the recipe's step, kept with the run
         fl.lines(["Typed at the step: " + _answers_text(rec)], 8.5)
@@ -2369,7 +2385,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         fl.table(dict(_setup_table(rec, m, v.get("page")), title=""), theme)
     fl.save()
     if sec["harmonics"]:
-        _harmonics_page(book, rec, theme, f"{title}  ·  {rec['id']}")
+        _harmonics_page(book, rec, theme, f"{title} · {rec['id']}")
 
 
 def _harmonics_page(book, rec: dict, theme: str, name: str) -> None:
@@ -2582,7 +2598,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
         v = rec.get("verdict")
         a = _wrap(_run_label(rec), cols[1] - cols[0] - 0.01, 8.5)
         said = ((pages_of or {}).get(rec["id"]) or {}).get("headline") or W.minus(str(rec["results"].get("summary", "")))
-        c = _wrap(said + ("" if v is None else ("  PASS" if v["pass"] else "  FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
+        c = _wrap(said + ("" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
         lines_n = max(len(a), len(c))
         if y - pitch - extra * (lines_n - 1) < BOTTOM:             # the list goes on over the page
             book.save(fig)

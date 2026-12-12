@@ -176,7 +176,7 @@ def test_a_recipe_step_marked_marginal_false_is_graded_pass_or_fail_only(ctl, tm
     res, got = pages(monkeypatch, ctl, "pdf", [a, b], margin_db=40)
     grades = {g["runId"]: g for g in res["grades"]}
     text = " ".join(" ".join(t[2] for texts, _ in got for t in texts).split())
-    assert f"{a} Graded with a margin (Level & distortion)" in text and "MARGINAL passes by" in text
+    assert f"{a} · Graded with a margin (Level & distortion)" in text and "MARGINAL passes by" in text
     assert "PASS by" in text and "(its recipe step grades pass or fail only)" in text
     assert grades[a]["grade"] == "marginal" and grades[b]["grade"] == "pass" and grades[b]["marginalOff"], grades      # THD+N about −100 dB
     assert ctl.results("thd")["runId"] == b and ctl.results("thd")["verdict"]["marginalOff"] is True      # the page, on show
@@ -194,9 +194,9 @@ def test_a_recipe_step_marked_marginal_false_is_graded_pass_or_fail_only(ctl, tm
 def test_the_grade_line_and_the_verdict_say_their_units(ctl):
     g = RP.grade("thd", {"metric": "THD+N", "limit": -40.0, "values": {"L": -115.04, "R": -115.12}, "pass": True})
     line = RP._grade_line(dict(g, runId="r0001", measurement="thd"))
-    assert "THD+N L −115.0 / R −115.1 dB, limit −40 dB  ·  PASS by 75.0 dB" in line
+    assert "THD+N L −115.0 / R −115.1 dB, limit −40 dB · PASS by 75.0 dB" in line
     f = RP.grade("fr", {"metric": "Deviation from 1 kHz", "limit": 0.5, "values": {"L": 0.0068}, "pass": True})
-    assert "limit ±0.5 dB  ·  PASS: 1 % of the tolerance used" in RP._grade_line(dict(f, runId="r0002", measurement="fr"))
+    assert "limit ±0.5 dB · PASS: 1 % of the tolerance used" in RP._grade_line(dict(f, runId="r0002", measurement="fr"))
     v = {"metric": "THD+N", "limit": -40.0, "values": {"L": -100.0}, "pass": True}
     assert RP._verdict_words("thd", v) == "THD+N limit −40 dB" and RP._verdict_words("thd", v, "≤") == "THD+N ≤ −40 dB"
     assert RP._verdict_words("fr", {"metric": "Deviation from 1 kHz", "limit": 0.5}) == "Deviation from 1 kHz limit ±0.5 dB"
@@ -468,20 +468,20 @@ def test_a_report_groups_runs_under_their_recipe_run_and_lists_a_round_that_coul
     # the contents: each recipe run, its runs under it; the series, its rounds that kept runs, theirs under them
     contents = next(texts for texts, _ in got if any(t[2] == "Contents" for t in texts))
     entries = [t[2].strip() for t in contents if t[5] != "right" and t[2] != "Contents"]
-    assert entries[1] == f"“Report levels amp” · at 0.5 W · {q1}" and entries[2].startswith("Gain and distortion at 0.5 W  ·  r0001")
+    assert entries[1] == f"“Report levels amp” · at 0.5 W · {q1}" and entries[2].startswith("Gain and distortion at 0.5 W · r0001")
     k = entries.index(f"“Report levels amp” at each entry of “Measurement level” in turn · {x['series']}")
-    assert entries[k + 1] == f"Round 1 of 3 · at 0.5 W · {r1}" and entries[k + 2].startswith("Gain and distortion at 0.5 W  ·  ")
+    assert entries[k + 1] == f"Round 1 of 3 · at 0.5 W · {r1}" and entries[k + 2].startswith("Gain and distortion at 0.5 W · ")
     assert f"Round 2 of 3 · at 1 W · {r2}" in entries and not any(e.startswith("Round 3 of 3") for e in entries)   # no runs, no page
     # a round's first run page: its recipe run's heading over the run's own title, the step's, the measurement under it
     for texts, _ in got:
         tops = [t for t in texts if t[3] == 14]
-        if tops and tops[0][2].startswith("Gain and distortion at 1 W  ·  "):
+        if tops and tops[0][2].startswith("Gain and distortion at 1 W · "):
             band = [t[2] for t in texts if t[3] in (11, 8.5) and t[1] > tops[0][1]]
             e = x["rr"][r2]
             assert band[:2] == ["“Report levels amp” · round 2 of 3 · at 1 W",
                                 f"{r2} · started {e['started'][:16].replace('T', ' ')} · ran through, {e['passed']} passed, {e['failed']} failed"]
             sub = " ".join(t[2] for t in texts if t[3] == 8.5 and t[1] < tops[0][1])
-            assert sub.startswith(f"Level & distortion  ·  step 1 of “Report levels amp”, round 2 of 3 at 1 W ({r2})"), sub
+            assert sub.startswith(f"Level & distortion · step 1 of “Report levels amp”, round 2 of 3 at 1 W ({r2})"), sub
             break
     else:
         raise AssertionError("no page for round 2's first run")
@@ -712,7 +712,7 @@ def test_the_summary_lists_the_runs_not_from_a_recipe_once_after_the_recipe_runs
     k = words.index("Runs not from a recipe")
     assert any(w.startswith(f"“One look” · {q}:") for w in words[:k])
     end = next(i for i, w in enumerate(words) if w.startswith("Against the limits"))
-    assert [w.split()[0] for w in words[k + 1:end] if re.match(r"r\d{4}  ", w)] == [a, b]
+    assert [w.split()[0] for w in words[k + 1:end] if re.match(r"r\d{4} · ", w)] == [a, b]
 
 
 # -- a series at a glance ----------------------------------------------------------------------------------------------------
@@ -728,7 +728,7 @@ def test_a_series_report_opens_with_each_step_at_each_level(ctl, monkeypatch):
     table = got[k][0]
     words = [t[2].replace("\u00a0", " ") for t in table]                  # a number kept with its unit: a no-break space
     series_page = next(i for i, (texts, _) in enumerate(got) if any(t[2].startswith("3 rounds, 2 ran through") for t in texts))
-    first_run = next(i for i, (texts, _) in enumerate(got) if any(t[2].startswith("Gain and distortion at 1 W  ·  ") and t[3] == 14 for t in texts))
+    first_run = next(i for i, (texts, _) in enumerate(got) if any(t[2].startswith("Gain and distortion at 1 W · ") and t[3] == 14 for t in texts))
     assert k < series_page < first_run                                     # the table first, then the rounds, then their runs
     assert " ".join(w for w in words if w and table[words.index(w)][3] in (14, 11)).startswith("“Report levels amp” at each entry")
     heads = [t for t in table if t[3] == 7.5]
@@ -903,7 +903,7 @@ def test_a_series_cell_says_where_its_grade_came_from_and_a_curve_s_fail_says_ho
     assert line.endswith("FAIL: the limit curve by 0.80 dB at 20 kHz; 4 % of its own tolerance used"), line
     both = fr(0.8, 0.5, out, False)
     assert RP._cell_grade(both, 3.0) == "FAIL (also the limit curve)"
-    assert RP._grade_line(dict(both, runId="r0004", measurement="fr")).endswith("FAIL by 0.3 dB  (failed: the limit curve by 0.80 dB at 20 kHz)")
+    assert RP._grade_line(dict(both, runId="r0004", measurement="fr")).endswith("FAIL by 0.3 dB (failed: the limit curve by 0.80 dB at 20 kHz)")
     close = {"name": "±0.5 dB", "pass": True, "channels": {"L": {"pass": True, "by": 0.08, "at": 20000.0, "used": 0.83}}}
     assert RP._cell_grade(fr(0.1, 3.0, close, True), 3.0) == "MARGINAL (the limit curve, 83 % used)"
     assert RP._cell_grade(fr(2.5, 3.0, close, True), 3.0) == "MARGINAL (also the limit curve, 83 % used)"
@@ -928,7 +928,7 @@ def test_a_heading_never_sits_alone_at_a_page_s_foot():
             RP.plt.close(fig)
     for n in range(28, 40):
         book = Book()
-        RP._text_page(book, [f"line {k}" for k in range(n)] + ["**Against the limits: 1 pass", "r0001  THD+N  ·  PASS"], "Summary")
+        RP._text_page(book, [f"line {k}" for k in range(n)] + ["**Against the limits: 1 pass", "r0001  THD+N · PASS"], "Summary")
         assert all(p[-1] != "Against the limits: 1 pass" for p in book.pages), n
         assert sum("Against the limits: 1 pass" in p for p in book.pages) == 1
 

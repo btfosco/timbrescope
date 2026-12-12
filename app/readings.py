@@ -1495,11 +1495,14 @@ def _csv_checks(view: dict) -> List[List[str]]:
     if pg is None:
         return []
     t = pg.p.get("checkTable") or {}
-    found = {x.get("id"): x.get("found") for x in (pg.p.get("summary") or {}).get("rows") or []}
+    summary = {x.get("id"): x for x in (pg.p.get("summary") or {}).get("rows") or []}
     rows: List[List[str]] = []
     for r in t.get("run") or []:
-        extra, why = pg.run_check_said(r)
-        detail = "; ".join(x for x in (("found " + pg.w.named(found[r["id"]])) if found.get(r.get("id")) else "", extra, why) if x)
+        s = summary.get(r.get("id"))
+        if s is not None:                              # the DAC check page: what it found and why, as its table says them
+            detail = "; ".join(x for x in (("found " + pg.w.named(s["found"])) if s.get("found") else "", pg.w.named(s.get("why") or "")) if x)
+        else:
+            detail = "; ".join(x for x in pg.run_check_said(r) if x)
         rows.append([str(r.get("name") or ""), str(r.get("labelWord") or ""), detail, ""])
     cols = {c.get("id"): str(c.get("name") or "") for c in t.get("columns") or []}
     for r in t.get("tone") or []:

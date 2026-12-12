@@ -125,6 +125,9 @@ class Page:
         sess = (rec.get("settings") or {}).get("session") or {}
         self.w = SH.Words(meas, self.p, [rec.get("name"), rec.get("note"), sess.get("device"), sess.get("name")])
         self.tabled = self.p.get("kind") in ("sweep", "tables")
+        # a record's words on the DAC check page, as that page says them (app.present_check), before the shared passes
+        from . import present_check as PC
+        self.rec_words = PC._rec_words if meas == "dac" else (lambda t: t)
         self.dac_only = meas in ("nmod", "oob", "lowlevel", "jtest", "dac")
 
     # -- small words ----------------------------------------------------------------------------------------------------
@@ -429,6 +432,10 @@ class Page:
                 out.append(self.page_table(t))
         elif self.p.get("kind") == "sweep":
             out.append(self.steps_table())
+        if self.p.get("source") != "dac" and not self.tabled:
+            rest = self.rest_table()
+            if rest is not None:
+                out.append(rest)
         if self.p.get("source") == "dac" and self.p.get("record"):
             shared = [f"{self.w.shown(x.get('text'))} ({x.get('count')} readings)" for x in self.p.get("recordShared") or []]
             recs = self.record_tables(self.p.get("record") or [], self.p.get("recordShared") or [])
@@ -438,6 +445,35 @@ class Page:
                 recs[0]["group"] = title
             out += recs
         return out
+
+    # the readings of an analogue Level & distortion run that the window gives in its cards' detail and Every reading's
+    # tiles but no figure of its presentation stands for: kept in a table of their own, in the page's words, so nothing
+    # the run read is lost from the report or the CSV (a figure's own rows are its figure's, never said twice)
+    _FIGURED = {"Level", "Gain", "THD", "THD+N", "SNR", "SINAD", "ENOB", "Polarity", "Crest factor", "Wideband RMS",
+                "Noise alone", "THD+N as a level", "THD+N is made of: distortion", "The input clipped"}
+    _FIGURED_LEAD = ("Output power", "Noise density at", "Channel match", "Crosstalk", "THD, even", "THD, odd", "THD, H",
+                     "Peaks, positive over negative", "in ")
+
+    def rest_table(self) -> Optional[Dict[str, Any]]:
+        from .readings import readings_rows
+        try:
+            rows = readings_rows(self.m, self.rec.get("results") or {}, (self.rec.get("settings") or {}).get(self.m))
+        except Exception:                              # noqa: BLE001  (a result its rows cannot be read from)
+            return None
+        keep = []
+        for r in rows:
+            name = _s(r[0]).strip()
+            if name in self._FIGURED or name.startswith(self._FIGURED_LEAD) or len(r) < 2:
+                continue
+            cells = [FG.signed_levels(self.w.shown(x).replace("-", "−") if re.match(r"^-\d", _s(x)) else self.w.shown(x)) for x in r[1:3]]
+            keep.append([("  " if _s(r[0]).startswith(" ") else "") + self.w.shown(name)] +
+                        ([span(cells[0], 2)] if len(cells) > 1 and cells[1] == "" else cells))
+        if not keep:
+            return None
+        two = [r for r in keep if len(r) == 3]
+        numeric = [i for i in (1, 2) if two and all(not text(r[i]).strip() or is_figure(text(r[i]).strip()) for r in two)]
+        return table("The run's other readings", ["Reading", "L", "R"], keep, numeric=numeric, kind="record",
+                     before=["What the cards' detail shows beside the figures above."])
 
     def figure_tables(self) -> List[Dict[str, Any]]:
         figs = sorted(self.p.get("figures") or [], key=lambda f: f.get("order") or 0)
@@ -676,8 +712,9 @@ class Page:
                 if i < len(more) and more[i]:
                     rows2.append(["    " + more[i]])
             rows = rows2
-        words = [self.w.said(w) for w in ([ev.get("words")] if isinstance(ev.get("words"), str) else ev.get("words") or []) if w]
-        stored = [self.w.said(w) for w in ev.get("stored") or [] if w]
+        listed = lambda v: [v] if isinstance(v, str) else list(v or [])      # noqa: E731  (present.js [].concat(...))
+        words = [self.w.said(w) for w in listed(ev.get("words")) if w]
+        stored = [self.w.said(w) for w in listed(ev.get("stored")) if w]
         if stored:
             words.append("The words this run kept: " + " ".join(stored))
         out = []
