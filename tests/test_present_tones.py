@@ -112,8 +112,8 @@ def test_the_csv_adds_the_tone_on_show_and_keeps_the_whole_run(ctl):
     rid = ctl.current["thd"]
     whole = ctl.run_csv(rid, "measured")
     one = ctl.run_csv(rid, "measured", "t60")
-    assert "the spectrum on show" not in whole
-    assert one.startswith(whole.rstrip("\r\n")[:2000]) and "the spectrum on show,−60 dBFS,\"drawn from the raw capture" in one
+    assert "the spectrum shown" not in whole
+    assert one.startswith(whole.rstrip("\r\n")[:2000]) and "the spectrum shown,−60 dBFS,\"drawn from the raw capture" in one
 
 
 def test_the_report_draws_the_default_tone_the_tone_on_screen_or_every_tone(ctl, monkeypatch):
@@ -185,7 +185,7 @@ def test_a_picture_and_a_report_are_drawn_from_the_selection_they_are_given(ctl)
     sel = {"thd": {"runId": rid, "view": "spectrum", "stimulus": "t60", "kept": True, "fitted": False, "analysis": "as measured"}}
     r = make_report(ctl, "csv", [rid], analysis="now", tones="shown", selection=sel)
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    rows = [x for x in csv.reader(io.StringIO(text)) if x[:1] == ["the spectrum on show"]]
+    rows = [x for x in csv.reader(io.StringIO(text)) if x[:1] == ["the spectrum shown"]]
     assert rows and rows[0][1] == "−60 dBFS" and "remainder floor and fitted lines" in rows[0][2]
 
 
@@ -229,12 +229,12 @@ def test_a_report_takes_the_screen_s_kept_choice_at_any_tone_setting_and_a_view_
     rid = ctl.current["thd"]
     sel = {"thd": {"runId": rid, "view": "spectrum", "stimulus": "t60", "kept": True, "fitted": False, "analysis": "as measured"}}
     r = make_report(ctl, "csv", [rid], analysis="now", tones="default", selection=sel)
-    on = [x for x in csv.reader(io.StringIO(Path(r["files"][0]).read_text(encoding="utf-8"))) if x[:1] == ["the spectrum on show"]]
+    on = [x for x in csv.reader(io.StringIO(Path(r["files"][0]).read_text(encoding="utf-8"))) if x[:1] == ["the spectrum shown"]]
     assert on and "remainder floor and fitted lines" in on[0][2]               # kept, at the default tone
     checks = dict(sel["thd"], view="checks", stimulus=None, kept=False)
     r = make_report(ctl, "csv", [rid], analysis="now", tones="shown", selection={"thd": checks})
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    assert "the spectrum on show" not in text and "the graph on show" not in text
+    assert "the spectrum shown" not in text and "the graph shown" not in text
 
 
 def test_a_picture_draws_only_the_channels_the_window_shows():

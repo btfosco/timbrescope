@@ -179,8 +179,7 @@ def test_only_crosstalk_rows_carry_a_direction_and_the_csv_keeps_l_and_r(tmp_pat
     f = tmp_path / "x.csv"
     RD.write_csv(f, "xtalk", r)
     rows = list(csv.reader(f.open(encoding="utf-8")))
-    assert ["reading", "L", "R"] in rows
-    at = rows.index(["reading", "L", "R"])
+    at = next(i for i, x in enumerate(rows) if x[:3] == ["reading", "L", "R"])      # (two columns after them since 0.20.0)
     assert rows[at - 1] == [], rows[at - 1]            # the table starts after the blank row, as it always did
     assert any("R→L" in " ".join(x) for x in rows[:at])
     assert not hasattr(RP, "reading_heads") or RP.reading_heads("xtalk", r["results"])[1] == "L"

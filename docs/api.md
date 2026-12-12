@@ -2730,7 +2730,8 @@ below say, measurement by measurement, what is in it and which settings shape it
     cell's words are as the window writes them: a level signed ("+0.9 dBV"), nought unsigned, the minus sign U+2212 (an
     analogue run's rows had "-1.1 dBV"), the two channels of one reading to one place; a figure of both channels, a
     difference (R−L) or a count under L, R empty, as before. An analogue crosstalk figure is named "(L: L→R, R: R→L)"; a
-    DAC's crosstalk readings stay by the channel that heard them, as the `crosstalk readings` row says.
+    DAC's crosstalk readings stay by the channel that heard them, as the `crosstalk readings` row says (its figures
+    named "(L: R→L, R: L→R)").
   - After it, each of the page's own tables a block: a row `table, <its title>`, the words said once above it as rows
     `note, …`, its head (a group over the head said in each column's head: "THD+N L"), a row a record, as the window
     draws it: a sweep's steps ("Every step"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a

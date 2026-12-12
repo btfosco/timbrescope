@@ -1864,6 +1864,13 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
     """render_png's figure, drawn and laid out, not yet saved (the caller closes it)."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
+    if axes and m in ("thd", "noise") and not is_generic(results) and (view or default_view(m, settings)) in ("spectrum", "bands"):
+        # the window's axes are handed over in the dBV the data is in, their words in the page's units less the external
+        # gain (graph.js pictureAxes): the trace drawn in dBV under them, an overlay moved by its own gain less the run's
+        g = settings.get(m) or {}
+        main_eg = float(g.get("extGain") or 0.0)
+        settings = dict(settings, **{m: dict(g, units="dBV", extGain=0.0)})
+        overlays = [(o[0], o[1], float(o[2]) - main_eg if len(o) > 2 and o[2] is not None else None) for o in overlays or []] or overlays
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)

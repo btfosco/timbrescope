@@ -1443,6 +1443,7 @@ def every_rows(view: dict) -> List[List[str]]:
     how it stands, table] (a figure of both channels under L, R empty; what is said once of many readings a row of its
     own; a crosstalk reading of a DAC by the channel that heard it, as the line above the table says)."""
     rows: List[List[str]] = []
+    dac = (getattr(view.get("page"), "p", None) or {}).get("source") == "dac"
     for t in view.get("every") or []:
         head = t.get("head") or []
         if t.get("kind") == "figures":
@@ -1452,7 +1453,9 @@ def every_rows(view: dict) -> List[List[str]]:
                 cells = _csv_cells(r, len(head))
                 vals = cells[1:1 + n] + [""] * (2 - n) if n <= 2 else cells[1:3]
                 how = "; ".join(x for x in cells[1 + n:] if x)
-                name = cells[0] + (" (L: L→R, R: R→L)" if way else "")
+                if way and dac and not isinstance(r[1] if len(r) > 1 else None, dict):
+                    vals = [vals[1], vals[0]]          # (a DAC's: by the channel that heard it, as the line above says)
+                name = cells[0] + ((" (L: R→L, R: L→R)" if dac else " (L: L→R, R: R→L)") if way else "")
                 rows.append([name, vals[0], vals[1], how, t.get("title") or ""])
         elif t.get("kind") == "record":
             for x in t.get("before") or []:

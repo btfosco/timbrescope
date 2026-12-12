@@ -99,7 +99,7 @@ def test_the_csv_names_each_column_by_its_direction(make, tmp_path):
     head = next(x for x in rows if x and x[0] == "reading")
     if r["results"].get("generic"):
         # (changed on purpose: the readings keep L and R, as every run's; the direction said on a line above them)
-        assert head[1:] == ["L", "R"] and any("L is R→L" in " ".join(x) for x in rows[: rows.index(head)])
+        assert head[1:3] == ["L", "R"] and any("L is R→L" in " ".join(x) for x in rows[: rows.index(head)])
         cross = next(x for x in rows if x and x[0].startswith("Crosstalk"))
         assert round(_num(cross[1])) == RL_DB and round(_num(cross[2])) == LR_DB, cross
     else:

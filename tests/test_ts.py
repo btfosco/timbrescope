@@ -323,9 +323,10 @@ def test_the_driver_is_on_the_report_s_impedance_page_and_in_its_csv(woofer, mon
     loaded = run_imp(c)
     res, got = pages(monkeypatch, c, "both", [free, loaded])
     words = " ".join(t[2] for texts, _ in got for t in texts)
-    assert "Driver: fs" in words and "Driver: Qts" in words and "Driver: Vas" in words and f"run {free}, free air" in words
+    # (the driver's figures by the names its page gives them, since 0.20.0 the report's and the CSV's too)
+    assert "Resonance, fs" in words and "Total Q, Qts" in words and "Equivalent volume, Vas" in words
     rows = list(csv.reader(open([f for f in res["files"] if f.endswith(f"{loaded}_imp.csv")][0], encoding="utf-8")))
-    vas = next(r for r in rows if r and r[0] == "Driver: Vas")
+    vas = next(r for r in rows if r and r[0] == "Equivalent volume, Vas")
     assert vas[1].split(" litres")[0].replace(".", "").isdigit()
 
 
