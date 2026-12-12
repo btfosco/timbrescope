@@ -5181,7 +5181,7 @@ open, whatever a script does shows there as it happens, without a click:
 
 | A script | The window |
 | --- | --- |
-| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" box at the head of the settings column, and the column's changed rows and their count follow |
+| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" box at the head of the settings, and the changed rows and the card that counts them follow |
 | confirms or withdraws the hookup | the hookup chip, and Check in the bar |
 | starts a run, a repeat, a sequence, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar, and draws a sweep's curve point by point as it is measured; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
 | a job waits for the bench | the waiting banner with what to do, and Continue (either side may answer) |
@@ -5234,7 +5234,8 @@ when none answered), and the command `looks` asks for that alone.
 tiles: [...] (a presentation page's: its cards' figure ids), tilesOff: [...], sort (a step table's: `{"steps-tvf": {column,
 descending}}`, its column by index), plotHeight, find, graph: {kind, title, view, xUnit, yUnit, x: [lo, hi], y: [lo,
 hi], log, zoomed, markers: [...], marker}, cursor: {x, readings: [...]}, pins: [{x, readings}]}`. `layout` is `A`, `B`,
-`C` or `D` (Graph first), as the commands above set it. `readings` are the lines the window shows beside the cursor, as
+`C` or `D` (Graph first), as the commands above set it. `plotHeight` is the height drawn: with the graph first it
+can be less than the height stored (`plot-height`). `readings` are the lines the window shows beside the cursor, as
 text. These are the window's own: they are not saved with the project,
 and another window (or none) has others. For numbers to compute with, use the results (`GET /results/{m}`,
 `/spectrum`): the cursor reads the same arrays.
