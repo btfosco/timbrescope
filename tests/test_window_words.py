@@ -887,6 +887,7 @@ STOPS_WANTED = {"wa": ("zout", "cmrr"), "wc": ("characterisation",), "wd": ("cha
 # the words shown only while something is read, each held so that they are on the page when the guard reads it: a DAC
 # tone's spectrum while its raw capture is read (the window's state saying that read is at work, as a stop is said by a
 # job: see words_guard.js) and a run's results asked for and not yet come (the window's request held, tests/settle.js).
+# The raw capture's words are held in the window's state, never by a read: a run's spectra once read are kept.
 RESULTS_READ = "a run's results being read"
 RAW_READ = "a DAC tone's spectrum while its raw capture is read"
 
@@ -915,8 +916,9 @@ def guard_collect(tmp, kind: str) -> list:
             pages = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.page)",
                           [{"eval": "Array.prototype.map.call(document.querySelectorAll('#nav [data-act=nav][data-page]'), function (b) { return b.getAttribute('data-page'); }).filter(function (p, i, a) { return a.indexOf(p) === i; })"}])[0]
             assert len([p for p in pages if p in ("thd", "dac", "fr")]) == 3, pages
-            out += [dict(g, kind=kind, project="the project") for g in _loading_read(b, srv.url + "/", runs, sizes)]
             out += [dict(g, kind=kind, project="the project") for g in _guard_read(b, srv.url + "/", _guard_states(runs, prompts, pages, False, kind), sizes)]
+            # (last of the project's states: what they open never changes where the others start)
+            out += [dict(g, kind=kind, project="the project") for g in _loading_read(b, srv.url + "/", runs, sizes)]
             ctl.open_project(empty)
             out += [dict(g, kind=kind, project="nothing run yet") for g in _guard_read(b, srv.url + "/", _guard_states({}, [], pages, True), sizes)]
         finally:
