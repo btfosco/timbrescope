@@ -2707,6 +2707,66 @@ below say, measurement by measurement, what is in it and which settings shape it
   and why), its `alt` the same level in dBV; clipped, a bound in every unit, and against a left level itself clipped a
   dash. A one-channel maximum search's `steps` table has no columns for the channel not played, its title naming the
   one that played.
+  Since 0.20.0 the report (PDF) and a run's CSV (`GET /runs/{id}/data.csv`, a report's) say what the run's page in the
+  window says: each is made from the run's presentation as the window gets it (the same `present`, its inputs taken
+  where the window's are, `Controller.present_of`) and its words put through the window's own word passes (app/shown.py,
+  the twin of present.js's `P.public`, `P.plain` and `P.named`, held equal string for string by tests/test_shown.py):
+  no clause number, no internal code or key (L1, L2, K1, a part's code), every part named by the stimulus it played. The
+  JSON a program reads is unchanged; what a run stores is unchanged; every number of the CSV is as it was (block by
+  block, held by tests/test_stored_as_main.py). What changed in the CSV, for the programs that read it:
+  - The details at its head keep their keys and values; each of the run's notices is a row `notice`, its words the
+    page's (none on the DAC check page, whose failed checks are its table's rows). `crosstalk readings` stays.
+  - The readings table is "Every reading" as the window opens it, one record a row. Its head is `reading, L, R, how it
+    stands, table`: the first three as before, two added. A page of steps or tables (and an analogue Level & distortion
+    run) gives its figures a row each (`table` "The figures"; `how it stands` where it was read, its standing and why);
+    an analogue Level & distortion run then the readings no figure stands for (`table` "The run's other readings":
+    output volts, fundamental, the peaks, the shares of THD+N, phase, …); a DAC run its readings procedure by procedure
+    (`table` the section's title, "Headline readings", "THD+N", …), what many readings share said once in rows of its own
+    (`table` "Applies to several readings", the reading the shared words with the count, "(12 readings)") and left out
+    of each of them (the old table repeated "  departs from" under every reading). A row's name is the page's ("THD+N
+    (by the method of AES17)", "Spectrum floor, the maximum usable level tone", "Noise, unweighted, RMS"), no longer the
+    stored label ("THD+N (by the method of AES17 6.3.1)", "Noise (band, weighting)"): a program that found a row by its
+    stored label finds it by the page's name now, or reads the readings at full precision, whose `key` is unchanged. A
+    cell's words are as the window writes them: a level signed ("+0.9 dBV"), nought unsigned, the minus sign U+2212 (an
+    analogue run's rows had "-1.1 dBV"), the two channels of one reading to one place; a figure of both channels, a
+    difference (R−L) or a count under L, R empty, as before. An analogue crosstalk figure is named "(L: L→R, R: R→L)"; a
+    DAC's crosstalk readings stay by the channel that heard them, as the `crosstalk readings` row says.
+  - After it, each of the page's own tables a block: a row `table, <its title>`, the words said once above it as rows
+    `note, …`, its head (a group over the head said in each column's head: "THD+N L"), a row a record, as the window
+    draws it: a sweep's steps ("Every step"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a
+    DAC run's tables. The numeric step tables of an analogue sweep, maximum search and the rest stay as they were.
+  - The checks: one block `check, word, detail, at` (`at` added) for every run, analogue too: each check of the whole
+    run a row (its page name, its result's word, where and why; on the DAC check page what it found and why), each check
+    made tone by tone or step by step a row a tone or step (`at` its name). A DAC run's block had the stored names
+    ("continuity", "K1 …") and its records run together in one cell; each check's evidence is now a block of its own:
+    `evidence, <name — result>`, its why, what it compared and what to do as rows `note, …`, its head, a record a row
+    (a record's whole finding a row `, <words>` under it), its own words as `note` rows.
+  - A DAC run's readings at full precision keep their columns and every number; `procedure`, `key` and `channel` stay
+    the ids a program finds a reading by; `label`, `reason`, `standing` (the window's word: "between" where it said
+    "interval", "a bound" for "bound"), `named`, `departures` and `notes` are in the page's words (on the DAC check page
+    with its own: "less the gain in dB(V/FS): the compression at full scale"). The `note` rows after it likewise. A
+    series' label and its axes' units are in the page's words ("dB from the maximum usable level", no longer "dB re L1");
+    its `view`, `channel` and `role` are unchanged. The spectrum on show at one tone is headed `the spectrum shown` (it
+    was `the spectrum on show`), another view `the graph shown, <view>`.
+  - Runs side by side (`GET /compare/{m}?format=csv`, `POST /compare/{m}/save`): the same heads; each reading's name and
+    each run's cell in the page's words (the run on show's page, `P.named` over `P.public`, as the window's table says
+    them), a DAC crosstalk reading named with its direction; the changes as before. `GET /compare/{m}` (JSON) unchanged.
+  The report: a report of one run of its own has no cover page; the report's own lines (its title, the project, the
+  device, the operator, the notes, the analyzer, when and by which version it was made, its grade against the limits)
+  head the run's first page, which carries what the window's first screen carries: the run line, its notices (a flag,
+  the head of its notice, said once), the DAC check page's verdict and table, the cards (each channel's figure, how it
+  stands and why, the limit's grade), what was not measured, the checks a line each and the first graph. Then the other
+  views, "Every reading" as above, the checks' evidence, the DAC as the run played it, and the record of the setup (a
+  row a setting). A report of several runs keeps its summary page, each run named with its lines as the history strip
+  names them and its flags in the page's words. Every table is aligned: its head over its columns, figures to the right
+  with L and R side by side, words to the left wrapping in their column, a figure never parted from its unit, never
+  wider than the page, a row kept whole on one page where a page holds it, the head drawn again on the next page; a row
+  taller than a page goes on over the next, marked "(continued)". The DAC check page's Graph setting "Checks" (the window
+  draws nothing for it and shows the page's first view) draws that first view; a spectrum and its bands are drawn in the
+  page's Display units less the external gain the run is drawn with (a picture too, `POST /export/png`), an overlay
+  with its own run's external gain (`extGainShown`, as the window's), a DAC sweep's overlays at the channel on show; a
+  level on a graph (an axis of levels, its title, legend and notes) carries its sign. The report's separators are " · "
+  (they were two spaces each side).
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
   through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same
@@ -4694,8 +4754,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   (`clipped`, `unsettled`, `stopped`, `loopback`, `missing` (a stepped sweep's points left out), `no-signal` (crosstalk: a driven input that
   heard no tone), `check`), and for a tone `no-signal` (a played channel under −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
-- A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
-  reading, then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
+- A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details and notices,
+  every reading as the window's "Every reading" gives it, its page's tables, its checks and their evidence (since
+  0.20.0, in the page's words: see "Since 0.20.0" under Results), then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
   the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
   as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
   (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped
