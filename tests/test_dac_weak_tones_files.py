@@ -1,8 +1,9 @@
 """Parts too weak to time the DAC's clock by their own lines, on the test-file route: every PCM part not planned between
-pilots that plays under -40 dBFS (app.dacsource.CLOSING_PILOT_UNDER_DBFS) has its file end with a closing pilot, so the
-header's pilot and that one time it where its own lines can't (the low-level noise modulation's tones, Level &
-distortion's part 90 dB down, the gain linearity's lowest steps); where they can, the closing pilot is not waited for
-when this computer plays. A part above that level has the bytes main wrote.
+pilots whose lines the clock is timed by are under -40 dBFS, or that has none (dac.sink.files.weak_tone), has its file
+end with a closing pilot where this computer plays the files, so the header's pilot and that one time it where its own
+lines can't (the low-level noise modulation's tones, Level & distortion's part 90 dB down, the gain linearity's lowest
+steps, the toggles and offset tones); where they can, the closing pilot is not waited for. Every other part, and every
+file the person plays, has the bytes main wrote.
 
 The route and the simulated analyzer are tests/test_dac_settle_files.py's. The values main gave were taken from version
 0.19.1's source, unchanged; the figures and tolerances are this file's own."""
@@ -21,7 +22,7 @@ from app import dacsource as DS
 from app import settings as ST
 from dac.sink.files import write_set
 
-from test_dac_settle_files import WAIT, _Run, _digest, _native_dir, _settings  # noqa: F401
+from test_dac_settle_files import WAIT, _Run, _digest, _native_dir, _settings, fingerprint  # noqa: F401
 
 
 # ------------------------------------------------------------------------------------------------ noise modulation
@@ -119,25 +120,67 @@ MAIN_NMOD_READ_DB = [-40.0]
 
 # ------------------------------------------------------------------------------------------------ the one rule
 
-def _written(tmp_path, meas):
+MEAS = ("dac", "nmod", "oob", "lowlevel", "jtest", "thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")
+# main's file of every part of every DAC measurement's plans (PCM 48 kHz 24-bit, readings of 0.3 s; Noise modulation
+# both kinds, every part of out-of-band and low-level): [its fileDigest's first 16 hex digits, frames, closingPilotAt],
+# from version 0.19.1's source by app.dacsource._write_files
+MAIN_FILES = json.loads((Path(__file__).resolve().parent / "fixtures" / "settle" / "main_files.json").read_text())
+
+
+def _files(tmp_path, meas, player):
     s = ST.defaults()
-    s["dac"].update(source="Test files", format="PCM", rate=48000, bits=24, readS=0.3, settleS=0)
-    return {e.name: e for e in write_set(tmp_path / meas, DS.plans(meas, s)).files}
+    s["dac"].update(source="Test files", player=player, format="PCM", rate=48000, bits=24, readS=0.3, settleS=0)
+    if meas == "nmod":
+        s["nmod"]["what"] = "Both"
+    if meas in ("oob", "lowlevel"):
+        s[meas]["what"] = "All"
+    ps = DS.plans(meas, s)
+    _, written = DS._write_files(tmp_path / meas, DS.dac_settings(s), ps, None)
+    return [(p, e, sent) for p, (e, sent) in zip(ps, written)]
 
 
-@pytest.mark.parametrize("meas", ("thd", "tvl"))
-def test_every_part_under_the_level_gets_a_closing_pilot_and_every_other_has_main_s_bytes(tmp_path, meas):
-    files = _written(tmp_path, meas)
-    for name, e in files.items():
-        level = (e.spec or {}).get("level")
-        if name in MAIN_STRONG[meas]:
-            assert e.file_digest == MAIN_STRONG[meas][name], name          # (a part between pilots had its own)
-        elif level is not None and level < DS.CLOSING_PILOT_UNDER_DBFS:
-            assert e.closing_pilot_at is not None, name
-    assert files["t90" if meas == "thd" else "lin:-100"].closing_pilot_at is not None
-    if meas == "thd":
-        # (t60 keeps its longer reading and gains the flag: its plan is rebuilt with the reading's length)
-        assert files["t60"].closing_pilot_at is not None and files["t60"].seconds == 2.0
+def _timing_db(sent):
+    """The strongest of the lines the clock fit times by, dBFS (a sine's level), or None for a signal with none."""
+    from dac.clock.fit import NOT_SENT_ROLES
+    amps = [abs(ln.amp) for ln in sent.lines or () if ln.role not in NOT_SENT_ROLES and ln.amp]
+    return 20 * np.log10(max(amps)) if amps else None
+
+
+@pytest.mark.parametrize("meas", MEAS)
+def test_with_the_person_playing_every_file_is_main_s(tmp_path, meas):
+    got = {e.name: [e.file_digest[7:23], e.frames, e.closing_pilot_at] for _, e, _ in _files(tmp_path, meas,
+                                                                                               "I play them")}
+    assert got == MAIN_FILES[meas]
+
+
+@pytest.mark.parametrize("meas", MEAS)
+def test_with_this_computer_playing_every_part_too_weak_to_time_itself_has_one_closing_pilot(tmp_path, meas):
+    from dac.files import header as H
+    weak_seen = 0
+    for plan, e, sent in _files(tmp_path, meas, "This computer"):
+        db = _timing_db(sent)
+        weak = db is None or db < -40.0
+        main = MAIN_FILES[meas][e.name]
+        if plan.pilots or not weak:
+            # a part between pilots, or one at or above -40 dBFS by the lines it is timed by: main's bytes
+            assert [e.file_digest[7:23], e.frames, e.closing_pilot_at] == main, (e.name, db)
+        else:
+            weak_seen += 1
+            assert main[2] is None and e.closing_pilot_at is not None, (e.name, db)
+            # one closing pilot, no more: the header, the signal, the header's idle and its pilot
+            closing = int(round(H.IDLE_S * 48000)) + int(round(H.PILOT_S * 48000))
+            assert e.frames == e.header_frames + e.signal_frames + closing, e.name
+            assert e.closing_pilot_at == e.header_frames + e.signal_frames + int(round(H.IDLE_S * 48000))
+    if meas in ("nmod", "thd", "tvl", "lowlevel"):
+        assert weak_seen, meas                       # (the parts this was for are among them)
+
+
+def test_with_the_person_playing_a_weak_part_is_read_as_on_main(tmp_path):
+    s = _settings(WAIT, 48000, readS=0.3, player="I play them")
+    by = {p.name: p for m in ("thd", "tvl") for p in DS.plans(m, s)}
+    run = _Run(tmp_path, "tvl", WAIT, [by["t90"], by["lin:-100"]], fs=48000, coupled=False, analyse=False,
+               person=True, player="I play them", readS=0.3)
+    assert fingerprint(run) == MAIN_PERSON_WEAK
 
 
 @pytest.fixture(scope="module")
@@ -181,32 +224,38 @@ def test_a_part_that_times_itself_is_not_held_for_its_closing_pilot(weak):
     assert t1 - t0 < entry.closing_pilot_at / float(entry.rate), (t1 - t0, entry.closing_pilot_at / entry.rate)
 
 
-# main's file digests of the parts at or over the level (version 0.19.1's source, 48 kHz 24-bit, readings of 0.3 s)
-MAIN_STRONG = {
- "thd": {
-  "t1": "sha256:9df5861bc735e157e8dc272e09916f957a66a0544ebe8ba5b3415a0507adab78",
-  "t0": "sha256:3ccc05cba31076d3574fc61a12c3fa2ba6eb857e4bf1ede15b0496f9934e6abd",
-  "t20": "sha256:e5ceae0cd78c418e184ee5e3e63143f95b835924d84db5210351bd4f2160a33e",
-  "pol:two-tone": "sha256:9da119bb310ee64103f79a288a25d9748c6dbd8e2d40b217ef516458af61cd88",
-  "pol:burst": "sha256:23ea9d5056becf5dc11fc613ec7a8ae49226e6d9d837bbb0c41d334fecd7afbc",
-  "known:0": "sha256:fc88cc23b12624ba66a1528a99b61b5b446409d31805d8e7b32cf3c86885eae7",
-  "known:90": "sha256:f19fff5131c7db6b0e2e975b9047825839c35dc9572a01caeb4eabf1c15beeee",
-  "known:180": "sha256:f14af80292899e3dc5b01930a3b9c5aad96d3d6930a82d4e0af6c38e335793c4",
-  "known:270": "sha256:eea87695c681e74ae4649e65d2376868ecd27b88f06bcc5f9ce3b4aa3420a153"
+# fingerprint() of the person playing t90 and lin:-100, from version 0.19.1's source
+MAIN_PERSON_WEAK = {
+ "files": [
+  [
+   "0001-t90.wav",
+   "sha256:c3f8f4421fab89fcd5ca3df4761ff8bb456ba402d98d293e0ef365bb9277652d",
+   445056,
+   334656,
+   None
+  ],
+  [
+   "0002-lin-100.wav",
+   "sha256:8e480776bd5c6d07eb499f247251afe75e2365b2540b911095f4962e0865d3dd",
+   317952,
+   207552,
+   None
+  ]
+ ],
+ "arrays": {
+  "t90:L": "d1567775baa4069d",
+  "t90:R": "5674a38afdc4d7a6",
+  "t90@up:L": "5c5224e5db4c80d9",
+  "t90@up:R": "6a3aee60e7cadca6",
+  "t90@again:L": "507d9fee52bb50fe",
+  "t90@again:R": "da0e88013d70016f",
+  "lin:-100:L": "56c2212bd536936b",
+  "lin:-100:R": "298a5789aacd07b1",
+  "L": "d1567775baa4069d",
+  "R": "5674a38afdc4d7a6"
  },
- "tvl": {
-  "lvl:0": "sha256:3ccc05cba31076d3574fc61a12c3fa2ba6eb857e4bf1ede15b0496f9934e6abd",
-  "lvl:-10": "sha256:437a6ca482c789d2ddf7ea2f4c6e368829386e9ff3853e5e72463fc28757bffa",
-  "lvl:-20": "sha256:d2b17923e44322390abefc87fa10301d58ab7d833a084567e98429a05fadacac",
-  "lvl:-30": "sha256:d766306a7544ecc205b37db634394a37e00d99f0a15b83b589c7d12edb23a49f",
-  "lvl:-40": "sha256:f2c6a5ca34415beb13054dd8c02ba7af1e5541e3fd60b8d4d516943634e779b1",
-  "lin:-5": "sha256:224aa21671079a6d7854006732c6eab0b282ab5df5109a97f3253ea498c3403a",
-  "lin:-10": "sha256:135e8700077c88fccfc496fee3003609be916f02a5cfa8a0af45cbeef239c065",
-  "lin:-15": "sha256:478031cd18c10f07ca6c46e2659e0ee1d517faf323afc0a7c87d36ac594f0d2c",
-  "lin:-20": "sha256:69e6589c5bb80bad45655c3e55fa3dc369dadecbcdd6378b46e61ad550f37ccc",
-  "lin:-25": "sha256:57a2e908472b71fcaf0b65e7f3f9477e347d912624fa8dc2c3890f77dbbecfc3",
-  "lin:-30": "sha256:60d9f171db7de51764a8460cc48d1bf8d162f62175d2347b1ce0b1c2ec5fcce9",
-  "lin:-35": "sha256:a32c6d10c22516c9329df39f71cd84db248f2889ffccfc3d41ef633e94f8eb44",
-  "lin:-40": "sha256:99b41e5d0ffbf23ee311e9e7d05ecda23fc66aa86f52c3d0ab5fad5f2cb53fcd"
+ "rows": {
+  "t90": "79d48604e7d1994b",
+  "lin:-100": "ed30feee45a68c97"
  }
 }

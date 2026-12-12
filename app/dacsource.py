@@ -1096,34 +1096,7 @@ def lowmod_levels(bits: int) -> List[float]:
     return out
 
 
-# [design 8.5]: a part whose tone may be too weak to time the DAC's clock by its own lines: one played under this level
-# (dBFS, the level its spec gives). On the test-file route its file ends with a closing pilot (Plan.closing_pilot), so
-# where its own lines can't time it the header's pilot and that one do; where they can, the closing pilot is not waited
-# for (_FileListener.part). The direct route takes such a part again between pilots (dac.run.Runner.part). The level
-# is the program's own: in simulation Noise modulation's 41 Hz tone timed itself at -40 dBFS and not at -50.
-CLOSING_PILOT_UNDER_DBFS = -40.0
-
-
-def _weak_tones(ps: List[Plan]) -> List[Plan]:
-    """The plans, each PCM part not planned between pilots that plays under CLOSING_PILOT_UNDER_DBFS given a closing
-    pilot for the test-file route (one rule, by level, whatever the measurement)."""
-    out = []
-    for p in ps:
-        lvl = getattr(p.spec, "level", None)
-        if (not p.pilots and p.spec.fmt != "dsd" and lvl is not None and math.isfinite(float(lvl))
-                and float(lvl) < CLOSING_PILOT_UNDER_DBFS):
-            p = dataclasses.replace(p, closing_pilot=True)
-        out.append(p)
-    return out
-
-
 def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Optional[int] = None) -> List[Plan]:
-    """As _plans (its words), each part that may be too weak to time itself given a closing pilot (_weak_tones)."""
-    ps = _plans(meas, s, l1_dbfs=l1_dbfs, input_bits=input_bits)
-    return ps if dac_settings(s).get("format") == "DSD" else _weak_tones(ps)
-
-
-def _plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Optional[int] = None) -> List[Plan]:
     """The parts measurement `meas` plays, each a dac.run.Plan, from the settings: the dac group's
     rate and word length (or DSD rate and profile), dither, digital zero, reading length and band-edge; the group of
     the measurement itself where it chooses (tvf and xtalk points, tvl, trend, nmod/oob/lowlevel 'what', jtest bits).
@@ -1396,6 +1369,13 @@ def files_settle_s(d: Dict[str, Any]) -> float:
     if d.get("format") == "DSD" or str(d.get("player") or PLAYERS[0]) != PLAYERS[0]:
         return 0.0
     return max(0.0, float(d.get("settleS", ST.DAC_SETTLE_S) or 0.0))
+
+
+def files_weak_pilots(d: Dict[str, Any]) -> bool:
+    """Whether a PCM part too weak to time the DAC's clock by its own lines (dac.sink.files.weak_tone) has its test
+    file end with a closing pilot [design 8.5]: where this computer plays the files only. The person's copy of a set
+    is as it was written before (no new closing pilot to wait for), and its weak parts give no figure, as before."""
+    return d.get("format") != "DSD" and str(d.get("player") or PLAYERS[0]) == PLAYERS[0]
 
 
 def relay_s(qa: Any) -> float:
@@ -2075,12 +2055,15 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                  relay: Optional[float] = None) -> Tuple[Any, List[Tuple[Any, Any]]]:
     """Each plan written as a numbered file with its header (dac.sink.files: a FileSink stream's play); the files hold
     play_seconds of signal (with the wait for the input to settle, files_settle_s), so the readings of one play lie
-    within them; a closing pilot where the part is timed by pilots or its plan asks for one (Plan.closing_pilot).
+    within them; a closing pilot where the part is timed by pilots, or where this computer plays the files and the part
+    is too weak to time itself (files_weak_pilots, dac.sink.files.weak_tone).
     (the sink, [(entry, sent)])."""
     from dac.sink.base import OpenRequest, signal_feed
     from dac.sink.files import DEVICE_ID, FileSink, check_room, folder_lock
+    from dac.sink.files import weak_tone
     fmt = files_fmt(d)
     settle = files_settle_s(d)
+    weak = files_weak_pilots(d)
     out = []
     with folder_lock(folder):                  # no other writer of this folder between its check and the last file
         # [design 4.3]: the whole set checked before the earlier one is removed, so a name in the way of a later file
@@ -2098,7 +2081,7 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                     feed, req = signal_feed(sent), OpenRequest(DEVICE_ID, int(plan.spec.rate), int(plan.spec.bits))
                 with sink.open(req) as st:
                     entry = st.play(feed, seconds=plan.seconds, name=plan.name, ranges=plan.ranges,
-                                    pilots=plan.pilots or getattr(plan, "closing_pilot", False),
+                                    pilots=plan.pilots or (weak and plan.spec.fmt != "dsd" and weak_tone(sent)),
                                     settle_s=0.0 if plan.spec.fmt == "dsd" else settle,
                                     relay_s=relay_s(None) if relay is None else relay)
                 out.append((entry, sent))
@@ -2118,9 +2101,10 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
     reading, and a closing pilot where the part is timed by pilots or its plan asks for one [design 4.3, 8.5]. (folder,
     the manifest, [(entry, sent)]), or None: the run then writes its own set. The method is the program's own."""
     from dac.errors import Refused as _Refused
-    from dac.sink.files import dsd_stream, earlier_set, folder_lock, play_seconds
+    from dac.sink.files import dsd_stream, earlier_set, folder_lock, play_seconds, weak_tone
     fmt = files_fmt(d)
     settle = files_settle_s(d)
+    weak = files_weak_pilots(d)
     for folder in folders:
         if folder is None or not Path(folder).is_dir():
             continue
@@ -2150,7 +2134,7 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             need = play_seconds(plan.seconds, sent, plan.ranges, wait, relay_s(None) if relay is None else relay)
             if sent is None or e.signal_frames < need * int(e.rate) - 1:
                 break
-            if (plan.pilots or getattr(plan, "closing_pilot", False)) and not dsd and e.closing_pilot_at is None:
+            if (plan.pilots or (weak and weak_tone(sent))) and not dsd and e.closing_pilot_at is None:
                 break
             out.append((e, sent))
         else:
@@ -2161,6 +2145,9 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
 def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tuple[Plan, _M.Part]]:
     from dac.files.manifest import header_layout
     player = getattr(ctx, "dac_player", None)
+    # who really plays the files decides how they are written and read (the wait to settle and the weak parts' closing
+    # pilot are this computer's alone: files_settle_s, files_weak_pilots), whatever the setting was left at
+    d = dict(d, player=PLAYERS[0] if player is not None else PLAYERS[1])
     if player is None and ctx.pause is None:
         raise Refusal(CODE_NO_PERSON, NO_PERSON_WORDS)
     if player is not None and files_fmt(d) != "wav" and not getattr(player, "plays_dsd", False):

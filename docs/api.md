@@ -2189,10 +2189,12 @@ number and its 4-bit check, then half a second of dither alone before the signal
 its own to time the DAC's clock by (digital zero, the low-level signals and the like, the parts timed by pilots) also
 ends with a closing pilot: the header's half second of dither again, then its one-second 997 Hz pilot, starting at
 `closingPilotAt` (frames from the header's first), so the clock is interpolated between the two pilots and the drift
-between them bounds it. So does the file of every other PCM part that plays under −40 dBFS, whose tone may prove
-too weak to time by its own lines (the low-level noise modulation's lower tones, Level & distortion's part 90 dB down,
-the gain linearity's lowest steps): it is timed by its own lines where they can (and where this computer plays it, the
-play is stopped there, the closing pilot never waited for), by the two pilots otherwise. The closing pilot follows the signal, so no reading holds it. A file written before files carried
+between them bounds it. Where this computer plays the files, so does the file of every other PCM part too weak to time by
+its own lines: one whose lines the clock is fitted to are all under −40 dBFS (the strongest of them, not its peak), or
+that has none (the low-level noise modulation's lower tones, Level & distortion's part 90 dB down, the gain
+linearity's lowest steps, the toggles, the offset tones): it is timed by its own lines where they can (the play is
+then stopped, the closing pilot never waited for), by the two pilots otherwise. Files the person plays are written as
+before. The closing pilot follows the signal, so no reading holds it. A file written before files carried
 one gives such a part no reading, and its part says to write the test files again. A DSD file has the header's pilot
 alone. A PCM file written for this computer to play is written for the wait for the input to settle, `dac.settleS`:
 long enough for every reading taken from one play of it with the wait before each, and its entry says so in
