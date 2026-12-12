@@ -385,7 +385,8 @@ and feedback are queued in issue #6.
       settings under the results where the column cannot hold both; the full record of a report off by default.
 - [x] Answered 11 December, with the report and the CSV (0.20.0): in a CSV the minus is the plain "-", no
       figure begins with "+", and numbers and their units stand in columns of their own.
-- [ ] The analysis-side continuity change (branch `cont`, not merged): keep or delete.
+- [x] The analysis-side continuity change (branch `cont`, not merged). Answered 11 December: kept until 1.0.0
+      is near, then decided (it is the other cure if the wait before a record falls short at the bench).
 - [x] Q1 to Q11, Q13, Q14: answered (see the issue).
 
 ## 3. Needs the bench
@@ -428,3 +429,4 @@ and feedback are queued in issue #6.
       candidates from another analyzer's manual, a fresh audit that includes `dac/`)
 - [ ] The DAC design specification brought up to date (its errata folded in, and every design change since)
 - [ ] 1.0.0, when the DAC feature is acceptable
+- [ ] before 1.0.0: the branch `cont` merged in part, archived or deleted (the owner's call then)
