@@ -70,3 +70,12 @@ def whole_characterisation(rate, wiring, firmware, noise_dbv=-118.0, **over):
                          "notes": [], "above": []} for k in ("shorted", "loopback", "swap", "polarity")}}
     fig.update(over)
     return fig
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """The test process's shared Chrome and its driver (tests/browser.py), if it started them, stopped as the session
+    ends (by their pids; at exit as well, should this not run)."""
+    import sys
+    b = sys.modules.get("browser")
+    if b is not None and hasattr(b, "_SHARED"):
+        b._SHARED.stop()

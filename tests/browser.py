@@ -3,14 +3,23 @@ what the first screen holds): headless Chrome with a profile of its own in a tem
 DevTools protocol by Node (tests/browser_drive.mjs), against the program's own server on the simulated analyzer.
 Skipped where either is missing. Nothing of the person's: no profile, no project, no port of theirs.
 
-    with Browser(tmp_path) as b:                       # one browser for a test
-        out = b.run(url, width, height, ready_js, [{"eval": "..."}, {"key": "ArrowRight", "times": 5}, ...])"""
+    with Browser(tmp_path) as b:                       # a browser of its own for a test
+        out = b.run(url, width, height, ready_js, [{"eval": "..."}, {"key": "ArrowRight", "times": 5}, ...])
+
+One Chrome and one Node driver serve all of a test process's Browsers (started with the first, stopped when the
+process ends): each Browser is a browser context of its own in it, with storage of its own as a fresh profile has
+(what a page keeps in localStorage stays from one run to the next of the same Browser, never to another), removed
+when the Browser is left. Each run opens a tab of its own, as it always did."""
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import select
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -29,47 +38,116 @@ def available() -> bool:
 need_browser = pytest.mark.skipif(not available(), reason="a rendering browser (Google Chrome) and Node are needed")
 
 
-class Browser:
-    def __init__(self, tmp: Path):
-        self.tmp = Path(tmp)
-        self.proc: Optional[subprocess.Popen] = None
-        self.devtools = ""
+class _Shared:
+    """The test process's one Chrome and one Node driver, started on first use, stopped at exit (by their pids)."""
 
-    def __enter__(self) -> "Browser":
-        prof = self.tmp / "chrome-profile"
-        prof.mkdir(parents=True, exist_ok=True)
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.chrome: Optional[subprocess.Popen] = None
+        self.driver: Optional[subprocess.Popen] = None
+        self.devtools = ""
+        self.folder: Optional[Path] = None
+
+    def start(self) -> None:
+        if self.chrome is not None and self.chrome.poll() is None:
+            return
+        self.folder = Path(tempfile.mkdtemp(prefix="timbrescope-chrome-"))
+        prof = self.folder / "chrome-profile"
+        prof.mkdir()
         # a home of its own as well as a profile: nothing is read from or written to the person's; no keychain asked
-        home = self.tmp / "chrome-home"
-        home.mkdir(parents=True, exist_ok=True)
-        self.proc = subprocess.Popen([CHROME, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={prof}",
-                                      "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio",
-                                      "--disable-background-networking", "--use-mock-keychain", "--password-store=basic",
-                                      "--disable-crash-reporter", "--disable-breakpad", "--disable-smooth-scrolling", "about:blank"],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=str(home)))
+        home = self.folder / "chrome-home"
+        home.mkdir()
+        self.chrome = subprocess.Popen([CHROME, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={prof}",
+                                        "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio",
+                                        "--disable-background-networking", "--use-mock-keychain", "--password-store=basic",
+                                        "--disable-crash-reporter", "--disable-breakpad", "--disable-smooth-scrolling", "about:blank"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=str(home)))
         port_file = prof / "DevToolsActivePort"
         for _ in range(200):
             if port_file.exists() and port_file.read_text().strip():
                 break
             time.sleep(0.05)
         self.devtools = "http://127.0.0.1:" + port_file.read_text().split()[0]
+        atexit.register(self.stop)
+
+    def ask(self, req: dict, timeout: float) -> dict:
+        """One request to the driver (started if need be), its answer; the driver is stopped if it does not answer in
+        `timeout` seconds (subprocess.TimeoutExpired, as a run that took too long always gave)."""
+        if self.driver is None or self.driver.poll() is not None:
+            self.driver = subprocess.Popen([NODE, str(HERE / "browser_drive.mjs"), "--serve"], stdin=subprocess.PIPE,
+                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        d = self.driver
+        d.stdin.write(json.dumps(dict(req, devtools=self.devtools)) + "\n")
+        d.stdin.flush()
+        end = time.monotonic() + timeout
+        while True:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([d.stdout], [], [], left)[0]:
+                if time.monotonic() >= end:
+                    self._stop_driver()
+                    raise subprocess.TimeoutExpired("browser_drive.mjs --serve", timeout)
+                continue
+            line = d.stdout.readline()
+            if not line:
+                self._stop_driver()
+                raise RuntimeError("the browser's driver ended without an answer")
+            if line.strip():
+                return json.loads(line)
+
+    def _stop_driver(self) -> None:
+        d, self.driver = self.driver, None
+        if d is not None and d.poll() is None:
+            d.kill()
+            d.wait()
+
+    def stop(self) -> None:
+        self._stop_driver()
+        c, self.chrome = self.chrome, None
+        if c is not None and c.poll() is None:
+            c.terminate()
+            try:
+                c.wait(10)
+            except subprocess.TimeoutExpired:
+                c.kill()
+        if self.folder is not None:
+            shutil.rmtree(self.folder, ignore_errors=True)
+
+
+_SHARED = _Shared()
+
+
+class Browser:
+    def __init__(self, tmp: Path):
+        self.tmp = Path(tmp)
+        self.context = ""
+
+    def __enter__(self) -> "Browser":
+        with _SHARED.lock:
+            _SHARED.start()
+            ans = _SHARED.ask({"op": "context"}, 60)
+        assert ans["ok"], ans.get("error")
+        self.context = ans["id"]
         return self
 
+    @property
+    def devtools(self) -> str:
+        return _SHARED.devtools
+
     def run(self, url: str, width: int, height: int, ready: str, steps: List[Dict[str, Any]], timeout: float = 120) -> List[Any]:
-        plan = self.tmp / f"plan-{time.monotonic_ns()}.json"
-        plan.write_text(json.dumps({"devtools": self.devtools, "url": url, "width": width, "height": height, "ready": ready,
-                                    "steps": steps}), encoding="utf-8")
-        p = subprocess.run([NODE, str(HERE / "browser_drive.mjs"), str(plan)], capture_output=True, text=True, timeout=timeout)
-        ans = json.loads(p.stdout.strip().splitlines()[-1])
+        with _SHARED.lock:
+            ans = _SHARED.ask({"url": url, "width": width, "height": height, "ready": ready, "steps": steps,
+                               "context": self.context}, timeout)
         assert ans["ok"], ans.get("error")
         return ans["out"]
 
     def __exit__(self, *exc) -> None:
-        if self.proc is not None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(10)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
+        if self.context and _SHARED.chrome is not None and _SHARED.chrome.poll() is None:
+            with _SHARED.lock:
+                try:
+                    _SHARED.ask({"op": "dispose", "id": self.context}, 60)
+                except (subprocess.TimeoutExpired, RuntimeError):
+                    pass
+        self.context = ""
 
 
 def serve_run(tmp: Path, record: dict):
