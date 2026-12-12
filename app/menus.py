@@ -28,7 +28,8 @@ GO: List[Item] = ([("Project", "page-session", "0", False), ("Recipes", "page-re
                    ("Analyzer", "page-analyzer", "", False), ("Signal Path", "page-signal", "", False), None]
                   + [(ST.TITLES[m], "page-" + m, str(i + 1) if i < 9 else "", False) for i, m in enumerate(ST.MEASUREMENTS)])
 VIEW: List[Item] = [("Settings on the Right", "layout-A", "", False), ("Settings on the Left", "layout-B", "", False),
-                    ("Settings Above", "layout-C", "", False), ("Next Layout", "layout-next", "l", True), None,
+                    ("Settings Above", "layout-C", "", False), ("Graph First", "layout-D", "", False),
+                    ("Next Layout", "layout-next", "l", True), None,
                     ("Dark", "theme-dark", "", False), ("Light", "theme-light", "", False),
                     ("Switch Dark and Light", "theme-toggle", "d", True), ("Traces Without Colour", "mono-toggle", "", False), None,
                     ("Find in the List", "find", "f", False), ("Explain the Window", "explain", "", False)]

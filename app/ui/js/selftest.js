@@ -1968,7 +1968,7 @@
       }
       return said.join('; ');
     });
-    def('the three arrangements: settings on the right, on the left, above', async () => {
+    def('the four arrangements: settings on the right, on the left, above, and the graph first', async () => {
       await nav('thd');
       const box = (id) => document.getElementById(id).getBoundingClientRect();
       // (beside the results while the page's column is 940 px or wider, app.css; narrower, under them on the right's
@@ -1976,14 +1976,18 @@
       const main = document.getElementById('main'), cs = getComputedStyle(main);
       const wide = main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) >= 940;
       const said = [];
-      for (const v of ['B', 'C', 'A']) {
+      for (const v of ['B', 'C', 'D', 'A']) {
         await choose('#layoutPick', v);
         await until('arrangement ' + v, () => QA.S.ui.arr === v && document.getElementById('app').classList.contains('arr-' + v));
         await frame(); await frame();
         const p = box('panels'), g = box('graph'), t = box('tiles');
-        if (v !== 'C' && !wide) { if (p.top < g.bottom - 2) throw new Error(v + ': the settings should lie under the readings (' + Math.round(p.top) + ' against ' + Math.round(g.bottom) + ')'); }
-        else if (v === 'C' || !wide) { if (p.bottom > t.top + 2) throw new Error(v + ': the settings should lie above the readings (' + Math.round(p.bottom) + ' against ' + Math.round(t.top) + ')'); }
-        else if (v === 'A') { if (p.left < g.right - 2 || p.width > 380) throw new Error('A: the settings should be a column right of the graph (' + Math.round(p.left) + ' against ' + Math.round(g.right) + ')'); }
+        // (the graph ahead of the readings with the graph first, on the screen and in the markup; after them otherwise)
+        const gEl = document.getElementById('graph'), tEl = document.getElementById('tiles');
+        const ahead = !!(gEl.compareDocumentPosition(tEl) & Node.DOCUMENT_POSITION_FOLLOWING);
+        if (ahead !== (v === 'D') || (v === 'D' ? g.bottom > t.top + 2 : t.bottom > g.top + 2)) throw new Error(v + ': the graph should stand ' + (v === 'D' ? 'ahead of' : 'after') + ' the readings (' + Math.round(g.top) + ' against ' + Math.round(t.top) + ')');
+        if (v !== 'C' && !wide) { if (p.top < Math.max(g.bottom, t.bottom) - 2) throw new Error(v + ': the settings should lie under the readings (' + Math.round(p.top) + ' against ' + Math.round(g.bottom) + ')'); }
+        else if (v === 'C' || !wide) { if (p.bottom > Math.min(g.top, t.top) + 2) throw new Error(v + ': the settings should lie above the readings (' + Math.round(p.bottom) + ' against ' + Math.round(t.top) + ')'); }
+        else if (v === 'A' || v === 'D') { if (p.left < g.right - 2 || p.width > 380) throw new Error(v + ': the settings should be a column right of the graph (' + Math.round(p.left) + ' against ' + Math.round(g.right) + ')'); }
         else if (p.right > g.left + 2 || p.width > 380) throw new Error('B: the settings should be a column left of the graph (' + Math.round(p.right) + ' against ' + Math.round(g.left) + ')');
         if (!QA.graph.model() || g.width < 300) throw new Error(v + ': the graph is ' + Math.round(g.width) + ' px wide');
         said.push(v + ' graph ' + Math.round(g.width) + ' px');
@@ -2849,7 +2853,7 @@
         'the list: Find narrows it by name and by setting; a recipe opens from it',
         'Check: the hookup drawn and confirmed without running anything',
         'the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut',
-        'the three arrangements: settings on the right, on the left, above',
+        'the four arrangements: settings on the right, on the left, above, and the graph first',
         'tiles: one hidden, remembered, and all back',
         'the steps table sorted by a heading, and back',
         'a run analysed again while its recording is read: the state, another page and back answer at once, the page says so in place',

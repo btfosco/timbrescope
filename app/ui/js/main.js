@@ -776,6 +776,17 @@
     });
   }
 
+  // Graph first (the fourth arrangement): on a measurement's page the graph stands ahead of the cards, everything else as
+  // with the settings on the right; not on the DAC check page, whose verdict and summary come first in every arrangement
+  QA.graphFirst = (page) => QA.S.ui.arr === 'D' && page !== 'dac';
+  // the graph's place in the markup: after the readings (its place in index.html), or, with the graph first, between
+  // the run's notices (#tilesHead) and the readings; moved only when its place changes, so nothing in it is redrawn
+  function placeGraph(ahead) {
+    const g = $('graph'), t = $('tiles');
+    if (!g || !t || !t.parentNode) return;
+    if (ahead && g.nextElementSibling !== t) t.parentNode.insertBefore(g, t);
+    else if (!ahead && t.nextElementSibling !== g) t.parentNode.insertBefore(g, t.nextSibling);
+  }
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
@@ -795,7 +806,7 @@
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
     if (welcome) {                                                 // no project open: the welcome screen and the footer
       QA.setHTML($('welcome'), QA.pages.welcome());
-      ['tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
+      ['tilesHead', 'tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
       // asked before quitting; or the analyzer's own figures: its sheet and its readout, which need no project
       const wsheet = !!st.quitAsk || !!QA.S.ui.charSheet || !!QA.S.ui.charView;
       if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), QA.pages.sheet());
@@ -818,12 +829,19 @@
     $('panels').classList.toggle('recipes-page', page === 'recipes');            // the run card above the recipes, not beside them
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
-    if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
+    // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
+    const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;
+    // Graph first: the graph moved in the markup, as well as on the screen, ahead of the cards, under the run's notices
+    // (the keyboard and a screen reader meet it there too); the check page keeps its verdict and summary first
+    const ahead = isMeas && !away && QA.graphFirst(page);
+    placeGraph(ahead);
+    const parts = ahead ? { head: '' } : null;
+    const tilesHtml = isMeas ? QA.tiles(page, parts) : '';
+    if (show('tilesHead', !!(parts && parts.head))) QA.setHTML($('tilesHead'), parts && parts.head ? parts.head : '');
+    if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + tilesHtml);
     if (isMeas) QA.tilesHold($('tiles'), page);                 // live: no tile shrinks between updates, so the graph stays put
     if (isMeas) QA.cardsFit($('tiles'), page);                  // four cards in a row only where each figure fits its card
     if (page === 'fr' || page === 'thd') loadRefs();
-    // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
-    const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;
     if (show('graph', isMeas && !away) && isMeas && !away) QA.graph.render(page);
     const mlHtml = isMeas && !away ? QA.pages.moreLimits(page) : '';      // (no limit on a page not read here)
     if (show('moreLimits', !!mlHtml) && mlHtml) QA.setHTML($('moreLimits'), mlHtml);
@@ -1643,8 +1661,8 @@
       QA.graph.invalidate(); QA.render(); return true;
     }
     if (name === 'mono-toggle') { QA.S.ui.mono = !QA.S.ui.mono; QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
-    if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'A' }[QA.S.ui.arr] || 'A'); return true; }
-    if (/^layout-[ABC]$/.test(name)) { QA.arrange(name.slice(-1)); return true; }
+    if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'D', D: 'A' }[QA.S.ui.arr] || 'A'); return true; }
+    if (/^layout-[ABCD]$/.test(name)) { QA.arrange(name.slice(-1)); return true; }
     if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light' || name === 'theme-auto') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (/^page-/.test(name) && st.project) {
       const k = name.slice(5), pg = /^[0-9]$/.test(k) ? (k === '0' ? 'session' : QA.MEAS[+k - 1]) : k;
@@ -1689,7 +1707,7 @@
     if (QA.S.ui.explain) on.push('explain');
     return { off, on };
   };
-  QA.arrange = (v) => { if (['A', 'B', 'C'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
+  QA.arrange = (v) => { if (['A', 'B', 'C', 'D'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
   // the count at the top of the settings column: each press brings the next changed row (or folded panel holding one)

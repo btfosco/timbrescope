@@ -181,7 +181,7 @@
         return `<span class="undo-pair"><button type="button" class="tool" data-act="settings-undo" ${H.undo && !busy ? '' : 'disabled'} title="${esc(busy ? why : say(H.undo, 'Undo'))} · ⌥⌘Z" aria-label="Undo the last change to the settings">${svg(ICON.undo, 16)}</button><button type="button" class="tool" data-act="settings-redo" ${H.redo && !busy ? '' : 'disabled'} title="${esc(busy ? why : say(H.redo, 'Redo'))} · ⌥⇧⌘Z" aria-label="Redo">${svg(ICON.redo, 16)}</button>${QA.infoBtn('undo', 'About Undo, Redo and Defaults')}</span>`; })()
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide: this page’s steps, its hookup, every topic">Guide</button>`
-      + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${[['A', 'Settings on the right'], ['B', 'Settings on the left'], ['C', 'Settings above']].map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`
+      + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${ARRANGEMENTS.map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''} title="${esc(o[2])}">${o[1]}</option>`).join('')}</select>`
       + themeBtn
       + `<div class="bar-run" style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing (${esc(out)}): press to stop whatever plays and turn them off">` + '<span class="dot"></span><span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span></button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Output off</span>'}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
   }
@@ -307,6 +307,13 @@
     if (!QA.isDigital(S)) return 'Not in use · the analyzer plays';
     return (d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files' : 'This computer') : dev ? dev.name : 'No device chosen') + ' · ' + QA.dacFormat(d);
   }
+
+  // the arrangements of a measurement's page offered in the bar (and the View menu, app/menus.py): its value, its name, its
+  // hover line
+  const ARRANGEMENTS = [['A', 'Settings on the right', 'The settings in a column right of the readings and the graph'],
+    ['B', 'Settings on the left', 'The settings in a column left of the readings and the graph'],
+    ['C', 'Settings above', 'The settings in a strip across the top, the graph full width'],
+    ['D', 'Graph first', 'The graph ahead of the cards, the settings on the right']];
 
   // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
   // The signal's path as the page is set, in order: what plays, out of where, through what, into where, read how; one

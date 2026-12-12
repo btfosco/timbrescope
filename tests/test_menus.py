@@ -18,8 +18,8 @@ def test_every_menu_command_is_one_the_window_knows():
             assert c[5:] in ST.MEASUREMENTS + ("session", "recipes", "analyzer", "signal") and "/^page-/" in block
         elif c.startswith("topic-"):
             assert f'"{c[6:]}"' in HELP and "/^topic-/" in block
-        elif re.fullmatch(r"layout-[ABC]", c):
-            assert "/^layout-[ABC]$/" in block
+        elif re.fullmatch(r"layout-[ABCD]", c):
+            assert "/^layout-[ABCD]$/" in block
         else:
             assert f"'{c}'" in block, c
 
@@ -53,7 +53,7 @@ def test_the_items_follow_what_the_page_says():
     for c in [it[1] for _, items in MN.MENUS for it in items if it]:
         if c.startswith("page-"):
             assert "'page-' + p" in block and (c[5:] in ST.MEASUREMENTS or f"'{c[5:]}'" in block)
-        elif re.fullmatch(r"layout-[ABC]", c) or c in ("theme-dark", "theme-light"):
+        elif re.fullmatch(r"layout-[ABCD]", c) or c in ("theme-dark", "theme-light"):
             assert "'layout-' +" in block and "'theme-' +" in block
         elif c.startswith("topic-") or c in ("layout-next", "theme-toggle"):
             continue

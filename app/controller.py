@@ -12649,7 +12649,7 @@ class Controller:
 
     # What a script may ask of the window itself: the commands of its menus (app/ui/js/main.js, QA.command), by name.
     WINDOW_COMMANDS = ("looks", "run", "once", "repeat", "run-mode", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
-                       "layout-A", "layout-B", "layout-C", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
+                       "layout-A", "layout-B", "layout-C", "layout-D", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
                        "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
                        "channel", "snap", "dates", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",
                        "topic-close", "topic-KEY", "page-PAGE")

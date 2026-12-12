@@ -1889,7 +1889,7 @@ SEQUENCE = [
     "the list: Find narrows it by name and by setting; a recipe opens from it",
     "Check: the hookup drawn and confirmed without running anything",
     "the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut",
-    "the three arrangements: settings on the right, on the left, above",
+    "the four arrangements: settings on the right, on the left, above, and the graph first",
     "tiles: one hidden, remembered, and all back",
     "the steps table sorted by a heading, and back",
     "a run analysed again while its recording is read: the state, another page and back answer at once, the page says so in place",

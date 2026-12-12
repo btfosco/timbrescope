@@ -2362,10 +2362,11 @@
   "arrange": {
    "title": "Arranging the window",
    "paras": [
-    "Three ways to lay out a measurement’s page, chosen with Layout in the top bar (and in the View menu). The window remembers.",
+    "Four ways to lay out a measurement’s page, chosen with Layout in the top bar (and in the View menu). The window remembers.",
     "Settings on the right, the default: the readings and the graph take the middle and stay on screen, with the settings in a column beside them that scrolls on its own. Fold the groups you don’t use (the small button before each title) and the essentials stay at the top.",
     "Settings on the left: the same, with the settings between the list of measurements and the graph, so the window reads left to right like an instrument’s front panel: what, how, result.",
     "Settings above: a strip of settings across the top, each group scrolling inside its own card, and the graph as wide as the window. Best on a narrow window or for graphs with a great deal in them.",
+    "Graph first: the settings on the right, as in the default, and the graph straight under the page’s title and any notices, ahead of the cards, the checks and the tables, so the plot is in view as a page opens on a laptop’s screen. A card’s Detail and Every reading open under the graph, where the cards are. DAC: device and path keeps its verdict and summary first, its graph after them, as in the other three.",
     "On a window too narrow for a column of settings the page stacks as in Settings above, whichever is chosen."
    ]
   },
@@ -2383,7 +2384,7 @@
     "⌘R runs what Run would: the page shown. ⌘⇧R runs the page once where Run would go live. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
     "⌘K opens Check hookup, the hookup drawn and its list, on a measurement’s page. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
     "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page shown, older and newer.",
-    "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
+    "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the four layouts; ⌘⇧D switches between dark and light.",
     "Every one of these is also in the menu bar, under Measure, Go, View and Help. There a command that would do nothing just now is greyed out (Stop with nothing playing, Undo with nothing to take back, a page with no project open), and the layout and the appearance in force are ticked."
    ]
   },

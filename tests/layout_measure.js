@@ -5,7 +5,7 @@
 // overlap, and what QA.unreadable finds. It reads; it changes nothing a run holds.
 //
 // LAYOUT(states) -> [{page, state, sideways, graph, past, overlaps, unreadable, opened}]
-//   state: {page, arr?: 'A'|'B'|'C', guide?: bool, theme?: 'light'|'dark' (light), open?: [selector, ...], noNotices?: bool,
+//   state: {page, arr?: 'A'|'B'|'C'|'D', guide?: bool, theme?: 'light'|'dark' (light), open?: [selector, ...], noNotices?: bool,
 //           js?: 'code run after', expect?: 'a condition read after', quick?: bool (no box-by-box measure), tb?: bool}
 window.LAYOUT = async function (states) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,7 +96,8 @@ window.LAYOUT = async function (states) {
       // (a state laid over the window: drawn before it is read)
       if (st.js) { rec.js = await (0, eval)(st.js); QA.render(); await settle(); }
       if (st.expect) rec.expect = !!(0, eval)(st.expect);
-      if (st.noNotices) $$('#tiles .notices, #banners > *').forEach((n) => { n.style.display = 'none'; });
+      // (the run's notices under the cards, or over the graph where it stands first: #tilesHead)
+      if (st.noNotices) $$('#tiles .notices, #tilesHead .notices, #banners > *').forEach((n) => { n.style.display = 'none'; });
       // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence
       // (each a count of rows (a card's rows where Every reading is cards), a check's evidence its rows and its parts with
       // words: one opened empty counts nought)

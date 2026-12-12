@@ -513,7 +513,7 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, compare: {}, readings: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
+    ui: { arr: ['A', 'B', 'C', 'D'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
   // Text folded away behind a control a person opens (a recipe's details, a long hint's explanation, a log entry's

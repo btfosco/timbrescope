@@ -443,7 +443,7 @@ def test_a_script_asks_the_window_and_the_window_answers(app):
     # every command the window knows is one the API lets through, and the other way round
     main = (ROOT / "app" / "ui" / "js" / "main.js").read_text()
     body = main[main.index("QA.command = (name, args) =>"):main.index("// The run of the page on show one older")]
-    known = set(re.findall(r"name === '([a-z-]+)'", body)) | {"layout-A", "layout-B", "layout-C"}
+    known = set(re.findall(r"name === '([a-z-]+)'", body)) | {"layout-A", "layout-B", "layout-C", "layout-D"}
     listed = set(ctl.WINDOW_COMMANDS) - {"topic-KEY", "page-PAGE"}
     assert known == listed, (sorted(known - listed), sorted(listed - known))
     for name in sorted(listed):

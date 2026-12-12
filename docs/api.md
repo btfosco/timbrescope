@@ -5209,7 +5209,7 @@ when none answered), and the command `looks` asks for that alone.
 | --- | --- | --- |
 | `looks` | | nothing: the reply's `window` is the point |
 | `theme-dark`, `theme-light`, `theme-auto`, `theme-toggle` | | the appearance |
-| `layout-A`, `layout-B`, `layout-C`, `layout-next` | | where the settings sit |
+| `layout-A`, `layout-B`, `layout-C`, `layout-D`, `layout-next` | | how a measurement's page is arranged: the settings on the right (`A`), on the left (`B`), above (`C`), or on the right with the graph ahead of the cards (`D`, Graph first); `layout-next` goes round the four |
 | `guide`, `explain`, `topic-KEY`, `topic-close` | | the Guide, the numbered tour, one topic (keys as in `GET /api/v1/help`) |
 | `page-PAGE`, `find` | | a page; the cursor in the list's search box |
 | `run`, `once`, `repeat`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed); `run` runs as the page is set (once, or until stopped when Until stopped is pressed beside it), `once` runs once and `repeat` runs until stopped whatever Until stopped says (`repeat` only where the page can repeat) |
@@ -5233,8 +5233,9 @@ when none answered), and the command `looks` asks for that alone.
 `window`: `{page, layout, theme, appearance, dates, mono, channels {L, R}, snap, guide, topic, explain, folded: [...],
 tiles: [...] (a presentation page's: its cards' figure ids), tilesOff: [...], sort (a step table's: `{"steps-tvf": {column,
 descending}}`, its column by index), plotHeight, find, graph: {kind, title, view, xUnit, yUnit, x: [lo, hi], y: [lo,
-hi], log, zoomed, markers: [...], marker}, cursor: {x, readings: [...]}, pins: [{x, readings}]}`. `readings` are the
-lines the window shows beside the cursor, as text. These are the window's own: they are not saved with the project,
+hi], log, zoomed, markers: [...], marker}, cursor: {x, readings: [...]}, pins: [{x, readings}]}`. `layout` is `A`, `B`,
+`C` or `D` (Graph first), as the commands above set it. `readings` are the lines the window shows beside the cursor, as
+text. These are the window's own: they are not saved with the project,
 and another window (or none) has others. For numbers to compute with, use the results (`GET /results/{m}`,
 `/spectrum`): the cursor reads the same arrays.
 

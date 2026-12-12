@@ -807,7 +807,9 @@
     return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html: QA.fig.signedHtml(html) }; });
   };
 
-  QA.tiles = (page) => {
+  // (parts: on a page whose graph stands ahead of the cards (Graph first), an object whose head is given the run's notices,
+  // drawn over the graph; what is returned is the rest, drawn under it)
+  QA.tiles = (page, parts) => {
     const settings = QA.settings();
     // (the stepped sweeps, Noise & hum, Intermodulation, Readings over time and the four pages only the analyzer's
     // generator plays have no tiles of their own: their page is its run's presentation; while it is read, not read, or
@@ -819,7 +821,9 @@
       const box = document.getElementById('tiles');
       if (box) box.classList.remove('present-on', 'clamped', 'stale');
       // (a page not read on a DAC project: its one line; one that runs there differently: what it does there, in one line)
-      return elsewhere + (QA.present && QA.present.converterNote ? QA.present.converterNote(page) : '') + (QA.present && QA.isMeas(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.waiting(page) : '');
+      const note = QA.present && QA.present.converterNote ? QA.present.converterNote(page) : '';
+      if (parts) parts.head = note + parts.head;
+      return elsewhere + (parts ? '' : note) + (QA.present && QA.isMeas(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.waiting(page) : '');
     }
     // another run put on show and its results not here yet, or not readable: never the run before's readings under the
     // run line that names this one (while a measurement of the page runs, the run before stays, dimmed and said so)
@@ -830,10 +834,15 @@
       return elsewhere + QA.present.waiting(page);
     }
     // a page drawn from its run's presentation: its cards, detail and checks (present.js); every other as before
-    const pres = QA.present ? QA.present.page(page) : null;
+    const pres = QA.present ? QA.present.page(page, parts) : null;
     const box = document.getElementById('tiles');
     if (box) box.classList.toggle('present-on', pres !== null);
-    if (pres !== null) { if (box) box.classList.remove('clamped', 'stale'); return elsewhere + (QA.present.converterNote ? QA.present.converterNote(page) : '') + pres; }
+    if (pres !== null) {
+      if (box) box.classList.remove('clamped', 'stale');
+      const note = QA.present.converterNote ? QA.present.converterNote(page) : '';
+      if (parts) { parts.head = note + parts.head; return elsewhere + pres; }
+      return elsewhere + note + pres;
+    }
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? { results: live.results, verdict: live.verdict } : QA.S.results[page];
     const res = r ? r.results : null;

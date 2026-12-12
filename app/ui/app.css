@@ -115,20 +115,25 @@ main > * { flex: 0 0 auto; }
 .work-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .work-main > * { flex: 0 0 auto; }
 .work-main > section:empty { display: none; }
+/* Graph first (#app.arr-D): the settings stand as on the right (each rule of arr-A is arr-D's too); the graph is moved in
+   the markup ahead of the readings (main.js placeGraph), the run's notices over it in a box of their own */
+.tiles-head { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tiles-head:empty { display: none; }
 /* The settings beside the results while the page's column is 940 px or wider (a window 1240 or wider with the Guide
    closed; a wider one with it open); narrower, as with the Guide open at 1280, they go under the results, on the right
    or the left alike, so neither is squeezed into a strip nor the readings pushed off the first screen */
 /* (main is a size container: a fixed-position child must never be put inside it) */
 main { container: page / inline-size; }
-#app.arr-A main.meas #panels { order: 2; }
+#app.arr-A main.meas #panels, #app.arr-D main.meas #panels { order: 2; }
 @container page (max-width: 939.98px) { #app.arr-B main.meas #panels { order: 2; } }
 @container page (min-width: 940px) {
-  #app.arr-A main.meas .work, #app.arr-B main.meas .work { flex-direction: row; align-items: flex-start; gap: 16px; }
-  #app.arr-A main.meas .work-main, #app.arr-B main.meas .work-main { flex: 1 1 0; }
-  #app.arr-A main.meas #panels, #app.arr-B main.meas #panels { flex: 0 0 344px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain; padding: 1px 3px 1px 1px; scrollbar-width: thin; }
-  #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel { flex: 0 0 auto; }
+  #app.arr-A main.meas .work, #app.arr-B main.meas .work, #app.arr-D main.meas .work { flex-direction: row; align-items: flex-start; gap: 16px; }
+  #app.arr-A main.meas .work-main, #app.arr-B main.meas .work-main, #app.arr-D main.meas .work-main { flex: 1 1 0; }
+  #app.arr-A main.meas #panels, #app.arr-B main.meas #panels, #app.arr-D main.meas #panels { flex: 0 0 344px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain; padding: 1px 3px 1px 1px; scrollbar-width: thin; }
+  #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-D main.meas #panels .panel { flex: 0 0 auto; }
   /* every panel of the column one width, the column's, whatever its content or fold */
-  #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-A main.meas #panels > *, #app.arr-B main.meas #panels > * { align-self: stretch; box-sizing: border-box; width: 100%; }
+  #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-D main.meas #panels .panel,
+  #app.arr-A main.meas #panels > *, #app.arr-B main.meas #panels > *, #app.arr-D main.meas #panels > * { align-self: stretch; box-sizing: border-box; width: 100%; }
 }
 #app.arr-C main.meas #panels { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .panel { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
@@ -1143,7 +1148,7 @@ details.menu:not([open]) > .menu-items { display: none; }
   .bar :where(button).run { padding: 0 10px; }
   .bar .bar-run { gap: 6px; }
   main { padding: 10px 16px 18px; gap: 8px; }
-  .work, .work-main, .tiles.present-on { gap: 8px; }
+  .work, .work-main, .tiles.present-on, .tiles-head { gap: 8px; }
   .cards { gap: 10px; }
   h1 { line-height: 1.25; }
   .graph-head { gap: 6px 10px; }
@@ -1176,8 +1181,8 @@ details.menu:not([open]) > .menu-items { display: none; }
      (QA.cardsFit marks them row4; else two by two, as before) */
   @container (min-width: 640px) { .cards.four.row4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container page (min-width: 940px) {
-    #app.arr-A main.meas #panels, #app.arr-B main.meas #panels { flex-basis: 316px; }
-    #app.arr-A main.meas .work, #app.arr-B main.meas .work { gap: 12px; }
+    #app.arr-A main.meas #panels, #app.arr-B main.meas #panels, #app.arr-D main.meas #panels { flex-basis: 316px; }
+    #app.arr-A main.meas .work, #app.arr-B main.meas .work, #app.arr-D main.meas .work { gap: 12px; }
   }
 }
 /* settings above: the fold of panels a run does not read is a box of the row as wide as a panel, never squeezed to a

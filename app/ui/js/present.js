@@ -1158,7 +1158,9 @@
   };
 
   // -- the page ------------------------------------------------------------------------------------------------------------
-  P.page = (page) => {
+  // (parts: with the graph first, {head}: the run's notices go to its head, drawn over the graph, and are left out here;
+  // the check page keeps its verdict and summary first, its notices after the cards, whatever the arrangement)
+  P.page = (page, parts) => {
     const p = P.of(page);
     if (!p) return null;
     const live = liveOf(page);
@@ -1209,8 +1211,10 @@
     const sum = p.summary ? summaryTableHtml(page, p) : '';
     const later = p.summary ? notices.filter((x) => x.cause !== 'failed') : [];
     const laterNotes = later.length ? `<div class="notices" role="group" aria-label="Notices">${later.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
+    const ahead = !!parts && !p.summary && !stale;
+    if (ahead) parts.head = notes + (parts.head || '');
     return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
-      + sum + (stale || p.summary ? '' : notes)
+      + sum + (stale || p.summary || ahead ? '' : notes)
       // (what every card of the page is read against, where it is not each figure's own: said once, above them)
       + (p.pageNote ? `<div class="pc-page-note muted">${escNb(p.pageNote)}</div>` : '')
       + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`

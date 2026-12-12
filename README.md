@@ -130,7 +130,7 @@ recipe is put forward.
   in dB, so that every level and reading stays the device's own. The attenuator is for inputs that want millivolts
   (a phono stage): the analyzer plays that much more and its own hum and noise come down with the signal.
 - **The window**: while a measurement runs its page says so in the graph's place, with that measurement's own
-  progress, and the run before is put away until it ends; the close, minimise and zoom buttons in the app's own bar, three arrangements, dark and light, Check before Run with the hookup drawn (across the window or down it as the width allows, a DAC's whole chain from what plays the codes to the analyzer's input pins, the same drawing in the guide and in a prompt that rewires the bench), a list that finds a
+  progress, and the run before is put away until it ends; the close, minimise and zoom buttons in the app's own bar, four arrangements (one with the graph first), dark and light, Check before Run with the hookup drawn (across the window or down it as the width allows, a DAC's whole chain from what plays the codes to the analyzer's input pins, the same drawing in the guide and in a prompt that rewires the bench), a list that finds a
   measurement by any of its settings, fields that take 1k or 100 mV as written, undo and redo of settings with
   Defaults on every panel, a Guide that can be searched (a first measurement step by step, the words used, a handbook
   for testing line stages and power amplifiers), a menu bar that greys out what would do nothing, and keys. An
