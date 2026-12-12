@@ -129,6 +129,7 @@ class _Run:
         ctx.dac_files_dir = self.folder = root / "files"
         if levels:
             ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}
+        self.ctx = ctx
         if before is not None:
             before(self)
         dac = _dac("sim-dsd" if s["dac"].get("format") == "DSD" else "sim-sharp-filter")
@@ -677,6 +678,36 @@ def test_the_closing_pilot_s_record_is_bounded_as_the_others_are(tmp_path):
     rest = sorted(n for _, n in run.records)[:-1]           # every record but the span
     assert max(rest) <= 3.0 * 48000, (max(rest) / 48000.0)
     assert max(n for _, n in run.records) <= span
+
+
+def test_a_set_exported_for_another_word_length_is_not_used_and_fresh_files_are_read(tmp_path):
+    from dac.sink.files import write_set
+
+    def part(bits):
+        s = _settings(WAIT, 48000, bits=bits, readS=0.5)
+        return dataclasses.replace(next(p for p in DS.plans("thd", s) if p.name == "t20"), ranges="one")
+    write_set(tmp_path / "export", [part(24)], settle_s=WAIT)
+
+    def exported(run):
+        run.ctx.dac_export_dirs = [tmp_path / "export"]
+    run = _Run(tmp_path / "run", "thd", WAIT, [part(16)], fs=48000, coupled=False, analyse=False, bits=16,
+               before=exported)
+    assert (tmp_path / "run" / "files" / "manifest.json").is_file()            # its own set, written fresh
+    assert run.rows["t20"]["meta"]["file"]["number"] == 1 and len(run.raw.arrays["t20:L"])
+
+
+def test_a_reading_the_file_can_no_longer_hold_has_the_part_played_again(tmp_path):
+    """A 20 s reading planned into the span on the range the DAC's level as last known gave (here ten times its real
+    level), which its pilot then shows is wrong: the span's reading is spent, and the readings on the right range
+    would run past the signal; the part is played again, and there every reading is taken."""
+    def louder(run):
+        run.ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 20.0}
+    run = _Run(tmp_path, "thd", WAIT, [_plan("t1k", 1000.0, ranges="two", seconds=20.0)], fs=48000, coupled=False,
+               analyse=False, before=louder)
+    row = run.rows["t1k"]
+    assert row["up"] and row["again"], row["meta"].get("notes")
+    assert not [n for n in row["meta"].get("notes", []) if "was not taken" in n]
+    assert row["meta"]["play"]["tries"] == 2 and row["meta"]["play"]["missed"][0]["kind"] == "ended"
 
 
 # ------------------------------------------------------------------------------------------------ kept runs

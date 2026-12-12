@@ -2131,8 +2131,10 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             wait = 0.0 if dsd else settle
             if abs(float(getattr(e, "settle_s", 0.0) or 0.0) - wait) > 1e-9:
                 break
+            if sent is None:
+                break                    # (not the same signal: the run writes its own set)
             need = play_seconds(plan.seconds, sent, plan.ranges, wait, relay_s(None) if relay is None else relay)
-            if sent is None or e.signal_frames < need * int(e.rate) - 1:
+            if e.signal_frames < need * int(e.rate) - 1:
                 break
             if (plan.pilots or (weak and weak_tone(sent))) and not dsd and e.closing_pilot_at is None:
                 break
@@ -3154,6 +3156,7 @@ class _FileListener:
                         up_cap = self._more(plan, sent, int(sr["up"]), [], n_read, periods, read_s, ())
                         self._still_playing(entry)
                         if up_cap is None:
+                            self._no_room(entry, "the reading one range up")
                             first.meta.setdefault("notes", []).append(
                                 NOT_TAKEN_WORDS.format(what="The reading one range up (7.2 item 2)"))
                         else:
@@ -3162,6 +3165,7 @@ class _FileListener:
                                                    ())
                             self._still_playing(entry)
                             if again_cap is None:
+                                self._no_room(entry, "the first range read again")
                                 first.meta.setdefault("notes", []).append(
                                     NOT_TAKEN_WORDS.format(what="The first range read again (7.2 item 3)"))
                 self.read_at = float(self.clock()) if self.clock is not None else None
@@ -3389,6 +3393,14 @@ class _FileListener:
             miss["kept"] = f"{stem}.npz"
         except (OSError, ValueError, TypeError):
             pass                                  # a diagnostic that can't be written never stops the run
+
+    def _no_room(self, entry: Any, what: str) -> None:
+        """With the wait for the input to settle, a reading the file can no longer hold is never left out: the part is
+        played again (as after an overload), within the same number of plays; the play that knows the DAC's level now
+        lays its span out to hold every reading. Without the wait it is left out, said in the notes, as before."""
+        if self._settle > 0:
+            raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended", getattr(self, "_timings", {}),
+                         reason=f"{what} could not be placed whole inside the part's signal: it is played again")
 
     def _still_playing(self, entry: Any, closing: bool = False) -> None:
         """After a record of a play the program started: a player that has stopped with an error, or before its part
