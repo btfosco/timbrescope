@@ -279,6 +279,34 @@ wherever a run's state is written.
 "Gain non-linearity" stays because it is AES17's own clause title (6.3.7); "Maximum input level" and "Maximum output
 level" are written without the codes L1 and L2, which the window does not show.
 
+## How the terminology is kept
+
+Renaming once is not enough: the next change can coin a new phrase or use two words for one thing. These are
+built with the renaming and hold from then on.
+
+1. **One list of names.** The names in this file are kept in one machine-readable list in the repository (each
+   name, what it names, its hint, its basis). The window, the Guide, the report and the CSV take a name from where
+   it is defined once, not from a copy.
+2. **A test that fails on a name that is not on the list.** Every setting's label, card, check, graph and view
+   name, page title, column head and state word the window can show is collected (as the wording guard already
+   collects every string) and must be on the list. A new name fails the suite until it is added, and adding one
+   needs its basis written beside it: the industry's term with where it was read, or the reason no such term
+   exists.
+3. **A test that fails on a retired phrase.** The 187 old names, and the patterns the rules exclude ("against" in
+   a graph's name, "its" in a label, a label that says "input" or "output" without saying whose, a name in title
+   case, a setting with no hint or a hint over twelve words), may not appear anywhere the user reads: the window,
+   the Guide, the report, the CSV's text and these documents.
+4. **A new name is the owner's decision.** A change that needs a name not on the list proposes it with its basis
+   in the questions issue, takes the nearest listed name meanwhile, and says so in its release note. The list
+   changes only in a commit that says who decided.
+5. **Every review asks.** The brief for each build and for each outside review names this file, and asks for any
+   word that is new, used in two senses, or that names one thing two ways.
+6. **A sweep at each release** of the names added since the last one, so that drift is caught while it is one or
+   two names and not two hundred.
+
+What the tests cannot catch is a sentence of prose that explains something in loose words; that is what the
+reviews and the reading of each release's pictures are for.
+
 ## What was checked, and what was not
 
 Each chosen term was looked up in the manuals named above. Of the 187: 51 are confirmed as a source's own wording,
