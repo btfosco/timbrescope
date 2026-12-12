@@ -236,6 +236,8 @@ class Page:
         figs = [f for f in self.p.get("figures") or [] if f.get("card") and f.get("id") not in self._missing_ids()]
         figs = sorted(figs, key=lambda f: f.get("order") or 0)[:CARDS]
         cols = self.columns()
+        if figs and all(set(f.get("per") or {}) <= {"L→R", "R→L"} for f in figs):
+            cols = ["L→R", "R→L"]                      # (a page whose every card is read each way: a column a direction)
         rows = []
         for f in figs:
             per = f.get("per") or {}
@@ -483,6 +485,8 @@ class Page:
         for g in groups:
             cols = ["L→R", "R→L"] if way(g[0]) else self.columns()
             out.append(self.figures_table(g, cols))
+        for t in out[1:]:                              # (one title over the figures' tables, as the window's)
+            t["title"] = ""
         if out:
             out[0]["group"] = "Every reading"
         return out
@@ -785,6 +789,23 @@ def _m(v: Any, dp: int) -> str:
         return "—"
 
 
+def _js(v: Any) -> str:
+    """A number as the window's JavaScript writes it in words (String(1.0) is "1")."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        from .plots import _js_num
+        return _js_num(float(v))
+    return _s(v)
+
+
+def _ohms(r: Any) -> str:
+    """QA.ohms: 22000 as 22 kΩ."""
+    try:
+        r = float(r)
+    except (TypeError, ValueError):
+        return "—"
+    return (f"{float(f'{r / 1e6:.4g}'):g} MΩ" if r >= 1e6 else f"{float(f'{r / 1000:.4g}'):g} kΩ" if r >= 1000 else f"{float(f'{r:.4g}'):g} Ω")
+
+
 def _clock(s: float) -> str:
     s = int(round(float(s or 0)))
     mm = str(s % 3600 // 60).zfill(2 if s >= 3600 else 1)
@@ -814,8 +835,8 @@ def _played(m: str, res: Dict[str, Any]) -> List[str]:
             return [f"{len(res['steps'])} levels at {_hz(res.get('freq'))}" + (", set at the output" if rd else "")]
         if m == "imp":
             ts = res.get("ts") or {}
-            return [f"{res.get('part') or 'the part'} through {res.get('rs')} Ω at {_m(res.get('level'), 1)} dBV"
-                    + (f", with {ts['massG']} g on the cone" if ts.get("massG") else "")]
+            return [f"{res.get('part') or 'the part'} through {_js(res.get('rs'))} Ω at {_m(res.get('level'), 1)} dBV"
+                    + (f", with {_js(ts['massG'])} g on the cone" if ts.get("massG") else "")]
         if m == "gen":
             sg = res.get("signal") or {}
             return [f"played {sg.get('text')} at {_m(sg.get('dbv'), 1)} dBV for {_clock(sg.get('playedS') or 0)}"]
@@ -831,7 +852,7 @@ def _played(m: str, res: Dict[str, Any]) -> List[str]:
                 f"{res.get('points')} readings over {_clock(res.get('duration') or 0)}"
             return [first + " · " + (f"{_hz(res.get('freq'))} at {_m(res.get('level'), 1)} dBV" if res.get("signal") == "Tone" else "listening")]
         if m == "maxout":
-            return [f"{res.get('target')} % {res.get('metric')} · " + (f"{len(res.get('points') or [])} frequencies" if res.get("mode") == "Across frequency"
+            return [f"{_js(res.get('target'))} % {res.get('metric')} · " + (f"{len(res.get('points') or [])} frequencies" if res.get("mode") == "Across frequency"
                                                                       else _hz(res.get("freq"))) + f" · {len(res.get('steps') or [])} levels tried"]
         if m == "xtalk":
             xl = res.get("levels") or {}
@@ -848,8 +869,8 @@ def _played(m: str, res: Dict[str, Any]) -> List[str]:
         if m == "wave":
             return [f"{_s(res.get('shape')).lower()} {_hz(res.get('freq'))}, " + (f"{rd['text']} out ({_m(res.get('vpp'), 3)} Vpp in)" if rd else f"{_m(res.get('vpp'), 3)} Vpp")]
         if m == "zout":
-            loads = " then ".join(f"{x:g} Ω" if x > 0 else "no load" for x in res.get("loads") or [])
-            side = (f"its input: direct, then through {res.get('rs')} Ω in series" if res.get("side") == "input" else loads)
+            loads = " then ".join(f"{_js(x)} Ω" if x > 0 else "no load" for x in res.get("loads") or [])
+            side = (f"its input: direct, then through {_ohms(res.get('rs'))} in series" if res.get("side") == "input" else loads)
             return [f"{len(res['graph']['f'])} tones at {lv(res.get('level'))} · {side}"]
     except (KeyError, TypeError, ValueError):          # a result kept before one of these fields existed: said without it
         return []

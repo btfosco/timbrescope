@@ -326,6 +326,7 @@ def words_drawn(ax, said=None) -> None:
         old = t.get_text()
         if old and not old.startswith("$"):
             new = FG.signed_levels(said(old) if said else old)
+            new = re.sub(r"(\([LR]\)) \1$", r"\1", new)          # (a channel named twice at a legend entry's end: once)
             if new != old:
                 t.set_text(new)
     for a in [ax] + list(ax.get_shared_x_axes().get_siblings(ax)):

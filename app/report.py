@@ -1936,9 +1936,17 @@ class _Flow:
     def __init__(self, book, title: str):
         self.book, self.title, self.fig, self.y = book, title, None, 0.0
         self.width = RIGHT - LEFT
+        self.rules: list = []                          # the light rules between a page's rows, drawn as one
+
+    def _rules_drawn(self) -> None:
+        if self.rules and self.fig is not None and not self.book.dry:
+            from matplotlib.collections import LineCollection
+            self.fig.add_artist(LineCollection(self.rules, linewidths=0.25, colors="0.82", transform=self.fig.transFigure))
+        self.rules = []
 
     def page(self, title: Optional[str] = None) -> None:
         if self.fig is not None:
+            self._rules_drawn()
             self.book.save(self.fig)
         self.fig = plt.figure(figsize=(PAGE_W, PAGE_H))
         t = title if title is not None else (self.title if self.title.endswith("(continued)") else self.title + " (continued)")
@@ -1980,6 +1988,7 @@ class _Flow:
 
     def save(self) -> None:
         if self.fig is not None:
+            self._rules_drawn()
             self.book.save(self.fig)
             self.fig = None
 
@@ -2067,8 +2076,8 @@ class _Flow:
                         self._cell(part, LEFT, y, size, "normal" if sub else "bold", "left", color="0.3" if sub else "0")
                     elif a in numeric and b - a == 1:
                         self._cell(part, lefts[a] + widths[a], y, size, "normal", "right")
-                    elif b - a > 1 and a in numeric and all(_is_fig_text(x) for x in ls):
-                        self._cell(part, lefts[a] + w / 2, y, size, "normal", "center")
+                    elif b - a > 1 and a in numeric and t.get("kind") in ("figures", "cards") and all(_is_fig_text(x) for x in ls):
+                        self._cell(part, lefts[a] + w / 2, y, size, "normal", "center")     # (one figure of both channels)
                     else:
                         self._cell(part, lefts[a], y, size, "normal", "left")
                 self.y = y - take * lh - ROW_PITCH
@@ -2076,9 +2085,8 @@ class _Flow:
                 if start < n_lines:
                     self.page()
                     draw_head()
-            if not self.book.dry:
-                yr = self.y + lh - 0.002
-                self.fig.add_artist(plt.Line2D([LEFT, lefts[-1] + widths[-1]], [yr, yr], linewidth=0.25, color="0.82", transform=self.fig.transFigure))
+            yr = self.y + lh - 0.002
+            self.rules.append([(LEFT, yr), (lefts[-1] + widths[-1], yr)])
         if t.get("after"):
             self.gap(0.002)
             self.lines(t["after"], 7.5, color="0.25")
@@ -2197,8 +2205,8 @@ def _table_layout(head: List[str], rows: list, numeric: set, width: float) -> di
     for a, b, full, word in spans:                     # a cell across columns given the room its words need
         have = sum(widths[a:b]) + TABLE_GAP * (b - a - 1)
         want_w = max(word, min(full, 0.45 * avail))
-        if have < want_w and words and words[0] < a:
-            give = min(want_w - have, widths[words[0]] - word_min[words[0]])
+        if have < want_w and words and words[0] < a:      # (the names' column keeps room for its names)
+            give = min(want_w - have, widths[words[0]] - max(word_min[words[0]], min(longest[words[0]], 0.3 * avail)))
             if give > 0:
                 widths[words[0]] -= give
                 for i in range(a, b):
@@ -2224,8 +2232,51 @@ def _settings_rows(rec: dict, m: str) -> List[List[str]]:
     return rows
 
 
+_PANEL_CALL = re.compile(r"R\.\w+\(\s*'(\w+)',\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'")
+
+
+@functools.lru_cache(maxsize=1)
+def _panel_labels() -> dict:
+    """{(group, key): label}: each setting by the name the settings panel gives it (app/ui/js/panels.js, its rows' own
+    words), where it gives one name; a name that only reads beside the row before it ("to H") or that drops the words a
+    table needs to tell it apart ("Level" for "Test file: level") is left to the setting's own label."""
+    try:
+        js = (Path(__file__).resolve().parent / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    got: dict = {}
+    for g, k, lab in _PANEL_CALL.findall(js):
+        got.setdefault((g, k), set()).add(lab.replace("\\'", "'"))
+    out = {}
+    for (g, k), labs in got.items():
+        f = (ST.SCHEMA.get(g) or {}).get(k)
+        if f is None or len(labs) != 1:
+            continue
+        lab = next(iter(labs))
+        own = str(f.label)
+        if not lab[:1].isupper() or (own.lower().endswith(lab.lower()) and own.lower() != lab.lower()):
+            continue
+        out[(g, k)] = lab
+    return out
+
+
+def _label(g: str, k: str) -> str:
+    """A setting's name as the settings panel shows it (_panel_labels), else its own label."""
+    return _panel_labels().get((g, k)) or ST.SCHEMA[g][k].label
+
+
+def _value(g: str, k: str, v) -> str:
+    """A setting's value in words: nought where its own label says what nought means ("(0: not stated)"), those words."""
+    f = ST.SCHEMA[g][k]
+    m = re.search(r"\(0: ([^)]+)\)", str(f.label))
+    if m and isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0:
+        return m.group(1)
+    return _setting_words(f, v)
+
+
 def _setting_parts(rec: dict, m: str) -> List[List[str]]:
-    """[label, value] of each setting _settings_text names (the same settings, the same words)."""
+    """[label, value] of each setting _settings_text names (the same settings, each by the name the settings panel gives
+    it)."""
     if plots.is_generic(rec.get("results")):
         s = rec["settings"]
         groups = (["dac"] if m == "dac" else [m, "dac"]) if m in ST.DAC_ONLY else [m, "dac"] if m in ST.DAC_GROUP_READS else ["dac"]
@@ -2242,7 +2293,7 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
                 except (KeyError, TypeError):
                     pass
                 if k in g:
-                    out.append([f.label, _setting_words(f, g.get(k))])
+                    out.append([_label(grp, k), _value(grp, k, g.get(k))])
         return out
     s = rec["settings"]
     g = s.get(m, {})
@@ -2258,7 +2309,7 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
             said = " (taken off the readings referred to the device’s input; the rest are at the analyzer’s inputs)"
         elif win and k == "extGain" and g.get("extGain"):
             said = " (taken off no reading: it falls out of dBr against the left channel’s level)"
-        out.append([ST.SCHEMA[m][k].label, _setting_words(ST.SCHEMA[m][k], v) + said])
+        out.append([_label(m, k), _value(m, k, v) + said])
     return out
 
 
