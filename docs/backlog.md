@@ -238,6 +238,10 @@ and feedback are queued in issue #6.
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (decided
           11 December: off by default still, defaults by kind of device, under item 4)
   - Left from 0.21.0 (the graph first; the next run's box):
+    - [ ] the setting "Each reading lasts" reads as if it were how long the tone plays (the owner asked,
+          12 December): it is the stretch of the recording analysed for one reading; a file's tone plays
+          for every reading taken from it, with the wait before each. Say so under the field and in its
+          explanation
     - [ ] not looked at in the app's own web view: the keyboard kept on a control when the arrangement changes or
           a notice's Evidence opens; the fitted height during a live view; whether the arrangement menu shows
           its options' hover lines (the Mac's own menu probably does not)
