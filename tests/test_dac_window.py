@@ -468,7 +468,7 @@ def test_a_digital_run_on_show_is_named_by_its_format_on_every_page_a_dac_can_pl
             " QA.S.server.view.page = 'tvf'; out._chain = QA.pages.nextRun('tvf'); out._errors = QA.errors.slice(); return out;")
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert ans.pop("_errors") == []
-    chain = html.unescape(ans.pop("_chain"))
+    chain = re.sub(r"<[^>]+>", "", html.unescape(ans.pop("_chain")))       # (the box's words, as read)
     assert "Sharp-filter DAC, fed PCM 48 kHz 24-bit" in chain and "captured at 192 kHz" in chain and "OUT L" not in chain
     assert "the DAC’s unbalanced outputs" in chain and "its unbalanced" not in chain
     for p, a in ans.items():

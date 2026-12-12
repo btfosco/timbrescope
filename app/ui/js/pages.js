@@ -355,7 +355,8 @@
     // (a DAC's format kept whole at the end of its row: where the row wraps in the column, it wraps before the format)
     const S = QA.settings(), fmt = QA.dacRun(page, S) && QA.isDigital(S) ? QA.dacFormat(S.dac) : '';
     const row = (x) => (fmt && x.length > fmt.length && x.slice(-fmt.length) === fmt ? words(x.slice(0, -fmt.length)) + `<span class="nw">${words(fmt)}</span>` : words(x));
-    const rows = parts.map((x, i) => `<li>${i ? '<span class="nr-arrow" aria-hidden="true">→</span>' : ''}${row(x)}</li>`).join('');
+    // (the first row a line of its own: its first letter a capital, as "a log sweep" read after "Next run:" did not need)
+    const rows = parts.map((x, i) => `<li>${i ? '<span class="nr-arrow" aria-hidden="true">→</span>' : ''}${row(i ? x : x.charAt(0).toUpperCase() + x.slice(1))}</li>`).join('');
     return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><b>Next run</b>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows}</ol></div>`;
   }
 
