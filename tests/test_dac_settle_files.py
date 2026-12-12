@@ -621,6 +621,7 @@ def test_a_run_kept_before_the_wait_is_not_said_to_have_waited():
     kept = json.loads(gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "check_dc_quick.json.gz").read())
     assert kept["settings"]["dac"]["source"] == "Test files" and kept["settings"]["dac"]["settleS"] == 2.0
     assert "Wait for the input to settle" not in RP._dac_settings_text(kept, "dac")
+    assert not any(k == "Wait for the input to settle" for k, _ in RP._setting_parts(kept, "dac"))
     now = json.loads(json.dumps(kept["settings"]))
     now["dac"]["settleS"] = 3.0
     unused = ST.not_used_by("dac", kept["settings"], kept["results"])
@@ -630,6 +631,7 @@ def test_a_run_kept_before_the_wait_is_not_said_to_have_waited():
     waited = json.loads(json.dumps(kept))
     waited["results"]["dac"]["record"]["settleS"] = 2.0
     assert "Wait for the input to settle 2 s" in RP._dac_settings_text(waited, "dac")
+    assert any(k == "Wait for the input to settle" for k, _ in RP._setting_parts(waited, "dac"))
     unused = ST.not_used_by("dac", waited["settings"], waited["results"])
     item = next(c for c in ST.changes("dac", now, waited["settings"], unused)["run"] if c["key"] == "settleS")
     assert item["used"] is True

@@ -2569,6 +2569,7 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
     if plots.is_generic(rec.get("results")):
         s = rec["settings"]
         groups = (["dac"] if m == "dac" else [m, "dac"]) if m in ST.DAC_ONLY else [m, "dac"] if m in ST.DAC_GROUP_READS else ["dac"]
+        unused = set(ST.not_used_by(m, s, rec.get("results")))     # (as _dac_settings_text: not how the run was made)
         out = []
         for grp in groups:
             g = s.get(grp) or {}
@@ -2581,7 +2582,7 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
                         continue
                 except (KeyError, TypeError):
                     pass
-                if k in g:
+                if k in g and (grp, k) not in unused:
                     out.append([_label(grp, k), _value(grp, k, g.get(k))])
         return out
     s = rec["settings"]
