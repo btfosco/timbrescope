@@ -362,11 +362,12 @@ def _left_first(ax, leg) -> None:
     if len(handles) != len(labels) or len(labels) < 2:
         return
 
+    base = lambda t: re.sub(r"\b[LR]\b", "", t) if _CHANNEL.search(t) else t      # noqa: E731  (a trace's name less its channels)
+
     def key(i):
         m = _CHANNEL.search(labels[i])
-        ch = next((g for g in (m.groups() if m else ()) if g), "")
-        base = _CHANNEL.sub("", labels[i]).strip() if ch else labels[i]
-        first = next(j for j in range(len(labels)) if (_CHANNEL.sub("", labels[j]).strip() if _CHANNEL.search(labels[j]) else labels[j]) == base)
+        ch = next((g for g in (m.groups() if m else ()) if g), "")       # (the first channel it names: "L→R" is the left's)
+        first = next(j for j in range(len(labels)) if base(labels[j]) == base(labels[i]))
         return (first, 0 if ch == "L" else 1 if ch == "R" else 0, i)
     order = sorted(range(len(labels)), key=key)
     if order == list(range(len(labels))):

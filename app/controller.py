@@ -11043,8 +11043,8 @@ class Controller:
         eg = self._gain_shown(m, rid, gain_mode or mode)
         out = {"measurement": m, "runId": rid, "created": made.get("created"), "appVersion": made.get("appVersion"),
                "results": res, "verdict": v,
-               "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=eg or 0.0)}
-        if eg is not None:
+               "changes": self._changes_of(m), "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=eg or 0.0)}
+        if eg is not None:                             # (the page's own measurement's changes alone: all_changes()[m])
             out["extGainShown"] = eg
         # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
         lim = self.settings["limits"] if limits is None else limits
