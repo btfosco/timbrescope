@@ -10293,7 +10293,13 @@ class Controller:
             eg = self._gain_shown(meas, rid, mode)     # (drawn with the external gain the window says it is drawn with)
             if eg is not None:
                 settings.setdefault(meas, {})["extGain"] = eg
-            stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted, kept, zoom)
+            sess = self.session
+        # (a tone's display read from its raw capture and worked out with the lock released, as an export's: _display_here)
+        stim = self.picture_stimulus(meas, rid, res, stimulus, mode, fitted, kept, zoom)
+        with self.lock:
+            if self.session is not sess:
+                raise ApiError(409, "project_changed", "Another project was opened while this picture was made: nothing "
+                                                       "was written. Ask again.")
             if stim is None and meas in PR.SWEEPS and E.is_generic(res) and channels in ("L", "R"):
                 stim = {"id": None, "name": "", "sweepLevel": True}        # (a DAC sweep: the channels on show alone)
             have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
@@ -11121,12 +11127,12 @@ class Controller:
             sess, d = S.get("session") or {}, S.get("dac") or {}
             xs = [getattr(self.session, "name", None) if self.session is not None else None, sess.get("device"), sess.get("name")]
             xs += [d.get(k) for k in ("shows", "volume", "shownRate", "supply", "computer", "output", "control")]
-            try:
-                sd = self.dac_info() or {}
-            except Exception:                          # noqa: BLE001  (no DAC to ask: its names are none)
-                sd = {}
-            xs += [(sd.get("device") or {}).get("name") if isinstance(sd.get("device"), dict) else None]
-            xs += [x.get("name") for x in sd.get("devices") or [] if isinstance(x, dict)]
+            # (the DAC's names as dac_info lists them, read from what is kept: nothing asked of a device, nothing presented)
+            devices = self._dac_devices(bool((S.get("analyzer") or {}).get("demo")))
+            xs += [x.get("name") for x in devices if isinstance(x, dict)]
+            if d.get("source") == "Test files":
+                from dac.sink.files import DEVICE_NAME
+                xs.append(DEVICE_NAME)
             for r in (self.session.runs if self.session is not None else []):
                 xs += [r.get("name"), r.get("note"), r.get("device")]
         return SH.typed_of(xs)
@@ -11141,7 +11147,14 @@ class Controller:
             return None
         with self.lock:                                # (what the window's page is made from, taken under the lock)
             lim = copy.deepcopy(self.settings.get("limits") if limits is None else limits)
+            # (the open project's run only where its number AND when it was made are this record's: another project's
+            # r0001 is not this one's)
+            mine = next((r for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), None)
             try:
+                if mine is None or (rec.get("created") and mine.get("created") != rec.get("created")):
+                    raise LookupError(rid)
+                if rec.get("createdUtc") and self.session.run_record(rid).get("createdUtc") != rec.get("createdUtc"):
+                    raise LookupError(rid)                 # (made in the same second: told apart by the instant it was made)
                 out = self._page_input(m, rid, rec["results"], rec.get("verdict"), mode, limits=lim, display="kept")
                 got = self._present_got(m, rid, out, mode == "as measured")
             except Exception:                          # noqa: BLE001  (a run not in the open project: its own record alone)
@@ -12607,10 +12620,15 @@ class Controller:
         """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}. analysis as compare's;
         the CSV's first line says which."""
         from . import compare as CP
+        with self.lock:
+            made_for = self.session
         t = self.compare(m, run_ids, analysis)        # outside the lock: it analyses the runs again
         text = CP.to_csv(t, self.compare_words(m, t))  # (its words made with the lock released)
         with self.lock:
             sess = self._need_project("save runs side by side")
+            if sess is not made_for:                   # (never one project's runs saved into another opened meanwhile)
+                raise ApiError(409, "project_changed", "Another project was opened while the runs side by side were made: "
+                                                       "nothing was saved. Ask again for the project open now.")
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
             where = sess.reports_dir() / f"compare_{m}_{stamp}.csv"
             where.write_text(text, encoding="utf-8")

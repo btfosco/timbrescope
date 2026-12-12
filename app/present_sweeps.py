@@ -535,7 +535,8 @@ def _merge_shown(figs: List[Dict[str, Any]]) -> None:
         if set(per) == {"L", "R"} and all(isinstance(per[c], dict) for c in "LR"):
             a, b = per["L"], per["R"]
             if all(a.get(k) == b.get(k) for k in SHOWN) and (a.get("own") or {}).get("margin") == (b.get("own") or {}).get("margin"):
-                f["per"] = {"LR": a}
+                from . import present as PR
+                f["per"] = PR.merged(a, b)             # (each channel's own number kept beside it: PR.Merged)
 
 
 def _one_percent(figs: List[Dict[str, Any]]) -> None:

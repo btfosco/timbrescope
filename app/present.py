@@ -479,6 +479,8 @@ def _public(v: Any, key: str = "") -> Any:
         if isinstance(out.get("text"), str) and FG.is_level(out.get("unit")):
             out["text"] = FG.signed(out["text"])
         _signed_columns(out)
+        if isinstance(v, Merged):                      # (one figure for both channels: each channel's own kept beside it)
+            out = merged(out["LR"], _public(v.held.get("R"), "R")) if "LR" in out else out
         return out
     if isinstance(v, list):
         if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
@@ -532,13 +534,26 @@ def cell(value: Optional[float] = None, text: str = "—", unit: str = "", kind:
                  "bound": bound, "interval": interval, "standing": standing, "why": why, "alt": alt}, **extra)
 
 
+class Merged(dict):
+    """A figure's channels given as one ({"LR": …}) where they read alike, each channel's own cell kept beside it
+    (`held`, {"L": …, "R": …}) for what writes every channel's number: the CSV's readings at full precision. It is a
+    dict to everything else (the window's JSON holds the one figure alone)."""
+    held: Dict[str, Dict[str, Any]] = {}
+
+
+def merged(a: Dict[str, Any], b: Dict[str, Any]) -> "Merged":
+    out = Merged({"LR": a})
+    out.held = {"L": a, "R": b}
+    return out
+
+
 def _merge(per: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """L and R as one figure only when value, text, unit, bound, interval, standing, reason and second form all agree."""
     if set(per) == {"L", "R"}:
         a, b = per["L"], per["R"]
         if all(a.get(k) == b.get(k) for k in ("value", "text", "unit", "bound", "interval", "standing", "why", "alt", "kind",
                                               "vectorRange", "where", "own")):
-            return {"LR": a}
+            return merged(a, b)
     return per
 
 

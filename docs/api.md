@@ -2719,7 +2719,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   every CSV, for the programs that read it:
   - Signs for programs and spreadsheets: every minus sign is the hyphen-minus "-" (U+002D), never "−" (U+2212), and no
     cell begins with "+" (a spreadsheet takes it for a formula): the window's "+0.9 dBV" is "0.9 dBV" here, its "−1.1
-    dBV" "-1.1 dBV", in names and notes too ("R-L"). The report (PDF) and the pictures keep the window's signs.
+    dBV" "-1.1 dBV", in names and notes too ("R-L"), in the series summary too. What a person typed (a run's name, its
+    note, a device's name, a recipe step's) stays as typed, a "+" at its head and "−" in it included. The report (PDF)
+    and the pictures keep the window's signs.
   - The details at its head keep their keys and values; each of the run's notices is a row `notice`, its words the
     page's (on the DAC check page, all but those of its failed checks, which are its table's rows). `crosstalk readings`
     stays.
@@ -2731,7 +2733,10 @@ below say, measurement by measurement, what is in it and which settings shape it
     readings": output volts, fundamental, the peaks, the shares of THD+N, phase, …); a DAC run its readings procedure by
     procedure (`table` the section's title, "Headline readings", "THD+N", …), what many readings share said once in
     rows of its own (`table` "Applies to several readings", the reading the shared words with the count, "(12
-    readings)") and left out of each of them (the old table repeated "  departs from" under every reading). A row's name
+    readings)") and left out of each of them (the old table repeated "  departs from" under every reading); a converter's page whose record has no
+    section "The record" (a sweep's) keeps the run's own lines with a figure its readings always gave (the mains
+    frequency, the clock's offset, the leakage the timing implies, the word length the system reports, …) as rows with
+    `table` "The record". A row's name
     is the page's ("THD+N (by the method of AES17)", "Spectrum floor, the maximum usable level tone", "Noise,
     unweighted, RMS"), no longer the stored label ("THD+N (by the method of AES17 6.3.1)", "Noise (band, weighting)"):
     a program that found a row by its stored label finds it by the page's name now, or reads the readings at full
@@ -2757,14 +2762,18 @@ below say, measurement by measurement, what is in it and which settings shape it
     precision` with the DAC's head and columns (`procedure, key, channel, label, value, unit, bound, reason, standing,
     interval low, interval high, named, departures, notes, range low, range high`; a column an analogue reading has
     nothing for left empty), after the page's tables and before the checks: a row a reading and channel of its
-    readable table. Each figure of its page has `procedure` "figure" and `key` the presentation's id (`present.figures[].id`:
+    readable table, and a row for each channel the run holds a number for though the page gives the two as one figure.
+    Each figure of its page has `procedure` "figure" and `key` the presentation's id (`present.figures[].id`:
     "level", "thd", "thdn", "snr", "gain", "match", "xtalk", "polarity", "sinad", "enob", "noiseLevel", "density:1000",
     "max", "input", …, the ids GET /results' `present` gives); `channel` "L", "R", "LR" (one figure of both), "R-L",
-    "L→R" or "R→L". Its other readings (an analogue Level & distortion run's "The run's other readings") have
+    "L→R" or "R→L" (`LR` only for a number held once for both). Its other readings (an analogue Level & distortion
+    run's "The run's other readings"; every other analogue page's readings as its old readings table gave them) have
     `procedure` "reading" and `key` the reading's stored name ("Fundamental", "Positive peak", a sub-row after its
     parent's: "Peak, true (between samples) / the largest sample"). `value` is the number as the run holds it, at full
-    precision ("-" its only sign, no unit, no "+"), in the unit `unit` names (a voltage in V, a power in W, an
-    impedance in Ω though the page writes "911.0 mV"); `bound` "<" or ">" where the reading is a bound; a reading that
+    precision ("-" its only sign, no unit, no "+"), in the unit it is held in, which `unit` names whatever the Display
+    settings write (a voltage in V, a power in W, an impedance in Ω though the page writes "911.0 mV"; a THD in dB though
+    the page writes it in per cent); `bound` "<" or ">" where the reading is a bound (a clipped output "more than …":
+    ">"); a reading that
     is a word ("normal", "non-inverting") has its word in `value` and `unit` empty; a reading shown as a dash has `value`
     empty and why in `reason`; `standing` the page's word; a second figure beside it ("0.0125 %", "phase +0.06°"), where
     it was read and why it stands so in `notes`. A reading the run keeps only as words ("THD+N is made of: hum", "0 %";
@@ -2783,7 +2792,8 @@ below say, measurement by measurement, what is in it and which settings shape it
     name it always had); the changes as before. `GET /compare/{m}` (JSON) unchanged.
   Besides the CSV, a program sees: the texts `GET /api/v1` lists for `POST /report` (its `sections` take `record`),
   `GET /runs/{id}/data.csv` and `GET /compare/{m}` say the above; the report's reply names in `views` the views each run's
-  graphs drew, the DAC check page's "Checks" replaced by the first view the window shows for it.
+  graphs drew, the DAC check page's "Checks" replaced by the first view the window shows for it, and is empty (`{}`)
+  where no graph was drawn (a report made as CSV only, or with the section `graph` off).
   The report: a report of one run of its own has no cover page; the report's own lines (its title, the project, the
   device, the operator, the notes, the analyzer, when and by which version it was made, its grade against the limits)
   head the run's first page, which carries what the window's first screen carries: the run line, its notices (a flag,
@@ -2794,8 +2804,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   confirmed; the DAC as the run played it; and the record of the setup (a row a setting, each chosen option as the
   settings panel names it: "Log sweep", "1/24 octave", "Relative", "H2 – H10"). A run's full record, every reading
   procedure by procedure with what several share and the evidence of the confirmed checks, is the section `record`
-  ("The full record" in the report dialog), off unless asked for: without it one line says how many readings the run
-  has and that its CSV holds them (the run's CSV, written beside the report when it is made with its CSV). A report of
+  ("The full record" in the report dialog), off unless asked for, chosen alone or with the others: without it, where it
+  leaves something out, one line says what (how many readings, the confirmed checks' evidence) and that the run's CSV
+  holds it (written beside the report when it is made with its CSV). A report of
   several runs keeps its summary page, each run named with its lines as the history strip names them and its flags in
   the page's words. Every table is aligned: its head over its columns, figures to the right with L and R side by side,
   words to the left wrapping in their column, a figure never parted from its unit (nV/√Hz, Vpp, dB CCIR-RMS, LSB RMS, a
@@ -4992,8 +5003,8 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   order; each run's page and its CSV's `device under test` row name that run's), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
   that don't fit continue on a page of their own), `checks`, `settings` (the Generator's file, `gen.file`, by its name alone, never the folders it lies in), `notes` (the run's note and the notes on its
   graph), `record` (off by default, since 0.20.0: each run's full record, every reading procedure by procedure with what
-  several share and the evidence of its confirmed checks; without it one line says how many readings the run has and
-  that its CSV holds them, which it does whatever is chosen), and `log` (the project's log; off by default: a Continue recorded under the name this computer's user
+  several share and the evidence of its confirmed checks, chosen alone or with the others; without it, where it leaves
+  something out, one line says what and that the run's CSV holds it, which it does whatever is chosen), and `log` (the project's log; off by default: a Continue recorded under the name this computer's user
   signs in under is printed without that name, the names taken from the project's older logs as well as its file, and a file the program wrote by its name alone, `…/name`; what the
   person typed after `Noted:` is printed as typed; the log itself is unchanged). More sections: `grades` (on by default: every run with a limit graded
   `pass`, `marginal` or `fail`, the worst first; the same list comes back as `grades: [{runId, measurement, metric, limit,

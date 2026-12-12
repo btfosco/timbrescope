@@ -78,11 +78,34 @@ def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
     main = json.load(gzip.open(HERE / "main_keyed.json.gz", "rt", encoding="utf-8"))
     now: dict = {}
     MK.table(tmp_path, now)
-    compared, differ = 0, []
+    compared, differ, placed, elsewhere, anywhere = 0, [], 0, 0, {}
     for n, a in main.items():
         b = now.get(n) or {}
         for k, va in a.items():
-            if k not in b or "|".join(k.split("|")[:2]) in {x[1] for x in RENAMED if x[0] == n}:
+            if "|".join(k.split("|")[:2]) in {x[1] for x in RENAMED if x[0] == n}:
+                continue
+            if k not in b:
+                # (a row the page now names otherwise: main's number has its place all the same, the same value in the
+                # same block and column under the row's new name; none such fails)
+                block, col = k.split("|")[0], k.split("|")[-1]
+                there = [v for kk, v in b.items() if kk.split("|")[-1] in (col, "LR") and
+                         (kk.split("|")[0] == block or kk.startswith(("full|", "reading|", "table|")) and block in ("reading",) or
+                          block.startswith("table|") and kk.startswith(("full|", "table|")))]
+                if any(MK.same_cell(va, v) for v in there):
+                    placed += 1
+                    continue
+                # (else a sub-row's figure the page now writes in a cell of words, "8.1 dBV" in a reading's notes, or a
+                # converter's reading now in its readings at full precision: the same value, its unit alike, anywhere in
+                # that run's CSV)
+                if n not in anywhere:
+                    import csv as _csv
+                    f = tmp_path / (n.replace("/", "_") + ".csv")
+                    anywhere[n] = [x for r in _csv.reader(f.read_text(encoding="utf-8").splitlines()) for c in r for x in MK._figures(c)] \
+                        if f.exists() else []
+                if any(MK.same_figure(va[0], x) for x in anywhere[n]):
+                    elsewhere += 1
+                    continue
+                differ.append((n, k, va, "no place"))
                 continue
             vb = b[k]
             units = {MK._value(x)[2] for x in (va[0], vb[0]) if MK.NUMBER.fullmatch(x.split(" ")[0])}
@@ -91,7 +114,9 @@ def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
             compared += 1
             if not MK.same_cell(va, vb):
                 differ.append((n, k, va, vb))
-    assert compared > 200000 and differ == [], differ[:10]
+    import collections
+    by = collections.Counter((k.split("|")[1].strip(), str(va)) for n, k, va, _ in differ)
+    assert compared > 200000 and placed > 1000 and differ == [], (len(differ), sorted(collections.Counter(k.split("|")[1] for n, k, va, _ in differ).items())[:60], differ[:12])
 
 
 def test_the_keyed_numbers_test_sees_a_number_moved_to_the_other_channel():
@@ -150,7 +175,8 @@ def test_every_analogue_run_s_csv_has_its_readings_at_full_precision(tmp_path):
         end = next((i for i in range(at[0] + 2, len(rows)) if not rows[i]), len(rows))
         body = {(x[0], x[1], x[2].replace("-", "−") if x[2] == "R-L" else x[2]): x for x in rows[at[0] + 2:end]}
         for fg in pres.get("figures") or []:
-            for ch, c in (fg.get("per") or {}).items():
+            per = fg.get("per") or {}
+            for ch, c in (getattr(per, "held", None) or per).items():         # (each channel the run holds a number for)
                 row = body.get(("figure", str(fg["id"]), ch))
                 assert row is not None, (n, fg["id"], ch)
                 seen += 1

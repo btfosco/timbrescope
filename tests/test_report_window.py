@@ -782,6 +782,7 @@ def test_a_heading_stays_with_its_table_s_head_and_two_rows():
         fl = RP._Flow(book, "Keep · r0001")
         fl.page("Keep · r0001")
         fl.y = RP.BOTTOM + spare
+        fl.drawn = True                                # (the page holds what came before, down to there)
         fl.heading("Every step")
         fl.table({"title": "", "head": ["Step", "L", "R"], "rows": [[f"Step {k}", "1 dB", "2 dB"] for k in range(1, 9)],
                   "numeric": [1, 2], "top": [], "before": [], "after": [], "kind": "table"})
@@ -838,3 +839,247 @@ def test_the_full_record_is_a_section_of_its_own_off_by_default(dac, monkeypatch
     main = (root / "app" / "ui" / "js" / "main.js").read_text(encoding="utf-8")
     hint = re.search(r"\['record', '([^']+)', '([^']+)'\]", pages)
     assert hint and len(hint.group(2).split()) <= 12 and "record: false" in main
+
+
+# -- the closing patch ------------------------------------------------------------------------------------------------------
+def test_a_page_with_a_title_of_two_lines_and_a_head_taller_than_a_page_ends():
+    """1: a new page is made only after something was drawn on the one before: a continuation title of two lines over a
+    head of very many lines and one row ends, its row drawn once."""
+    book = _Book()
+    fl = RP._Flow(book, "A run whose name is long enough to take two lines of the continued page's title " * 2)
+    fl.page()
+    t = {"title": "", "head": ["Name", "word " * 800, "R"], "rows": [["Only row", "1.0 dB", "2.0 dB"]], "numeric": [1, 2],
+         "top": [], "before": [], "after": [], "kind": "table"}
+    fl.y = RP.BOTTOM + 0.05
+    _within(10, fl.table, t)
+    fl.save()
+    assert [x[2] for page in book.saved for x in page].count("Only row") == 1
+
+
+def test_another_project_s_run_of_the_same_number_is_presented_from_its_own_record(tmp_path):
+    """2: project A's r0001 presented while project B, with an r0001 of its own, is open: from A's record alone, never
+    with B's run's external gain, changes or notes."""
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "c"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}))
+    try:
+        c.new_project("A", {"dut": "none"})
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by=BY)
+        rid = c.wait_job(c.run("thd")["id"], 180)["runIds"][-1]
+        rec_a = c.run_record(rid)
+        c.new_project("B", {"dut": "none"})
+        c.patch_settings({"thd": {"extGain": 20.0}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by=BY)
+        assert c.wait_job(c.run("thd")["id"], 180)["runIds"][-1] == rid
+        c.set_annotations(rid, [{"view": "spectrum", "x": 1000, "y": -20, "text": "B's note"}])
+        got = c.present_of(rec_a, "as measured", (rec_a.get("settings") or {}).get("limits"))
+        alone = PR.present("thd", {"measurement": "thd", "runId": rid, "created": rec_a.get("created"), "appVersion": rec_a.get("appVersion"),
+                                   "results": rec_a["results"], "verdict": rec_a.get("verdict"), "analysis": "as measured",
+                                   "settings": rec_a.get("settings") or {}}, "as measured", (rec_a.get("settings") or {}).get("limits"))
+        assert json.dumps(got, sort_keys=True, default=str) == json.dumps(alone, sort_keys=True, default=str)
+    finally:
+        c.shutdown()
+
+
+def test_each_channel_the_run_holds_a_number_for_has_its_row_at_full_precision(tmp_path):
+    """3: one figure for both channels on the page (they read alike as shown): a row for each channel in the block, with
+    each channel's own number."""
+    from app import readings as RD
+    r = _fixture("analogue_thd.json")
+    f = tmp_path / "a.csv"
+    RD.write_csv(f, "thd", dict(r))
+    rows = list(csv.reader(open(f, encoding="utf-8")))
+    at = next(i for i, x in enumerate(rows) if x[:1] == ["readings at full precision"])
+    body = [x for x in rows[at + 2:next(i for i in range(at, len(rows)) if not rows[i])]]
+    for key in ("gain", "level"):
+        got = {x[2]: x[4] for x in body if x[0] == "figure" and x[1] == key}
+        assert set(got) == {"L", "R"}, (key, got)
+    C = r["results"]["channels"]
+    assert {x[2]: float(x[4]) for x in body if x[1] == "gain"} == {c: float(C[c]["gain"]) for c in "LR"}
+
+
+def test_a_csv_keeps_what_a_person_typed_and_the_series_summary_has_plain_signs(dac, tmp_path):
+    """4: a run named "+5 dB pad −3" keeps its name as typed in its CSV, every other cell plain; the series summary
+    writes no figure beginning with "+"."""
+    ctl, runs = dac
+    ctl.set_run_name(runs["thd"], "+5 dB pad −3")
+    text = ctl.run_csv(runs["thd"], "measured")
+    cells = [c for r in csv.reader(text.splitlines()) for c in r]
+    assert "+5 dB pad −3" in cells
+    assert not [c for c in cells if "+5 dB pad −3" not in c and ("−" in c or re.match(r"^[<>≤≥~]?\s?\+\d", c))]
+    t = {"rows": [{"step": 1, "name": "+3 dB step", "figure": "THD+N", "cells": [{"text": "+1.5 dB", "grade": "PASS", "runId": "r0001"}]}],
+         "rounds": [{"round": 1, "level": "−20 dBV", "id": "q0001", "outcome": "done"}], "notes": []}
+    p = tmp_path / "series_summary.csv"
+    RP._write_series_csv(p, [("A recipe", t)])
+    got = [c for r in csv.reader(p.read_text(encoding="utf-8").splitlines()) for c in r]
+    assert "1.5 dB" in got and "+3 dB step" in got and not [c for c in got if c != "+3 dB step" and re.match(r"^\+\d", c)]
+
+
+def test_the_route_texts_say_what_is_meant_and_a_csv_only_report_draws_no_view(dac, monkeypatch):
+    from app import server as S
+    docs = {p: d for m, p, _, d in S.ROUTES}
+    assert sum("beginning with a plus sign" in d for d in docs.values()) == 2
+    assert not any("beginning with )" in d or "beginning with  " in d for d in docs.values())
+    ctl, runs = dac
+    res, _, _ = made(monkeypatch, ctl, "csv", [runs["thd"]])
+    assert res["views"] == {}
+
+
+def test_a_picture_of_a_tone_and_the_typed_words_work_without_the_lock_and_present_nothing(dac, monkeypatch):
+    """6: a DAC tone's display for a picture is worked out with the lock released; typed_words presents nothing and
+    asks nothing of the DAC."""
+    import app.controller as C
+    ctl, runs = dac
+    held, real_work = [], ctl._display_work
+
+    def work(*a, **kw):
+        key, fn = real_work(*a, **kw)
+
+        def watched():
+            held.append(ctl.lock._is_owned())
+            return fn()
+        return key, watched
+    monkeypatch.setattr(ctl, "_display_work", work)
+    ctl._display_cache.clear()
+    ctl.export_png(runs["thd"], "thd", "spectrum", stimulus="t60")
+    assert held and not any(held), held
+    calls = []
+    monkeypatch.setattr(C.PR, "present", lambda *a, **k: calls.append(a) or None)
+    monkeypatch.setattr(ctl, "dac_info", lambda: (_ for _ in ()).throw(AssertionError("dac_info asked")))
+    ctl.typed_words()
+    assert calls == []
+
+
+def test_a_split_table_keeps_each_cell_under_its_head_and_its_groups_whole():
+    """7: a row [name, a cell across two columns, grade] and groups over L and R, split in two and three parts: each
+    cell under its own head, every group whole in one part and named over its columns there."""
+    for groups in (6, 14):
+        head = ["Step"]
+        top = [["", 1]]
+        for g in range(groups):
+            head += [f"L{g}", f"R{g}", f"Grade{g}"]
+            top += [[f"Group {g}", 2], ["", 1]]
+        rows = [["Step 1"] + [x for g in range(groups) for x in ({"text": f"−{g}.0 dB", "span": 2, "once": False}, f"G{g}")],
+                ["Step 2"] + [x for g in range(groups) for x in (f"−{g}.1 dB", f"−{g}.2 dB", f"H{g}")]]
+        subs = []
+        book = _Book()
+        fl = RP._Flow(book, "Split · r0001")
+        fl.page("Split · r0001")
+        real = fl.table
+
+        def spy(t, theme="light", real=real):
+            if t.get("_split"):
+                subs.append(t)
+            return real(t, theme)
+        fl.table = spy
+        fl.table({"title": "Wide", "head": head, "rows": rows, "numeric": list(range(1, len(head))), "top": top,
+                  "before": [], "after": [], "kind": "table"})
+        fl.save()
+        assert len(subs) >= 2, groups
+        for t in subs:
+            h = t["head"]
+            assert sum(int(g[1]) for g in t["top"]) == len(h)
+            for g in range(groups):
+                if f"L{g}" in h:                       # (a group whole in its part, named over its two columns)
+                    assert f"R{g}" in h and [f"Group {g}", 2] in [list(x) for x in t["top"]]
+                    i = h.index(f"Grade{g}")
+                    r1 = [c for c in t["rows"][0]]
+                    at, pos = 0, {}
+                    for c in r1:
+                        pos[at] = c
+                        at += int(c.get("span") or 1) if isinstance(c, dict) else 1
+                    assert pos.get(i) == f"G{g}", (g, h, r1)
+                    assert t["rows"][1][i] == f"H{g}"
+
+
+def test_the_full_record_chosen_alone_gives_it_and_the_left_out_line_stands_only_where_something_was(dac, amp, monkeypatch):
+    ctl, runs = dac
+    sections = {k: False for k in RP.SECTIONS}
+    sections["record"] = True
+    res, got, _ = made(monkeypatch, ctl, "pdf", [runs["thd"]], sections=sections)
+    text = flat(got)
+    assert "Applies to several readings:" in text and "is not in this report" not in text
+    rid = amp.wait_job(amp.run("thd")["id"], 180)["runIds"][-1]
+    _, got, _ = made(monkeypatch, amp, "pdf", [rid])
+    assert "is not in this report" not in flat(got)               # (an analogue run: nothing left out, no such line)
+
+
+def test_the_number_at_full_precision_is_written_in_the_unit_it_is_held_in(tmp_path):
+    """9: whatever the Display settings (THD in dB or per cent; levels in V, dBV, dBu or W), each number in the unit it is
+    held in: a THD in dB, a level converting to the run's own dBV."""
+    import math
+    from app import readings as RD
+    from app import runpage as RPG
+    r = _fixture("analogue_thd.json")
+    C = r["results"]["channels"]
+    got0 = {k: r.get(k) for k in ("results", "verdict", "settings")}
+    for thd_unit in ("dB", "%"):
+        for units in ("dBV", "dBu", "V", "W"):
+            pres = PR.present("thd", dict(got0, thdUnit=thd_unit, units=units, load=8.0))
+            rows = RD._csv_full({"page": RPG.page("thd", dict(r), pres)["page"]})
+            for x in rows[3:]:
+                if x[0] != "figure" or not x[4]:
+                    continue
+                if x[1] in ("thd", "thdn"):
+                    assert x[5] == "dB", (thd_unit, units, x)
+                if x[1] == "level" and x[5]:
+                    v = float(x[4])
+                    dbv = {"dBV": v, "dBu": v - 2.2185, "V": 20 * math.log10(v) if v > 0 else None, "mV": 20 * math.log10(v / 1000) if v > 0 else None,
+                           "W": 10 * math.log10(v * 8.0) if v > 0 else None}.get(x[5])
+                    assert dbv is not None and abs(dbv - float(C[x[2]]["level"])) < 0.01, (thd_unit, units, x)
+
+
+def test_a_clipped_reading_written_more_than_has_its_number_and_bound(monkeypatch):
+    """9: an other reading written "more than 12.3 V" (a clipped output) gives the number in `value`, ">" in `bound`."""
+    from app import readings as RD
+    from app import runpage as RPG
+    r = _fixture("analogue_thd.json")
+    pres = PR.present("thd", {k: r.get(k) for k in ("results", "verdict", "settings")})
+    page = RPG.page("thd", dict(r), pres)["page"]
+    monkeypatch.setattr(RD, "readings_rows_raw", lambda m, res, g=None: ([["Output, volts RMS", "more than 12.3 V", "more than 12.4 V"]], {},
+                                                                         {(0, "L"): 12.31, (0, "R"): 12.42}, {}))
+    rows = [x for x in RD._csv_full({"page": page}) if x[:1] == ["reading"]]
+    assert [x[2:7] for x in rows] == [["L", "Output, volts RMS", "12.31", "V", ">"], ["R", "Output, volts RMS", "12.42", "V", ">"]]
+
+
+def test_a_report_grades_with_the_limits_it_took_and_says_a_deleted_run_plainly(amp, monkeypatch):
+    """10: limits changed after the report took them never grade a run beside its older settings; a run deleted while
+    the report is made gives a plain error; runs side by side are never saved into a project opened meanwhile."""
+    from app.controller import ApiError
+    amp.patch_settings({"limits": {"on": True, "thd": -20.0}})
+    rid = amp.wait_job(amp.run("thd")["id"], 180)["runIds"][-1]
+    real = amp.run_results
+
+    def changed(r, analysis="now", *a, **k):
+        amp.patch_settings({"limits": {"on": True, "thd": -200.0}})           # (changed while the report is made)
+        return real(r, analysis, *a, **k)
+    monkeypatch.setattr(amp, "run_results", changed)
+    res = RP.make_report(amp, "csv", [rid])
+    assert [g["grade"] for g in res["grades"]] in ([], ["pass"]) or all(g["grade"] != "fail" for g in res["grades"]), res["grades"]
+    amp.patch_settings({"limits": {"on": True, "thd": -20.0}})
+
+    def gone(r, analysis="now", *a, **k):
+        amp.delete_run(r)
+        return real(r, analysis, *a, **k)
+    monkeypatch.setattr(amp, "run_results", gone)
+    with pytest.raises(ApiError) as e:
+        RP.make_report(amp, "pdf", [rid])
+    assert e.value.code == "run_gone"
+    monkeypatch.setattr(amp, "run_results", real)
+    a = amp.wait_job(amp.run("thd")["id"], 180)["runIds"][-1]
+    b = amp.wait_job(amp.run("thd")["id"], 180)["runIds"][-1]
+    real_compare = amp.compare
+
+    def other(*x, **k):
+        t = real_compare(*x, **k)
+        amp.new_project("Elsewhere", {"dut": "none"})
+        return t
+    monkeypatch.setattr(amp, "compare", other)
+    with pytest.raises(ApiError) as e:
+        amp.save_compare("thd", [a, b], "measured")
+    assert e.value.code == "project_changed"
+
+
+def test_a_choice_of_true_and_false_is_said_in_the_panel_s_words():
+    assert RP._value("zout", "openOk", True) == "Allowed: line stages" and RP._value("zout", "openOk", False) == "Not allowed"

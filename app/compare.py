@@ -266,7 +266,8 @@ def to_csv(t: dict, words=None) -> str:
     from .readings import AsciiWriter
     t = shown_table(t, words)
     f = io.StringIO()
-    w = AsciiWriter(csv.writer(f))                     # (signs a program and a spreadsheet read: "-", no leading "+")
+    w = AsciiWriter(csv.writer(f), [r.get("label") for r in t.get("runs") or []] + list(getattr(words, "typed", None) or []))
+    # (signs a program and a spreadsheet read: "-", no leading "+"; a person's own words as typed)
     d = {"difference": "second less first", "spread": "spread"}.get(t["delta"])
     if t.get("analysisWords"):                     # first: how the runs were analysed, and any run given otherwise
         w.writerow(["analysis", t["analysisWords"]] + [f"{r['id']}: {r['note']}" for r in t["runs"] if r.get("note")])

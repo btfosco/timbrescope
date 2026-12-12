@@ -851,8 +851,10 @@ def _write_series_csv(path: Path, tables: List[tuple]) -> None:
         def __init__(self, w):
             self.w = w
 
-        def writerow(self, row):
-            self.w.writerow([x.translate(_CSV_ASCII) if isinstance(x, str) else x for x in row])
+        def writerow(self, row, typed=()):            # (and no figure beginning with "+": readings.csv_text; a step's
+            self.w.writerow([x if isinstance(x, str) and x in typed else       # name as typed)
+                             RD.csv_text(x.translate(_CSV_ASCII)) if isinstance(x, str) else x for x in row])
+    from . import readings as RD
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = Plain(csv.writer(f))
         for k, (head, t) in enumerate(tables):
@@ -863,7 +865,8 @@ def _write_series_csv(path: Path, tables: List[tuple]) -> None:
             w.writerow([])
             w.writerow(["step", "name", "figure"] + [f"round {c['round']}, {c['level'] or c['id']}: {x}" for c in t["rounds"] for x in ("reading", "grade", "run")])
             for row in t["rows"]:
-                w.writerow([row["step"], row["name"], row["figure"]] + [v for cell in row["cells"] for v in (cell["text"], cell["grade"], cell["runId"] or "")])
+                w.writerow([row["step"], row["name"], row["figure"]] + [v for cell in row["cells"] for v in (cell["text"], cell["grade"], cell["runId"] or "")],
+                           typed=(row["name"],))
             w.writerow([])
             w.writerow(["round", "level", "recipe run", "outcome"])
             for c in t["rounds"]:
@@ -1117,7 +1120,9 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         with ctl.lock:
             ctl.reports_writing -= 1
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
-            "pages": pages, "grades": grades, "views": run_views, "analysis": how, "tones": tone_mode}
+            "pages": pages, "grades": grades, "analysis": how, "tones": tone_mode,
+            # (the views each run's graphs drew: none where no PDF, or no graph, was made)
+            "views": run_views if fmt in ("pdf", "both") and sec["graph"] else {}}
 
 
 def _drawn_views(rec: dict, views: List[str], view: dict) -> List[str]:
@@ -1302,6 +1307,10 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
                 ctl._mode_of(m, rid) if ctl.current.get(m) == rid else "analysed again")
         rec["_mode"] = mode
         kept = rec.get("settings")
+        # (the limits it is graded with, taken once with its settings: a change made while the report is made never
+        # grades it against newer limits beside older settings)
+        rec["_limits"] = {"limits": copy.deepcopy(ctl.settings.get("limits")), "moreLimits": copy.deepcopy(ctl.settings.get("moreLimits")),
+                          "marginal": ctl._marginal_on(rid)}
         if mode == "as measured":                      # (its results fetched after, the lock released: _as_shown)
             rec["_shown"] = {"limits": {k: copy.deepcopy(ctl.settings.get(k)) for k in ("limits", "moreLimits")}}
             try:
@@ -1329,9 +1338,9 @@ def _as_shown(ctl, rec: dict, made) -> None:
     analysed for the report, and said so."""
     shown = rec.pop("_shown")
     m, rid, kept = rec["meas"], rec["id"], rec.get("settings")
-    got = ctl.run_results(rid, "measured")
+    got = _fetched(ctl, rid, "measured")
     if got.get("noResults"):                           # (a report asked for: a run that kept none is analysed for it)
-        got = ctl.run_results(rid, "now")
+        got = _fetched(ctl, rid, "now")
     if got.get("analysis") != "as measured":           # a record kept without results: analysed again, and said so
         rec["results"], rec["verdict"], rec["_mode"] = got["results"], got["verdict"], "analysed again"
         rec["settings"], rec["analysis"] = shown["again"], _as_now_words(made)
@@ -1339,9 +1348,28 @@ def _as_shown(ctl, rec: dict, made) -> None:
     limits = shown["limits"]
     graded_now = ((kept or {}).get("limits") or {}) != (limits["limits"] or {}) or \
         ((kept or {}).get("moreLimits") or None) != (limits["moreLimits"] or None)     # Controller._as_measured's rule
-    rec["results"], rec["verdict"] = copy.deepcopy(got["results"]), copy.deepcopy(got["verdict"])
-    rec["settings"] = dict(kept or {}, **limits)          # its own settings; the limits it is graded with, today's
-    rec["analysis"] = as_shown_measured_words(rec.get("created"), made, graded_now)
+    rec["results"] = copy.deepcopy(got["results"])
+    rec["verdict"] = _regraded(rec, rec["results"]) if graded_now else copy.deepcopy(rec.get("verdict"))     # (as kept, or
+    rec["settings"] = dict(kept or {}, **limits)          # with the limits taken with its settings) its own settings; the
+    rec["analysis"] = as_shown_measured_words(rec.get("created"), made, graded_now)      # limits it is graded with, today's
+
+
+def _regraded(rec: dict, results: dict) -> Optional[dict]:
+    """A run's verdict against the limits the report took with its settings (_as_now's `_limits`)."""
+    from .controller import _graded
+    lim = rec.get("_limits") or {}
+    return _graded(rec["meas"], results, lim.get("limits") or {}, lim.get("moreLimits"), marginal=lim.get("marginal", True))
+
+
+def _fetched(ctl, rid: str, analysis: str) -> dict:
+    """run_results, a run deleted while the report is made said plainly (409 run_gone), never a traceback."""
+    try:
+        return ctl.run_results(rid, analysis)
+    except ApiError as e:
+        if e.code == "no_such_run":
+            raise ApiError(409, "run_gone", f"Run {rid} was deleted while the report was made: nothing was written. "
+                                            "Ask again for the runs there are now.")
+        raise
 
 
 def _analyse_again(ctl, rec: dict, made) -> None:
@@ -1350,8 +1378,13 @@ def _analyse_again(ctl, rec: dict, made) -> None:
     measured, and says why."""
     kept = rec.pop("_kept")
     try:
-        got = ctl.run_results(rec["id"])
-        rec["results"], rec["verdict"] = got["results"], got["verdict"]
+        got = _fetched(ctl, rec["id"], "now")
+        rec["results"], rec["verdict"] = got["results"], _regraded(rec, got["results"])     # (the limits taken with its settings)
+    except ApiError as e:
+        if e.code == "run_gone":
+            raise
+        rec.update(kept)
+        rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be analysed again: {e.message}"), "as measured"
     except Exception as e:                             # noqa: BLE001  (its recording unreadable, or an analysis that fails now)
         rec.update(kept)
         rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be analysed again: {getattr(e, 'message', None) or e}"), "as measured"
@@ -1512,7 +1545,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
     # head the run's first page, which carries what the window's first screen carries
     single = (len(recs) == 1 and all(b["kind"] == "run" for b in blocks) and not sec["contents"] and not (sec["log"] and job["log"])
               and (sec["cover"] or sec["summary"] or sec["grades"])
-              and any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes")))    # (else its summary page)
+              and any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes", "record")))    # (else its summary page)
     report_head = None
     if single:
         report_head = [title, f"Project: {session.get('name', '')} · Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds))
@@ -1579,7 +1612,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
                      f"±{LM.TOLERANCE_FLOOR:g} dB and a step graded pass or fail only are never marginal)")
         lines += [_grade_line(g, heads.get(g["runId"]), job["margin"]) for g in sorted(gs, key=lambda g: (g["grade"] != "fail", g["grade"] != "marginal",
                                                                                              g["byDb"] if g["byDb"] is not None else 999))]   # the worst first
-    per_run = any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes"))
+    per_run = any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes", "record"))
     groups = {}
     for rec in recs:
         groups.setdefault(rec["meas"], []).append(rec)
@@ -1808,15 +1841,18 @@ def _series_table_pages(book, t: dict, head: str, theme: str) -> None:
             if r >= len(t["rows"]) and said:
                 notes = [ln for x in [f"{COULDNT[0].upper()}{COULDNT[1:]}:"] + said for ln in _wrap(x, x1 - x0, 8, indent="   ")]
                 y -= 0.01
+                fresh = False
                 while notes:                           # why each step couldn't run, under the table, over a page if need be
                     room = max(0, int((y - BOTTOM) / _line_h(8)))
-                    if room == 0:
+                    if room == 0 and not fresh:        # (a new page only after a line was drawn: a fresh one takes the next)
                         book.save(fig)
                         fig = plt.figure(figsize=(PAGE_W, PAGE_H))
                         y = _table_title(fig, title + " (continued)")
+                        fresh = True
                         continue
+                    room = max(room, 1)
                     y = _put(fig, x0, y, notes[:room], 8)
-                    notes = notes[room:]
+                    notes, fresh = notes[room:], False
             book.save(fig)
 
 
@@ -2038,6 +2074,8 @@ class _Flow:
         self.pending: list = []                        # headings kept back till what follows them is laid out
         self.pres = None                               # the run's presentation, for its views' names
         self.held, self.fresh = 0.0, 0.86
+        self.drawn = False                             # (something of the flow's own drawn on this page: a new page is
+                                                       # made only after one, so no turn of a layout makes pages without end)
 
     def _rules_drawn(self) -> None:
         if self.rules and self.fig is not None and not self.book.dry:
@@ -2053,11 +2091,12 @@ class _Flow:
         t = title if title is not None else (self.title if self.title.endswith("(continued)") else self.title + " (continued)")
         size = 14 if title is not None else 11
         self.y = _put(self.fig, LEFT, 0.955, _wrap(t, self.width, size, "bold"), size, weight="bold") + _line_h(size) - 0.026
+        self.drawn = False
 
     def room(self, h: float) -> None:
         """Room for h below the last line: on a new page where this one hasn't it."""
-        if self.fig is None or self.y - h < BOTTOM:
-            self.page()
+        if self.fig is None or (self.y - h < BOTTOM and self.drawn):
+            self.page()                                # (a page with nothing of the flow's on it: what comes is drawn there)
 
     def gap(self, h: float) -> None:
         self.y -= h
@@ -2076,6 +2115,7 @@ class _Flow:
                 if not self.book.dry:
                     self.fig.text(LEFT, self.y, ln, fontsize=size, color=color, weight=weight, style=style, parse_math=False)
                 self.y -= step
+                self.drawn = True
         self.held = 0.0
 
     def heading(self, text: str, size: float = 11.0) -> None:
@@ -2094,6 +2134,7 @@ class _Flow:
             self.y = _put(self.fig, LEFT, self.y, ls, sz, weight="bold") if not self.book.dry else self.y - len(ls) * _line_h(sz)
             self.gap(0.002)
         self.pending = []
+        self.drawn = True
 
     def graph(self, rec, view, theme, notes, stimulus, h: float, said=None) -> None:
         self._flush(h + 0.06)
@@ -2101,6 +2142,7 @@ class _Flow:
         box = [LEFT + 0.02, self.y - h - 0.044, RIGHT - LEFT - 0.02, h]       # (room above it for a head of three lines)
         _graph(self.book, self.fig, box, rec["meas"], rec["results"], rec["settings"], view, theme, notes, stimulus, said, self.pres)
         self.y -= h + 0.084
+        self.drawn = True
 
     def save(self) -> None:
         if self.fig is not None:
@@ -2121,11 +2163,13 @@ class _Flow:
         n = max([len(head)] + [_cells_n(r) for r in rows] + [1])
         head = head + [""] * (n - len(head))
         lay = _table_layout(head, rows, set(t.get("numeric") or []), self.width) if (head or rows) else None
-        if lay is not None and n > 2 and sum(lay["widths"]) + TABLE_GAP * (n - 1) > self.width + 1e-6:
+        if lay is not None and n > 2 and not t.get("_split") and sum(lay["widths"]) + TABLE_GAP * (n - 1) > self.width + 1e-6:
             return self._table_split(t, head, rows, n, theme)
         lh0 = _line_h(lay["size"]) if lay else _line_h(TABLE_SIZE)
         title = t.get("title") if t.get("title") and not t.get("hideTitle") and (not head or t["title"] != head[0]) else ""
-        first = sum(1 + max(1, len(_cell_text(c)) // 60) for r in rows[:2] for c in r[:1]) * lh0 + 2 * ROW_PITCH
+        first = 2 * ROW_PITCH + lh0 * sum(                 # (the first rows' tallest cells, each wrapped to its column)
+            max([len(_wrap(c, sum(lay["widths"][a:b]) + TABLE_GAP * (b - a - 1), lay["size"])) for c, a, b in _row_cells(r, n)] + [1])
+            for r in rows[:2]) if lay else 0.0
         need = (_line_h(9.0) + 0.004 if title else 0) + len(t.get("before") or []) * _line_h(7.8) + 3 * lh0 + first
         self._flush(min(need, 0.4))
         self.room(min(need, 0.4))
@@ -2187,7 +2231,7 @@ class _Flow:
         draw_head(two)
         for cells, laid, n_lines in laid_rows:
             h = n_lines * lh + ROW_PITCH
-            if self.y - h < BOTTOM and (h <= self.fresh - BOTTOM or self.y - BOTTOM < 6 * lh):
+            if self.y - h < BOTTOM and (h <= self.fresh - BOTTOM or self.y - BOTTOM < 6 * lh) and self.drawn:
                 self.page()                            # (a row kept whole on the next page, where one page can hold it)
                 draw_head(h)
             across = n > 1 and len(cells) == 1 and cells[0][2] - cells[0][1] == n
@@ -2195,9 +2239,9 @@ class _Flow:
             while start < n_lines:                     # (a row taller than a page goes on over the next, marked so)
                 cont = 1 if start else 0               # (a line of its own saying so, never run into the next column)
                 room = int((self.y - BOTTOM - ROW_PITCH) / lh) - cont
-                if room <= 0 and self.y < self.fresh - lh:
-                    self.page()
-                    draw_head(lh)
+                if room <= 0 and self.y < self.fresh - lh and self.drawn:
+                    self.page()                        # (only after something was drawn: a fresh page draws the next line
+                    draw_head(lh)                      # anyway, cut to it, whatever the reckoning says)
                     continue
                 take = min(max(room, 1), n_lines - start)          # (at least one line a turn, whatever the room)
                 y = self.y
@@ -2213,6 +2257,7 @@ class _Flow:
                     else:
                         self._cell(part, lefts[a], y, size, "normal", "left")
                 self.y = y - (take + cont) * lh - ROW_PITCH
+                self.drawn = True
                 start += take
                 if start < n_lines:
                     self.page()
@@ -2226,30 +2271,70 @@ class _Flow:
 
     def _table_split(self, t: dict, head: List[str], rows: list, n: int, theme: str) -> None:
         """A table of more columns than the page holds at the smallest size: drawn in parts, each its first column and as
-        many of the others as fit, the parts named by their columns."""
+        many of the others as fit, the parts named by their columns. A part never cuts a group of the head (its name
+        over each part's columns again) nor a cell across columns: every cell stays under its own head."""
         size = TABLE_MIN
         avail = self.width
         w0 = max([_width(head[0], size, "bold")] + [_width(_cell_text(_row_cells(r, n)[0][0]), size) for r in rows[:200]] + [0.06])
         w0 = min(w0, 0.25 * avail)
-        parts, cur, used = [], [], w0
+        tops = _top_cells(t.get("top") or [], n)
+        tie = list(range(n))                           # (each column's unit: the first column of what must stay with it)
+        for a, b in [(a, b) for _, a, b in tops] + [(a, b) for r in rows if not (len(r) == 1 and n > 1)
+                                                    for _, a, b in _row_cells(r, n) if b - a > 1]:
+            for i in range(max(a, 1), b):
+                tie[i] = tie[max(a, 1)]
+        units: list = []
         for i in range(1, n):
-            wi = max([_width(head[i], size, "bold") if head[i] else 0.0, 0.05]
-                     + [_width(c, size) for r in rows[:200] for c, a, b in _row_cells(r, n) if a == i and b == i + 1])
-            if cur and used + TABLE_GAP + wi > avail:
+            if units and tie[i] == tie[units[-1][0]]:
+                units[-1].append(i)
+            else:
+                units.append([i])
+        colw = [max([_width(head[i], size, "bold") if head[i] else 0.0, 0.05]
+                    + [_width(c, size) for r in rows[:200] for c, a, b in _row_cells(r, n) if a == i and b == i + 1]) for i in range(n)]
+        parts, cur, used = [], [], w0
+        for u in units:
+            wu = sum(colw[i] for i in u) + TABLE_GAP * len(u)
+            if cur and used + wu > avail:
                 parts.append(cur)
                 cur, used = [], w0
-            cur.append(i)
-            used += TABLE_GAP + wi
+            cur += u
+            used += wu
         if cur:
             parts.append(cur)
-        flat = [[_cell_text(c) for c in r] + [""] * (n - len(r)) if not (len(r) == 1 and n > 1) else None for r in rows]
+
+        def part_row(r, keep):
+            if len(r) == 1 and n > 1:                  # (a row of one cell: a line across every part)
+                return r
+            out, at = [], 0
+            for c in r:                                # (each cell where it stands, a cell across columns kept across them)
+                k_ = int(c.get("span") or 1) if isinstance(c, dict) else 1
+                cols = [i for i in range(at, min(n, at + k_)) if i in keep]
+                at += k_
+                if cols:
+                    out.append(dict(c, span=len(cols)) if isinstance(c, dict) else c)
+            return out
         for k, cols in enumerate(parts):
             keep = [0] + cols
-            sub = dict(t, head=[head[i] for i in keep], top=[], numeric=[keep.index(i) for i in (t.get("numeric") or []) if i in keep],
-                       rows=[[f[i] for i in keep] if f is not None else r for f, r in zip(flat, rows)],
+            sub = dict(t, head=[head[i] for i in keep], top=self._top_of(tops, keep) if tops else [],
+                       numeric=[keep.index(i) for i in (t.get("numeric") or []) if i in keep],
+                       rows=[part_row(r, keep) for r in rows],
                        title=(t.get("title") or "") + f" (columns {cols[0] + 1} to {cols[-1] + 1} of {n})", hideTitle=False,
-                       before=t.get("before") if k == 0 else [], after=t.get("after") if k == len(parts) - 1 else [])
-            self.table(sub, theme)
+                       before=t.get("before") if k == 0 else [], after=t.get("after") if k == len(parts) - 1 else [], _split=True)
+            self.table(sub, theme)                     # (a part is not split again: what one group needs, it is given)
+
+    @staticmethod
+    def _top_of(tops: list, keep: List[int]) -> list:
+        """The head's groups over a part's columns, in order: each group's name over its columns in the part, a blank
+        group over a column under none."""
+        out = []
+        for i in keep:
+            g = next(((name, a) for name, a, b in tops if a <= i < b), None)
+            key = ("", i) if g is None else g
+            if out and out[-1][2] == key and key[0] != "":
+                out[-1][1] += 1
+            else:
+                out.append([key[0], 1, key])
+        return [[name, k] for name, k, _ in out]
 
     def _cell(self, lines: List[str], x: float, y: float, size: float, weight: str, ha: str, color: str = "0") -> None:
         if self.book.dry:
@@ -2397,7 +2482,7 @@ def _settings_rows(rec: dict, m: str) -> List[List[str]]:
 # (`meas`: the page's own, whichever it is), the options a list in place or a list named before
 _PANEL_CALL = re.compile(r"R\.(\w+)\(\s*(?:'(\w+)'|\w+),\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'(?:,\s*(\[|\w+))?")
 _PANEL_LIST = re.compile(r"const (\w+) = \[")
-_PANEL_OPT = re.compile(r"\{\s*v:\s*(?:'((?:[^'\\]|\\.)*)'|(-?[\d.]+)),\s*label:\s*'((?:[^'\\]|\\.)*)'")
+_PANEL_OPT = re.compile(r"\{\s*v:\s*(?:'((?:[^'\\]|\\.)*)'|(-?[\d.]+|true|false)),\s*label:\s*'((?:[^'\\]|\\.)*)'")
 
 
 def _js_list(js: str, at: int) -> str:
@@ -2427,7 +2512,7 @@ def _panel() -> tuple:
             body = _js_list(js, m.end()) if m.group(5) == "[" else lists.get(m.group(5), "")
             o = opts.setdefault((g, k), {})
             for x in _PANEL_OPT.finditer(body):
-                v = x.group(1) if x.group(1) is not None else x.group(2)
+                v = x.group(1) if x.group(1) is not None else {"true": "True", "false": "False"}.get(x.group(2), x.group(2))
                 o.setdefault(v.replace("\\'", "'"), x.group(3).replace("\\'", "'").rstrip("…"))     # ("Custom…" opens a box: "Custom")
     return labels, {gk: o for gk, o in opts.items() if o}
 
@@ -2626,22 +2711,28 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
             fl.lines(["The other tones, not drawn:"] + tones["others"], 7.8)
     for vw, st in more:                                # the other views, two to a page
         fl.graph(rec, vw, theme, notes, st, 0.34, said)
+    # the section "The full record" adds the full record's tables and the confirmed checks' evidence to the run's pages,
+    # whatever else is chosen; "readings" and "checks" give the rest of them
     full = bool(sec.get("record"))
-    every = [t for t in v.get("every") or [] if full or not t.get("full")]
-    if sec["readings"] and (every or (not full and v.get("readings"))):
+    every = [t for t in v.get("every") or [] if (full and t.get("full")) or (sec["readings"] and not t.get("full"))]
+    left = sec["readings"] and not full and [t for t in v.get("every") or [] if t.get("full")]
+    left_ev = sec["checks"] and not full and [t for t in v.get("evidence") or [] if t.get("full")]
+    if every or left or left_ev:
         fl.heading("Every reading")
         for t in every:
             if t.get("group") and t.get("group") != "Every reading" and t is not every[0]:
                 fl.heading(t["group"], 10)
             fl.table(t, theme)
-        if not full and any(t.get("full") for t in v.get("every") or []) and v.get("readings"):
-            n = v["readings"]
-            fl.lines([f"The run's full record, its {n} reading{'' if n == 1 else 's'} and the evidence of its confirmed checks, is "
-                      "not in this report: it is in the run's CSV (a report made with its CSV writes the CSV beside it), "
-                      "and a report made with the section “The full record” gives it here."], 8, color="0.3")
+        if left or left_ev:                            # (said only where something was left out)
+            n = v.get("readings") or 0
+            what = " and ".join(x for x in ((f"its {n} reading{'' if n == 1 else 's'} procedure by procedure" if left else ""),
+                                             ("the evidence of its confirmed checks" if left_ev else "")) if x)
+            fl.lines([f"The run's full record, {what}, is not in this report: it is in the run's CSV (a report made with its "
+                      "CSV writes the CSV beside it), and a report made with the section “The full record” gives it here."],
+                     8, color="0.3")
             fl.gap(0.006)
-    evidence = [t for t in v.get("evidence") or [] if full or not t.get("full")]
-    if sec["checks"] and evidence:
+    evidence = [t for t in v.get("evidence") or [] if (full and t.get("full")) or (sec["checks"] and not t.get("full"))]
+    if evidence:
         fl.heading("The checks' evidence")
         for t in evidence:
             fl.table(t, theme)

@@ -1427,26 +1427,35 @@ CSV_READINGS_HEAD = ["reading", "L", "R", "how it stands", "table"]
 _LEAD_PLUS = re.compile(r"^((?:[<>≤≥]|at (?:least|most))\s?)?\+(?=\d)")
 
 
-def csv_text(cell):
+def csv_text(cell, typed=()):
     """A cell as a CSV writes it for programs and spreadsheets: every minus sign the plain hyphen-minus, no figure
-    beginning with "+" (a spreadsheet takes it for a formula); the report and the window keep their own signs."""
+    beginning with "+" (a spreadsheet takes it for a formula); the report and the window keep their own signs. What a
+    person typed (typed: a run's name, its note, the device's, …) stays as typed wherever it stands in the cell."""
     if not isinstance(cell, str):
         return cell
-    return _LEAD_PLUS.sub(lambda m: m.group(1) or "", cell.replace("\u2212", "-"))
+    kept: list = []
+    for x in sorted((t for t in typed or () if isinstance(t, str) and t), key=len, reverse=True):
+        if x in cell:
+            cell = cell.replace(x, "\ue000" + chr(0xE100 + len(kept)) + "\ue001")
+            kept.append(x)
+    out = _LEAD_PLUS.sub(lambda m: m.group(1) or "", cell.replace("\u2212", "-"))
+    return re.sub("\ue000([\ue100-\ue1ff])\ue001", lambda m: kept[ord(m.group(1)) - 0xE100], out) if kept else out
 
 
 class AsciiWriter:
-    """A csv writer whose every cell is written by csv_text."""
+    """A csv writer whose every cell is written by csv_text (typed: the person's own words, kept as typed)."""
 
-    def __init__(self, w):
-        self.w = w
+    def __init__(self, w, typed=()):
+        self.w, self.typed = w, [str(t) for t in typed or () if t]
 
     def writerow(self, row):
-        self.w.writerow([csv_text(c) for c in row])
+        self.w.writerow([csv_text(c, self.typed) for c in row])
 
     def writerows(self, rows):
         for r in rows:
             self.writerow(r)
+
+
 CSV_CHECKS_HEAD = ["check", "word", "detail", "at"]
 
 
@@ -1500,44 +1509,91 @@ def every_rows(view: dict) -> List[List[str]]:
                 if ways and not isinstance(r[1] if len(r) > 1 else None, dict):
                     cells = [cells[0], cells[2], cells[1]]              # (by the channel that heard it, as before)
                 rows.append([cells[0], cells[1], cells[2], "", title])
+    pg = view.get("page")
+    if dac and pg is not None and not any(str(sec.get("title")) == "The record" for sec in pg.p.get("record") or []):
+        # (a converter's page whose record gives no section "The record", a sweep's: the run's own lines its readings
+        # always gave, the mains, the clock, the word length the system reports, each with a figure, kept in the CSV)
+        from . import dacviews as DV
+        names = {r[0] for r in rows}
+        try:
+            kept = DV.readings_rows(pg.rec.get("results") or {})
+        except Exception:                              # noqa: BLE001  (a result its rows cannot be read from)
+            kept = []
+        for x in kept:
+            label = str(x[0])
+            cells = [str(c) for c in list(x[1:3]) + ["", ""]][:2]
+            if label.startswith(" ") or label.startswith("Departures") or not re.search(r"\d", " ".join(cells)):
+                continue
+            name = pg.w.shown(label)
+            if name in names:
+                continue
+            names.add(name)
+            rows.append([name, pg.w.shown(cells[0]), pg.w.shown(cells[1]), "", "The record"])
     return rows
 
 
 # the head of the readings at full precision: a DAC run's (app.dacviews.csv_rows), an analogue run's alike since 0.20.0
 CSV_FULL_HEAD = ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing", "interval low",
                  "interval high", "named", "departures", "notes", "range low", "range high"]
-_CELL_FIG = re.compile(r"^\s*([<>≤≥])?\s?[−+-]?(?:\d[\d,]*\.?\d*|\.\d+)(?:e[+-]?\d+)?\s?([^\s(;,]+)?\s*(.*)$")
 
 
 _PREFIX = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}
 _BASE_KINDS = {"volts": "V", "watts": "W", "ohm": "Ω", "hz": "Hz"}
 
 
+_NUM_UNIT = re.compile(r"^\s*(?:[<>≤≥~]|more than|less than|at least|at most)?\s?([−+-]?(?:\d[\d,]*\.?\d*|\.\d+)(?:e[+-]?\d+)?)"
+                       r"(?:\s?([^\s(;,·/]+(?:/√?\w+)?))?")
+
+
+def _held_in(v: float, text: str, unit: str) -> Optional[str]:
+    """The unit v is held in where `text` writes it in `unit` (scaled by the unit's prefix or not), else None."""
+    m = _NUM_UNIT.match(str(text or ""))
+    if not m:
+        return None
+    try:
+        t = float(m.group(1).replace("−", "-").replace(",", ""))
+    except ValueError:
+        return None
+    num = m.group(1)
+    half = 0.5 * 10 ** -(len(num.split(".")[1]) if "." in num else 0)
+    near = lambda a: abs(a - t) <= max(abs(t) * 0.006, half) + 1e-12      # noqa: E731
+    pre, base = unit[:1], unit[1:]
+    scaled = pre in _PREFIX and base and base[:1] not in ("B", "b")
+    if scaled and v != 0 and near(v / _PREFIX[pre]) and not near(v):
+        return base
+    if near(v):
+        return unit
+    return None
+
+
 def _value_unit(c: dict) -> str:
     """The unit a figure's number is held in, which is not always the unit its text is written in: a voltage is held in
-    volts and written "911.0 mV", a power in watts, an impedance in ohms. Where the text's unit has a prefix, the held
-    number is in the prefix's base when the text is that number scaled by it, else in the text's unit; a figure whose
-    text alone carries its unit ("0.0967 W") takes it from there."""
+    volts and written "911.0 mV", a power in watts, an impedance in ohms, a THD in dB written as its percentage where the
+    page asks for per cent. Read from where the page writes that number: its text in its unit (scaled by the unit's
+    prefix or not), else the second form beside it ("−78.1 dB"); a figure whose text alone carries its unit ("0.0967
+    W") takes it from there."""
     unit = str(c.get("unit") or "")
     v = c.get("value")
-    m = _CELL_FIG.match(str(c.get("text") or "").replace("−", "-"))
+    m = _NUM_UNIT.match(str(c.get("text") or ""))
     if not unit and m and c.get("kind") not in ("count", "ratio"):
         unit = m.group(2) or ""
     if not unit and c.get("kind") in _BASE_KINDS:
         unit = _BASE_KINDS[c.get("kind")]
+    if not isinstance(v, (int, float)):
+        return unit
     pre, base = unit[:1], unit[1:]
-    if pre not in _PREFIX or not base or base[:1] in ("B", "b") or not isinstance(v, (int, float)):
-        return unit
-    if v == 0 or not m:
-        return base if c.get("kind") in _BASE_KINDS or c.get("kind") == "si" else unit
-    try:
-        t = float(re.sub(r"^[<>≤≥~]\s?", "", str(c.get("text"))).replace("−", "-").split()[0].replace(",", ""))
-    except (ValueError, IndexError):
-        return unit
-    num = re.sub(r"^[<>≤≥~]\s?", "", str(c.get("text"))).split()[0]
-    half = 0.5 * 10 ** -(len(num.split(".")[1]) if "." in num else 0)
-    near = lambda a: abs(a - t) <= max(abs(t) * 0.006, half)      # noqa: E731
-    if near(v / _PREFIX[pre]) and not near(v):
+    if v == 0 and pre in _PREFIX and base and base[:1] not in ("B", "b") and (c.get("kind") in _BASE_KINDS or c.get("kind") == "si"):
+        return base                                    # (nought held in the base unit, as every other figure of its kind)
+    got = _held_in(float(v), str(c.get("text") or ""), unit)
+    if got is not None:
+        return got
+    alt = _NUM_UNIT.match(str(c.get("alt") or ""))
+    if alt and alt.group(2):
+        got = _held_in(float(v), str(c.get("alt")), alt.group(2))
+        if got is not None:
+            return got
+    pre, base = unit[:1], unit[1:]
+    if v == 0 and pre in _PREFIX and base and base[:1] not in ("B", "b") and (c.get("kind") in _BASE_KINDS or c.get("kind") == "si"):
         return base
     return unit
 
@@ -1564,7 +1620,9 @@ def _csv_full(view: dict) -> List[List[str]]:
     w = pg.w
     out: List[List[str]] = [[], ["readings at full precision"], list(CSV_FULL_HEAD)]
     for f in sorted(pg.p.get("figures") or [], key=lambda f: f.get("order") or 0):
-        for ch, c in (f.get("per") or {}).items():
+        per = f.get("per") or {}
+        # (each channel the run holds a number for its own row, though the page gives them as one figure)
+        for ch, c in (getattr(per, "held", None) or per).items():
             c = c or {}
             word = c.get("word") if c.get("kind") == "word" else None
             v = DV._csv_num(c.get("value")) if word is None else ""
@@ -1579,7 +1637,7 @@ def _csv_full(view: dict) -> List[List[str]]:
                         DV._csv_num(iv[0]) if isinstance(iv, (list, tuple)) and len(iv) == 2 else "",
                         DV._csv_num(iv[1]) if isinstance(iv, (list, tuple)) and len(iv) == 2 else "",
                         "", "", "; ".join(w.said(x) for x in notes), "", ""])
-    if pg.p.get("source") == "dac" or pg.tabled:
+    if pg.p.get("source") == "dac" or (pg.rec.get("results") or {}).get("generic") == "dac":
         return out
     try:
         rows, _raw, raw_rows, _least = readings_rows_raw(pg.m, pg.rec.get("results") or {}, (pg.rec.get("settings") or {}).get(pg.m))
@@ -1590,23 +1648,28 @@ def _csv_full(view: dict) -> List[List[str]]:
         name = str(r[0])
         if not name.startswith(" "):
             parent = name.strip()
-        if name.strip() in pg._FIGURED or name.strip().startswith(pg._FIGURED_LEAD) or len(r) < 2:
-            continue
-        key = name.strip() if not name.startswith(" ") else parent + " / " + name.strip()
+        if len(r) < 2 or (pg.m == "thd" and (name.strip() in pg._FIGURED or name.strip().startswith(pg._FIGURED_LEAD))):
+            continue                                   # (Level & distortion's figures given above; every other page's
+        key = name.strip()                             # readings each a row too, the page's figures beside them) if not name.startswith(" ") else parent + " / " + name.strip()
         pair = len(r) < 3 or str(r[2]) == ""
         for k, ch in enumerate(["LR"] if pair else ["L", "R"]):
             cell = str(r[1 + k])
             held = raw_rows.get((i, "L" if pair else ch))
             if held is None and pair:
                 held = raw_rows.get((i, "R"))
-            m = _CELL_FIG.match(cell)
+            m = _NUM_UNIT.match(cell)
             dash = cell.startswith(("—", "–"))
             num = DV._csv_num(held) if held is not None and m else ""
+            # (a bound in its column: "<", ">", or the words "more than" (a clipped output) and "less than")
+            lead = cell.strip()[:9]
+            bound = ">" if lead.startswith((">", "≥", "more than", "at least")) else "<" if lead.startswith(("<", "≤", "less than", "at most")) else ""
+            unit = (_held_in(float(held), cell, m.group(2) or "") or (m.group(2) or "")) if (m and num) else ""
+            rest = cell[m.end():].strip() if (m and num) else ""
             out.append(["reading", key, ch, w.said(name.strip()),
                         num if num else ("" if dash else w.said(cell)),          # (a reading in words: its words)
-                        (m.group(2) or "") if (m and num) else "", (m.group(1) or "") if (m and num) else "",
+                        unit, bound if num else "",
                         w.said(re.sub(r"^[—–]\s*\(?|\)$", "", cell)) if dash else "", "", "", "", "", "",
-                        w.said(m.group(3).strip()) if (m and num and m.group(3).strip()) else "", "", ""])
+                        w.said(rest) if rest else "", "", ""])
     return out
 
 
@@ -1685,7 +1748,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
         except Exception:                              # noqa: BLE001  (a result too old for its page's presentation)
             view = None
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = AsciiWriter(csv.writer(f))
+        sess = (rec.get("settings") or {}).get("session") or {}
+        w = AsciiWriter(csv.writer(f), [rec.get("name"), rec.get("note"), sess.get("device"), sess.get("name"), rec.get("device")]
+                        + list(getattr((view or {}).get("page"), "w", None).typed if (view or {}).get("page") is not None else []))
         w.writerow(["run", rec["id"], ST.TITLES[m], rec["created"]])
         a = rec.get("analyzer") or {}
         g = (rec.get("settings") or {}).get(m) or {}

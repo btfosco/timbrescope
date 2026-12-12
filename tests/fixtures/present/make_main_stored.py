@@ -118,6 +118,10 @@ def _value(t: str) -> tuple:
     x = float(num)
     dec = len(num.split("e")[0].split("E")[0].split(".")[1]) if "." in num else 0
     half = 0.5 * 10 ** -dec
+    if "." not in num and "e" not in num.lower():      # (a whole number to three figures: "20800" is to the hundred)
+        digits = num.lstrip("+-").lstrip("0")
+        if len(digits) > 3 and digits.endswith("0"):
+            half = 0.5 * 10 ** (len(digits) - len(digits.rstrip("0")))
     if unit in ("dBV", "dBu"):
         ref = 1.0 if unit == "dBV" else 0.7745966692
         v = ref * 10 ** (x / 20)
@@ -156,7 +160,12 @@ def keyed_numbers(text: str) -> dict:
                     if nums and j < len(head) and head[j] not in ("how it stands", "table"):
                         out[f"{name}|{key}|{head[j]}"] = nums
             continue
-        if first in TEXT_BLOCKS or analogue_full(rows):
+        if analogue_full(rows):                    # (an analogue run's readings at full precision: by key and channel)
+            for r in rows[2:]:
+                if len(r) > 5 and NUMBER.fullmatch(r[4]):
+                    out[f"full|{r[1]}|{r[2]}"] = [r[4] + (" " + r[5] if r[5] else "")]
+            continue
+        if first in TEXT_BLOCKS:
             continue
         nums_in = [c for r in rows for c in r if NUMBER.fullmatch(c)]
         if not nums_in:
