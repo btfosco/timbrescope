@@ -347,7 +347,9 @@
     return [plays, outs, pad, through, ins, read].filter(Boolean);
   }
   // The box at the head of a measurement's settings column: the next run's path, an item a row, each level signed as
-  // every level the window writes ('' where the page has no next run to say)
+  // every level the window writes ('' where the page has no next run to say). An item that says two things (joined by
+  // a colon or ", then," in what plays, or by " · ") takes a row for each, the second under the first with no arrow of its own; the
+  // words are the line's own.
   function nextRun(page) {
     const parts = QA.isMeas(page) ? chainParts(page) : [];
     if (!parts.length) return '';
@@ -355,9 +357,20 @@
     // (a DAC's format kept whole at the end of its row: where the row wraps in the column, it wraps before the format)
     const S = QA.settings(), fmt = QA.dacRun(page, S) && QA.isDigital(S) ? QA.dacFormat(S.dac) : '';
     const row = (x) => (fmt && x.length > fmt.length && x.slice(-fmt.length) === fmt ? words(x.slice(0, -fmt.length)) + `<span class="nw">${words(fmt)}</span>` : words(x));
-    // (the first row a line of its own: its first letter a capital, as "a log sweep" read after "Next run:" did not need)
-    const rows = parts.map((x, i) => `<li>${i ? '<span class="nr-arrow" aria-hidden="true">→</span>' : ''}${row(i ? x : x.charAt(0).toUpperCase() + x.slice(1))}</li>`).join('');
-    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><b>Next run</b>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows}</ol></div>`;
+    // a row that starts a statement in the program's own words begins with a capital ("A log sweep …", "It listens …");
+    // never one that starts with a name: a device's or a file's, a project's or anything typed ("iFi" stays "iFi")
+    const named = (x) => (QA.dacRun(page, S) && QA.isDigital(S) && S.dac.source !== 'Test files' && !!QA.dacDevice(S) && x.indexOf(QA.dacDevice(S).name) === 0)
+      || (page === 'gen' && S.gen && S.gen.signal === 'File' && !!S.gen.file) || QA.fig.userWords().some((k) => x.indexOf(k) === 0);
+    const cap = (x) => (named(x) ? x : x.charAt(0).toUpperCase() + x.slice(1));
+    const rows = [];
+    parts.forEach((x, i) => {
+      const said = (i ? [x] : x.split(/: |, (?=then, )/)).reduce((a, y) => a.concat(y.split(' · ')), []).filter((y) => y.trim());
+      said.forEach((y, k) => {
+        const lead = !i || k ? cap(y) : y;
+        rows.push(k ? `<li class="nr-more">${row(lead)}</li>` : `<li>${i ? '<span class="nr-arrow" aria-hidden="true">→</span>' : ''}${row(lead)}</li>`);
+      });
+    });
+    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><b>Next run</b>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol></div>`;
   }
 
   function runLine(page) {
@@ -468,7 +481,7 @@
       // (every level in the run's line with its sign, as every level the window writes: QA.fig; the next run's path is
       // the settings column's first box, nextRun)
       sub = QA.fig.signedLevels(runLine(page));
-      // (what changed since the run on show is said in the settings column: its first line, and each changed row)
+      // (what changed since the run on show is said in the settings column: the card under Next run, and each changed row)
       const ch = st.changes[page] || { run: [], applied: [] };
       const byRecipe = (list) => list.map((c) => c.recipe).filter((v, i, a) => v && a.indexOf(v) === i);
       // the page's settings as a recipe's step left them, the same as the run on show: said once, in a plain note

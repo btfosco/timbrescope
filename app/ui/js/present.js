@@ -987,7 +987,8 @@
   };
 
   // focus kept on the control that was used, once the page has been drawn again (QA.render puts it back)
-  P.focus = (page, sel) => { QA.S.ui.focusNext = '#tiles ' + sel; };
+  // (in the readings, or in the notices' own box over the graph where it stands first)
+  P.focus = (page, sel) => { QA.S.ui.focusNext = ':is(#tilesHead, #tiles) ' + sel; };
   // a notice's evidence: the checks opened at its first row (a row of the whole run opens; a row by tone, its cell of
   // the row's own result is chosen); asked again, that row or cell closed
   P.openNotice = (page, id) => {
@@ -1155,6 +1156,19 @@
       if (room) bar.style.gridColumn = 'span ' + (k - (n % k));
       else bar.style.removeProperty('grid-column');
     });
+  };
+
+  // With the settings above, the next run's path and the card of changed settings share one box of the strip, one over
+  // the other, where both fit its height so; else each takes a box of its own (.apart). Their heights are the same either
+  // way (each as wide as a box), so what is measured never flips back. Run after the column is drawn, on every render.
+  QA.panelsFit = (el) => {
+    if (!el || !el.querySelector) return;
+    const pair = el.querySelector(':scope > .col-pair');
+    if (!pair) return;
+    const kids = Array.prototype.filter.call(pair.children, (k) => k.offsetHeight > 0);
+    const gap = parseFloat(getComputedStyle(pair).rowGap) || 0, room = parseFloat(getComputedStyle(pair).maxHeight) || 236;
+    const tall = kids.reduce((a, k) => a + k.scrollHeight, 0) + gap * Math.max(0, kids.length - 1);
+    pair.classList.toggle('apart', tall > room + 0.5);
   };
 
   // -- the page ------------------------------------------------------------------------------------------------------------

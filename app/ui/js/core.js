@@ -513,7 +513,7 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, compare: {}, readings: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { arr: ['A', 'B', 'C', 'D'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
+    ui: { arr: ['A', 'B', 'C', 'D'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotMine: !!saved.plotMine || (+saved.plotH > 0 && +saved.plotH !== 380), plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
   // Text folded away behind a control a person opens (a recipe's details, a long hint's explanation, a log entry's
@@ -530,7 +530,7 @@ window.QA = (() => {
     const [one, rest] = QA.firstSentence(t); if (!rest) return e(t);
     return e(one) + ' ' + QA.fold(key, 'More', '<span class="fold-rest">' + e(rest) + '</span>', 'inline');
   };
-  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, cardsOff: QA.S.ui.cardsOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, cardsOff: QA.S.ui.cardsOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotMine: !!QA.S.ui.plotMine, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
   // The appearance in force: dark or light; Auto follows the system's.
   const sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   QA.theme = () => (QA.S.ui.theme === 'auto' ? (sysDark && !sysDark.matches ? 'light' : 'dark') : QA.S.ui.theme === 'light' ? 'light' : 'dark');
@@ -553,7 +553,11 @@ window.QA = (() => {
   // a window 1240 to 1439 wide (a laptop's 1280): where the graph's head and the cards' buttons are laid out for it
   QA.band1280 = () => !!(window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches);
   QA.plotHeight = () => {
-    if (!QA.S.ui.plotFill) return Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380)));
+    if (!QA.S.ui.plotFill) {
+      const h = Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380))), fit = QA.S.plotFit;
+      // (with the graph first, a height the person never set, fitted to the first screen: main.js fitGraph)
+      return fit && !QA.S.ui.plotMine && QA.page && fit.page === QA.page() && fit.h < h ? fit.h : h;
+    }
     const main = document.getElementById('main'), head = document.getElementById('graphHead'), cap = document.getElementById('plotCaption');
     // (room left for the traces' line under the plot where it stands there: 1240 to 1439 wide)
     const under = cap && cap.classList && !cap.classList.contains('hidden') ? cap.offsetHeight + 4 : 0;
@@ -820,15 +824,20 @@ window.QA = (() => {
     box.innerHTML = html;
     if (!box.querySelector || !el.querySelector) return;
     const key = (r) => { const x = r.querySelector('[data-set]'); return x ? x.getAttribute('data-set') : null; };
-    // (the next run's path, first in the column, follows too: it holds no field)
+    // (where the column's head goes: first, after the tour's badge where it is drawn)
+    const head = () => (el.firstElementChild && el.firstElementChild.classList && el.firstElementChild.classList.contains('badge') ? el.firstElementChild.nextSibling : el.firstElementChild);
+    // the next run's path, first in the column, follows too (it holds no field): changed, added or removed
     const path = el.querySelector('.next-run'), pathNext = box.querySelector('.next-run');
-    if (path && pathNext && path.outerHTML !== pathNext.outerHTML) path.outerHTML = pathNext.outerHTML;
+    if (path && pathNext) { if (path.outerHTML !== pathNext.outerHTML) path.outerHTML = pathNext.outerHTML; }
+    else if (path) path.remove();
+    else if (pathNext) el.insertBefore(pathNext, head());
     const card = el.querySelector('.chg-box'), next = box.querySelector('.chg-box');
     if (card && !card.contains(active)) { if (next) card.outerHTML = next.outerHTML; else card.remove(); }
-    else if (!card && next && el.firstElementChild) {
-      // (under the next run's path where the column has it; else first, after the tour's badge where it is drawn)
+    else if (!card && next) {
+      // (under the next run's path, in the box it shares with it or not; else first)
       const lead = el.querySelector('.next-run');
-      el.insertBefore(next, lead ? lead.nextSibling : el.firstElementChild.nextSibling && el.firstElementChild.className !== 'chg-box' && !el.firstElementChild.textContent.trim() ? el.firstElementChild.nextSibling : el.firstElementChild);
+      if (lead) lead.parentNode.insertBefore(next, lead.nextSibling);
+      else el.insertBefore(next, head());
     }
     const fresh = {};
     box.querySelectorAll('.row').forEach((r) => { const k = key(r); if (k && !(k in fresh)) fresh[k] = r; });

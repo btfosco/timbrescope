@@ -778,14 +778,49 @@
 
   // Graph first (the fourth arrangement): on a measurement's page the graph stands ahead of the cards, everything else as
   // with the settings on the right; not on the DAC check page, whose verdict and summary come first in every arrangement
-  QA.graphFirst = (page) => QA.S.ui.arr === 'D' && page !== 'dac';
+  // (nor where the graph has nothing to draw: no run yet, a run kept without results, another being read; a measurement
+  // in progress, live, or its view held after it stopped counts as something)
+  QA.graphHas = (page) => {
+    const r = QA.resultsOn(page), st = QA.S.server || {};
+    return !!((r && r.results) || QA.measuring(page) || (QA.S.live && QA.S.live.measurement === page) || (st.liveFrozen && st.liveFrozen.measurement === page)
+      || (QA.S.growing && QA.S.growing.meas === page));
+  };
+  QA.graphFirst = (page) => QA.S.ui.arr === 'D' && page !== 'dac' && QA.graphHas(page);
+  // With the graph first, a plot whose height the person never set is drawn shorter where that brings the whole graph
+  // (its head, the plot with its axis, the line under it) into the first screen and leaves it 300 points or more; where
+  // the whole cannot come in so, where that brings the plot with its axis in; a height dragged or asked for is theirs. Measured after the page is drawn; held while the page measures (live or a run
+  // in progress), so nothing jumps under the person's eyes then. (QA.plotHeight reads QA.S.plotFit.)
+  const FIT_MIN = 300;
+  function fitGraph(page, ahead) {
+    const was = QA.S.plotFit, hold = QA.cardsLive && QA.cardsLive(page);
+    if (!ahead || QA.S.ui.plotMine || QA.S.ui.plotFill || QA.S.ui.gripDrag) { if (was) { QA.S.plotFit = null; QA.graph.invalidate(); QA.render(); } return; }
+    if (hold && was && was.page === page) return;
+    const m = $('main'), g = $('graph'), pb = $('plotBox'), p2 = $('plot2Box');
+    if (!m || !g || !pb || !pb.offsetHeight || (p2 && !p2.classList.contains('hidden'))) return;
+    const base = Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380))), h = pb.offsetHeight;
+    // (where the graph's foot stands with the page scrolled to its top, against the first screen's foot; where the whole
+    // graph cannot come in so, the plot's own foot, its axis and the axis's figures, if that can)
+    const top = m.getBoundingClientRect().top - m.scrollTop, room = m.clientHeight;
+    const whole = Math.round(h - (g.getBoundingClientRect().bottom - top - room)), axis = Math.round(h - (pb.getBoundingClientRect().bottom - top - room));
+    let want = whole >= FIT_MIN ? whole : axis >= FIT_MIN ? axis : null;
+    if (want !== null && want >= base) want = null;
+    const now = was && was.page === page ? was.h : null;
+    if (want === now || (want !== null && now !== null && Math.abs(want - now) <= 1)) return;
+    QA.S.plotFit = want === null ? null : { page, h: want };
+    QA.graph.invalidate();
+    QA.render();
+  }
   // the graph's place in the markup: after the readings (its place in index.html), or, with the graph first, between
   // the run's notices (#tilesHead) and the readings; moved only when its place changes, so nothing in it is redrawn
+  // (a control of the graph that had the keyboard keeps it: moved, it would lose it)
   function placeGraph(ahead) {
     const g = $('graph'), t = $('tiles');
     if (!g || !t || !t.parentNode) return;
-    if (ahead && g.nextElementSibling !== t) t.parentNode.insertBefore(g, t);
-    else if (!ahead && t.nextElementSibling !== g) t.parentNode.insertBefore(g, t.nextSibling);
+    const moves = ahead ? g.nextElementSibling !== t : t.nextElementSibling !== g;
+    if (!moves) return;
+    const a = document.activeElement, had = !!a && a !== document.body && g.contains(a);
+    t.parentNode.insertBefore(g, ahead ? t : t.nextSibling);
+    if (had && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
   }
   function renderAll() {
     const st = QA.S.server;
@@ -828,6 +863,7 @@
     QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
     $('panels').classList.toggle('recipes-page', page === 'recipes');            // the run card above the recipes, not beside them
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
+    QA.panelsFit($('panels'));                                  // settings above: the next run's path and the changes in one box where they fit
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
     const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;
@@ -863,6 +899,7 @@
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
     document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
     scrollCues();
+    if (isMeas) fitGraph(page, ahead && !away);
   }
   // A table wider than its column (the Guide open at 1024 to 1200) scrolls sideways rather than squeezing its columns:
   // its rows are made as wide as what they hold (the stripes run across), the scrollbar stays visible, and the edge
@@ -1642,7 +1679,7 @@
       else { (ui.presentFitted || (ui.presentFitted = {}))[pg] = flip(!!(ui.presentFitted || {})[pg], a.on); }
       QA.graph.invalidate(); QA.render(); return true;
     }
-    if (name === 'plot-height') { const h = +a.px; if (!isFinite(h)) return false; ui.plotFill = false; ui.plotH = Math.max(200, Math.min(1600, Math.round(h))); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
+    if (name === 'plot-height') { const h = +a.px; if (!isFinite(h)) return false; ui.plotFill = false; ui.plotMine = true; ui.plotH = Math.max(200, Math.min(1600, Math.round(h))); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (name === 'cursor' || name === 'cursor-clear' || name === 'pin' || name === 'pin-remove' || name === 'pins-clear' || name === 'marker' || name === 'marker-close') {
       const pg = QA.page(), M = QA.isMeas(pg) ? QA.graph.model() : null;        // the graph on show, in its own units
       if (!M) return false;
@@ -2387,6 +2424,7 @@
     const g = QA.S.ui.gripDrag;
     if (!g) return;
     QA.S.ui.plotFill = false;
+    QA.S.ui.plotMine = true;                                  // (a height the person set: never fitted for them)
     QA.S.ui.plotH = Math.max(200, Math.min(1600, g.h + e.clientY - g.y));
     QA.render();
   });

@@ -140,6 +140,10 @@ main { container: page / inline-size; }
 #app.arr-C main.meas #panels .panel.folded { flex-basis: auto; }
 #app.arr-C main.meas #panels .chg-box { flex: 0 0 300px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .next-run { flex: 0 0 316px; }
+#app.arr-C main.meas #panels > .col-pair { flex: 0 0 316px; display: flex; flex-direction: column; gap: 10px; max-height: 236px; min-width: 0; }
+#app.arr-C main.meas #panels > .col-pair:not(.apart) > * { flex: 0 0 auto; width: 100%; max-height: none; overflow: visible; }
+#app.arr-C main.meas #panels > .col-pair.apart { display: contents; }
+#app.arr-C main.meas #panels > .col-pair.apart > .chg-box { flex-basis: 316px; }
 /* The hookup drawn (pages.js QA.hookupDraw): across while its box is 700 px or wider, down below that, so its 12-unit
    words are never shown under 11 px and nothing is cut at any width; the sheet wide enough to draw it across */
 .hk-fit { container-type: inline-size; width: 100%; }
@@ -177,6 +181,7 @@ main { container: page / inline-size; }
 .next-run-rows li { position: relative; padding-left: 16px; overflow-wrap: break-word; }
 .next-run-rows .nr-arrow { position: absolute; left: 0; color: var(--text-3); }
 .next-run-rows li:first-child { padding-left: 0; }
+.next-run-rows li.nr-more { padding-left: 16px; }        /* the second thing an item says: under it, in the arrow's gutter */
 .nav-meas .nav-item { flex: 1 1 0; min-width: 0; }
 .nav-meas .status-tag { margin-right: 2px; }
 .undo-pair { display: inline-flex; align-items: center; gap: 2px; }
