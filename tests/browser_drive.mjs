@@ -5,13 +5,18 @@
 //                                        long as stdin stays open: one process for all of a test process's plans
 // A plan {devtools, url, width, height, ready, steps: [{eval} | {key, times, vk?, code?, mod?, text?} | {wait} |
 // {mouse: selector} | {size: [w, h]}], context?} opens a tab of its own (in the browser context `context` when given),
-// loads the page, waits for `ready` (and 300 ms), runs the steps and closes the tab;
+// loads the page, waits for `ready`, then for the page to be still (tests/settle.js), runs the steps and closes the tab;
 // its answer is {ok, out: [result of each eval], dialogs} or {ok: false, error}. In --serve mode two more requests:
 // {op: "context", devtools} makes a browser context (storage of its own, as a fresh profile has) and answers {ok, id};
-// {op: "dispose", devtools, id} removes one.
+// {op: "dispose", devtools, id} removes one. A tab is opened in the background, as /json/new opens one: the page does
+// not have the focus (document.hasFocus() false), as it never had.
 import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SETTLE = fs.readFileSync(path.join(HERE, 'settle.js'), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // one WebSocket to a DevTools endpoint: send(method, params) -> result; events to `on`
@@ -59,14 +64,16 @@ const runPlan = async (plan) => {
       if (r.exceptionDetails) throw new Error('in the page: ' + JSON.stringify(r.exceptionDetails).slice(0, 800));
       return r.result.value;
     };
+    const still = () => ev('window.__settle ? window.__settle(5000) : new Promise(function (r) { setTimeout(r, 300); })');
     await send('Runtime.enable');
     await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: SETTLE });
     await send('Emulation.setDeviceMetricsOverride', { width: plan.width, height: plan.height, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: plan.url });
     let ok = false;
     for (let i = 0; i < 300 && !ok; i++) { await sleep(100); try { ok = !!(await ev(plan.ready)); } catch (e) { /* still loading */ } }
     if (!ok) throw new Error('the page never became ready: ' + plan.ready);
-    await sleep(300);
+    await still();
     for (const s of plan.steps) {
       if (s.eval !== undefined) out.push(await ev(s.eval));
       else if (s.key) {
@@ -76,7 +83,7 @@ const runPlan = async (plan) => {
           await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.code || s.key, windowsVirtualKeyCode: s.vk || 0, modifiers: s.mod || 0 });
         }
       } else if (s.wait) await sleep(s.wait);
-      else if (s.size) { await send('Emulation.setDeviceMetricsOverride', { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false }); await sleep(400); }
+      else if (s.size) { await send('Emulation.setDeviceMetricsOverride', { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false }); await still(); }
       else if (s.mouse) {         // the pointer put over the middle of the first match of a selector
         const r = await ev(`(function () { var e = document.querySelector(${JSON.stringify(s.mouse)}); if (!e) return null; var b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
         if (!r) throw new Error('nothing to point at: ' + s.mouse);

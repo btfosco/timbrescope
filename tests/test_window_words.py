@@ -94,7 +94,7 @@ COLLECT = r"""
     // (a page drawn from its run's presentation: its run on show fetched, never the words said while it is read)
     var cur = function () { return ((QA.S.server || {}).current || {})[page]; };
     for (var j = 0; j < 80 && cur() && !(QA.S.results[page] && QA.S.results[page].runId === cur()); j++) await sleep(100);
-    await sleep(700);
+    if (window.__settle) await window.__settle(5000); else await sleep(700);
     QA.renderNow();
     var texts = [], attrs = [];
     var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;

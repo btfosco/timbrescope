@@ -18,9 +18,15 @@
 //          'curve'|'progress'|'live', plant?: {where: 'hover'|'canvas', text}}], sizes: [[w, h], ...]}
 window.GUARD = async function (plan) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const frame = async () => { QA.renderNow && QA.renderNow(); await sleep(60); QA.renderNow && QA.renderNow(); };
+  // the window still: nothing it asked for still to come, no draw on its way, the page the same two frames running
+  // (tests/settle.js, put in the page by tests/browser_drive.mjs); 60 ms where it is not there
+  const still = () => (window.__settle ? window.__settle(5000) : sleep(60));
+  const frame = async () => { QA.renderNow && QA.renderNow(); await still(); QA.renderNow && QA.renderNow(); };
   const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
   const until = async (fn, ms) => { const end = Date.now() + (ms || 15000); for (;;) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) return null; await sleep(80); } };
+  // the window holding the server's latest state (a page opened or a run opened sends the state again, a moment later:
+  // read before it arrives, a stop drawn into the window would be drawn over by it)
+  const synced = async () => { const st = await QA.api('GET', '/api/v1/state').catch(() => null); if (st) { await until(() => QA.S.server && QA.S.server.rev >= st.rev, 8000); await frame(); } };
   const nav = async (page) => {
     if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
     return until(() => QA.page() === page, 8000);
@@ -141,7 +147,7 @@ window.GUARD = async function (plan) {
       if (!$('[data-act="report-open"]')) { got.missing.push('no Report… button'); return; }
       await click($('[data-act="report-open"]'));
       if (!(await until(() => $('.dialog, [role="dialog"]'), 5000))) { got.missing.push('the Report dialog did not open'); return; }
-      await sleep(300); await frame();
+      await frame();
       gather(got); atSizes(got, 'the Report dialog');
       const x = $('.dialog [data-act$="close"], [role="dialog"] [data-act$="close"], .dialog [data-act$="cancel"], [role="dialog"] [data-act$="cancel"]'); if (x) await click(x);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await frame();
@@ -163,7 +169,7 @@ window.GUARD = async function (plan) {
       if (!$('[data-act="creator-open"]')) { got.missing.push('no way to the recipe creator'); return; }
       await click($('[data-act="creator-open"]'));
       if (!(await until(() => $('[data-act="creator-close"]'), 5000))) { got.missing.push('the recipe creator did not open'); return; }
-      await sleep(300); await frame();
+      await frame();
       gather(got); atSizes(got, 'the recipe creator');
       for (const b of $$('[data-act="creator-step-open"]').slice(0, 2)) { await click(b); gather(got); }
       await click($('[data-act="creator-close"]'));
@@ -176,7 +182,7 @@ window.GUARD = async function (plan) {
       if (!b) { got.missing.push('no way to the limit curve editor'); return; }
       await click(b);
       if (!(await until(() => QA.S.ui.curveEdit, 3000))) { got.missing.push('the limit curve editor did not open'); return; }
-      await sleep(300); await frame();
+      await frame();
       gather(got); atSizes(got, 'the limit curve editor');
       QA.S.ui.curveEdit = null; QA.render(); await frame();
       if (!was) await QA.set('limits', 'on', false);
@@ -219,7 +225,8 @@ window.GUARD = async function (plan) {
       QA.S.ui.folded = {};
       QA.render(); await frame();
       $$('#panels details').forEach((d) => { d.open = true; });
-      await sleep(250); await frame();
+      await frame();
+      await synced();
       if (st.prompt) {
         await asJob(got, st, { id: 'jguard', kind: st.prompt.kind || 'measure', state: 'waiting', created: '2026-12-09T00:00:00', prompt: st.prompt.prompt,
           progress: { measurement: st.page, index: 0, of: 1, k: 0, n: 1 }, measurements: [st.page], runIds: [] });
@@ -273,7 +280,7 @@ window.GUARD = async function (plan) {
         if (opens($('[data-act="present-views-more"]'))) await click($('[data-act="present-views-more"]'));
         const views = $$('#graph [data-act="present-view"], #graph [data-act="dac-view"], #graph .seg[aria-label="Graph"] [data-set]').map((b) => [b.getAttribute('data-act') || 'set', b.dataset.v, b.getAttribute('data-set')]);
         const take = async (what) => {
-          await sleep(400); await frame();
+          await frame();
           const M = QA.graph && QA.graph.model ? QA.graph.model() : null;
           // (a view with nothing of this run to draw says so in the graph's place: that is read; a graph with neither is not)
           if (!M) { const e = $('#plotEmpty'); if (!(e && e.textContent.trim())) got.missing.push(what + ': a graph with no model and no words in its place'); gather(got); return; }

@@ -1,0 +1,62 @@
+// The test's wait for the window to be still (tests/browser_drive.mjs puts it in every page before the page's own
+// scripts run): window.__settle(limit) resolves once nothing is left to come of what was asked — no request of the
+// window's in flight (its long wait for the next state aside), no short timer of the window's waiting to fire (a draw
+// on its way, a debounce), and the page drawn the same in two frames running — or once `limit` ms have gone by (then
+// it resolves false, and the caller goes on as the fixed sleep it replaces did). It changes nothing the window does:
+// fetch, setTimeout and clearTimeout are wrapped, counted and passed through.
+(function () {
+  if (window.__settle) return;
+  const SHORT = 1000;                      // a timer longer than this is a countdown or a poll, not something to wait for
+  let inflight = 0;
+  const timers = new Set();
+  const realFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const waits = /\/api\/v1\/state\b/.test(url) && /[?&]after=/.test(url);     // the long wait for the next state
+    if (waits) return realFetch(input, init);
+    inflight++;
+    let done = false;
+    const end = () => { if (!done) { done = true; inflight--; } };
+    try {
+      return realFetch(input, init).then((r) => {
+        // (the body read too: a reply's words arrive after its head)
+        const c = r.clone();
+        c.arrayBuffer().then(end, end);
+        return r;
+      }, (e) => { end(); throw e; });
+    } catch (e) { end(); throw e; }
+  };
+  const realSet = window.setTimeout.bind(window), realClear = window.clearTimeout.bind(window);
+  window.setTimeout = function (fn, ms) {
+    const args = Array.prototype.slice.call(arguments, 2);
+    if (!(Number(ms) <= SHORT) || typeof fn !== 'function') return realSet.apply(window, arguments);
+    let id = 0;
+    id = realSet(function () { timers.delete(id); return fn.apply(this, args); }, ms);
+    timers.add(id);
+    return id;
+  };
+  window.clearTimeout = function (id) { timers.delete(id); return realClear(id); };
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const tick = (ms) => new Promise((r) => realSet(r, ms));
+  const look = () => {
+    const m = document.body;
+    let canvas = '';
+    document.querySelectorAll('canvas').forEach((c) => { canvas += c.width + 'x' + c.height + ';'; });
+    return (m ? m.innerHTML.length + ':' + m.scrollHeight + ':' + m.scrollWidth : '') + '|' + canvas + '|' + document.querySelectorAll('*').length;
+  };
+  window.__settle = async function (limit) {
+    const end = Date.now() + (limit || 5000);
+    let last = null, same = 0;
+    for (;;) {
+      if (window.QA && QA.renderNow) QA.renderNow();
+      await frame();
+      if (Date.now() > end) return false;
+      if (inflight > 0 || timers.size > 0) { same = 0; last = null; await tick(5); continue; }
+      const now = look();
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (same >= 2) return true;
+    }
+  };
+  window.__settleState = () => ({ inflight, timers: timers.size });
+})();
