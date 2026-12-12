@@ -341,8 +341,12 @@ def words_drawn(ax, said=None) -> None:
             for t in leg.get_texts():
                 fix(t)
         for axis in (a.xaxis, a.yaxis):
-            if FG.is_level(_axis_unit(axis.label.get_text())) and not isinstance(axis.get_major_formatter(), _SignedTicks):
-                axis.set_major_formatter(_SignedTicks(axis.get_major_formatter()))
+            f = axis.get_major_formatter()
+            if isinstance(f, matplotlib.ticker.ScalarFormatter):
+                f.set_useOffset(False)                 # (each tick its whole figure, never an offset written apart, "1e−6")
+                f.set_scientific(False)
+            if FG.is_level(_axis_unit(axis.label.get_text())) and not isinstance(f, _SignedTicks):
+                axis.set_major_formatter(_SignedTicks(f))
 
 
 def window_axes(axes) -> None:
