@@ -3,6 +3,41 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.21.0, 12 December 2026: the graph first, the next run's path with the settings
+
+**What changed.**
+
+- A fourth arrangement, "Graph first", beside settings on the right, on the left and above (Layout in the top bar,
+  the View menu, ⌘⇧L going round the four). The settings stand as with the settings on the right; on each
+  measurement's page the graph comes straight after the title and the run's notices, ahead of the cards, their
+  buttons, the checks line, the tables and the history strip. It is moved in the page itself, so the keyboard and a
+  screen reader meet it there too, and a control that had the keyboard keeps it when the arrangement changes. A
+  card's Detail and Every reading open under the graph, where the cards are. Where the graph has nothing to draw
+  (no run yet, a run kept without results or with no graph) the page stands as with the settings on the right; a
+  measurement of the page counts from the moment it starts. The DAC check page keeps its verdict and summary first.
+- With the graph first, where the person has set no height, the plot is drawn as high as the window leaves it under
+  its head, between 300 points and the height stored, so its axis is in the first screen. The height is reckoned in
+  the draw that shows it and does not change while the page measures; a height the person drags is theirs.
+- The line "Next run: …" left the title block for a box at the head of the settings column, headed Next run, above
+  the card of changed settings: an item a row (what plays; the device's outputs; the analyzer's inputs; how it is
+  captured or read), a second thing an item says (after a colon or ", then,") on a row of its own, its (i) kept. A
+  DAC's outputs are named as the DAC's ("the DAC's unbalanced outputs"), never "its". A row is split, and begins
+  with a capital, only at the program's own words; a name keeps its letters, a colon in it included. The title block
+  is the page's title, the run's line and its flags; every graph stands 28 to 45 points higher in each arrangement;
+  seven pages now show 300 points of the plot with the settings on the right.
+- The cards' buttons (Cards…, Analyse again now, Every step, Every reading) no longer stand on the checks line:
+  where the last row of cards is full they have a row of their own under the cards, at every width. From 1240 to
+  1439 wide they still stand in the room a last row of cards leaves.
+
+**How far readings move.** Not at all: no reading, bound, standing, verdict, stored record or file changes.
+
+**What programs read now.** The window's arrangement has a fourth value: `POST /api/v1/window` takes the command
+`layout-D`, `layout-next` goes round four, and the window's `layout` reads `D` with the graph first; its
+`plotHeight` is the height drawn, a fitted one included. The Guide's texts (what `GET /api/v1/help` returns: the
+arranging topic, the next run's topic, where the changed settings are counted, the keys and the tour) and the route
+list's words for `POST /api/v1/window` (the endpoint index) changed. Nothing else: the presentation, the CSV and the
+report are unchanged (the next run's path is the window's own words).
+
 ## Version 0.20.0, 12 December 2026: the report and the CSV say what the window says
 
 **What changed.**

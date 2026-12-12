@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 12 December 2026, at version 0.20.0.
+Last updated: 12 December 2026, at version 0.21.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -13,8 +13,9 @@ Last updated: 12 December 2026, at version 0.20.0.
    8 December (the chip beside the title replaced by the settings column) is released too (0.17.0), and so is
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
    of its own: saved runs and overlays that read recordings (0.18.0), drawing points (0.19.0) and the
-   layout at 1280 wide (0.19.1), the report and the CSV (0.20.0) are released; next what the owner decided
-   on 11 December (under item 4 below), then a screen-reader pass.
+   layout at 1280 wide (0.19.1), the report and the CSV (0.20.0) are released, and of what the owner decided
+   on 11 December (under item 4 below) the window's three changes (0.21.0); next its analysis and limits
+   changes, then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -98,6 +99,9 @@ and feedback are queued in issue #6.
       window's words and figures; one record a row; aligned tables; a one-run report's first page is the
       window's first screen; the full record a section, off by default; every run's CSV gives its numbers and
       units in columns of their own, with plain signs; a report of two runs together ends
+- [x] 0.21.0 "Graph first", a fourth arrangement, the graph ahead of the cards and whole in the first screen at
+      1280 by 800; the line "Next run" a box at the head of the settings column, an item a row, naming the
+      device; the cards' buttons never on the checks line
 
 ## 1. The plan of record (issue #5), in order
 
@@ -144,16 +148,16 @@ and feedback are queued in issue #6.
     - [x] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band (0.11.0)
     - [x] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter (0.20.0)
     - [x] at 1280 wide: the step tables and the dropout evidence without sideways scrolling (0.19.1)
-    - [ ] at 1280 wide: the graph within the first screen: every graph stands higher in 0.19.1 and four pages
-          hold 300 points of it; the others are 20 to 300 points short. Decided 11 December: "Graph first" as
-          a fourth arrangement (below)
+    - [x] at 1280 wide: the graph within the first screen: with "Graph first" (0.21.0) every page that has a
+          graph to draw shows it whole; with the settings on the right seven pages hold 300 points of it
     - [x] reason codes for the checks that only other pages show (DAC check page, DSD) (0.14.0)
     - [ ] decided by the owner on 11 December (issue #6), after the report and the CSV; the window first:
-      - [ ] "Graph first": a fourth arrangement beside settings on the right, on the left and above, the graph
-            ahead of the cards and the checks
-      - [ ] the line "Next run: …" moves from under the title into the settings column, and names the device
-            (never "its unbalanced outputs")
-      - [ ] the cards' buttons always on a row of their own (0.19.1 put them on the checks line where they fit)
+      - [x] "Graph first": a fourth arrangement beside settings on the right, on the left and above, the graph
+            ahead of the cards and the checks (0.21.0)
+      - [x] the line "Next run: …" moves from under the title into the settings column, and names the device
+            (never "its unbalanced outputs") (0.21.0)
+      - [x] the cards' buttons never on the checks line (0.21.0); they still stand beside the last row of cards
+            where it has room, 1240 to 1439 wide: say if they should have a row of their own always
       - [ ] noted with these, not yet asked for: a flag under the title that a notice repeats ("90 readings not
             judged") said once
       - [ ] an Intermodulation run with no record of "An order's products add as" is analysed again as
@@ -228,11 +232,24 @@ and feedback are queued in issue #6.
             rate, the pad, the load) is named in the line at the top
           - the same wherever the settings are placed (the "Settings on the right" choice), on every measurement
             page
-    - [ ] the line "Next run: …" under the title is long and reads like a wiring diagram (decided 11 December:
-          into the settings column, under item 4)
+    - [x] the line "Next run: …" under the title is long and reads like a wiring diagram (0.21.0: a box in the
+          settings column, an item a row)
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (decided
           11 December: off by default still, defaults by kind of device, under item 4)
+  - Left from 0.21.0 (the graph first; the next run's box):
+    - [ ] not looked at in the app's own web view: the keyboard kept on a control when the arrangement changes or
+          a notice's Evidence opens; the fitted height during a live view; whether the arrangement menu shows
+          its options' hover lines (the Mac's own menu probably does not)
+    - [ ] with the settings above at 1280 the "Next run" box takes a column of its own, so one panel fewer is in
+          view; two rows of the box still take three lines (analogue Impedance and Maximum output)
+    - [ ] "Graph first" does nothing on the DAC check page, and on a run with no graph (DAC Out of band, a Wow &
+          flutter run that heard no tone) the page stands as with the settings on the right: said in the Guide
+          only
+    - [ ] an analogue Intermodulation page's "Next run" names "60 Hz and 7 kHz" without its level (as before)
+    - [ ] a height of exactly 380 chosen in an older version is taken for "none chosen" and fitted
+    - [ ] the keyboard meets the settings before the results where they stand under them (as before; with the
+          screen-reader pass)
   - Left from 0.20.0 (the report and the CSV):
     - [ ] the window's words are finished twice: once in the window, once by a twin in the program for the
           report and the CSV, held equal by a test. Finish them once, in the presentation, and retire the twin
@@ -323,8 +340,8 @@ and feedback are queued in issue #6.
     - [x] the DAC check's summary still overlaps at 1280 wide with the Guide open (0.19.1)
     - [ ] "Same readings through a low-pass: not checked" gives as its reason "Its own words, in its evidence,
           say why": the reason itself belongs in the row
-    - [ ] the line "Next run: This computer, to its sound output … → its unbalanced outputs → IN L, R balanced"
-          can be read as the computer's outputs being unbalanced (with the long "Next run" line, noted above)
+    - [x] the line "Next run: This computer, to its sound output … → its unbalanced outputs → IN L, R balanced"
+          can be read as the computer's outputs being unbalanced (0.21.0: "the DAC's unbalanced outputs")
     - [ ] a typed word with a figure in it ("4.2") also keeps the same figure in the program's own stored
           sentence from being replaced on that run's page (rare; the figure then shows as it was stored)
   - Left from 0.17.0 (changed settings in the settings column):
