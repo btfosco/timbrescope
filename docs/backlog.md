@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 11 December 2026, at version 0.19.0.
+Last updated: 11 December 2026, at version 0.19.1.
 
 ## Next, in this order (decided 4 December)
 
@@ -12,8 +12,8 @@ Last updated: 11 December 2026, at version 0.19.0.
    to 9 are released (0.11.0 to 0.16.0): every measurement page is in the shared form; the rework asked for on
    8 December (the chip beside the title replaced by the settings column) is released too (0.17.0), and so is
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
-   of its own: saved runs and overlays that read recordings (0.18.0) and drawing points (0.19.0) are
-   released; next the layout at 1280 wide, the report and the CSV, a screen-reader pass.
+   of its own: saved runs and overlays that read recordings (0.18.0), drawing points (0.19.0) and the
+   layout at 1280 wide (0.19.1) are released; next the report and the CSV, a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -90,6 +90,9 @@ and feedback are queued in issue #6.
       trace; coinciding traces are counted and said; the full-level crosstalk reading is drawn; crosstalk rows
       decided in one place; a note many rows share said once; a figure with no channel of its own in one cell;
       the strip names the run on show by its cards
+- [x] 0.19.1 The window at 1280 wide: nothing runs past its box, overlaps or is cut off; the tables fit their
+      column; the settings go under the results where the column cannot hold both (the Guide open); the top bar
+      whole in the app's window; the graph higher on every page
 
 ## 1. The plan of record (issue #5), in order
 
@@ -135,8 +138,10 @@ and feedback are queued in issue #6.
     - [x] Noise & hum: no standing where the weighting or detector has no matching baseline figure (0.12.0)
     - [x] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band (0.11.0)
     - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
-    - [ ] at 1280 wide: the graph within the first screen; the step tables and the dropout evidence without
-          sideways scrolling
+    - [x] at 1280 wide: the step tables and the dropout evidence without sideways scrolling (0.19.1)
+    - [ ] at 1280 wide: the graph within the first screen: every graph stands higher in 0.19.1 and four pages
+          hold 300 points of it; the others are 20 to 300 points short and wait on the owner's choice (issue
+          #6): the graph ahead of the cards, the list at the left as a rail, or the settings as a strip
     - [x] reason codes for the checks that only other pages show (DAC check page, DSD) (0.14.0)
     - [ ] a screen-reader pass
   - Left from 0.11.0 (the three sweep pages):
@@ -210,6 +215,20 @@ and feedback are queued in issue #6.
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (noted, not yet
           asked for)
+  - Left from 0.19.1 (the window at 1280 wide):
+    - [ ] the window was measured in Chrome only: the app's own web view (its scrollbars that lie over the page,
+          a Retina screen) has not been looked at 1280 wide
+    - [ ] the order in which the keyboard reaches things no longer follows the page where the layout moved them:
+          the settings before the results when they stand under them, Limits and Report after the run's lines,
+          a card's Detail after its reason (with the screen-reader pass)
+    - [ ] between 1240 and 1279 wide the top bar wraps to two lines (1280 is the least width looked after)
+    - [ ] the cards of one row can differ in height, and a card's place and unit can wrap under its name with
+          the dot leading the line ("· −20 dBFS, polarity two tone")
+    - [ ] a graph's caption beside a short title can take three narrow lines (under the title it cost height)
+    - [ ] with the analyzer not connected, "Not connected" is wider and the top bar at 1280 shortens a short
+          project name again
+    - [ ] a check's evidence that holds a table inside a table: the outer row's stripe paints the inner cells
+          (an older rule), seen with the first column held, the Guide open at 1600
   - Left from 0.19.0 (one way to write a figure; drawing points):
     - [ ] Run history: the cards of runs that are not on show keep the line each run stored (its levels now
           signed): they do not take the cards' figures, mark IEC's method or say where a departure lies (with
@@ -221,8 +240,9 @@ and feedback are queued in issue #6.
           sentence's figure is never rewritten)
     - [ ] the readability check judges a pair by what is written only, so it can flag a pair the rule left alone
           because a cell's value and its text did not agree
-    - [ ] not seen: the strip's two lines at 1280 wide with long names (with the 1280 layout); the cursor naming
-          an intermodulation pair, in a picture; Wow & flutter's smallest figures as a pair, outside the tests
+    - [ ] not seen: the cursor naming an intermodulation pair, in a picture; Wow & flutter's smallest figures
+          as a pair, outside the tests (the strip's two lines at 1280 wide with long names: seen and held by a
+          test in 0.19.1)
     - [ ] the cost of copying a sweep's points on every update was measured with made-up points (1.4 ms over a
           2000-point sweep), not in a running DAC sweep
     - [ ] wording a reading of this build's pictures found that earlier versions already had, in a DAC run's
@@ -264,7 +284,7 @@ and feedback are queued in issue #6.
           judged DAC run's words are read only in the fixtures earlier releases kept
     - [ ] a history card that is not the run shown takes no figures from the run shown: fixed, with no test of
           its own (the history strip cannot be loaded outside a browser test)
-    - [ ] the DAC check's summary still overlaps at 1280 wide with the Guide open (with the 1280 layout)
+    - [x] the DAC check's summary still overlaps at 1280 wide with the Guide open (0.19.1)
     - [ ] "Same readings through a low-pass: not checked" gives as its reason "Its own words, in its evidence,
           say why": the reason itself belongs in the row
     - [ ] the line "Next run: This computer, to its sound output … → its unbalanced outputs → IN L, R balanced"

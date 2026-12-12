@@ -3,6 +3,41 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.19.1, 11 December 2026: the window at 1280 wide
+
+**What changed.**
+
+- The window at 1280 by 800, a laptop's, laid out for that width. From 1240 to 1439 wide the list at the left and the
+  settings column are a little narrower and the page's margins and gaps smaller, so the cards of a run take three a
+  row where they took two, and four in one row where every figure fits its card whole (else two by two, as before;
+  while the page measures, once two by two they stay so until it ends, so the graph never jumps).
+- The settings stand beside the results only while the page's column holds both (940 points or wider). With the
+  Guide open at 1280 they go under the results, settings on the right or on the left alike, where they had been
+  squeezed beside a strip of results under 300 points wide: the DAC check page's summary no longer runs into itself
+  with the Guide open. The same holds at 1440 with the Guide open.
+- The page's title has Limits and Report… beside it on its own line; the run's line, its flags and the next run's
+  line take the whole width under them. A card's Detail sits on the line of its standing, the reason under both.
+  From 1240 to 1439 wide the cards' buttons stand in the room the last row of cards leaves, or at the right of the
+  checks line where they fit whole there; Every step and Every reading keep together at the right.
+- The graph's head: the line that says what the graph shows wraps beside its title, and the views share that line
+  where they fit; the tone's line wraps beside the tone's choice. From 1240 to 1439 wide the line that counts and
+  explains the traces stands under the plot.
+- Every reading, the checks' evidence and a sweep's steps fit their column where their columns allow, at 1280 and at
+  1440: a name or a reason wraps sooner, figures never. A table with more columns than the column holds (a frequency
+  sweep's steps from the analyzer's generator) scrolls in its own box with its first column held at the left, in its
+  row's colour and clear of the box's fade, a rule at its edge while the table is scrolled: at every width, 1440 too.
+- The top bar keeps a short project name whole beside the window's own buttons; a panel's chip wraps in its head, so
+  its Defaults and (i) stay inside the panel; the Project and Analyzer pages' panels keep to two or three across
+  where the column is narrow; with the settings above, the fold of panels a run does not read is as wide as a panel.
+- Every graph stands higher on its page at 1280 by 800. Four pages now show 300 points of the plot's height without
+  scrolling (a DAC's Readings over time and Wow & flutter, Maximum output and Impedance); the others do not yet.
+- No name, figure, card or setting is hidden, shortened or reworded, and no figure is set smaller: only gaps and
+  paddings are. Measured in Chrome; the app's own web view has not been looked at 1280 wide.
+
+**How far readings move.** Not at all: no reading, bound, standing, verdict, stored record or file changes.
+
+**What programs read now.** As before: the API, the presentation, the CSV and the report are unchanged.
+
 ## Version 0.19.0, 11 December 2026: one way to write a figure; the small faults of graphs and tables
 
 **What changed.**
