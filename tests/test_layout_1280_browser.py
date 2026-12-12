@@ -50,7 +50,7 @@ FIRST_SCREEN = {
 }
 # every page with a graph: the points of its plot in the first screen it keeps at least (as measured, less 8); a page
 # whose plot is below the first screen keeps its plot's top no lower than measured, plus 8 (BELOW). (Every graph stood
-# 28 points higher once the next run's path left the title block for the settings column.)
+# 28 to 45 points higher once the next run's path left the title block for the settings column.)
 BELOW = {"dc": {"dac": 1623}, "an": {"thd": 761}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,
