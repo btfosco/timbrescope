@@ -22,7 +22,9 @@ window.LAYOUT = async function (states) {
   const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   const name = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
-  const settle = async () => { QA.renderNow && QA.renderNow(); await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); };
+  // the window still: nothing it asked for still to come, no draw on its way, the page the same two frames running
+  // (tests/settle.js, put in the page by tests/browser_drive.mjs); 340 ms where it is not there
+  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 340); else { await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); } QA.renderNow && QA.renderNow(); };
   const nav = async (page) => {
     if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
     await until(() => QA.page() === page, 8000);
@@ -122,7 +124,7 @@ window.LAYOUT = async function (states) {
       rec.tables = { every: $$('#tiles .detail[aria-label="Every reading"] tbody tr, #tiles .detail[aria-label="Every reading"] .table-row, #tiles .detail[aria-label="Every reading"] .trow').length,
                      steps: $$('#tiles .dt.steps tbody tr').length, evidence: $$('#tiles .ck-ev tr, #tiles .ck-ev .table-row, #tiles .ck-ev > td > *').filter((e) => txt(e)).length,
                      strip: $$('#film .fcard').length };
-      await sleep(60);
+      if (window.__settle) await window.__settle(5000, 60); else await sleep(60);
       rec.sideways = sideways();
       rec.graph = graphAt();
       if (st.quick) { out.push(rec); continue; }              // (only what the state's own code reads, and the two above)

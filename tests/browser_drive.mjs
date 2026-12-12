@@ -64,7 +64,7 @@ const runPlan = async (plan) => {
       if (r.exceptionDetails) throw new Error('in the page: ' + JSON.stringify(r.exceptionDetails).slice(0, 800));
       return r.result.value;
     };
-    const still = () => ev('window.__settle ? window.__settle(5000) : new Promise(function (r) { setTimeout(r, 300); })');
+    const still = (ms) => ev(`window.__settle ? window.__settle(5000, ${ms}) : new Promise(function (r) { setTimeout(r, ${ms}); })`);
     await send('Runtime.enable');
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: SETTLE });
@@ -73,7 +73,7 @@ const runPlan = async (plan) => {
     let ok = false;
     for (let i = 0; i < 300 && !ok; i++) { await sleep(100); try { ok = !!(await ev(plan.ready)); } catch (e) { /* still loading */ } }
     if (!ok) throw new Error('the page never became ready: ' + plan.ready);
-    await still();
+    await still(300);
     for (const s of plan.steps) {
       if (s.eval !== undefined) out.push(await ev(s.eval));
       else if (s.key) {
@@ -83,7 +83,7 @@ const runPlan = async (plan) => {
           await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.code || s.key, windowsVirtualKeyCode: s.vk || 0, modifiers: s.mod || 0 });
         }
       } else if (s.wait) await sleep(s.wait);
-      else if (s.size) { await send('Emulation.setDeviceMetricsOverride', { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false }); await still(); }
+      else if (s.size) { await send('Emulation.setDeviceMetricsOverride', { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false }); await still(400); }
       else if (s.mouse) {         // the pointer put over the middle of the first match of a selector
         const r = await ev(`(function () { var e = document.querySelector(${JSON.stringify(s.mouse)}); if (!e) return null; var b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
         if (!r) throw new Error('nothing to point at: ' + s.mouse);

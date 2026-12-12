@@ -200,7 +200,7 @@ EVID = "#tiles .checks [data-act=present-check]"
 DETAIL = "#tiles .pc [data-act=present-detail]:not([data-fig='*']):not([data-fig='#steps'])"
 # a card's Detail pressed, the page drawn, seen open (under the graph); pressed again, seen closed (null: no card has one)
 DETAIL_SEQ = """(async function () { var sel = %s, b = document.querySelector(sel); if (!b) return null;
-  var draw = async function () { QA.render(); QA.renderNow && QA.renderNow(); await new Promise(function (r) { setTimeout(r, 250); }); };
+  var draw = async function () { QA.render(); QA.renderNow && QA.renderNow(); await (window.__settle ? window.__settle(5000, 250) : new Promise(function (r) { setTimeout(r, 250); })); };
   var count = function () { return document.querySelectorAll('#tiles section.detail:not(.cs-played)').length; };
   b.click(); await draw(); var g = document.getElementById('graph').getBoundingClientRect(), d = document.querySelector('#tiles section.detail:not(.cs-played)');
   var opened = count(), under = !!d && d.getBoundingClientRect().top >= g.bottom - 2;
@@ -701,7 +701,7 @@ def test_the_history_strip_keeps_long_names_clear_of_the_card_buttons(browser, s
 HELD = r"""(async function (mark) {
   var box = Array.prototype.find.call(document.querySelectorAll('#tiles .table-scroll'), function (b) { return b.querySelector('.dt.steps') && b.scrollWidth > b.clientWidth + 1; });
   if (!box) return { box: false };
-  box.scrollIntoView({ block: 'center' }); box.scrollLeft = box.scrollWidth; box.dispatchEvent(new Event('scroll')); await new Promise(function (r) { setTimeout(r, 300); });
+  box.scrollIntoView({ block: 'center' }); box.scrollLeft = box.scrollWidth; box.dispatchEvent(new Event('scroll')); await (window.__settle ? window.__settle(5000, 300) : new Promise(function (r) { setTimeout(r, 300); }));
   var rows = box.querySelectorAll('.dt.steps tbody tr');
   if (mark) rows[2].classList.add('on');
   var rgba = function (t) { var m = /rgba?\(([^)]+)\)/.exec(t || ''); if (!m) return null; var v = m[1].split(',').map(parseFloat); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
@@ -805,7 +805,7 @@ def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp
 # has a row of its own under the cards (imp, xtalk) and where it stands in the room the last row of cards leaves (thd)
 FOCUS = """(function () { var b = document.querySelector('#tiles .cards-bar [data-act=tiles-edit]'); b.focus();
   return { on: !!b.closest('.ck-line'), inRow: b.closest('.cards-bar').classList.contains('in-row'), focused: document.activeElement === b }; })()"""
-STILL = "(async function () { QA.render(); QA.renderNow && QA.renderNow(); await new Promise(function (r) { setTimeout(r, 300); }); var a = document.activeElement; return !!a && a.getAttribute('data-act') === 'tiles-edit'; })()"
+STILL = "(async function () { QA.render(); QA.renderNow && QA.renderNow(); await (window.__settle ? window.__settle(5000, 300) : new Promise(function (r) { setTimeout(r, 300); })); var a = document.activeElement; return !!a && a.getAttribute('data-act') === 'tiles-edit'; })()"
 
 
 @pytest.mark.parametrize("kind,page,in_row", (("an", "imp", False), ("an", "xtalk", False), ("dc", "thd", True)))

@@ -2,8 +2,9 @@
 // scripts run): window.__settle(limit) resolves once nothing is left to come of what was asked — no request of the
 // window's in flight (its long wait for the next state aside), no short timer of the window's waiting to fire (a draw
 // on its way, a debounce), and the page drawn the same in two frames running — or once `limit` ms have gone by (then
-// it resolves false, and the caller goes on as the fixed sleep it replaces did). It changes nothing the window does:
-// fetch, setTimeout and clearTimeout are wrapped, counted and passed through.
+// it resolves false, and the caller goes on as the fixed sleep it replaces did). While a measurement runs (a job of the
+// window's state active) the window is never still: then it waits `fixed` ms, the sleep it replaces, and resolves
+// false. It changes nothing the window does: fetch, setTimeout and clearTimeout are wrapped, counted and passed through.
 (function () {
   if (window.__settle) return;
   const SHORT = 1000;                      // a timer longer than this is a countdown or a poll, not something to wait for
@@ -44,7 +45,9 @@
     document.querySelectorAll('canvas').forEach((c) => { canvas += c.width + 'x' + c.height + ';'; });
     return (m ? m.innerHTML.length + ':' + m.scrollHeight + ':' + m.scrollWidth : '') + '|' + canvas + '|' + document.querySelectorAll('*').length;
   };
-  window.__settle = async function (limit) {
+  const busy = () => { try { return !!(window.QA && QA.jobActive && QA.S && QA.S.server && QA.jobActive(QA.S.server.job)); } catch (e) { return false; } };
+  window.__settle = async function (limit, fixed) {
+    if (fixed !== undefined && busy()) { await tick(fixed); return false; }
     const end = Date.now() + (limit || 5000);
     let last = null, same = 0;
     for (;;) {
