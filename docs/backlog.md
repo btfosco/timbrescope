@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 12 December 2026, at version 0.21.0.
+Last updated: 12 December 2026, at version 0.22.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -17,9 +17,9 @@ Last updated: 12 December 2026, at version 0.21.0.
    on 11 December (under item 4 below) the window's three changes (0.21.0); next its analysis and limits
    changes, then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
-   that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
-   of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
-   timing tone and cannot be timed, so that part of Noise modulation gives no figure (the page says so).
+   that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
+   first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
+   and the like) end with a closing timing tone and give figures.
 3. **Then, asked about on 9 December: the program plays to the DAC itself, with sole use of it** (the Mac to the
    DAC), in place of the Mac's own player and the step in Audio MIDI Setup. The owner: "ensuring that the Mac
    doesn't resample something behind our back is hugely valuable"; "Taking exclusive control is highly desirable,
@@ -102,6 +102,9 @@ and feedback are queued in issue #6.
 - [x] 0.21.0 "Graph first", a fourth arrangement, the graph ahead of the cards and whole in the first screen at
       1280 by 800; the line "Next run" a box at the head of the settings column, an item a row, naming the
       device; the cards' buttons never on the checks line
+- [x] 0.22.0 Through test files played by this computer a reading waits for the analyzer's input to settle (2 s
+      by default) after its tone starts and after the last change of range; a part too weak to time itself ends
+      with a closing timing tone and gives a figure
 
 ## 1. The plan of record (issue #5), in order
 
@@ -237,6 +240,21 @@ and feedback are queued in issue #6.
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (decided
           11 December: off by default still, defaults by kind of device, under item 4)
+  - Left from 0.22.0 (the wait for the input to settle, on test files):
+    - [ ] nothing of it has run on a real analyzer: the first bench run (a real DAC, 20 Hz and 1 kHz, the wait
+          at 0 and at 2 s) is to show the `settle` record's times, no false slip at 20 Hz, and the clock fits
+          of the low tones agreeing with 1 kHz's; the time the analyzer's notice of a block takes over USB is
+          only simulated
+    - [ ] runs take a third to a half longer with the default wait (Level & distortion 1 min 33 s to 2 min 22 s
+          in simulation); a shorter wait for higher tones would save time on sweeps (asked of the owner)
+    - [ ] files the person plays get neither the wait nor the weak parts' closing tone: a copy of a set on
+          another player cannot be told from a newer set (the header carries only the file's number)
+    - [ ] the measure of "too weak to time itself" is the program's own, set from the simulator (a line's level,
+          frequency and the root of its reading's seconds); one word-length toggle keeps a closing tone it may
+          not need (it costs time only when the part cannot time itself)
+    - [ ] Stop during a part's first record (header, wait and reading in one) acts when that record ends, as
+          before; the trend measurement's last record can still end a little past its due
+    - [ ] the run-time estimate counts the wait only on the pages that show an estimate (crosstalk)
   - Left from 0.21.0 (the graph first; the next run's box):
     - [ ] the setting "Each reading lasts" reads as if it were how long the tone plays (the owner asked,
           12 December): it is the stretch of the recording analysed for one reading; a file's tone plays

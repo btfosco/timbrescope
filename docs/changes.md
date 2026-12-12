@@ -3,6 +3,75 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.22.0, 12 December 2026: a reading from test files waits for the analyzer's input to settle
+
+**What changed.**
+
+- Through Test files with PCM played by This computer, each reading now starts at least "Wait for the input to
+  settle" after its tone starts in the file and after the input range last changed: 2 s by default, 0 for no wait.
+  It began 0.25 s after the tone started, and a reading on another range (a lower range, one range up, the first
+  range again) about 0.3 s after the change. The time since a change is counted in the frames the analyzer has
+  captured since it, and one deadline, held to the sample, serves every reading. The setting, until now the audio
+  device's alone, is offered there.
+- Each file is long enough for every reading the plan takes with the analyzer's wait for its relays in force and the
+  wait before each, the player's largest start allowance included, so none is dropped for want of signal. With the
+  wait, a reading that overloads has the part played again on the range up, as one that would run past the file's end
+  always had.
+  The manifest says what wait a file was written for (`settleS`); a set written for another wait is not played: the
+  run writes its own. A record holds at most half a second of the wait; the rest is recorded and dropped a piece at
+  a time, so Stop acts within it, and a reading too long for one record with that is refused before anything plays.
+- Files you play yourself (I play them) are written and read as before, without the wait, and the setting is not
+  offered for them: a copy of a set on another player can't be told from a newer set. DSD files are as before.
+- A run keeps the wait it made in its record. A run kept before this version, or made with the wait at 0, is not said
+  to have waited: the report leaves the setting out, and a changed setting reads "Not used by this run".
+- A part too weak to time the DAC's clock by its own lines gave no figure through test files. Where this computer
+  plays them, every PCM part not played between timing tones that has no line the clock fit can use at the capture
+  rate, or whose strongest such line is too weak for its reading's length (its level, its frequency and the root of
+  its seconds together), now has its file end with the closing timing tone, so the two tones time it where its own
+  lines can't: Noise modulation's lower levels, Level & distortion's part 90 dB down, the gain linearity's lowest
+  steps and the finest word-length toggles now give figures. A part that times itself (the part 60 dB down by its
+  longer reading) keeps its file, and where a part with the tone times itself all the same, this computer stops the
+  play once its readings are taken. Files you play are as before, and so are those parts there; a set written for
+  this computer's playing is not used when you play.
+- With the wait, a reading the file can no longer hold (a span that spent a long reading on a range its pilot showed
+  wrong) has the part played again, never left out.
+- Readings over time through test files keep their step: the wait between parts now counts what each record takes
+  beyond its frames, and no longer ends past its due.
+
+Why: the analyzer's AC-coupled input carries an offset that dies away after a tone starts or the range changes (about
+1.7 mV, 0.25 s at the bench). Read as timing at 20 Hz it bent the record's own clock fit and the continuity check took
+it for frames lost. 0.10.0 put the wait on the audio-device route, which a real analyzer refuses; the bench's runs
+that showed the fault were made through test files, where nothing waited.
+
+**How far readings move.** Through test files played by this computer with the default wait, every reading is taken
+later in its file: readings move within their own noise, except the clock fit of a low tone's own record, no longer
+bent by the settling (in simulation the 20 Hz fit's drift went from about −0.38 to within 0.005 ppm/s of the 1 kHz
+record's, its ratio by about 0.4 ppm), and what is timed from it. A continuity check that failed for this cause now
+does not, and the readings it withheld are given. The parts too weak to time themselves give figures where they gave
+none. With
+the setting at 0, files the person plays and DSD: nothing changes but those parts' files and figures, and the times of
+readings over time through test files (each now no later than its step).
+
+**What a run now costs in time.** In simulation, through test files played by this computer, wait 0 against 2 s:
+
+| Run | Wait 0 | Wait 2 s |
+|---|---|---|
+| Crosstalk, 48 records | 4 min 16 s | 5 min 40 s |
+| Converter check, quick | 1 min 17 s | 1 min 43 s |
+| Converter check, every check | 3 min 46 s | 5 min 17 s |
+| Noise modulation, low level | 1 min 45 s | 2 min 30 s |
+| Level & distortion | 1 min 33 s | 2 min 22 s |
+
+A part whose weak tone needs its closing timing tone takes about 5 s more, wait or no wait (the converter check with
+every check took 3 min 12 s with the wait off before its weak parts had one). The files are longer than before by
+more than the wait (each holds room for the relays' wait and every reading), which costs disk, not run time.
+
+**What programs read now.** A test file's manifest entry gains `settleS` where it was written for a wait; a run's
+DAC record gains `settleS` where it waited. A capture from test files with a wait carries
+`settle {limitS, leadS, signalS, rangeS, sinceS}` in the run's raw record; with 0 there is none, as before. The
+schema's `dac.settleS` is relevant for `source == "Test files"` with PCM and `player == "This computer"` too. More
+files carry `closingPilotAt`.
+
 ## Version 0.21.0, 12 December 2026: the graph first, the next run's path with the settings
 
 **What changed.**
