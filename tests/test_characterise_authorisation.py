@@ -40,6 +40,18 @@ def _wait(c, jid, states, timeout=40.0):
     raise AssertionError(f"job {jid} never reached {states}: {c.job_info(jid)}")
 
 
+def _past(c, jid, n, timeout=40.0):
+    """The job once it has gone past its prompt number n: running, at its next prompt, or ended. (Waiting for "running"
+    alone can miss it: a job may run on to its next prompt between two looks, the more so on a loaded machine.)"""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        j = c.job_info(jid)
+        if j["state"] != "waiting" or (j.get("prompt") or {}).get("n") != n:
+            return j
+        time.sleep(0.01)
+    raise AssertionError(f"job {jid} never went past its prompt {n}: {c.job_info(jid)}")
+
+
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
@@ -107,7 +119,7 @@ def _to_prompt(c, job, step):
         if j["state"] != "waiting" or j["prompt"]["step"] == step:
             return j
         c.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
-        _wait(c, job["id"], ("running", "waiting", "done", "failed", "cancelled"))
+        _past(c, job["id"], j["prompt"]["n"])
 
 
 def test_a_dac_source_chosen_mid_run_stops_the_job_and_nothing_more_plays(ctl, monkeypatch):
@@ -319,7 +331,7 @@ def test_a_rate_change_refused_at_its_arming_leaves_the_driver_job_and_settings_
         if j["state"] != "waiting":
             break
         ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
-        _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
+        _past(ctl, job["id"], j["prompt"]["n"])
     assert j["state"] == "cancelled", j
     assert drivers and all(a is b and r == s for a, b, r, s in drivers), drivers
     assert [r for _, _, r, _ in drivers][-1] == 48000                     # put back
@@ -348,6 +360,6 @@ def test_with_no_project_open_the_baseline_never_takes_the_last_projects_output_
         if j["state"] != "waiting":
             break
         ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
-        _wait(ctl, job["id"], ("running", "waiting", "done", "failed", "cancelled"), timeout=120)
+        _past(ctl, job["id"], j["prompt"]["n"], timeout=120)
     assert j["state"] == "done", j
     assert pins and 8 not in pins, pins

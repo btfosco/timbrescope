@@ -543,9 +543,12 @@ def test_apply_file_removes_on_success_and_keeps_on_failure(tmp_path):
 # The guard, in a child process that is killed
 
 CHILD = textwrap.dedent("""
-    import sys, time
+    import signal, sys, time
     from pathlib import Path
     from dac.sink import restore
+    # a program started from a terminal: Ctrl-C ends it. (A test run started in the background has the interrupt
+    # ignored, and an ignored signal is inherited: the child would then outlive the interrupt the test sends it.)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     rd, devfile, dev, mode = sys.argv[1:5]
     found = restore.read_file_devices(devfile)[dev]
     rec = restore.RestoreRecord(dev, "Test DAC", {k: found[k] for k in ("volumeDb", "muted")}, "file:" + devfile)
