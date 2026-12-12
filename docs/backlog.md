@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 11 December 2026, at version 0.19.1.
+Last updated: 12 December 2026, at version 0.20.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -13,8 +13,8 @@ Last updated: 11 December 2026, at version 0.19.1.
    8 December (the chip beside the title replaced by the settings column) is released too (0.17.0), and so is
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
    of its own: saved runs and overlays that read recordings (0.18.0), drawing points (0.19.0) and the
-   layout at 1280 wide (0.19.1) are released; next the report and the CSV, then what the owner decided on
-   11 December (under item 4 below), then a screen-reader pass.
+   layout at 1280 wide (0.19.1), the report and the CSV (0.20.0) are released; next what the owner decided
+   on 11 December (under item 4 below), then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. Scoped and briefed; not started. With it, found in the review
    of 0.13.0: on this route the tones of low-level noise modulation below −40 dBFS are written without a closing
@@ -94,6 +94,10 @@ and feedback are queued in issue #6.
 - [x] 0.19.1 The window at 1280 wide: nothing runs past its box, overlaps or is cut off; the tables fit their
       column; the settings go under the results where the column cannot hold both (the Guide open); the top bar
       whole in the app's window; the graph higher on every page
+- [x] 0.20.0 The report (PDF) and the CSV say what the window says: made from the run's presentation, in the
+      window's words and figures; one record a row; aligned tables; a one-run report's first page is the
+      window's first screen; the full record a section, off by default; every run's CSV gives its numbers and
+      units in columns of their own, with plain signs; a report of two runs together ends
 
 ## 1. The plan of record (issue #5), in order
 
@@ -138,7 +142,7 @@ and feedback are queued in issue #6.
     - [x] crosstalk: one line of cabling advice in the Guide (the page's notice has it)
     - [x] Noise & hum: no standing where the weighting or detector has no matching baseline figure (0.12.0)
     - [x] "Best THD+N" not quoted at a frequency whose harmonics lie outside the band (0.11.0)
-    - [ ] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter
+    - [x] the report (PDF) and the CSV: the window's wording, one record a row, aligned tables, shorter (0.20.0)
     - [x] at 1280 wide: the step tables and the dropout evidence without sideways scrolling (0.19.1)
     - [ ] at 1280 wide: the graph within the first screen: every graph stands higher in 0.19.1 and four pages
           hold 300 points of it; the others are 20 to 300 points short. Decided 11 December: "Graph first" as
@@ -176,7 +180,7 @@ and feedback are queued in issue #6.
     - [ ] a new DAC sweep's flags in Run history are one a cause, where earlier versions kept one a tone
     - [x] a setup that changes the response correction and the band together still analyses while the window
           waits
-    - [ ] two tests dropped in the fix rounds, to restore: the report's header; the input-range help check
+    - [ ] a test dropped in the fix rounds, to restore: the input-range help check (the report's header: 0.20.0)
     - [x] the window copies a sweep's incoming points on every update (cost, not a fault): measured in 0.19.0
           and left as it is
   - Left from 0.12.0 (Noise & hum, Intermodulation, Readings over time). The first six are as in 0.11.1:
@@ -229,6 +233,24 @@ and feedback are queued in issue #6.
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (decided
           11 December: off by default still, defaults by kind of device, under item 4)
+  - Left from 0.20.0 (the report and the CSV):
+    - [ ] the window's words are finished twice: once in the window, once by a twin in the program for the
+          report and the CSV, held equal by a test. Finish them once, in the presentation, and retire the twin
+          (with it: a typed name holding a digit that is not 0 to 9; names typed in other open runs)
+    - [ ] wording the report now shows because the window has it: "each cell says its own"; "Use longer readings
+          (Each reading lasts, on the DAC page)" in a filed report; a DAC record's long reason given for L and
+          for R ("not brought onto the DAC's grid … pilot"); "3 checks not played" under the cards as well as
+          in the verdict; one record's line given twice in a crosstalk run's evidence
+    - [ ] one kept analogue frequency sweep reads "Best THD+N" −23.2 dB at 6.3 kHz in the window's card (its
+          best within the band) beside −105.2 dB over every step: look at what the card picks
+    - [ ] not in the report: a card's Detail (Impedance's "Paired with …, free air"); the line that counts and
+          explains a graph's traces; "131072 points" of a DAC spectrum's caption
+    - [ ] a picture of a run that has no stored results is still analysed with the window waiting (as before);
+          while a long report is drawn the window's own requests can take about half a second
+    - [ ] a run's CSV made "now" that falls back to "as measured" has no test of its own; the room kept for a
+          heading with its table has none either
+    - [ ] not looked at page by page: the reports with the full record (47 pages for a DAC Level & distortion
+          run); a DAC sweep saved by 0.10.0 draws no curve in its report (as before)
   - Left from 0.19.1 (the window at 1280 wide):
     - [ ] the window was measured in Chrome only: the app's own web view (its scrollbars that lie over the page,
           a Retina screen) has not been looked at 1280 wide
@@ -247,8 +269,8 @@ and feedback are queued in issue #6.
     - [ ] Run history: the cards of runs that are not on show keep the line each run stored (its levels now
           signed): they do not take the cards' figures, mark IEC's method or say where a departure lies (with
           the two strip items under 0.16.0 and 0.15.0, done for the run on show only)
-    - [ ] a level is still written without its "+" in: a line for LTspice, toasts, the Guide, and what is
-          exported (a picture, the report, the CSV, which stay as each run stored them)
+    - [ ] a level is still written without its "+" in: a line for LTspice, toasts, the Guide (the report and a
+          picture write it since 0.20.0; a CSV never does, by the owner's decision of 11 December)
     - [ ] not written to one place: the runs side by side (their cells are what the comparison reads), and a
           card's second, smaller figure; a check's words can give "+0.01 dB" beside its row's "+0.010 dB" (a
           sentence's figure is never rewritten)
@@ -270,9 +292,9 @@ and feedback are queued in issue #6.
   - Left from 0.18.0 (the window never waits on a recording):
     - [ ] still read while the window waits: the free-air recording of an added-mass impedance run when its
           analysis changes; the picture (PNG) of a run that is not on show, or of a zoomed stretch
-    - [ ] a picture (PNG) of Spectrum or Bands is not moved by the external gain as the window's trace is (as
+    - [x] a picture (PNG) of Spectrum or Bands is not moved by the external gain as the window's trace is (as
           before 0.18.0); in a picture or the report an overlay is drawn with the gain of the run under it, and
-          a DAC sweep's overlays are left out (with the report and the CSV)
+          a DAC sweep's overlays are left out (0.20.0)
     - [ ] a live view held after Stop is still drawn with today's external gain; a run that kept no load has
           its watts worked out with today's load (it says so)
     - [ ] to compare at the bench: dropout counts and how fast Stop acts on a real analyzer while saved runs are
@@ -347,7 +369,7 @@ and feedback are queued in issue #6.
           page, as before)
   - Left from 0.14.0 (the DAC check page):
     - [ ] the Graph setting "Checks" draws nothing on the check page and shows the first view (it stays a valid
-          stored value, and the report draws it)
+          stored value; the report follows the window since 0.20.0)
     - [ ] a DSD check's "Every reading" is still long before its fold (the noise above the band, the rates)
     - [x] inside the folded table of signals, a file header's rows read like "drift ppm per: 0 s"
     - [x] "Ultrasonic noise, 40 kHz to 100 kHz" is named so on a capture that reads to 86.4 kHz

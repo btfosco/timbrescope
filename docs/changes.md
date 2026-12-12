@@ -3,6 +3,84 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.20.0, 12 December 2026: the report and the CSV say what the window says
+
+**What changed.**
+
+- The report (PDF) and the CSV say what the run's page in the window says. Each is made from the run's presentation,
+  taken as the window takes it, and its words go through the window's own word passes (a twin in the program, held
+  equal string for string): every name, standing, reason, notice, check and result is the window's, with no clause
+  number, no code (L1, L2, K1, a part's code) and no file name; a part is named by the stimulus it played.
+- A report of one run has no cover page. Its first page carries what the window's first screen carries: the report's
+  own lines (project, device, analyzer, when and by which version), the run line, the notices, the DAC check page's
+  verdict and table (then its cards and other notices, as the window orders them), the cards (each channel's
+  figure, how it stands and why, the limit's grade), what was not measured, the checks one line each, and the first
+  graph. Then come the other graphs, the figures no card gave, the page's tables and steps, the evidence of the checks
+  not confirmed, the DAC as the run played it, and the record of the setup: one setting a row, by the name the
+  settings panel gives it and each option in the panel's words ("Log sweep", "1/24 octave"). A report of several
+  runs keeps its summary page, each run named by its lines from the history strip.
+- A new report section, "The full record", off by default: every reading procedure by procedure and the evidence of
+  the confirmed checks, chosen alone or with the others. Without it, where something is left out, one line says what
+  and that the run's CSV holds it.
+- A graph is headed as the window heads it: the view's name, then what is drawn against what; the left channel's
+  trace comes first in its legend.
+- Every table in the report is aligned: the head sits over its column, figures are right-aligned with L and R side by
+  side, words wrap in their own column, and a figure is never parted from its unit. A table too wide for the page is
+  split by columns, a row is kept whole on one page where it fits, the head is drawn again on the next page, and a
+  heading is never left at a page's foot. A row taller than a page goes on over the next.
+- One record a row: the evidence of each check, a sweep's steps and the page's own tables (Noise & hum's mains lines,
+  the response's marks, the levels a maximum search tried) are in the report and the CSV as the window shows them. A
+  note many rows share is said once, and a figure of both channels is written once.
+- Figures are written as the window writes them: a level with its "+", nought unsigned, the minus sign "−", and the
+  two channels of one reading to one place, in the report, on its graphs (axis, title, legend) and on a picture. A
+  CSV keeps to plain signs for programs: "-" for a minus, and no figure starting with "+", the series summary too;
+  what a person typed (a run's name, a note) stays as typed.
+- An analogue Level & distortion run keeps its readings that no card stands for (output volts, fundamental, the peaks,
+  the shares of THD+N, phase) in a table of their own.
+- Pictures and the report: Spectrum and Bands are drawn in the page's units, less the external gain the run is drawn
+  with, as the window's trace is. An overlay is drawn with its own run's external gain. A DAC sweep's overlays are
+  drawn at the channel on show. The DAC check page's "Checks" graph draws the page's first view, as the window does.
+- Shorter: on these runs the DAC check went from 14 pages to 4 (9 with the full record), the DAC Level & distortion
+  run from 57 to 8 (47), the level sweep from 93 to 11 (19), the frequency sweep from 67 to 13, the crosstalk sweep
+  from 34 to 4, and Noise & hum from 12 to 3 (10). The analogue runs keep their 2 or 3 pages.
+- A report of two DAC runs with the runs together no longer runs on without end; making a report or a CSV no longer
+  keeps the window waiting while it reads, analyses or presents a run.
+- A run saved by an earlier version still makes a report and a CSV. Its run line says which version saved it, and
+  whatever it never kept is said as the window says it.
+
+**How far readings move.** Not at all. No reading, bound, standing or verdict is computed differently. The report and
+the CSV write the same values in
+the window's words. Every number in the CSV is the value it was, in its block, row and column.
+
+**What programs read now.**
+
+- The run's CSV (`GET /runs/{id}/data.csv` and a report's CSV). The detail rows keep their keys. Each of the run's
+  notices is now a row `notice`.
+- The readings table's head is now `reading, L, R, how it stands, table`. The first three columns are as before; the
+  last two are new.
+- Its rows are "Every reading" as the window opens it, named by the page's names. A program that found a row by its
+  stored label should now use the page's name, or read the readings at full precision, whose `key` is unchanged. What
+  many rows share is said once, in rows of their own (`table` "Applies to several readings").
+- Text cells write figures as the window does, but with "-" for every minus sign and no leading "+" (also in names
+  and notes). Each channel's figure is under its own head (a run of the right channel alone: under R).
+- New blocks: the page's own tables (`table, <title>`, its head the next row, its notes after its rows), and the
+  checks (`check, word, detail, at`), now for analogue runs too. Each check's evidence is a block `evidence, <name —
+  result>`, one record a row, its notes after. The DAC checks no longer run their records together in one cell.
+- Every run's CSV now has the block of readings at full precision, analogue runs included, with the DAC's head and
+  columns: a row a reading and channel, the number as the run holds it, its unit and bound each in a column of its
+  own, keyed by the presentation's figure id, a row for each channel the run holds a number for, each number in the
+  unit it is held in whatever the Display settings. A spreadsheet or script can take every number as a number.
+- A converter's sweep keeps in its CSV the run's own lines its readings always gave (mains frequency, clock offset,
+  the word length the system reports), as rows of "The record".
+- A DAC run's readings at full precision keep their columns, numbers and ids. Their words (label, reason, standing,
+  named, departures, notes) are the page's.
+- A series' label and its units are in the page's words ("dB from the maximum usable level"). The tone's spectrum is
+  headed `the spectrum shown`.
+- Runs side by side as a CSV: the same heads, with names and cells in the page's words.
+- `POST /report` takes the section `record`; in its reply's `views` the DAC check page's "Checks" is named by the
+  first view the window shows for it.
+- The JSON is unchanged. docs/api.md, "Since 0.20.0", lists each change.
+
 ## Version 0.19.1, 11 December 2026: the window at 1280 wide
 
 **What changed.**
