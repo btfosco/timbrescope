@@ -1683,10 +1683,8 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = 
     pg = (view or {}).get("page")
     shown = (lambda t: pg.w.shown(pg.rec_words(str(t)))) if pg is not None else (lambda t: str(t))
     stand = (lambda wd: PR.STANDING_SAID.get(wd, wd)) if pg is not None else (lambda wd: wd)
-    rows: List[List[str]] = [["readings at full precision"],
-                             ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
-                              "interval low", "interval high", "named", "departures", "notes", "range low",
-                              "range high"]]
+    from app.readings import CSV_FULL_HEAD
+    rows: List[List[str]] = [["readings at full precision"], list(CSV_FULL_HEAD)]
     for result in _results(res):
         for r in _readings(result):
             st = r.get("standing") or {}

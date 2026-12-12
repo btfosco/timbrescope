@@ -52,6 +52,13 @@ TEXT_BLOCKS = ("reading", "check", "evidence", "table", "note", "notice")
 NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?(?:inf|nan)")
 
 
+def analogue_full(rows: list) -> bool:
+    """A block of an analogue run's readings at full precision (new in 0.20.0: its rows' procedure "figure" or
+    "reading"): main had none, so its numbers are held to the run's own values (tests/test_stored_as_main.py), and it
+    takes no place among the blocks numbered as main's."""
+    return bool(rows) and rows[0][:1] == ["readings at full precision"] and len(rows) > 2 and rows[2][:1] in (["figure"], ["reading"])
+
+
 def numeric_blocks(text: str) -> dict:
     """{"<k>:<first cell>": [every number of the block, as written]}: each block of a CSV after its first (the run's
     details), blocks of words left out (TEXT_BLOCKS), in order; a block with no number left out."""
@@ -62,11 +69,12 @@ def numeric_blocks(text: str) -> dict:
             cur, first = None, False
             continue
         if cur is None:
-            cur = {"head": row[0], "nums": [], "skip": first or row[0] in TEXT_BLOCKS}
+            cur = {"head": row[0], "nums": [], "skip": first or row[0] in TEXT_BLOCKS, "rows": []}
             blocks.append(cur)
+        cur["rows"].append(row)
         if not cur["skip"]:
             cur["nums"] += [c for c in row if NUMBER.fullmatch(c)]
-    for k, b in enumerate(x for x in blocks if not x["skip"] and x["nums"]):
+    for k, b in enumerate(x for x in blocks if not x["skip"] and x["nums"] and not analogue_full(x["rows"])):
         out[f"{k}:{b['head']}"] = b["nums"]
     return out
 
@@ -148,7 +156,7 @@ def keyed_numbers(text: str) -> dict:
                     if nums and j < len(head) and head[j] not in ("how it stands", "table"):
                         out[f"{name}|{key}|{head[j]}"] = nums
             continue
-        if first in TEXT_BLOCKS:
+        if first in TEXT_BLOCKS or analogue_full(rows):
             continue
         nums_in = [c for r in rows for c in r if NUMBER.fullmatch(c)]
         if not nums_in:

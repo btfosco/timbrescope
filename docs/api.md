@@ -2747,12 +2747,28 @@ below say, measurement by measurement, what is in it and which settings shape it
     ("Every step"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a DAC run's tables. The
     numeric step tables of an analogue sweep, maximum search and the rest stay as they were.
   - The checks: one block `check, word, detail, at` (`at` added) for every run, analogue too, after the tables (a DAC
-    run's after its readings at full precision and their notes): each check of the whole run a row (its page name, its
+    run's after its readings at full precision and their notes; every run's after them since they are its too): each check of the whole run a row (its page name, its
     result's word, where and why; on the DAC check page what it found and why), each check made tone by tone or step by
     step a row a tone or step (`at` its name). A DAC run's block had the stored names ("continuity", "K1 …") and its
     records run together in one cell; each check's evidence is now a block of its own: `evidence, <name — result>`, its
     head the row under it where it has records, a record a row (a record's whole finding a row `, <words>` under it),
     then its why, what it compared, what to do and its own words as rows `note, …`.
+  - Every run's CSV has its readings at full precision, an analogue run's too (new), in a block `readings at full
+    precision` with the DAC's head and columns (`procedure, key, channel, label, value, unit, bound, reason, standing,
+    interval low, interval high, named, departures, notes, range low, range high`; a column an analogue reading has
+    nothing for left empty), after the page's tables and before the checks: a row a reading and channel of its
+    readable table. Each figure of its page has `procedure` "figure" and `key` the presentation's id (`present.figures[].id`:
+    "level", "thd", "thdn", "snr", "gain", "match", "xtalk", "polarity", "sinad", "enob", "noiseLevel", "density:1000",
+    "max", "input", …, the ids GET /results' `present` gives); `channel` "L", "R", "LR" (one figure of both), "R-L",
+    "L→R" or "R→L". Its other readings (an analogue Level & distortion run's "The run's other readings") have
+    `procedure` "reading" and `key` the reading's stored name ("Fundamental", "Positive peak", a sub-row after its
+    parent's: "Peak, true (between samples) / the largest sample"). `value` is the number as the run holds it, at full
+    precision ("-" its only sign, no unit, no "+"), in the unit `unit` names (a voltage in V, a power in W, an
+    impedance in Ω though the page writes "911.0 mV"); `bound` "<" or ">" where the reading is a bound; a reading that
+    is a word ("normal", "non-inverting") has its word in `value` and `unit` empty; a reading shown as a dash has `value`
+    empty and why in `reason`; `standing` the page's word; a second figure beside it ("0.0125 %", "phase +0.06°"), where
+    it was read and why it stands so in `notes`. A reading the run keeps only as words ("THD+N is made of: hum", "0 %";
+    "Blocks' overlap, and the averages in effect") has those words in `value` and `unit` empty.
   - A DAC run's readings at full precision keep their columns and every number; `procedure`, `key` and `channel` stay
     the ids a program finds a reading by; `label`, `reason` (why a reading is a dash), `unit`, `standing` (the window's
     word: "between" where it said "interval", "a bound" for "bound"), `named`, `departures` and `notes` are in the page's
@@ -4783,8 +4799,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   heard no tone), `check`), and for a tone `no-signal` (a played channel under −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details and notices,
-  every reading as the window's "Every reading" gives it, its page's tables, its checks and their evidence (since
-  0.20.0, in the page's words: see "Since 0.20.0" under Results), then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
+  every reading as the window's "Every reading" gives it, its page's tables, every reading at full precision (a number,
+  its unit and its bound each in a column, for every run), its checks and their evidence (since 0.20.0, in the page's
+  words: see "Since 0.20.0" under Results), then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
   the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
   as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
   (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped

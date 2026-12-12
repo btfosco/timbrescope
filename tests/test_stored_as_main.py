@@ -7,6 +7,7 @@ full-level crosstalk)."""
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -118,3 +119,52 @@ def test_no_csv_of_a_kept_run_writes_a_true_minus_or_a_figure_beginning_with_plu
             bad.append((f.name, "U+2212"))
         bad += [(f.name, c) for r in csv.reader(text.splitlines()) for c in r if re.match(r"^[<>≤≥~]?\s?\+\d", c)]
     assert bad == [], bad[:5]
+
+
+def test_every_analogue_run_s_csv_has_its_readings_at_full_precision(tmp_path):
+    """15: every run's CSV holds the block of readings at full precision, an analogue run's with the DAC's head and
+    columns: a row for each reading and channel of its readable table (each figure of its page, then its other
+    readings); the number as the run holds it (it parses with float(), equals the presentation's value, which is the
+    result's, never the readable table's rounded figure), no unit, sign other than "-" or bound in it; the unit, the
+    bound, a word in their columns. A DAC run's block is main's (its numbers held by the tests above)."""
+    import csv
+    import math
+    from app import readings as RD
+    MK.table(tmp_path)
+    seen, analogue = 0, 0
+    for n, r in MK.fixtures():
+        m = r.get("meas")
+        f = tmp_path / (n.replace("/", "_") + ".csv")
+        if not m or not f.exists():
+            continue
+        rows = list(csv.reader(f.read_text(encoding="utf-8").splitlines()))
+        at = [i for i, x in enumerate(rows) if x[:1] == ["readings at full precision"]]
+        view = RD.view_of(m, dict(r))
+        if view is None:
+            continue
+        pres = view["page"].p
+        if pres.get("source") == "dac" or (r["results"] or {}).get("generic") == "dac":
+            continue
+        analogue += 1
+        assert len(at) == 1 and rows[at[0] + 1] == RD.CSV_FULL_HEAD, n
+        end = next((i for i in range(at[0] + 2, len(rows)) if not rows[i]), len(rows))
+        body = {(x[0], x[1], x[2].replace("-", "−") if x[2] == "R-L" else x[2]): x for x in rows[at[0] + 2:end]}
+        for fg in pres.get("figures") or []:
+            for ch, c in (fg.get("per") or {}).items():
+                row = body.get(("figure", str(fg["id"]), ch))
+                assert row is not None, (n, fg["id"], ch)
+                seen += 1
+                v, unit, bound = row[4], row[5], row[6]
+                if c.get("kind") == "word":
+                    assert v == RD.csv_text(c.get("word")) and unit == "", (n, fg["id"])
+                elif c.get("value") is None or not math.isfinite(float(c["value"])):
+                    assert v == "" and unit == "", (n, fg["id"], row)
+                else:
+                    assert float(v) == float(c["value"]) and not re.search(r"[^\d.\-e]", v) and not v.startswith("+"), (n, fg["id"], v)
+                    assert bound == (c.get("bound") or "") and bound in ("", "<", ">", "≤", "≥"), (n, fg["id"])
+        # the run's other readings: a number (the raw value its row is written from) or its words, never both in one cell
+        for x in rows[at[0] + 2:end]:
+            if x[0] == "reading" and x[5]:
+                assert re.fullmatch(r"-?\d+(?:\.\d+)?(?:e-?\d+)?", x[4]) and float(x[4]) == float(x[4]), (n, x)
+    assert analogue > 60 and seen > 1500, (analogue, seen)
+
