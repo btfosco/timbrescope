@@ -26,6 +26,7 @@ from dac import pathcheck as PC
 from dac.model import MeasInput
 from dac.sim.faults import fault
 from test_dac_pathcheck import FULL_V, _make, _part
+from conftest import run_native_dir  # noqa: E402
 
 SECONDS = 1.4
 LINE_DBFS = -140.0
@@ -34,7 +35,7 @@ LINE_DBFS = -140.0
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

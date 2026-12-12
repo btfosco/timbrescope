@@ -26,6 +26,7 @@ from dac.meas import run as meas_run
 from dac.model import Capture, ClockFit, MeasInput, spec
 from dac.sim.dac import SimulatedDac, capture as sim_capture, lines_of
 from dac.sim.faults import FaultyFeed, fault
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 CARRIER = DSD64 // 16
@@ -38,7 +39,7 @@ FULL_V = 2.0
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     try:
         need_native("the compiled DSD modulator")

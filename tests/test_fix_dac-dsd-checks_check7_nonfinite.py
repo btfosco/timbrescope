@@ -18,6 +18,8 @@ from dac.dsd import checks as C
 from dac.dsd import reference as R
 from dac.dsd.modulate import modulate
 from dac.dsd.reference import Dither, ErrorFeedbackLoop
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 NAN_LOOP = ErrorFeedbackLoop(sos=((1.0, 1.0, 1.0, 1.0, 1.0),), gain=1e300)
@@ -25,7 +27,7 @@ NAN_LOOP = ErrorFeedbackLoop(sos=((1.0, 1.0, 1.0, 1.0, 1.0),), gain=1e300)
 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         from dac import native as N

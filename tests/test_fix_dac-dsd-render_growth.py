@@ -15,13 +15,15 @@ from conftest import need_native
 from dac import model as M
 from dac.dsd import profiles as P
 from dac.errors import SignalRefused
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 
 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         from dac import native as N

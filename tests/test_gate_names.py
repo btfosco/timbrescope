@@ -34,6 +34,7 @@ from dac.meas import aes17 as A
 from dac.sim.dac import SimulatedDac, capture, lines_of
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
+from conftest import run_native_dir  # noqa: E402
 
 FS = 48000                     # the capture rate: quick (its 5.2.5 departure is one more reason nothing is named)
 SECONDS = 0.25                 # each part's reading, at least two of its signal's periods
@@ -75,7 +76,7 @@ FULL = re.compile(r"AES17(?:\s+\d+(?:\.\d+)*)?")             # the full name, wi
 def _native_dir(tmp_path_factory):
     _TMP["dir"] = tmp_path_factory.mktemp("state")
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

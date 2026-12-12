@@ -18,12 +18,13 @@ from dac.meas import run as meas_run
 from dac.model import MeasInput
 from dac.sim.faults import fault
 from test_dac_pathcheck import _toggles
+from conftest import run_native_dir  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

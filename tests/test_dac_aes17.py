@@ -30,6 +30,7 @@ from dac.meas import aes17 as A
 from dac.model import Capture, MeasInput, Part, Reading, Result, spec
 from dac.sim.dac import SimulatedDac, capture, lines_of
 from dac.sim.faults import FaultyFeed, fault
+from conftest import run_native_dir  # noqa: E402
 
 START_S = 0.1           # the capture starts after the sharp filter's start transient has died away
 MARGIN_S = 0.02         # beyond the whole periods: the resampler's reach either side
@@ -39,7 +40,7 @@ MARGIN_S = 0.02         # beyond the whole periods: the resampler's reach either
 def _native_dir(tmp_path_factory):
     """The compiled resampler builds into a temp folder, never under the home folder."""
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

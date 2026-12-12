@@ -16,6 +16,8 @@ from conftest import need_native
 
 from dac import model as M
 from dac.dsd import figures as F
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 PERIOD = 28224                     # 10 ms at 2.8224 MHz: 7 and 17 cycles of 700 and 1700 Hz
@@ -52,7 +54,7 @@ def test_each_channel_takes_out_its_own_lines_only():
 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         from dac import native as N

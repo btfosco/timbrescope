@@ -25,6 +25,7 @@ from dac.clock import turnback as TB
 from dac.errors import Refused
 from dac.model import Capture, ClockFit, MeasInput, Result, spec
 from dac.sim.dac import SimulatedDac, capture, lines_of
+from conftest import run_native_dir  # noqa: E402
 
 FS = 192000
 START_S = 0.1           # the capture starts after the sharp filter's start transient has died away
@@ -42,7 +43,7 @@ T3_SUBSET = ((0.0, 0.0), (0.1, 0.0), (-50.0, 0.0), (1000.0, 0.1), (-123.7, 0.0))
 def _native_dir(tmp_path_factory):
     """The compiled resampler (dac.run.analyse_part) builds into a temp folder, never under the home folder."""
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

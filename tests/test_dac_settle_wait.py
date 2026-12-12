@@ -39,6 +39,7 @@ from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
 
 from test_dac_app_acquire import DAC_71
+from conftest import run_native_dir  # noqa: E402
 
 FS = 192000
 TAU_HZ = 1.0 / (2.0 * math.pi * 0.25)        # the bench's settling, 0.25 s
@@ -49,7 +50,7 @@ PAUSE_S = 0.3                                # the driver's own pause after a ra
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

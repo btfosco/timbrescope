@@ -9,11 +9,13 @@ from conftest import need_native
 
 from dac import text as X
 from dac.dsd import checks as C
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         from dac import native as N

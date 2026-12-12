@@ -19,6 +19,7 @@ from conftest import need_native
 from dac.dsd import checks as C
 from dac.dsd import profiles as P
 from dac.dsd.modulate import modulate
+from conftest import run_native_dir  # noqa: E402
 
 FO, U, PERIODS = 48000.0, 32, 64
 N = U * PERIODS
@@ -72,7 +73,7 @@ def test_the_bins_counted_are_the_bins_searched():
 
 @pytest.fixture
 def native(tmp_path, monkeypatch):
-    monkeypatch.setenv("TIMBRESCOPE_NATIVE_DIR", str(tmp_path / "native"))
+    monkeypatch.setenv("TIMBRESCOPE_NATIVE_DIR", run_native_dir())
     from dac import native as NA
     NA.reset()
     need_native("the compiled modulator loop")

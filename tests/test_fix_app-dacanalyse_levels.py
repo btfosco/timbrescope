@@ -11,6 +11,7 @@ from app import dacviews as V
 from app import engine as E
 from dac import model as M
 from dac import run as RUN
+from conftest import run_native_dir  # noqa: E402
 
 WANDER_PPM, WANDER_HZ = 8.0, 5.0     # some 340 ns of scatter against the fit over a 0.5 s reading: a clock being steered
 
@@ -56,7 +57,7 @@ def test_the_views_print_the_rejected_levels_as_dashes_with_the_reason(steered):
 
 
 def test_the_next_run_does_not_play_from_rejected_levels(steered, tmp_path, monkeypatch):
-    monkeypatch.setenv(TC.N.ENV_DIR, str(tmp_path / "native"))
+    monkeypatch.setenv(TC.N.ENV_DIR, run_native_dir())
     c = TC.Controller(TC._store(tmp_path), demo=True, fake_realtime=False)
     try:
         c.new_project("DAC")

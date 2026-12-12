@@ -23,6 +23,7 @@ from app import store as SR
 from app.controller import Controller
 from app.engine import ANALYSE
 from app.store import Store
+from conftest import run_native_dir  # noqa: E402
 
 # short readings, as tests/test_api_audit.py runs each measurement
 QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0, "range": 6}, "fr": {"len": 65536, "level": -6.0, "range": 6},
@@ -412,7 +413,7 @@ def cli(*args, home):
     import os
     import subprocess
     import sys
-    env = dict(os.environ, PYTHONPATH=str(ROOT), HOME=str(home), TIMBRESCOPE_NATIVE_DIR=str(home / "native"))
+    env = dict(os.environ, PYTHONPATH=str(ROOT), HOME=str(home), TIMBRESCOPE_NATIVE_DIR=run_native_dir())
     p = subprocess.run([sys.executable, "-m", "app.reanalyse", *map(str, args)], capture_output=True, text=True,
                        env=env, cwd=str(home), timeout=120)
     return p.returncode, p.stdout, p.stderr

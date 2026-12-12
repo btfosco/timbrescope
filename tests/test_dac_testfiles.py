@@ -33,6 +33,8 @@ from dac.sim import faults as F
 from dac.sim.dac import SimulatedDac, capture
 from dac.sink import files as FS
 from dac.sink.base import OpenRequest, array_feed, signal_feed
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 FS_CAPTURE = 192000
 DSD64 = 2822400
@@ -53,7 +55,7 @@ def _native_dir(monkeypatch, tmp_path):
 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         from dac import native as N

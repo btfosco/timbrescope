@@ -21,6 +21,7 @@ from dac.capture import Characterisation, characterisation_from
 from dac.sim.dac import SimulatedDac
 
 from tests.test_dac_aes17 import _native_dir  # noqa: F401  (temp build folder)
+from conftest import run_native_dir  # noqa: E402
 
 HS = tuple(range(2, 41))
 HELD_DBC = -160.0
@@ -106,7 +107,7 @@ def dsd_t0(tmp_path_factory):
     import dac.native as N
     import tests.test_dac_dsd_meas as TD
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     try:
         need_native("the compiled DSD modulator")

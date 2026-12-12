@@ -16,6 +16,7 @@ from dac.capture import Characterisation
 from dac.meas import checks as K
 from dac.meas import dsd as D
 from dac.sim.dac import SimulatedDac
+from conftest import run_native_dir  # noqa: E402
 
 ALL = tuple(range(2, 41))                 # every harmonic in the band is characterised
 QUIET_DBC = -200.0
@@ -62,7 +63,7 @@ def dsd_t0(tmp_path_factory):
     import dac.native as N
     import tests.test_dac_dsd_meas as TD
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     try:
         need_native("the compiled DSD modulator")

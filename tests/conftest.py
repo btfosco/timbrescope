@@ -14,6 +14,19 @@ if not os.environ.get("TIMBRESCOPE_NATIVE_DIR", "").strip():
     os.environ["TIMBRESCOPE_NATIVE_DIR"] = _native_dir
     atexit.register(shutil.rmtree, _native_dir, True)
 
+# The run's one folder for the compiled library, as the run began (the folder made above in the process that started
+# the run, which pytest-xdist's workers inherit, or the caller's): the library is built there once and every test that
+# only needs it uses it (run_native_dir()). A test about the build itself (tests/test_dac_native*.py,
+# tests/test_fix_dac-native-*.py, the ones that switch it off, break the compiler or check the skip rule) keeps a fresh
+# folder of its own, so that building from nothing is still what it tests.
+RUN_NATIVE_DIR = os.environ["TIMBRESCOPE_NATIVE_DIR"]
+
+
+def run_native_dir() -> str:
+    """The run's one folder for dac.native's compiled library (RUN_NATIVE_DIR). The library's name holds the hash of
+    its source and flags, and it is put in place under a lock, so a changed dacnative.c is a new build there."""
+    return RUN_NATIVE_DIR
+
 
 def need_native(what="the compiled library"):
     """Returns when dac.native's compiled library is available. Skips only where it is turned off or no C compiler is

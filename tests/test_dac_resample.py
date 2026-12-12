@@ -27,6 +27,7 @@ from dac import native as N
 from dac import thresholds as T
 from dac.clock import resample as R
 from dac.model import Capture, ClockFit, GridRecord, spec
+from conftest import run_native_dir  # noqa: E402
 
 FS = 192000
 ACCEPT = T.RESAMPLER_ACCEPT_DBC      # -150 dBc
@@ -42,7 +43,7 @@ AMP = 0.5
 def _native_dir(tmp_path_factory):
     """The compiled library, if it is built at all, goes to a temporary folder of this module's own."""
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     mp.delenv(N.ENV_SWITCH, raising=False)
     mp.delenv(N.ENV_CC, raising=False)
     N.reset()

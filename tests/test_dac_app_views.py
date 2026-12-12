@@ -33,6 +33,7 @@ from dac import text as T
 from dac.capture import Characterisation, lowest_range, peak_dbv
 from dac.model import WORDS, Capture, ClockFit, MeasInput, PathCheck, Reading, Result, Series, Standing, spec
 from dac.sim.dac import SimulatedDac, capture, lines_of
+from conftest import run_native_dir  # noqa: E402
 
 FS = 48000                  # capture rate: quick, and its [AES17 5.2.5] departure is one more to show
 RATE = 48000
@@ -54,7 +55,7 @@ HYPHEN_MINUS = re.compile(r"(?<![\w.])-(?=\d)")
 def _native_dir(tmp_path_factory):
     """The resampler may build the compiled library: into a temp folder, never under the home folder."""
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

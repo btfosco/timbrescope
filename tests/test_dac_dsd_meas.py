@@ -29,6 +29,7 @@ from dac.files import dop as DOP
 from dac.meas import dsd as D
 from dac.model import Capture, ClockFit, MeasInput, spec
 from dac.sim.dac import SimulatedDac, capture as sim_capture, filter_response, lines_of
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 CARRIER = DSD64 // 16
@@ -46,7 +47,7 @@ PROCEDURES = ("s1_reference", "s2_highest", "s3_thdn", "s4_dynamic_range", "s5_u
 def native(tmp_path_factory):
     """The compiled modulator, built in a temporary folder; the file is skipped without a C compiler."""
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     try:
         need_native("the compiled DSD modulator")

@@ -36,6 +36,7 @@ from dac.capture import lowest_range, peak_dbv
 from dac.model import Capture, MeasInput, spec
 from dac.run import analyse_part, record_frames
 from dac.sim.dac import SimulatedDac, capture, lines_of
+from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000                 # the DAC's rate
 FS = 48000                   # the analyzer's capture rate
@@ -56,7 +57,7 @@ CASES = tuple((float(p), DRIFT) for p in T.OFFSETS_PPM) + tuple((DRIFT_AT, d) fo
 def _native_dir(tmp_path_factory):
     """The compiled resampler, if it is built at all, goes to a temporary folder, never under the home folder."""
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

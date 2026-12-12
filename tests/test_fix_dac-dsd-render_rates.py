@@ -16,6 +16,7 @@ from conftest import need_native
 
 from dac.dsd import profiles as P
 from dac.dsd import render as R
+from conftest import run_native_dir  # noqa: E402
 
 FOLDER = Path(__file__).resolve().parents[1] / "scripts" / "dac_profiles"
 SCRIPTS = ("profile_probe", "measure_levels")
@@ -24,9 +25,9 @@ CHEAP = ("high-level", 2822400)
 
 @pytest.fixture(scope="module")
 def mods(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder / "native"))
+        mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         mp.syspath_prepend(str(FOLDER))
         from dac import native as N
         N.reset()

@@ -26,6 +26,7 @@ from dac.sink.base import Device, OpenRequest
 from dac.sink.simulated import SimulatedSink
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 WANDER_PPM, WANDER_HZ = 40.0, 5.0
@@ -36,7 +37,7 @@ LEVEL_KEYS = ("sacdV", "sacdVByChannel", "dsdOffsetDb", "dsdOffsetDbByChannel", 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     try:
         need_native("the compiled DSD modulator")

@@ -30,6 +30,7 @@ from dac import spectra as SP
 from dac.model import Capture, MeasInput, Result, spec
 from dac.run import analyse_part
 from dac.sim.dac import SimulatedDac, capture, lines_of
+from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000
 FS = 192000
@@ -42,7 +43,7 @@ FULL_V = 2.0            # the simulated DAC's full-scale sine, volts RMS
 def _native_dir(tmp_path_factory):
     """The compiled resampler builds into a temp folder, never under the home folder."""
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

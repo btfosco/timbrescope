@@ -29,6 +29,7 @@ from dac.clock import resample as RS
 from dac.meas import lowlevel as M
 from dac.model import Capture, ClockFit, MeasInput, Part, spec
 from dac.sim.dac import NOISE_BAND_HZ, SimulatedDac, capture, lines_of
+from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000
 T0 = 0.25                       # the capture starts this long after the play, clear of the filter's start transient
@@ -46,7 +47,7 @@ IDLE = {"base_hz": 20.0, "hz_per_lsb": 10.0 / PEAK_LSB, "harmonics": 400, "from_
 def _native_dir(tmp_path_factory):
     # the resampler may build the compiled library: never under the home folder
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

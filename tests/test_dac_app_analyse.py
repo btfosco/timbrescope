@@ -35,6 +35,7 @@ from dac.sink.simulated import SimulatedSink
 from qa403 import signals as QS
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
+from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000
 DEV = "sim-test-dac"
@@ -47,7 +48,7 @@ T18_TOL_DB = 0.1                 # [design T18]: level and THD+N against the pro
 def _native_dir(tmp_path_factory):
     """The compiled library, if built at all, goes to a temporary folder of this module's own."""
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     mp.delenv(N.ENV_SWITCH, raising=False)
     N.reset()
     yield

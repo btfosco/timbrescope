@@ -21,6 +21,7 @@ from app import zout as ZO
 from app.controller import Controller, Job
 from app.store import Store
 from qa403.fake import FakeAnalyzer
+from conftest import run_native_dir  # noqa: E402
 
 M = "−"
 DEVICE = "sim-sharp-filter"
@@ -438,7 +439,7 @@ def test_the_file_played_is_in_this_computer_s_log_and_left_out_of_a_bundle(tmp_
 
 def _char(tmp_path, monkeypatch):
     import dac.native as N
-    monkeypatch.setenv(N.ENV_DIR, str(tmp_path / "native"))
+    monkeypatch.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     monkeypatch.setattr(CH, "CHAR_RATES", (48000,))
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)

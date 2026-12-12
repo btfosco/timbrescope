@@ -6,6 +6,7 @@ import pytest
 from dac.meas import aes17more as M
 from dac.sim.dac import SimulatedDac
 from tests.test_dac_aes17_more import _get, _inp, _part, _readable, _sig
+from conftest import run_native_dir  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -13,7 +14,7 @@ def _native_dir(tmp_path_factory):
     # the resampler may build the compiled library: never under the home folder
     import os
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

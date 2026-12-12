@@ -14,13 +14,14 @@ from app.controller import ApiError, Controller
 from app.store import Store
 
 import dac.native as N
+from conftest import run_native_dir  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def ctl(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("tones")
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp / "native"))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     c = Controller(Store(tmp / "d", config_dir=tmp / "c"), demo=True, fake_realtime=False)
     c.new_project("Tones", {"dut": "none"})

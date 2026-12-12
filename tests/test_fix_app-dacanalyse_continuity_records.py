@@ -16,6 +16,7 @@ from dac import native as N
 from dac import pathcheck as PC
 from dac.sink.base import StreamStatus
 from test_dac_pathcheck import FS_HI, RATE, _make, _part, _tone
+from conftest import run_native_dir  # noqa: E402
 
 FRAME_S = 1.0 / RATE
 
@@ -29,7 +30,7 @@ def said(pc):
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

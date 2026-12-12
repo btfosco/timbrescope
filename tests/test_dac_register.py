@@ -28,6 +28,7 @@ from app.client import Client, ClientError           # noqa: E402
 from app.controller import Controller                # noqa: E402
 from app.server import AppServer                     # noqa: E402
 from app.store import Store                          # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 NEW = ("dac", "nmod", "oob", "lowlevel", "jtest")
@@ -40,7 +41,7 @@ WAV_LEAST = 44 + 8 * 1024                            # a WAV's header and 8 KB o
 @pytest.fixture(autouse=True)
 def _native_dir(monkeypatch, tmp_path):
     """The compiled library, if built at all, goes to this test's own temporary folder."""
-    monkeypatch.setenv("TIMBRESCOPE_NATIVE_DIR", str(tmp_path / "native"))
+    monkeypatch.setenv("TIMBRESCOPE_NATIVE_DIR", run_native_dir())
 
 
 @pytest.fixture

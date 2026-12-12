@@ -6,6 +6,8 @@ import pytest
 from app import settings as ST
 from app.engine import Raw
 from app.store import ProjectExists, SessionUnreadable, Store
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 
 def test_projects_and_runs_round_trip(tmp_path):
@@ -421,7 +423,7 @@ def digital_runs(tmp_path_factory):
     from app.controller import Controller
     tmp = tmp_path_factory.mktemp("digital")
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp / "native"))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     mp.setattr(Controller, "DAC_GUARD", False)
     plans = DS.plans
@@ -458,7 +460,7 @@ def digital_runs(tmp_path_factory):
         c.shutdown()
         mp.undo()
         N.reset()
-    return {"path": path, "runs": runs, "native": tmp / "native"}
+    return {"path": path, "runs": runs, "native": Path(run_native_dir())}
 
 
 def test_every_dac_capable_measurement_s_digital_run_analysed_again_gives_its_stored_figures_exactly(digital_runs, monkeypatch):

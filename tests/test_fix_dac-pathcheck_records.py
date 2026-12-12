@@ -16,6 +16,7 @@ from dac import pathcheck as PC
 from dac.sim.faults import fault
 from dac.sink.base import StreamStatus
 from test_dac_pathcheck import RATE, T0, _make, _part, _tone
+from conftest import run_native_dir  # noqa: E402
 
 def said(pc):
     """All a continuity check says: its words (a count, since records are rows of their own) and each record's row."""
@@ -27,7 +28,7 @@ def said(pc):
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

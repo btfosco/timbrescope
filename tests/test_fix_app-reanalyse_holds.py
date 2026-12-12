@@ -17,6 +17,7 @@ from app import settings as ST
 from app import store as SR
 from app.engine import Raw
 from app.store import Store
+from conftest import run_native_dir  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +31,7 @@ def _project(tmp_path):
 
 
 def _env(home):
-    return dict(os.environ, PYTHONPATH=str(ROOT), HOME=str(home), TIMBRESCOPE_NATIVE_DIR=str(home / "native"))
+    return dict(os.environ, PYTHONPATH=str(ROOT), HOME=str(home), TIMBRESCOPE_NATIVE_DIR=run_native_dir())
 
 
 HOLDER = textwrap.dedent("""

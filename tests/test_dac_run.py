@@ -37,6 +37,7 @@ from dac.sink.simulated import SimulatedSink
 from qa403 import signals as QS
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
+from conftest import run_native_dir  # noqa: E402
 
 DEV = "sim-test-dac"
 RATE = 48000
@@ -53,7 +54,7 @@ def _native_dir(tmp_path_factory):
     """The compiled library, if it is built at all, goes to a temporary folder of this module's own;
     TIMBRESCOPE_NATIVE=off, when the caller sets it, stands."""
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

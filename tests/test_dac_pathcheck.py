@@ -49,6 +49,7 @@ from dac.sim.dac import SimulatedDac, capture, filter_response, lines_of
 from dac.sim.faults import FaultyFeed, fault
 from dac.sink.base import Device, OpenRequest, Readback, StreamStatus
 from dac.sink.simulated import SimulatedSink
+from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000
 FS = 48000                 # capture rate for the low-level parts (the grid is then the DAC's own rate)
@@ -63,7 +64,7 @@ NOISY_V = FULL_V * 10 ** (-95.0 / 20.0)   # [design T14]'s noisy DAC: its noise 
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

@@ -29,6 +29,8 @@ from dac.dsd import profiles as P
 from dac.dsd.reference import ChainLoop, Dither
 from dac.dsd.referees import FIFTH_ORDER_FF, SEVENTH_ORDER
 from dac.model import WORDS
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 DSD64 = 2822400
 DSD64_PROFILES = [("quiet", 2822400), ("high-level", 2822400), ("quiet", 3072000), ("high-level", 3072000)]
@@ -36,7 +38,7 @@ DSD64_PROFILES = [("quiet", 2822400), ("high-level", 2822400), ("quiet", 3072000
 
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("native")
+    folder = Path(run_native_dir())
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TIMBRESCOPE_NATIVE_DIR", str(folder))
         from dac import native as N

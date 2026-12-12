@@ -21,6 +21,7 @@ from dac.model import spec
 from dac.sim.dac import SimulatedDac
 
 from tests.test_dac_aes17 import _inp, _native_dir, _part  # noqa: F401  (the fixture builds in a temp folder)
+from conftest import run_native_dir  # noqa: E402
 
 FS = 192000
 FULL_V = 2.0
@@ -79,7 +80,7 @@ def test_k5_chain_reads_a_line_at_the_band_edge_as_the_band_sums_do():
 @pytest.fixture(scope="module")
 def native(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     try:
         need_native("the compiled DSD modulator")

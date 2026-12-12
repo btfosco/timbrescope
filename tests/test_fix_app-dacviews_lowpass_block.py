@@ -17,6 +17,7 @@ import pytest
 from app import dacanalyse as DA
 from app import dacviews as V
 from dac.meas import checks as K
+from conftest import run_native_dir  # noqa: E402
 
 FS = 192000
 N = FS // 2
@@ -25,7 +26,7 @@ N = FS // 2
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     old = os.environ.get("TIMBRESCOPE_NATIVE_DIR")
-    os.environ["TIMBRESCOPE_NATIVE_DIR"] = str(tmp_path_factory.mktemp("native"))
+    os.environ["TIMBRESCOPE_NATIVE_DIR"] = run_native_dir()
     yield
     if old is None:
         os.environ.pop("TIMBRESCOPE_NATIVE_DIR", None)

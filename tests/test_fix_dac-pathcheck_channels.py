@@ -28,6 +28,7 @@ from dac.meas import run as meas_run
 from dac.model import Capture, MeasInput, Part, spec
 from dac.sim.dac import SimulatedDac, capture, lines_of
 from dac.sim.faults import FaultyFeed, fault
+from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000
 FS = 48000
@@ -39,7 +40,7 @@ TONE = 1000.0
 @pytest.fixture(scope="module", autouse=True)
 def _native_dir(tmp_path_factory):
     mp = pytest.MonkeyPatch()
-    mp.setenv(N.ENV_DIR, str(tmp_path_factory.mktemp("native")))
+    mp.setenv(N.ENV_DIR, run_native_dir())
     N.reset()
     yield
     mp.undo()

@@ -29,6 +29,8 @@ from app import settings as ST
 from app import store as SR
 from app.controller import Controller
 from app.store import Store
+from pathlib import Path  # noqa: E402
+from conftest import run_native_dir  # noqa: E402
 
 # [design 13.3, T3]'s offset that is not round; a drift well above the demo's
 PLANTED_PPM, PLANTED_DRIFT = -123.7, 0.02
@@ -67,7 +69,7 @@ def planted_slow():
 
 @pytest.fixture(scope="module")
 def native_dir(tmp_path_factory):
-    return tmp_path_factory.mktemp("native")
+    return Path(run_native_dir())
 
 
 @pytest.fixture(autouse=True)
