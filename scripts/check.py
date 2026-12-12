@@ -3,7 +3,7 @@
     .venv/bin/python scripts/check.py --jobs 8 --out /some/folder [--lock DIR] [--durations] [-- extra pytest arguments]
 
 What it runs:
-  1. the whole suite: python -m pytest -q -n JOBS -p no:cacheprovider tests (the extra arguments after `--` replace
+  1. the whole suite: python -m pytest -q -n JOBS --dist load -p no:cacheprovider tests (the extra arguments after `--` replace
      `tests`), with a plugin (scripts/check_hooks/) that writes each test's outcome as it ends and each worker as it
      ends. It changes nothing a test sees.
   2. the 13 shards of the window's self-test (python -m app --smoke-shard NAME, the names read from app/__main__.py),
@@ -47,6 +47,8 @@ HOOKS = Path(__file__).resolve().parent / "check_hooks"
 SHARD_TIMEOUT = 300.0          # seconds a shard may take (the program's own default for a shard), and then
 SHARD_GRACE = 60.0             # this much longer to report and end before the check stops it
 STOP_GRACE = 30.0              # seconds what was started has, once told to stop, before it is stopped
+DIST = "load"                  # the suite's distribution over its workers: pytest-xdist's own default (worksteal measured
+                               # the same; loadgroup slower, as it scatters every module over every worker)
 
 
 class Stop(Exception):
@@ -214,7 +216,7 @@ def run(args) -> int:
             env = child_env(out, {"TIMBRESCOPE_CHECK_DIR": str(suite_dir)})
             if args.durations:
                 env["TIMBRESCOPE_CHECK_TIMELINE"] = "1"
-            cmd = [sys.executable, "-m", "pytest", "-q", "-n", str(jobs), "-p", "no:cacheprovider",
+            cmd = [sys.executable, "-m", "pytest", "-q", "-n", str(jobs), "--dist", args.dist, "-p", "no:cacheprovider",
                    "-p", "timbrescope_check_hooks"]
             if args.durations:
                 cmd += ["--durations=0", "--durations-min=0"]
@@ -359,6 +361,7 @@ def parse(argv):
     ap.add_argument("--lock-wait", type=float, default=None, help="seconds to wait for the lock before failing (default: for ever)")
     ap.add_argument("--durations", action="store_true", help="record per-test times (suite.log, timeline.tsv)")
     ap.add_argument("--shards-after", action="store_true", help="start the shards only once the suite has ended")
+    ap.add_argument("--dist", default=DIST, help=f"pytest-xdist's distribution (default {DIST})")
     ap.add_argument("--shard-timeout", type=float, default=SHARD_TIMEOUT, help=f"seconds a shard may take (default {SHARD_TIMEOUT:g})")
     # for the check's own tests: stand-in shards, and how often it looks
     ap.add_argument("--shard-cmd", help=argparse.SUPPRESS)
