@@ -74,14 +74,50 @@ MISSES = {
            "pop": "a long graph head", "imp": "a graph head of three lines"},
 }
 # with the graph first: on every page that has a graph the title, the graph's head and at least 300 points of its plot
-# in the first screen, with the fixtures' notices and with none; the points each keeps at least (as measured, less 8,
-# never under 300), (with the notices, with none). The plot is 380 high as drawn: 380 is all of it.
+# with its axis in the first screen, with the fixtures' notices and with none; the points each keeps at least (as
+# measured, less 8, never under 300), (with the notices, with none). The plot is 380 high as drawn: 380 is all of it.
 GRAPH_FIRST = {
     "dc": dict({p: (372, 372) for p in ("imd", "jtest", "lowlevel", "nmod", "noise", "oob", "pop", "trend", "tvf", "tvl", "xtalk")},
-               thd=(300, 372), wf=(324, 372)),
-    "an": dict({p: (372, 372) for p in ("cmrr", "fr", "gen", "imd", "imp", "maxout", "noise", "pop", "trend", "tvf", "tvl", "wave",
-                                        "wf", "xtalk", "zout")}, thd=(365, 372)),
+               thd=(300, 347), wf=(306, 372)),
+    "an": dict({p: (372, 372) for p in ("cmrr", "gen", "imd", "imp", "maxout", "noise", "pop", "trend", "tvl", "wf", "xtalk", "zout")},
+               fr=(357, 372), thd=(326, 372), tvf=(348, 372), wave=(331, 372)),
 }
+# ... of which the pages whose plot is drawn shorter (its height never set by the person), so that the whole graph, or the
+# plot with its axis, stands in the first screen: the height drawn (with the fixture's notices, with none); 380 is all
+FITTED = {"dc": {"thd": (301, 355), "wf": (314, 380)}, "an": {"fr": (365, 380), "thd": (334, 380), "tvf": (356, 380), "wave": (339, 380)}}
+# the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
+# first, under the cards' place otherwise; the same in both
+NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},
+           "an": {"fr": (1, 1), "imd": (1, 1), "imp": (1, 1), "thd": (1, 1), "tvf": (2, 2), "tvl": (1, 1), "wave": (2, 2), "xtalk": (1, 1),
+                  "zout": (1, 1)}}
+# the next run's rows on each fixture's page, as the window writes them (each after the first led by an arrow, but a
+# second thing an item says); every row two lines at most at 1280, but those named here, with why
+_DC = ["This computer, to its sound output, PCM 48 kHz 24-bit", "the DAC’s unbalanced outputs", "IN L, R balanced", "captured at 192 kHz, 1.4 s a reading"]
+_AN = ["OUT L, R balanced", "Power amplifier into 8 Ω"]
+NEXT_ROWS = {
+    "dc": dict({p: _DC for p in ("dac", "imd", "jtest", "lowlevel", "nmod", "noise", "oob", "thd", "trend", "tvf", "tvl", "xtalk")},
+               pop=["Nothing played", "It listens for 10 s while you switch the device", "the DAC", "IN L, R balanced, +42 dBV range"],
+               wf=["Nothing played", "It listens for 30 s to a steady 3150 Hz tone played to the converter", "the DAC", "IN L, R balanced, range automatic"]),
+    "an": {
+        "cmrr": ["15 tones from 25 Hz to 16 kHz at −10.0 dBV at the device on both channels", "Then, after you rewire the input for common mode, the same again"] + _AN + ["IN L, R balanced, range automatic", "32k points"],
+        "fr": ["A log sweep from 10 Hz to 23 kHz at 0.0 dBV at the device on both channels"] + _AN + ["IN L, R balanced, +6 dBV range", "128k points"],
+        "gen": ["A sine at 1 kHz at −10.0 dBV"] + _AN + ["IN L, R balanced, range automatic", "128k points, Hann, 20 Hz – 20 kHz"],
+        "imd": ["60 Hz and 7 kHz"] + _AN + ["IN L, R balanced, range automatic", "64k points"],
+        "imp": ["A log sweep from 10 Hz to 23 kHz at −6.0 dBV at the device on OUT L alone, through the 1000 Ω series resistor into Power amplifier"] + _AN + ["IN L, R balanced, range automatic", "128k points"],
+        "maxout": ["1 kHz, rising from −30.0 dBV until THD+N reaches 1 %, no higher than 0.0 dBV at the device, on both channels"] + _AN + ["IN L, R balanced, range automatic", "16k points, Hann, 20 Hz – 20 kHz"],
+        "noise": ["Nothing played", "Power amplifier into 8 Ω", "IN L, R balanced, 0 dBV range", "32k points, Hann, 20 Hz – 20 kHz"],
+        "pop": ["Nothing played", "It listens for 10 s while you switch the device", "Power amplifier into 8 Ω", "IN L, R balanced, +42 dBV range"],
+        "thd": ["1.000 kHz at 0.0 dBV at the device on both channels", "1.00 V across each OUT+ and OUT− pair, 500 mV on each leg"] + _AN + ["IN L, R balanced, +6 dBV range", "128k points, Hann, 20 Hz – 20 kHz"],
+        "trend": ["1 kHz at −10.0 dBV at the device for 1:00, without a break, on both channels"] + _AN + ["IN L, R balanced, range automatic", "32k points, Hann, 20 Hz – 20 kHz"],
+        "tvf": ["31 tones from 20 Hz to 20 kHz at 0.0 dBV at the device on both channels"] + _AN + ["IN L, R balanced, range automatic", "32k points, Hann, 20 Hz – 20 kHz"],
+        "tvl": ["1 kHz, stepping from −40.0 to 0.0 dBV at the device, on both channels"] + _AN + ["IN L, R balanced, range automatic", "32k points, Hann, 20 Hz – 20 kHz"],
+        "wave": ["A square wave at 1 kHz, 1 V peak to peak at the device on both channels"] + _AN + ["IN L, R balanced, range automatic", "64k points"],
+        "wf": ["Nothing played", "It listens for 30 s to the test record or tape playing its 3150 Hz", "Power amplifier into 8 Ω", "IN L, R balanced, range automatic"],
+        "xtalk": ["15 tones from 25 Hz to 16 kHz at 0.0 dBV at the device, on the left output alone, then the right"] + _AN + ["IN L, R balanced, range automatic", "32k points"],
+        "zout": ["15 tones from 25 Hz to 16 kHz at −20.0 dBV at the device on both channels, into 8 Ω", "Then, after you swap it, into 4 Ω"] + _AN + ["IN L, R balanced, range automatic", "16k points"],
+    },
+}
+THREE_LINES = {"an": {"imp": "one statement: the sweep, its output and the jig's resistor", "maxout": "one statement: the tone, how it rises and its ceiling"}}
 # ... and the page where the graph first changes nothing: the DAC check page keeps its verdict, its summary and the DAC
 # as the run played it first in every arrangement, its graph after them where the settings on the right put it
 GRAPH_STAYS = {"dc": {"dac": "the check page: its verdict and summary first, in every arrangement"}, "an": {}}
@@ -148,6 +184,7 @@ CK = "#tiles [data-act=present-checks]"
 EVERY = '#tiles [data-act=present-detail][data-fig="*"]'
 STEPS = '#tiles [data-act=present-detail][data-fig="#steps"]'
 EVID = "#tiles .checks [data-act=present-check]"
+DETAIL = "#tiles .pc [data-act=present-detail]:not([data-fig='*']):not([data-fig='#steps'])"
 # the pages of each kind whose checks open on a row with evidence in the fixtures (its first row's evidence is opened)
 EVIDENCE = {"dc": ("imd", "jtest", "lowlevel", "nmod", "noise", "oob", "thd", "trend", "tvf", "tvl", "wf", "xtalk"),
             "an": ("cmrr", "fr", "imd", "imp", "maxout", "thd", "tvf", "tvl", "wave", "xtalk", "zout")}
@@ -234,60 +271,104 @@ def test_the_first_graph_is_in_the_first_screen_where_the_page_can_hold_it(brows
     assert set(FLOOR[kind]) == {p for p, g in held.items() if g}, (kind, sorted(held))
 
 
-# where the graph stands against the readings: its place in the markup (ahead of #tiles, the run's notices in #tilesHead
-# ahead of it) and on the screen (its bottom over the cards' top); where the settings stand
-ORDER = """(function () { var g = document.getElementById('graph'), t = document.getElementById('tiles'), h = document.getElementById('tilesHead');
-  var c = t.querySelector('.cards-box') || t, G = g.getBoundingClientRect(), C = c.getBoundingClientRect(), n = h.querySelectorAll('.notices').length;
+# where the graph stands against the readings: its place in the markup (ahead of #tiles) and on the screen (its foot
+# over the cards' top); the run's notices drawn over it (their foot over its top), how many and their keyboard stops
+ORDER = """(function () { var vis = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  var g = document.getElementById('graph'), t = document.getElementById('tiles'), h = document.getElementById('tilesHead');
+  var c = t.querySelector('.cards-box') || t, G = g.getBoundingClientRect(), C = c.getBoundingClientRect();
+  var ns = Array.prototype.filter.call(h.querySelectorAll('.notice'), vis), low = Math.max.apply(null, ns.map(function (n) { return n.getBoundingClientRect().bottom; }).concat([-1e9]));
+  var stops = ns.reduce(function (a, n) { return a + Array.prototype.filter.call(n.querySelectorAll('button, [tabindex="0"]'), vis).length; }, 0);
   return { markup: !!(g.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), screen: G.bottom <= C.top + 2,
-           noticesFirst: !n || !!(h.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING), notices: n,
-           tilesNotices: t.querySelectorAll('.notices').length, detailUnder: Array.prototype.every.call(t.querySelectorAll('section.detail'), function (d) { return d.getBoundingClientRect().top >= G.bottom - 2; }) }; })()"""
+           noticesFirst: !ns.length || low <= G.top + 2, notices: ns.length, stops: stops,
+           tilesNotices: Array.prototype.filter.call(t.querySelectorAll('.notices .notice'), vis).length, details: t.querySelectorAll('section.detail:not(.cs-played)').length,
+           detailUnder: Array.prototype.every.call(t.querySelectorAll('section.detail'), function (d) { return d.getBoundingClientRect().top >= G.bottom - 2; }) }; })()"""
 
 
 def test_with_the_graph_first_every_page_shows_its_graph_in_the_first_screen(browser, served):
-    """Graph first, at 1280 by 800 in the app's window with each run on show: the page's title, the graph's head and at
-    least 300 points of its plot in the first screen, with the fixtures' notices (over the graph) and with none, on every
-    page that has a graph (GRAPH_FIRST, each with what it keeps); the DAC check page as with the settings on the right."""
+    """Graph first, at 1280 by 800 in the app's window with each run on show: the page's title block, the graph's head and
+    at least 300 points of its plot with its axis in the first screen, with the fixtures' notices (over the graph, each
+    with its keyboard stop) and with none, on every page that has a graph (GRAPH_FIRST, each with what it keeps); the plot
+    drawn shorter where FITTED says, and not where its height was set by the person; the DAC check page as with the
+    settings on the right."""
     kind, ctl, srv, runs, empty, path = served
     # (each page with its notices first, then with none: a notice hidden is not drawn again on the same page)
     states = [{"page": p, "state": f"{a}{', no notice' if nn else ''}", "arr": a, "noNotices": nn, "tb": True, "js": ORDER} for p in runs for nn in (False, True) for a in "AD"]
+    states += [{"page": p, "state": "D, a height of the person's", "arr": "D", "plotMine": True, "tb": True, "js": ORDER} for p in FITTED[kind]]
     got = measure(browser, srv, states)
     at = {(g["page"], g["state"]): g for g in got}
     held = {p for p in runs if (at[(p, "D")].get("graph"))}
     assert held == set(GRAPH_FIRST[kind]) | set(GRAPH_STAYS[kind]), (kind, sorted(held))
     short = []
     for p, (with_notices, none) in GRAPH_FIRST[kind].items():
+        want = NOTICES[kind].get(p, (0, 0))
         for st, floor in (("D", with_notices), ("D, no notice", none)):
-            g = at[(p, st)]
-            ok = g["graph"] and g["graph"]["headIn"] and g["graph"]["inFirst"] >= max(300, floor) and g["js"]["markup"] and g["js"]["screen"] and g["js"]["noticesFirst"]
+            g, gr = at[(p, st)], at[(p, st)]["graph"] or {}
+            ok = gr.get("headIn") and gr.get("titleIn") and gr.get("axisIn") and gr["inFirst"] >= max(300, floor) and g["js"]["markup"] and g["js"]["screen"]
+            if st == "D":
+                ok = ok and g["js"]["noticesFirst"] and (g["js"]["notices"], g["js"]["stops"]) == want and g["js"]["tilesNotices"] == 0
+                ok = ok and abs(gr["plotH"] - FITTED[kind].get(p, (380, 380))[0]) <= 2
+            else:
+                ok = ok and abs(gr["plotH"] - FITTED[kind].get(p, (380, 380))[1]) <= 2
             if not ok:
-                short.append((p, st, g.get("graph"), g.get("js")))
-        assert at[(p, "D")]["js"]["tilesNotices"] == 0, (p, "a notice left under the graph")
+                short.append((p, st, gr, g.get("js")))
+        # (the same notices with the settings on the right, under the cards' place: the table is the fixture's)
+        a = at[(p, "A")]["js"]
+        if (a["tilesNotices"], a["notices"]) != (want[0], 0):
+            short.append((p, "A", a))
+    for p in FITTED[kind]:
+        g = at[(p, "D, a height of the person's")]["graph"]
+        if g["plotH"] != 380:
+            short.append((p, "a height of the person's", g))
     for p in GRAPH_STAYS[kind]:
         a, d = at[(p, "A")], at[(p, "D")]
         assert d["graph"]["plotTop"] == a["graph"]["plotTop"] and not d["js"]["markup"], (p, a["graph"], d["graph"], d["js"])
     assert not short, short
-    # (the title in the first screen too, on every page)
-    assert all(at[(p, "D")]["graph"]["headIn"] for p in GRAPH_FIRST[kind])
 
 
 def test_with_the_graph_first_each_page_fits_the_window_and_opens_its_tables_under_the_graph(browser, served):
-    """Graph first: each page as opened, light and dark, the Guide open (the settings then under the results), and with
-    Every reading opened (under the graph, where the cards are): nothing past its box, no overlap, nothing unreadable,
-    the graph ahead of the cards in each."""
+    """Graph first: each page as opened, light and dark, the Guide open (the settings then under the results), with Every
+    reading opened, a card's Detail opened and closed again, the checks and a first evidence, and a sweep's steps (all
+    under the graph, where the cards are): nothing past its box, no overlap, nothing unreadable, the graph ahead of the
+    cards in each."""
     kind, ctl, srv, runs, empty, path = served
     states = []
     for p in runs:
         states += [{"page": p, "state": "graph first", "arr": "D", "tb": True, "js": ORDER},
                    {"page": p, "state": "graph first, dark", "arr": "D", "theme": "dark", "tb": True, "js": ORDER},
                    {"page": p, "state": "graph first, the Guide open", "arr": "D", "guide": True, "tb": True, "js": ORDER},
-                   {"page": p, "state": "graph first, every reading", "arr": "D", "open": [EVERY], "tb": True, "js": ORDER}]
+                   {"page": p, "state": "graph first, every reading", "arr": "D", "open": [EVERY], "tb": True, "js": ORDER},
+                   {"page": p, "state": "graph first, a card's detail opened and closed", "arr": "D", "open": ["?" + DETAIL, "?" + DETAIL], "tb": True, "js": ORDER}]
+        if p in EVIDENCE[kind]:
+            states.append({"page": p, "state": "graph first, its checks and the first evidence", "arr": "D", "open": [CK, EVID], "tb": True, "js": ORDER})
+        if p in SWEEPS:
+            states.append({"page": p, "state": "graph first, every step", "arr": "D", "open": [STEPS], "tb": True, "js": ORDER})
     got = measure(browser, srv, states)
     bad = findings(got)
     assert not bad, "\n".join(bad)
     wrong = [(g["page"], g["state"], g["js"]) for g in got if g["page"] not in GRAPH_STAYS[kind] and (g.get("graph") or g["page"] in GRAPH_FIRST[kind])
              and not (g["js"]["markup"] and g["js"]["screen"] and g["js"]["noticesFirst"] and g["js"]["detailUnder"])]
     assert not wrong, wrong
-    assert all((g.get("tables") or {}).get("every", 0) > 0 for g in got if g["state"] == "graph first, every reading"), [(g["page"], g.get("tables")) for g in got if g["state"] == "graph first, every reading"]
+    for g in got:
+        t = g.get("tables") or {}
+        assert not g["state"].endswith("every reading") or t.get("every", 0) > 0, (g["page"], t)
+        assert not g["state"].endswith("every step") or t.get("steps", 0) > 0, (g["page"], t)
+        assert not g["state"].endswith("first evidence") or t.get("evidence", 0) > 0, (g["page"], t)
+        assert not g["state"].endswith("opened and closed") or g["js"]["details"] == 0, (g["page"], g["js"])
+
+
+def test_with_the_graph_first_a_page_with_nothing_to_draw_stands_as_with_the_settings_on_the_right(browser, served):
+    """An empty project: no page has anything to draw, so each stands as with the settings on the right (the plan of
+    the run first, the graph after it), its graph not first in the markup; nothing past its box."""
+    kind, ctl, srv, runs, empty, path = served
+    ctl.open_project(empty)
+    try:
+        got = measure(browser, srv, [{"page": p, "state": "graph first, nothing run yet", "arr": "D", "tb": True, "js": ORDER} for p in runs])
+    finally:
+        ctl.open_project(path)
+    bad = findings(got)
+    assert not bad, "\n".join(bad)
+    first = [g["page"] for g in got if g["js"]["markup"]]
+    assert not first, first
 
 
 # the order the keyboard meets things: from the last control of the settings column (which comes before the results in
@@ -304,8 +385,9 @@ TAB_READ = "(function () { document.removeEventListener('focusin', window.__tab)
 
 @pytest.mark.parametrize("kind,page,arr", (("dc", "thd", "D"), ("dc", "noise", "D"), ("an", "fr", "D"), ("an", "thd", "D"), ("dc", "thd", "A")))
 def test_with_the_graph_first_the_keyboard_meets_the_graph_before_the_cards(browser, tmp_path, kind, page, arr):
-    """Tab from the settings column's last control: with the graph first the run's notices, then the graph, then the cards,
-    then the checks; with the settings on the right (the control) the cards before the graph."""
+    """Tab from the settings column's last control: with the graph first the run's notices (each of these pages has one
+    with an Evidence button), then the graph, then the cards, then the checks; with the settings on the right (the
+    control) the cards before the graph."""
     ctl, srv, runs, empty, path = serve_kind(tmp_path, kind)
     try:
         setup = LAYOUT_JS + f"\n;LAYOUT([{{page: '{page}', state: 'x', arr: '{arr}', tb: true}}]).then(function () {{ return true; }})"
@@ -319,29 +401,70 @@ def test_with_the_graph_first_the_keyboard_meets_the_graph_before_the_cards(brow
     first = {k: seq.index(k) for k in ("notices", "graph", "cards", "checks") if k in seq}
     assert "graph" in first and "cards" in first, seq
     if arr == "D":
-        assert first["graph"] < first["cards"] < first.get("checks", 99), seq
-        assert "notices" not in first or first["notices"] < first["graph"], seq
+        assert NOTICES[kind][page][1] > 0 and "notices" in first and first["notices"] < first["graph"] < first["cards"] < first.get("checks", 99), seq
     else:
         assert first["cards"] < first["graph"], seq
 
 
-# the next run's path in the settings column: first of the column's blocks, its rows (each one item: no arrow inside a
-# row's words; how many lines each takes), whole in the column, and the title block without it
+# the keyboard on a control that is redrawn or moved: where it is after Return on a notice's Evidence (opened, then
+# closed again), and after Command-Shift-L (the next arrangement) pressed on a button of the graph's head
+WHERE_KEY = """(function () { var a = document.activeElement; return { act: a && a.getAttribute('data-act'), id: a && a.getAttribute('data-id'),
+  inHead: !!(a && a.closest('#tilesHead')), inGraph: !!(a && a.closest('#graph')), text: a ? [a.getAttribute('data-act'), a.getAttribute('data-v'), a.textContent.trim().slice(0, 30)].join('|') : '', arr: QA.S.ui.arr,
+  checks: !!document.querySelector('#tiles .checks .ck-grid') }; })()"""
+FOCUS_EVIDENCE = """(function () { var b = document.querySelector('#tilesHead [data-act="present-notice"]'); if (!b) return null; b.focus(); return b.getAttribute('data-id'); })()"""
+FOCUS_GRAPH = """(function () { var b = document.querySelector('#graphHead button[data-act]:not([disabled])'); if (!b) return null; b.focus();
+  return document.activeElement === b ? [b.getAttribute('data-act'), b.getAttribute('data-v'), b.textContent.trim().slice(0, 30)].join('|') : null; })()"""
+
+
+def test_with_the_graph_first_the_keyboard_stays_where_it_was_when_a_notice_opens_and_when_the_arrangement_changes(browser, tmp_path):
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, "dc")
+    try:
+        setup = LAYOUT_JS + "\n;LAYOUT([{page: 'thd', state: 'x', arr: 'D', tb: true}]).then(function () { return true; })"
+        settle = {"wait": 700}
+        got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                          [{"eval": setup}, {"eval": FOCUS_EVIDENCE}, {"key": "Enter", "vk": 13, "text": "\r"}, settle, {"eval": WHERE_KEY},
+                           {"key": "Enter", "vk": 13, "text": "\r"}, settle, {"eval": WHERE_KEY},
+                           {"eval": FOCUS_GRAPH}, {"key": "l", "code": "KeyL", "vk": 76, "mod": 4 | 8}, settle, {"eval": WHERE_KEY},
+                           {"key": "l", "code": "KeyL", "vk": 76, "mod": 4 | 8}, settle, {"eval": WHERE_KEY},
+                           {"key": "l", "code": "KeyL", "vk": 76, "mod": 4 | 8}, settle, {"eval": WHERE_KEY},
+                           {"key": "l", "code": "KeyL", "vk": 76, "mod": 4 | 8}, settle, {"eval": WHERE_KEY}], timeout=300)
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    nid = got[1]
+    assert nid, got
+    opened, closed = got[2], got[3]
+    assert opened["act"] == "present-notice" and opened["id"] == nid and opened["inHead"] and opened["checks"], opened
+    assert closed["act"] == "present-notice" and closed["id"] == nid and closed["inHead"], closed
+    was = got[4]
+    assert was, got
+    # (D, then A, B, C and D again: the graph moved in the markup at D to A and at C to D; the same button each time)
+    seen = got[5:9]
+    assert [s["arr"] for s in seen] == ["A", "B", "C", "D"], seen
+    assert all(s["inGraph"] and s["text"] == was for s in seen), (was, seen)
+
+
+# the next run's path in the settings column: first of the column's blocks (or of the box it shares with the changed
+# settings, with the settings above), its rows (text, lines), whole in the column, and the title block without it
 NEXT_RUN = """(function () { var P = document.getElementById('panels'), box = P.querySelector('.next-run'), T = document.getElementById('titlebar');
   if (!box) return { box: false, title: /Next run/.test(T.textContent) };
   var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); }), B = box.getBoundingClientRect(), R = P.getBoundingClientRect();
+  var lead = said[0] && said[0].classList.contains('col-pair') ? said[0].firstElementChild : said[0];
   var rows = Array.prototype.map.call(box.querySelectorAll('.next-run-rows > li'), function (li) {
     var a = li.querySelector('.nr-arrow'), t = li.textContent.replace(a ? a.textContent : '', '').replace(/\\s+/g, ' ').trim(), lh = parseFloat(getComputedStyle(li).lineHeight) || 17;
-    return { text: t, lines: Math.round(li.getBoundingClientRect().height / lh) }; });
-  return { box: true, first: said[0] === box, whole: B.left >= R.left - 1 && B.right <= R.right + 1 && box.scrollWidth <= box.clientWidth + 1,
-           shown: B.width > 200 && B.height > 40, rows: rows, title: /Next run/.test(T.textContent), head: (box.querySelector('.next-run-head') || {}).textContent || '' }; })()"""
+    return { text: t, lines: Math.round(li.getBoundingClientRect().height / lh), arrow: !!a, more: li.classList.contains('nr-more') }; });
+  var pair = P.querySelector('.col-pair'), kids = pair ? Array.prototype.reduce.call(pair.children, function (s, k) { return s + k.scrollHeight; }, 0) + 10 : 0;
+  return { box: true, first: lead === box, whole: B.left >= R.left - 1 && B.right <= R.right + 1 && box.scrollWidth <= box.clientWidth + 1,
+           shown: B.width > 200 && B.height > 40, rows: rows, title: /Next run/.test(T.textContent), head: (box.querySelector('.next-run-head') || {}).textContent || '',
+           pair: pair ? { apart: pair.classList.contains('apart'), tall: kids } : null }; })()"""
 
 
 def test_the_next_run_s_path_heads_the_settings_column_an_item_a_row(browser, served):
     """In every arrangement at 1280 by 800 (and the Guide open, the settings then under the results), on every page with a
-    run on show: the box "Next run" first in the settings column, whole there; an item a row, the DAC's outputs named as
-    the DAC's, never "its outputs" (the computer's own sound output stays "its"); none of it left in the title block. Of the
-    rows, only the first (what plays) may take two lines at 1280, and on a DAC project only before the format."""
+    run on show: the box "Next run" first in the settings column, whole there; its rows the fixture's (NEXT_ROWS: an
+    item a row, a second thing an item says on a row of its own with no arrow, the DAC's outputs named as the DAC's,
+    never "its outputs"), each two lines at most but those of THREE_LINES; none of it left in the title block. With the
+    settings above, the box and the changed settings' card in one box of the strip exactly where both fit its height."""
     kind, ctl, srv, runs, empty, path = served
     states = [{"page": p, "state": a + (" Guide" if g else ""), "arr": a, "guide": g, "tb": True, "js": NEXT_RUN}
               for p in runs for a, g in (("A", False), ("B", False), ("C", False), ("D", False), ("A", True))]
@@ -351,20 +474,24 @@ def test_the_next_run_s_path_heads_the_settings_column_an_item_a_row(browser, se
     assert all(g["js"]["box"] for g in got), [(g["page"], g["state"]) for g in got if not g["js"]["box"]]
     wrong = []
     for g in got:
-        j = g["js"]
+        j, p = g["js"], g["page"]
         if j["title"]:
-            wrong.append((g["page"], g["state"], "the title block says Next run"))
-        if not j["box"]:
-            continue
+            wrong.append((p, g["state"], "the title block says Next run"))
         texts = [r["text"] for r in j["rows"]]
-        if not (j["first"] and j["whole"] and j["shown"] and j["head"].strip() == "Next run" and len(texts) >= 3):
-            wrong.append((g["page"], g["state"], j))
-        if any("→" in t for t in texts) or any(re.search(r"\bits (?:balanced |unbalanced )?outputs?\b", t.replace("its sound output", "")) for t in texts):
-            wrong.append((g["page"], g["state"], texts))
-        if kind == "dc" and any(t.startswith("This computer") for t in texts[:1]) and "the DAC’s unbalanced outputs" not in texts and "the DAC’s balanced outputs" not in texts:
-            wrong.append((g["page"], g["state"], texts))
-        if g["state"] in ("A", "B", "D") and any(r["lines"] > 1 for r in j["rows"][1:]):
-            wrong.append((g["page"], g["state"], "a row after the first wraps", j["rows"]))
+        if not (j["first"] and j["whole"] and j["shown"] and j["head"].strip() == "Next run"):
+            wrong.append((p, g["state"], j))
+        if texts != NEXT_ROWS[kind][p]:
+            wrong.append((p, g["state"], texts))
+        if any(re.search(r"\bits (?:balanced |unbalanced )?outputs?\b", t.replace("its sound output", "")) for t in texts):
+            wrong.append((p, g["state"], "its outputs", texts))
+        # (an arrow on each row that starts an item, never on the first, nor on the second thing an item says)
+        if j["rows"][0]["arrow"] or j["rows"][0]["more"] or not all(r["arrow"] != r["more"] for r in j["rows"][1:]):
+            wrong.append((p, g["state"], "arrows", j["rows"]))
+        lines = [r["lines"] for r in j["rows"]]
+        if max(lines) > (3 if p in THREE_LINES.get(kind, {}) else 2):
+            wrong.append((p, g["state"], "a row of more lines", j["rows"]))
+        if g["state"] == "C" and j["pair"] and j["pair"]["apart"] != (j["pair"]["tall"] > 236.5):
+            wrong.append((p, g["state"], "the shared box", j["pair"]))
     assert not wrong, wrong
 
 
@@ -435,18 +562,22 @@ def test_the_top_bar_and_the_other_pages_fit_the_window(browser, served):
 
 def test_a_measurement_in_progress_fits_the_window(browser, tmp_path):
     """Frequency response on the simulated power amplifier repeated until stopped, seen in progress when the window is
-    read, on its page and on another."""
+    read, on its page and on another, with the settings on the right and with the graph first."""
     ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
     busy = "QA.jobActive(QA.S.server.job) && QA.S.server.job.progress.measurement === 'fr'"
     try:
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
         ctl.repeat("fr", show=False)
         got = measure(browser, srv, [{"page": "fr", "state": "a measurement in progress", "tb": True, "expect": busy},
-                                     {"page": "thd", "state": "another page, one in progress", "tb": True, "expect": busy}])
+                                     {"page": "thd", "state": "another page, one in progress", "tb": True, "expect": busy},
+                                     {"page": "fr", "state": "a measurement in progress, the graph first", "arr": "D", "tb": True, "expect": busy, "js": ORDER},
+                                     {"page": "thd", "state": "another page, one in progress, the graph first", "arr": "D", "tb": True, "expect": busy, "js": ORDER}])
     finally:
         ctl.shutdown()
         srv.stop()
     assert all(g.get("expect") for g in got), [(g["page"], g.get("expect"), g.get("error")) for g in got]
+    # (a measurement in progress is something to draw: its graph first)
+    assert all(g["js"]["markup"] for g in got if g.get("js")), [(g["page"], g["js"]) for g in got if g.get("js")]
     bad = findings(got)
     assert not bad, "\n".join(bad)
 
@@ -592,21 +723,29 @@ def test_a_button_of_the_cards_bar_keeps_the_keyboard_through_a_redraw_and_a_res
 BAR_AT = """(function () { var bar = document.querySelector('#tiles .cards-bar'); if (!bar) return null;
   var c = bar.closest('.cards'), cards = c ? Array.prototype.slice.call(c.querySelectorAll(':scope > .pc')) : [], B = bar.getBoundingClientRect();
   var low = Math.max.apply(null, cards.map(function (x) { return x.getBoundingClientRect().bottom; }).concat([0]));
+  var lastTop = Math.max.apply(null, cards.map(function (x) { return x.getBoundingClientRect().top; }).concat([0]));
   var cols = c ? getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
   return { onChecks: !!bar.closest('.ck-line'), inCards: !!c, inRow: bar.classList.contains('in-row'), full: !!cols && cards.length % cols === 0,
-           under: B.top >= low - 1, cards: cards.length, cols: cols }; })()"""
+           missing: !!(c && c.querySelector(':scope > .pc-missing')), under: B.top >= low - 1, besideLast: B.top >= lastTop - 1 && B.top < low - 1,
+           cards: cards.length, cols: cols }; })()"""
 
 
 @pytest.mark.parametrize("width,height", ((1280, 800), (1440, 900), (1680, 1000)))
 def test_the_cards_buttons_never_stand_on_the_checks_line(browser, served, width, height):
-    """Each page with its run on show, the settings on the right and with the graph first: the cards' buttons stay in the
-    cards' grid; where the last row of cards is full they have a row of their own under the cards, at every width."""
+    """Each page with its run on show, in each of the four arrangements: the cards' buttons in the cards' grid, never on the
+    checks line; from 1240 to 1439 wide, where the last row of cards is not full (and nothing else stands in the grid), in
+    the room it leaves, on its line; where it is full, and at every other width, on a row of their own under every card."""
     kind, ctl, srv, runs, empty, path = served
-    states = [{"page": p, "state": a, "arr": a, "tb": True, "js": BAR_AT, "quick": True} for p in runs for a in "AD"]
+    states = [{"page": p, "state": a, "arr": a, "tb": True, "js": BAR_AT, "quick": True} for p in runs for a in "ABCD"]
     got = browser.run(srv.url + "/", width, height, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
-                      [{"eval": LAYOUT_JS + f"\n;LAYOUT({json.dumps(states)})"}], timeout=600)[0]
-    seen = [g for g in got if g.get("js")]
-    assert len(seen) >= len(states) // 2, [(g["page"], g.get("error")) for g in got if not g.get("js")]
-    bad = [(g["page"], g["state"], g["js"]) for g in seen if g["js"]["onChecks"] or not g["js"]["inCards"] or (g["js"]["full"] and not g["js"]["under"])
-           or (g["js"]["inRow"] and not 1240 <= width <= 1439)]
+                      [{"eval": LAYOUT_JS + f"\n;LAYOUT({json.dumps(states)})"}], timeout=900)[0]
+    assert len(got) == len(states) and all(g.get("js") for g in got), [(g["page"], g["state"], g.get("error")) for g in got if not g.get("js")]
+    band = 1240 <= width <= 1439
+    bad = []
+    for g in got:
+        j = g["js"]
+        room = band and not j["full"] and not j["missing"] and j["cols"] >= 2
+        ok = j["inCards"] and not j["onChecks"] and (j["inRow"] and j["besideLast"] if room else not j["inRow"] and j["under"])
+        if not ok:
+            bad.append((g["page"], g["state"], j))
     assert not bad, bad

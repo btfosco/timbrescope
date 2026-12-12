@@ -782,3 +782,19 @@ def test_the_window_never_puts_a_one_letter_code_into_a_person_s_words_or_a_form
     assert ans["own"] == "n" and ans["formula"] == "against 2^(n−1), half the code range", ans
     assert ans["sig"] == "Signal a low-level tone in 16-bit words, dithered", ans
 
+
+
+def test_the_next_run_s_first_row_never_changes_a_letter_of_a_name(app):
+    """The next run's first row begins with a capital where it begins with the program's own words ("A sine …"), never
+    where it begins with a name: a device's ("iFi Zen"), a file's ("aTone.wav")."""
+    c, ctl, tmp = app
+    c.set(dac={"source": "Audio device", "device": DEVICE})
+    body = ("var out = {}, real = QA.dacDevice; QA.dacDevice = function () { return { name: 'iFi Zen' }; };"
+            " QA.S.server.view.page = 'tvf'; out.dev = QA.pages.nextRun('tvf'); QA.dacDevice = real;"
+            " var S = QA.settings(); S.dac.source = 'Analyzer outputs'; S.gen.signal = 'File'; S.gen.file = '/x/aTone.wav';"
+            " QA.S.server.view.page = 'gen'; out.file = QA.pages.nextRun('gen'); S.gen.signal = 'Sine'; out.sine = QA.pages.nextRun('gen'); return out;")
+    ans = window_js(tmp, body, ctl.state(), c.schema())
+    first = {k: re.sub(r"<[^>]+>", "", html.unescape(re.findall(r"<li[^>]*>(.*?)</li>", v)[0])) for k, v in ans.items()}
+    assert first["dev"].startswith("iFi Zen, fed PCM"), first
+    assert first["file"].startswith("aTone.wav, looped"), first
+    assert first["sine"].startswith("A sine at "), first

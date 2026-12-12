@@ -6,7 +6,8 @@
 //
 // LAYOUT(states) -> [{page, state, sideways, graph, past, overlaps, unreadable, opened}]
 //   state: {page, arr?: 'A'|'B'|'C'|'D', guide?: bool, theme?: 'light'|'dark' (light), open?: [selector, ...], noNotices?: bool,
-//           js?: 'code run after', expect?: 'a condition read after', quick?: bool (no box-by-box measure), tb?: bool}
+//           js?: 'code run after', expect?: 'a condition read after', quick?: bool (no box-by-box measure), tb?: bool,
+//           plotMine?: bool, plotH?: number (the graph's height as set by the person)}
 window.LAYOUT = async function (states) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (s) => document.querySelector(s), $$ = (s, root) => Array.prototype.slice.call((root || document).querySelectorAll(s));
@@ -74,8 +75,10 @@ window.LAYOUT = async function (states) {
   const graphAt = () => {
     const m = $('#main'), g = $('#graph'), p = $('#plotBox'), h = $('#graphHead');
     if (!g || g.classList.contains('hidden') || !shown(p)) return null;
-    const M = m.getBoundingClientRect(), P = p.getBoundingClientRect(), H = h.getBoundingClientRect();
-    return { plotTop: Math.round(P.top), inFirst: Math.max(0, Math.round(Math.min(P.bottom, M.bottom) - Math.max(P.top, M.top))), headIn: H.top >= M.top - 1 && H.bottom <= M.bottom + 1 };
+    const M = m.getBoundingClientRect(), P = p.getBoundingClientRect(), H = h.getBoundingClientRect(), T = $('#titlebar').getBoundingClientRect(), G = g.getBoundingClientRect();
+    // (the plot's box holds its axes and their figures: axisIn is its foot in the first screen; the title block's whole box)
+    return { plotTop: Math.round(P.top), plotH: Math.round(P.height), inFirst: Math.max(0, Math.round(Math.min(P.bottom, M.bottom) - Math.max(P.top, M.top))), headIn: H.top >= M.top - 1 && H.bottom <= M.bottom + 1,
+             axisIn: P.bottom <= M.bottom + 1, wholeIn: G.bottom <= M.bottom + 1, titleIn: T.height > 0 && T.top >= M.top - 1 && T.bottom <= M.bottom + 1, graphTop: Math.round(G.top) };
   };
   const out = [];
   for (const st of states) {
@@ -85,6 +88,8 @@ window.LAYOUT = async function (states) {
       const ui = QA.S.ui, R = document.documentElement;
       ['presentChecks', 'presentDetail', 'presentCheck', 'presentCell'].forEach((k) => { ui[k] = {}; });
       ui.arr = st.arr || 'A'; ui.guide = !!st.guide; ui.topic = null; ui.explain = false; ui.theme = st.theme || 'light';
+      // (the graph's height as the person left it: never set (fitted with the graph first), or set by them)
+      ui.plotMine = !!st.plotMine; ui.plotH = st.plotH || 380; ui.plotFill = false;
       // (the bar merged with the window's title bar, as the app sets it: app/titlebar.py's class and room)
       if (st.tb) { R.style.setProperty('--tb-room', '96px'); R.classList.add('tb'); } else { R.classList.remove('tb'); R.style.removeProperty('--tb-room'); }
       QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render();
@@ -97,7 +102,7 @@ window.LAYOUT = async function (states) {
       if (st.js) { rec.js = await (0, eval)(st.js); QA.render(); await settle(); }
       if (st.expect) rec.expect = !!(0, eval)(st.expect);
       // (the run's notices under the cards, or over the graph where it stands first: #tilesHead)
-      if (st.noNotices) $$('#tiles .notices, #tilesHead .notices, #banners > *').forEach((n) => { n.style.display = 'none'; });
+      if (st.noNotices) { $$('#tiles .notices, #tilesHead .notices, #banners > *').forEach((n) => { n.style.display = 'none'; }); QA.graph.invalidate(); QA.render(); await settle(); }
       // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence
       // (each a count of rows (a card's rows where Every reading is cards), a check's evidence its rows and its parts with
       // words: one opened empty counts nought)
@@ -109,7 +114,7 @@ window.LAYOUT = async function (states) {
       rec.graph = graphAt();
       if (st.quick) { out.push(rec); continue; }              // (only what the state's own code reads, and the two above)
       rec.unreadable = QA.unreadable();
-      rec.past = past('#bar, #panels, #film, #main table, #main .table-scroll, #tiles, #guide, #pageExtra, #steps, #titlebar, #welcome, .overlay:not(.hidden)');
+      rec.past = past('#bar, #panels, #film, #main table, #main .table-scroll, #tilesHead, #tiles, #guide, #pageExtra, #steps, #titlebar, #welcome, .overlay:not(.hidden)');
       rec.overlaps = overlaps('#bar, #bar .bar-run, .fcard, .fcard .fbtns, .fcard .fopen, .panel-head, .titlebar, .chips, .cards-bar, .ck-line, .notice, .cs-line, .cs-note-row');
     } catch (e) { rec.error = String(e && e.message || e); }
     out.push(rec);

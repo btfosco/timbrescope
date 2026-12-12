@@ -504,12 +504,13 @@ def test_a_page_that_only_listens_says_in_the_next_run_s_path_what_it_listens_fo
     c.set(tvf={"source": "Outside source", "listen": 60}, pop={"duration": 3}, trend={"signal": "Listen"})
     body = ("var out = {}; ['tvf', 'pop', 'trend', 'noise'].forEach(function (m) { QA.S.server.view.page = m; out[m] = QA.pages.nextRun(m); });"
             " return out;")
-    ans = {k: html.unescape(v) for k, v in run(tmp, c, ctl, body).items()}
-    assert "Nothing played: it listens for up to 60.0 s to the tones an outside source plays" in ans["tvf"], ans["tvf"]
-    assert "Nothing played: it listens for 3 s while you switch the device" in ans["pop"], ans["pop"]
-    assert "Nothing played: it listens for" in ans["trend"], ans["trend"]
-    assert "Nothing played" in ans["noise"] and "listens" not in ans["noise"]      # noise listens to nothing in particular
-    assert not any("OUT L" in v or "OUT R" in v for v in ans.values()), ans
+    # (its rows: what plays, and what it listens for on a row of its own under it, begun with a capital)
+    ans = {k: [html.unescape(re.sub(r"<[^>]+>", "", x)) for x in re.findall(r"<li[^>]*>(.*?)</li>", v)] for k, v in run(tmp, c, ctl, body).items()}
+    assert ans["tvf"][:2] == ["Nothing played", "It listens for up to 60.0 s to the tones an outside source plays, and records each as a step"], ans["tvf"]
+    assert ans["pop"][:2] == ["Nothing played", "It listens for 3 s while you switch the device"], ans["pop"]
+    assert ans["trend"][0] == "Nothing played" and ans["trend"][1].startswith("It listens for"), ans["trend"]
+    assert ans["noise"][0] == "Nothing played" and not any("listens" in x for x in ans["noise"])      # noise listens to nothing in particular
+    assert not any("OUT L" in " ".join(v) or "OUT R" in " ".join(v) for v in ans.values()), ans
 
 
 def test_a_repeat_pass_on_show_says_it_is_not_kept_yet_and_what_the_project_page_has_connected(app):
@@ -3678,7 +3679,7 @@ def test_the_top_bar_has_a_last_step_when_its_widest_state_still_runs_past_its_e
     css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
     assert ".bar.fit-4 > .layout-pick { display: none; }" in css
     view = [i[1] for i in __import__("app.menus", fromlist=["VIEW"]).VIEW if i]
-    assert {"layout-A", "layout-B", "layout-C"} <= set(view)                 # the choices it held are still to hand
+    assert {"layout-A", "layout-B", "layout-C", "layout-D"} <= set(view)               # the choices it held are still to hand
 
 
 def test_pointing_at_a_shortened_project_name_shows_the_name_itself(app):

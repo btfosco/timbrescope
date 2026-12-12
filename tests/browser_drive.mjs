@@ -1,6 +1,6 @@
 // The window's page in a rendering browser, for tests/browser.py: Chrome's DevTools protocol over its WebSocket (Node's
 // own). usage: node browser_drive.mjs <plan.json>; plan {devtools, url, width, height, ready, steps: [{eval} | {key,
-// times} | {wait} | {mouse: selector} | {size: [w, h]}]}; prints [result of each eval] as JSON.
+// times, vk?, code?, mod?, text?} | {wait} | {mouse: selector} | {size: [w, h]}]}; prints [result of each eval] as JSON.
 import fs from 'node:fs';
 
 const plan = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -38,8 +38,9 @@ try {
     if (s.eval !== undefined) out.push(await ev(s.eval));
     else if (s.key) {
       for (let i = 0; i < (s.times || 1); i++) {
-        await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown', key: s.key, code: s.key, windowsVirtualKeyCode: s.vk || 0 }, s.text ? { text: s.text } : {}));      // text: a key that types or activates (Enter)
-        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.key, windowsVirtualKeyCode: s.vk || 0 });
+        // (mod: the keys held with it, as the protocol counts them: 1 Option, 2 Control, 4 Command, 8 Shift; code: the key's place)
+        await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown', key: s.key, code: s.code || s.key, windowsVirtualKeyCode: s.vk || 0, modifiers: s.mod || 0 }, s.text ? { text: s.text } : {}));      // text: a key that types or activates (Enter)
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.code || s.key, windowsVirtualKeyCode: s.vk || 0, modifiers: s.mod || 0 });
       }
     } else if (s.wait) await sleep(s.wait);
     else if (s.size) { await send('Emulation.setDeviceMetricsOverride', { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false }); await sleep(400); }

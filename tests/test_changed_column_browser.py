@@ -61,7 +61,8 @@ MEASURE = r"""
   });
   var undos = Array.prototype.map.call(P.querySelectorAll('.was-undo, .chg-all'), function (b) { return { tag: b.tagName, tab: b.tabIndex, tip: b.getAttribute('data-tip') || '' }; });
   // (first of the column's blocks with words, or straight under the next run's path where the column has it)
-  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); });
+  // (with the settings above the two may share a box of the strip: its own two counted in its place)
+  var said = Array.prototype.reduce.call(P.children, function (a, k) { return a.concat(k.classList.contains('col-pair') ? Array.prototype.slice.call(k.children) : [k]); }, []).filter(function (k) { return k.textContent.trim(); });
   return { first: said[0] === box || (!!said[0] && said[0].classList.contains('next-run') && said[1] === box),
            lines: line ? Math.round(line.getBoundingClientRect().height / lh) : 0, count: box ? box.querySelector('.chg-n').textContent : '',
            sideways: QA.S.ui.arr === 'C' ? box.scrollWidth > box.clientWidth + 1 : P.scrollWidth > P.clientWidth + 1,
@@ -191,3 +192,35 @@ def test_a_change_put_back_while_a_field_keeps_the_keyboard_leaves_no_mark(brows
     finally:
         ctl.revert("thd", "all")
     assert out[0] == {"on": True, "focused": False, "after": False, "card": False}, out[0]
+
+
+# the next run's path while a field keeps the keyboard and what was typed: another setting it reads changed meanwhile
+# (the input range), then the column drawn without the box and with it again (as a page with no next run to say, and
+# back): the box follows each time, first in the column, and the field keeps the keyboard and its text
+PATH_TYPING = r"""
+(async function () {
+  var P = document.getElementById('panels'), f = document.querySelector('#panels input[data-set="thd.freq"]');
+  var text = function () { var b = P.querySelector('.next-run'); return b ? b.textContent : null; };
+  var first = function () { var k = Array.prototype.filter.call(P.children, function (x) { return x.textContent.trim(); }); return !!k[0] && k[0].classList.contains('next-run'); };
+  var was = text();
+  await QA.set('thd', 'range', 12); await new Promise(function (r) { setTimeout(r, 800); });
+  var changed = text();
+  var html = QA.panels('thd'), without = html.replace(/^<div class="next-run"[\s\S]*?<\/ol><\/div>/, '');
+  QA.setHTML(P, without); var gone = text();
+  QA.setHTML(P, html); var back = text();
+  return { kept: document.activeElement === f, typed: f.value, was: /\+6 dBV range/.test(was || ''), changed: /\+12 dBV range/.test(changed || ''),
+           gone: gone === null, back: /\+12 dBV range/.test(back || ''), first: first() };
+})()
+"""
+
+
+def test_the_next_run_s_path_follows_while_a_field_keeps_the_keyboard(browser, served):
+    ctl, srv = served
+    try:
+        out = browser.run(srv.url + "/", 1440, 900, READY.replace(" && document.querySelector('#panels .chg-box')", ""),
+                          [{"eval": SET % "A"}, {"wait": 400}, {"eval": FOCUS}, {"key": "5", "text": "5"}, {"eval": PATH_TYPING}])
+    finally:
+        ctl.revert("thd", "all")
+    assert out[1] is True
+    assert out[2]["kept"] and out[2]["typed"].endswith("5"), out[2]
+    assert out[2]["was"] and out[2]["changed"] and out[2]["gone"] and out[2]["back"] and out[2]["first"], out[2]

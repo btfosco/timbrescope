@@ -1,5 +1,5 @@
 """What changed since this run, in the window (0.17.0): no note about it in the title bar of any page; the
-settings column's first line counts the changes, with Undo all; each changed row says this run's value and the next's (or was and now) and has
+settings column's card under the next run's path counts the changes, with Undo all; each changed row says this run's value and the next's (or was and now) and has
 an Undo of its own; a folded panel counts its changed rows; a change with no row in the column has one of its own under
 the line, under the page it is set on. The window's scripts run as tests/test_window_js.py runs them (JavaScriptCore,
 macOS), fed the state a demo server gives with `changes` as the app words them."""
