@@ -709,7 +709,7 @@ def _thd_plans(P: _Pcm, d, s) -> List[Plan]:
     for db in THD_LEVELS:
         p = P.sine(f"t{_nm(-db)}", P.l1 + db, ranges="two")
         if db == -60.0 and p.seconds < qp_s:
-            p = Plan(p.name, p.spec, seconds=qp_s, ranges=p.ranges, pilots=p.pilots)
+            p = dataclasses.replace(p, seconds=qp_s)
         out.append(p)
     out.insert(0, out.pop(1))                  # t1 first: on the first range chosen [design 12.3]
     from dac.meas import aes17 as _A
@@ -1096,7 +1096,34 @@ def lowmod_levels(bits: int) -> List[float]:
     return out
 
 
+# [design 8.5]: a part whose tone may be too weak to time the DAC's clock by its own lines: one played under this level
+# (dBFS, the level its spec gives). On the test-file route its file ends with a closing pilot (Plan.closing_pilot), so
+# where its own lines can't time it the header's pilot and that one do; where they can, the closing pilot is not waited
+# for (_FileListener.part). The direct route takes such a part again between pilots (dac.run.Runner.part). The level
+# is the program's own: in simulation Noise modulation's 41 Hz tone timed itself at -40 dBFS and not at -50.
+CLOSING_PILOT_UNDER_DBFS = -40.0
+
+
+def _weak_tones(ps: List[Plan]) -> List[Plan]:
+    """The plans, each PCM part not planned between pilots that plays under CLOSING_PILOT_UNDER_DBFS given a closing
+    pilot for the test-file route (one rule, by level, whatever the measurement)."""
+    out = []
+    for p in ps:
+        lvl = getattr(p.spec, "level", None)
+        if (not p.pilots and p.spec.fmt != "dsd" and lvl is not None and math.isfinite(float(lvl))
+                and float(lvl) < CLOSING_PILOT_UNDER_DBFS):
+            p = dataclasses.replace(p, closing_pilot=True)
+        out.append(p)
+    return out
+
+
 def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Optional[int] = None) -> List[Plan]:
+    """As _plans (its words), each part that may be too weak to time itself given a closing pilot (_weak_tones)."""
+    ps = _plans(meas, s, l1_dbfs=l1_dbfs, input_bits=input_bits)
+    return ps if dac_settings(s).get("format") == "DSD" else _weak_tones(ps)
+
+
+def _plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Optional[int] = None) -> List[Plan]:
     """The parts measurement `meas` plays, each a dac.run.Plan, from the settings: the dac group's
     rate and word length (or DSD rate and profile), dither, digital zero, reading length and band-edge; the group of
     the measurement itself where it chooses (tvf and xtalk points, tvl, trend, nmod/oob/lowlevel 'what', jtest bits).
@@ -1179,12 +1206,8 @@ def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Op
             # [AES17 6.4.5; design errata E2]: the idle channel noise measured first, then the levels on down
             # (lowmod_levels)
             out.append(_idle_zero(P))
-            # the floor by the word the tone is dithered at, as tvl's (the idle noise is that dither's). Every level
-            # under the first is a tone too weak to time by its own lines on many a DAC [design 8.5]: on the test-file
-            # route its file ends with a closing pilot, so the header's pilot and that one time it (Plan.closing_pilot;
-            # the direct route takes such a part again between pilots)
-            out += [dataclasses.replace(P.sine(f"lowmod:{_nm(db)}", l1 + db, freq=_AM.NOISE_MOD_FREQ_HZ),
-                                        closing_pilot=db < float(_AM.NOISE_MOD_TOP_DB))
+            # the floor by the word the tone is dithered at, as tvl's (the idle noise is that dither's)
+            out += [P.sine(f"lowmod:{_nm(db)}", l1 + db, freq=_AM.NOISE_MOD_FREQ_HZ)
                     for db in lowmod_levels(P.bits_for("sine"))]
         return out
     if meas == "oob":
@@ -3054,9 +3077,10 @@ class _FileListener:
                                 first.meta.setdefault("notes", []).append(
                                     NOT_TAKEN_WORDS.format(what="The first range read again (7.2 item 3)"))
                 self.read_at = float(self.clock()) if self.clock is not None else None
-                if self._needs_pilots or getattr(entry, "closing_pilot_at", None) is not None:
-                    # (a file with a closing pilot is heard to its end even when its part times itself: the next
-                    # file's pilot is not then asked for over this one's)
+                if self._needs_pilots or (getattr(entry, "closing_pilot_at", None) is not None and self.player is None):
+                    # (a file with a closing pilot the person plays is heard to its end even when its part times itself:
+                    # the next file's pilot is not then asked for over this one's; one this computer plays is stopped
+                    # once its part has timed itself, the closing pilot never waited for)
                     self._closing_pilot()
                     self._still_playing(entry, closing=True)
             except _Again as e:

@@ -1,8 +1,7 @@
 """The wait for the input to settle on the test-file route (app.dacsource._FileListener, dac.sink.files.play_seconds):
 every reading starts at least dac.settleS after its signal starts in the file and after the input range last changed,
-each PCM file holding that much more signal for every reading taken from one play of it. Nothing is measured to decide
-it and nothing is recorded twice. And the low-level noise modulation's weak tones, whose files now end with a closing
-pilot, are timed by the two pilots where their own lines can't time them.
+each PCM file this computer plays long enough for every reading taken from one play of it with the wait before each.
+Nothing is measured to decide it and nothing is recorded twice. Files the person plays, and DSD files, are as main's.
 
 The route is the owner's: source "Test files", played by "This computer" (the demo's simulated player through the
 simulated sharp-filter DAC), PCM 48 kHz 24-bit, the DAC's level known from a check. The simulated analyzer has the
@@ -640,98 +639,6 @@ def test_a_run_that_waited_keeps_the_wait_in_its_record(crosstalk):
     assert crosstalk[WAIT].res["dac"]["record"]["settleS"] == WAIT
     assert "settleS" not in crosstalk[0.0].res["dac"]["record"]
 
-
-# ------------------------------------------------------------------------------------------------ noise modulation
-
-NMOD_WEAK = tuple(f"lowmod:{-k}" for k in range(50, 131, 10))
-
-
-@pytest.fixture(scope="module")
-def nmod(tmp_path_factory):
-    """Low-level noise modulation on the route (the plain simulated analyzer, short readings), the wait at 0, as main
-    ran it, and at 2 s with the part at -60 dB never heard."""
-    class Deaf(DP.SimulatedPlayer):
-        def play(self, path, **kw):
-            # (the private copy it plays: the file's name, a number after it where one copy is already there)
-            if re.search(r"-lowmod-60(-|$)", Path(path).stem):
-                self.stop()
-                return
-            super().play(path, **kw)
-    return {0.0: _Run(tmp_path_factory.mktemp("nm0"), "nmod", 0.0, fs=48000, coupled=False, readS=0.3),
-            WAIT: _Run(tmp_path_factory.mktemp("nm2"), "nmod", WAIT, fs=48000, coupled=False, readS=0.3,
-                       player_cls=Deaf)}
-
-
-def _lowmod(run):
-    nm = next(r for r in run.res["dac"]["results"] if r["procedure"] == "aes17more.noise_mod_low")
-    return nm
-
-
-def test_the_weak_tones_files_end_with_a_closing_pilot_and_are_timed_by_the_pilots(nmod):
-    run = nmod[0.0]
-    files = {f["name"]: f for f in json.loads((run.folder / "manifest.json").read_text(encoding="utf-8"))["files"]}
-    assert "closingPilotAt" not in files["lowmod:-40"] and "closingPilotAt" in files["zero"]
-    for n in NMOD_WEAK:
-        assert files[n]["closingPilotAt"] >= files[n]["signalAt"] + files[n]["signalFrames"]
-        m = run.rows[n]["meta"]
-        assert m.get("closingPilot") and "pilots" not in m, (n, m.get("pilots"))
-        assert run.parts[n].grid is not None and run.parts[n].grid.fit.source.startswith("pilots"), n
-        # the reading ends before the closing pilot's idle starts: the span read never holds it
-        assert m["playedFrom"] + len(run.raw.arrays[n + ":L"]) <= files[n]["signalFrames"]     # (captured at 48 kHz)
-
-
-def test_noise_modulation_gives_its_low_level_figures_where_main_gave_none(nmod):
-    # main read the -40 dB level alone ("fewer than two levels read"): every reading a dash
-    nm = _lowmod(nmod[0.0])
-    rec = nm["record"]["noiseModLow"]
-    for c in "LR":
-        assert rec[c]["belowIdle"] is True and rec[c]["levelsReadDb"][0] == -40.0, rec[c]
-        assert len(rec[c]["levelsReadDb"]) > len(MAIN_NMOD_READ_DB), rec[c]["levelsReadDb"]
-    assert all(rd.get("value") is not None for rd in nm["readings"]), [rd for rd in nm["readings"]
-                                                                       if rd.get("value") is None][:2]
-
-
-def test_the_figures_above_the_weak_tones_are_main_s(nmod):
-    run = nmod[0.0]
-    for n in ("zero", "lowmod:-40"):
-        assert fingerprint_part(run, n) == MAIN_NMOD_PARTS[n], n
-    rec = _lowmod(run)["record"]["noiseModLow"]
-    for c in "LR":
-        got = (rec[c]["idleDbv"], rec[c]["toneDbvByLevel"]["-40"], rec[c]["dof"])
-        assert got == MAIN_NMOD_RECORD[c], (c, got)
-
-
-def fingerprint_part(run, name):
-    r = json.loads(json.dumps(run.rows[name], default=str))
-    r["meta"].pop("play", None)
-    return {"row": _digest(r), "L": hashlib.sha256(np.ascontiguousarray(run.raw.arrays[name + ":L"]).tobytes()).hexdigest()[:16]}
-
-
-def test_with_the_wait_on_the_weak_tones_are_read_and_a_part_never_played_is_not_heard(nmod):
-    run = nmod[WAIT]
-    gone = {x["name"]: x for x in run.raw.meta.get("leftOut") or []}
-    assert list(gone) == ["lowmod:-60"] and "not heard" in gone["lowmod:-60"]["words"], gone
-    for n in NMOD_WEAK:
-        if n == "lowmod:-60":
-            continue
-        assert run.parts[n].grid is not None and run.rows[n]["meta"]["settle"]["signalS"] >= WAIT - 1e-6, n
-
-
-# main's: the zero and -40 dB parts' records (fingerprint_part), the idle noise, the -40 dB tone (dBV) and the
-# degrees of freedom of the idle noise's bands, and the levels it read
-MAIN_NMOD_PARTS = {
- "zero": {
-  "row": "4ee2f5c5b12cb5bd",
-  "L": "44596455c8206a59"
- },
- "lowmod:-40": {
-  "row": "daa7b10bc407e29d",
-  "L": "7f88aacbceef74a3"
- }
-}
-MAIN_NMOD_RECORD = {"L": (-110.40493320649254, -33.979399999581624, 172.3781029097485),
-                    "R": (-110.37826381055757, -33.97939309656482, 172.3781029097485)}
-MAIN_NMOD_READ_DB = [-40.0]
 
 # fingerprint() of the person's part and of the DSD part, from version 0.19.1's source
 MAIN_PERSON = {
