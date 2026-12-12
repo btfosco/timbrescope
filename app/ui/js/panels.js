@@ -717,7 +717,7 @@
     const reach = 0.45 * (+d.capture || 192000);
     const rows = [R.seg('dac', 'capture', 'Capture rate', capOpts, 'dac_capture', 'The analyzer captures at ' + kHz(+d.capture) + ': it reads to ' + kHz(reach) + '.'),
       R.inp('dac', 'readS', 'Each reading lasts', 's', 'dac_read'),
-      ...(d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD') ? [R.inp('dac', 'settleS', 'Wait for the input to settle', 's', 'dac_settle', +d.settleS > 0 ? (d.source === 'Test files' ? 'Each reading starts at least this long after its tone starts or the range changes; each file is longer to match.' : 'Each reading starts at least this long after a tone starts or the range changes.') : 'Off: a reading may start while the input still settles.')] : []),
+      ...(d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD' && d.player !== 'I play them') ? [R.inp('dac', 'settleS', 'Wait for the input to settle', 's', 'dac_settle', +d.settleS > 0 ? (d.source === 'Test files' ? 'Each reading starts at least this long after its tone starts or the range changes; each file is longer to match.' : 'Each reading starts at least this long after a tone starts or the range changes.') : 'Off: a reading may start while the input still settles.')] : []),
       R.inp('dac', 'bandEdge', 'Upper band-edge', 'Hz', 'dac_band_edge', 'AES17’s band ends at 20 kHz; at most ' + kHz(reach) + ' at this capture rate.')];
     if (withChecks) rows.push(R.seg('dac', 'checks', 'Path checks', choicesOf('dac', 'checks'), 'dac_checks', d.checks === 'All' ? 'Every check of the path: rate, level, word length, continuity and channels.' : 'The quick set: rate, level and continuity.'));
     return rows;

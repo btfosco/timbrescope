@@ -116,9 +116,24 @@
     if (QA.dacRun(meas, S)) return true;
     return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true;
   };
+  // The wait for the input to settle where it acts on a digital run (app.settings dac.settleS's rule: an audio device,
+  // or test files of PCM this computer plays), seconds; and about how long one part of a digital run takes: on the
+  // test-file route the 0.1 s before the player starts, the file's 2.3 s header, the wait (or the 0.25 s lead), the
+  // reading and about 1.4 s of records' overhead (as the simulated player measures it); from an audio device the
+  // wait and the reading and half a second
+  QA.dacWait = (S) => {
+    const d = (S || QA.settings()).dac || {};
+    return d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD' && d.player !== 'I play them') ? Math.max(0, +d.settleS || 0) : 0;
+  };
+  QA.dacPartS = (S) => {
+    const d = (S || QA.settings()).dac || {}, w = QA.dacWait(S), r = +d.readS || 1.4;
+    return d.source === 'Test files' ? 0.1 + 2.3 + Math.max(0.25, w) + r + 1.4 : w + r + 0.5;
+  };
   // (with: the settings of a step about to run, over the page's: a recipe's prompt gives them)
   QA.estimate = (meas, withS) => {
     const S = withS ? Object.assign({}, QA.settings(), withS, { analyzer: Object.assign({}, QA.settings().analyzer, withS.analyzer || {}) }) : QA.settings(), rate = QA.rate();
+    // a crosstalk run a DAC plays: each frequency on each channel at two levels, a part each
+    if (meas === 'xtalk' && QA.dacRun(meas, S)) return 4 * QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length * QA.dacPartS(S);
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'Off' ? 0 : (S.noise.floors === 'On' ? 2 : 8) * (32768 / rate + S.analyzer.settle));
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? (S.fr.periodic === 'Random' ? S.fr.nfft * (S.fr.navg + 1) / 2 : 2 * S.fr.nfft * S.fr.navg) / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
@@ -327,8 +342,9 @@
       const dev = QA.dacDevice(S), d = S.dac;
       const from = !QA.isDigital(S) ? 'No digital source chosen (Signal from)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
-      // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's)
-      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading'];
+      // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's;
+      // the wait for the input to settle said where it acts on files: those this computer plays, PCM, above nought)
+      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading' + (d.source === 'Test files' && QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
     }
     // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);

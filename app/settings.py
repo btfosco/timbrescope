@@ -15,7 +15,7 @@ import dataclasses
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from dac import thresholds as _DT        # pure (math only): the client imports this module and stays free of numpy
 
@@ -772,13 +772,16 @@ SCHEMA["dac"] = {
     "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Capture rate", DAC_CAPTURE, "dac_capture", "Hz"),
     "readS": N("run", _DT.READ_S_DEFAULT, "Each reading lasts", 0.25, 60.0, "s", "dac_read"),
     # the least time from a signal starting or the input range changing to a reading (dac.run.Runner._reading_record
-    # on the audio-device route; on the test-file route the reading placed that long into its file's signal and after
-    # the last change of range, the PCM files longer to match: app.dacsource.files_settle_s); 0: no wait. A DSD test
-    # file is as it was, so the setting is not offered for one. The program's own setting
+    # on the audio-device route; on the test-file route, where this computer plays PCM files, the reading placed that
+    # long into its file's signal and after the last change of range, the files longer to match:
+    # app.dacsource.files_settle_s); 0: no wait. Files the person plays, and DSD test files, are as they were, so the
+    # setting is not offered for them. The program's own setting
     "settleS": N("run", DAC_SETTLE_S, "Wait for the input to settle", 0.0, DAC_SETTLE_MOST_S, "s", "dac_settle",
-                 relevant=cond('source == "Audio device" or (source == "Test files" and format == "PCM")',
+                 relevant=cond('source == "Audio device" or (source == "Test files" and format == "PCM" and '
+                               'player == "This computer")',
                                lambda g: g.get("source") == "Audio device"
-                               or (g.get("source") == "Test files" and g.get("format", "PCM") == "PCM"))),
+                               or (g.get("source") == "Test files" and g.get("format", "PCM") == "PCM"
+                                   and g.get("player", DAC_PLAYERS[0]) == DAC_PLAYERS[0]))),
     "checks": E("run", "All", "Path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
     "fullScaleV": N("label", 0.0, "The maker's full-scale output (0: not given)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
     "output": E("label", "Unbalanced", "Output used", ("Unbalanced", "Balanced"), "dac_output"),
@@ -1248,13 +1251,29 @@ def dac_reads(meas: str, s: Optional[dict]) -> bool:
     return meas in DAC_ONLY or (meas in DAC_CAPABLE and dac_digital(s or {}))
 
 
-def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
+def not_used_by(meas: str, snapshot: Optional[dict], results: Optional[dict]) -> Tuple[Tuple[str, str], ...]:
+    """The settings a kept run of `meas` holds that it did not act on, read from the run itself rather than from its
+    settings: the wait for the input to settle (dac.settleS) on a digital run through test files whose record does not
+    say it waited (a run kept before that route waited, which held the default and waited for nothing; or one with the
+    wait at 0). (group, key) pairs; () where nothing is known not to have acted."""
+    snap = snapshot or {}
+    d = snap.get("dac") or {}
+    if not dac_reads(meas, snap) or d.get("source") != "Test files":
+        return ()
+    rec = (((results or {}).get("dac") or {}).get("record") or {}) if isinstance(results, dict) else {}
+    if isinstance(rec, dict) and rec.get("settleS") is not None:
+        return ()
+    return (("dac", "settleS"),)
+
+
+def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequence[Tuple[str, str]] = ()) -> dict:
     """The settings of `meas` changed since the run on show (whose settings are `snapshot`), split by what a change
     needs: {"run": [...], "applied": [...]}, each item {"group", "key", "label", "was", "recorded", "used"}: `was` is the
     value the run on show had, or the setting's default where its record does not hold it (`recorded` false: a run made
     before the setting existed, which an earlier version may not have read as that default does); `used` false where the
     run on show did not read it (not relevant under the run's own settings, or of the other route: a DAC's settings on a
-    run from the analyzer's outputs, the analyzer's on a DAC run). Which settings are listed does not depend on either."""
+    run from the analyzer's outputs, the analyzer's on a DAC run; or among `unused`, what not_used_by reads from the
+    run itself). Which settings are listed does not depend on either."""
     out = {"run": [], "applied": []}
     if not snapshot:
         return out
@@ -1271,6 +1290,8 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
     def read_by_run(group: str, key: str, f: Field) -> bool:
         """Whether the run on show read group.key: relevant under its own settings, and of its route. A rule that
         reads a view setting says where the control shows, not what the run read: the view settings are today's."""
+        if (group, key) in unused:
+            return False
         if f.relevant is not None:
             mine = dict({k: x.default for k, x in SCHEMA[group].items()}, **(snapshot.get(group) or {}))
             mine.update({k: v for k, v in (settings.get(group) or {}).items() if k in SCHEMA[group] and SCHEMA[group][k].kind == "view"})

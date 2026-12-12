@@ -81,6 +81,18 @@ DSD_RENDER_TRIES = 3                  # write_set renders a DSD stream again, lo
 DSD_RENDER_MORE_S = 0.1               # ... each this much over what the stream rendered last showed it needs
 NO_READBACK_WORDS = ("Test files have no read-back (4.3): the player's rate, format, volume and processing can't be "
                      "read, so the path is checked for rate and word length only.")
+# A file written for the wait for the input to settle (play_seconds with settle_s above 0) is reckoned from what the
+# reader does with it (app.dacsource._FileListener, played by this computer; the program's own figures): the span that
+# reads the header may run on past the reading's start by the player's largest start allowance and the delay before
+# it starts (app.dacsource PLAY_START_MOST_S + PLAY_AFTER_S) and the lead before a reading (READ_LEAD_S); then every
+# reading comes after a change of range: the wait (or the analyzer's wait for its relays, RELAYS_MOST_S, the largest
+# its setting offers, where that is longer), the reading itself, and READING_SPARE_S (a round trip, the timestamps'
+# slack, the last piece of the wait); one reading more than the plan takes, for a retake one range up after an overload
+WAIT_START_MOST_S = 4.1
+WAIT_READ_LEAD_S = 0.25
+RELAYS_MOST_S = 2.0
+READING_SPARE_S = 0.5
+OVERLOAD_RETAKES = 1
 _SLUG = re.compile(r"[^a-z0-9]+")
 # The names this program gives a set's files (FileSink._path_for): only such a file, listed in a manifest of its own,
 # is ever removed when a set is written again: a manifest.json of someone else's could otherwise name their own files.
@@ -187,11 +199,12 @@ def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float
     """How long a file's signal must last for readings of `seconds` taken from one play of it, as dac.run.Runner takes
     them from a stream that plays once: per capture, dac.run.record_frames (the reading as whole periods of the signal,
     plus [design 8.2]'s margins) at the capture rate of CAPTURE_RATES that records longest, the gap between records
-    (dac.run.DSD_SPARE_S) and the wait for the input to settle (settle_s: before the first reading after the signal
-    starts, before each other after the range changes); three captures with ranges "two" ([design 7.2 items 2, 3]: the
-    range, one up, the first again), one with "one"; and the wait before the first (dac.run.DSD_WAIT_S). `sent`: the
-    PcmSignal or DsdStream (its period counts), a dac.run stand-in with spec and period, or None for codes with no
-    period."""
+    (dac.run.DSD_SPARE_S); three captures with ranges "two" ([design 7.2 items 2, 3]: the range, one up, the first
+    again), one with "one"; and the wait before the first (dac.run.DSD_WAIT_S). With a wait for the input to settle
+    (settle_s above 0) the length is reckoned from what the reader does instead (WAIT_START_MOST_S and the figures
+    beside it), so every reading a part can take lies within the signal: the span's overhang, then for each reading
+    and one retake the wait or the relays' wait, the reading and its spare. `sent`: the PcmSignal or DsdStream (its
+    period counts), a dac.run stand-in with spec and period, or None for codes with no period."""
     from dac import run as _RUN
     if ranges not in _RUN.RANGES:
         raise ValueError(f"ranges {ranges!r}: choose one of {', '.join(_RUN.RANGES)}")
@@ -205,7 +218,10 @@ def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float
         raise ValueError(f"the wait for the input to settle is 0 or more seconds, not {settle_s!r}")
     per = max(_RUN.record_frames(seconds, sent, fs) / float(fs) for fs in CAPTURE_RATES)
     captures = 3 if ranges == "two" else 1
-    return captures * (per + _RUN.DSD_SPARE_S + settle_s) + _RUN.DSD_WAIT_S
+    if settle_s > 0:
+        step = per + max(settle_s, RELAYS_MOST_S) + READING_SPARE_S
+        return WAIT_READ_LEAD_S + WAIT_START_MOST_S + (captures + OVERLOAD_RETAKES) * step
+    return captures * (per + _RUN.DSD_SPARE_S) + _RUN.DSD_WAIT_S
 
 
 def _plan_parts(plan: Any) -> Tuple[str, _M.SignalSpec, float, str]:

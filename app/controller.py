@@ -2391,6 +2391,16 @@ class Controller:
         except KeyError:
             return None
 
+    def _run_on_show(self, m: str) -> Optional[dict]:
+        """The record of the run on show of `m`, or None (as _snapshot reads it)."""
+        rid = self.current[m]
+        if not rid or self.session is None:
+            return None
+        try:
+            return self.session.run_record(rid)
+        except KeyError:
+            return None
+
     def _limits_moved(self, m: str, snap: Optional[dict]) -> bool:
         """Whether the limits a run of `m` is graded against now differ from those kept with its run on show (`snap`,
         its settings): Limits on or off, the measurement's own limit, the rules on its readings and its limit curve. The
@@ -2465,8 +2475,9 @@ class Controller:
             # is for the next run (and for Keep, which keeps it with the settings it stopped with)
             ch = ST.changes(m, self.settings, fz["settings"])
             return {"run": ch["run"] + ch["applied"], "applied": [], "limits": False, "extras": False}
-        snap = self._snapshot(m)
-        out = ST.changes(m, self.settings, snap)
+        rec = self._run_on_show(m)
+        snap = rec.get("settings") if rec is not None else None
+        out = ST.changes(m, self.settings, snap, ST.not_used_by(m, snap, rec.get("results")) if rec is not None else ())
         out["limits"] = self._limits_moved(m, snap)
         out["extras"] = self._extras_moved(snap) or self._pairing_moved(m, snap)
         rid = self.current.get(m)

@@ -2001,6 +2001,9 @@ def _dac_settings_text(rec: dict, m: str) -> str:
     not what a digital run was read with, so they are left out."""
     s = rec["settings"]
     groups = (["dac"] if m == "dac" else [m, "dac"]) if m in ST.DAC_ONLY else [m, "dac"] if m in ST.DAC_GROUP_READS else ["dac"]
+    # a setting the run holds but did not act on (the wait for the input to settle on a run through test files that
+    # did not wait: ST.not_used_by) is not said as how the run was made
+    unused = set(ST.not_used_by(m, s, rec.get("results")))
     said = []
     for grp in groups:
         g = s.get(grp) or {}
@@ -2014,7 +2017,7 @@ def _dac_settings_text(rec: dict, m: str) -> str:
                     continue
             except (KeyError, TypeError):              # settings kept before the group had what the rule reads
                 pass
-            if k in g:
+            if k in g and (grp, k) not in unused:
                 said.append(f"{f.label} {_setting_words(f, g.get(k))}")
     w = ST.wiring(s["path"])
     return f"Wiring: inputs {w['in']}; the analyzer's outputs play nothing.  Settings: " + ", ".join(said) + "."

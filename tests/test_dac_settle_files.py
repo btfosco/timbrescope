@@ -78,8 +78,8 @@ def _analyzer(fs=FS, coupled=True):
     return fake, qa
 
 
-def _dac():
-    return next(make for dev, make in DEMO_DACS if dev.id == "sim-sharp-filter")()
+def _dac(dev_id="sim-sharp-filter"):
+    return next(make for dev, make in DEMO_DACS if dev.id == dev_id)()
 
 
 def _settings(wait, fs=FS, **dac):
@@ -107,23 +107,33 @@ class _Run:
     """One acquisition on the route: its Raw, the analysis where asked, every part as the listener took it (first, one
     range up, read again), and the files' folder."""
 
-    def __init__(self, root, meas, wait, plans=None, *, fs=FS, coupled=True, analyse=True, player=None, person=False,
-                 **dac):
+    def __init__(self, root, meas, wait, plans=None, *, fs=FS, coupled=True, analyse=True, player_cls=None, person=False,
+                 levels=True, before=None, should_stop=None, **dac):
         self.fake, self.qa = _analyzer(fs, coupled)
+        self.records = []                     # every record: (the DAC's time when it was asked, its frames)
+        real_record = self.qa.record
+
+        def record(n, *a, **k):
+            self.records.append((float(self.fake.source_time_s), int(n)))
+            return real_record(n, *a, **k)
+        self.qa.record = record
         s = _settings(wait, fs, **dac)
         if meas == "nmod":
             s["nmod"]["what"] = "Low-level noise modulation (6.4.5)"
-        ctx = E.Ctx(qa=self.qa, settings=s)
+        ctx = E.Ctx(qa=self.qa, settings=s, **({"should_stop": should_stop} if should_stop else {}))
         root = Path(root)
         ctx.dac_state_dir = root / "state"
         ctx.dac_files_dir = self.folder = root / "files"
-        ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}
-        dac = _dac()
+        if levels:
+            ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": 2.0}
+        if before is not None:
+            before(self)
+        dac = _dac("sim-dsd" if s["dac"].get("format") == "DSD" else "sim-sharp-filter")
         if person:
             play = DS.demo_player(self.folder, dac, qa=self.qa, stop_first=True)
             ctx.pause = lambda words, details: play(details["number"])
         else:
-            ctx.dac_player = (player or DP.SimulatedPlayer)(dac, self.qa)
+            ctx.dac_player = (player_cls or DP.SimulatedPlayer)(dac, self.qa)
         self.parts = {}
         mp = pytest.MonkeyPatch()
         real_part = DS._FileListener.part
@@ -221,15 +231,15 @@ def test_each_reading_starts_the_wait_after_its_signal_and_after_the_last_range_
         # in the record's own time: where the reading starts in the file, through the header's fit, and when its first
         # frame came after the last change of range on the acquisition's clock
         assert m["playedFrom"] / 48000.0 >= WAIT - 1e-6 and st["signalS"] >= WAIT - 1e-6, (n, m["playedFrom"], st)
-        assert st["rangeS"] is not None and st["rangeS"] >= WAIT, (n, st)
-        assert st["limitS"] == WAIT and st["sinceS"] == min(st["signalS"], st["rangeS"])
+        assert st["rangeS"] is not None and st["limitS"] == WAIT and st["sinceS"] == min(st["signalS"], st["rangeS"])
+        # and by the analyzer's own time of its last change, carried to the reading's first sample
+        assert m["sinceChangeS"] >= WAIT, (n, m["sinceChangeS"])
         assert "2 s after the header" in m["steadyWords"]
-    # each file holds the wait's worth more signal for its one reading, and says what it was written for
+    # each file is long enough for its readings with the wait, and says what it was written for
     files = json.loads((run.folder / "manifest.json").read_text(encoding="utf-8"))["files"]
     short = json.loads((crosstalk[0.0].folder / "manifest.json").read_text(encoding="utf-8"))["files"]
     for a, b in zip(files, short):
-        assert a["settleS"] == WAIT and "settleS" not in b
-        assert a["signalFrames"] - b["signalFrames"] == pytest.approx(WAIT * 48000, abs=1)
+        assert a["settleS"] == WAIT and "settleS" not in b and a["signalFrames"] > b["signalFrames"] + WAIT * 48000
 
 
 # ------------------------------------------------------------------------------------------------ two ranges
@@ -260,10 +270,14 @@ def test_each_record_of_a_20_hz_part_on_two_ranges_is_clean_with_the_wait_on(two
     assert s20 is not None and s1k is not None, run.rows["t20"]["meta"].get("notes")
     assert s20.blocks["word"] != "failed", s20.blocks["text"]
     st = s20.capture.meta["settle"]
-    assert st["signalS"] >= WAIT - 1e-6 and st["rangeS"] >= WAIT and st["sinceS"] >= WAIT - 1e-6, st
+    assert st["signalS"] >= WAIT - 1e-6 and st["sinceS"] >= WAIT - 1e-6, st
+    # the analyzer's own time since its last change of range at the record's start, and its lead-in (the block's first
+    # frame comes that long after the start, qa403.analyzer's since_change_s)
+    from qa403 import signals as QS
+    assert s20.capture.meta["sinceChangeS"] + QS.lead_frames(FS) / FS >= WAIT, s20.capture.meta["sinceChangeS"]
     if which != "first":
         # a further record after its own change of range: the wait counted from that change
-        assert st["rangeS"] < st["signalS"], st
+        assert s20.capture.meta["sinceChangeS"] < st["signalS"], st
     (p, d), (p0, d0) = _fit(s20), _fit(s1k)
     assert abs(d - d0) < 0.01, (which, d, d0)
 
@@ -425,7 +439,7 @@ def test_a_dropout_in_the_span_read_fails_continuity_and_one_in_the_lead_in_is_o
     lead = int(WAIT * 48000)
     at = {"early": lead + 480, "late": lead + int(1.2 * 48000), "lead": int(0.8 * 48000)}[into]
     run = _Run(tmp_path, "thd", WAIT, [_plan("t20", 20.0)], analyse=False,
-               player=lambda sim, qa: _Dropout(sim, qa, at=at))
+               player_cls=lambda sim, qa: _Dropout(sim, qa, at=at))
     part = run.parts["t20"]
     k0 = float(part.capture.meta["playedFrom"])
     DA._block_check(part, False)
@@ -455,18 +469,21 @@ class _DeafOnce(DP.SimulatedPlayer):
 
 def test_the_header_is_still_read_and_a_part_not_heard_is_played_again(tmp_path):
     run = _Run(tmp_path, "thd", WAIT, [_plan("t1k", 1000.0, seconds=0.5)], fs=48000, coupled=False, analyse=False,
-               player=_DeafOnce)
+               player_cls=_DeafOnce)
     m = run.rows["t1k"]["meta"]
     assert m["play"]["tries"] == 2 and m["header"]["number"] == 1
-    assert m["settle"]["signalS"] >= WAIT - 1e-6 and m["settle"]["rangeS"] >= WAIT
+    assert m["settle"]["signalS"] >= WAIT - 1e-6 and m["sinceChangeS"] >= WAIT
 
 
-def test_files_the_person_plays_get_the_same_wait(tmp_path):
-    run = _Run(tmp_path, "thd", WAIT, [_plan("t20", 20.0, ranges="two", seconds=0.5)], fs=48000, analyse=False,
-               person=True, player="I play them")
-    for tag in ("meta", "upMeta", "againMeta"):
-        st = run.rows["t20"][tag]["settle"]
-        assert st["signalS"] >= WAIT - 1e-6 and st["rangeS"] >= WAIT, (tag, st)
+def _person(root, wait):
+    """A part on two ranges played by the person (the demo's player when asked), the DAC's level not known."""
+    return _Run(root, "thd", wait, [_plan("t20", 20.0, ranges="two", seconds=0.5)], fs=48000, analyse=False,
+                person=True, player="I play them", levels=False)
+
+
+@pytest.mark.parametrize("wait", (0.0, WAIT, 7.5))
+def test_files_the_person_plays_are_written_and_read_as_on_main_whatever_the_setting(tmp_path, wait):
+    assert fingerprint(_person(tmp_path, wait)) == MAIN_PERSON
 
 
 # ------------------------------------------------------------------------------------------------ the files
@@ -479,9 +496,8 @@ def test_a_set_written_for_one_wait_is_not_played_with_another(tmp_path):
     from dac.files.manifest import Manifest
     e2, e0 = Manifest.read(tmp_path / "w2").files[0], Manifest.read(tmp_path / "w0").files[0]
     assert e2.settle_s == WAIT and e0.settle_s == 0.0 and "settleS" not in e0.to_json()
-    # three readings from one play: the wait three times over
-    assert e2.signal_frames - e0.signal_frames == pytest.approx(3 * WAIT * 48000, abs=1)
     sent = DS._sent_of(plans[0], None)
+    assert e2.signal_frames > e0.signal_frames
     assert e2.signal_frames == math.ceil(play_seconds(0.5, sent, "two", WAIT) * 48000)
     d2, d0 = DS.dac_settings(_settings(WAIT)), DS.dac_settings(_settings(0.0))
     assert DS._exported_set([tmp_path / "w2"], d2, plans, None) is not None
@@ -490,17 +506,139 @@ def test_a_set_written_for_one_wait_is_not_played_with_another(tmp_path):
     assert DS._exported_set([tmp_path / "w0"], d0, plans, None) is not None
 
 
-def test_dsd_files_are_written_and_read_as_they_were():
-    assert DS.files_settle_s({"format": "DSD", "settleS": WAIT}) == 0.0
-    assert DS.files_settle_s({"format": "PCM", "settleS": WAIT}) == WAIT
-    assert DS.files_settle_s({"format": "PCM", "settleS": 0}) == 0.0
+def _dsd(root, wait):
+    """A DSD part on the route, the wait set as given: its file and its record."""
+    s = _settings(wait, 48000, format="DSD", readS=0.3)
+    plan = next(p for p in DS.plans("thd", s) if p.name == "dsd:pol")
+    return _Run(root, "thd", wait, [plan], fs=48000, coupled=False, analyse=False, format="DSD", readS=0.3)
 
 
-def test_the_setting_is_offered_where_it_acts():
-    f = ST.SCHEMA["dac"]["settleS"]
-    assert f.relevant({"source": "Audio device"}) and f.relevant({"source": "Test files", "format": "PCM"})
-    assert not f.relevant({"source": "Test files", "format": "DSD"})
-    assert not f.relevant({"source": "Analyzer outputs"})
+@pytest.mark.parametrize("wait", (0.0, WAIT))
+def test_dsd_files_are_written_and_read_as_they_were(tmp_path, wait):
+    assert fingerprint(_dsd(tmp_path, wait)) == MAIN_DSD
+
+
+# ------------------------------------------------------------------------------------------------ the rule to the sample
+
+def test_a_wait_off_the_frame_grid_is_held_to_the_sample_at_four_times_the_files_rate(tmp_path):
+    wait = 1.500009                          # 72000.43 frames of the file at 48 kHz (the span holds the reading)
+    run = _Run(tmp_path, "thd", wait, [_plan("t1k", 1000.0, seconds=0.5)], analyse=False)
+    m = run.rows["t1k"]["meta"]
+    assert "playedFromWords" not in m                                   # cut from the header's own span
+    # the reading's first sample, in the file through the header's fit, is not before the wait has passed
+    assert m["playedFrom"] >= wait * 48000, (m["playedFrom"], wait * 48000)
+    assert m["playedFrom"] < wait * 48000 + 1.0                         # and no more than a frame after it
+
+
+def test_a_range_changed_by_something_else_just_before_a_part_counts(tmp_path):
+    def outside(run):
+        run.qa.set_input_range(12)
+        run.qa.set_input_range(0)            # the range the part's span takes: the listener changes nothing
+        run.changed = float(run.fake.source_time_s)
+    run = _Run(tmp_path, "thd", WAIT, [_plan("t1k", 1000.0, seconds=0.5)], fs=48000, analyse=False, before=outside)
+    m = run.rows["t1k"]["meta"]
+    assert m["ranges"] == [0]
+    # the analyzer's own time of the change, against the reading's start on the same time base
+    assert m["settle"]["rangeS"] is not None and m["settle"]["rangeS"] == pytest.approx(m["sinceChangeS"], abs=0.1)
+    assert m["sinceChangeS"] >= WAIT
+
+
+def test_a_reading_too_long_for_one_record_with_the_wait_is_refused_before_anything_plays(tmp_path, monkeypatch):
+    # one record of 0.9 s at 192 kHz: the reading (0.3 s asked, 0.42 s of whole periods and margins; 162000 frames at
+    # the 384 kHz the file is sized for) fits, the reading and the half second of the wait in front of it do not
+    monkeypatch.setattr(RUN, "MAX_FRAMES", 172000)
+    run = {}
+    with pytest.raises(E.MeasureError, match="can't be recorded at 192 kHz"):
+        _Run(tmp_path, "thd", WAIT, [_plan("t1k", 1000.0, seconds=0.3)], analyse=False,
+             before=lambda r: run.setdefault("r", r))
+    assert run["r"].records == []                                       # nothing recorded, nothing played
+
+
+def test_a_long_wait_is_never_one_record_and_a_stop_is_heard_within_a_second(tmp_path):
+    wait = 10.0
+    run = _Run(tmp_path, "thd", wait, [_plan("t1k", 1000.0, ranges="two", seconds=0.5)], fs=48000, coupled=False,
+               analyse=False)
+    from dac.files import header as H
+    span = DS._chunks((DS.PLAY_AFTER_S + DS.PLAY_START_MOST_S + H.header_seconds() + DS.READ_LEAD_S) * 48000)
+    n_read = len(run.raw.arrays["t1k:L"])
+    longest = max(n for _, n in run.records)
+    assert longest <= max(span, DS._chunks(n_read + DS.WAIT_PIECE_S * 48000)), (longest, span, n_read)
+    for tag in ("meta", "upMeta", "againMeta"):
+        assert run.rows["t1k"][tag]["settle"]["sinceS"] >= wait - 1e-6, tag
+    # a Stop asked 4 s into the wait before the first reading is heard within a second of the DAC's time
+    asked = {}
+
+    def stop_soon(r):
+        asked["run"] = r
+    def should_stop():
+        r = asked.get("run")
+        if r is None or len(r.records) < 3:
+            return False
+        t0 = r.records[2][0]                 # (the span, then the wait's pieces)
+        if float(r.fake.source_time_s) >= t0 + 4.0:
+            asked.setdefault("at", float(r.fake.source_time_s))
+            return True
+        return False
+    with pytest.raises(E.Cancelled):
+        _Run(tmp_path / "stop", "thd", wait, [_plan("t1k", 1000.0, seconds=0.5)], fs=48000, coupled=False,
+             analyse=False, before=stop_soon, should_stop=should_stop)
+    r = asked["run"]
+    assert float(r.fake.source_time_s) - asked["at"] <= 1.0, (asked["at"], r.fake.source_time_s)
+
+
+def test_every_reading_a_part_can_take_lies_in_its_file_at_the_worst(tmp_path, monkeypatch):
+    """The player's largest start allowance, the DAC's level not known (the span on the highest range, the reading
+    after it on a lower one), the relays' longest wait, a part on two ranges and its first reading overloaded: every
+    reading is taken, none dropped, the file played once, and none runs past the signal's end."""
+    monkeypatch.setattr(DS, "PLAY_START_S", DS.PLAY_START_MOST_S)
+    real_capture, done = DS._FileListener._capture, []
+
+    def capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from):
+        cap = real_capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from)
+        if not done:
+            done.append(1)
+            cap = dataclasses.replace(cap, overloaded=True)
+        return cap
+    monkeypatch.setattr(DS._FileListener, "_capture", capture)
+
+    def relays(run):
+        run.qa.settle_s = 2.0
+    run = _Run(tmp_path, "thd", WAIT, [_plan("t20", 20.0, ranges="two")], fs=48000, analyse=False, levels=False,
+               before=relays)
+    row = run.rows["t20"]
+    assert done and row["up"] and row["again"] and not row["meta"].get("notes", [])[1:], row["meta"].get("notes")
+    assert row["meta"]["play"]["tries"] == 1
+    frames = json.loads((run.folder / "manifest.json").read_text(encoding="utf-8"))["files"][0]["signalFrames"]
+    for tag, key in (("meta", "t20:L"), ("upMeta", "t20@up:L"), ("againMeta", "t20@again:L")):
+        end = row[tag]["playedFrom"] + len(run.raw.arrays[key])           # (captured at the file's rate)
+        assert end <= frames, (tag, end, frames)
+
+
+# ------------------------------------------------------------------------------------------------ kept runs
+
+def test_a_run_kept_before_the_wait_is_not_said_to_have_waited():
+    import gzip
+    from app import report as RP
+    kept = json.loads(gzip.open(Path(__file__).resolve().parent / "fixtures" / "present" / "check_dc_quick.json.gz").read())
+    assert kept["settings"]["dac"]["source"] == "Test files" and kept["settings"]["dac"]["settleS"] == 2.0
+    assert "Wait for the input to settle" not in RP._dac_settings_text(kept, "dac")
+    now = json.loads(json.dumps(kept["settings"]))
+    now["dac"]["settleS"] = 3.0
+    unused = ST.not_used_by("dac", kept["settings"], kept["results"])
+    item = next(c for c in ST.changes("dac", now, kept["settings"], unused)["run"] if c["key"] == "settleS")
+    assert item["used"] is False
+    # a run that waited says so, and its setting is counted as used
+    waited = json.loads(json.dumps(kept))
+    waited["results"]["dac"]["record"]["settleS"] = 2.0
+    assert "Wait for the input to settle 2 s" in RP._dac_settings_text(waited, "dac")
+    unused = ST.not_used_by("dac", waited["settings"], waited["results"])
+    item = next(c for c in ST.changes("dac", now, waited["settings"], unused)["run"] if c["key"] == "settleS")
+    assert item["used"] is True
+
+
+def test_a_run_that_waited_keeps_the_wait_in_its_record(crosstalk):
+    assert crosstalk[WAIT].res["dac"]["record"]["settleS"] == WAIT
+    assert "settleS" not in crosstalk[0.0].res["dac"]["record"]
 
 
 # ------------------------------------------------------------------------------------------------ noise modulation
@@ -521,7 +659,7 @@ def nmod(tmp_path_factory):
             super().play(path, **kw)
     return {0.0: _Run(tmp_path_factory.mktemp("nm0"), "nmod", 0.0, fs=48000, coupled=False, readS=0.3),
             WAIT: _Run(tmp_path_factory.mktemp("nm2"), "nmod", WAIT, fs=48000, coupled=False, readS=0.3,
-                       player=Deaf)}
+                       player_cls=Deaf)}
 
 
 def _lowmod(run):
@@ -594,3 +732,49 @@ MAIN_NMOD_PARTS = {
 MAIN_NMOD_RECORD = {"L": (-110.40493320649254, -33.979399999581624, 172.3781029097485),
                     "R": (-110.37826381055757, -33.97939309656482, 172.3781029097485)}
 MAIN_NMOD_READ_DB = [-40.0]
+
+# fingerprint() of the person's part and of the DSD part, from version 0.19.1's source
+MAIN_PERSON = {
+ "files": [
+  [
+   "0001-t20.wav",
+   "sha256:54c0d76abd65bac3fd4ba1c2282501ecc6900185375c86d165b590f493844bcc",
+   432768,
+   322368,
+   None
+  ]
+ ],
+ "arrays": {
+  "t20:L": "4b74cfd5afac8ec3",
+  "t20:R": "fb87deb89656c7cb",
+  "t20@up:L": "deddb98a45186fdf",
+  "t20@up:R": "b3d5132bf9687714",
+  "t20@again:L": "ef38610a5e19c89c",
+  "t20@again:R": "73a45cd9fd1a9e10",
+  "L": "4b74cfd5afac8ec3",
+  "R": "fb87deb89656c7cb"
+ },
+ "rows": {
+  "t20": "9f37557daf1fd3d1"
+ }
+}
+MAIN_DSD = {
+ "files": [
+  [
+   "0001-dsd-pol.dsf",
+   "sha256:dd0e01c426e0710652c96b83d7422a04bc73e99ad59518a39ae711649e015f47",
+   18985344,
+   12493824,
+   None
+  ]
+ ],
+ "arrays": {
+  "dsd:pol:L": "92d5e24d697d6816",
+  "dsd:pol:R": "2e370011db1623b9",
+  "L": "92d5e24d697d6816",
+  "R": "2e370011db1623b9"
+ },
+ "rows": {
+  "dsd:pol": "3dfce56b2b9bc825"
+ }
+}

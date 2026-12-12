@@ -453,7 +453,9 @@ def test_test_files_are_played_heard_and_cut(tmp_path):
     t60 = next(r for r in m["parts"] if r["name"] == "t60")
     assert "pilotFit" not in t60["meta"]
     tp = analyse_part("t60", signals.make(SignalSpec.from_json(t60["spec"])), _capture_of(raw, t60))
-    assert tp.capture.meta["analysis"]["fit"] == "own" and tp.grid.fit.ppm == pytest.approx(12.3, abs=0.05)
+    # (the simulated DAC drifts 0.002 ppm/s, and t60 is read some 25 s into the run with the wait for the input to
+    # settle and the files long enough for it: its own clock there)
+    assert tp.capture.meta["analysis"]["fit"] == "own" and tp.grid.fit.ppm == pytest.approx(12.3, abs=0.08)
     tone = [lf for lf in tp.split.lines["L"] if lf.line.role == "tone"][0]
     # -60 dBFS on a DAC of 2 V at full scale: 20 log10(2) - 60 dBV
     assert 20 * math.log10(tone.amp_v / math.sqrt(2)) == pytest.approx(20 * math.log10(2.0) - 60.0, abs=0.1)

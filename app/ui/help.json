@@ -3380,7 +3380,7 @@
   "dac_read": {
    "title": "Each reading lasts",
    "paras": [
-    "The length of one reading in seconds, 1.4 s by default. Longer readings average more, at the cost of time; a test file is as long as the longest reading taken from it, so its dither never repeats."
+    "The length of one reading in seconds, 1.4 s by default. Longer readings average more, at the cost of time. A test file holds at least every reading taken from it (and, where this computer plays it, the wait for the input to settle before each), so its dither never repeats."
    ]
   },
   "dac_settle": {
@@ -3389,7 +3389,7 @@
    "paras": [
     "After a tone starts or the input range changes, the analyzer’s input takes a moment to settle: a small offset that dies away. At low frequencies that moving offset reads as a shift in the tone’s timing and as one period differing from the next, so the continuity check can take it for frames lost.",
     "So each reading starts at least this long after the last such change, 2 s by default; 0 switches the wait off. Played through an audio device, the wait also counts from the last moment the level was seen still moving (a converter that unmutes late); time already spent counts, and a reading can start a little later, by what one recording itself takes to begin.",
-    "Played from test files, each file holds its tone this much longer before its first reading, and the reading after each change of range waits as long again, so a file is longer by this much for every reading taken from it, and a run takes longer by about as much. A set of files written for another wait is written again. DSD test files play as before, without the wait.",
+    "Played from test files by this computer, each reading starts this long after its tone starts in the file and after the last change of range, and each file holds its tone long enough for every reading taken from it with the wait before it. A run takes longer by about this much a reading. Files you play yourself, and DSD test files, play as before, without the wait.",
     "The settling seen at the bench, about 1.7 mV dying away with a time constant of 0.25 s, takes about 1.4 s to shift a 20 Hz tone’s timing by less than a nanosecond, and about 1.7 s to move less than the noise across a one-second period. Each range change after the first reading costs up to this much again."
    ]
   },

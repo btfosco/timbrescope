@@ -1880,9 +1880,11 @@ DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capt
 DAC work, 192 kHz; 384 kHz is refused while it is greyed out), `readS` (seconds a reading lasts), `settleS` (the least time, in
 seconds, from a signal starting or the input range changing to a reading, 2 by default, 0 to 30, 0 for no wait; on the
 audio-device route the level last seen moving counts too, time already spent counting, and the record starts at least
-that long after, later by one acquisition's own overhead; on the test-file route with PCM the reading is placed at
-least that long into its file's signal and after the last change of range, each file holding that much more signal for
-every reading taken from it; not offered, and not applied, for DSD test files or the analyzer's own outputs), `checks` (`All`, or
+that long after, later by one acquisition's own overhead; on the test-file route with PCM played by `This computer`
+the reading is placed at least that long into its file's signal and after the input range last changed (the
+analyzer's own record of its last change counted), each file long enough for every reading taken from it with the
+wait before each; not offered, and not applied, for files the person plays (`I play them`: their copy of a set can't
+be told from a newer one), for DSD test files or the analyzer's own outputs), `checks` (`All`, or
 `Rate, level and continuity` for a quicker DAC check), the DAC as described (`fullScaleV`, the maker's full-scale
 output in V, 0 when not given; `output`, `control`, `shows`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,
 `computer`, `warmupMin`, and `inputBits`, `emphasis` and `temperatureC`: see [What is said of a DAC, and the low-level
@@ -2189,8 +2191,9 @@ between them bounds it. So does the file of a part whose tone may prove too weak
 low-level noise modulation's tones under its first level): it is timed by its own lines where they can, by the two
 pilots otherwise. The closing pilot follows the signal, so no reading holds it. A file written before files carried
 one gives such a part no reading, and its part says to write the test files again. A DSD file has the header's pilot
-alone. A PCM file is written for the wait for the input to settle, `dac.settleS`: it holds that much more signal for
-every reading taken from one play of it, and its entry says so in `settleS`. A file whose header isn't read is
+alone. A PCM file written for this computer to play is written for the wait for the input to settle, `dac.settleS`:
+long enough for every reading taken from one play of it with the wait before each, and its entry says so in
+`settleS`; one written while `dac.player` is `I play them` has no wait. A file whose header isn't read is
 taken as the one asked for, by the manifest's order, and its part says so (`namedBy` `"user"`, `namedByWords`). `manifest.json` beside them, as the answer gives it:
 `{version, made, header: {pilotHz, pilotDbfs, pilotS, tonesHz, symbolS, symbols, idleS, rampS, numberBits, checkBits,
 seconds}, readS, files: [{number, name, path, digest, framesDigest, fileDigest, spec, seconds, fileSeconds, format,
@@ -2221,9 +2224,11 @@ To measure from them, set `dac.source` `"Test files"`, confirm the DAC hookup an
 files from the set written for the player (the last `POST /dac/testfiles`, else the project's default folder for the
 format) where that set holds every part it plays as written (the same signal in this format's container, written for
 the same `dac.settleS`, long enough for its reading, with its closing pilot where the part needs one), and asks and
-listens for those files by their numbers; otherwise it writes its own set, numbered from 1. With `dac.settleS` above 0 and PCM, every
-reading starts at least that long after its signal starts in the file and after the input range last changed (by
-whoever plays the files), and its capture in the run's raw record carries `settle` `{limitS` (the setting), `leadS`
+listens for those files by their numbers; otherwise it writes its own set, numbered from 1. With `dac.settleS` above 0,
+PCM and `This computer`, every reading starts at least that long after its signal starts in the file and after the
+input range last changed (one record holds at most half a second of the wait, the rest recorded and dropped a piece at
+a time, so Stop acts within it; a run whose reading is too long for one record with that fails before anything plays, saying so),
+the run's record carries `settleS`, and each capture in the run's raw record carries `settle` `{limitS` (the setting), `leadS`
 (the signal before the first reading, at least), `signalS` (from the signal's start to the reading, on the DAC's
 clock), `rangeS` (from the last change of range to the reading, on the acquisition's clock; `null` where not known),
 `sinceS` (the smaller)`}`; with 0 a capture has no `settle`, as before.

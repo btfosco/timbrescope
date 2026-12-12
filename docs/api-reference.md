@@ -730,7 +730,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `bandEdge` | Upper band-edge | 10000 … 96000 | `20000.0` | Hz | analysis | always |
 | `capture` | Capture rate | 192000, 384000 | `192000` | Hz | run | always |
 | `readS` | Each reading lasts | 0.25 … 60 | `1.4` | s | run | always |
-| `settleS` | Wait for the input to settle | 0 … 30 | `2.0` | s | run | source == "Audio device" or (source == "Test files" and format == "PCM") |
+| `settleS` | Wait for the input to settle | 0 … 30 | `2.0` | s | run | source == "Audio device" or (source == "Test files" and format == "PCM" and player == "This computer") |
 | `checks` | Path checks | "All", "Rate, level and continuity" | `"All"` |  | run | always |
 | `fullScaleV` | The maker's full-scale output (0: not given) | 0 … 100 | `0.0` | V | label | always |
 | `output` | Output used | "Unbalanced", "Balanced" | `"Unbalanced"` |  | label | always |
