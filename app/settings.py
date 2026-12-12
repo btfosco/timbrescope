@@ -771,10 +771,14 @@ SCHEMA["dac"] = {
     "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
     "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Capture rate", DAC_CAPTURE, "dac_capture", "Hz"),
     "readS": N("run", _DT.READ_S_DEFAULT, "Each reading lasts", 0.25, 60.0, "s", "dac_read"),
-    # the least time from a signal starting or the input range changing to a record (dac.run.Runner._reading_record);
-    # 0: no wait. Only the audio-device route waits. The program's own setting
+    # the least time from a signal starting or the input range changing to a reading (dac.run.Runner._reading_record
+    # on the audio-device route; on the test-file route the reading placed that long into its file's signal and after
+    # the last change of range, the PCM files longer to match: app.dacsource.files_settle_s); 0: no wait. A DSD test
+    # file is as it was, so the setting is not offered for one. The program's own setting
     "settleS": N("run", DAC_SETTLE_S, "Wait for the input to settle", 0.0, DAC_SETTLE_MOST_S, "s", "dac_settle",
-                 relevant=cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
+                 relevant=cond('source == "Audio device" or (source == "Test files" and format == "PCM")',
+                               lambda g: g.get("source") == "Audio device"
+                               or (g.get("source") == "Test files" and g.get("format", "PCM") == "PCM"))),
     "checks": E("run", "All", "Path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
     "fullScaleV": N("label", 0.0, "The maker's full-scale output (0: not given)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
     "output": E("label", "Unbalanced", "Output used", ("Unbalanced", "Balanced"), "dac_output"),

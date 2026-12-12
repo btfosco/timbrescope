@@ -1878,9 +1878,11 @@ default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for
 DAC work, 192 kHz; 384 kHz is refused while it is greyed out), `readS` (seconds a reading lasts), `settleS` (the least time, in
-seconds, from a signal starting, the input range changing or the level last seen moving to a reading's record, time
-already spent counting; the record starts at least that long after, later by one acquisition's own overhead; 2 by
-default, 0 to 30, 0 for no wait; the audio-device route only), `checks` (`All`, or
+seconds, from a signal starting or the input range changing to a reading, 2 by default, 0 to 30, 0 for no wait; on the
+audio-device route the level last seen moving counts too, time already spent counting, and the record starts at least
+that long after, later by one acquisition's own overhead; on the test-file route with PCM the reading is placed at
+least that long into its file's signal and after the last change of range, each file holding that much more signal for
+every reading taken from it; not offered, and not applied, for DSD test files or the analyzer's own outputs), `checks` (`All`, or
 `Rate, level and continuity` for a quicker DAC check), the DAC as described (`fullScaleV`, the maker's full-scale
 output in V, 0 when not given; `output`, `control`, `shows`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,
 `computer`, `warmupMin`, and `inputBits`, `emphasis` and `temperatureC`: see [What is said of a DAC, and the low-level
@@ -2183,13 +2185,18 @@ number and its 4-bit check, then half a second of dither alone before the signal
 its own to time the DAC's clock by (digital zero, the low-level signals and the like, the parts timed by pilots) also
 ends with a closing pilot: the header's half second of dither again, then its one-second 997 Hz pilot, starting at
 `closingPilotAt` (frames from the header's first), so the clock is interpolated between the two pilots and the drift
-between them bounds it. A file written before files carried one gives such a part no reading, and its
-part says to write the test files again. A DSD file has the header's pilot alone. A file whose header isn't read is
+between them bounds it. So does the file of a part whose tone may prove too weak to time by its own lines (the
+low-level noise modulation's tones under its first level): it is timed by its own lines where they can, by the two
+pilots otherwise. The closing pilot follows the signal, so no reading holds it. A file written before files carried
+one gives such a part no reading, and its part says to write the test files again. A DSD file has the header's pilot
+alone. A PCM file is written for the wait for the input to settle, `dac.settleS`: it holds that much more signal for
+every reading taken from one play of it, and its entry says so in `settleS`. A file whose header isn't read is
 taken as the one asked for, by the manifest's order, and its part says so (`namedBy` `"user"`, `namedByWords`). `manifest.json` beside them, as the answer gives it:
 `{version, made, header: {pilotHz, pilotDbfs, pilotS, tonesHz, symbolS, symbols, idleS, rampS, numberBits, checkBits,
 seconds}, readS, files: [{number, name, path, digest, framesDigest, fileDigest, spec, seconds, fileSeconds, format,
-container, rate, bits, signalBits, frames, headerFrames, signalAt, signalFrames, asSent, notes, closingPilotAt?}]}`
-(`closingPilotAt` only in a file that has a closing pilot), and the answer adds
+container, rate, bits, signalBits, frames, headerFrames, signalAt, signalFrames, asSent, notes, closingPilotAt?,
+settleS?}]}` (`closingPilotAt` only in a file that has a closing pilot, `settleS` only in one written for a wait to
+settle), and the answer adds
 `folder`, `measurements` and `format`. A measurement that plays nothing digital is 400 `bad_measurement`; a `path`
 that isn't a full path as text (from `/` or `~`; a relative one would land in the app's own folder), or a folder that
 can't be written, 400 `bad_path`. Nothing of the caller's own is ever deleted or written over: an earlier set in the
@@ -2212,9 +2219,14 @@ or from another process (an advisory lock on the folder, where the file system h
 
 To measure from them, set `dac.source` `"Test files"`, confirm the DAC hookup and run as usual. The run takes its
 files from the set written for the player (the last `POST /dac/testfiles`, else the project's default folder for the
-format) where that set holds every part it plays as written (the same signal in this format's container, long enough
-for its reading, with its closing pilot where the part needs one), and asks and listens for those files by their
-numbers; otherwise it writes its own set, numbered from 1.
+format) where that set holds every part it plays as written (the same signal in this format's container, written for
+the same `dac.settleS`, long enough for its reading, with its closing pilot where the part needs one), and asks and
+listens for those files by their numbers; otherwise it writes its own set, numbered from 1. With `dac.settleS` above 0 and PCM, every
+reading starts at least that long after its signal starts in the file and after the input range last changed (by
+whoever plays the files), and its capture in the run's raw record carries `settle` `{limitS` (the setting), `leadS`
+(the signal before the first reading, at least), `signalS` (from the signal's start to the reading, on the DAC's
+clock), `rangeS` (from the last change of range to the reading, on the acquisition's clock; `null` where not known),
+`sinceS` (the smaller)`}`; with 0 a capture has no `settle`, as before.
 
 Who plays them is `dac.player`. With `"This computer"` (the default) the app plays each file itself, nobody asked:
 as each part of the measurement comes up it begins the analyzer's record on the range the pilot's level asks for (from

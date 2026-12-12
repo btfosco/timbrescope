@@ -8867,9 +8867,12 @@ class Controller:
                     q = plans[k]
                     plans[k] = dataclasses.replace(q, seconds=max(q.seconds, p.seconds),
                                                    ranges="two" if "two" in (q.ranges, p.ranges) else q.ranges,
-                                                   pilots=bool(q.pilots or p.pilots))
+                                                   pilots=bool(q.pilots or p.pilots),
+                                                   closing_pilot=bool(getattr(q, "closing_pilot", False)
+                                                                      or getattr(p, "closing_pilot", False)))
         try:
-            man = write_set(folder, plans, DS.files_fmt(d), cache_dir=cache)
+            # written for the wait for the input to settle the run that plays them will keep (DS.files_settle_s)
+            man = write_set(folder, plans, DS.files_fmt(d), cache_dir=cache, settle_s=DS.files_settle_s(d))
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write the test files into {folder}: {e}") from None
         except Refused as e:

@@ -82,8 +82,8 @@ def test_a_weak_part_is_timed_between_the_header_pilot_and_the_closing_pilot(tmp
 def test_a_file_with_the_header_pilot_alone_gives_no_pilots_fit_and_says_why(tmp_path, monkeypatch):
     real = FS.FileSink._write_pcm
 
-    def header_only(self, feed, req, seconds, name, loop, ranges="two", pilots=False):
-        return real(self, feed, req, seconds, name, loop, ranges, False)     # a file as written before
+    def header_only(self, feed, req, seconds, name, loop, ranges="two", pilots=False, settle_s=0.0):
+        return real(self, feed, req, seconds, name, loop, ranges, False, settle_s)     # a file as written before
     monkeypatch.setattr(FS.FileSink, "_write_pcm", header_only)
     raw, man = _run(tmp_path, monkeypatch)
     assert man.files[0].closing_pilot_at is None

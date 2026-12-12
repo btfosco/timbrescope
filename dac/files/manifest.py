@@ -14,7 +14,9 @@ Three digests per file, each "sha256:" and hex:
 Positions are in frames of the file at its rate (DSD: samples at the DSD rate), counted from the header's first:
 `headerFrames` frames of header, the file's signal from there, and its signal proper (after a DSD stream's fade-in)
 from `signalAt`. A PCM file whose part is timed by pilots [design 8.5] ends with a closing pilot after its signal (the
-header's idle, then its pilot), from `closingPilotAt`; a file without one has no such key.
+header's idle, then its pilot), from `closingPilotAt`; a file without one has no such key. A PCM file written for a wait for the analyzer's input to
+settle (dac.settleS) holds that much more signal for each reading taken from one play of it, and says so in
+`settleS`; a file written with no wait has no such key, and a run with another wait writes its set again.
 """
 from __future__ import annotations
 
@@ -73,7 +75,8 @@ class FileEntry:
     file's (DSD: the DSD rate, 1 bit); signalBits: the signal's own word length (a 17-bit signal travels in a 24-bit
     WAV, shifted left). frames: the whole file. as_sent: dac.assent.as_sent(...).to_json() for PCM, the stream's own
     figures (DsdStream.figures) for DSD; None with a note when they could not be read. closing_pilot_at: where the
-    closing pilot starts [design 8.5], for a file whose part is timed by pilots; None when the file has none."""
+    closing pilot starts [design 8.5], for a file whose part is timed by pilots; None when the file has none. settle_s:
+    the wait for the input to settle the file was written for (dac.sink.files.play_seconds), 0 for none."""
     number: int
     name: str
     path: str
@@ -94,6 +97,7 @@ class FileEntry:
     as_sent: Optional[Dict[str, Any]] = None
     notes: Tuple[str, ...] = ()
     closing_pilot_at: Optional[int] = None
+    settle_s: float = 0.0
 
     def __post_init__(self):
         if self.container not in CONTAINERS:
@@ -118,6 +122,8 @@ class FileEntry:
                 "notes": list(self.notes)}
         if self.closing_pilot_at is not None:
             out["closingPilotAt"] = int(self.closing_pilot_at)
+        if self.settle_s:
+            out["settleS"] = float(self.settle_s)
         return out
 
     @staticmethod
@@ -130,7 +136,8 @@ class FileEntry:
                          header_frames=int(d["headerFrames"]), signal_at=int(d["signalAt"]),
                          signal_frames=int(d["signalFrames"]), as_sent=d.get("asSent"),
                          notes=tuple(d.get("notes") or ()),
-                         closing_pilot_at=None if d.get("closingPilotAt") is None else int(d["closingPilotAt"]))
+                         closing_pilot_at=None if d.get("closingPilotAt") is None else int(d["closingPilotAt"]),
+                         settle_s=float(d.get("settleS") or 0.0))
 
 
 @dataclass

@@ -160,12 +160,16 @@ class InputOver(DacError):
 class Plan:
     """One part to play and capture: its name ([design 7.6]'s vocabulary), the signal, the reading's length in seconds
     (the record is whole periods of the signal at least this long), the ranges ("one", or "two": also one range up and
-    the first range again [design 7.2]) and whether pilots time the clock [design 8.5]."""
+    the first range again [design 7.2]) and whether pilots time the clock [design 8.5]. closing_pilot: on the test-file
+    route only, the part's file ends with a closing pilot though the part is not planned between pilots: a tone that
+    may prove too weak to time by its own lines is then timed by the header's pilot and that one [design 8.5] (the
+    direct route takes such a part again between pilots, Runner.part). It is not stored with the plan."""
     name: str
     spec: _M.SignalSpec
     seconds: float = _T.READ_S_DEFAULT
     ranges: str = "two"
     pilots: bool = False
+    closing_pilot: bool = False
 
     def __post_init__(self):
         if self.ranges not in RANGES:

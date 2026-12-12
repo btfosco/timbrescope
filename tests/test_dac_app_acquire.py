@@ -431,7 +431,7 @@ def test_test_files_are_played_heard_and_cut(tmp_path):
     m = raw.meta
     assert m["route"] == "Test files" and m["readback"] is None and "rate and word length only" in m["readbackWords"]
     assert m["device"]["id"] == "test-files" and set(m["header"]["reads"]) == {"zero", "t60"}
-    lead = DS.READ_LEAD_S * 48000
+    lead = max(DS.READ_LEAD_S, s["dac"]["settleS"]) * 48000   # (or the wait to settle, the longer)
     for row in m["parts"]:
         hr = row["meta"]["header"]
         e = man.by_name(row["name"])
@@ -439,7 +439,8 @@ def test_test_files_are_played_heard_and_cut(tmp_path):
         assert hr["number"] == e.number and row["meta"]["namedBy"] == "header"
         sent = signals.make(SignalSpec.from_json(row["spec"]))
         assert len(raw.arrays[row["name"] + ":L"]) == record_frames(0.3, sent, FS)
-        # where the cut starts in the file: READ_LEAD_S into the signal, to within a frame (the fit from the pilot)
+        # where the cut starts in the file: READ_LEAD_S into the signal, or the wait for the input to settle where that is
+        # longer, to within a frame (the fit from the pilot)
         assert row["meta"]["playedFrom"] == pytest.approx(lead, abs=1.0)
         # the span's range was chosen from the pilot and the signal's peak as sent, under the highest
         assert row["range"] < 42 and row["meta"]["ranges"][-1] == row["range"]
@@ -533,7 +534,7 @@ def test_late_plays_over_the_file_befores_tone_give_whole_readings_on_the_right_
     ctx.dac_files_dir = folder
     raw = DS.acquire(ctx, "thd")
     assert asked == [1, 2, 3]
-    lead = DS.READ_LEAD_S * 48000
+    lead = max(DS.READ_LEAD_S, s["dac"]["settleS"]) * 48000   # (or the wait to settle, the longer)
     for row, number in zip(raw.meta["parts"], (1, 2, 3)):
         sent = signals.make(SignalSpec.from_json(row["spec"]))
         cap = raw.arrays[row["name"] + ":L"]
@@ -619,7 +620,7 @@ def test_a_play_over_a_tone_at_the_pilots_level_is_asked_for_again(tmp_path, mon
     sent = signals.make(SignalSpec.from_json(row["spec"]))
     assert row["meta"]["header"]["number"] == 2 and "notes" not in row["meta"]
     assert len(raw.arrays["ladder:-20:L"]) == record_frames(0.3, sent, FS)
-    assert row["meta"]["playedFrom"] == pytest.approx(DS.READ_LEAD_S * 48000, abs=1.0)
+    assert row["meta"]["playedFrom"] == pytest.approx(max(DS.READ_LEAD_S, s["dac"]["settleS"]) * 48000, abs=1.0)
     _silent_outputs(fake)
 
 

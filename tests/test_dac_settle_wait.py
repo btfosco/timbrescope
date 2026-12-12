@@ -340,8 +340,9 @@ def test_the_setting_switches_the_wait_off_at_0_and_refuses_what_is_out_of_range
         with pytest.raises(ValueError):
             ST.validate_patch(s, {"dac": {"settleS": bad}})
     f = ST.SCHEMA["dac"]["settleS"]
-    assert f.relevant({"source": "Audio device"}) and not f.relevant({"source": "Test files"})
-    assert not f.relevant({"source": "Analyzer outputs"})
+    # the test-file route waits too, for PCM (tests/test_dac_settle_files.py); a DSD test file is as it was
+    assert f.relevant({"source": "Audio device"}) and f.relevant({"source": "Test files", "format": "PCM"})
+    assert not f.relevant({"source": "Test files", "format": "DSD"}) and not f.relevant({"source": "Analyzer outputs"})
 
 
 # ------------------------------------------------------------------------------------------------ end to end

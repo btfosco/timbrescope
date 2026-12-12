@@ -409,7 +409,9 @@ def test_readings_over_time_keep_their_step_when_the_program_plays(tmp_path, mon
     """[AES17 6.2.5]: the trend's readings are taken their step apart, first frame to first frame, as the plan has
     them, not one straight after the other."""
     fake, qa = _analyzer()
-    s = _settings(readS=0.3)
+    # (the wait for the input to settle off, as this test was made: the wait between parts ends up to about 0.13 s past
+    # its due on this simulated analyzer, a record's overhead, which the wait to settle only shifts from part to part)
+    s = _settings(readS=0.3, settleS=0.0)
     s["trend"].update(by="Time", duration=30.0, every=10)
     ps = DS.plans("trend", s)
     step = DS._stab(s, 0.3).step_s
