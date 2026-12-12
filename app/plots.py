@@ -7,6 +7,7 @@ import re
 from typing import List, Optional, Tuple
 
 import matplotlib
+import matplotlib.ticker
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt                               # noqa: E402
 import numpy as np                                            # noqa: E402
@@ -286,10 +287,67 @@ def _set_ticks(axis, major: list, minor: list) -> None:
     axis.set_minor_formatter(FixedFormatter([]))
 
 
+class _SignedTicks(matplotlib.ticker.Formatter):
+    """An axis of levels (dBV, dBu, dBFS, ...): each tick's figure with its sign, as the window's graph writes it
+    (graph.js tickText, app.figs.signed); the painter's own formatter makes the figure."""
+
+    def __init__(self, base):
+        self.base = base
+
+    def __call__(self, x, pos=None):
+        return _signed_tick(self.base(x, pos))
+
+    def format_ticks(self, values):
+        return [_signed_tick(t) for t in self.base.format_ticks(values)]
+
+    def set_axis(self, axis):
+        super().set_axis(axis)
+        self.base.set_axis(axis)
+
+    def set_locs(self, locs):
+        self.base.set_locs(locs)
+
+
+def _signed_tick(t) -> str:
+    from . import figs as FG
+    t = str(t)
+    return FG.signed(t) if t.strip() else t
+
+
+def words_drawn(ax, said=None) -> None:
+    """The words a graph draws, as the window says them: its title, its axes' names, its legend and its notes through
+    `said` (a run's page's words, app.shown), every level in them with its sign (app.figs); an axis of levels ticked with
+    signed figures. The drawing itself is unchanged."""
+    from . import figs as FG
+
+    def fix(t):
+        if t is None:
+            return
+        old = t.get_text()
+        if old and not old.startswith("$"):
+            new = FG.signed_levels(said(old) if said else old)
+            if new != old:
+                t.set_text(new)
+    for a in [ax] + list(ax.get_shared_x_axes().get_siblings(ax)):
+        if a.get_label() == MARK_LABEL:
+            continue
+        for t in (a.title, a._left_title, a._right_title, a.xaxis.label, a.yaxis.label):
+            fix(t)
+        for t in a.texts:
+            fix(t)
+        leg = a.get_legend()
+        if leg is not None:
+            for t in leg.get_texts():
+                fix(t)
+        for axis in (a.xaxis, a.yaxis):
+            if FG.is_level(_axis_unit(axis.label.get_text())) and not isinstance(axis.get_major_formatter(), _SignedTicks):
+                axis.set_major_formatter(_SignedTicks(axis.get_major_formatter()))
+
+
 def window_axes(axes) -> None:
     """Each axis a painter declared (declare), on these axes and their twins, ticked by its kind's rule over the range
     drawn: the window's rule for that kind. An axis the window's own ticks were put on (window_ticks), and one no
-    painter declared, is left as it is."""
+    painter declared, is left as it is. Then the words they draw as the window says them (words_drawn: a level signed)."""
     seen = []
     for a0 in axes:
         for ax in [a0] + list(a0.get_shared_x_axes().get_siblings(a0)):
@@ -305,6 +363,8 @@ def window_axes(axes) -> None:
                 if kind == "pct":
                     _pct_words(axis, hi - lo)
                 (ax.set_xlim if axis is ax.xaxis else ax.set_ylim)(*lim)
+    for a0 in axes:
+        words_drawn(a0)
 
 
 def _axis_unit(label: str) -> str:
@@ -463,31 +523,33 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             f", frames of {W.sig(sg['frameMs'])} ms every {W.sig(sg['hopMs'])} ms" if sg and sg.get("frameMs") else "")
     elif m in ("thd", "noise") and view == "bands":
         b = g.get("bands") or {"f": []}
+        off, unit = unit_off(m, results, settings)    # in the page's units, less the external gain, as the window's trace
         if not b["f"]:
             ax.text(0.5, 0.5, "No band holds an FFT bin: a larger FFT", transform=ax.transAxes, ha="center", va="center", color=t["muted"])
         else:
-            vals = [v for c in "LR" for v in b[c] if v is not None]
+            vals = [v + off for c in "LR" for v in b[c] if v is not None]
             bot = math.floor((min(vals) - 6) / 10) * 10
             lo, hi = np.log(np.array(b["lo"])), np.log(np.array(b["hi"]))
             for j, c in enumerate("LR"):
                 x0 = np.exp(lo + j * (hi - lo) / 2)
                 x1 = np.exp(lo + (j + 1) * (hi - lo) / 2)
-                ax.bar(x0, [np.nan if v is None else v - bot for v in b[c]], width=(x1 - x0) * 0.9, bottom=bot, align="edge", color=t[c],
+                ax.bar(x0, [np.nan if v is None else v + off - bot for v in b[c]], width=(x1 - x0) * 0.9, bottom=bot, align="edge", color=t[c],
                        label="IN " + c, hatch="//" if theme == "bw" and c == "R" else None)
             _freq_axis(ax, b["lo"][0], b["hi"][-1])
             ax.set_ylim(bot, math.ceil((max(vals) + 3) / 10) * 10)
-        ax.set_ylabel("dBV")
+        ax.set_ylabel(unit)
         title += " · " + ("octave" if b.get("perOctave") == 1 else f"1/{b.get('perOctave', 3)}-octave") + " bands"
     elif m in ("thd", "noise") and view == "spectrum":
         sp = g["spectrum"]
         n = sp["cols"]
+        off, unit = unit_off(m, results, settings)    # in the page's units, less the external gain, as the window's trace
         lin = bool(sp.get("lin"))                      # the columns are evenly spaced in hertz, not in octaves
         f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
              else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
         for c in "RL":
-            ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
+            ax.plot(f, np.array(sp[c + "mx"]) / 10 + off, color=t[c], linewidth=0.7, label="IN " + c)
         # to the data: a 50 W fundamental at +26 dBV was off the top of a fixed +10 dBV axis
-        top = max(10 if m == "thd" else -90, math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10)
+        top = max(10 if m == "thd" else -90, math.ceil((max(max(sp["Lmx"]), max(sp["Rmx"])) / 10 + off) / 10) * 10 + 10)
         ax.set_ylim(top - (190 if m == "thd" else 90), top)
         if lin:
             ax.set_xlim(sp["fmin"], sp["fmax"])
@@ -495,12 +557,12 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_xlabel("Hz, linear")
         else:
             _freq_axis(ax, sp["fmin"], sp["fmax"])
-        ax.set_ylabel("dBV")
+        ax.set_ylabel(unit)
         if m == "thd" and settings["thd"]["markers"] == "On":
             L = results["channels"]["L"]
             for h in L["harmonics"][:4]:
                 if h["dbv"] is not None:
-                    ax.annotate(f"H{h['n']}", (h["hz"], h["dbv"]), textcoords="offset points", xytext=(0, 6), ha="center",
+                    ax.annotate(f"H{h['n']}", (h["hz"], h["dbv"] + off), textcoords="offset points", xytext=(0, 6), ha="center",
                                 fontsize=7, color=t["muted"])
         title += " · spectrum"
     elif view == "envelope" and g.get("envelope"):
@@ -1033,6 +1095,35 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     return view
 
 
+def unit_off(m: str, results: dict, settings: dict) -> Tuple[float, str]:
+    """(dB added to a dBV level, its unit) of a spectrum or bands drawn as the window draws them (graph.js spectrumModel
+    and bandsModel, QA.unitOff): in the page's Display units, less the external gain the run is drawn with (its
+    settings'); in V, and in W where the run names no load, dBV with nothing taken off; dBr against the left channel's
+    level takes no gain off (both sides of the ratio lose it)."""
+    g = settings.get(m) or {}
+    units = str(g.get("units") or "dBV")
+    try:
+        eg = float(g.get("extGain") or 0.0)
+    except (TypeError, ValueError):
+        eg = 0.0
+    lo = results.get("loadOhms")
+    sess = settings.get("session") or {}
+    load = float(lo) if isinstance(lo, (int, float)) and lo > 0 else 0.0 if "loadOhms" in results and lo is None else \
+        (float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0)
+    if units == "V" or (units == "W" and load <= 0):
+        return 0.0, "dBV"
+    if units == "dBu":
+        return 2.2185 - eg, "dBu"
+    if units == "W":
+        return -10 * math.log10(load) - eg, "dBW"
+    if units == "dBr":
+        if g.get("dbrRef") == "Typed" or m == "noise":
+            return -float(g.get("dbrVal") or 0.0) - eg, "dBr"
+        ref = ((results.get("channels") or {}).get("L") or {}).get("level")
+        return -(float(ref) if isinstance(ref, (int, float)) and math.isfinite(ref) else 0.0), "dBr"
+    return -eg, units if units in ("dBV",) else "dBV"
+
+
 def note_place(view: Optional[str], part: Optional[str]) -> str:
     """A note's place on a DAC run's page drawn tone by tone (the window's QA.noteView, the same rule): the view and the
     tone, "spectrum:t60", "density:t1", "checks"; the spectrum one place whether drawn from the raw capture or from
@@ -1426,8 +1517,10 @@ def _strokes_within(xs, ys, xl, yl, xlog: bool, ylog: bool) -> int:
 
 
 def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str,
-                  main: Optional[dict] = None, own: Optional[tuple] = None) -> list:
-    """Earlier runs laid on the graph just drawn: [(label, results)], at most four. Each is drawn off-screen as the
+                  main: Optional[dict] = None, own: Optional[tuple] = None, stimulus: Optional[dict] = None) -> list:
+    """Earlier runs laid on the graph just drawn: [(label, results)] or [(label, results, external gain)], at most four,
+    each drawn with the external gain of its own run where given (the window's QA.ovGain), else the main run's; a DAC
+    sweep's at the channels on show (stimulus: a sweepLevel one). Each is drawn off-screen as the
     run itself would be (a level sweep against the main run's x quantity: main, the main run's results), converted
     into the main graph's units (mV onto µV, minutes onto seconds, % onto ppm) and its lines copied over in the
     overlay's own colour and dashes (the left channel the stronger line). A run whose axes can't be put in the main's
@@ -1449,12 +1542,19 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
         xm = "gen" if view == "output" else tvl_axis(main, (settings.get("tvl") or {}).get("xAxis"))
         s2 = dict(settings, tvl=dict(settings.get("tvl") or {}, xAxis=_TVL_AXIS_LABEL[xm]))
     out = []
-    for k, (label, res) in enumerate(overlays[:4]):
+    for k, ov in enumerate(overlays[:4]):
+        label, res = ov[0], ov[1]
+        s3 = s2
+        if len(ov) > 2 and ov[2] is not None and m in s2:      # (drawn with the external gain of its own run, as the window)
+            s3 = dict(s2, **{m: dict(s2.get(m) or {}, extGain=float(ov[2]))})
         fig2 = plt.figure(figsize=(4, 3))
         try:
             ax2 = fig2.add_subplot(111)
             try:
-                draw(ax2, m, res, s2, view, theme)
+                if stimulus is not None and stimulus.get("sweepLevel"):
+                    draw(ax2, m, res, s3, view, theme, None, dict(stimulus))   # (a DAC sweep: the channels on show alone)
+                else:
+                    draw(ax2, m, res, s3, view, theme)
             except Exception as e:                     # noqa: BLE001
                 out.append((label, False, f"it can't be drawn in this view ({type(e).__name__})"))
                 continue
@@ -1775,11 +1875,11 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
                 ax.set_xlim(float(z["x0"]), float(z["x1"]))
             if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
                 ax.set_ylim(float(z["y0"]), float(z["y1"]))
-        if stimulus is not None and overlays:          # one tone of a DAC run: no other run's lines laid on it
-            done = [(lab, False, "not drawn on one tone of a DAC run") for lab, _ in overlays]
-        else:
+        if stimulus is not None and overlays and not stimulus.get("sweepLevel"):   # one tone of a DAC run: no other run's lines
+            done = [(ov[0], False, "not drawn on one tone of a DAC run") for ov in overlays]
+        else:                                          # (a DAC sweep at the channels on show: the overlays at them too)
             done = draw_overlays(ax, m, overlays, settings, view, theme, main=results,
-                                  own=own if zoom else None) if overlays else []
+                                  own=own if zoom else None, stimulus=stimulus) if overlays else []
         if overlays_out is not None:
             overlays_out.extend(done)
         if callable(stamp):

@@ -1063,9 +1063,12 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         for rec in again:                              # analysed outside the lock, as an overlay is: the window goes on
             _analyse_again(ctl, rec, made)
         run_tones = {rec["id"]: _tones_of(ctl, rec, tone_mode, stimulus, sel_of(rec)) for rec in recs}
+        views_of = {rec["id"]: _page_of(ctl, rec, how) for rec in recs}      # each run's page as the window draws it
+        for rec in recs:
+            run_views[rec["id"]] = _drawn_views(rec, run_views[rec["id"]], views_of[rec["id"]])
         files, pages, grades = _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title,
                                              session, analyzer_line, log, run_views, how, made, logins=logins,
-                                             tones={k: v for k, v in run_tones.items() if v})
+                                             tones={k: v for k, v in run_tones.items() if v}, pages_of=views_of)
         with ctl.lock:
             sess.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
     finally:
@@ -1073,6 +1076,42 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             ctl.reports_writing -= 1
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
             "pages": pages, "grades": grades, "views": run_views, "analysis": how, "tones": tone_mode}
+
+
+def _drawn_views(rec: dict, views: List[str], view: dict) -> List[str]:
+    """The views a run's graph draws, as the window draws them: the DAC check page's Graph setting "Checks" draws nothing
+    there and the page's first view is shown in its place (its presentation's), so the report does the same."""
+    if rec["meas"] != "dac" or "checks" not in views:
+        return views
+    pg = view.get("page")
+    first = next((x.get("id") for x in ((pg.p if pg is not None else {}).get("views") or [])
+                  if x.get("id") in plots.views_of("dac", rec.get("results"))), None)
+    out = [first if x == "checks" else x for x in views] if first else [x for x in views if x != "checks"]
+    return list(dict.fromkeys(x for x in out if x)) or views
+
+
+def _page_of(ctl, rec: dict, how: str) -> dict:
+    """A run's page as the window draws it (app.runpage.page), from its presentation made as the window makes it
+    (Controller.present_of): its figures and verdict as the report gives them (as measured or analysed again), graded
+    with the limits it is shown with. A verdict not in force (limits off) is neither shown nor counted, as the report
+    grades. A run whose presentation cannot be made says so in its run line's place, its stored summary beside it."""
+    from . import runpage as RPG
+    if not LM.in_force(rec.get("verdict"), (rec.get("settings") or {}).get("limits")):
+        rec["verdict"] = None
+    mode = rec.get("_mode") or "as measured"
+    limits = None if how == "now" else (rec.get("settings") or {}).get("limits")
+    try:
+        pres = ctl.present_of(rec, mode, limits)
+    except Exception as e:                             # noqa: BLE001  (a record its page cannot present: said, not hidden)
+        pres, why = None, f"{type(e).__name__}: {e}"
+    else:
+        why = "" if pres is not None else "no presentation for this run"
+    view = RPG.page(rec["meas"], rec, pres)
+    if pres is None:
+        view["notices"] = [{"level": "warn", "mark": "!", "text": f"This run's page could not be drawn from its record ({why}): "
+                            f"its stored summary is given in its place."}] + view["notices"]
+        view["runLine"] = view["runLine"] + (" · " + W.minus(str((rec.get("results") or {}).get("summary") or "")) if (rec.get("results") or {}).get("summary") else "")
+    return view
 
 
 def _tones_of(ctl, rec: dict, mode: str, stimulus, sel: Optional[dict] = None) -> Optional[dict]:
@@ -1152,8 +1191,10 @@ def _devices(recs: List[dict]) -> List[dict]:
 
 
 def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
-                  log, run_views, how, made, logins=(), tones=None):
-    """The report's files written into out_dir: (files, pages, grades). logins: _logins of the whole project log."""
+                  log, run_views, how, made, logins=(), tones=None, pages_of=None):
+    """The report's files written into out_dir: (files, pages, grades). logins: _logins of the whole project log;
+    pages_of: each run's page as the window draws it (_page_of), its words the report's and the CSV's."""
+    pages_of = pages_of or {}
     for rec in list(recs) + list(records.values()):    # a verdict not in force (graded with limits off) is neither shown nor counted
         if not LM.in_force(rec.get("verdict"), (rec.get("settings") or {}).get("limits")):
             rec["verdict"] = None
@@ -1170,7 +1211,8 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
             drawn = ((tones or {}).get(rec["id"]) or {}).get("draw") or []
             p = out_dir / f"{rec['id']}_{rec['meas']}.csv"
             # a run of several tones: the tone its graph was drawn at follows the whole run's points
-            write_csv(p, rec["meas"], rec, entry_of.get((_ref(rec) or {}).get("run")), drawn[0] if len(drawn) == 1 else None)
+            write_csv(p, rec["meas"], rec, entry_of.get((_ref(rec) or {}).get("run")), drawn[0] if len(drawn) == 1 else None,
+                      view=pages_of.get(rec["id"]))
             files.append(str(p))
         if tables:                                     # each series of the report as its table: each step down, each level across
             p = out_dir / "series_summary.csv"
@@ -1183,7 +1225,7 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
                             "analysed again" if how == "now" else
                             "Figures and verdicts: as each run was measured, with the analysis settings and limits of its time"),
                "log": log, "logins": logins, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables,
-               "tones": tones or {}}
+               "tones": tones or {}, "pages": pages_of}
         toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
         with PdfPages(p) as pdf:
             book = _Book(pdf, False)
@@ -1398,22 +1440,34 @@ def _answers_text(rec: dict) -> str:
 def _write(book, job: dict, toc_in: Optional[list]) -> list:
     """Lay the report out into the book. Returns its contents: [(what, the page it starts on)]."""
     recs, sec, theme, title, session = job["recs"], job["sec"], job["theme"], job["title"], job["session"]
+    pages_of = job.get("pages") or {}
     toc, lines = [], []
-    if sec["cover"]:
-        devs = session.get("devices")
-        if devs is None:                               # no runs' own: the project's, as it stands
-            devs = [{k: session.get(k) for k in _DEVICE_KEYS}]
-        kinds = list(dict.fromkeys(_device_words(d) or "—" for d in devs))
-        ops = list(dict.fromkeys(str(d.get("operator") or "").strip() for d in devs if str(d.get("operator") or "").strip()))
-        lines += [f"**Session: {session.get('name', '')}",
+    blocks, labels = job["blocks"], job["labels"]
+    devs = session.get("devices")
+    if devs is None:                                   # no runs' own: the project's, as it stands
+        devs = [{k: session.get(k) for k in _DEVICE_KEYS}]
+    kinds = list(dict.fromkeys(_device_words(d) or "—" for d in devs))
+    ops = list(dict.fromkeys(str(d.get("operator") or "").strip() for d in devs if str(d.get("operator") or "").strip()))
+    made = f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}"
+    # a report of one run of its own: no page of its own for the cover and a summary of one line; the report's lines
+    # head the run's first page, which carries what the window's first screen carries
+    single = (len(recs) == 1 and all(b["kind"] == "run" for b in blocks) and not sec["contents"] and not (sec["log"] and job["log"])
+              and (sec["cover"] or sec["summary"] or sec["grades"]))
+    report_head = None
+    if single:
+        report_head = [title, f"Project: {session.get('name', '')}  ·  Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds))
+                + "  ·  Operator: " + ("; ".join(ops) or "—") + f"  ·  Notes: {session.get('notes') or '—'}",
+                job["analyzer"].lstrip("*") + f"  ·  {made}"] if sec["cover"] else [title]
+        if sec["grades"] and job["grades"]:
+            report_head.append("Against the limits: " + _grade_line(job["grades"][0], None, job["margin"]))
+    elif sec["cover"]:
+        lines += [f"**Project: {session.get('name', '')}",
                   "Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds)),
                   "Operator: " + ("; ".join(ops) or "—"), f"Notes: {session.get('notes') or '—'}", None,
-                  job["analyzer"],
-                  f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}", job["analysis"], None]
+                  job["analyzer"], made, job["analysis"], None]
     elif sec["summary"] or sec["grades"]:              # what the figures and verdicts are, with them
         lines += [job["analysis"], None]
-    blocks, labels = job["blocks"], job["labels"]
-    if sec["summary"]:
+    if sec["summary"] and not single:
         passed = sum(1 for r in recs if r.get("verdict") and r["verdict"]["pass"])
         failed = sum(1 for r in recs if r.get("verdict") and not r["verdict"]["pass"])
         lines.append(f"**Runs: {len(recs)}" + (f" · {passed} pass, {failed} fail" if passed or failed else ""))
@@ -1429,9 +1483,12 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             head = _run_title(rec)
             what = head if _ref(rec) is None else f"{head} ({ST.TITLES[rec['meas']]})"
             origin = _origin_words(rec)
-            return (f"{pad}{_run_name(rec, head)}  {what}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}"
-                    + (f"  ·  imported from {origin}" if origin else "")
-                    + ("".join("  ⚠ " + f["text"] for f in E.ranked_flags(rec["flags"])[:2]) if rec.get("flags") else ""))
+            pv = pages_of.get(rec["id"]) or {}
+            said = pv.get("headline") or W.minus(str(rec["results"].get("summary", "")))     # the run's lines as the history strip names them
+            flags = [f"{f['mark']} {f['text']}" for f in pv.get("flags") or []] if pv else \
+                ["⚠ " + f["text"] for f in E.ranked_flags(rec.get("flags") or [])[:2]]
+            return (f"{pad}{_run_name(rec, head)}  {what}  {rec['created'].replace('T', ' ')}  ·  {said}{verdict}"
+                    + (f"  ·  imported from {origin}" if origin else "") + "".join("  " + f for f in flags))
         for b in blocks:                               # the recipe runs, then the runs not from a recipe, together
             if b["kind"] == "run":
                 continue
@@ -1452,7 +1509,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             lines.append("**Runs not from a recipe")
         lines += [run_line(rec) for rec in loose]
         lines.append(None)
-    if sec["grades"] and job["grades"]:
+    if sec["grades"] and job["grades"] and not single:
         gs = job["grades"]
         heads = {r["id"]: _run_title(r) for r in recs if _ref(r) is not None}
         tally = {k: sum(1 for g in gs if g["grade"] == k) for k in ("pass", "marginal", "fail")}
@@ -1519,11 +1576,12 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             _series_page(book, draw[1], draw[2])
         else:
             rec = draw[1]
-            _run_pages(book, rec, sec, theme, job["views"][rec["id"]], draw[2], draw[3], (job.get("tones") or {}).get(rec["id"]))
+            _run_pages(book, rec, sec, theme, job["views"][rec["id"]], draw[2], draw[3], (job.get("tones") or {}).get(rec["id"]),
+                       pages_of.get(rec["id"]), report_head)
     for m, rs in together:
         toc.append((f"{ST.TITLES[m]}: {len(rs)} runs together", book.pages + 1))
-        _together_page(book, m, rs, theme)
-        _side_by_side_pages(book, m, rs)              # the newest of them as a table, reading by reading, with what changed
+        _together_page(book, m, rs, theme, pages_of)
+        _side_by_side_pages(book, m, rs, pages_of)    # the newest of them as a table, reading by reading, with what changed
     if sec["log"] and job["log"]:
         toc.append(("Project log", book.pages + 1))
         _text_page(book, [_log_line(e, job.get("logins", ())) for e in job["log"]], "Project log")
@@ -1706,9 +1764,10 @@ BRAND_W = 0.13                                      # the Timbrescope mark above
 TITLE_SIZE = 8.5                                    # a graph's title in a report, wrapped to the frame
 
 
-def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None) -> None:
+def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None, said=None) -> None:
     """One view of a run in a box of the page; a view with nothing to draw says so rather than stopping the report. The
-    graph's title is wrapped inside the frame, clear of the mark above its right corner."""
+    graph's title is wrapped inside the frame, clear of the mark above its right corner; its words (title, axes, legend)
+    the run's page's (said: app.shown's), a level signed."""
     if book.dry:
         return
     ax = fig.add_axes(box)
@@ -1716,6 +1775,8 @@ def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None) -> None:
     try:
         plots.draw(ax, m, r, s, view, theme, notes, stimulus)
         plots.window_axes([ax])                        # each axis ticked and labelled as the window's graph labels it
+        if said is not None:
+            plots.words_drawn(ax, said)
     except Exception as e:                             # noqa: BLE001  (a view this run has no data for)
         ax.clear()
         ax.set_axis_off()
@@ -1809,18 +1870,6 @@ def _dac_settings_text(rec: dict, m: str) -> str:
     return f"Wiring: inputs {w['in']}; the analyzer's outputs play nothing.  Settings: " + ", ".join(said) + "."
 
 
-def _dac_rows(r: dict) -> list:
-    """A digital run's readings for the report: app.dacviews' sections, each its title and its rows, then its notes;
-    a title or a note is a line across the table (a row of one cell)."""
-    from . import dacviews
-    rows: list = []
-    for b in dacviews.report_section(r):
-        rows.append([str(b.get("title") or "")])
-        rows += [list(x) for x in b.get("rows") or []]
-        rows += [["    " + str(n)] for n in b.get("notes") or [] if str(n).strip()]
-    return rows
-
-
 def _check_lines(r: dict, above: bool = True, version: Any = None) -> List[str]:
     """The checks under a run's readings. A digital run's procedures' checks are rows of its readings table (each a short
     sentence, what fell short a row of its own: app.dacviews), and a reading's standing is said in its row: with the
@@ -1854,172 +1903,473 @@ def _check_lines(r: dict, above: bool = True, version: Any = None) -> List[str]:
     return out
 
 
-READ_SIZE = 8.5
-READ_COLS = (0.08, 0.53, 0.73, RIGHT)               # the reading's name, L, R: each column's left edge, then the right margin
-READ_GAP = 0.012
+# -- a run's pages, as its page in the window: the run line, its flags and notices, the cards, the checks a line each and
+# the first graph on the first page; then the other graphs, every reading and the steps, the checks' evidence, and the
+# record of the setup. Every table aligned: a heading over its column, figures to the right, words wrapped in theirs.
+TABLE_SIZE = 7.6                                    # a table's words, and the smallest a wide table is drawn at
+TABLE_MIN = 6.0
+TABLE_GAP = 0.012                                    # between two columns, as a share of the page's width
+ROW_PITCH = 0.0035                                   # the room between two rows of a table
+AMBER_BW = "0"
 
 
-def _reading_lines(row) -> tuple:
-    """A readings row laid out: (name lines, L lines, R lines, spans). A row with nothing under R holds one figure for
-    the pair (or the only channel): it spans both columns. A row of one cell is a line across the whole table (a
-    digital run's section title or note)."""
-    if len(row) == 1:
-        return _wrap(str(row[0]), READ_COLS[3] - READ_COLS[0], READ_SIZE), [], [], True
-    name, lv, rv = (list(row) + ["", ""])[:3]
-    span = (str(rv) == "" and str(lv) != "")
-    nw = READ_COLS[1] - READ_COLS[0] - READ_GAP
-    lw = (READ_COLS[3] if span else READ_COLS[2]) - READ_COLS[1] - READ_GAP
-    rw = READ_COLS[3] - READ_COLS[2]
-    return (_wrap(name, nw, READ_SIZE), _wrap(lv, lw, READ_SIZE), [] if span else _wrap(rv, rw, READ_SIZE), span)
+class _Flow:
+    """A run's pages laid out top to bottom: text, tables and graphs each where the last ended, a new page (titled
+    "(continued)") where the next does not fit. Every line is wrapped to the room it has as drawn."""
+
+    def __init__(self, book, title: str):
+        self.book, self.title, self.fig, self.y = book, title, None, 0.0
+        self.width = RIGHT - LEFT
+
+    def page(self, title: Optional[str] = None) -> None:
+        if self.fig is not None:
+            self.book.save(self.fig)
+        self.fig = plt.figure(figsize=(PAGE_W, PAGE_H))
+        t = title if title is not None else (self.title if self.title.endswith("(continued)") else self.title + " (continued)")
+        size = 14 if title is not None else 11
+        self.y = _put(self.fig, LEFT, 0.955, _wrap(t, self.width, size, "bold"), size, weight="bold") + _line_h(size) - 0.026
+
+    def room(self, h: float) -> None:
+        """Room for h below the last line: on a new page where this one hasn't it."""
+        if self.fig is None or self.y - h < BOTTOM:
+            self.page()
+
+    def gap(self, h: float) -> None:
+        self.y -= h
+
+    def lines(self, texts: List[str], size: float = 8.5, color: str = "0", weight: str = "normal", style: str = "normal",
+              indent: str = "   ", keep: int = 1) -> None:
+        """Lines of words, each wrapped; a line breaks over a page only where it must (keep: the first lines kept with
+        the next, a heading never alone at a page's foot)."""
+        step = _line_h(size)
+        for k, t in enumerate(texts):
+            parts = _wrap(t, self.width, size, weight, style, indent=indent)
+            self.room(step * min(len(parts) + (keep if k == 0 else 0), 6))
+            for ln in parts:
+                self.room(step)
+                if not self.book.dry:
+                    self.fig.text(LEFT, self.y, ln, fontsize=size, color=color, weight=weight, style=style, parse_math=False)
+                self.y -= step
+
+    def heading(self, text: str, size: float = 11.0) -> None:
+        self.gap(0.008)
+        self.lines([text], size, weight="bold", keep=4)
+        self.gap(0.002)
+
+    def graph(self, rec, view, theme, notes, stimulus, h: float, said=None) -> None:
+        self.room(h + 0.04)
+        box = [LEFT + 0.02, self.y - h - 0.012, RIGHT - LEFT - 0.02, h]
+        _graph(self.book, self.fig, box, rec["meas"], rec["results"], rec["settings"], view, theme, notes, stimulus, said)
+        self.y -= h + 0.052
+
+    def save(self) -> None:
+        if self.fig is not None:
+            self.book.save(self.fig)
+            self.fig = None
+
+    # -- an aligned table ---------------------------------------------------------------------------------------------
+    def table(self, t: dict, theme: str = "light") -> None:
+        """A table of the run's page (app.runpage): its title, the words above it, the head over its columns (and the
+        groups over the head), a row a record; figures set to the right in their column, words to the left and wrapped
+        in theirs; a cell across columns where it is one figure of both channels; never wider than the page; a row kept
+        whole on one page where it fits one, the head drawn again at the top of the next."""
+        head, rows = list(t.get("head") or []), list(t.get("rows") or [])
+        if t.get("title") and (not head or t["title"] != head[0]):
+            self.gap(0.004)
+            self.lines([t["title"]], 9.0, weight="bold", keep=3)
+        if t.get("before"):
+            self.lines(t["before"], 7.8, color="0.25")
+        if not head and not rows:
+            if t.get("after"):
+                self.lines(t["after"], 7.8, color="0.25")
+            return
+        n = max([len(head)] + [_cells_n(r) for r in rows] + [1])
+        head = head + [""] * (n - len(head))
+        lay = _table_layout(head, rows, set(t.get("numeric") or []), self.width)
+        size, widths, numeric = lay["size"], lay["widths"], lay["numeric"]
+        lefts = [LEFT]
+        for w in widths[:-1]:
+            lefts.append(lefts[-1] + w + TABLE_GAP)
+        lh = _line_h(size)
+        tops = _top_cells(t.get("top") or [], n)
+
+        def draw_head():
+            hs = [_wrap(h, widths[i], size, "bold") if h else [] for i, h in enumerate(head)]
+            top_lines = [(_wrap(g, sum(widths[a:b]) + TABLE_GAP * (b - a - 1), size, "bold"), a, b) for g, a, b in tops if g]
+            th = (max([len(x[0]) for x in top_lines] + [0]) * lh + (0.004 if top_lines else 0)) + max([len(x) for x in hs] + [1]) * lh
+            self.room(th + lh * 2 + 0.01)
+            y = self.y
+            if top_lines:
+                for ls, a, b in top_lines:
+                    right = a in numeric and all(i in numeric for i in range(a, b))
+                    x = lefts[b - 1] + widths[b - 1] if right else lefts[a]
+                    self._cell(ls, x, y, size, "bold", "right" if right else "left")
+                    if not self.book.dry and b - a > 1:
+                        yl = y - lh * (len(ls) - 1) - 0.004
+                        self.fig.add_artist(plt.Line2D([lefts[a], lefts[b - 1] + widths[b - 1]], [yl, yl], linewidth=0.4, color="0.6",
+                                                       transform=self.fig.transFigure))
+                y -= max(len(x[0]) for x in top_lines) * lh + 0.004
+            for i, ls in enumerate(hs):
+                self._cell(ls, lefts[i] + widths[i] if i in numeric else lefts[i], y, size, "bold", "right" if i in numeric else "left")
+            y -= max([len(x) for x in hs] + [1]) * lh
+            if not self.book.dry:
+                yr = y + lh - 0.0025
+                self.fig.add_artist(plt.Line2D([LEFT, lefts[-1] + widths[-1]], [yr, yr], linewidth=0.6, color="0.45", transform=self.fig.transFigure))
+            self.y = y - 0.0015
+            self.fresh = 0.929 - th - 0.0015            # (the room a page of its own gives under its title and this head)
+        draw_head()
+        for r in rows:
+            cells = _row_cells(r, n)
+            laid = []
+            for c, a, b in cells:
+                w = sum(widths[a:b]) + TABLE_GAP * (b - a - 1)
+                txt = _tight(c) if (a in numeric or (b - a > 1 and a in numeric)) else c
+                one_line = b - a == 1 and a in numeric
+                ls = _wrap(txt, w, size) if not one_line or _width(txt, size) > w else [txt]
+                laid.append((ls, a, b, w))
+            n_lines = max(len(x[0]) for x in laid)
+            h = n_lines * lh + ROW_PITCH
+            if self.y - h < BOTTOM and (h <= self.fresh - BOTTOM or self.y - BOTTOM < 6 * lh):
+                self.page()                            # (a row kept whole on the next page, where one page can hold it)
+                draw_head()
+            across = len(cells) == 1 and cells[0][2] - cells[0][1] == n
+            start = 0
+            while start < n_lines:                     # (a row taller than a page goes on over the next, marked so)
+                room = int((self.y - BOTTOM - ROW_PITCH) / lh)
+                if room <= 0:
+                    self.page()
+                    draw_head()
+                    continue
+                take = min(room, n_lines - start)
+                y = self.y
+                for k_, (ls, a, b, w) in enumerate(laid):
+                    part = ls[start:start + take]
+                    if start and k_ == 0:
+                        part = ["(continued) " + part[0].lstrip()] + part[1:] if part else ["(continued)"]
+                    if across:
+                        sub = bool(ls) and ls[0].startswith("    ")
+                        self._cell(part, LEFT, y, size, "normal" if sub else "bold", "left", color="0.3" if sub else "0")
+                    elif a in numeric and b - a == 1:
+                        self._cell(part, lefts[a] + widths[a], y, size, "normal", "right")
+                    elif b - a > 1 and a in numeric and all(_is_fig_text(x) for x in ls):
+                        self._cell(part, lefts[a] + w / 2, y, size, "normal", "center")
+                    else:
+                        self._cell(part, lefts[a], y, size, "normal", "left")
+                self.y = y - take * lh - ROW_PITCH
+                start += take
+                if start < n_lines:
+                    self.page()
+                    draw_head()
+            if not self.book.dry:
+                yr = self.y + lh - 0.002
+                self.fig.add_artist(plt.Line2D([LEFT, lefts[-1] + widths[-1]], [yr, yr], linewidth=0.25, color="0.82", transform=self.fig.transFigure))
+        if t.get("after"):
+            self.gap(0.002)
+            self.lines(t["after"], 7.5, color="0.25")
+        self.gap(0.008)
+
+    def _cell(self, lines: List[str], x: float, y: float, size: float, weight: str, ha: str, color: str = "0") -> None:
+        if self.book.dry:
+            return
+        for k, ln in enumerate(lines):
+            self.fig.text(x, y - k * _line_h(size), ln, fontsize=size, weight=weight, ha=ha, color=color, parse_math=False)
 
 
-def _reading_rows_drawn(fig, y: float, rows, bottom: float, fresh: bool = False) -> tuple:
-    """As many readings rows as fit above `bottom`, from y down (a row wraps within its columns). Returns (y after,
-    the rows that didn't fit). fresh: y is the top of a page of its own, so a row taller than all of it (a digital
-    run's record entry can wrap to more lines than a page holds) is drawn as far as it fits and goes on, marked as
-    continued, at the top of the next page: never a row that fits nowhere."""
-    pitch, extra = 0.019, _line_h(READ_SIZE)
-    rows = list(rows)
-    for k, row in enumerate(rows):
-        a, b, c, span = _reading_lines(row)
-        n = max(len(a), len(b), len(c) or 1)
-        h = pitch + extra * (n - 1)
-        if y - h < bottom and fresh and k == 0:
-            keep = max(1, int((y - pitch - bottom) / extra) + 1)
-            more = ["(continued) " + " ".join(a[keep:]).strip()] + [" ".join(x[keep:]).strip() for x in (b, c)]
-            if len(row) == 1:                          # a line across the table goes on as one
-                more = [" ".join(a[keep:]).strip()]
-            elif span:                                 # one figure across both columns goes on across them
-                more[2] = ""
-            y -= pitch
-            for x, lines in ((READ_COLS[0], a[:keep]), (READ_COLS[1], b[:keep]), (READ_COLS[2], c[:keep])):
-                _put(fig, x, y, lines, READ_SIZE, extra)
-            return y - extra * (keep - 1), [more] + rows[1:]
-        if y - h < bottom:
-            return y, rows[k:]
-        y -= pitch
-        for x, lines in ((READ_COLS[0], a), (READ_COLS[1], b), (READ_COLS[2], c)):
-            _put(fig, x, y, lines, READ_SIZE, extra)
-        y -= extra * (n - 1)
-    return y, []
+def _cell_text(c) -> str:
+    return c.get("text", "") if isinstance(c, dict) else ("" if c is None else str(c))
 
 
-def _reading_head(fig, y: float, heads: Tuple[str, str, str] = ("Reading", "L", "R")) -> float:
-    for x, t in zip(READ_COLS, heads):
-        if fig is not None:
-            fig.text(x, y, t, fontsize=9, weight="bold")
-    return y
+def _cells_n(r) -> int:
+    return sum(int(c.get("span") or 1) if isinstance(c, dict) else 1 for c in r)
+
+
+def _row_cells(r, n: int) -> List[tuple]:
+    """A row's cells as (words, first column, past the last): a row of one cell a line across the table."""
+    if len(r) == 1 and not isinstance(r[0], dict):
+        return [(_cell_text(r[0]), 0, n)]
+    out, at = [], 0
+    for c in r:
+        k = int(c.get("span") or 1) if isinstance(c, dict) else 1
+        out.append((_cell_text(c), at, min(n, at + k)))
+        at += k
+    if at < n and out:                                 # (a short row: its last cell to the table's edge)
+        txt, a, _ = out[-1]
+        out[-1] = (txt, a, n) if len(r) == 1 else out[-1]
+    return out
+
+
+def _top_cells(top, n: int) -> List[tuple]:
+    out, at = [], 0
+    for g in top or []:
+        k = int(g[1]) if len(g) > 1 else 1
+        out.append((str(g[0] or ""), at, min(n, at + k)))
+        at += k
+    return out
+
+
+_FIG_TEXT = re.compile(r"^[<>≤≥~]?\s?[−+\-]?\d")
+
+
+def _is_fig_text(t: str) -> bool:
+    from . import runpage as RPG
+    return RPG.is_figure(t.strip()) or bool(_FIG_TEXT.match(t.strip())) or t.strip() in ("—", "–")
+
+
+def _table_layout(head: List[str], rows: list, numeric: set, width: float) -> dict:
+    """Each column's width and the size the table is drawn at: a column of figures as wide as its widest figure (never
+    parted from its unit); a column of words its longest cell where there is room, else a share of what is left, never
+    narrower than its longest word; the names' column given what is left over; a cell across columns (one figure of both
+    channels) given the room its words need; the whole never wider than the page, a table too wide at TABLE_SIZE drawn
+    smaller, down to TABLE_MIN."""
+    n = len(head)
+    numeric = {i for i in numeric if 0 < i < n}
+    size = TABLE_SIZE
+    while True:
+        avail = width - TABLE_GAP * (n - 1)
+        word_min = [0.0] * n
+        longest = [0.0] * n
+        spans = []
+        for i, h in enumerate(head):
+            if h:
+                word_min[i] = max(_width(w, size, "bold") for w in h.split(" ") if w) if i not in numeric else _width(h, size, "bold")
+        for r in rows:
+            for c, a, b in _row_cells(r, n):
+                if not c:
+                    continue
+                if b - a != 1:
+                    if a > 0:
+                        spans.append((a, b, _width(c, size), max(_width(w, size) for w in c.split(" ") if w) if c.strip() else 0.0))
+                    continue
+                if a in numeric:
+                    word_min[a] = max(word_min[a], _width(_tight(c), size))
+                else:
+                    longest[a] = max(longest[a], _width(c, size))
+                    word_min[a] = max(word_min[a], max(_width(w, size) for w in c.split(" ") if w) if c.strip() else 0.0)
+        for i in numeric:                              # (a long figure with its words wraps past a quarter of the page)
+            word_min[i] = min(max(word_min[i], 0.06), 0.25 * avail)
+            longest[i] = word_min[i]
+        need = sum(word_min)
+        if need <= avail or size <= TABLE_MIN:
+            break
+        size = max(TABLE_MIN, round(size - 0.4, 2))
+    widths = list(word_min)
+    words = [i for i in range(n) if i not in numeric]
+    fixed = sum(word_min[i] for i in numeric)
+    left = avail - fixed
+    if fixed > avail:                                  # (more figures than the page holds: each column a share, figures wrap)
+        k = avail / fixed
+        widths = [w * k if i in numeric else 0.0 for i, w in enumerate(widths)]
+        left = 0.0
+    if words:
+        want = {i: max(word_min[i], min(longest[i], 0.55 * avail)) for i in words}
+        if sum(want.values()) <= left:
+            for i in words:
+                widths[i] = want[i]
+            widths[max(words, key=lambda i: (want[i], -i))] += left - sum(want.values())    # (the room left to the widest words)
+        else:
+            lo, hi = 0.0, max(want.values())
+            for _ in range(40):                        # the level each wide column of words is brought down to
+                mid = (lo + hi) / 2
+                if sum(max(word_min[i], min(want[i], mid)) for i in words) > left:
+                    hi = mid
+                else:
+                    lo = mid
+            for i in words:
+                widths[i] = max(word_min[i], min(want[i], lo))
+    elif numeric and left > 0:                         # (figures only: the room to the first column)
+        widths[0] += left
+    for a, b, full, word in spans:                     # a cell across columns given the room its words need
+        have = sum(widths[a:b]) + TABLE_GAP * (b - a - 1)
+        want_w = max(word, min(full, 0.45 * avail))
+        if have < want_w and words and words[0] < a:
+            give = min(want_w - have, widths[words[0]] - word_min[words[0]])
+            if give > 0:
+                widths[words[0]] -= give
+                for i in range(a, b):
+                    widths[i] += give / (b - a)
+    over = sum(widths) - avail
+    if over > 1e-9:                                    # (longest words wider than the page: the widest columns give way)
+        for i in sorted(range(n), key=lambda i: -widths[i]):
+            cut = min(over, max(0.0, widths[i] - 0.04))
+            widths[i] -= cut
+            over -= cut
+            if over <= 1e-9:
+                break
+    return {"size": size, "widths": widths, "numeric": numeric}
+
+
+def _settings_rows(rec: dict, m: str) -> List[List[str]]:
+    """The run's wiring and settings, a row each, as _settings_text says them."""
+    text = _settings_text(rec, m)
+    wiring, _, rest = text.partition(".  Settings: ")
+    rows = [["Wiring", wiring.replace("Wiring: ", "", 1).rstrip(".")]]
+    for part in _setting_parts(rec, m):
+        rows.append(part)
+    return rows
+
+
+def _setting_parts(rec: dict, m: str) -> List[List[str]]:
+    """[label, value] of each setting _settings_text names (the same settings, the same words)."""
+    if plots.is_generic(rec.get("results")):
+        s = rec["settings"]
+        groups = (["dac"] if m == "dac" else [m, "dac"]) if m in ST.DAC_ONLY else [m, "dac"] if m in ST.DAC_GROUP_READS else ["dac"]
+        out = []
+        for grp in groups:
+            g = s.get(grp) or {}
+            only = ST.DAC_GROUP_READS.get(grp) if grp == m and m in ST.DAC_CAPABLE else None
+            for k, f in (ST.SCHEMA.get(grp) or {}).items():
+                if f.kind not in ("run", "analysis") or (only is not None and k not in only):
+                    continue
+                try:
+                    if f.relevant is not None and not f.relevant(g):
+                        continue
+                except (KeyError, TypeError):
+                    pass
+                if k in g:
+                    out.append([f.label, _setting_words(f, g.get(k))])
+        return out
+    s = rec["settings"]
+    g = s.get(m, {})
+    keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
+    win = as_window(m, g)
+    out = []
+    for k in keys:
+        v = g.get(k)
+        if (m, k) == ("gen", "file") and isinstance(v, str) and v.strip():
+            v = _file_name(v)
+        said = ""                                      # (where the gain is taken off, as the cards say beside their figures)
+        if win and k == "extGain" and win[1]:
+            said = " (taken off the readings referred to the device’s input; the rest are at the analyzer’s inputs)"
+        elif win and k == "extGain" and g.get("extGain"):
+            said = " (taken off no reading: it falls out of dBr against the left channel’s level)"
+        out.append([ST.SCHEMA[m][k].label, _setting_words(ST.SCHEMA[m][k], v) + said])
+    return out
+
+
+def _setup_table(rec: dict, m: str, pg) -> dict:
+    """The record of the setup, a row each: how the figures were made, the device under test, where the run came from,
+    what was typed at its step, the level it was set at, the analyzer, the wiring and every setting it was read with."""
+    from . import runpage as RPG
+    s = rec.get("settings") or {}
+    a = rec.get("analyzer") or {}
+    rows = [["Figures", (rec.get("analysis") or "").rstrip(".")],
+            ["Device under test", _device_words(s.get("session") or {}) or "—"]]
+    if drive_line(rec.get("results") or {}):
+        rows.append(["Level set", drive_line(rec["results"])])
+    if a:
+        from .readings import _describe_analyzer
+        rows.append(["Analyzer", _describe_analyzer(a)])
+    rows += _settings_rows(rec, m)
+    rows = [[k, W.minus(v)] for k, v in rows if v]
+    return RPG.table("The record of the setup", ["Setting", "As the run was made"], rows, numeric=[], kind="setup")
 
 
 def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: Optional[List[str]] = None,
-               entry: Optional[dict] = None, tones: Optional[dict] = None) -> None:
-    """A run's pages: its title (a recipe's step: the step's name, the measurement and the step's place in its recipe
-    run on the line under it; the first run of a recipe run headed by it, `band`), then whichever of graph, readings,
-    checks, settings and note were chosen; readings that didn't fit continue on pages of their own; further views two
-    to a page; its harmonics as a chart and a table. Every line is wrapped to the page as drawn: nothing is cut at an
-    edge or printed over another."""
-    m, r, s = rec["meas"], rec["results"], rec["settings"]
-    fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-    width = RIGHT - LEFT
-    y = 0.955
+               entry: Optional[dict] = None, tones: Optional[dict] = None, view: Optional[dict] = None,
+               head: Optional[List[str]] = None) -> None:
+    """A run's pages, as its page in the window (view: app.runpage.page of the run): its title (a recipe's step: the
+    step's name, its measurement and its place in its recipe run; the first run of a recipe run headed by it, `band`;
+    a report of this run alone, the report's own lines above it, `head`); then, as the window's first screen: the run
+    line, its flags, its note, its notices, the DAC check page's verdict and table, the cards, what was not measured,
+    the checks a line each and the first graph. Then the other views, every reading and the steps, the checks'
+    evidence, the DAC as the run played it, and the record of the setup. Nothing said twice; no part left empty."""
+    m, r = rec["meas"], rec["results"]
+    v = view or {}
+    title = _run_title(rec)
+    name = f"{title}  ·  {_run_name(rec, title)}"
+    fl = _Flow(book, f"{title}  ·  {rec['id']}")
+    fl.fig = plt.figure(figsize=(PAGE_W, PAGE_H))
+    fl.y = 0.955
+    width = fl.width
+    if head:                                           # the report's own lines, where it is of this run alone
+        fl.y = _put(fl.fig, LEFT, fl.y, _wrap(head[0], width, 15, "bold"), 15, weight="bold") + _line_h(15) - 0.024
+        for h in head[1:]:
+            fl.lines([h], 8, color="0.3")
+        if not book.dry:
+            yr = fl.y + _line_h(8) - 0.006
+            fl.fig.add_artist(plt.Line2D([LEFT, RIGHT], [yr, yr], linewidth=0.6, color="0.55", transform=fl.fig.transFigure))
+        fl.gap(0.02)
     if band:                                           # the recipe run this run begins: its heading, a rule under it
-        y = _put(fig, LEFT, y, _wrap(band[0], width, 11, "bold"), 11, weight="bold")
-        # how it ended: amber, beside its ⚠, for a recipe run that went on past steps that couldn't run (never a plain done)
-        y = _put(fig, LEFT, y, _wrap(band[1], width, 8.5), 8.5, color=AMBER if (theme != "bw" and entry is not None and _partial(entry)) else "0.3")
-        rule = y + _line_h(8.5) - 0.012
-        fig.add_artist(plt.Line2D([LEFT, RIGHT], [rule, rule], linewidth=0.6, color="0.55", transform=fig.transFigure))
-        y = rule - 0.03
-    head = _run_title(rec)
-    y = _put(fig, LEFT, y, _wrap(f"{head}  ·  {_run_name(rec, head)}", width, 14, "bold"), 14, weight="bold") + _line_h(14) - 0.025
-    v = rec.get("verdict")
+        fl.y = _put(fl.fig, LEFT, fl.y, _wrap(band[0], width, 11, "bold"), 11, weight="bold")
+        fl.y = _put(fl.fig, LEFT, fl.y, _wrap(band[1], width, 8.5), 8.5, color=AMBER if (theme != "bw" and entry is not None and _partial(entry)) else "0.3")
+        rule = fl.y + _line_h(8.5) - 0.012
+        if not book.dry:
+            fl.fig.add_artist(plt.Line2D([LEFT, RIGHT], [rule, rule], linewidth=0.6, color="0.55", transform=fl.fig.transFigure))
+        fl.y = rule - 0.03
+    fl.y = _put(fl.fig, LEFT, fl.y, _wrap(name, width, 14, "bold"), 14, weight="bold") + _line_h(14) - 0.024
     ref = _ref(rec)
-    sub = rec["created"].replace("T", " ") + "  ·  " + r.get("summary", "")
+    line = v.get("runLine") or W.minus(rec["created"].replace("T", " ") + "  ·  " + str(r.get("summary") or ""))
     if ref is not None:                                # the measurement, and where the run sits in its recipe run
         place = f"step {int(ref.get('step') or 0) + 1} of “{ref.get('name') or ref.get('id')}”"
-        if ref.get("pass") is not None:            # a round: of how many, where its recipe run (entry) says
+        if ref.get("pass") is not None:
             of = ((entry or {}).get("series") or {}).get("of")
             place += f", round {int(ref['pass']) + 1}" + (f" of {of}" if of else "") + (f" at {ref['level']}" if ref.get("level") else "")
-        sub = f"{ST.TITLES[m]}  ·  {place} ({ref['run']})  ·  " + sub
-    if v is not None:
-        part = E.partly_graded(v)
-        sub += ("  ·  " + ("PASS" if v["pass"] else "FAIL") + (f" on {part[0]}" if part else "") + f" ({_verdict_words(m, v, '≤')})"
-                + W.minus("".join(f"; {v['unsure'][c]}" for c in (part[1] if part else ""))))
-    y = _put(fig, LEFT, y, _wrap(sub, width, 9), 9) + _line_h(9) - 0.02
-    if rec.get("analysis"):                            # the settings and limits its figures and verdict are of: now, or as measured
-        y = _put(fig, LEFT, y, _wrap(rec["analysis"] + ".", width, 8), 8, color="0.3") + _line_h(8) - 0.018
-    answers = _answers_text(rec)
-    if answers:                                        # what was typed at the recipe's step, kept with the run
-        y = _put(fig, LEFT, y, _wrap("Typed at the step: " + answers, width, 8.5), 8.5) + _line_h(8.5) - 0.018
-    if drive_line(r):
-        y = _put(fig, LEFT, y, _wrap(drive_line(r), width, 8), 8) + _line_h(8) - 0.018
+        line = f"{ST.TITLES[m]}  ·  {place} ({ref['run']})  ·  " + line
+    fl.lines([line], 8.5, indent="")
+    if _answers_text(rec):                             # what was typed at the recipe's step, kept with the run
+        fl.lines(["Typed at the step: " + _answers_text(rec)], 8.5)
     if _origin_words(rec):                             # measured in another project: which, and its number there
-        y = _put(fig, LEFT, y, _wrap("Imported from " + _origin_words(rec) + " (measured there)", width, 8), 8) + _line_h(8) - 0.018
-    y = _put(fig, LEFT, y, _wrap("Device under test: " + (_device_words(s.get("session") or {}) or "—"), width, 8), 8) + _line_h(8) - 0.018
+        fl.lines(["Imported from " + _origin_words(rec) + " (measured there)"], 8.5)
+    heads = [x["text"] for x in v.get("notices") or []]
+    for f in v.get("flags") or []:
+        if any(h.startswith(f["text"]) for h in heads):
+            continue                                   # (a flag is the head of its notice: the notice says it whole)
+        fl.lines([f"{f['mark']} {f['text']}"], 8.5, color=(plots.THEMES["light"]["fail"] if f.get("level") == "bad" else AMBER) if theme != "bw" else "0",
+                 indent="  ")
     if sec["notes"] and rec.get("note"):
-        y = _put(fig, LEFT, y, _wrap("Note: " + str(rec["note"]), width, 8.5, style="italic"), 8.5, style="italic") + _line_h(8.5) - 0.016
+        fl.lines(["Note: " + str(rec["note"])], 8.5, style="italic")
     notes = rec.get("annotations") if sec["notes"] else None
+    fl.gap(0.006)
+    for x in v.get("notices") or []:
+        fl.lines([f"{x['mark']} {x['text']}"], 8.3, color=(plots.THEMES["light"]["fail"] if x.get("level") == "bad" else AMBER) if theme != "bw" else "0",
+                 indent="    ")
+    if v.get("notices"):
+        fl.gap(0.006)
+    if sec["checks"] and v.get("summary"):
+        fl.table(v["summary"], theme)
+    if v.get("pageNote"):
+        fl.lines([v["pageNote"]], 8, color="0.3")
+    if sec["readings"] and (v.get("cards") or {}).get("rows"):
+        fl.table(v["cards"], theme)
+    if sec["readings"] and v.get("missing"):
+        fl.lines(v["missing"], 8)
+        fl.gap(0.006)
+    if sec["checks"] and not v.get("summary") and v.get("checksLine"):
+        fl.lines([v["checksLine"]], 8.5, weight="bold", keep=2)
+        fl.lines(v.get("checks") or [], 7.8, indent="      ")
+        fl.gap(0.008)
     drawn = list(tones["draw"]) if tones else []
-    first = drawn[0] if drawn else None              # the tone every graph of the run is drawn at (one per tone: more)
-    if sec["graph"]:
-        _graph(book, fig, [0.1, y - 0.375, 0.85, 0.325], m, r, s, views[0], theme, notes, first)
-        y -= 0.42
-        if tones and tones.get("others"):          # the other tones' figures, a line each, under the graph
-            lines = [ln for o in ["The other tones, not drawn:"] + tones["others"] for ln in _wrap(o, width, 8, indent="   ")]
-            y = _put(fig, LEFT, y + 0.02, lines, 8) + _line_h(8) - 0.02
-    # what goes under the readings, at the foot of the page: the checks and the settings, wrapped
-    chk = _check_lines(r, sec["readings"], rec.get("appVersion")) if sec["checks"] else []
-    chk_lines = [ln for t in chk for ln in _wrap(t, width, 8, indent="   ")]
-    foot = _wrap(_settings_text(rec, m), width, 7) if sec["settings"] else []
-    below = (0.03 + _line_h(8) * len(chk_lines) if chk_lines else 0.0) + (0.01 + _line_h(7) * len(foot) if foot else 0.0)
-    rest = []
-    on_page = BOTTOM + below < y - 0.15                # room for them at the foot of this page, under some readings
-    if sec["readings"]:
-        # a digital run's generic result: app.dacviews' sections, before anything analogue reads it
-        rows = _dac_rows(r) if plots.is_generic(r) else readings_rows(m, r, s.get(m))
-        if m == "xtalk" and plots.is_generic(r):     # (each crosstalk reading is the channel that heard it)
-            rows = [["Crosstalk readings: L is R→L (heard on L), R is L→R (heard on R)"]] + rows
-        y -= 0.01
-        _reading_head(fig, y)
-        y, rest = _reading_rows_drawn(fig, y, rows, BOTTOM + below if on_page else BOTTOM)
-
-    def foot_block(f, yy):
-        if chk_lines:
-            yy = _put(f, LEFT, yy - 0.03 + _line_h(8), chk_lines, 8)
-        if foot:
-            yy = max(yy - 0.01, BOTTOM + _line_h(7) * len(foot))       # the settings at the foot of the page
-            _put(f, LEFT, yy, foot, 7)
-
-    def cont_page(title):
-        f = plt.figure(figsize=(PAGE_W, PAGE_H))
-        return f, _put(f, LEFT, 0.95, _wrap(title, width, 14, "bold"), 14, weight="bold") + _line_h(14) - 0.03
-    if (chk_lines or foot) and on_page:
-        foot_block(fig, y)
-    pending = bool(chk_lines or foot) and not on_page      # no room under the first readings: they go after the last
-    name = f"{head}  ·  {rec['id']}: more readings"
-    while rest:                                        # readings that didn't fit continue on pages of their own
-        book.save(fig)
-        fig, y = cont_page(name)
-        _reading_head(fig, y)
-        y, rest = _reading_rows_drawn(fig, y, rest, BOTTOM, fresh=True)
-        name = name if name.endswith("(continued)") else name + " (continued)"
-    if pending:
-        if y - below - 0.02 < BOTTOM:
-            book.save(fig)
-            fig, y = cont_page(f"{head}  ·  {rec['id']} (continued)")
-        foot_block(fig, y)
-    book.save(fig)
-    name = f"{head}  ·  {rec['id']}"
-    more = [(v, first) for v in views[1:]] if sec["graph"] else []
-    if sec["graph"] and len(drawn) > 1:            # every tone: the first view again at each of the others
+    first = drawn[0] if drawn else None                # the tone every graph of the run is drawn at (one per tone: more)
+    more = [(vw, first) for vw in views[1:]] if sec["graph"] else []
+    if sec["graph"] and len(drawn) > 1:                # every tone: the first view again at each of the others
         more = [(views[0], d) for d in drawn[1:]] + more
-    for k in range(0, len(more), 2):                   # further views of the run, two to a page
-        fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-        _page_title(fig, name + ": more views")
-        for j, (view, st) in enumerate(more[k:k + 2]):
-            _graph(book, fig, [0.1, 0.53 - 0.44 * j, 0.85, 0.35], m, r, s, view, theme, notes, st)
-        book.save(fig)
+    said = v["page"].w.shown if v.get("page") is not None else None
+    if sec["graph"]:
+        h = min(0.33, max(0.22, fl.y - BOTTOM - 0.06))
+        fl.graph(rec, views[0], theme, notes, first, h, said)
+        if tones and tones.get("others") and not sec["readings"]:      # (the other tones' figures: Every reading has them)
+            fl.lines(["The other tones, not drawn:"] + tones["others"], 7.8)
+    for vw, st in more:                                # the other views, two to a page
+        fl.graph(rec, vw, theme, notes, st, 0.34, said)
+    if sec["readings"] and v.get("every"):
+        fl.heading("Every reading")
+        for t in v["every"]:
+            if t.get("group") and t.get("group") != "Every reading" and t is not v["every"][0]:
+                fl.heading(t["group"], 10)
+            fl.table(t, theme)
+    if sec["checks"] and v.get("evidence"):
+        fl.heading("The checks' evidence")
+        for t in v["evidence"]:
+            fl.table(t, theme)
+    if v.get("played"):
+        fl.heading(v["played"]["title"])
+        fl.table(dict(v["played"], title=""), theme)
+    if sec["settings"]:
+        fl.heading("The record of the setup")
+        fl.table(dict(_setup_table(rec, m, v.get("page")), title=""), theme)
+    fl.save()
     if sec["harmonics"]:
-        _harmonics_page(book, rec, theme, name)
+        _harmonics_page(book, rec, theme, f"{title}  ·  {rec['id']}")
 
 
 def _harmonics_page(book, rec: dict, theme: str, name: str) -> None:
@@ -2098,15 +2448,17 @@ def _harmonics_page(book, rec: dict, theme: str, name: str) -> None:
     book.save(fig)
 
 
-def _side_by_side_pages(book, m: str, recs: List[dict]) -> None:
+def _side_by_side_pages(book, m: str, recs: List[dict], pages_of: Optional[dict] = None) -> None:
     """The newest runs of one measurement (three at most) side by side: every reading, a column a channel a run, and
-    what changed from the first to the last of them (two runs) or the spread (three). As the window's own table. Each
-    cell and name is wrapped to its column as drawn, so nothing overprints its neighbour or runs off the page."""
+    what changed from the first to the last of them (two runs) or the spread (three). As the window's own table, each
+    name and cell in the page's words (compare.shown_table, the newest run's page's). Each cell and name is wrapped to
+    its column as drawn, so nothing overprints its neighbour or runs off the page."""
     from . import compare as CP
     shown = recs[-3:]
     if len(shown) < 2:
         return
-    t = CP.table(m, shown)
+    pv = (pages_of or {}).get(shown[-1]["id"]) or {}
+    t = CP.shown_table(CP.table(m, shown), pv["page"].w if pv.get("page") is not None else None)
     rows = [r for r in t["rows"] if any(x and x != "—" for x in r["L"] + r["R"])]
     n = len(shown)
     what = "change" if t["delta"] == "difference" else "spread"
@@ -2135,7 +2487,7 @@ def _side_by_side_pages(book, m: str, recs: List[dict]) -> None:
             for i, cell in enumerate(row[chan]):
                 cells.append((ci * (n + 1) + i, _wrap(str(cell or "—"), widths[ci * (n + 1) + i], size), "normal"))
             cells.append((ci * (n + 1) + n, _wrap(str(row["delta" + chan] or "—"), widths[ci * (n + 1) + n], size, "bold"), "bold"))
-        name = _wrap(row["reading"], name_w - gap, 7)
+        name = _wrap(row.get("shown") or row["reading"], name_w - gap, 7)
         return name, cells, max([len(name)] + [len(c[1]) for c in cells])
 
     def heads(r) -> List[str]:
@@ -2176,7 +2528,7 @@ def _side_by_side_pages(book, m: str, recs: List[dict]) -> None:
         book.save(fig)
 
 
-def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
+def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optional[dict] = None) -> None:
     """The report's runs of one measurement on one chart: the newest drawn as itself, up to four before it laid on it."""
     shown = recs[-5:]
     main, earlier = shown[-1], shown[:-1][::-1]
@@ -2197,8 +2549,9 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
         try:
             view = plots.default_view(m, main["settings"])
             plots.draw(ax, m, main["results"], main["settings"], view, theme)
-            done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme,
-                                       main=main["results"])
+            # (each drawn with the external gain of its own run, never the newest's: its levels were read through its own)
+            done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"], ((r.get("settings") or {}).get(m) or {}).get("extGain"))
+                                               for r in earlier], main["settings"], view, theme, main=main["results"])
             plots.window_axes([ax])                    # each declared axis ticked as the window ticks its kind
             for r, (_, ok, why) in zip(earlier, done):
                 (drawn.append(_run_label(r) + (f" ({why})" if why else "")) if ok else left.append((_run_label(r), why)))
@@ -2228,7 +2581,8 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
     for rec in recs[::-1]:                             # every one the heading counts: the list goes on over the page
         v = rec.get("verdict")
         a = _wrap(_run_label(rec), cols[1] - cols[0] - 0.01, 8.5)
-        c = _wrap(rec["results"].get("summary", "") + ("" if v is None else ("  PASS" if v["pass"] else "  FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
+        said = ((pages_of or {}).get(rec["id"]) or {}).get("headline") or W.minus(str(rec["results"].get("summary", "")))
+        c = _wrap(said + ("" if v is None else ("  PASS" if v["pass"] else "  FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
         lines_n = max(len(a), len(c))
         if y - pitch - extra * (lines_n - 1) < BOTTOM:             # the list goes on over the page
             book.save(fig)

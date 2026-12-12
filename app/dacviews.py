@@ -1669,13 +1669,21 @@ def _csv_num(v: Any) -> str:
     return np.format_float_positional(f, trim="-")
 
 
-def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
+def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = None) -> List[List[str]]:
     """The run's CSV after its readings table: every reading at full precision (key, channel, value, unit, bound,
     reason, standing, interval, name, departures, notes, and the range beside a verified harmonic), what every AES17
     result states once (aes17_notes), every
     check, then every point of every graph; stimulus {id, name, spectrum?}: then the graph on show at that tone, its
-    spectrum's columns as drawn from the raw capture for display, or what the run kept of it, named so."""
+    spectrum's columns as drawn from the raw capture for display, or what the run kept of it, named so. view: the run's
+    page (app.runpage.page): every word in its page's words (a reading's name, reason, standing, departures and notes, a
+    series' label), its checks as the page lists them with their evidence; the procedure, key and channel stay the ids
+    a program finds a reading by, and every number is as it was."""
     from dac.meas import aes17 as A17
+    from app import present as PR
+    pg = (view or {}).get("page")
+    shown = pg.w.shown if pg is not None else (lambda t: str(t))
+    said = pg.w.said if pg is not None else (lambda t: str(t))
+    stand = (lambda wd: PR.STANDING_SAID.get(wd, wd)) if pg is not None else (lambda wd: wd)
     rows: List[List[str]] = [["readings at full precision"],
                              ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
                               "interval low", "interval high", "named", "departures", "notes", "range low",
@@ -1691,15 +1699,19 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
             # in the notes and the record
             word = A17.reading_word(r)
             rows.append([str(result.get("procedure") or ""), str(r.get("key") or ""), str(r.get("channel") or ""),
-                         label(r), word if word is not None else _csv_num(r.get("value")),
+                         shown(label(r)), word if word is not None else _csv_num(r.get("value")),
                          "" if word is not None else str(r.get("unit") or ""), str(r.get("bound") or ""),
-                         "" if not _is_dash(r) else str(r.get("reason") or NO_REASON), str(st.get("word") or ""),
-                         _csv_num(iv[0]), _csv_num(iv[1]), str(r.get("named") or ""),
-                         "; ".join(str(d) for d in r.get("departures") or ()),
-                         "; ".join(str(n) for n in r.get("notes") or ()), _csv_num(vr[0]), _csv_num(vr[1])])
-    said = aes17_notes(res)
-    if said:
-        rows += [[], ["note"]] + [[n] for n in said]
+                         "" if not _is_dash(r) else said(r.get("reason") or NO_REASON), stand(str(st.get("word") or "")),
+                         _csv_num(iv[0]), _csv_num(iv[1]), shown(r.get("named") or "") if r.get("named") else "",
+                         "; ".join(shown(d) for d in r.get("departures") or ()),
+                         "; ".join(shown(n) for n in r.get("notes") or ()), _csv_num(vr[0]), _csv_num(vr[1])])
+    notes = aes17_notes(res)
+    if notes:
+        rows += [[], ["note"]] + [[shown(n)] for n in notes]
+    if pg is not None:                                 # the checks as the run's page lists them, and their evidence
+        from app.readings import _csv_checks
+        rows += _csv_checks(view)
+        return rows + _series_rows(res, stimulus, shown)
     checks = [_json(p) for p in (_dac(res).get("paths") or [])]
     seen = {(c.get("name"), c.get("word"), c.get("detail")) for c in checks}
     for result in _results(res):
@@ -1710,23 +1722,29 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None) -> List[List[str]]:
     if checks:
         rows += [[], ["check", "word", "detail"]]
         rows += [[str(c.get("name") or ""), str(c.get("word") or ""), str(c.get("detail") or "")] for c in checks]
+    return rows + _series_rows(res, stimulus, shown)
+
+
+def _series_rows(res: dict, stimulus: Optional[dict], shown) -> List[List[str]]:
+    """Every point of every graph, a block a series (its label in the page's words), then the graph on show at one tone."""
+    rows: List[List[str]] = []
     for view, meta in _view_table(res, full=False).items():
         for s in meta.get("series") or []:
             s = _json(s)
             # a point that is a bound carries its sign beside it, as its reading does; a gap (a dash) is left empty
             bounds = s.get("bounds") if isinstance(s.get("bounds"), list) else None
-            rows += [[], ["series", str(s.get("label") or s.get("key") or ""), "view", view, "channel",
+            rows += [[], ["series", shown(s.get("label") or s.get("key") or ""), "view", view, "channel",
                           str(s.get("channel") or ""), "role", str(s.get("role") or "measured")],
                      [str(s.get("xUnit") or "x"), str(s.get("yUnit") or "y")] + (["bound"] if bounds else [])]
             rows += [[_csv_num(x), _csv_num(y)] + ([str((bounds[i] if i < len(bounds) else None) or "")]
                                                    if bounds else [])
                      for i, (x, y) in enumerate(zip(s.get("x") or [], s.get("y") or []))]
     if stimulus:
-        rows += _tone_rows(res, stimulus)
+        rows += _tone_rows(res, stimulus, shown)
     return rows
 
 
-def _tone_rows(res: dict, stimulus: dict) -> List[List[str]]:
+def _tone_rows(res: dict, stimulus: dict, shown=str) -> List[List[str]]:
     """The spectrum on show at one tone: its columns (each column's centre, loudest and power-mean bin, per channel),
     drawn from the raw capture for display, never a reading; or, where the raw capture is gone, the tone's kept series,
     the remainder floor and fitted lines, said so."""
@@ -1753,7 +1771,7 @@ def _tone_rows(res: dict, stimulus: dict) -> List[List[str]]:
         s = _json(s)
         if not of_part(s.get("key"), stimulus.get("id"), codes):
             continue
-        out += [["series", str(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
+        out += [["series", shown(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
                 [str(s.get("xUnit") or "x"), str(s.get("yUnit") or "y")]]
         out += [[_csv_num(x), _csv_num(y)] for x, y in zip(s.get("x") or [], s.get("y") or [])]
     return out

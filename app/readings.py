@@ -1408,11 +1408,140 @@ def origin_words(rec: dict) -> str:
     return ", its ".join(str(x) for x in (o.get("project") or "another project", o.get("id")) if x)
 
 
-def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, stimulus: Optional[dict] = None) -> None:
-    """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
-    reading, then every point of its graphs at full precision; a digital run that played several tones, the spectrum
-    on show at one of them after (stimulus: dacviews.csv_rows)."""
+def view_of(m: str, rec: dict) -> Optional[dict]:
+    """A run's page as the window draws it (app.runpage.page) from its own record alone, for a CSV written without the
+    program's state beside it (the report and the window's CSV give theirs, Controller.present_of); None where its
+    page is built on no presentation."""
+    from . import present as PR
+    from . import runpage as RPG
+    if m not in PR.PAGES or not isinstance(rec.get("results"), dict):
+        return None
+    got = {k: rec.get(k) for k in ("results", "verdict", "settings", "appVersion", "name", "note")}
+    got["runId"] = rec.get("id")
+    pres = PR.present(m, got, rec.get("_mode") or "as measured", ((rec.get("settings") or {}).get("limits")))
+    return RPG.page(m, rec, pres) if pres is not None else None
+
+
+CSV_READINGS_HEAD = ["reading", "L", "R", "how it stands", "table"]
+CSV_CHECKS_HEAD = ["check", "word", "detail", "at"]
+
+
+def _csv_cells(row: list, n: int) -> list:
+    """A table's row as CSV cells: a cell across several columns written once, in the first of them, the others left
+    empty (a figure of both channels under L, as before); a line across the table, its first cell."""
+    from . import runpage as RPG
+    out: list = []
+    for c in row:
+        out.append(RPG.text(c))
+        if isinstance(c, dict):
+            out += [""] * (int(c.get("span") or 1) - 1)
+    return out + [""] * max(0, n - len(out))
+
+
+def every_rows(view: dict) -> List[List[str]]:
+    """The readings table of a run's CSV: "Every reading" as the window opens it, one record a row: [reading, L, R,
+    how it stands, table] (a figure of both channels under L, R empty; what is said once of many readings a row of its
+    own; a crosstalk reading of a DAC by the channel that heard it, as the line above the table says)."""
+    rows: List[List[str]] = []
+    for t in view.get("every") or []:
+        head = t.get("head") or []
+        if t.get("kind") == "figures":
+            n = len(t.get("numeric") or [])
+            way = len(head) > 1 and head[1] == "L→R"
+            for r in t["rows"]:
+                cells = _csv_cells(r, len(head))
+                vals = cells[1:1 + n] + [""] * (2 - n) if n <= 2 else cells[1:3]
+                how = "; ".join(x for x in cells[1 + n:] if x)
+                name = cells[0] + (" (L: L→R, R: R→L)" if way else "")
+                rows.append([name, vals[0], vals[1], how, t.get("title") or ""])
+        elif t.get("kind") == "record":
+            for x in t.get("before") or []:
+                if x.endswith("readings)"):
+                    rows.append([x, "", "", "", "Applies to several readings"])
+            ways = len(head) > 1 and head[1].startswith("L→R")
+            title = t.get("title") or ""
+            for r in t["rows"]:
+                cells = _csv_cells(r, 3)
+                if ways and not isinstance(r[1] if len(r) > 1 else None, dict):
+                    cells = [cells[0], cells[2], cells[1]]              # (by the channel that heard it, as before)
+                rows.append([cells[0], cells[1], cells[2], "", title])
+    return rows
+
+
+def _csv_tables(view: dict) -> List[List[str]]:
+    """The page's own tables and a sweep's steps as the window shows them, each a block: its title, the words said once
+    above it, its head (a group over the head said in each column's head), a row a record."""
+    out: List[List[str]] = []
+    for t in view.get("every") or []:
+        if t.get("kind") not in ("steps", "table"):
+            continue
+        head = list(t.get("head") or [])
+        over: List[str] = []
+        for g in t.get("top") or []:
+            over += [str(g[0] or "")] * int(g[1] if len(g) > 1 else 1)
+        head = [(over[i] + " " + h).strip() if i < len(over) and over[i] else h for i, h in enumerate(head)]
+        out += [[], ["table", t.get("title") or ""]] + [["note", x] for x in t.get("before") or []]
+        out.append(head)
+        out += [_csv_cells(r, len(head)) for r in t.get("rows") or []]
+        out += [["note", x] for x in t.get("after") or []]
+    return out
+
+
+def _csv_checks(view: dict) -> List[List[str]]:
+    """The run's checks as the window lists them, one record a row: [check, word, detail, at] (a check made tone by
+    tone or step by step, a row each of its tones or steps), then each check's evidence, one record a row, as the
+    window opens it."""
+    pg = view.get("page")
+    if pg is None:
+        return []
+    t = pg.p.get("checkTable") or {}
+    found = {x.get("id"): x.get("found") for x in (pg.p.get("summary") or {}).get("rows") or []}
+    rows: List[List[str]] = []
+    for r in t.get("run") or []:
+        extra, why = pg.run_check_said(r)
+        detail = "; ".join(x for x in (("found " + pg.w.named(found[r["id"]])) if found.get(r.get("id")) else "", extra, why) if x)
+        rows.append([str(r.get("name") or ""), str(r.get("labelWord") or ""), detail, ""])
+    cols = {c.get("id"): str(c.get("name") or "") for c in t.get("columns") or []}
+    for r in t.get("tone") or []:
+        for k, x in (r.get("cells") or {}).items():
+            if not x:
+                continue
+            words = "" if x.get("label") == "confirmed" else str(x.get("cell") or "")
+            why = "" if x.get("label") == "confirmed" else pg.w.named(x.get("whyWords") or x.get("tip") or "")
+            rows.append([str(r.get("name") or ""), str(x.get("labelWord") or ""), "; ".join(y for y in (words, why) if y),
+                         pg.w.named(cols.get(k, k))])
+    if not rows:
+        return []
+    out: List[List[str]] = [[], list(CSV_CHECKS_HEAD)] + rows
+    for e in view.get("evidence") or []:
+        if e.get("kind") != "evidence" or not (e.get("rows") or e.get("before") or e.get("after")):
+            continue
+        title = str(e.get("title") or "")
+        title = title.split(" ", 1)[1] if title[:1] in "✓✗?○◐i–·!" and " " in title else title
+        head = list(e.get("head") or [])
+        out += [[], ["evidence", title]] + [["note", x] for x in e.get("before") or []]
+        if e.get("rows"):
+            out.append(head)
+        for r in e["rows"]:
+            cells = _csv_cells(r, len(head))
+            out.append(["", cells[0].strip()] if len(r) == 1 and not isinstance(r[0], dict) else cells)
+        out += [["note", x] for x in e.get("after") or []]
+    return out
+
+
+def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, stimulus: Optional[dict] = None,
+              view: Optional[dict] = None) -> None:
+    """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step) and its
+    notices, every reading as the window's "Every reading" gives it, the page's own tables, its checks and their
+    evidence, then every point of its graphs at full precision; a digital run that played several tones, the spectrum on
+    show at one of them after (stimulus: dacviews.csv_rows). Its words are its page's in the window (view: the run's
+    page, app.runpage.page; made from its own record where not given); its numbers as they always were."""
     r = rec["results"]
+    if view is None:
+        try:
+            view = view_of(m, rec)
+        except Exception:                              # noqa: BLE001  (a result too old for its page's presentation)
+            view = None
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["run", rec["id"], ST.TITLES[m], rec["created"]])
@@ -1445,17 +1574,26 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                            ("sample rate Hz", a.get("rate")), *digital, *analogue):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
+        for x in (view or {}).get("notices") or []:       # the run's notices, as its page says them
+            w.writerow(["notice", x["text"]])
         if generic and m == "xtalk":                  # (a DAC's crosstalk reading is the channel that heard it)
             w.writerow(["crosstalk readings", "each is the channel that heard it: L is R→L (heard on L), R is L→R (heard on R)"])
         w.writerow([])
-        w.writerow(["reading", "L", "R"])
-        w.writerows(readings_rows(m, r, g))
+        if view is not None:
+            w.writerow(CSV_READINGS_HEAD)
+            w.writerows(every_rows(view))
+            w.writerows(_csv_tables(view))
+        else:                                          # (a run its page cannot present: its readings as kept)
+            w.writerow(["reading", "L", "R"])
+            w.writerows(readings_rows(m, r, g))
+        if view is not None and not generic:
+            w.writerows(_csv_checks(view))
         w.writerow([])
         if generic:
             # what follows the readings table is app.dacviews' (every reading at full precision, the checks, every
             # point of every graph), never the analogue page's spectrum, which a generic result doesn't have
             from . import dacviews
-            w.writerows(dacviews.csv_rows(r, stimulus))
+            w.writerows(dacviews.csv_rows(r, stimulus, view))
             return
         if m in ("tvf", "tvl"):
             # an outside source: the analyzer played nothing, so nothing is known of the level at the device's input

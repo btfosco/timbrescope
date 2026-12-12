@@ -245,9 +245,25 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
             "rows": rows, "delta": None if len(recs) < 2 else "difference" if len(recs) == 2 else "spread"}
 
 
-def to_csv(t: dict) -> str:
+def shown_table(t: dict, words=None) -> dict:
+    """The table as the window's "Runs side by side" shows it (pages.js compare): each reading's name and each run's
+    cell in the page's words (words: the run on show's page's, app.shown.Words: P.named over P.public), the changes as
+    worked out. The table itself (what the API gives) is left as it is; None: as it is."""
+    if words is None:
+        return t
+    said = words.said
+    out = dict(t, rows=[dict(r, reading=said(r["reading"]), **({"shown": said(r["shown"])} if r.get("shown") else {}),
+                             L=[said(x) if x else x for x in r["L"]], R=[said(x) if x else x for x in r["R"]]) for r in t["rows"]])
+    out["runs"] = [dict(x, summary=said(x["summary"])) if x.get("summary") else x for x in t["runs"]]
+    return out
+
+
+def to_csv(t: dict, words=None) -> str:
+    """The table as a CSV: its heads as before, each reading's name and each cell in the page's words (words: as
+    shown_table); the changes as worked out."""
     import csv
     import io
+    t = shown_table(t, words)
     f = io.StringIO()
     w = csv.writer(f)
     d = {"difference": "second less first", "spread": "spread"}.get(t["delta"])
@@ -255,5 +271,5 @@ def to_csv(t: dict) -> str:
         w.writerow(["analysis", t["analysisWords"]] + [f"{r['id']}: {r['note']}" for r in t["runs"] if r.get("note")])
     w.writerow(["reading"] + [f"{r['label']} ({r['id']}) {c}" for c in "LR" for r in t["runs"]] + ([f"{d} L", f"{d} R"] if d else []))
     for row in t["rows"]:
-        w.writerow([row["reading"]] + row["L"] + row["R"] + ([row["deltaL"] or "", row["deltaR"] or ""] if d else []))
+        w.writerow([row.get("shown") or row["reading"]] + row["L"] + row["R"] + ([row["deltaL"] or "", row["deltaR"] or ""] if d else []))
     return f.getvalue()

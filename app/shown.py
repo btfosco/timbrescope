@@ -1,0 +1,231 @@
+"""The window's word passes, in the program: the words a run's page draws, made from its presentation by the rules
+app/ui/js/present.js applies when it draws them (P.public, P.plain with P.checkNames, P.checkPlain on the DAC check
+page, P.named: a part's code said as the stimulus it played), each with the person's own words set aside (P.asTyped).
+The report and the CSV write a run's words through these, so they say what the window says; tests/test_shown.py runs
+one table of the presentations' own strings through both and holds them equal.
+
+Every pattern is the window's, rule for rule, in its order, matched as JavaScript matches (\\w and \\b on ASCII)."""
+from __future__ import annotations
+
+import re
+from typing import Any, Callable, Dict, Iterable, List, Optional
+
+from . import present as PR
+
+A = re.ASCII
+SEC = PR._SEC                                      # the stored section numbers (present.STORED_SECTIONS), as the window's SEC
+SEC3 = PR._SEC3
+
+# -- P.public: present.public, then the producer's "cannot tell" in the window's word (dac.names.said_words' first rule) --
+_CANNOT = re.compile(r"\b([Cc])annot tell\b", A)
+
+
+def public(text: Any) -> str:
+    """P.public: a standard named without its clause numbers, no design reference, no check code; "cannot tell" said
+    "inconclusive"."""
+    t = PR.public(str("" if text is None else text))
+    return _CANNOT.sub(lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", t)
+
+
+# -- P.checkNames: a check kept by its code or its producer's name, said by its page name -------------------------------
+def _check_names() -> Dict[str, str]:
+    from dac import names as NM
+    out = {k: NM.FAMILIES[v][0] for k, v in NM.CHECKS.items() if v in NM.FAMILIES}
+    out["lock and switching"] = NM.FAMILIES["dsdlock"][0]
+    return out
+
+
+CHECK_NAMES = _check_names()
+_CK_KEYS = sorted(CHECK_NAMES, key=len, reverse=True)
+_CK_ANY = "(" + "|".join(re.escape(k) for k in _CK_KEYS) + ")"
+_WORDS = "(failed|inconclusive|not shown|confirmed|cannot tell|not checked)"
+
+
+def _ck_name(k: str) -> str:
+    if k in CHECK_NAMES:
+        return CHECK_NAMES[k]
+    low = next((x for x in _CK_KEYS if x.lower() == str(k).lower()), None)
+    return CHECK_NAMES[low] if low is not None else k
+
+
+_CN1 = re.compile(r"(^|[.!✗] |\| )(K\d+)((?: [^:()|]*?)?)( \([^()]*\))? " + _WORDS + r"(: )", A)
+_CN2 = re.compile(r"\bIn this run, ([^.|]*)\.", A)
+_CN3 = re.compile(r"(^|[.!✗] |\| )" + _CK_ANY + " " + _WORDS + r"(: )(?:" + _CK_ANY + ": )?", A | re.I)
+_CN4 = re.compile(r"\b(Failed|Inconclusive|Not shown|Confirmed|Cannot tell|Not checked): " + _CK_ANY + ": ", A | re.I)
+_CN5 = re.compile(r"\b" + _CK_ANY + ": " + _WORDS + r"\. " + _CK_ANY + ": ", A | re.I)
+
+
+def _run_line(m: "re.Match") -> str:
+    parts = []
+    for part in m.group(1).split("; "):
+        i = part.find(": ")
+        parts.append(part if i < 0 else part[:i + 2] + ", ".join(_ck_name(x.strip()) for x in part[i + 2:].split(", ")))
+    return "In this run, " + "; ".join(parts) + "."
+
+
+def check_names(text: Any) -> str:
+    t = str(text)
+    t = _CN1.sub(lambda m: m.group(1) + (CHECK_NAMES.get((m.group(2) + m.group(3)).strip()) or CHECK_NAMES.get(m.group(2))
+                                          or (m.group(2) + m.group(3))) + (m.group(4) or "") + " " + m.group(5) + m.group(6), t)
+    t = _CN2.sub(_run_line, t)
+    t = _CN3.sub(lambda m: m.group(1) + _ck_name(m.group(2)) + " " + m.group(3).lower() + m.group(4), t)
+    t = _CN4.sub(lambda m: m.group(1) + ": " + _ck_name(m.group(2)) + ": ", t)
+    return _CN5.sub(lambda m: _ck_name(m.group(1)) + " " + m.group(2) + ": ", t)
+
+
+# -- P.plain: a reading's label or note in a bench user's words, the standard's level codes said as what they are ------
+def _consecutive(m: "re.Match") -> str:
+    xs = [int(x) for x in m.group(0).split(", ")]
+    return f"{xs[0]} to {xs[-1]}" if all(x == xs[0] + i for i, x in enumerate(xs)) else m.group(0)
+
+
+_PLAIN: List[tuple] = [
+    (r", (?:the )?removed bins\b", ", brick-wall notch"), (r", out of band beside\b", ", wide band"), (r", beyond the band\b", ", wide band"),
+    (r"relative to an unverified input: the analyzer input's own polarity", "the analyzer input's own polarity"),
+    (r"\(?relative to an unverified input\)?", "analyzer input's polarity unverified"),
+    (r"dB re the total signal read through the same low-pass", "dB of the whole signal, through the same filter"),
+    (r"dB re the total signal through the same band", "dB of the whole signal in the same band"),
+    (r" \(a clean clock's σ here: (about [^()]*)\)", "; a clean clock's σ here: \\1"),
+    (r"\bANSI S3\.22's criteria\b", lambda m: ("The" if m.start() == 0 else "the") + " criteria of ANSI S3.22"),
+    (r"\b20-30k\b", "20 Hz – 30 kHz"), (r"\b20-80k\b", "20 Hz – 80 kHz"), (r"\b22-22k\b", "22 Hz – 22 kHz"), (r"\b10-24k\b", "10 Hz – 24 kHz"),
+    (r"\bthe At most you set, -?", lambda m: "the level you set under At most, " + ("−" if m.group(0).endswith("-") else "")),
+    (r"\bwith the At most you set at -?", lambda m: "with the level under At most at " + ("−" if m.group(0).endswith("-") else "")),
+    (r"(^|[\s(])-(\d+(?:\.\d+)?[  ](?:dB|dBV|dBu|dBFS|V|mV|Hz|kHz|%)\b)", "\\1−\\2"),
+    (r"\bhave pilots or a block check that could not tell\b", "could not be told either way by their timing tones or block check"),
+    (r"\bMaximum input level \((?:L1|by the method of AES17)\)", "Maximum usable level"), (r"\bMaximum output level \(L2\)", "Output at the maximum usable level"),
+    (r"\s*Path checked for [^.]*\.(?=\s*In this run, )", ""),
+    (r"\bpilots\b", "timing tones"), (r"\bpilot\b", "timing tone"),
+    (r"\bthe capture was not brought onto the DAC's grid\b", "the recording could not be timed against the DAC's clock"),
+    (r"\bnot brought onto the DAC's grid\b", "not timed against the DAC's clock"), (r"\bnot analysed onto the DAC's grid\b", "not analysed against the DAC's clock"),
+    (r"\bof " + SEC + r"['’]s third way\b", "of the dither check"),
+    (r"\(its characterisation, " + SEC + r", holds no such figure\)", "(its characterisation holds no such figure)"),
+    (r"\b" + SEC3 + r" allows\b", "the standard allows"), (r"\bL2 of the (L|R) channel itself", "the full-level output of the \\1 channel itself"),
+    (r"\s*\((?:AES17(?:-2020)? )?" + SEC + r"\)", ""), (r"\((?:AES17(?:-2020)? )?" + SEC + r":\s*", "("),
+    (r"(^|[\s(])(?:AES17(?:-2020)? )?" + SEC + r"'s\b", "\\1the standard's"),
+    (r"\bthe [−+-]?0(?:\.0+)?[  ]dB re L1 step\b", "the step at the maximum usable level"),
+    (r"\bthe ([−+-]?\d+(?:\.\d+)?)[  ]dB re L1 step\b", "the step \\1 dB from the maximum usable level"),
+    (r"\bat [−+-]?0(?:\.0+)?[  ]dB re L1\b", "at the maximum usable level"), (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L1\b", "the maximum usable level"),
+    (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L1\b", "\\1 dB from the maximum usable level"),
+    (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L2\b", "the full-level output"),
+    (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L2\b", "\\1 dB from the full-level output"),
+    (r"\bdB re L1\b", "dB from the maximum usable level"), (r"\bdB re L2\b", "dB from the full-level output"),
+    (r"\bre L1\b", "from the maximum usable level"), (r"\bre L2\b", "from the full-level output"),
+    (r"\brelative to L1\b", "relative to the maximum usable level"), (r"\brelative to L2\b", "relative to the full-level output"),
+    (r"\s*\(dac\.levels\.full_scale\)", ""), (r"\s*\((?:design )?" + SEC + r" S\d+\)", ""), (r"\s*\(set dac\.foldingRate for an oversampling DAC\)", ""),
+    (r"\bL2 at L1\b", "the full-level output"), (r"\s*\(L[12]\)", ""), (r"\bL1\b", "the maximum usable level"), (r"\bL2\b", "the full-level output"),
+    (r"\bthe the\b", "the"),
+    (r"\b(\d+)(?:, (\d+)){3,}\b", _consecutive),
+]
+_PLAIN_RX = [(re.compile(rx, A), put) for rx, put in _PLAIN]
+
+
+def _plain0(text: Any) -> str:
+    t = str(text)
+    for rx, put in _PLAIN_RX:
+        t = rx.sub(put, t)
+    return check_names(t)
+
+
+# -- P.checkPlain: the DAC check page's own words after the shared ones -----------------------------------------------------
+_CHECK_PLAIN = [(re.compile(rx, A), put) for rx, put in [
+    (r"\bMaximum input level \(L1\)", "Maximum usable level"), (r"\bMaximum output level \(L2\)", "Output at the maximum usable level"),
+    (r"\s*\((?:L1|L2)\)", ""), (r"\breason not recorded: ", ""), (r"\bSB D(?:\.\d+)+", "the Scarlet Book"),
+    (r"(low-pass(?: of 30 dB per octave)?) of " + SEC + r"(?![\d.]|\s?[kM]?Hz)", "\\1"),
+    (r"^L1\b", "The maximum usable level"), (r"^L2\b", "The full-level output"), (r"\bL1\b", "the maximum usable level"),
+    (r"\bL2\b", "the full-level output"), (r"\bthe the\b", "the")]]
+
+
+def _check_plain0(text: Any) -> str:
+    t = str(text)
+    for rx, put in _CHECK_PLAIN:
+        t = rx.sub(put, t)
+    return t
+
+
+# -- the person's own words set aside (P.asTyped) ------------------------------------------------------------------------
+def typed_of(xs: Iterable[Any]) -> List[str]:
+    """The words of a run a person typed or the system named that a rule could change (with a figure or a bracket),
+    each once, longest first (P.typedNow's typedOf)."""
+    out: List[str] = []
+    for x in xs:
+        if isinstance(x, str) and re.search(r"[\d()\[\]]", x) and len(x.strip()) > 1 and x.strip() not in out:
+            out.append(x.strip())
+    return sorted(out, key=len, reverse=True)
+
+
+def _as_typed(fn: Callable[[str], str], text: str, typed: Iterable[str]) -> str:
+    kept: List[str] = []
+    for x in typed:
+        if x and x in text:
+            text = text.replace(x, "" + chr(0xE100 + len(kept)) + "")
+            kept.append(x)
+    if not kept:
+        return fn(text)
+    return re.sub("([-])", lambda m: kept[ord(m.group(1)) - 0xE100], fn(text))
+
+
+class Words:
+    """A run's page's words: P.public, P.plain and P.named for one presentation (its page, its stimuli and parts, the
+    person's own words of the run set aside)."""
+
+    def __init__(self, page: str, pres: Optional[Dict[str, Any]], typed: Iterable[Any] = ()):
+        self.page = page
+        self.pres = pres or {}
+        self.typed = typed_of(list(self.pres.get("typed") or []) + list(typed))
+        ss: List[Dict[str, Any]] = []
+        for s in list(self.pres.get("stimuli") or []) + list(self.pres.get("parts") or []):
+            if s and s.get("id") and s.get("name") and not any(x.get("id") == s["id"] for x in ss):
+                ss.append(s)
+        self.codes = sorted(ss, key=lambda s: len(str(s["id"])), reverse=True) if self.pres.get("source") == "dac" else []
+        self._rx = None
+        if self.codes:
+            # (a code whose level the run's words kept with a true minus, "dsd:lvl:−30", is the same code)
+            alts = "|".join(re.sub(r"-(?=\d)", "[-−]", re.escape(str(s["id"])).replace("\\-", "-")) for s in self.codes)
+            self._rx = re.compile(r"(^|[^\w-])(" + alts + r")(?![\w-])(?![  ](?:dB[\w ]*|[kM]?Hz|[mµ]?V|%|ppm|ps)(?![\w]))", A)
+
+    def public(self, text: Any) -> str:
+        return _as_typed(public, str("" if text is None else text), self.typed)
+
+    def plain(self, text: Any) -> str:
+        return _as_typed(_plain0, str("" if text is None else text), self.typed)
+
+    def check_plain(self, text: Any) -> str:
+        return _as_typed(_check_plain0, str("" if text is None else text), self.typed)
+
+    def _named0(self, text: str) -> str:
+        t = _check_plain0(_plain0(text)) if self.page == "dac" else _plain0(text)
+        if self._rx is None:
+            return t
+        by = {str(s["id"]): str(s["name"]) for s in self.codes}
+
+        def put(m: "re.Match") -> str:
+            pre, id0 = m.group(1), m.group(2)
+            ident = id0.replace("−", "-")
+            name = by.get(ident, id0)
+            start = m.start() + len(pre)
+            if ident in PR.WORD_CODES and t.strip() != ident and not re.search(
+                    r"(?:record of|records of|around|parts?|played|at|Signal|Points of|Digest of|Level figures of|line of) $", t[:start]) \
+                    and t[start + len(ident):start + len(ident) + 1] != ":":
+                return m.group(0)
+            if len(ident) < 2 and not re.search(r"(?:record of|records of|around|Signal|Points of|Digest of|Level figures of) $", t[:start]):
+                return m.group(0)
+            k = name.find(ident, 1)
+            while k > 0:
+                if t[max(0, start - k):start].lower() == name[:k].lower():
+                    return m.group(0)
+                k = name.find(ident, k + 1)
+            return pre + name
+        return self._rx.sub(put, t)
+
+    def named(self, text: Any) -> str:
+        """P.named: the window's plain words (on the check page its own too), each part's code said as the stimulus it
+        played (a DAC run's)."""
+        return _as_typed(self._named0, str("" if text is None else text), self.typed)
+
+    def shown(self, text: Any) -> str:
+        """named(plain(public(text))): the words of a record's row, a table's cell, a check's evidence."""
+        return self.named(self.plain(self.public(text)))
+
+    def said(self, text: Any) -> str:
+        """named(public(text)): a reason, a note, a check's why."""
+        return self.named(self.public(text))

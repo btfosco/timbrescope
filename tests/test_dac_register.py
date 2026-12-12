@@ -294,24 +294,30 @@ def test_a_generic_result_s_readings_headline_and_csv_are_the_dac_views_own(tmp_
 
 
 def test_a_report_row_taller_than_a_page_goes_on_over_the_next_page():
-    """A digital run's record entry can wrap to more lines than a page holds: it is drawn as far as it fits on a page
-    of its own and goes on, marked, on the next; it never stops the report."""
+    """A digital run's record entry can wrap to more lines than a page holds: the report's table draws it as far as it
+    fits and goes on, marked "(continued)", on the next page, the table's head drawn again there; it never stops the
+    report, and every word of it is drawn once."""
     import matplotlib.pyplot as plt
     from app import report as RP
+    saved = []
+
+    class Book:
+        dry, pages = False, 0
+
+        def save(self, fig):
+            saved.append([t.get_text() for t in fig.texts])
+            plt.close(fig)
+    fl = RP._Flow(Book(), "A run")
+    fl.page("A run")
     tall = ["A record entry", "word " * 2000, ""]
-    fig = plt.figure(figsize=(RP.PAGE_W, RP.PAGE_H))
-    try:
-        y, rest = RP._reading_rows_drawn(fig, 0.9, [["Before", "1 dB", "2 dB"], tall], RP.BOTTOM)
-        assert rest == [tall]                                    # not on a page begun with others: it waits for the next
-        pages, left = 0, [tall, ["After", "3 dB", "4 dB"]]
-        while left and pages < 20:
-            pages += 1
-            y, left = RP._reading_rows_drawn(fig, 0.9, left, RP.BOTTOM, fresh=True)
-            if left and left[0][0] != "After":
-                assert left[0][0].startswith("(continued)") and len(left[0][1]) < len(tall[1])
-        assert left == [] and 2 <= pages < 20
-    finally:
-        plt.close(fig)
+    fl.table({"title": "", "head": ["Reading", "L", "R"], "rows": [["Before", "1 dB", "2 dB"], tall, ["After", "3 dB", "4 dB"]],
+              "numeric": [], "top": [], "before": [], "after": []})
+    fl.save()
+    texts = [t for p in saved for t in p]
+    assert 2 <= len(saved) < 20 and "Before" in texts and "After" in texts
+    assert any(t.startswith("(continued)") for t in texts)
+    assert sum(t.count("word") for t in texts) == 2000
+    assert all("Reading" in p for p in saved)                     # the head over the table on every page it is on
 
 
 # ---- runs over HTTP on the demo --------------------------------------------------------------------------------------

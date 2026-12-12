@@ -10317,7 +10317,7 @@ class Controller:
                 if got.get("noResults"):               # (a picture asked for: a run that kept none is analysed for it)
                     got = self.run_results(oid, "now")
                 ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
-                            got["results"]))
+                            got["results"], got.get("extGainShown")))     # (drawn with its own run's external gain)
             if stamp is True:
                 # the overlays named are the ones drawn: render_png hands the stamp their labels
                 head, name = f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}", self.session.name
@@ -11040,47 +11040,74 @@ class Controller:
                     disp = self._display(m, rid, res, out["analysis"], defer=reads)
                     if disp:
                         out["display"] = disp
-                got = out
-                if m in PR.TABLED and rid:
-                    # the external gain the run's noise is referred through: its own, as measured (its density was read
-                    # with it); today's, analysed again; the units the Display panel draws it in today's
-                    try:
-                        snap = self._display_settings(m, rid, out["analysis"]) if measured is not None else self._made_with(m)
-                        got = dict(out, **self._drawn_with(m, snap))
-                    except Exception:                  # (a record without its settings: today's units, no gain)
-                        got = dict(out, **self._drawn_with(m, {}))
-                    if m in PR.ANALOG2:
-                        # (the generator's level in the page's units, its dBr reference and THD's unit: today's Display)
-                        pg = dict(self.settings.get(m) or {})
-                        got = dict(got, page=pg, dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"), thdUnit=pg.get("thdUnit"))
-                        try:                           # (and the run's own settings: what an older record never kept)
-                            got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
-                        except (KeyError, AttributeError):
-                            pass
-                if m == "thd" and not (res or {}).get("dac"):
-                    # (Level & distortion's level card in today's Display units, as the other pages' cards: its dBr
-                    # reference and the load named beside them)
-                    pg, sess = dict(self.settings.get(m) or {}), self.settings.get("session") or {}
-                    got = dict(got, units=str(pg.get("units") or "dBV"), dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"),
-                               load=float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0)
-                if m in PR.ANALOGUE_ONLY and rid:
-                    # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
-                    # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)
-                    try:
-                        got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
-                    except (KeyError, AttributeError):
-                        pass
-                if m in PR.CHECK and rid:
-                    # (the check page: the set of path checks the run played, from its own settings, never today's)
-                    try:
-                        got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
-                    except (KeyError, AttributeError):
-                        pass
+                got = self._present_got(m, rid, out, measured is not None)
                 if rid and "extGain" in ST.SCHEMA.get(m, {}):
                     out["measuredWith"] = self._measured_with(m, rid)
                 out["_present"] = (m, got, out["analysis"], copy.deepcopy(self.settings.get("limits")))
                 self._read_said(m, rid, busy, reads, out)
             return out
+
+    def _present_got(self, m: str, rid: Optional[str], out: dict, measured: bool) -> dict:
+        """(the lock held) What a run's presentation is made from beside its result (out: results, verdict, analysis,
+        ...): what the page draws its readings with (the external gain the run was read through, today's Display
+        units, the load named) and the run's own settings where a page reads them. The window's page and the report
+        (app.report) take it from here alike, so the report says what the window says. measured: shown as measured."""
+        got = out
+        res = out.get("results")
+        if m in PR.TABLED and rid:
+            # the external gain the run's noise is referred through: its own, as measured (its density was read
+            # with it); today's, analysed again; the units the Display panel draws it in today's
+            try:
+                snap = self._display_settings(m, rid, out["analysis"]) if measured else self._made_with(m)
+                got = dict(out, **self._drawn_with(m, snap))
+            except Exception:                  # (a record without its settings: today's units, no gain)
+                got = dict(out, **self._drawn_with(m, {}))
+            if m in PR.ANALOG2:
+                # (the generator's level in the page's units, its dBr reference and THD's unit: today's Display)
+                pg = dict(self.settings.get(m) or {})
+                got = dict(got, page=pg, dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"), thdUnit=pg.get("thdUnit"))
+                try:                           # (and the run's own settings: what an older record never kept)
+                    got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
+                except (KeyError, AttributeError):
+                    pass
+        if m == "thd" and not (res or {}).get("dac"):
+            # (Level & distortion's level card in today's Display units, as the other pages' cards: its dBr
+            # reference and the load named beside them)
+            pg, sess = dict(self.settings.get(m) or {}), self.settings.get("session") or {}
+            got = dict(got, units=str(pg.get("units") or "dBV"), dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"),
+                       load=float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0)
+        if m in PR.ANALOGUE_ONLY and rid:
+            # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
+            # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)
+            try:
+                got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
+            except (KeyError, AttributeError):
+                pass
+        if m in PR.CHECK and rid:
+            # (the check page: the set of path checks the run played, from its own settings, never today's)
+            try:
+                got = dict(got, settings=self.session.run_record(rid).get("settings") or {})
+            except (KeyError, AttributeError):
+                pass
+        return got
+
+    def present_of(self, rec: dict, mode: str = "as measured", limits: Optional[dict] = None) -> Optional[dict]:
+        """A run's presentation as its page draws it (the report's and the CSV's words): rec a run record with the results
+        and verdict it is given with, mode "as measured" or "analysed again", limits those it is graded with (today's
+        where None). Made from what _present_got takes under the lock, with it released; None for a page not built on
+        a presentation or a record with no results (a presentation that fails raises, for the caller to say so)."""
+        m, rid = rec.get("meas"), rec.get("id")
+        if m not in PR.PAGES or not isinstance(rec.get("results"), dict):
+            return None
+        with self.lock:
+            out = {"measurement": m, "runId": rid, "created": rec.get("created"), "appVersion": rec.get("appVersion"),
+                   "results": rec["results"], "verdict": rec.get("verdict"), "analysis": mode}
+            try:
+                got = self._present_got(m, rid, out, mode == "as measured")
+            except Exception:                          # noqa: BLE001  (a run not in the open project: its own record alone)
+                got = dict(out, settings=rec.get("settings") or {})
+            lim = copy.deepcopy(self.settings.get("limits") if limits is None else limits)
+        return PR.present(m, got, mode, lim)
 
     def _read_said(self, m: str, rid: Optional[str], busy, reads: Optional[list], out: dict) -> dict:
         """(the lock held) What a page's results carry of the reads of its run's recording: `reading`, those at work
@@ -11493,6 +11520,7 @@ class Controller:
             rec["analysis"] = as_measured_words(rec.get("created"))
             if analysis == "now":
                 settings = self._analysis_settings(rec["meas"], rid)
+        mode = "as measured"
         if analysis == "now":
             try:
                 got = self.run_results(rid, own_settings=True)
@@ -11501,10 +11529,19 @@ class Controller:
                                                            "written. Ask again for the project open now.")
                 rec.update(results=got["results"], verdict=got["verdict"], settings=got.get("_settings") or settings,
                            analysis=as_now_words(_dt.datetime.now()))
+                mode = "analysed again"
             except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
                 if e.code == "project_changed":
                     raise
                 rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+        rec["_mode"] = mode
+        view = None
+        try:                                           # its words its page's in the window (app.runpage)
+            from . import runpage as RPG
+            pres = self.present_of(rec, mode, None if analysis == "now" else (rec.get("settings") or {}).get("limits"))
+            view = RPG.page(rec["meas"], rec, pres) if pres is not None else None
+        except Exception:                              # noqa: BLE001  (a record its page cannot present: its readings as kept)
+            view = None
         with self.lock:
             q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
             entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
@@ -11512,7 +11549,7 @@ class Controller:
             p = Path(d) / f"{rid}.csv"
             stim = self.picture_stimulus(rec["meas"], rid, rec.get("results"), stimulus,
                                          "as measured" if analysis == "measured" else "analysed again", fitted) if stimulus else None
-            write_csv(p, rec["meas"], rec, entry, stim)
+            write_csv(p, rec["meas"], rec, entry, stim, view=view)
             return p.read_text(encoding="utf-8")
 
     def run_results(self, rid: str, analysis: str = "now", own_settings: bool = False) -> dict:
@@ -12486,6 +12523,21 @@ class Controller:
         t["analysis"], t["analysisWords"], t["differs"] = analysis, words, differs
         return t
 
+    def compare_words(self, m: str, t: dict):
+        """The words "Runs side by side" says the table in (pages.js compare): the page's (app.shown.Words) of the run on
+        show where its page is built on a presentation, else the newest of the table's runs; None where neither is (the
+        table's words then as they are)."""
+        from . import shown as SH
+        if m not in PR.PAGES:
+            return None
+        rid = self.current.get(m) or ((t.get("runs") or [{}])[-1]).get("id")
+        try:
+            rec = self.run_record(rid)
+            pres = self.present_of(rec, "as measured", (rec.get("settings") or {}).get("limits"))
+        except Exception:                              # noqa: BLE001  (a run its page cannot present: the words as they are)
+            return None
+        return SH.Words(m, pres, [rec.get("name"), rec.get("note")]) if pres else None
+
     def save_compare(self, m: str, run_ids: Optional[List[str]] = None, analysis: str = "now") -> dict:
         """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}. analysis as compare's;
         the CSV's first line says which."""
@@ -12495,7 +12547,7 @@ class Controller:
             sess = self._need_project("save runs side by side")
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
             where = sess.reports_dir() / f"compare_{m}_{stamp}.csv"
-            where.write_text(CP.to_csv(t), encoding="utf-8")
+            where.write_text(CP.to_csv(t, self.compare_words(m, t)), encoding="utf-8")
             self._log("report", f"Runs side by side saved: {ST.TITLES[m]}, {', '.join(r['id'] for r in t['runs'])} · reports/{where.name}")
             return {"path": str(where), "name": f"reports/{where.name}", "rows": len(t["rows"]), "runs": [r["id"] for r in t["runs"]],
                     "analysis": t["analysis"]}

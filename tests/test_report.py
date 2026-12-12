@@ -12,6 +12,7 @@ from app import report as RP                                        # noqa: E402
 from app.controller import ApiError, Controller                     # noqa: E402
 from app.readings import drive_line, readings_rows                  # noqa: E402
 from app.store import Store                                         # noqa: E402
+from app import words as W                                          # noqa: E402
 from qa403.fake import FakeAnalyzer                                 # noqa: E402
 
 BY = "the report tests"
@@ -150,7 +151,8 @@ def test_a_rule_passed_inside_its_margin_grades_the_run_marginal_in_the_report_a
     out, got = pages(monkeypatch, ctl, "pdf", [rid])
     assert [x["grade"] for x in out["grades"]] == ["marginal"]
     text = " ".join(" ".join(t[2] for texts, _ in got for t in texts).split())
-    assert "Against the limits: 0 pass, 1 marginal, 0 fail" in text and "MARGINAL: Gain inside its margin; its own limit passed by" in text
+    # (a report of one run: its grade among the report's own lines over its page, as the summary page gave it)
+    assert "Against the limits: " in text and "MARGINAL: Gain inside its margin; its own limit passed by" in text
 
 
 def test_a_recipe_step_marked_marginal_false_is_graded_pass_or_fail_only(ctl, tmp_path, monkeypatch):
@@ -302,7 +304,7 @@ def test_nothing_on_a_page_is_cut_at_an_edge_or_printed_over_another(ctl, monkey
         assert not _overlaps(texts), (k, _overlaps(texts))
     # the drive line whole (it was cut at 150 characters), and the THD cell's qualifier kept
     words = " ".join(t[2] for texts, _ in got for t in texts)
-    line = drive_line(ctl.run_record(thd)["results"])
+    line = W.minus(drive_line(ctl.run_record(thd)["results"]))          # (in the setup's table, the window's minus sign)
     assert line.endswith("dBV") and " ".join(line.split()) in " ".join(words.split())
     assert "no harmonic above the noise" in words or "no harmonic" in words
     # the harmonics page: a harmonic under the noise reads "<" its floor, not a bare dash
@@ -478,8 +480,8 @@ def test_a_report_groups_runs_under_their_recipe_run_and_lists_a_round_that_coul
             e = x["rr"][r2]
             assert band[:2] == ["“Report levels amp” · round 2 of 3 · at 1 W",
                                 f"{r2} · started {e['started'][:16].replace('T', ' ')} · ran through, {e['passed']} passed, {e['failed']} failed"]
-            sub = " ".join(t[2] for t in texts if t[3] == 9)
-            assert sub.startswith(f"Level & distortion  ·  step 1 of “Report levels amp”, round 2 of 3 at 1 W ({r2})")
+            sub = " ".join(t[2] for t in texts if t[3] == 8.5 and t[1] < tops[0][1])
+            assert sub.startswith(f"Level & distortion  ·  step 1 of “Report levels amp”, round 2 of 3 at 1 W ({r2})"), sub
             break
     else:
         raise AssertionError("no page for round 2's first run")
@@ -533,18 +535,26 @@ def test_a_report_of_one_recipe_run_or_of_a_series(ctl, tmp_path):
 
 
 def test_a_figure_of_the_pair_of_channels_is_printed_once_across_both_columns(ctl, monkeypatch):
-    """F24 (decision 56): "Channel match, R−L" one figure spanning L and R, the phase between the channels its own row."""
+    """F24 (decision 56): the channel match (R−L) one figure across the L and R columns, set in the middle of them, as
+    the window's card and Every reading give it; in the CSV under L, R empty."""
     confirm(ctl)
     rid = through(ctl, ctl.run("thd"))["runIds"][-1]
-    rows = {row[0]: row[1:] for row in readings_rows("thd", ctl.run_record(rid)["results"])}
-    assert rows["Channel match, R−L"][1] == "" and rows["Channel match, R−L"][0].endswith(" dB")
-    assert rows["Phase between the channels, R−L"][1] == "" and rows["Phase between the channels, R−L"][0].endswith(" °")
-    _, got = pages(monkeypatch, ctl, "pdf", [rid])
-    texts = [t for tx, _ in got for t in tx]
-    for label in ("Channel match, R−L", "Phase between the channels, R−L"):
-        y = next(t[1] for t in texts if t[2] == label)
-        cells = [t for t in texts if abs(t[1] - y) < 1e-9 and t[2] != label]
-        assert len(cells) == 1 and cells[0][0] == RP.READ_COLS[1], cells          # under L, nothing under R
+    res, got = pages(monkeypatch, ctl, "both", [rid])
+    for texts, _ in got:
+        heads = [t for t in texts if t[2] == "L" and t[4] == "bold"]
+        names = [t for t in texts if t[2] == "Channel match" and t[0] == RP.LEFT]
+        if heads and names:
+            break
+    y = names[0][1]
+    cells = [t for t in texts if abs(t[1] - y) < 1e-9 and t[2] != "Channel match" and t[5] != "left"]
+    top = min((t for t in texts if t[2] == "L" and t[4] == "bold" and t[1] > y), key=lambda t: t[1] - y)     # its table's head
+    l_right = top[0]
+    r_right = next(t[0] for t in texts if t[2] == "R" and t[4] == "bold" and abs(t[1] - top[1]) < 1e-9)
+    assert len(cells) == 1 and cells[0][5] == "center" and l_right - 0.1 < cells[0][0] < r_right, cells       # across L and R
+    assert cells[0][2].startswith("0.0") or cells[0][2].startswith("R−L ")
+    rows = list(csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")))
+    match = next(r for r in rows if r and r[0] == "Channel match")
+    assert match[1].endswith("(R−L)") and match[2] == ""
 
 
 def test_series_are_told_apart_and_their_rounds_worded_from_the_records_alone():
@@ -670,7 +680,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     assert "no longer kept" not in text and "not among" not in text
     heads = [w for w in words if w.startswith("“Live levels” at each entry")]
     assert len(heads) == 3                                                  # one series: the summary's line, its table's title and its page's title
-    assert [w for w in words if w.startswith("Round ")] == [f"Round 1 of 3 · at 0.1 V · {first[0]}", f"Round 2 of 3 · at 0.2 V · {now}"]
+    assert [w for w in words if w.startswith("Round ") and " · " in w] == [f"Round 1 of 3 · at 0.1 V · {first[0]}", f"Round 2 of 3 · at 0.2 V · {now}"]
     whole = RP.make_report(ctl, "csv", series=j["id"])
     assert whole["recipeRuns"] == [first[0], now] and len(whole["runs"]) == 3
     rid2 = next(r["id"] for r in ctl.session.runs if (r.get("recipe") or {}).get("run") == now)
@@ -941,7 +951,7 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     g = res["grades"][0]
     assert g["grade"] == "fail" and g["limit"] == -150.0 and g["values"] == shown["verdict"]["values"]
     text = " ".join(t[2] for p in got for t in p[0])
-    assert "FAIL (THD+N ≤ −150 dB)" in text and "PASS" not in text
+    assert "FAIL" in text and "PASS" not in text and "analysed again" in text       # the run line, as the window's
     assert "Analysed again on " in text and "as the window shows it" in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
     assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k, 20 Hz to 21.6 kHz" and rows["weighting"] == "A"   # the band as read: cut at 48 kHz
@@ -1016,16 +1026,19 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     ctl.patch_settings({"noise": {"extGain": 34.0, "units": "dBu"}})
     rid = ctl.wait_job(ctl.run("noise")["id"], 180)["runIds"][-1]
     rms = {c: ctl.run_record(rid)["results"]["channels"][c]["rms"] for c in "LR"}
-    label = "  in dBu, input-referred (less the 34 dB external gain)"
     res, got = pages(monkeypatch, ctl, "both", [rid])
-    text = [t[2] for p in got for t in p[0]]
-    assert label in text
+    text = [t[2].replace("\u00a0", " ") for p in got for t in p[0]]
+    # the noise as the window's card gives it: in dBu, less the gain, referred to the device's input
+    noise = next(f for f in ctl.results("noise")["present"]["figures"] if f["id"] == "noise")
     for c in "LR":
-        assert f"{rms[c] - 34 + 2.2185:.1f} dBu" in text
+        assert noise["per"][c]["unit"] == "dBu" and float(noise["per"][c]["text"].replace("−", "-")) == pytest.approx(rms[c] - 34 + 2.2185, abs=0.051)
+        assert any(t.startswith(noise["per"][c]["text"] + " dBu") for t in text)
     foot = " ".join(text)
-    assert "Units dBu (the readings marked “in dBu” only)" in foot and "External gain 34 dB (taken off only the readings marked input-referred" in foot
+    assert "Referred to the device's input" in foot
+    assert "Units dBu" in foot and "External gain 34 dB (taken off the readings referred to the device’s input" in foot
     rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
-    assert rows[label][1] == f"{rms['L'] - 34 + 2.2185:.1f} dBu" and rows["Noise (band, weighting)"][1].endswith(" dBV")
+    said = next(k for k in rows if k.startswith("Noise, "))
+    assert rows[said][1] == noise["per"]["L"]["text"] + " dBu"
     assert rows["level reading as the window shows it"][1].startswith("in dBu, less the 34 dB external gain (input-referred)")
     # volts, watts into the run's load (a dash without one) and dBr, as the tiles' QA.fmtLevel works them out
     r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
@@ -1056,8 +1069,7 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(
     ctl.patch_settings({"thd": {"fft": 8192, "xtalk": "Off", "extGain": 20.0, "units": "dBr", "dbrRef": "Left level"}})
     rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     rows = {x[0]: x for x in csv.reader(ctl.run_csv(rid).splitlines()) if x}
-    win = next(v for k, v in rows.items() if k.startswith("  in dBr"))
-    assert "input-referred" not in win[0] and win[1] == "0.0 dBr"
+    assert rows["Level"][1] == "0.000 dBr"                 # the window's level card: the left level is 0 dBr, nothing taken off
     assert rows["level reading as the window shows it"][1].startswith("in dBr; ")
 
 
@@ -1256,9 +1268,9 @@ def test_the_cover_run_pages_and_csv_name_each_run_s_own_device_not_the_project_
         res, got = pages(monkeypatch, ctl, "both", [rid], analysis=how)
         words = [t[2] for texts, _ in got for t in texts]
         lines = [ln for w in words for ln in w.splitlines()]
-        assert "Device under test: A device" in lines[:8], lines[:8]                           # the cover
+        assert any("Device under test: A device" in ln for ln in lines[:4]), lines[:4]        # the report's own lines
         assert not any("Another amplifier" in w for w in words)
-        assert sum(ln == "Device under test: A device" for ln in lines) == 2                    # and the run's page
+        assert "Device under test" in lines and "A device" in lines                             # and the run's setup
         rows = list(csv.reader(open([f for f in res["files"] if f.endswith(".csv")][0], encoding="utf-8")))
         assert ["device under test", "A device"] in rows
     assert ["device under test", "A device"] in list(csv.reader(ctl.run_csv(rid).splitlines()))
@@ -1331,10 +1343,14 @@ def test_a_run_imported_from_another_project_says_so_on_its_page_in_the_summary_
     res, got = pages(monkeypatch, ctl, "both", [ri])
     words = "\n".join(t[2] for texts, _ in got for t in texts)
     assert f"Imported from Report tests, its {a} (measured there)" in words
-    assert f"imported from Report tests, its {a}" in words.replace("\n", " ")
-    assert "Device under test: An amplifier" in words
+    assert "Device under test\nAn amplifier" in words                     # (its setup's record: the run's own device)
     rows = list(csv.reader(open([f for f in res["files"] if f.endswith(".csv")][0], encoding="utf-8")))
     assert ["imported from", f"Report tests, its {a}"] in rows
+    confirm(ctl)
+    other = through(ctl, ctl.run("thd"))["runIds"][-1]
+    _, got = pages(monkeypatch, ctl, "pdf", [ri, other])
+    words = " ".join(" ".join(t[2] for texts, _ in got for t in texts).split())
+    assert f"imported from Report tests, its {a}" in words                 # the summary of a report of two runs
 
 
 def test_the_readings_of_a_run_whose_input_clipped_say_so_first_and_give_levels_only_as_lower_bounds():

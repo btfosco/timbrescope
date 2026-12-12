@@ -796,7 +796,6 @@ def test_csv_rows_parse_as_csv_at_full_precision(real, hand):
 
 def test_report_section_has_the_blocks_report_lays_out(real, hand):
     pytest.importorskip("matplotlib")
-    import matplotlib.pyplot as plt
     from app import report as RP
     for gres, results in (real, hand):
         blocks = V.report_section(gres)
@@ -807,17 +806,11 @@ def test_report_section_has_the_blocks_report_lays_out(real, hand):
         titles = [b["title"] for b in blocks]
         assert titles[0] == "Headline readings" and titles[-1] == "The record (11.1)"
         assert "Path checks (section 6)" in titles
-        # report.py's own layout of readings rows takes them as they are
-        fig = plt.figure(figsize=(RP.PAGE_W, RP.PAGE_H))
-        try:
-            for b in blocks:
-                for row in b["rows"]:
-                    names, lv, rv, span = RP._reading_lines(row)
-                    assert names and lv and span == (row[2] == "")
-                y, rest = RP._reading_rows_drawn(fig, 0.95, b["rows"][:5], 0.05)
-                assert not rest
-        finally:
-            plt.close(fig)
+        # the report's aligned tables lay any such rows out within the page (app.report._table_layout)
+        width = RP.RIGHT - RP.LEFT
+        for b in blocks:
+            lay = RP._table_layout([b["title"], "L", "R"], b["rows"][:20], set(), width)
+            assert min(lay["widths"]) > 0 and sum(lay["widths"]) <= width - 2 * RP.TABLE_GAP + 1e-9, (b["title"], lay)
     blocks = V.report_section(real[0])
     thdn = next(b for b in blocks if b["title"].startswith("THD+N"))
     # band, weighting, detector, notch and reference of the dB travel in the notes [design 11.1]

@@ -695,7 +695,7 @@ class Handler(BaseHTTPRequestHandler):
         with self._form():
             t = self.ctl.compare(m, ids or None, self.query.get("analysis") or "now")
         if self.query.get("format") == "csv":
-            self._send(200, CP.to_csv(t).encode("utf-8"), "text/csv; charset=utf-8")
+            self._send(200, CP.to_csv(t, self.ctl.compare_words(m, t)).encode("utf-8"), "text/csv; charset=utf-8")
         else:
             self._json(200, t)
 
