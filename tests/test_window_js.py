@@ -496,12 +496,13 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     assert "couldn’t be read" in ans["tiles"] and "being read…" not in ans["tiles"] and "not run" not in ans["tiles"]
 
 
-def test_a_page_that_only_listens_says_in_the_title_bar_what_it_listens_for_and_names_no_output(app):
-    """The path line of a page whose outputs stay silent (the state's dac.silent) says what the next run listens for, as
-    the hookup sheet does, not only that nothing plays; and it names no OUT terminal."""
+def test_a_page_that_only_listens_says_in_the_next_run_s_path_what_it_listens_for_and_names_no_output(app):
+    """The next run's path (the settings column's first box) on a page whose outputs stay silent (the state's dac.silent)
+    says what the next run listens for, as the hookup sheet does, not only that nothing plays; and it names no OUT
+    terminal."""
     c, ctl, tmp = app
     c.set(tvf={"source": "Outside source", "listen": 60}, pop={"duration": 3}, trend={"signal": "Listen"})
-    body = ("var out = {}; ['tvf', 'pop', 'trend', 'noise'].forEach(function (m) { QA.S.server.view.page = m; out[m] = QA.pages.titlebar(); });"
+    body = ("var out = {}; ['tvf', 'pop', 'trend', 'noise'].forEach(function (m) { QA.S.server.view.page = m; out[m] = QA.pages.nextRun(m); });"
             " return out;")
     ans = {k: html.unescape(v) for k, v in run(tmp, c, ctl, body).items()}
     assert "Nothing played: it listens for up to 60.0 s to the tones an outside source plays" in ans["tvf"], ans["tvf"]

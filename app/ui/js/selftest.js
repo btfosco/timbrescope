@@ -999,7 +999,7 @@
       await nav('thd');
       const lv = QA.settings().thd.level;
       await until('the level’s note names what the analyzer plays', () => /the analyzer plays [+−-]?[\d.]+ dBV into the 40 dB attenuator/.test($('#panels').textContent));
-      await until('the next-run line goes through it', () => /a 40 dB attenuator/.test($('.chain').textContent));
+      await until('the next run’s path goes through it', () => /a 40 dB attenuator/.test($('#panels .next-run').textContent));
       await type('input[data-set="thd.level"]', '-30');
       await until('−30 dBV at the device', () => QA.settings().thd.level === -30);
       const before = QA.S.server.job ? QA.S.server.job.id : null;

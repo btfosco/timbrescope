@@ -2747,10 +2747,10 @@
    ]
   },
   "chain": {
-   "title": "The signal’s path, in a line",
+   "title": "Next run: the signal’s path",
    "paras": [
-    "Under a measurement’s title: what the next run will play, out of which outputs and how they are wired, through what (cables, the device named, its load), into which inputs on what range, and how it is read (block size, window, band, weighting). It is the page’s settings read as a sentence, left to right, so that one glance says whether the page is set for what is on the bench.",
-    "The line above it describes this run; this one describes the next run. Where they differ, the settings column says which settings changed: its first line counts them, and each changed row gives both values."
+    "At the head of a measurement’s settings column, a row for each part of the path the next run will take: what plays (for a DAC, who plays the test files and in what format), out of which outputs and how they are wired, through what (cables, the device named, its load), into which inputs on what range, and how it is read (block size, window, band, weighting; for a DAC, the capture rate and how long each reading lasts). It is the page’s settings read in order, so that one glance says whether the page is set for what is on the bench.",
+    "The line under the page’s title describes this run; this box describes the next run. Where they differ, the card under the box counts the settings that changed, and each changed row gives both values."
    ]
   },
   "undo": {

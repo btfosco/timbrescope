@@ -820,9 +820,16 @@ window.QA = (() => {
     box.innerHTML = html;
     if (!box.querySelector || !el.querySelector) return;
     const key = (r) => { const x = r.querySelector('[data-set]'); return x ? x.getAttribute('data-set') : null; };
+    // (the next run's path, first in the column, follows too: it holds no field)
+    const path = el.querySelector('.next-run'), pathNext = box.querySelector('.next-run');
+    if (path && pathNext && path.outerHTML !== pathNext.outerHTML) path.outerHTML = pathNext.outerHTML;
     const card = el.querySelector('.chg-box'), next = box.querySelector('.chg-box');
     if (card && !card.contains(active)) { if (next) card.outerHTML = next.outerHTML; else card.remove(); }
-    else if (!card && next && el.firstElementChild) el.insertBefore(next, el.firstElementChild.nextSibling && el.firstElementChild.className !== 'chg-box' && !el.firstElementChild.textContent.trim() ? el.firstElementChild.nextSibling : el.firstElementChild);
+    else if (!card && next && el.firstElementChild) {
+      // (under the next run's path where the column has it; else first, after the tour's badge where it is drawn)
+      const lead = el.querySelector('.next-run');
+      el.insertBefore(next, lead ? lead.nextSibling : el.firstElementChild.nextSibling && el.firstElementChild.className !== 'chg-box' && !el.firstElementChild.textContent.trim() ? el.firstElementChild.nextSibling : el.firstElementChild);
+    }
     const fresh = {};
     box.querySelectorAll('.row').forEach((r) => { const k = key(r); if (k && !(k in fresh)) fresh[k] = r; });
     el.querySelectorAll('.row').forEach((r) => { const k = key(r); if (k && fresh[k] && !r.contains(active) && r.outerHTML !== fresh[k].outerHTML) r.outerHTML = fresh[k].outerHTML; });

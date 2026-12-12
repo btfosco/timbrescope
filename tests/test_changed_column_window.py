@@ -31,7 +31,8 @@ def text(html):
 
 
 def top(html):
-    """The column's first block (the line and the rows of changes it has no row for), or None."""
+    """The column's first block after the next run's path (the line and the rows of changes it has no row for), or None."""
+    html = re.sub(r'^<div class="next-run".*?</ol></div>', "", html, count=1, flags=re.S)
     return re.split(r'<div class="panel[ "]|<details ', html, maxsplit=1)[0] if html.startswith('<div class="chg-box"') else None
 
 
@@ -50,7 +51,9 @@ def test_no_page_has_a_note_about_changes_in_its_title_and_each_column_counts_th
         t, col = ans[p]["title"], ans[p]["panels"]
         assert 'class="note amber' not in t and 'class="note blue' not in t and 'data-act="revert' not in t, p
         assert "Changed since:" not in t and "Applied:" not in t, p
-        assert col.startswith('<div class="chg-box"'), p                 # the first thing in the column
+        # the first thing in the column after the next run's path (every measurement page has one here, the title has none)
+        assert col.startswith('<div class="next-run"') and 'class="next-run"' not in t, p
+        assert top(col) is not None, p
         assert "1 setting changed since this run" in text(top(col)), p
         assert col.count('data-chg="path.extL"') + col.count('data-chg-top="path.extL"') == 1, p
         assert 'data-act="revert-one" data-g="path" data-k="extL"' in col, p
@@ -232,7 +235,7 @@ def test_a_live_view_held_after_a_stop_is_what_the_changes_are_against(app):
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
     assert text(top(col)).startswith("2 settings changed since live stopped") and "this run" not in col.lower()
     assert "When it stopped 1000 Hz → next run 2000 Hz" in text(col) and 'data-tip="Put back 1000 Hz, as the live view had it"' in col
-    assert col.count(">Next run<") == 2 and ">Applied<" not in col
+    assert col.count(">Next run</span>") == 2 and ">Applied<" not in col
 
 
 def test_a_page_not_read_on_a_dac_project_counts_its_changes_on_the_line_that_folds_it(app):

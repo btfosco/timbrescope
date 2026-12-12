@@ -134,6 +134,7 @@ main { container: page / inline-size; }
 #app.arr-C main.meas #panels .panel { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .panel.folded { flex-basis: auto; }
 #app.arr-C main.meas #panels .chg-box { flex: 0 0 300px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
+#app.arr-C main.meas #panels .next-run { flex: 0 0 316px; }
 /* The hookup drawn (pages.js QA.hookupDraw): across while its box is 700 px or wider, down below that, so its 12-unit
    words are never shown under 11 px and nothing is cut at any width; the sheet wide enough to draw it across */
 .hk-fit { container-type: inline-size; width: 100%; }
@@ -162,7 +163,15 @@ main { container: page / inline-size; }
 .guide-find input { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; padding: 0 9px; }
 .guide-find input:focus { outline: none; border-color: var(--accent); }
 .guide-hits { max-height: 300px; overflow-y: auto; }
-.chain { font-size: 12px; line-height: 1.4; color: var(--text-3); margin-top: 3px; max-width: 100%; }
+/* the next run's path at the head of the settings column: an item a row, each after the first led by an arrow in a
+   gutter of its own, so a row that wraps keeps its words clear of it */
+.next-run { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-width: 0; box-sizing: border-box; }
+.next-run-head { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text); }
+.next-run-head b { font-weight: 600; }
+.next-run-rows { list-style: none; margin: 0; padding: 0; font-size: 12px; line-height: 1.4; color: var(--text-2); }
+.next-run-rows li { position: relative; padding-left: 16px; overflow-wrap: break-word; }
+.next-run-rows .nr-arrow { position: absolute; left: 0; color: var(--text-3); }
+.next-run-rows li:first-child { padding-left: 0; }
 .nav-meas .nav-item { flex: 1 1 0; min-width: 0; }
 .nav-meas .status-tag { margin-right: 2px; }
 .undo-pair { display: inline-flex; align-items: center; gap: 2px; }
@@ -1106,8 +1115,8 @@ details.menu:not([open]) > .menu-items { display: none; }
 .compare-table .dg { overflow-wrap: anywhere; word-break: break-all; }
 
 /* -- the window at 1280 wide, a laptop's: room used before anything is hidden or made smaller --------------------------- */
-/* the page's title with Limits and Report… beside it on its own line; the run's line, its flags and the next run's line
-   across the whole width under them */
+/* the page's title with Limits and Report… beside it on its own line; the run's line and its flags across the whole
+   width under them */
 .titlebar { display: grid; grid-template-columns: minmax(40%, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: start; }
 .titlebar > .tb-text { display: contents; }
 .titlebar > .tb-text > * { grid-column: 1 / -1; min-width: 0; }

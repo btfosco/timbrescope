@@ -309,18 +309,19 @@
   }
 
   // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
-  // The signal's path as the page is set, left to right: what plays, out of where, through what, into where, read how.
-  function chainLine(page) {
+  // The signal's path as the page is set, in order: what plays, out of where, through what, into where, read how; one
+  // item each ([] where the page has no next run to say)
+  function chainParts(page) {
     const S = QA.settings(), g = S[page] || {}, w = QA.wiring(S.path), ss = S.session;
-    if (QA.present && QA.present.converter && QA.present.converter(page)) return '';     // (not read on a DAC project: no next run to say)
-    const arrow = ' → ';
+    if (QA.present && QA.present.converter && QA.present.converter(page)) return [];     // (not read on a DAC project: no next run to say)
     if (QA.dacRun(page, S)) {
       // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
       // inputs, the analyzer's outputs stay unconnected and silent; read at the DAC capture rate
       const dev = QA.dacDevice(S), d = S.dac;
       const from = !QA.isDigital(S) ? 'No digital source chosen (Signal from)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
-      return [from, 'its ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading'].join(arrow);
+      // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's)
+      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading'];
     }
     // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);
@@ -336,7 +337,19 @@
     const read = [n ? QA.kpts(n) + ' points' : '', g.win || '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
     const padDb = ss.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const pad = outs && padDb ? 'a ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB attenuator' : null;
-    return [plays, outs, pad, through, ins, read].filter(Boolean).join(arrow);
+    return [plays, outs, pad, through, ins, read].filter(Boolean);
+  }
+  // The box at the head of a measurement's settings column: the next run's path, an item a row, each level signed as
+  // every level the window writes ('' where the page has no next run to say)
+  function nextRun(page) {
+    const parts = QA.isMeas(page) ? chainParts(page) : [];
+    if (!parts.length) return '';
+    const words = (x) => QA.keepUnits(esc(QA.fig.signedLevels(x)));
+    // (a DAC's format kept whole at the end of its row: where the row wraps in the column, it wraps before the format)
+    const S = QA.settings(), fmt = QA.dacRun(page, S) && QA.isDigital(S) ? QA.dacFormat(S.dac) : '';
+    const row = (x) => (fmt && x.length > fmt.length && x.slice(-fmt.length) === fmt ? words(x.slice(0, -fmt.length)) + `<span class="nw">${words(fmt)}</span>` : words(x));
+    const rows = parts.map((x, i) => `<li>${i ? '<span class="nr-arrow" aria-hidden="true">→</span>' : ''}${row(x)}</li>`).join('');
+    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><b>Next run</b>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows}</ol></div>`;
   }
 
   function runLine(page) {
@@ -443,11 +456,10 @@
     let title = QA.titles[page] || titles[page];
     let sub = '';
     const notes = [];
-    let chain = '';
     if (QA.isMeas(page)) {
-      // (every level in the two lines with its sign, as every level the window writes: QA.fig)
+      // (every level in the run's line with its sign, as every level the window writes: QA.fig; the next run's path is
+      // the settings column's first box, nextRun)
       sub = QA.fig.signedLevels(runLine(page));
-      chain = QA.fig.signedLevels(chainLine(page));
       // (what changed since the run on show is said in the settings column: its first line, and each changed row)
       const ch = st.changes[page] || { run: [], applied: [] };
       const byRecipe = (list) => list.map((c) => c.recipe).filter((v, i, a) => v && a.indexOf(v) === i);
@@ -493,7 +505,7 @@
     const today = QA.isMeas(page) && !QA.measuring(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.todayFlags(page, QA.resultsOn(page)) : [];
     const todayHtml = today.map((f) => `<span class="rf today" tabindex="0" data-tip="${esc(f.tip)}">${esc(f.text)}${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')))}</span>`);
     const flags = fl.length || today.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).concat(todayHtml).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
-    return `<div class="tb-text"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${QA.keepUnits(esc(chain))}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
+    return `<div class="tb-text"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}</div><div class="chips">${notes.join('')}</div>`;
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------
@@ -2284,5 +2296,5 @@
     const head = r ? QA.charEndWords(r) : 'Kept for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
     return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="The analyzer’s characterisation"><h2>The analyzer’s characterisation${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2><p><b>${esc(head || '')}</b></p>${QA.charReadoutHtml(ro)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
-  QA.pages = { bar, nav, titlebar, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
+  QA.pages = { bar, nav, titlebar, nextRun, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();

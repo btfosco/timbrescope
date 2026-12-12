@@ -60,7 +60,9 @@ MEASURE = r"""
     r.querySelectorAll('*').forEach(function (e) { var b = e.getBoundingClientRect(); if (b.width && (b.right > R.right + 1 || b.left < R.left - 1)) over.push('out of its row: ' + e.textContent.slice(0, 40)); });
   });
   var undos = Array.prototype.map.call(P.querySelectorAll('.was-undo, .chg-all'), function (b) { return { tag: b.tagName, tab: b.tabIndex, tip: b.getAttribute('data-tip') || '' }; });
-  return { first: P.firstElementChild === box || (P.firstElementChild && P.firstElementChild.nextElementSibling === box && !P.firstElementChild.textContent.trim()),
+  // (first of the column's blocks with words, or straight under the next run's path where the column has it)
+  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); });
+  return { first: said[0] === box || (!!said[0] && said[0].classList.contains('next-run') && said[1] === box),
            lines: line ? Math.round(line.getBoundingClientRect().height / lh) : 0, count: box ? box.querySelector('.chg-n').textContent : '',
            sideways: QA.S.ui.arr === 'C' ? box.scrollWidth > box.clientWidth + 1 : P.scrollWidth > P.clientWidth + 1,
            over: over, bad: QA.unreadable(), undos: undos, rows: P.querySelectorAll('.row.chg[data-chg]').length,
@@ -73,7 +75,7 @@ MEASURE = r"""
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
-@pytest.mark.parametrize("arr", ["A", "B", "C"])
+@pytest.mark.parametrize("arr", ["A", "B", "C", "D"])
 def test_the_line_and_the_changed_rows_are_read_whole_in_every_layout(browser, served, size, arr):
     ctl, srv = served
     ctl.patch_settings(FIVE)

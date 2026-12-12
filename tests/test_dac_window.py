@@ -465,11 +465,12 @@ def test_a_digital_run_on_show_is_named_by_its_format_on_every_page_a_dac_can_pl
     body = ("var res = " + json.dumps(res) + ", out = {}; QA.errors.length = 0;"
             + json.dumps(list(ST.DAC_CAPABLE)) + ".forEach(function (p) { QA.S.results[p] = { runId: 'r0001', results: res };"
             " out[p] = { line: QA.pages.runLine(p) }; });"
-            " QA.S.server.view.page = 'tvf'; out._chain = QA.pages.titlebar(); out._errors = QA.errors.slice(); return out;")
+            " QA.S.server.view.page = 'tvf'; out._chain = QA.pages.nextRun('tvf'); out._errors = QA.errors.slice(); return out;")
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert ans.pop("_errors") == []
     chain = html.unescape(ans.pop("_chain"))
     assert "Sharp-filter DAC, fed PCM 48 kHz 24-bit" in chain and "captured at 192 kHz" in chain and "OUT L" not in chain
+    assert "the DAC’s unbalanced outputs" in chain and "its unbalanced" not in chain
     for p, a in ans.items():
         assert "PCM 48 kHz 24-bit on Sharp-filter DAC (Audio device)" in a["line"], (p, a["line"])
         assert "listen only" not in a["line"]
@@ -512,7 +513,7 @@ def test_the_window_takes_whether_a_page_plays_from_the_state_s_silent_list_and_
     silent = st["dac"]["silent"]
     assert {"noise", "pop", "wf", "trend", "tvf"} <= set(silent) and "thd" not in silent
     body = ("var out = {}; " + json.dumps(list(ST.MEASUREMENTS)) + ".forEach(function (m) { out[m] = QA.needsTone(m); });"
-            " QA.S.server.view.page = 'pop'; out._pop = QA.pages.titlebar(); QA.S.server.view.page = 'trend'; out._trend = QA.pages.titlebar();"
+            " QA.S.server.view.page = 'pop'; out._pop = QA.pages.nextRun('pop'); QA.S.server.view.page = 'trend'; out._trend = QA.pages.nextRun('trend');"
             " QA.S.ui.sheet = { meas: 'trend', action: 'check', checks: [], key: '' }; out._sheet = QA.pages.sheet(); return out;")
     ans = window_js(tmp, body, st, c.schema())
     for m in ST.MEASUREMENTS:
