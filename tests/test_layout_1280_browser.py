@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -173,6 +174,11 @@ def measure(browser, srv, states, timeout=600):
     got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
                       [{"eval": LAYOUT_JS + f"\n;LAYOUT({json.dumps(states)})"}], timeout=timeout)[0]
     assert len(got) == len(states), got
+    keep = os.environ.get("TIMBRESCOPE_LAYOUT_OUT")         # (what was measured, kept for a comparison by hand)
+    if keep:
+        Path(keep).mkdir(parents=True, exist_ok=True)
+        with open(Path(keep) / f"layout_{os.getpid()}.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"states": states, "got": got}, ensure_ascii=False, sort_keys=True) + "\n")
     return got
 
 

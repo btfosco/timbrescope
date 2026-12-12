@@ -7,6 +7,7 @@ standard may be named)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -148,6 +149,10 @@ def pages(tmp_path_factory):
             finally:
                 ctl.shutdown()
                 srv.stop()
+    keep = os.environ.get("TIMBRESCOPE_WORDS_OUT")          # (what was collected, kept for a comparison by hand)
+    if keep:
+        Path(keep).mkdir(parents=True, exist_ok=True)
+        (Path(keep) / "pages.json").write_text(json.dumps(got, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     return got
 
 
