@@ -1882,8 +1882,10 @@ seconds, from a signal starting or the input range changing to a reading, 2 by d
 audio-device route the level last seen moving counts too, time already spent counting, and the record starts at least
 that long after, later by one acquisition's own overhead; on the test-file route with PCM played by `This computer`
 the reading is placed at least that long into its file's signal and after the input range last changed (the
-analyzer's own record of its last change counted), each file long enough for every reading taken from it with the
-wait before each; not offered, and not applied, for files the person plays (`I play them`: their copy of a set can't
+time since the change counted in frames the analyzer has captured since it, which no wait for its relays or gap
+between records adds to), each file long enough for every reading the plan takes with the analyzer's wait for its
+relays in force and the wait before each (no room for a retake: a reading that overloads has the part played again
+on the range up); not offered, and not applied, for files the person plays (`I play them`: their copy of a set can't
 be told from a newer one), for DSD test files or the analyzer's own outputs), `checks` (`All`, or
 `Rate, level and continuity` for a quicker DAC check), the DAC as described (`fullScaleV`, the maker's full-scale
 output in V, 0 when not given; `output`, `control`, `shows`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,
@@ -2231,8 +2233,9 @@ input range last changed (one record holds at most half a second of the wait, th
 a time, so Stop acts within it; a run whose reading is too long for one record with that fails before anything plays, saying so),
 the run's record carries `settleS`, and each capture in the run's raw record carries `settle` `{limitS` (the setting), `leadS`
 (the signal before the first reading, at least), `signalS` (from the signal's start to the reading, on the DAC's
-clock), `rangeS` (from the last change of range to the reading, on the acquisition's clock; `null` where not known),
-`sinceS` (the smaller)`}`; with 0 a capture has no `settle`, as before.
+clock), `rangeS` (from the analyzer's last change of range to the reading, in frames it captured since; on the
+acquisition's clock where an analyzer does not count them; `null` where neither is known), `sinceS` (the
+smaller)`}`; with 0 a capture has no `settle`, as before.
 
 Who plays them is `dac.player`. With `"This computer"` (the default) the app plays each file itself, nobody asked:
 as each part of the measurement comes up it begins the analyzer's record on the range the pilot's level asks for (from

@@ -85,14 +85,16 @@ NO_READBACK_WORDS = ("Test files have no read-back (4.3): the player's rate, for
 # reader does with it (app.dacsource._FileListener, played by this computer; the program's own figures): the span that
 # reads the header may run on past the reading's start by the player's largest start allowance and the delay before
 # it starts (app.dacsource PLAY_START_MOST_S + PLAY_AFTER_S) and the lead before a reading (READ_LEAD_S); then every
-# reading comes after a change of range: the wait (or the analyzer's wait for its relays, RELAYS_MOST_S, the largest
-# its setting offers, where that is longer), the reading itself, and READING_SPARE_S (a round trip, the timestamps'
-# slack, the last piece of the wait); one reading more than the plan takes, for a retake one range up after an overload
+# reading the plan takes comes after a change of range: the analyzer's wait for its relays in force (relay_s), the wait
+# counted in frames captured after it, a round trip for each piece the wait is recorded in (app.dacsource
+# WAIT_PIECE_S, ROUND_TRIP_S), the reading itself and READING_SPARE_S (a round trip, the timestamps' slack). No room is
+# written for a retake: a reading that overloads has the part played again on the range up, as without the wait
 WAIT_START_MOST_S = 4.1
 WAIT_READ_LEAD_S = 0.25
-RELAYS_MOST_S = 2.0
+WAIT_PIECE_S = 0.5
+WAIT_ROUND_TRIP_S = 0.1
 READING_SPARE_S = 0.5
-OVERLOAD_RETAKES = 1
+RELAY_S_DEFAULT = 0.3                 # the analyzer's own default wait for its relays (qa403.analyzer settle_s)
 _SLUG = re.compile(r"[^a-z0-9]+")
 # The names this program gives a set's files (FileSink._path_for): only such a file, listed in a manifest of its own,
 # is ever removed when a set is written again: a manifest.json of someone else's could otherwise name their own files.
@@ -195,16 +197,18 @@ def _sent_for_length(sent: Any, rate: int) -> Any:
     return SimpleNamespace(spec=SimpleNamespace(rate=int(rate), kind="codes"), rate=int(rate), period=0)
 
 
-def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float = 0.0) -> float:
+def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float = 0.0,
+                 relay_s: float = RELAY_S_DEFAULT) -> float:
     """How long a file's signal must last for readings of `seconds` taken from one play of it, as dac.run.Runner takes
     them from a stream that plays once: per capture, dac.run.record_frames (the reading as whole periods of the signal,
     plus [design 8.2]'s margins) at the capture rate of CAPTURE_RATES that records longest, the gap between records
     (dac.run.DSD_SPARE_S); three captures with ranges "two" ([design 7.2 items 2, 3]: the range, one up, the first
     again), one with "one"; and the wait before the first (dac.run.DSD_WAIT_S). With a wait for the input to settle
     (settle_s above 0) the length is reckoned from what the reader does instead (WAIT_START_MOST_S and the figures
-    beside it), so every reading a part can take lies within the signal: the span's overhang, then for each reading
-    and one retake the wait or the relays' wait, the reading and its spare. `sent`: the PcmSignal or DsdStream (its
-    period counts), a dac.run stand-in with spec and period, or None for codes with no period."""
+    beside it), so every reading the plan takes lies within the signal: the span's overhang, then for each reading the
+    relays' wait in force (relay_s), the wait, the round trips of its pieces, the reading and its spare. `sent`: the
+    PcmSignal or DsdStream (its period counts), a dac.run stand-in with spec and period, or None for codes with no
+    period."""
     from dac import run as _RUN
     if ranges not in _RUN.RANGES:
         raise ValueError(f"ranges {ranges!r}: choose one of {', '.join(_RUN.RANGES)}")
@@ -219,8 +223,10 @@ def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float
     per = max(_RUN.record_frames(seconds, sent, fs) / float(fs) for fs in CAPTURE_RATES)
     captures = 3 if ranges == "two" else 1
     if settle_s > 0:
-        step = per + max(settle_s, RELAYS_MOST_S) + READING_SPARE_S
-        return WAIT_READ_LEAD_S + WAIT_START_MOST_S + (captures + OVERLOAD_RETAKES) * step
+        relay_s = max(0.0, float(relay_s or 0.0))
+        pieces = math.ceil(settle_s / WAIT_PIECE_S)
+        step = relay_s + settle_s + pieces * WAIT_ROUND_TRIP_S + per + READING_SPARE_S
+        return WAIT_READ_LEAD_S + WAIT_START_MOST_S + captures * step
     return captures * (per + _RUN.DSD_SPARE_S) + _RUN.DSD_WAIT_S
 
 
@@ -547,7 +553,8 @@ class FileSink(Sink):
         return n
 
     def _write_pcm(self, feed: Feed, req: OpenRequest, seconds: Optional[float], name: Optional[str],
-                   loop: bool, ranges: str = "two", pilots: bool = False, settle_s: float = 0.0) -> FileEntry:
+                   loop: bool, ranges: str = "two", pilots: bool = False, settle_s: float = 0.0,
+                   relay_s: float = RELAY_S_DEFAULT) -> FileEntry:
         sig = getattr(feed, "signal", None)
         rate = int(req.rate)
         sbits = int(feed.bits)
@@ -572,13 +579,13 @@ class FileSink(Sink):
                 reading = n / float(rate)
                 notes.append(f"The feed holds {_X.num(reading, 's')}, less than the default reading of "
                              f"{_X.num(_T.READ_S_DEFAULT, 's')}: no longer reading can be taken from this file.")
-            if n < play_seconds(reading, sent, ranges, settle_s) * rate:
+            if n < play_seconds(reading, sent, ranges, settle_s, relay_s) * rate:
                 notes.append(f"The file holds {_X.num(n / rate, 's')} of signal, less than the "
-                             f"{_X.num(play_seconds(reading, sent, ranges, settle_s), 's')} a run takes its readings "
+                             f"{_X.num(play_seconds(reading, sent, ranges, settle_s, relay_s), 's')} a run takes its readings "
                              "over from one play: play it again for each capture.")
             frames = feed.frames(0, n)
         else:
-            n = int(math.ceil(play_seconds(reading, sent, ranges, settle_s) * rate))
+            n = int(math.ceil(play_seconds(reading, sent, ranges, settle_s, relay_s) * rate))
             if feed.length is not None:                 # a finite feed played round and round
                 idx = np.arange(n) % int(feed.length)
                 frames = feed.frames(0, int(feed.length))[idx]
@@ -726,7 +733,7 @@ class FileStream(Stream):
 
     def play(self, feed: Feed, loop: bool = False, *, seconds: Optional[float] = None,
              name: Optional[str] = None, ranges: str = "two", pilots: bool = False,
-             settle_s: float = 0.0) -> FileEntry:
+             settle_s: float = 0.0, relay_s: float = RELAY_S_DEFAULT) -> FileEntry:
         """Write the feed as the next file: its header, then its frames for play_seconds(seconds, signal, ranges)
         when the feed is endless or looped (the readings of `seconds`, READ_S_DEFAULT when not given, as a run takes
         them from one play, on "one" or "two" ranges); a finite feed is written whole (refused when shorter than the
@@ -745,7 +752,7 @@ class FileStream(Stream):
             entry = self.sink._write_dsd(feed, self.req, seconds, name, ranges)
         else:
             entry = self.sink._write_pcm(feed, self.req, seconds, name, bool(loop), ranges, bool(pilots),
-                                         float(settle_s or 0.0))
+                                         float(settle_s or 0.0), float(relay_s))
         self.entries.append(entry)
         return entry
 
@@ -800,7 +807,8 @@ def check_room(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav",
 
 
 def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", *, first: int = 1,
-              cache_dir: Optional[Path] = None, replace: bool = True, settle_s: float = 0.0) -> Manifest:
+              cache_dir: Optional[Path] = None, replace: bool = True, settle_s: float = 0.0,
+              relay_s: float = RELAY_S_DEFAULT) -> Manifest:
     """Write one file per plan into `folder` (each plan: name, spec, seconds, ranges, as dac.run.Plan) and return the
     set's manifest (also written beside the files). PCM signals come from dac.signals.make, DSD streams from
     dac.dsd.render (for play_seconds, cached in cache_dir when given: a stream's period is known only once rendered,
@@ -808,17 +816,20 @@ def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", 
     so every reading a run takes from one play of it lies within it. replace: start the set afresh, removing the
     files an earlier manifest in the folder listed. The folder is held (folder_lock) from its check to the last
     manifest. A plan's `pilots` or `closing_pilot` ends its PCM file with a closing pilot; settle_s: the wait for the
-    input to settle its PCM files are written for (play_seconds), as the run that plays them waits."""
+    input to settle its PCM files are written for (play_seconds, with the analyzer's wait for its relays relay_s), as
+    the run that plays them waits."""
     plans = list(plans)
     parts = [_plan_parts(plan) for plan in plans]
     pilots = [bool(plan.get("pilots") or plan.get("closing_pilot") if isinstance(plan, dict)
                    else getattr(plan, "pilots", False) or getattr(plan, "closing_pilot", False))
               for plan in plans]
     with folder_lock(folder):
-        return _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, float(settle_s or 0.0))
+        return _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, float(settle_s or 0.0),
+                          float(relay_s))
 
 
-def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0.0) -> Manifest:
+def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0.0,
+               relay_s=RELAY_S_DEFAULT) -> Manifest:
     from dac import signals as _S
     from dac.sink.base import signal_feed
     earlier = check_room(folder, parts, fmt, first=first, replace=replace)
@@ -837,7 +848,7 @@ def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0
                 req = OpenRequest(DEVICE_ID, int(spec.rate), int(spec.bits))
             with sink.open(req) as st:
                 st.play(feed, seconds=seconds, name=name, ranges=ranges, pilots=timed_by_pilots,
-                        settle_s=0.0 if spec.fmt == "dsd" else settle_s)
+                        settle_s=0.0 if spec.fmt == "dsd" else settle_s, relay_s=relay_s)
     except BaseException:
         sink.rollback()
         raise

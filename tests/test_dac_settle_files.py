@@ -59,12 +59,16 @@ def _native_dir(tmp_path_factory):
     N.reset()
 
 
-def _analyzer(fs=FS, coupled=True):
-    """The simulated analyzer with the bench's settling (coupled) and its relays' waits on the DAC's time base."""
+def _analyzer(fs=FS, coupled=True, synced=True, relays=RELAYS_S):
+    """The simulated analyzer with the bench's settling (coupled) and its relays' waits on the DAC's time base
+    (synced); synced=False: the simulator as shipped, its relays waited on the computer's clock while the DAC's time
+    stands, so its own clock and the acquisition's do not agree."""
     kw = dict(input_coupling_hz=TAU_HZ, coupling_follows_source=True, range_settle_v=RANGE_V) if coupled else {}
     fake = FakeAnalyzer(realtime=False, seed=5, source_gap_s=GAP_S, **kw)
-    qa = QA403(fake, sample_rate=fs, settle_s=RELAYS_S, relock_s=0.0)
+    qa = QA403(fake, sample_rate=fs, settle_s=relays, relock_s=0.0)
     qa.connect()
+    if not synced:
+        return fake, qa
 
     def sleep(self, seconds):
         if seconds > 0:
@@ -107,8 +111,8 @@ class _Run:
     range up, read again), and the files' folder."""
 
     def __init__(self, root, meas, wait, plans=None, *, fs=FS, coupled=True, analyse=True, player_cls=None, person=False,
-                 levels=True, before=None, should_stop=None, **dac):
-        self.fake, self.qa = _analyzer(fs, coupled)
+                 levels=True, before=None, should_stop=None, synced=True, relays=RELAYS_S, **dac):
+        self.fake, self.qa = _analyzer(fs, coupled, synced, relays)
         self.records = []                     # every record: (the DAC's time when it was asked, its frames)
         real_record = self.qa.record
 
@@ -537,9 +541,9 @@ def test_a_range_changed_by_something_else_just_before_a_part_counts(tmp_path):
     run = _Run(tmp_path, "thd", WAIT, [_plan("t1k", 1000.0, seconds=0.5)], fs=48000, analyse=False, before=outside)
     m = run.rows["t1k"]["meta"]
     assert m["ranges"] == [0]
-    # the analyzer's own time of the change, against the reading's start on the same time base
-    assert m["settle"]["rangeS"] is not None and m["settle"]["rangeS"] == pytest.approx(m["sinceChangeS"], abs=0.1)
-    assert m["sinceChangeS"] >= WAIT
+    # the analyzer's own count of frames since the change: the wait, and never more than its clock's time since it
+    st = m["settle"]
+    assert st["rangeS"] is not None and WAIT <= st["rangeS"] <= m["sinceChangeS"] + 0.1, (st, m["sinceChangeS"])
 
 
 def test_a_reading_too_long_for_one_record_with_the_wait_is_refused_before_anything_plays(tmp_path, monkeypatch):
@@ -585,10 +589,12 @@ def test_a_long_wait_is_never_one_record_and_a_stop_is_heard_within_a_second(tmp
     assert float(r.fake.source_time_s) - asked["at"] <= 1.0, (asked["at"], r.fake.source_time_s)
 
 
-def test_every_reading_a_part_can_take_lies_in_its_file_at_the_worst(tmp_path, monkeypatch):
+@pytest.mark.parametrize("relays", (2.0, 3.0))
+def test_every_reading_a_part_can_take_lies_in_its_file_at_the_worst(tmp_path, monkeypatch, relays):
     """The player's largest start allowance, the DAC's level not known (the span on the highest range, the reading
-    after it on a lower one), the relays' longest wait, a part on two ranges and its first reading overloaded: every
-    reading is taken, none dropped, the file played once, and none runs past the signal's end."""
+    after it on a lower one), the relays' wait in force (3 s: longer than the wait), a part on two ranges and its first
+    reading overloaded: the part is played again on the range up (no room for a retake is written into a file), and
+    there every reading is taken, none dropped, none past the signal's end."""
     monkeypatch.setattr(DS, "PLAY_START_S", DS.PLAY_START_MOST_S)
     real_capture, done = DS._FileListener._capture, []
 
@@ -600,17 +606,77 @@ def test_every_reading_a_part_can_take_lies_in_its_file_at_the_worst(tmp_path, m
         return cap
     monkeypatch.setattr(DS._FileListener, "_capture", capture)
 
-    def relays(run):
-        run.qa.settle_s = 2.0
     run = _Run(tmp_path, "thd", WAIT, [_plan("t20", 20.0, ranges="two")], fs=48000, analyse=False, levels=False,
-               before=relays)
+               relays=relays)
     row = run.rows["t20"]
-    assert done and row["up"] and row["again"] and not row["meta"].get("notes", [])[1:], row["meta"].get("notes")
-    assert row["meta"]["play"]["tries"] == 1
+    assert done and row["up"] and row["again"], row["meta"].get("notes")
+    assert not [n for n in row["meta"].get("notes", []) if "was not taken" in n], row["meta"].get("notes")
+    assert row["meta"]["play"]["tries"] == 2 and row["meta"]["play"]["missed"][0]["kind"] == "ended"
+    for tag in ("meta", "upMeta", "againMeta"):
+        assert row[tag]["settle"]["rangeS"] >= WAIT and row[tag]["settle"]["signalS"] >= WAIT - 1e-6, tag
     frames = json.loads((run.folder / "manifest.json").read_text(encoding="utf-8"))["files"][0]["signalFrames"]
     for tag, key in (("meta", "t20:L"), ("upMeta", "t20@up:L"), ("againMeta", "t20@again:L")):
         end = row[tag]["playedFrom"] + len(run.raw.arrays[key])           # (captured at the file's rate)
         assert end <= frames, (tag, end, frames)
+
+
+def test_with_the_simulator_as_shipped_every_reading_of_a_part_on_two_ranges_is_taken_at_its_deadline(tmp_path):
+    """The simulator's own clock and the acquisition's apart (its relays, 1.5 s, waited on the computer's clock while
+    the DAC's time stands), the wait 2 s: the first reading, one range up and read again are all taken, each the wait's
+    frames after its change of range and the wait into its signal."""
+    run = _Run(tmp_path, "thd", WAIT, [_plan("t20", 20.0, ranges="two", seconds=0.5)], fs=48000, coupled=False,
+               analyse=False, synced=False, relays=1.5)
+    row = run.rows["t20"]
+    assert row["up"] and row["again"], row["meta"].get("notes")
+    for tag in ("meta", "upMeta", "againMeta"):
+        st = row[tag]["settle"]
+        assert st["rangeS"] >= WAIT and st["signalS"] >= WAIT - 1e-6, (tag, st)
+
+
+def test_every_reading_starts_at_the_one_deadline_even_with_the_latest_timestamp_allowed(tmp_path, monkeypatch):
+    """The header's fit warning that its start may be half a pilot cycle out, and every record's start reported late
+    by the whole slack the reader allows for: the span's reading and a further record's are both no earlier than the
+    deadline with its half cycle (the further one placed where the late timestamp puts it, so its true place is the
+    slack earlier)."""
+    from dac.files import header as H
+    real = H.read_header
+
+    def warned(*a, **k):
+        hr = real(*a, **k)
+        return dataclasses.replace(hr, note="The pilot's edge and its phase disagree.") if hr.fit is not None else hr
+    monkeypatch.setattr(H, "read_header", warned)
+    half = 0.5 * 48000 / 997.0
+    real_timed = DS._FileListener._record_timed
+    late = {}
+
+    def timed(self, n, start=None):
+        rec, mono, on_player, t = real_timed(self, n, start)
+        if t is not None and late.get("on"):
+            t += self._slack_frames() / float(self.fs)
+        late["on"] = True                      # (the span's own record places itself through the header)
+        return rec, mono, on_player, t
+    monkeypatch.setattr(DS._FileListener, "_record_timed", timed)
+    for wait, further in ((1.5, False), (2.5, True)):
+        late.clear()
+        run = _Run(tmp_path / str(wait), "thd", wait, [_plan("t1k", 1000.0, seconds=0.5)], analyse=False)
+        m = run.rows["t1k"]["meta"]
+        assert ("playedFromWords" in m) is further
+        true = m["playedFrom"] - (DS._FileListener._slack_frames(types.SimpleNamespace(fs=FS)) * 48000 / FS
+                                  if further else 0.0)
+        assert true >= wait * 48000 + half - 1e-6, (wait, true, wait * 48000 + half)
+
+
+def test_the_closing_pilot_s_record_is_bounded_as_the_others_are(tmp_path):
+    s = _settings(WAIT, 48000, readS=0.5)
+    zero = next(p for p in DS.plans("noise", s) if p.name == "zero")
+    run = _Run(tmp_path, "noise", WAIT, [zero], fs=48000, coupled=False, analyse=False, readS=0.5)
+    assert run.rows["zero"]["meta"].get("closingPilot"), run.rows["zero"]["meta"].get("pilots")
+    from dac.files import header as H
+    span = DS._chunks((DS.PLAY_AFTER_S + DS.PLAY_START_MOST_S + H.header_seconds() + WAIT) * 48000
+                      + len(run.raw.arrays["zero:L"]))
+    rest = sorted(n for _, n in run.records)[:-1]           # every record but the span
+    assert max(rest) <= 3.0 * 48000, (max(rest) / 48000.0)
+    assert max(n for _, n in run.records) <= span
 
 
 # ------------------------------------------------------------------------------------------------ kept runs

@@ -1398,6 +1398,16 @@ def files_settle_s(d: Dict[str, Any]) -> float:
     return max(0.0, float(d.get("settleS", ST.DAC_SETTLE_S) or 0.0))
 
 
+def relay_s(qa: Any) -> float:
+    """The analyzer's wait for its relays in force after a change of range, seconds (qa403.analyzer settle_s, and its
+    wait on the way into 0 dBV, via6_s): what a file written for the wait for the input to settle reckons with
+    (dac.sink.files.play_seconds), as the reader meets it."""
+    from dac.sink.files import RELAY_S_DEFAULT
+    if qa is None:
+        return RELAY_S_DEFAULT
+    return max(0.0, float(getattr(qa, "settle_s", RELAY_S_DEFAULT) or 0.0)) + max(0.0, float(getattr(qa, "via6_s", 0.0) or 0.0))
+
+
 def sink_from_settings(s: dict, qa: Any, state_dir: Path, *, guard: bool = False) -> Any:
     """The sink the settings name. "Audio device": in demo (qa's transport is the simulated analyzer) the demo's
     simulated DACs (dac.sim.presets.demo_sink: opening a device attaches its DAC as the analyzer's source, closing
@@ -2061,7 +2071,8 @@ def _sent_of(plan: Plan, cache_dir) -> Any:
     return _S.make(plan.spec)
 
 
-def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir) -> Tuple[Any, List[Tuple[Any, Any]]]:
+def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
+                 relay: Optional[float] = None) -> Tuple[Any, List[Tuple[Any, Any]]]:
     """Each plan written as a numbered file with its header (dac.sink.files: a FileSink stream's play); the files hold
     play_seconds of signal (with the wait for the input to settle, files_settle_s), so the readings of one play lie
     within them; a closing pilot where the part is timed by pilots or its plan asks for one (Plan.closing_pilot).
@@ -2088,7 +2099,8 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir)
                 with sink.open(req) as st:
                     entry = st.play(feed, seconds=plan.seconds, name=plan.name, ranges=plan.ranges,
                                     pilots=plan.pilots or getattr(plan, "closing_pilot", False),
-                                    settle_s=0.0 if plan.spec.fmt == "dsd" else settle)
+                                    settle_s=0.0 if plan.spec.fmt == "dsd" else settle,
+                                    relay_s=relay_s(None) if relay is None else relay)
                 out.append((entry, sent))
         except BaseException:
             sink.rollback()
@@ -2098,7 +2110,7 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir)
 
 
 def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
-                  cache_dir) -> Optional[Tuple[Path, Any, List[Tuple[Any, Any]]]]:
+                  cache_dir, relay: Optional[float] = None) -> Optional[Tuple[Path, Any, List[Tuple[Any, Any]]]]:
     """A set written for a player (POST /dac/testfiles) that holds every part of `ps` as the run plays it: the first of
     `folders` whose manifest is this program's set, its files as written (dac.sink.files.earlier_set), with an entry of
     each part's name in this route's container, the same signal (its digest), written for the same wait for the input to
@@ -2135,7 +2147,8 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             wait = 0.0 if dsd else settle
             if abs(float(getattr(e, "settle_s", 0.0) or 0.0) - wait) > 1e-9:
                 break
-            if sent is None or e.signal_frames < play_seconds(plan.seconds, sent, plan.ranges, wait) * int(e.rate) - 1:
+            need = play_seconds(plan.seconds, sent, plan.ranges, wait, relay_s(None) if relay is None else relay)
+            if sent is None or e.signal_frames < need * int(e.rate) - 1:
                 break
             if (plan.pilots or getattr(plan, "closing_pilot", False)) and not dsd and e.closing_pilot_at is None:
                 break
@@ -2170,14 +2183,15 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
     try:
         # [design 4.3]: the set written for a player, where it holds every part as this run plays it, is the one asked
         # for and listened for (its numbers, its files); else the run's own set
-        found = _exported_set(getattr(ctx, "dac_export_dirs", None) or (), d, ps, getattr(ctx, "dac_cache_dir", None))
+        found = _exported_set(getattr(ctx, "dac_export_dirs", None) or (), d, ps, getattr(ctx, "dac_cache_dir", None),
+                              relay_s(ctx.qa))
         try:
             if found is not None:
                 from dac.sink.files import FileSink
                 folder, kept, written = found
                 sink = FileSink(folder, fmt=files_fmt(d), _earlier=kept)
             else:
-                sink, written = _write_files(folder, d, ps, getattr(ctx, "dac_cache_dir", None))
+                sink, written = _write_files(folder, d, ps, getattr(ctx, "dac_cache_dir", None), relay_s(ctx.qa))
         except Refused as e:
             raise _refusal_of(e) from None
         from dac.sink.files import NO_READBACK_WORDS
@@ -2651,6 +2665,10 @@ class _FileListener:
         else:
             prev = qa.on_started
             qa.on_started = flowing
+            # the frames the analyzer had captured since its last change of range as this record began (None where
+            # it does not count them): the reading's age from that change on the acquisition's own count
+            got = getattr(qa, "frames_since_change", None)
+            self._rec_since = None if got is None else int(got)
             try:
                 rec = self._record(n)
             finally:
@@ -2677,6 +2695,27 @@ class _FileListener:
         """Where a frame played at acquisition time t lies on the span's time line (capture frames from the span's
         first)."""
         return (float(t) - float(self._t_span)) * self.fs
+
+    def _due_k(self) -> float:
+        """The first capture frame a reading may start at, on the span's time line: the deadline in the file (the
+        signal's start and _read_lead_s, unrounded) mapped through the header's fit; with a wait for the input to
+        settle, half a pilot cycle later where the fit warns its start may be that far out. One deadline for the span's
+        own reading and every further record (which add the timestamps' slack to it: _further)."""
+        due = float(self._entry.signal_at) + self._read_lead_s * self._rate
+        if self._settle > 0 and getattr(self._hr, "note", ""):
+            due += 0.5 * self._rate / float(_T.PILOT_HZ)
+        return float(self._hr.capture_frame(due))
+
+    def _since_frames(self, rec: Any, k: int) -> Optional[int]:
+        """Frames the analyzer had captured since its last change of range at frame k of the last timed record `rec`
+        (its count as the record began, the record's lead-in, k), or None where the analyzer does not count them."""
+        if getattr(self, "_rec_since", None) is None:
+            return None
+        lead = getattr(rec, "block_start", None)
+        if lead is None:
+            from qa403 import signals as _QS
+            lead = _QS.lead_frames(self.fs)
+        return int(self._rec_since) + int(lead) + int(k)
 
     def _last_change_at(self) -> Optional[float]:
         """When the analyzer's input range last changed, on the acquisition's clock (_clock_now), or None where nothing
@@ -2723,6 +2762,10 @@ class _FileListener:
             # a wait to settle, that long is recorded before the reading, as if the range had changed just now)
             k = float(self._at)
             pre = int(math.ceil(self._settle * self.fs)) if self._settle > 0 else 0
+            count = getattr(self.qa, "frames_since_change", None)
+            if pre and count is not None:
+                pre = max(0, pre - int(count) - _QS.lead_frames(self.fs))     # (the analyzer's own count since)
+            self._rec_since = None                # (no timed record here: the meta's range age from the clock)
             if self._file_frame(k + pre + n_read) > float(self._steady):
                 return None
             piece = int(WAIT_PIECE_S * self.fs)
@@ -2736,9 +2779,47 @@ class _FileListener:
             return rec, pre, k + pre
         lead_s = _QS.lead_frames(self.fs) / float(self.fs)
         now = self._clock_now()
-        k_settled = float(self._hr.capture_frame(float(self._entry.signal_at) + self._read_lead_s * self._rate))
         slack = self._slack_frames()
-        if self._settle > 0:
+        count = getattr(self.qa, "frames_since_change", None) if self._settle > 0 else None
+        if self._settle > 0 and count is not None:
+            # [the wait, held on the acquisition's own count]: the reading's first frame comes at least the wait's
+            # frames after the analyzer's last change of range, counted in frames captured since it (no wait for the
+            # relays nor gap between records counts), and no earlier than the deadline in the file (_due_k) and the
+            # timestamps' slack. The wait is recorded and dropped a piece at a time (a Stop heard between them), and
+            # at least one piece follows a change, so the relays' wait is over before the reading's record begins and
+            # its start is where the clock says on any analyzer
+            k_due = self._due_k()
+            need = int(math.ceil(self._settle * self.fs))
+            lead_f = _QS.lead_frames(self.fs)
+            piece = int(WAIT_PIECE_S * self.fs)
+            for _ in range(100000):
+                now = self._clock_now()
+                left = max(need - (int(self.qa.frames_since_change) + lead_f),
+                           k_due + slack - self._k_of(now + lead_s))
+                if left <= piece and self._settle_left_s() <= 0:
+                    break
+                self._record(_chunks(max(2048, min(piece, left - piece))))
+            now = self._clock_now()
+            k_lo = self._k_of(now + lead_s) - slack
+            pre_fr = max(0, need - (int(self.qa.frames_since_change) + lead_f))
+            pre = max(0, int(math.ceil(k_due - k_lo)), pre_fr)
+            if self._file_frame(max(k_due + slack, self._k_of(now + lead_s) + pre_fr) + n_read + slack + ROUND_TRIP_S
+                                * self.fs) > float(self._steady):
+                return None
+            rec, _, _, t_first = self._record_timed(_chunks(n_read + pre))
+            if t_first is None:
+                return None
+            k = self._k_of(t_first)
+            self._at = k + len(rec.left)
+            since0 = self._since_frames(rec, 0)
+            off = max(0, int(math.ceil(k_due + slack - k)), (need - since0) if since0 is not None else 0)
+            if off + n_read > len(rec.left) or self._file_frame(k + off + n_read + slack) > float(self._steady):
+                return None
+            self._placed_t = float(t_first) + off / float(self.fs)
+            return rec, off, k + off
+        k_settled = (self._due_k() if self._settle > 0 else
+                     float(self._hr.capture_frame(float(self._entry.signal_at) + self._read_lead_s * self._rate)))
+        if self._settle > 0:                     # (an analyzer that does not count its frames: its clock instead)
             changed = self._last_change_at()
             if changed is not None:
                 # the reading starts the wait after the last change of range as well as after the signal's start
@@ -2888,6 +2969,17 @@ class _FileListener:
         self._set_range(self._span_rng, [])
         from qa403 import signals as _QS
         timed = getattr(self, "_t_span", None) is not None
+        if timed and self._settle > 0:
+            # (a file written for the wait has room after its readings: what comes before the closing pilot's own
+            # interval is recorded and dropped a piece at a time, so no record grows past one piece and the pilot's
+            # interval, and a Stop is heard between them)
+            piece = WAIT_PIECE_S * fs
+            w0 = hr.capture_frame(float(at)) - (self._slack_frames() + CLOSING_PILOT_S * fs)
+            for _ in range(100000):
+                left = w0 - self._k_of(self._clock_now() + _QS.lead_frames(fs) / float(fs))
+                if left <= piece:
+                    break
+                self._record(_chunks(max(2048, min(piece, left - piece))))
         k_lo = self._k_of(self._clock_now() + _QS.lead_frames(fs) / float(fs)) if timed else float(self._at)
         rec, _, _, t_first = self._record_timed(_chunks(max(end - k_lo, 2048)))
         k_rec = self._k_of(t_first) if timed and t_first is not None else k_lo   # where it really began
@@ -3043,6 +3135,15 @@ class _FileListener:
                     up = _CP.range_up(int(first.input_range))
                     if up is None:
                         break
+                    if self._settle > 0:
+                        # with the wait the file holds no room for a retake ([design 4.3]: a reading is taken whole):
+                        # the part is played again, read on the range up from its start, as when a retake would run
+                        # past the signal's end
+                        self._least = up
+                        raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended",
+                                     getattr(self, "_timings", {}),
+                                     reason=f"it overloaded the {_X.num(int(first.input_range), 'dBV', signed=True)} "
+                                            "range: it is read on the range up from its start")
                     more = self._more(plan, sent, up, seq, n_read, periods, read_s, notes)
                     self._still_playing(entry)
                     if more is None:
@@ -3400,12 +3501,13 @@ class _FileListener:
         self._steady = self._steady_frames(entry, sent)
         self._needs_pilots = False
         if self._settle > 0:
-            # the wait held to the sample: the deadline in the file, unrounded, mapped onto the capture and rounded up
-            # once; where the header's fit warns its start may be half a pilot cycle out, half a cycle later still
-            due = float(entry.signal_at) + self._read_lead_s * rate
-            if getattr(hr, "note", ""):
-                due += 0.5 * rate / float(_T.PILOT_HZ)
-            k0 = max(0, int(math.ceil(float(hr.capture_frame(due)))))
+            # the wait held to the sample: the deadline (_due_k, the same for every further record) rounded up once,
+            # and the wait's frames since the analyzer's last change of range (by construction: the change came before
+            # this record, and the deadline lies the wait into the signal)
+            k0 = max(0, int(math.ceil(self._due_k())))
+            since0 = self._since_frames(rec, 0)
+            if since0 is not None:
+                k0 = max(k0, int(math.ceil(self._settle * self.fs)) - since0)
         else:
             lead = int(round(self._read_lead_s * rate))
             # the first sample at or after the settled signal's start, never one before it
@@ -3415,7 +3517,7 @@ class _FileListener:
             t_span = getattr(self, "_t_span", None)
             self._cap_t[id(cap)] = (None if t_span is None or getattr(self, "_untimed", False)
                                     else t_span + k0 / self.fs)
-            self._settle_meta(cap, self._cap_t[id(cap)])
+            self._settle_meta(cap, self._cap_t[id(cap)], rec, k0)
             return cap, k0, [], hr
         # [design 4.3]: a reading is never cut short, as the runner never cuts one on the direct route. It is taken
         # whole as a further record: on a lower range than the pilot's [design 7.2 item 1], or after a header heard
@@ -3435,21 +3537,25 @@ class _FileListener:
         cap = self._capture(plan, sent, rec2, off, off + n_read, seq, periods, read_s, self._file_frame(k))
         cap.meta["playedFromWords"] = ESTIMATED_WORDS
         self._cap_t[id(cap)] = getattr(self, "_placed_t", None)
-        self._settle_meta(cap, self._cap_t[id(cap)])
+        self._settle_meta(cap, self._cap_t[id(cap)], rec2, off)
         return cap, int(round(k)), notes, hr
 
-    def _settle_meta(self, cap: _M.Capture, t_read: Optional[float]) -> None:
+    def _settle_meta(self, cap: _M.Capture, t_read: Optional[float], rec: Any = None, k: int = 0) -> None:
         """What the wait for the input to settle came to for this reading, in its meta (only with a wait: a run
         without one stores what it stored before): settle = {limitS (the setting), leadS (the signal the file holds
         before its first reading, at least), signalS (from the signal's start in the file to the reading's first frame,
-        on the DAC's clock), rangeS (from the last change of range to it, on the acquisition's clock; None where that
-        is not known), sinceS (from the later of the two)}."""
+        on the DAC's clock), rangeS (from the analyzer's last change of range to it, in frames it captured since the
+        change, as the wait is held; on the acquisition's clock where the analyzer does not count them; None where
+        neither is known), sinceS (from the later of the two)}."""
         if self._settle <= 0:
             return
         signal_s = float(cap.meta.get("playedFrom") or 0.0) / float(self._rate)
         range_s = None
+        since = self._since_frames(rec, k) if rec is not None else None
         changed = self._last_change_at()
-        if (t_read is not None and changed is not None and getattr(self, "_t_span", None) is not None
+        if since is not None:
+            range_s = since / float(self.fs)
+        elif (t_read is not None and changed is not None and getattr(self, "_t_span", None) is not None
                 and not getattr(self, "_untimed", False)):
             range_s = float(t_read) - float(changed)
         since = signal_s if range_s is None else min(signal_s, range_s)
@@ -3498,5 +3604,5 @@ class _FileListener:
         cap = self._capture(plan, sent, rec, off, off + n_read, seq if seq else [int(rng)], periods, read_s,
                             self._file_frame(k))
         self._cap_t[id(cap)] = getattr(self, "_placed_t", None)
-        self._settle_meta(cap, self._cap_t[id(cap)])
+        self._settle_meta(cap, self._cap_t[id(cap)], rec, off)
         return self._stamp(cap, int(round(k)), True, notes)

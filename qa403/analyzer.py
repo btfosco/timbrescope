@@ -192,6 +192,7 @@ class QA403:
         self.input_range = REST_INPUT_DBV
         self.output_range = REST_OUTPUT_DBV
         self._input_changed_at = 0.0
+        self._frames_since_change: Optional[int] = None   # frames captured since the input range last changed
         self._attenuator_out_at = -1e9        # when the input last left an attenuated range
         self.rate_written = False
         self._live = None                     # the LiveSession running, if any (see live())
@@ -277,6 +278,7 @@ class QA403:
             raise
         self.info, self.connected = info, True
         self._input_changed_at = self.clock()
+        self._frames_since_change = 0             # (connecting sets the input range: a change)
         self._read_identity()
         if self.keepalive_s:
             self._ka_stop.clear()
@@ -467,6 +469,7 @@ class QA403:
             self._sleep(self.via6_s - (self.clock() - self._attenuator_out_at))
         self._write_input(dbv)
         self._input_changed_at = self.clock()
+        self._frames_since_change = 0
 
     def _write_input(self, dbv: int) -> None:
         was_in = self.attenuator_in
@@ -536,6 +539,13 @@ class QA403:
     def input_changed_at(self) -> float:
         """When the input range last changed (or the analyzer connected), on the analyzer's clock (clock())."""
         return self._input_changed_at
+
+    @property
+    def frames_since_change(self) -> Optional[int]:
+        """The frames the analyzer has captured since its input range last changed (each record's whole stream, its
+        lead-in and tail too), or None before the first change: the time since the change on the acquisition's own
+        count, which no wait for the relays or gap between records adds to (so never more than the time passed)."""
+        return self._frames_since_change
 
     @property
     def attenuator_out_at(self) -> float:
@@ -751,6 +761,8 @@ class QA403:
                 told(None)
         seconds = time.monotonic() - t0
         raw_l, raw_r = P.deinterleave_in(data_in)
+        if self._frames_since_change is not None:
+            self._frames_since_change += len(raw_l)
         adc_l_db, adc_r_db = cal.adc_db[self.input_range]
         start = lead if skip is None else skip
         keep = slice(None) if keep_all else slice(start, start + n)
