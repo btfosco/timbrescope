@@ -3,6 +3,7 @@ columns the analogue spectrum is drawn from, in dBFS), never changing a reading;
 the page's analysis mode; pictured, put in a CSV and in a report at the tone asked for, each tone's picture named by its
 level. A run whose raw capture is gone draws what it kept, the remainder floor and fitted lines, and says so."""
 import math
+import re
 
 import pytest
 
@@ -113,7 +114,7 @@ def test_the_csv_adds_the_tone_on_show_and_keeps_the_whole_run(ctl):
     whole = ctl.run_csv(rid, "measured")
     one = ctl.run_csv(rid, "measured", "t60")
     assert "the spectrum shown" not in whole
-    assert one.startswith(whole.rstrip("\r\n")[:2000]) and "the spectrum shown,−60 dBFS,\"drawn from the raw capture" in one
+    assert one.startswith(whole.rstrip("\r\n")[:2000]) and "the spectrum shown,-60 dBFS,\"drawn from the raw capture" in one
 
 
 def test_the_report_draws_the_default_tone_the_tone_on_screen_or_every_tone(ctl, monkeypatch):
@@ -126,15 +127,15 @@ def test_the_report_draws_the_default_tone_the_tone_on_screen_or_every_tone(ctl,
 
     def save(book, fig):
         if not book.dry:
-            drawn.extend(t.get_text() for t in fig.findobj(MT.Text) if "spectrum ·" in t.get_text()
-                         and "drawn from" in t.get_text())
+            drawn.extend(t.get_text() for t in fig.findobj(MT.Text) if t.get_text().startswith("Spectrum\n")
+                         and "raw capture drawn" in t.get_text())
         return real(book, fig)
     monkeypatch.setattr(R._Book, "save", save)
 
     def report(**kw):
         drawn.clear()
         got = make_report(ctl, "pdf", [rid], analysis="measured", sections={"harmonics": False}, **kw)
-        return got, [t.split("·")[-1].split(",")[0].strip() for t in drawn]
+        return got, [re.search(r"[−-]?\d+ dBFS", t.split("\n")[1]).group(0) for t in drawn]      # (the tone the head's second line names)
     rid = ctl.current["thd"]
     (one, g1), (every, ge), (shown, gs) = report(), report(tones="every"), report(tones="shown", stimulus="t60")
     assert one["tones"] == "default" and g1 == ["−1 dBFS"], g1
@@ -186,7 +187,7 @@ def test_a_picture_and_a_report_are_drawn_from_the_selection_they_are_given(ctl)
     r = make_report(ctl, "csv", [rid], analysis="now", tones="shown", selection=sel)
     text = Path(r["files"][0]).read_text(encoding="utf-8")
     rows = [x for x in csv.reader(io.StringIO(text)) if x[:1] == ["the spectrum shown"]]
-    assert rows and rows[0][1] == "−60 dBFS" and "remainder floor and fitted lines" in rows[0][2]
+    assert rows and rows[0][1] == "-60 dBFS" and "remainder floor and fitted lines" in rows[0][2]
 
 
 def test_a_writer_given_a_tone_draws_no_overlay():

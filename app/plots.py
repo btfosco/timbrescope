@@ -340,6 +340,7 @@ def words_drawn(ax, said=None) -> None:
         if leg is not None:
             for t in leg.get_texts():
                 fix(t)
+            _left_first(a, leg)
         for axis in (a.xaxis, a.yaxis):
             f = axis.get_major_formatter()
             if isinstance(f, matplotlib.ticker.ScalarFormatter):
@@ -347,6 +348,35 @@ def words_drawn(ax, said=None) -> None:
                 f.set_scientific(False)
             if FG.is_level(_axis_unit(axis.label.get_text())) and not isinstance(f, _SignedTicks):
                 axis.set_major_formatter(_SignedTicks(f))
+
+
+_CHANNEL = re.compile(r"\bIN ([LR])\b|\(([LR])\)$|^([LR])→|OUT ([LR])$")
+
+
+def _left_first(ax, leg) -> None:
+    """The legend's entries as the window lists them: each left channel's trace before the right's, the rest as drawn."""
+    try:
+        handles, labels = leg.legend_handles, [t.get_text() for t in leg.get_texts()]
+    except AttributeError:
+        return
+    if len(handles) != len(labels) or len(labels) < 2:
+        return
+
+    def key(i):
+        m = _CHANNEL.search(labels[i])
+        ch = next((g for g in (m.groups() if m else ()) if g), "")
+        base = _CHANNEL.sub("", labels[i]).strip() if ch else labels[i]
+        first = next(j for j in range(len(labels)) if (_CHANNEL.sub("", labels[j]).strip() if _CHANNEL.search(labels[j]) else labels[j]) == base)
+        return (first, 0 if ch == "L" else 1 if ch == "R" else 0, i)
+    order = sorted(range(len(labels)), key=key)
+    if order == list(range(len(labels))):
+        return
+    props = {"loc": getattr(leg, "_loc", "best"), "fontsize": leg.get_texts()[0].get_fontsize(), "frameon": leg.get_frame_on(),
+             "ncol": getattr(leg, "_ncols", 1)}
+    colors = [t.get_color() for t in leg.get_texts()]
+    new = ax.legend([handles[i] for i in order], [labels[i] for i in order], **props)
+    for t, i in zip(new.get_texts(), order):
+        t.set_color(colors[i])
 
 
 def window_axes(axes) -> None:

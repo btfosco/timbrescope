@@ -22,7 +22,15 @@ CASES = [("thd", "THD+N (by the method of AES17 6.3.1), at 0 dB re L1"), ("thd",
          ("dac", "Maximum input level (L1): 0 dBFS; L2 at L1 2 V"), ("thd", "K2 two ranges (t1) cannot tell: L: no harmonic stood"),
          ("thd", "In this run, confirmed: level; failed: continuity."), ("thd", "Continuity failed: Continuity: left: a splice"),
          ("thd", "the pilots can't tell, 20-30k, -3 dB"), ("thd", "read on t1 and t60, the record of t20 at lvl:-20"),
-         ("noise", "1, 2, 3, 4, 5 and the floor"), ("thd", "relative to an unverified input")]
+         ("noise", "1, 2, 3, 4, 5 and the floor"), ("thd", "relative to an unverified input"),
+         # (a no-break space before a figure, digits that are not ASCII, nothing at all; JavaScript's \s takes the first,
+         # its \d and \b neither of the others)
+         ("thd", "THD+N at\u00a0−1 dB re L1 (AES17 6.3.1)"), ("thd", "AES17 6.3.\u0661 and \u0663 tones (6.3.1)"),
+         ("thd", "K\u0662 two ranges cannot tell, read on t\u0661"), ("thd", ""), ("dac", "clause\u00a06.3.1 and t1"),
+         # (a person's own words with a code-like and a clause-like word in them, more than one of them: kept as written)
+         ("thd", "The device My DAC K2 (6.3.1) t1 on Bench 2 at 0 dB re L1; K2 two ranges cannot tell",
+          ["My DAC K2 (6.3.1) t1", "Bench 2"]),
+         ("dac", "Run Level (L1) at t60 and Run Level (L1) again, In this run, confirmed: level.", ["Run Level (L1)", "at t60"])]
 
 
 def _strings(p, out):
@@ -49,8 +57,8 @@ def _cases():
         _strings(pres, strs)
         out.append({"page": r["meas"], "pres": pres, "strs": sorted(strs)})
     dac = next(c["pres"] for c in out if c["page"] == "thd" and c["pres"].get("source") == "dac")
-    for page, s in CASES:                              # (the converter's Level & distortion run's stimuli name the codes)
-        out.append({"page": page, "pres": dict(dac, measurement=page), "strs": [s]})
+    for page, s, *typed in CASES:                      # (the converter's Level & distortion run's stimuli name the codes)
+        out.append({"page": page, "pres": dict(dac, measurement=page), "strs": [s], "typed": typed[0] if typed else []})
     return out
 
 
@@ -61,7 +69,7 @@ def _window(cases):
     src = ("globalThis.window = globalThis; globalThis.QA = {S: {results: {}, ui: {}, server: {current: {}, runs: []}}, settings: () => ({}),"
            " on: () => {}, infoBtn: () => '', topicHover: () => '', keepUnits: (x) => x, esc: (x) => x};\n" + js + """
 const fs = require('fs'); const cases = JSON.parse(fs.readFileSync(0, 'utf8')); const out = [];
-for (const c of cases) { QA.S.results = {}; QA.S.results[c.page] = {present: c.pres, runId: 'r1'}; QA.S.server = {current: {[c.page]: 'r1'}, runs: []};
+for (const c of cases) { QA.S.results = {}; QA.S.results[c.page] = {present: c.pres, runId: 'r1'}; QA.S.server = {current: {[c.page]: 'r1'}, runs: (c.typed || []).map((n) => ({name: n}))};
   out.push(c.strs.map((s) => [QA.present.public(s), QA.present.plain(s), QA.present.named(c.page, s), QA.present.named(c.page, QA.present.plain(QA.present.public(s)))])); }
 process.stdout.write(JSON.stringify(out));""")
     for c in cases:                                    # (the window draws a presentation only for its own page)
@@ -76,7 +84,7 @@ def test_the_program_says_every_string_as_the_window_says_it():
     got = _window(cases)
     n, changed, differ = 0, 0, []
     for c, rows in zip(cases, got):
-        w = SH.Words(c["page"], c["pres"])
+        w = SH.Words(c["page"], c["pres"], c.get("typed") or ())
         for s, js in zip(c["strs"], rows):
             mine = [w.public(s), w.plain(s), w.named(s), w.shown(s)]
             n += 1

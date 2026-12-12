@@ -11007,45 +11007,64 @@ class Controller:
                                                              "analysis": "as measured", "noResults": True})
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
-            own = self._own(m, rid, res)
             v = (measured["verdict"] if measured is not None else
                  _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)))
-            # when the run on show was made: the window hides its checks while a later job runs (they are that run's)
-            made = next((r for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), {})
-            if rid and not made.get("appVersion"):
-                # (the project's list of runs keeps no version: the run's own record does, never one assumed older)
-                try:
-                    made = dict(made, appVersion=self.session.run_record(rid).get("appVersion"))
-                except (KeyError, AttributeError, OSError, ValueError):
-                    pass
-            # the external gain this run's figures are said with, one for every place that draws them (cards, Detail,
-            # spectrum, Bands, the headline, the readings' rows, a picture): its own shown as measured (0 dB where it
-            # kept none: nothing was taken off then), today's analysed again
-            eg = self._gain_shown(m, rid, "as measured" if measured is not None else "analysed again")
-            out = {"measurement": m, "runId": rid, "created": made.get("created"), "appVersion": made.get("appVersion"),
-                   "results": res, "verdict": v,
-                   "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=eg or 0.0)}
-            if eg is not None:
-                out["extGainShown"] = eg
-            # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
-            ug = None if v is not None or _cut_short(res) or not (self.settings["limits"] or {}).get("on") else E.ungraded(m, res, self.settings["limits"])
-            if ug:
-                out["ungraded"] = ug
+            out = self._page_input(m, rid, res, v, "as measured" if measured is not None else "analysed again" if rid else "as measured",
+                                   measured, reads, gain_mode="as measured" if measured is not None else "analysed again")
             if m in PR.PAGES:
-                out["analysis"] = "as measured" if measured is not None else "analysed again" if rid else "as measured"
-                if measured is not None:
-                    out["gradedNow"] = measured["gradedNow"]
-                    out["drawnAgain"] = measured["drawnAgain"]
-                if E.is_generic(res) and rid and m not in PR.TONELESS:     # (a sweep's page draws no tone's spectrum, nor a log's)
-                    disp = self._display(m, rid, res, out["analysis"], defer=reads)
-                    if disp:
-                        out["display"] = disp
                 got = self._present_got(m, rid, out, measured is not None)
                 if rid and "extGain" in ST.SCHEMA.get(m, {}):
                     out["measuredWith"] = self._measured_with(m, rid)
                 out["_present"] = (m, got, out["analysis"], copy.deepcopy(self.settings.get("limits")))
                 self._read_said(m, rid, busy, reads, out)
             return out
+
+    def _page_input(self, m: str, rid: Optional[str], res: dict, v: Optional[dict], mode: str, measured: Optional[dict] = None,
+                    reads: Optional[list] = None, limits: Optional[dict] = None, display: str = "read",
+                    gain_mode: Optional[str] = None) -> dict:
+        """(the lock held) A run's page's result as the window gets it (GET /results) and as the exports take it
+        (present_of): its result and verdict, when and by which version it was made, what changed since, its notes,
+        its own figures beside the analyzer's (own), its headline, the external gain its figures are said with
+        (extGainShown), why a limit could not be graded (ungraded), the mode it is shown in, and a DAC tone's display
+        (display "read": read as the window reads it, `reads` as there; "kept": only one already made, never read here).
+        limits: those the ungraded reasons are read against (today's where None)."""
+        own = self._own(m, rid, res)
+        # when the run on show was made: the window hides its checks while a later job runs (they are that run's)
+        made = next((r for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), {})
+        if rid and not made.get("appVersion"):
+            # (the project's list of runs keeps no version: the run's own record does, never one assumed older)
+            try:
+                made = dict(made, appVersion=self.session.run_record(rid).get("appVersion"))
+            except (KeyError, AttributeError, OSError, ValueError):
+                pass
+        # the external gain this run's figures are said with, one for every place that draws them (cards, Detail,
+        # spectrum, Bands, the headline, the readings' rows, a picture): its own shown as measured (0 dB where it
+        # kept none: nothing was taken off then), today's analysed again
+        eg = self._gain_shown(m, rid, gain_mode or mode)
+        out = {"measurement": m, "runId": rid, "created": made.get("created"), "appVersion": made.get("appVersion"),
+               "results": res, "verdict": v,
+               "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=eg or 0.0)}
+        if eg is not None:
+            out["extGainShown"] = eg
+        # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
+        lim = self.settings["limits"] if limits is None else limits
+        ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else E.ungraded(m, res, lim)
+        if ug:
+            out["ungraded"] = ug
+        if m in PR.PAGES:
+            out["analysis"] = mode
+            if measured is not None:
+                out["gradedNow"] = measured["gradedNow"]
+                out["drawnAgain"] = measured["drawnAgain"]
+            if E.is_generic(res) and rid and m not in PR.TONELESS:     # (a sweep's page draws no tone's spectrum, nor a log's)
+                if display == "read":
+                    disp = self._display(m, rid, res, mode, defer=reads)
+                else:                                  # (an export: what is made already, never a read under the lock)
+                    key, _work = self._display_work(m, rid, res, mode, None, None)
+                    disp = self._display_cache.get(key)
+                if disp:
+                    out["display"] = disp
+        return out
 
     def _present_got(self, m: str, rid: Optional[str], out: dict, measured: bool) -> dict:
         """(the lock held) What a run's presentation is made from beside its result (out: results, verdict, analysis,
@@ -11091,6 +11110,27 @@ class Controller:
                 pass
         return got
 
+    def typed_words(self) -> List[str]:
+        """The words a person typed or the system named that the window's word passes leave as written wherever they
+        stand (present.js P.typedNow): the project's name, the device's and the session's, what was said of the DAC, the
+        DAC's own name and those it offers, and every run's name, note and device; each with a figure or a bracket in
+        it, longest first. The run's own are its presentation's (`typed`)."""
+        from . import shown as SH
+        with self.lock:
+            S = self.settings or {}
+            sess, d = S.get("session") or {}, S.get("dac") or {}
+            xs = [getattr(self.session, "name", None) if self.session is not None else None, sess.get("device"), sess.get("name")]
+            xs += [d.get(k) for k in ("shows", "volume", "shownRate", "supply", "computer", "output", "control")]
+            try:
+                sd = self.dac_info() or {}
+            except Exception:                          # noqa: BLE001  (no DAC to ask: its names are none)
+                sd = {}
+            xs += [(sd.get("device") or {}).get("name") if isinstance(sd.get("device"), dict) else None]
+            xs += [x.get("name") for x in sd.get("devices") or [] if isinstance(x, dict)]
+            for r in (self.session.runs if self.session is not None else []):
+                xs += [r.get("name"), r.get("note"), r.get("device")]
+        return SH.typed_of(xs)
+
     def present_of(self, rec: dict, mode: str = "as measured", limits: Optional[dict] = None) -> Optional[dict]:
         """A run's presentation as its page draws it (the report's and the CSV's words): rec a run record with the results
         and verdict it is given with, mode "as measured" or "analysed again", limits those it is graded with (today's
@@ -11099,15 +11139,15 @@ class Controller:
         m, rid = rec.get("meas"), rec.get("id")
         if m not in PR.PAGES or not isinstance(rec.get("results"), dict):
             return None
-        with self.lock:
-            out = {"measurement": m, "runId": rid, "created": rec.get("created"), "appVersion": rec.get("appVersion"),
-                   "results": rec["results"], "verdict": rec.get("verdict"), "analysis": mode}
+        with self.lock:                                # (what the window's page is made from, taken under the lock)
+            lim = copy.deepcopy(self.settings.get("limits") if limits is None else limits)
             try:
+                out = self._page_input(m, rid, rec["results"], rec.get("verdict"), mode, limits=lim, display="kept")
                 got = self._present_got(m, rid, out, mode == "as measured")
             except Exception:                          # noqa: BLE001  (a run not in the open project: its own record alone)
-                got = dict(out, settings=rec.get("settings") or {})
-            lim = copy.deepcopy(self.settings.get("limits") if limits is None else limits)
-        return PR.present(m, got, mode, lim)
+                got = {"measurement": m, "runId": rid, "created": rec.get("created"), "appVersion": rec.get("appVersion"),
+                       "results": rec["results"], "verdict": rec.get("verdict"), "analysis": mode, "settings": rec.get("settings") or {}}
+        return PR.present(m, got, mode, lim)           # (made with it released)
 
     def _read_said(self, m: str, rid: Optional[str], busy, reads: Optional[list], out: dict) -> dict:
         """(the lock held) What a page's results carry of the reads of its run's recording: `reading`, those at work
@@ -11327,9 +11367,28 @@ class Controller:
         box = None
         if isinstance(zoom, dict) and all(isinstance(zoom.get(k), (int, float)) for k in ("x0", "x1")) and 0 < zoom["x0"] < zoom["x1"]:
             box = (float(zoom["x0"]), float(zoom["x1"]))
-        with self.lock:
-            sp = None if kept else self._display(m, rid, res, mode, part, box)
+        sp = None if kept else self._display_here(m, rid, res, mode, part, box)
         return {"id": part, "name": pick["name"], "spectrum": sp, "fitted": bool(fitted), "kept": bool(kept), "mode": mode}
+
+    def _display_here(self, m: str, rid: str, res: dict, mode: str, part: Optional[str], box) -> Optional[dict]:
+        """A DAC tone's display for a picture or an export: what is made already, else made here from the raw capture
+        with the lock released (only its key and its work taken under the lock), and kept as the window's is."""
+        with self.lock:
+            key, work = self._display_work(m, rid, res, mode, part, box)
+            if key in self._display_cache:
+                return self._display_cache[key]
+            whole = self._display_cache.get(key[:5] + (None, None)) if part is not None and box is None else None
+            if whole and part in (whole.get("spectrum") or {}):
+                return whole["spectrum"][part]
+            sess = self.session
+        try:
+            out = work()
+        except (KeyError, OSError, ValueError, AttributeError):
+            return None
+        with self.lock:
+            if self.session is sess:
+                self._keep_display(key, out)
+        return out
 
     def set_analysis(self, m: str, mode: str, wait: bool = True) -> dict:
         """Show the run on show of a page built on `present` as measured (its stored results and grade) or analysed
@@ -11534,12 +11593,18 @@ class Controller:
                 if e.code == "project_changed":
                     raise
                 rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+                try:                                   # (as the window shows a run as measured: graded with today's limits
+                    got = self.run_results(rid, "measured")       # where they have changed since)
+                    if not got.get("noResults"):
+                        rec.update(results=got["results"], verdict=got["verdict"])
+                except ApiError:
+                    pass
         rec["_mode"] = mode
         view = None
         try:                                           # its words its page's in the window (app.runpage)
             from . import runpage as RPG
             pres = self.present_of(rec, mode, None if analysis == "now" else (rec.get("settings") or {}).get("limits"))
-            view = RPG.page(rec["meas"], rec, pres) if pres is not None else None
+            view = RPG.page(rec["meas"], rec, pres, self.typed_words()) if pres is not None else None
         except Exception:                              # noqa: BLE001  (a record its page cannot present: its readings as kept)
             view = None
         with self.lock:
@@ -12536,18 +12601,19 @@ class Controller:
             pres = self.present_of(rec, "as measured", (rec.get("settings") or {}).get("limits"))
         except Exception:                              # noqa: BLE001  (a run its page cannot present: the words as they are)
             return None
-        return SH.Words(m, pres, [rec.get("name"), rec.get("note")]) if pres else None
+        return SH.Words(m, pres, [rec.get("name"), rec.get("note")] + self.typed_words()) if pres else None
 
     def save_compare(self, m: str, run_ids: Optional[List[str]] = None, analysis: str = "now") -> dict:
         """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}. analysis as compare's;
         the CSV's first line says which."""
         from . import compare as CP
         t = self.compare(m, run_ids, analysis)        # outside the lock: it analyses the runs again
+        text = CP.to_csv(t, self.compare_words(m, t))  # (its words made with the lock released)
         with self.lock:
             sess = self._need_project("save runs side by side")
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
             where = sess.reports_dir() / f"compare_{m}_{stamp}.csv"
-            where.write_text(CP.to_csv(t, self.compare_words(m, t)), encoding="utf-8")
+            where.write_text(text, encoding="utf-8")
             self._log("report", f"Runs side by side saved: {ST.TITLES[m]}, {', '.join(r['id'] for r in t['runs'])} · reports/{where.name}")
             return {"path": str(where), "name": f"reports/{where.name}", "rows": len(t["rows"]), "runs": [r["id"] for r in t["runs"]],
                     "analysis": t["analysis"]}

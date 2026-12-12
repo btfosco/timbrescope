@@ -1123,7 +1123,8 @@
   const RS_SECTIONS = [['cover', 'A cover: the session, the device, the analyzer'], ['summary', 'A summary of the runs and their verdicts'],
     ['grades', 'Against the limits: pass, marginal or fail, and by how much'], ['contents', 'A contents page'],
     ['graph', 'Each run’s graph'], ['harmonics', 'Its harmonics: a chart and the table'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
-    ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log']];
+    ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log'],
+    ['record', 'The full record', 'Every reading, and confirmed checks’ evidence; the CSV always has them']];
   // A recipe's step run, which it is: " · Iteration check, round 2 at 0.3 V, step 1" ('' for a run of its own)
   const recipeOfRun = (r) => {
     const x = r && r.recipe;
@@ -1146,7 +1147,7 @@
       + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This recipe run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs shown on their pages', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
       + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step graded against its recipe’s own limits</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
-      + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
+      + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}${s[2] ? ` <span class="muted">· ${esc(s[2])}</span>` : ''}</span></label>`).join('')}`
       + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view the window shows, drawn whole')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
         + `<h3>Graphs of a run with several tones</h3>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`

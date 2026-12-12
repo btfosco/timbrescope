@@ -2708,61 +2708,88 @@ below say, measurement by measurement, what is in it and which settings shape it
   dash. A one-channel maximum search's `steps` table has no columns for the channel not played, its title naming the
   one that played.
   Since 0.20.0 the report (PDF) and a run's CSV (`GET /runs/{id}/data.csv`, a report's) say what the run's page in the
-  window says: each is made from the run's presentation as the window gets it (the same `present`, its inputs taken
-  where the window's are, `Controller.present_of`) and its words put through the window's own word passes (app/shown.py,
-  the twin of present.js's `P.public`, `P.plain` and `P.named`, held equal string for string by tests/test_shown.py):
-  no clause number, no internal code or key (L1, L2, K1, a part's code), every part named by the stimulus it played. The
-  JSON a program reads is unchanged; what a run stores is unchanged; every number of the CSV is as it was (block by
-  block, held by tests/test_stored_as_main.py). What changed in the CSV, for the programs that read it:
+  window says: each is made from the run's presentation as the window gets it (the same `present`, its input built by
+  the one function the window's `GET /results` uses, `Controller._page_input`: the run's own figures beside the
+  analyzer's, the external gain its figures are said with, why a limit could not be graded) and its words put through
+  the window's own word passes (app/shown.py, the twin of present.js's `P.public`, `P.plain` and `P.named`, the person's
+  own words of the project, the runs and the settings kept as written, held equal string for string by
+  tests/test_shown.py): no clause number, no internal code or key (L1, L2, K1, a part's code), every part named by the
+  stimulus it played. The JSON a program reads is unchanged; what a run stores is unchanged; every number of the CSV is
+  the value it was, in its block, row and column (held by tests/test_stored_as_main.py against main's). What changed in
+  every CSV, for the programs that read it:
+  - Signs for programs and spreadsheets: every minus sign is the hyphen-minus "-" (U+002D), never "−" (U+2212), and no
+    cell begins with "+" (a spreadsheet takes it for a formula): the window's "+0.9 dBV" is "0.9 dBV" here, its "−1.1
+    dBV" "-1.1 dBV", in names and notes too ("R-L"). The report (PDF) and the pictures keep the window's signs.
   - The details at its head keep their keys and values; each of the run's notices is a row `notice`, its words the
-    page's (none on the DAC check page, whose failed checks are its table's rows). `crosstalk readings` stays.
+    page's (on the DAC check page, all but those of its failed checks, which are its table's rows). `crosstalk readings`
+    stays.
   - The readings table is "Every reading" as the window opens it, one record a row. Its head is `reading, L, R, how it
-    stands, table`: the first three as before, two added. A page of steps or tables (and an analogue Level & distortion
-    run) gives its figures a row each (`table` "The figures"; `how it stands` where it was read, its standing and why);
-    an analogue Level & distortion run then the readings no figure stands for (`table` "The run's other readings":
-    output volts, fundamental, the peaks, the shares of THD+N, phase, …); a DAC run its readings procedure by procedure
-    (`table` the section's title, "Headline readings", "THD+N", …), what many readings share said once in rows of its own
-    (`table` "Applies to several readings", the reading the shared words with the count, "(12 readings)") and left out
-    of each of them (the old table repeated "  departs from" under every reading). A row's name is the page's ("THD+N
-    (by the method of AES17)", "Spectrum floor, the maximum usable level tone", "Noise, unweighted, RMS"), no longer the
-    stored label ("THD+N (by the method of AES17 6.3.1)", "Noise (band, weighting)"): a program that found a row by its
-    stored label finds it by the page's name now, or reads the readings at full precision, whose `key` is unchanged. A
-    cell's words are as the window writes them: a level signed ("+0.9 dBV"), nought unsigned, the minus sign U+2212 (an
-    analogue run's rows had "-1.1 dBV"), the two channels of one reading to one place; a figure of both channels, a
-    difference (R−L) or a count under L, R empty, as before. An analogue crosstalk figure is named "(L: L→R, R: R→L)"; a
-    DAC's crosstalk readings stay by the channel that heard them, as the `crosstalk readings` row says (its figures
-    named "(L: R→L, R: L→R)").
-  - After it, each of the page's own tables a block: a row `table, <its title>`, the words said once above it as rows
-    `note, …`, its head (a group over the head said in each column's head: "THD+N L"), a row a record, as the window
-    draws it: a sweep's steps ("Every step"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a
-    DAC run's tables. The numeric step tables of an analogue sweep, maximum search and the rest stay as they were.
-  - The checks: one block `check, word, detail, at` (`at` added) for every run, analogue too: each check of the whole
-    run a row (its page name, its result's word, where and why; on the DAC check page what it found and why), each check
-    made tone by tone or step by step a row a tone or step (`at` its name). A DAC run's block had the stored names
-    ("continuity", "K1 …") and its records run together in one cell; each check's evidence is now a block of its own:
-    `evidence, <name — result>`, its why, what it compared and what to do as rows `note, …`, its head, a record a row
-    (a record's whole finding a row `, <words>` under it), its own words as `note` rows.
+    stands, table`: the first three as before, two added. A page of steps or tables (and an analogue run) gives its
+    figures a row each (`table` "The figures", the crosstalk figures' rows too; `how it stands` where it was read, its
+    standing and why), each channel's figure under its own head (a run of one channel: under that channel's, the other
+    empty); an analogue Level & distortion run then the readings no figure stands for (`table` "The run's other
+    readings": output volts, fundamental, the peaks, the shares of THD+N, phase, …); a DAC run its readings procedure by
+    procedure (`table` the section's title, "Headline readings", "THD+N", …), what many readings share said once in
+    rows of its own (`table` "Applies to several readings", the reading the shared words with the count, "(12
+    readings)") and left out of each of them (the old table repeated "  departs from" under every reading). A row's name
+    is the page's ("THD+N (by the method of AES17)", "Spectrum floor, the maximum usable level tone", "Noise,
+    unweighted, RMS"), no longer the stored label ("THD+N (by the method of AES17 6.3.1)", "Noise (band, weighting)"):
+    a program that found a row by its stored label finds it by the page's name now, or reads the readings at full
+    precision, whose `key` is unchanged. A cell's figure is as the window writes it (its digits; its signs as above):
+    nought unsigned, the two channels of one reading to one place, a time or a voltage in the unit the window picks
+    ("2.75 ms", "911.0 mV" where the old rows had "2747 µs", "-0.8 dBV"); a figure of both channels, a difference (R-L)
+    or a count under L, R empty, as before. An analogue crosstalk figure is named "(L: L→R, R: R→L)"; a DAC's crosstalk
+    readings stay by the channel that heard them, as the `crosstalk readings` row says (its figures named "(L: R→L, R:
+    L→R)").
+  - After it, each of the page's own tables a block: a row `table, <its title>`, its head always the row under it (a
+    group over the head said in each column's head: "THD+N L"), a row a record as the window draws it, then the words
+    said once about it as rows `note, …` (a note row never stands between the title and the rows): a sweep's steps
+    ("Every step"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a DAC run's tables. The
+    numeric step tables of an analogue sweep, maximum search and the rest stay as they were.
+  - The checks: one block `check, word, detail, at` (`at` added) for every run, analogue too, after the tables (a DAC
+    run's after its readings at full precision and their notes): each check of the whole run a row (its page name, its
+    result's word, where and why; on the DAC check page what it found and why), each check made tone by tone or step by
+    step a row a tone or step (`at` its name). A DAC run's block had the stored names ("continuity", "K1 …") and its
+    records run together in one cell; each check's evidence is now a block of its own: `evidence, <name — result>`, its
+    head the row under it where it has records, a record a row (a record's whole finding a row `, <words>` under it),
+    then its why, what it compared, what to do and its own words as rows `note, …`.
   - A DAC run's readings at full precision keep their columns and every number; `procedure`, `key` and `channel` stay
-    the ids a program finds a reading by; `label`, `reason`, `standing` (the window's word: "between" where it said
-    "interval", "a bound" for "bound"), `named`, `departures` and `notes` are in the page's words (on the DAC check page
-    with its own: "less the gain in dB(V/FS): the compression at full scale"). The `note` rows after it likewise. A
-    series' label and its axes' units are in the page's words ("dB from the maximum usable level", no longer "dB re L1");
-    its `view`, `channel` and `role` are unchanged. The spectrum on show at one tone is headed `the spectrum shown` (it
-    was `the spectrum on show`), another view `the graph shown, <view>`.
+    the ids a program finds a reading by; `label`, `reason` (why a reading is a dash), `unit`, `standing` (the window's
+    word: "between" where it said "interval", "a bound" for "bound"), `named`, `departures` and `notes` are in the page's
+    words (on the DAC check page with its own: "less the gain in dB(V/FS): the compression at full scale"). The `note`
+    rows after it likewise. A series' label and its axes' units are in the page's words ("dB from the maximum usable
+    level", no longer "dB re L1"); its `view`, `channel` and `role` are unchanged. The spectrum on show at one tone is
+    headed `the spectrum shown` (it was `the spectrum on show`), another view `the graph shown, <view>`; every series
+    under it a block of its own, an empty row before it.
   - Runs side by side (`GET /compare/{m}?format=csv`, `POST /compare/{m}/save`): the same heads; each reading's name and
-    each run's cell in the page's words (the run on show's page, `P.named` over `P.public`, as the window's table says
-    them), a DAC crosstalk reading named with its direction; the changes as before. `GET /compare/{m}` (JSON) unchanged.
+    each run's cell in the page's words (the run on show's page, `P.named` over `P.public`); a DAC crosstalk reading
+    keeps its own name (the window's table adds its direction to it; the CSV does not, so a program finds the row by the
+    name it always had); the changes as before. `GET /compare/{m}` (JSON) unchanged.
+  Besides the CSV, a program sees: the texts `GET /api/v1` lists for `POST /report` (its `sections` take `record`),
+  `GET /runs/{id}/data.csv` and `GET /compare/{m}` say the above; the report's reply names in `views` the views each run's
+  graphs drew, the DAC check page's "Checks" replaced by the first view the window shows for it.
   The report: a report of one run of its own has no cover page; the report's own lines (its title, the project, the
   device, the operator, the notes, the analyzer, when and by which version it was made, its grade against the limits)
   head the run's first page, which carries what the window's first screen carries: the run line, its notices (a flag,
-  the head of its notice, said once), the DAC check page's verdict and table, the cards (each channel's figure, how it
-  stands and why, the limit's grade), what was not measured, the checks a line each and the first graph. Then the other
-  views, "Every reading" as above, the checks' evidence, the DAC as the run played it, and the record of the setup (a
-  row a setting). A report of several runs keeps its summary page, each run named with its lines as the history strip
-  names them and its flags in the page's words. Every table is aligned: its head over its columns, figures to the right
-  with L and R side by side, words to the left wrapping in their column, a figure never parted from its unit, never
-  wider than the page, a row kept whole on one page where a page holds it, the head drawn again on the next page; a row
-  taller than a page goes on over the next, marked "(continued)". The DAC check page's Graph setting "Checks" (the window
+  the head of its notice, said once; on the DAC check page its verdict and table first, then its cards, then its other
+  notices, as the window's), the cards (each channel's figure, how it stands and why, the limit's grade), what was not
+  measured, the checks a line each and the first graph. Then the other views; "Every reading": the figures no card
+  gave (a card's row is not said again under it) and the page's own tables and steps; the evidence of the checks not
+  confirmed; the DAC as the run played it; and the record of the setup (a row a setting, each chosen option as the
+  settings panel names it: "Log sweep", "1/24 octave", "Relative", "H2 – H10"). A run's full record, every reading
+  procedure by procedure with what several share and the evidence of the confirmed checks, is the section `record`
+  ("The full record" in the report dialog), off unless asked for: without it one line says how many readings the run
+  has and that its CSV holds them (the run's CSV, written beside the report when it is made with its CSV). A report of
+  several runs keeps its summary page, each run named with its lines as the history strip names them and its flags in
+  the page's words. Every table is aligned: its head over its columns, figures to the right with L and R side by side,
+  words to the left wrapping in their column, a figure never parted from its unit (nV/√Hz, Vpp, dB CCIR-RMS, LSB RMS, a
+  "<", ">" or "±" before it), a table of one column never set as a heading, a table too wide for the page split into
+  parts each with the first column again and "(columns a to b of n)" in its title, a heading never at a page's foot
+  without its table's head and two rows, a row kept whole on one page where a page holds it, the head drawn again on
+  the next page; a row taller than a page goes on over the next, its "(continued)" a line of its own. A graph is headed
+  as the window heads it: the view's name ("Clock per block", "Crosstalk at −20 dBFS, through the low-pass"), then what
+  is drawn against what ("dB relative to 1 kHz · log frequency · 1/24-octave smoothing", "dBV per bin · log frequency
+  · Hann window"), its legend the left channel's trace first. The DAC check page's Graph setting "Checks" (the window
   draws nothing for it and shows the page's first view) draws that first view; a spectrum and its bands are drawn in the
   page's Display units less the external gain the run is drawn with (a picture too, `POST /export/png`), an overlay
   with its own run's external gain (`extGainShown`, as the window's), a DAC sweep's overlays at the channel on show; a
@@ -4947,7 +4974,9 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   record keeps them, not the Project page's as it stands: runs of more than one device give "several:" and each, in run
   order; each run's page and its CSV's `device under test` row name that run's), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
   that don't fit continue on a page of their own), `checks`, `settings` (the Generator's file, `gen.file`, by its name alone, never the folders it lies in), `notes` (the run's note and the notes on its
-  graph), and `log` (the project's log; off by default: a Continue recorded under the name this computer's user
+  graph), `record` (off by default, since 0.20.0: each run's full record, every reading procedure by procedure with what
+  several share and the evidence of its confirmed checks; without it one line says how many readings the run has and
+  that its CSV holds them, which it does whatever is chosen), and `log` (the project's log; off by default: a Continue recorded under the name this computer's user
   signs in under is printed without that name, the names taken from the project's older logs as well as its file, and a file the program wrote by its name alone, `…/name`; what the
   person typed after `Noted:` is printed as typed; the log itself is unchanged). More sections: `grades` (on by default: every run with a limit graded
   `pass`, `marginal` or `fail`, the worst first; the same list comes back as `grades: [{runId, measurement, metric, limit,

@@ -120,10 +120,10 @@ def _ungrouped(t: Dict[str, Any]) -> List[List[Any]]:
 class Page:
     """One run's page, its words made by the window's rules (app.shown.Words)."""
 
-    def __init__(self, meas: str, rec: Dict[str, Any], pres: Dict[str, Any]):
+    def __init__(self, meas: str, rec: Dict[str, Any], pres: Dict[str, Any], typed: Any = ()):
         self.m, self.rec, self.p = meas, rec, pres or {}
         sess = (rec.get("settings") or {}).get("session") or {}
-        self.w = SH.Words(meas, self.p, [rec.get("name"), rec.get("note"), sess.get("device"), sess.get("name")])
+        self.w = SH.Words(meas, self.p, [rec.get("name"), rec.get("note"), sess.get("device"), sess.get("name")] + list(typed or ()))
         self.tabled = self.p.get("kind") in ("sweep", "tables")
         # a record's words on the DAC check page, as that page says them (app.present_check), before the shared passes
         from . import present_check as PC
@@ -233,8 +233,7 @@ class Page:
         """The cards as a table: a card a row, its name and the stimulus it was read at, each channel's figure (with its
         second form, where it was read and a dash's reason), how it stands and why, the limit's grade where it graded
         that card."""
-        figs = [f for f in self.p.get("figures") or [] if f.get("card") and f.get("id") not in self._missing_ids()]
-        figs = sorted(figs, key=lambda f: f.get("order") or 0)[:CARDS]
+        figs = self.card_figures()
         cols = self.columns()
         if figs and all(set(f.get("per") or {}) <= {"L→R", "R→L"} for f in figs):
             cols = ["L→R", "R→L"]                      # (a page whose every card is read each way: a column a direction)
@@ -258,6 +257,11 @@ class Page:
             rows.append(row + [how])
         head = ["Card"] + [self.col_name(c) for c in cols] + ["How it stands"]
         return table("", head, rows, numeric=list(range(1, len(cols) + 1)), kind="cards")
+
+    def card_figures(self) -> List[Dict[str, Any]]:
+        """The figures the page shows as cards, in their order (present.js P.cards: at most CARDS)."""
+        figs = [f for f in self.p.get("figures") or [] if f.get("card") and f.get("id") not in self._missing_ids()]
+        return sorted(figs, key=lambda f: f.get("order") or 0)[:CARDS]
 
     def _card_cell(self, f: Dict[str, Any], ch: str) -> str:
         c = (f.get("per") or {}).get(ch) or {}
@@ -422,13 +426,15 @@ class Page:
         return table("The DAC, as this run played it", ["What", f"As run {self.rec['id']} played it"], rows, numeric=[], kind="played")
 
     # -- every reading --------------------------------------------------------------------------------------------------
-    def every(self) -> List[Dict[str, Any]]:
+    def every(self, skip: Optional[set] = None) -> List[Dict[str, Any]]:
         """Every reading as the window's "Every reading" opens it: a page of steps or tables, its figures (a row each),
         then its steps or its tables, then a DAC run's other readings procedure by procedure; any other DAC run, its
-        readings procedure by procedure; an analogue run of another page, its figures."""
+        readings procedure by procedure; an analogue run of another page, its figures. skip: figures said already (the
+        cards above, in the report) left out of the figures' table. A table of a DAC run's full record, procedure by
+        procedure, is marked `full`: the report gives it only with its section "The full record"."""
         out: List[Dict[str, Any]] = []
         if self.tabled or self.p.get("source") != "dac":
-            out += self.figure_tables()
+            out += self.figure_tables(skip)
         if self.p.get("kind") == "tables":
             for t in self.p.get("tables") or []:
                 out.append(self.page_table(t))
@@ -445,8 +451,15 @@ class Page:
             if recs:
                 recs[0]["before"] = (["Applies to several readings:"] + shared if shared else []) + recs[0]["before"]
                 recs[0]["group"] = title
-            out += recs
+            out += [dict(t, full=True) for t in recs]
         return out
+
+    def readings_count(self) -> int:
+        """How many readings the run's full record holds, as the window's Every reading counts them: a DAC run's
+        record a reading a row (a departure or a sub-row not counted), else its figures."""
+        if self.p.get("source") == "dac" and self.p.get("record"):
+            return sum(1 for sec in self.p.get("record") or [] for r in sec.get("rows") or [] if not _s(r[0]).startswith(" "))
+        return len(self.p.get("figures") or [])
 
     # the readings of an analogue Level & distortion run that the window gives in its cards' detail and Every reading's
     # tiles but no figure of its presentation stands for: kept in a table of their own, in the page's words, so nothing
@@ -477,16 +490,16 @@ class Page:
         return table("The run's other readings", ["Reading", "L", "R"], keep, numeric=numeric, kind="record",
                      before=["What the cards' detail shows beside the figures above."])
 
-    def figure_tables(self) -> List[Dict[str, Any]]:
-        figs = sorted(self.p.get("figures") or [], key=lambda f: f.get("order") or 0)
+    def figure_tables(self, skip: Optional[set] = None) -> List[Dict[str, Any]]:
+        figs = sorted((f for f in self.p.get("figures") or [] if f.get("id") not in (skip or set())), key=lambda f: f.get("order") or 0)
         way = lambda f: any("→" in k for k in (f.get("per") or {}))  # noqa: E731
         groups = [g for g in ([f for f in figs if not way(f)], [f for f in figs if way(f)]) if g]
         out = []
         for g in groups:
             cols = ["L→R", "R→L"] if way(g[0]) else self.columns()
-            out.append(self.figures_table(g, cols))
-        for t in out[1:]:                              # (one title over the figures' tables, as the window's)
-            t["title"] = ""
+            out.append(dict(self.figures_table(g, cols), cols=cols))
+        for t in out[1:]:                              # (one title over the figures' tables, as the window's: its name kept)
+            t["hideTitle"] = True
         if out:
             out[0]["group"] = "Every reading"
         return out
@@ -652,7 +665,8 @@ class Page:
         t = self.p.get("checkTable") or {}
         out = []
         for r in sorted(t.get("run") or [], key=lambda r: r.get("label") != "failed"):
-            out += self._evidence_of(r, f"{r.get('mark', '')} {r.get('name')} — {r.get('labelWord', '')}".strip())
+            got = self._evidence_of(r, f"{r.get('mark', '')} {r.get('name')} — {r.get('labelWord', '')}".strip())
+            out += [dict(e, full=True) for e in got] if r.get("label") == "confirmed" else got     # (a confirmed check's: the full record's)
         if t.get("tone"):
             out.append(self.tone_table())
             cols = {c.get("id"): _s(c.get("name")) for c in t.get("columns") or []}
@@ -739,13 +753,18 @@ class Page:
         return out
 
 
-def page(meas: str, rec: Dict[str, Any], pres: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The run's page as the window draws it (the module's head says what each part is)."""
-    pg = Page(meas, rec, pres or {})
+def page(meas: str, rec: Dict[str, Any], pres: Optional[Dict[str, Any]], typed: Any = ()) -> Dict[str, Any]:
+    """The run's page as the window draws it (the module's head says what each part is). "every" is the report's (the
+    figures its cards gave left out), "everyAll" the CSV's (every figure); typed: the person's own words the window
+    protects from its word passes beside the run's (the project's, the runs' and the settings' typed names)."""
+    pg = Page(meas, rec, pres or {}, typed)
+    cards = pg.cards()
+    shown = {f.get("id") for f in pg.card_figures()}
     return {"title": title_of(meas), "runLine": pg.run_line(), "flags": pg.flags(), "notices": pg.notices(),
-            "summary": pg.summary(), "pageNote": _s((pres or {}).get("pageNote")), "cards": pg.cards(), "missing": pg.missing(),
+            "summary": pg.summary(), "pageNote": _s((pres or {}).get("pageNote")), "cards": cards, "missing": pg.missing(),
             "checksLine": pg.checks_line(), "checks": [] if (pres or {}).get("summary") else pg.check_lines(),
-            "every": pg.every(), "evidence": pg.evidence(), "played": pg.as_played(), "headline": pg.headline(), "page": pg}
+            "every": pg.every(shown), "everyAll": pg.every(), "evidence": pg.evidence(), "played": pg.as_played(),
+            "headline": pg.headline(), "readings": pg.readings_count(), "page": pg}
 
 
 # -- helpers kept apart -----------------------------------------------------------------------------------------------

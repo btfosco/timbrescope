@@ -11,6 +11,7 @@ from app import compare as CP                                       # noqa: E402
 from app import report as RP                                        # noqa: E402
 from app.controller import ApiError, Controller                     # noqa: E402
 from app.readings import drive_line, readings_rows                  # noqa: E402
+from app import readings as RD                                      # noqa: E402
 from app.store import Store                                         # noqa: E402
 from app import words as W                                          # noqa: E402
 from qa403.fake import FakeAnalyzer                                 # noqa: E402
@@ -542,11 +543,11 @@ def test_a_figure_of_the_pair_of_channels_is_printed_once_across_both_columns(ct
     res, got = pages(monkeypatch, ctl, "both", [rid])
     for texts, _ in got:
         heads = [t for t in texts if t[2] == "L" and t[4] == "bold"]
-        names = [t for t in texts if t[2] == "Channel match" and t[0] == RP.LEFT]
+        names = [t for t in texts if t[2].startswith("Channel match") and t[0] == RP.LEFT]      # (its card: the figures under it give it once)
         if heads and names:
             break
     y = names[0][1]
-    cells = [t for t in texts if abs(t[1] - y) < 1e-9 and t[2] != "Channel match" and t[5] != "left"]
+    cells = [t for t in texts if abs(t[1] - y) < 1e-9 and not t[2].startswith("Channel match") and t[5] != "left"]
     top = min((t for t in texts if t[2] == "L" and t[4] == "bold" and t[1] > y), key=lambda t: t[1] - y)     # its table's head
     l_right = top[0]
     r_right = next(t[0] for t in texts if t[2] == "R" and t[4] == "bold" and abs(t[1] - top[1]) < 1e-9)
@@ -554,7 +555,7 @@ def test_a_figure_of_the_pair_of_channels_is_printed_once_across_both_columns(ct
     assert cells[0][2].startswith("0.0") or cells[0][2].startswith("R−L ")
     rows = list(csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")))
     match = next(r for r in rows if r and r[0] == "Channel match")
-    assert match[1].endswith("(R−L)") and match[2] == ""
+    assert match[1].endswith("(R-L)") and match[2] == ""           # (a CSV's minus the hyphen-minus)
 
 
 def test_series_are_told_apart_and_their_rounds_worded_from_the_records_alone():
@@ -1038,7 +1039,7 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     assert "Units dBu" in foot and "External gain 34 dB (taken off the readings referred to the device’s input" in foot
     rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
     said = next(k for k in rows if k.startswith("Noise, "))
-    assert rows[said][1] == noise["per"]["L"]["text"] + " dBu"
+    assert rows[said][1] == RD.csv_text(noise["per"]["L"]["text"] + " dBu")       # (a CSV's minus the hyphen-minus)
     assert rows["level reading as the window shows it"][1].startswith("in dBu, less the 34 dB external gain (input-referred)")
     # volts, watts into the run's load (a dash without one) and dBr, as the tiles' QA.fmtLevel works them out
     r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
@@ -1300,7 +1301,7 @@ def test_a_note_made_on_the_window_s_waveform_lands_at_its_place_on_the_report_s
     def keep(book, fig):
         if not book.dry:
             got.extend((ax.get_ylabel(), ax.get_ylim(), [t.xy for t in ax.texts if t.get_text().endswith("the peak")])
-                       for ax in fig.axes if ax.get_title(loc="left").startswith("Level") and "waveform" in ax.get_title(loc="left"))
+                       for ax in fig.axes if ax.get_title(loc="left").split("\n")[0] == "Waveform")
         save(book, fig)
     monkeypatch.setattr(RP._Book, "save", keep)
     RP.make_report(ctl, "pdf", [rid], sections={"cover": False, "summary": False, "grades": False})

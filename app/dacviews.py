@@ -1682,7 +1682,6 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = 
     from app import present as PR
     pg = (view or {}).get("page")
     shown = (lambda t: pg.w.shown(pg.rec_words(str(t)))) if pg is not None else (lambda t: str(t))
-    said = pg.w.said if pg is not None else (lambda t: str(t))
     stand = (lambda wd: PR.STANDING_SAID.get(wd, wd)) if pg is not None else (lambda wd: wd)
     rows: List[List[str]] = [["readings at full precision"],
                              ["procedure", "key", "channel", "label", "value", "unit", "bound", "reason", "standing",
@@ -1701,7 +1700,7 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = 
             rows.append([str(result.get("procedure") or ""), str(r.get("key") or ""), str(r.get("channel") or ""),
                          shown(label(r)), word if word is not None else _csv_num(r.get("value")),
                          "" if word is not None else str(r.get("unit") or ""), str(r.get("bound") or ""),
-                         "" if not _is_dash(r) else said(r.get("reason") or NO_REASON), stand(str(st.get("word") or "")),
+                         "" if not _is_dash(r) else shown(r.get("reason") or NO_REASON), stand(str(st.get("word") or "")),
                          _csv_num(iv[0]), _csv_num(iv[1]), shown(r.get("named") or "") if r.get("named") else "",
                          "; ".join(shown(d) for d in r.get("departures") or ()),
                          "; ".join(shown(n) for n in r.get("notes") or ()), _csv_num(vr[0]), _csv_num(vr[1])])
@@ -1771,7 +1770,7 @@ def _tone_rows(res: dict, stimulus: dict, shown=str) -> List[List[str]]:
         s = _json(s)
         if not of_part(s.get("key"), stimulus.get("id"), codes):
             continue
-        out += [["series", shown(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
-                [shown(s.get("xUnit") or "x"), shown(s.get("yUnit") or "y")]]
+        out += [[], ["series", shown(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
+                [shown(s.get("xUnit") or "x"), shown(s.get("yUnit") or "y")]]     # (an empty row before it, as every block)
         out += [[_csv_num(x), _csv_num(y)] for x, y in zip(s.get("x") or [], s.get("y") or [])]
     return out

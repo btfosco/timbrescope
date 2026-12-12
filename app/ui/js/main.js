@@ -1405,7 +1405,7 @@
   const openReport = (one) => {
     const prev = QA.S.ui.report || {}, mine = (x) => x === 'recipeRun' || x === 'series';
     QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', tones: prev.tones || 'shown', title: prev.title || '',
-      sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
+      sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false, record: false }, prev.sections || {}), open: true };
     if (one) Object.assign(QA.S.ui.report, { recipeRun: one.recipeRun, series: one.series || null, nRun: one.nRun, nSeries: one.nSeries, rounds: one.rounds });
     QA.render();
   };

@@ -12,19 +12,64 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from . import present as PR
 
+# JavaScript's classes: \d, \w and \b on ASCII alone (re.ASCII), \s on every space Unicode has (a no-break space too)
+_JS_SPACE = "\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
+
+
+def js(pattern: str, flags: int = 0) -> "re.Pattern":
+    r"""A JavaScript pattern compiled to match as JavaScript matches it: \d, \w, \b on ASCII; \s on every Unicode
+    space (inside a class as well as outside one)."""
+    out, i, cls = [], 0, False
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "\\" and i + 1 < len(pattern):
+            pair = pattern[i:i + 2]
+            if pair == "\\s":
+                out.append("\\s" + _JS_SPACE if cls else "[\\s" + _JS_SPACE + "]")
+            else:
+                out.append(pair)
+            i += 2
+            continue
+        if c == "[" and not cls:
+            cls = True
+        elif c == "]" and cls:
+            cls = False
+        out.append(c)
+        i += 1
+    return re.compile("".join(out), re.ASCII | flags)
+
+
 A = re.ASCII
 SEC = PR._SEC                                      # the stored section numbers (present.STORED_SECTIONS), as the window's SEC
 SEC3 = PR._SEC3
 
-# -- P.public: present.public, then the producer's "cannot tell" in the window's word (dac.names.said_words' first rule) --
-_CANNOT = re.compile(r"\b([Cc])annot tell\b", A)
+
+def _js_escape(t: str) -> str:
+    """JavaScript's escape of a literal for a pattern (present.js escapes . * + ? ^ $ { } ( ) | [ ] and the backslash),
+    nothing else escaped."""
+    return re.sub(r"[.*+?^${}()|\[\]\\]", lambda m: "\\" + m.group(0), t)
+
+
+# -- P.public: the window's own pass, rule for rule and in its order (present.public's patterns, matched as the window
+# matches them; "cannot tell" said "inconclusive" after the section words, before the page references and codes) ----
+_PUB_SECTION = [(js(rx.pattern), put) for rx, put in PR._SECTION_WORDS]
+_PUB_CANNOT = js(r"\b([Cc])annot tell\b")
+_PUB_TAIL = [(js(PR._PAGE_REF.pattern), ""), (js(PR._SECTION_SAYS.pattern), ""), (js(PR._DECIDED.pattern), ""),
+             (js(PR._CITED_TAIL.pattern), ""), (js(PR._CITED.pattern), ""), (js(PR._CLAUSE.pattern), r"\1\2"),
+             (js(PR._SECTION_OWNS.pattern), "the "), (js(PR._NAMED_BY.pattern), ""), (js(PR._CLAUSE_OF.pattern), "the standard"),
+             (js(PR._CODE.pattern), "")]
 
 
 def public(text: Any) -> str:
     """P.public: a standard named without its clause numbers, no design reference, no check code; "cannot tell" said
     "inconclusive"."""
-    t = PR.public(str("" if text is None else text))
-    return _CANNOT.sub(lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", t)
+    t = str("" if text is None else text)
+    for rx, put in _PUB_SECTION:
+        t = rx.sub(put, t)
+    t = _PUB_CANNOT.sub(lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", t)
+    for rx, put in _PUB_TAIL:
+        t = rx.sub(put, t)
+    return t
 
 
 # -- P.checkNames: a check kept by its code or its producer's name, said by its page name -------------------------------
@@ -37,7 +82,7 @@ def _check_names() -> Dict[str, str]:
 
 CHECK_NAMES = _check_names()
 _CK_KEYS = sorted(CHECK_NAMES, key=len, reverse=True)
-_CK_ANY = "(" + "|".join(re.escape(k) for k in _CK_KEYS) + ")"
+_CK_ANY = "(" + "|".join(_js_escape(k) for k in _CK_KEYS) + ")"
 _WORDS = "(failed|inconclusive|not shown|confirmed|cannot tell|not checked)"
 
 
@@ -48,11 +93,11 @@ def _ck_name(k: str) -> str:
     return CHECK_NAMES[low] if low is not None else k
 
 
-_CN1 = re.compile(r"(^|[.!✗] |\| )(K\d+)((?: [^:()|]*?)?)( \([^()]*\))? " + _WORDS + r"(: )", A)
-_CN2 = re.compile(r"\bIn this run, ([^.|]*)\.", A)
-_CN3 = re.compile(r"(^|[.!✗] |\| )" + _CK_ANY + " " + _WORDS + r"(: )(?:" + _CK_ANY + ": )?", A | re.I)
-_CN4 = re.compile(r"\b(Failed|Inconclusive|Not shown|Confirmed|Cannot tell|Not checked): " + _CK_ANY + ": ", A | re.I)
-_CN5 = re.compile(r"\b" + _CK_ANY + ": " + _WORDS + r"\. " + _CK_ANY + ": ", A | re.I)
+_CN1 = js(r"(^|[.!✗] |\| )(K\d+)((?: [^:()|]*?)?)( \([^()]*\))? " + _WORDS + r"(: )")
+_CN2 = js(r"\bIn this run, ([^.|]*)\.")
+_CN3 = js(r"(^|[.!✗] |\| )" + _CK_ANY + " " + _WORDS + r"(: )(?:" + _CK_ANY + ": )?", re.I)
+_CN4 = js(r"\b(Failed|Inconclusive|Not shown|Confirmed|Cannot tell|Not checked): " + _CK_ANY + ": ", re.I)
+_CN5 = js(r"\b" + _CK_ANY + ": " + _WORDS + r"\. " + _CK_ANY + ": ", re.I)
 
 
 def _run_line(m: "re.Match") -> str:
@@ -116,7 +161,7 @@ _PLAIN: List[tuple] = [
     (r"\bthe the\b", "the"),
     (r"\b(\d+)(?:, (\d+)){3,}\b", _consecutive),
 ]
-_PLAIN_RX = [(re.compile(rx, A), put) for rx, put in _PLAIN]
+_PLAIN_RX = [(js(rx), put) for rx, put in _PLAIN]
 
 
 def _plain0(text: Any) -> str:
@@ -127,7 +172,7 @@ def _plain0(text: Any) -> str:
 
 
 # -- P.checkPlain: the DAC check page's own words after the shared ones -----------------------------------------------------
-_CHECK_PLAIN = [(re.compile(rx, A), put) for rx, put in [
+_CHECK_PLAIN = [(js(rx), put) for rx, put in [
     (r"\bMaximum input level \(L1\)", "Maximum usable level"), (r"\bMaximum output level \(L2\)", "Output at the maximum usable level"),
     (r"\s*\((?:L1|L2)\)", ""), (r"\breason not recorded: ", ""), (r"\bSB D(?:\.\d+)+", "the Scarlet Book"),
     (r"(low-pass(?: of 30 dB per octave)?) of " + SEC + r"(?![\d.]|\s?[kM]?Hz)", "\\1"),
@@ -171,7 +216,7 @@ class Words:
     def __init__(self, page: str, pres: Optional[Dict[str, Any]], typed: Iterable[Any] = ()):
         self.page = page
         self.pres = pres or {}
-        self.typed = typed_of(list(self.pres.get("typed") or []) + list(typed))
+        self.typed = typed_of(list(typed) + list(self.pres.get("typed") or []))      # (P.typedNow's order: the project's, then the runs')
         ss: List[Dict[str, Any]] = []
         for s in list(self.pres.get("stimuli") or []) + list(self.pres.get("parts") or []):
             if s and s.get("id") and s.get("name") and not any(x.get("id") == s["id"] for x in ss):
@@ -180,8 +225,8 @@ class Words:
         self._rx = None
         if self.codes:
             # (a code whose level the run's words kept with a true minus, "dsd:lvl:−30", is the same code)
-            alts = "|".join(re.sub(r"-(?=\d)", "[-−]", re.escape(str(s["id"])).replace("\\-", "-")) for s in self.codes)
-            self._rx = re.compile(r"(^|[^\w-])(" + alts + r")(?![\w-])(?![  ](?:dB[\w ]*|[kM]?Hz|[mµ]?V|%|ppm|ps)(?![\w]))", A)
+            alts = "|".join(re.sub(r"-(?=\d)", "[-−]", _js_escape(str(s["id"]))) for s in self.codes)
+            self._rx = js(r"(^|[^\w-])(" + alts + r")(?![\w-])(?![ \u00a0](?:dB[\w ]*|[kM]?Hz|[mµ]?V|%|ppm|ps)(?![\w]))")
 
     def public(self, text: Any) -> str:
         return _as_typed(public, str("" if text is None else text), self.typed)

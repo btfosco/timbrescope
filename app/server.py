@@ -688,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
-    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side (?wait=0: 409 still_reading or held_for_measurement at once while a run's recording is read): every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv: the same table, its names and cells in the page's words as the window's table says them).")
+    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side (?wait=0: 409 still_reading or held_for_measurement at once while a run's recording is read): every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv: the same table, its names and cells in the page's words as the window's table says them, a minus sign the hyphen-minus and no cell beginning with "+").")
     def get_compare(self, m):
         from . import compare as CP
         ids = [x for x in (self.query.get("runs") or "").split(",") if x]
@@ -761,7 +761,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_run(self, rid):
         self._json(200, self._strip(self.ctl.run_record(rid)))
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV (what a report's CSV holds): its details and notices; every reading as the window's Every reading gives it, one a row (reading, L, R, how it stands, table); its page's tables, each a block (table, title); its checks (check, word, detail, at) and each check's evidence, a record a row (evidence, name); a DAC run's readings at full precision (their procedure, key and channel the ids); every point of its graphs; its words the window's, its numbers as they always were: ?analysis=now (as the window shows it, the default) or measured; a DAC run that played several tones: ?stimulus= adds the spectrum shown at that tone (the file named by it).")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV (what a report's CSV holds): its details and notices; every reading as the window's Every reading gives it, one a row (reading, L, R, how it stands, table); its page's tables, each a block (table, title); its checks (check, word, detail, at) and each check's evidence, a record a row (evidence, name); a DAC run's readings at full precision (their procedure, key and channel the ids); every point of its graphs; its words the window's, its numbers as they always were, every minus sign the hyphen-minus and no cell beginning with "+" (for programs and spreadsheets): ?analysis=now (as the window shows it, the default) or measured; a DAC run that played several tones: ?stimulus= adds the spectrum shown at that tone (the file named by it).")
     def get_run_csv(self, rid):
         rec = self.ctl.run_record(rid)
         stim = self.query.get("stimulus") or None
@@ -1067,7 +1067,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
-    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, analysis?: now|measured, marginDb?, theme?: light|bw, title?, tones?: default|shown|every (a run that played several tones: the default tone with the others in a table, the tone on screen, every tone), stimulus? (the tone on screen, or {measurement: tone}), selection? ({measurement: what the window's graph drew of the run on show: {runId, view, analysis, stimulus, kept, fitted, channels}}, taken whole)}.")
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log, record (off unless asked: a run's full record, every reading procedure by procedure and the confirmed checks' evidence; its CSV holds it always)}, views?: shown|all|[view]|{measurement: [view]}, analysis?: now|measured, marginDb?, theme?: light|bw, title?, tones?: default|shown|every (a run that played several tones: the default tone with the others in a table, the tone on screen, every tone), stimulus? (the tone on screen, or {measurement: tone}), selection? ({measurement: what the window's graph drew of the run on show: {runId, view, analysis, stimulus, kept, fitted, channels}}, taken whole)}.")
     def post_report(self):
         from .report import make_report
         b = self._body()

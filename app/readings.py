@@ -6,6 +6,7 @@ import csv
 import datetime as _dt
 from pathlib import Path
 import math
+import re
 import threading
 from typing import List, Optional
 
@@ -1423,6 +1424,29 @@ def view_of(m: str, rec: dict) -> Optional[dict]:
 
 
 CSV_READINGS_HEAD = ["reading", "L", "R", "how it stands", "table"]
+_LEAD_PLUS = re.compile(r"^((?:[<>≤≥]|at (?:least|most))\s?)?\+(?=\d)")
+
+
+def csv_text(cell):
+    """A cell as a CSV writes it for programs and spreadsheets: every minus sign the plain hyphen-minus, no figure
+    beginning with "+" (a spreadsheet takes it for a formula); the report and the window keep their own signs."""
+    if not isinstance(cell, str):
+        return cell
+    return _LEAD_PLUS.sub(lambda m: m.group(1) or "", cell.replace("\u2212", "-"))
+
+
+class AsciiWriter:
+    """A csv writer whose every cell is written by csv_text."""
+
+    def __init__(self, w):
+        self.w = w
+
+    def writerow(self, row):
+        self.w.writerow([csv_text(c) for c in row])
+
+    def writerows(self, rows):
+        for r in rows:
+            self.writerow(r)
 CSV_CHECKS_HEAD = ["check", "word", "detail", "at"]
 
 
@@ -1444,17 +1468,25 @@ def every_rows(view: dict) -> List[List[str]]:
     own; a crosstalk reading of a DAC by the channel that heard it, as the line above the table says)."""
     rows: List[List[str]] = []
     dac = (getattr(view.get("page"), "p", None) or {}).get("source") == "dac"
-    for t in view.get("every") or []:
+    for t in view.get("everyAll") or view.get("every") or []:
         head = t.get("head") or []
         if t.get("kind") == "figures":
-            n = len(t.get("numeric") or [])
-            way = len(head) > 1 and head[1] == "L→R"
+            cols = list(t.get("cols") or ["L", "R"][:len(t.get("numeric") or [])])
+            n = len(cols)
+            way = cols[:1] == ["L→R"]
             for r in t["rows"]:
                 cells = _csv_cells(r, len(head))
-                vals = cells[1:1 + n] + [""] * (2 - n) if n <= 2 else cells[1:3]
+                spans = len(r) > 1 and isinstance(r[1], dict)
+                at = {c: cells[1 + i] for i, c in enumerate(cols)}
                 how = "; ".join(x for x in cells[1 + n:] if x)
-                if way and dac and not isinstance(r[1] if len(r) > 1 else None, dict):
-                    vals = [vals[1], vals[0]]          # (a DAC's: by the channel that heard it, as the line above says)
+                if way:                                # (a DAC's by the channel that heard it, as the line above says)
+                    vals = [at["L→R"], at["R→L"]] if not dac else [at["R→L"], at["L→R"]]
+                    if spans:
+                        vals = [cells[1], ""]
+                elif spans:                            # (one figure of both channels, of another kind, a count: under L)
+                    vals = [cells[1], ""]
+                else:                                  # (each channel's figure under its own head; the part on the jig's under L)
+                    vals = [at.get("L", at.get(cols[0], "") if cols and cols[0] not in ("L", "R") else ""), at.get("R", "")]
                 name = cells[0] + ((" (L: R→L, R: L→R)" if dac else " (L: L→R, R: R→L)") if way else "")
                 rows.append([name, vals[0], vals[1], how, t.get("title") or ""])
         elif t.get("kind") == "record":
@@ -1475,7 +1507,7 @@ def _csv_tables(view: dict) -> List[List[str]]:
     """The page's own tables and a sweep's steps as the window shows them, each a block: its title, the words said once
     above it, its head (a group over the head said in each column's head), a row a record."""
     out: List[List[str]] = []
-    for t in view.get("every") or []:
+    for t in view.get("everyAll") or view.get("every") or []:
         if t.get("kind") not in ("steps", "table"):
             continue
         head = list(t.get("head") or [])
@@ -1483,10 +1515,9 @@ def _csv_tables(view: dict) -> List[List[str]]:
         for g in t.get("top") or []:
             over += [str(g[0] or "")] * int(g[1] if len(g) > 1 else 1)
         head = [(over[i] + " " + h).strip() if i < len(over) and over[i] else h for i, h in enumerate(head)]
-        out += [[], ["table", t.get("title") or ""]] + [["note", x] for x in t.get("before") or []]
-        out.append(head)
+        out += [[], ["table", t.get("title") or ""], head]           # (the head always the row under the title)
         out += [_csv_cells(r, len(head)) for r in t.get("rows") or []]
-        out += [["note", x] for x in t.get("after") or []]
+        out += [["note", x] for x in list(t.get("before") or []) + list(t.get("after") or [])]
     return out
 
 
@@ -1525,13 +1556,11 @@ def _csv_checks(view: dict) -> List[List[str]]:
         title = str(e.get("title") or "")
         title = title.split(" ", 1)[1] if title[:1] in "✓✗?○◐i–·!" and " " in title else title
         head = list(e.get("head") or [])
-        out += [[], ["evidence", title]] + [["note", x] for x in e.get("before") or []]
-        if e.get("rows"):
-            out.append(head)
+        out += [[], ["evidence", title]] + ([head] if e.get("rows") else [])     # (the head, where it has rows, under the title)
         for r in e["rows"]:
             cells = _csv_cells(r, len(head))
             out.append(["", cells[0].strip()] if len(r) == 1 and not isinstance(r[0], dict) else cells)
-        out += [["note", x] for x in e.get("after") or []]
+        out += [["note", x] for x in list(e.get("before") or []) + list(e.get("after") or [])]
     return out
 
 
@@ -1549,7 +1578,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
         except Exception:                              # noqa: BLE001  (a result too old for its page's presentation)
             view = None
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
+        w = AsciiWriter(csv.writer(f))
         w.writerow(["run", rec["id"], ST.TITLES[m], rec["created"]])
         a = rec.get("analyzer") or {}
         g = (rec.get("settings") or {}).get(m) or {}

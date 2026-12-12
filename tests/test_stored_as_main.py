@@ -58,3 +58,63 @@ def test_the_test_sees_a_csv_change(tmp_path, monkeypatch):
     monkeypatch.setattr(DV, "_view_table", lambda res, full=True: real(res, True))
     now = MK.table(tmp_path)
     assert any(now[k] != MAIN[k] for k in MAIN if k.endswith("xtalk.json.gz|csv"))
+
+
+# the readings whose row name now names another figure than main's row of that name (reviewed: no number moved): a
+# THD+N-against-frequency sweep's "Best THD+N" is the window's best within its band; main's row of that name is now "Best
+# THD+N, over every step"
+RENAMED = {("present/sweep_aw_tvf.json.gz", "reading|Best THD+N"), ("present/words_wa_tvf.json.gz", "reading|Best THD+N")}
+
+
+def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
+    """Each number of every kept run's CSV with its block, its row's name (a reading at full precision by its procedure,
+    key and channel) and its column's head, against main's (main_keyed.json.gz, made from main's source): the same value
+    where main had the same row and column, to the rounding either writes (the sign character and the decimals may
+    differ; a figure main wrote in another unit of the same quantity brought to it, "2747 µs" for "2.75 ms"); the
+    readings table and the page tables read for the figures in their cells where main had the same reading. A number
+    moved to another column, channel or row fails here though every block's numbers stay as they were."""
+    import gzip
+    main = json.load(gzip.open(HERE / "main_keyed.json.gz", "rt", encoding="utf-8"))
+    now: dict = {}
+    MK.table(tmp_path, now)
+    compared, differ = 0, []
+    for n, a in main.items():
+        b = now.get(n) or {}
+        for k, va in a.items():
+            if k not in b or "|".join(k.split("|")[:2]) in {x[1] for x in RENAMED if x[0] == n}:
+                continue
+            vb = b[k]
+            units = {MK._value(x)[2] for x in (va[0], vb[0]) if MK.NUMBER.fullmatch(x.split(" ")[0])}
+            if len(units) > 1 and "" not in units:     # (said in another quantity, a level as watts into the load: not compared)
+                continue
+            compared += 1
+            if not MK.same_cell(va, vb):
+                differ.append((n, k, va, vb))
+    assert compared > 200000 and differ == [], differ[:10]
+
+
+def test_the_keyed_numbers_test_sees_a_number_moved_to_the_other_channel():
+    text = "run,r1\n\nreading,L,R,how it stands,table\nMaximum output,8.190 W,,measured,The figures\n\nstep,L dBV,R dBV\n1,-1.5,-2.5\n"
+    a = MK.keyed_numbers(text)
+    assert a == {"reading|Maximum output|L": ["8.190 W"], "0:step|#0|step": ["1"], "0:step|#0|L dBV": ["-1.5"], "0:step|#0|R dBV": ["-2.5"]}
+    moved = MK.keyed_numbers(text.replace("8.190 W,,", ",8.190 W,").replace("-1.5,-2.5", "-2.5,-1.5"))
+    assert "reading|Maximum output|L" not in moved and not MK.same_cell(a["0:step|#0|L dBV"], moved["0:step|#0|L dBV"])
+    assert MK.same_figure("-131.2", "−131.1".replace("−", "-")) and not MK.same_figure("-131.2", "-131.0")
+    assert MK.same_figure("2747 µs", "2.75 ms") and MK.same_figure("-0.8 dBV", "911.0 mV")
+
+
+def test_no_csv_of_a_kept_run_writes_a_true_minus_or_a_figure_beginning_with_plus(tmp_path):
+    """A CSV is read by programs and spreadsheets: every minus the hyphen-minus (U+002D), no cell a figure beginning
+    with "+" (a spreadsheet's formula), names and notes too."""
+    import csv
+    import re
+    MK.table(tmp_path)
+    files = sorted(tmp_path.glob("*.csv"))
+    assert len(files) > 150
+    bad = []
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        if "−" in text:
+            bad.append((f.name, "U+2212"))
+        bad += [(f.name, c) for r in csv.reader(text.splitlines()) for c in r if re.match(r"^[<>≤≥~]?\s?\+\d", c)]
+    assert bad == [], bad[:5]
