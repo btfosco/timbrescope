@@ -1143,49 +1143,17 @@
       if (over) { c.classList.remove('row4'); if (live) held[page] = true; }
     });
     // (1240 to 1439 wide: the cards' buttons, Cards… to Every reading, in the room the last row of cards leaves, where
-    // there is a card's width of it, rather than a row of their own under the cards)
-    // Where the last row is full, they stand at the right of the checks line where they fit whole there beside its
-    // words (moved in the markup, so the keyboard reaches them after the checks line); else on a row of their own.
-    // The bar is moved only when its place changes, and a button of it that had the keyboard keeps it; whether it fits
-    // on the checks line is measured where it stands, or on a copy, never by taking the bar itself off and back.
+    // there is a card's width of it; where the last row is full, and at every other width, a row of their own under
+    // the cards. They stay in the cards' grid, where the markup puts them: only their span changes)
     const narrow = QA.band1280();
-    const move = (node, to) => {
-      if (node.parentElement === to) return;
-      const a = document.activeElement, had = !!a && node.contains(a);
-      to.appendChild(node);
-      if (had && a.focus) a.focus({ preventScroll: true });
-    };
-    const fits = (line, counts) => {
-      const one = counts.getBoundingClientRect().height <= parseFloat(getComputedStyle(counts).lineHeight || '18') * 1.5;
-      // (whole: the line not wider than its box, and the counts' words within their own box, on one line)
-      return one && line.scrollWidth <= line.clientWidth + 1 && counts.scrollWidth <= counts.clientWidth + 1;
-    };
     Array.prototype.forEach.call(el.querySelectorAll('.cards'), (c) => {
-      const bar = el.querySelector('.cards-bar');
+      const bar = c.querySelector(':scope > .cards-bar');
       if (!bar) return;
-      const line = el.querySelector('.checks > .ck-line'), counts = line && line.querySelector('.ck-counts');
-      const plain = () => { move(bar, c); bar.classList.remove('in-row', 'on-checks'); bar.style.removeProperty('grid-column'); };
-      if (!narrow || c.querySelector(':scope > .pc-missing')) { plain(); return; }
       const k = getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length, n = c.querySelectorAll(':scope > .pc').length;
-      if (k >= 2 && n && n % k !== 0) {
-        plain();
-        bar.classList.add('in-row');
-        bar.style.gridColumn = 'span ' + (k - (n % k));
-        return;
-      }
-      // (not while a card's detail or Every reading is open: it stands between the cards and the checks line, and the
-      // buttons stay above it, where the one that opened it is)
-      if (!line || !counts || el.querySelector('.detail')) { plain(); return; }
-      if (bar.parentElement === line) { if (!fits(line, counts)) plain(); return; }
-      bar.classList.remove('in-row');
-      bar.style.removeProperty('grid-column');
-      const copy = bar.cloneNode(true);
-      copy.classList.add('on-checks');
-      copy.setAttribute('aria-hidden', 'true');
-      line.appendChild(copy);
-      const ok = fits(line, counts);
-      copy.remove();
-      if (ok) { move(bar, line); bar.classList.add('on-checks'); } else plain();
+      const room = narrow && !c.querySelector(':scope > .pc-missing') && k >= 2 && n && n % k !== 0;
+      bar.classList.toggle('in-row', !!room);
+      if (room) bar.style.gridColumn = 'span ' + (k - (n % k));
+      else bar.style.removeProperty('grid-column');
     });
   };
 

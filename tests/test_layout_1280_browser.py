@@ -416,14 +416,15 @@ def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp
 
 
 # the keyboard on the cards' "Cards…" button, a redraw and a resize of one point: it keeps the keyboard, where the bar
-# stands on the checks line and where that fit is tried and turned down
-FOCUS = "(function () { var b = document.querySelector('#tiles .cards-bar [data-act=tiles-edit]'); b.focus(); return { on: !!b.closest('.ck-line'), focused: document.activeElement === b }; })()"
+# has a row of its own under the cards (imp, xtalk) and where it stands in the room the last row of cards leaves (thd)
+FOCUS = """(function () { var b = document.querySelector('#tiles .cards-bar [data-act=tiles-edit]'); b.focus();
+  return { on: !!b.closest('.ck-line'), inRow: b.closest('.cards-bar').classList.contains('in-row'), focused: document.activeElement === b }; })()"""
 STILL = "(async function () { QA.render(); QA.renderNow && QA.renderNow(); await new Promise(function (r) { setTimeout(r, 300); }); var a = document.activeElement; return !!a && a.getAttribute('data-act') === 'tiles-edit'; })()"
 
 
-@pytest.mark.parametrize("page,on", (("imp", True), ("xtalk", False)))
-def test_a_button_of_the_cards_bar_keeps_the_keyboard_through_a_redraw_and_a_resize(browser, tmp_path, page, on):
-    ctl, srv, runs, empty, path = serve_kind(tmp_path, "an")
+@pytest.mark.parametrize("kind,page,in_row", (("an", "imp", False), ("an", "xtalk", False), ("dc", "thd", True)))
+def test_a_button_of_the_cards_bar_keeps_the_keyboard_through_a_redraw_and_a_resize(browser, tmp_path, kind, page, in_row):
+    ctl, srv, runs, empty, path = serve_kind(tmp_path, kind)
     try:
         setup = LAYOUT_JS + f"\n;LAYOUT([{{page: '{page}', state: 'x', tb: true}}]).then(function () {{ return true; }})"
         got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
@@ -431,5 +432,30 @@ def test_a_button_of_the_cards_bar_keeps_the_keyboard_through_a_redraw_and_a_res
     finally:
         ctl.shutdown()
         srv.stop()
-    assert got[1] == {"on": on, "focused": True}, got[1]
+    assert got[1] == {"on": False, "inRow": in_row, "focused": True}, got[1]
     assert got[2:] == [True, True, True], got
+
+
+# where the cards' buttons stand: in the cards' grid, never on the checks line; where the last row of cards is full, on a
+# row of their own under every card; else in the room that row leaves (1240 to 1439 wide) or on a row of their own
+BAR_AT = """(function () { var bar = document.querySelector('#tiles .cards-bar'); if (!bar) return null;
+  var c = bar.closest('.cards'), cards = c ? Array.prototype.slice.call(c.querySelectorAll(':scope > .pc')) : [], B = bar.getBoundingClientRect();
+  var low = Math.max.apply(null, cards.map(function (x) { return x.getBoundingClientRect().bottom; }).concat([0]));
+  var cols = c ? getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+  return { onChecks: !!bar.closest('.ck-line'), inCards: !!c, inRow: bar.classList.contains('in-row'), full: !!cols && cards.length % cols === 0,
+           under: B.top >= low - 1, cards: cards.length, cols: cols }; })()"""
+
+
+@pytest.mark.parametrize("width,height", ((1280, 800), (1440, 900), (1680, 1000)))
+def test_the_cards_buttons_never_stand_on_the_checks_line(browser, served, width, height):
+    """Each page with its run on show, the settings on the right and with the graph first: the cards' buttons stay in the
+    cards' grid; where the last row of cards is full they have a row of their own under the cards, at every width."""
+    kind, ctl, srv, runs, empty, path = served
+    states = [{"page": p, "state": a, "arr": a, "tb": True, "js": BAR_AT, "quick": True} for p in runs for a in "AD"]
+    got = browser.run(srv.url + "/", width, height, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
+                      [{"eval": LAYOUT_JS + f"\n;LAYOUT({json.dumps(states)})"}], timeout=600)[0]
+    seen = [g for g in got if g.get("js")]
+    assert len(seen) >= len(states) // 2, [(g["page"], g.get("error")) for g in got if not g.get("js")]
+    bad = [(g["page"], g["state"], g["js"]) for g in seen if g["js"]["onChecks"] or not g["js"]["inCards"] or (g["js"]["full"] and not g["js"]["under"])
+           or (g["js"]["inRow"] and not 1240 <= width <= 1439)]
+    assert not bad, bad
