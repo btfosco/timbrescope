@@ -4858,7 +4858,7 @@
 "present/sweep_dc_tvl.json.gz|tvf|flags": [],
 "present/sweep_dc_tvl.json.gz|tvl|flags": [],
 "present/sweep_dc_tvl.json.gz|xtalk|flags": [],
-"present/sweep_dc_xtalk.json.gz|csv": "ea1d2ba6bfa4010c8c9555a54dd07ea932b604e49a92fe0792489644a3a04053",
+"present/sweep_dc_xtalk.json.gz|csv": "d0f4d329ac977a65aaed9426c501409c78ca4e2c3d9fe048b364a4dd53f9400a",
 "present/sweep_dc_xtalk.json.gz|imd|flags": [],
 "present/sweep_dc_xtalk.json.gz|noise|flags": [],
 "present/sweep_dc_xtalk.json.gz|numbers": {
@@ -4875,7 +4875,7 @@
 "present/sweep_dc_xtalk.json.gz|tvf|flags": [],
 "present/sweep_dc_xtalk.json.gz|tvl|flags": [],
 "present/sweep_dc_xtalk.json.gz|xtalk|flags": [],
-"present/sweep_dx_xtalk.json.gz|csv": "05bdc112f6fae5ef8b49980e737aa665bf83820a385326159088750515302a2c",
+"present/sweep_dx_xtalk.json.gz|csv": "4a02074d69844ffbe8beab557933925f63f51846551a62d6e47ae1050c2104da",
 "present/sweep_dx_xtalk.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4961,7 +4961,7 @@
 "present/sweep_old_xtalk.json.gz|tvf|flags": [],
 "present/sweep_old_xtalk.json.gz|tvl|flags": [],
 "present/sweep_old_xtalk.json.gz|xtalk|flags": [],
-"present/sweep_olddac_xtalk.json.gz|csv": "e2e8f3b85d7e1ab590e71dcf462513e86ca550f79142ae72ae3ccf4c04dc3953",
+"present/sweep_olddac_xtalk.json.gz|csv": "0855741f799b014dc1cd3566b44098cf67f9357b54cd8e0dfe2db5af4d469e94",
 "present/sweep_olddac_xtalk.json.gz|imd|flags": [],
 "present/sweep_olddac_xtalk.json.gz|noise|flags": [],
 "present/sweep_olddac_xtalk.json.gz|numbers": {
@@ -7331,7 +7331,7 @@
 "text": "No steady tone near 3150 Hz on either input: play the test record's or tape's wow-and-flutter band (3150 Hz, or 3000 Hz), or have the analyzer play its own."
 }
 ],
-"present/words_wc_xtalk.json.gz|csv": "cbfae6d35690f73f3f61fd1998494a8445b9a0c0c12170b953fb0da271210ab9",
+"present/words_wc_xtalk.json.gz|csv": "1d75f7c49e4d29bcab143df82ff8426f853b9102f26ddefa32be7c5a7a2e93dd",
 "present/words_wc_xtalk.json.gz|imd|flags": [],
 "present/words_wc_xtalk.json.gz|noise|flags": [],
 "present/words_wc_xtalk.json.gz|numbers": {
@@ -8394,7 +8394,7 @@
 "text": "No steady tone near 3150 Hz on either input: play the test record's or tape's wow-and-flutter band (3150 Hz, or 3000 Hz), or have the analyzer play its own."
 }
 ],
-"present/words_wd_xtalk.json.gz|csv": "8743511666c277f3a9130e75132f11e9524f772b09bd2689c4876097edd194fb",
+"present/words_wd_xtalk.json.gz|csv": "5f7760c1cec2e883922117b4d1bdd4bd40d11b64dfa4ad070fc143b85db06f68",
 "present/words_wd_xtalk.json.gz|imd|flags": [],
 "present/words_wd_xtalk.json.gz|noise|flags": [],
 "present/words_wd_xtalk.json.gz|numbers": {
