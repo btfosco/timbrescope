@@ -552,11 +552,35 @@ window.QA = (() => {
   // The graph's height: as dragged, or, filling, what the window leaves under the header and the graph's own head.
   // a window 1240 to 1439 wide (a laptop's 1280): where the graph's head and the cards' buttons are laid out for it
   QA.band1280 = () => !!(window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches);
+  // With the graph first, where the person chose no height, the graph is not filling the window and it has one pane,
+  // the plot is as high as the room from its top to the first screen's foot, less the line under it, between 300 and
+  // the stored height: reckoned in the draw that shows it (graph.render asks again once the graph's head is laid out),
+  // so what stands above the graph (a notice, the Guide, the window's size) gives the right height in that one draw.
+  // From the start of a measurement of the page until it ends the height is the one it had at the start.
+  QA.plotFitted = (page) => {
+    const ui = QA.S.ui, S = QA.settings() || {}, g = S[page] || {};
+    if (ui.arr !== 'D' || ui.plotMine || ui.plotFill || !QA.graphFirst || !QA.graphFirst(page)) return null;
+    if (g.panes && g.panes !== 'None' && g.panes !== g.view) return null;          // (a second pane: the stored height)
+    const m = document.getElementById('main'), pb = document.getElementById('plotBox'), gr = document.getElementById('graph');
+    if (!m || !pb || !gr || !pb.offsetHeight) return null;
+    const stored = Math.max(200, Math.min(1600, Math.round(ui.plotH || 380)));
+    const M = m.getBoundingClientRect(), P = pb.getBoundingClientRect(), G = gr.getBoundingClientRect();
+    const top = P.top - M.top + m.scrollTop, under = Math.max(0, G.bottom - P.bottom);
+    return Math.max(300, Math.min(stored, Math.floor(m.clientHeight - top - under)));
+  };
   QA.plotHeight = () => {
     if (!QA.S.ui.plotFill) {
-      const h = Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380))), fit = QA.S.plotFit;
-      // (with the graph first, a height the person never set, fitted to the first screen: main.js fitGraph)
-      return fit && !QA.S.ui.plotMine && QA.page && fit.page === QA.page() && fit.h < h ? fit.h : h;
+      const h = Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380))), page = QA.page ? QA.page() : null;
+      const live = !!page && QA.cardsLive && QA.cardsLive(page), held = QA.S.plotHeld;
+      if (held && (!live || held.page !== page)) QA.S.plotHeld = null;
+      if (live && QA.S.plotHeld) return QA.S.plotHeld.h;                            // (as it was when the measurement began)
+      // (the height last drawn before the measurement began is the one it keeps: what the start changes above the graph
+      // never moves it)
+      const last = QA.S.plotLast;
+      if (live) { QA.S.plotHeld = { page, h: last && last.page === page && last.arr === QA.S.ui.arr ? last.h : (QA.plotFitted(page) || h) }; return QA.S.plotHeld.h; }
+      const fit = page ? QA.plotFitted(page) : null, out = fit === null ? h : fit;
+      QA.S.plotLast = { page, arr: QA.S.ui.arr, h: out };
+      return out;
     }
     const main = document.getElementById('main'), head = document.getElementById('graphHead'), cap = document.getElementById('plotCaption');
     // (room left for the traces' line under the plot where it stands there: 1240 to 1439 wide)
@@ -834,7 +858,7 @@ window.QA = (() => {
     const card = el.querySelector('.chg-box'), next = box.querySelector('.chg-box');
     if (card && !card.contains(active)) { if (next) card.outerHTML = next.outerHTML; else card.remove(); }
     else if (!card && next) {
-      // (under the next run's path, in the box it shares with it or not; else first)
+      // (under the next run's path; else first)
       const lead = el.querySelector('.next-run');
       if (lead) lead.parentNode.insertBefore(next, lead.nextSibling);
       else el.insertBefore(next, head());

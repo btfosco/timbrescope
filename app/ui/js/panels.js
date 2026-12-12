@@ -1522,10 +1522,8 @@
       // a line folding a page not read here)
       body.replace(/data-chg="([^"]+)"/g, (all, id) => { chg.claimed[id] = 1; return all; });
       body.replace(/data-chg-ids="([^"]+)"/g, (all, ids) => { ids.split(' ').forEach((id) => { chg.claimed[id] = 1; chg.folded[id] = 1; }); return all; });
-      // (the next run's path first, then what changed since this run, then the panels; with the settings above, the two
-      // in one box of the strip, one over the other, where they fit its height together: QA.panelsFit)
-      const path = QA.pages && QA.pages.nextRun ? QA.pages.nextRun(pg) : '', top = changedTop(pg);
-      return (QA.S.ui.arr === 'C' && path && top ? `<div class="col-pair">${path}${top}</div>` : path + top) + body;
+      // (the next run's path first, then what changed since this run, then the panels)
+      return (QA.pages && QA.pages.nextRun ? QA.pages.nextRun(pg) : '') + changedTop(pg) + body;
     } finally {
       chg = null;
     }

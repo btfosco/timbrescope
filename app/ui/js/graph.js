@@ -2825,7 +2825,7 @@
       const drawn = M && M.selection && QA.page() === page && M.selection.page === page && M.selection.runId === r.runId ? M.selection.overlays : [];
       return selectionOf(page, r, settings[page], drawn);
     },
-    render(page) {
+    render(page, again) {
       const cv = document.getElementById('plot');
       const pb = document.getElementById('plotBox'), hpx = QA.plotHeight() + 'px';
       if (pb.style.height !== hpx) pb.style.height = hpx;          // the canvas follows: its size is part of the draw key
@@ -2856,12 +2856,19 @@
       const cap = document.getElementById('plotCaption'), capText = QA.band1280() && M && M.chip ? M.chip : '';
       cap.classList.toggle('hidden', !capText);
       QA.setHTML(cap, capText ? QA.keepUnits(QA.esc(capText)) : '');
+      // (the plot's height reckoned again now the head and the line under it are laid out: where it differs, this same
+      // draw is made again at it, once, so the height shown is never one draw late)
+      if (!again && pb.style.height !== QA.plotHeight() + 'px') { lastKey = null; this.render(page, true); return; }
       // the notes of this view, by number, under the graph
       const rr = QA.S.results[page], nl = document.getElementById('noteList');
       const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => QA.noteHere(page, a));
       nl.classList.toggle('hidden', !mine.length || !M || !!M.growing);
       QA.setHTML(nl, mine.map((a, i) => `<span><b>${i + 1}</b>${QA.esc(a.text)}${a.x2 !== undefined ? ' <span class="muted">(a box)</span>' : ''}</span>`).join(''));
-      QA.setHTML(document.getElementById('plotOverlay'), M && M.growing ? '' : overlayHtml(page, M));
+      // (a marker that had the keyboard keeps it: the overlay is drawn again for the new size, the same marker found by its id)
+      const ov = document.getElementById('plotOverlay'), act = document.activeElement;
+      const mk = act && ov.contains(act) && act.getAttribute('data-act') === 'marker' ? act.getAttribute('data-id') : null;
+      QA.setHTML(ov, M && M.growing ? '' : overlayHtml(page, M));
+      if (mk !== null && document.activeElement !== act) { const b = Array.prototype.find.call(ov.querySelectorAll('[data-act="marker"]'), (x) => x.getAttribute('data-id') === mk); if (b) b.focus({ preventScroll: true }); }
       const empty = document.getElementById('plotEmpty');
       const job = QA.S.server.job;
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
@@ -2877,6 +2884,14 @@
         : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Until stopped is pressed)' : ': it runs once (Until stopped is released)') : '') + '.');
     },
     invalidate() { lastKey = null; },
+    // a run on show with no graph in any view: a DAC run that kept none (its readings in the cards and the table), or a
+    // Wow & flutter run that heard no test tone (Graph first stands the page as with the settings on the right then)
+    none(page) {
+      const r = QA.resultsOn(page), res = r && r.results;
+      if (!res) return false;
+      if (QA.isGeneric(res)) return !dacViews(res).length;
+      return page === 'wf' && !['L', 'R'].some((c) => (res.channels || {})[c]);
+    },
     // a DAC's generic result on a page: the view of it drawn (its own name, or null for none), the page's setting that
     // names a view, and the label that setting holds as plots.view_setting reads it from the settings given
     dacSettingView(page, S) { return settingView(page, S); },

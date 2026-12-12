@@ -140,10 +140,6 @@ main { container: page / inline-size; }
 #app.arr-C main.meas #panels .panel.folded { flex-basis: auto; }
 #app.arr-C main.meas #panels .chg-box { flex: 0 0 300px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .next-run { flex: 0 0 316px; }
-#app.arr-C main.meas #panels > .col-pair { flex: 0 0 316px; display: flex; flex-direction: column; gap: 10px; max-height: 236px; min-width: 0; }
-#app.arr-C main.meas #panels > .col-pair:not(.apart) > * { flex: 0 0 auto; width: 100%; max-height: none; overflow: visible; }
-#app.arr-C main.meas #panels > .col-pair.apart { display: contents; }
-#app.arr-C main.meas #panels > .col-pair.apart > .chg-box { flex-basis: 316px; }
 /* The hookup drawn (pages.js QA.hookupDraw): across while its box is 700 px or wider, down below that, so its 12-unit
    words are never shown under 11 px and nothing is cut at any width; the sheet wide enough to draw it across */
 .hk-fit { container-type: inline-size; width: 100%; }
