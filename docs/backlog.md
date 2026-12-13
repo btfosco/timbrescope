@@ -282,6 +282,11 @@ and feedback are queued in issue #6.
           analogue ones are shown only when raised, with their reason beside them
     - [ ] a limit rule cannot address a sub-row (its name begins with spaces, "  sample peak": the name is stripped
           when kept); two DSD steps share one row name and the last wins (both older than 0.24.0)
+    - [ ] Frequency response flatness drops the frequency it is read from in its name ("Largest departure from 1 kHz"
+          named it; the reference is the response's, set by the person, not always 1 kHz): on the card it stands under
+          "Against", but a readings row, the CSV's readable block and a comparison say only "Frequency response
+          flatness" (the full-precision key keeps the old name with it). To be named with its reference, "Frequency
+          response flatness, re 1 kHz", the list's pattern carrying it for a kept rule
     - [ ] the names guard's holes: a qualified result passes on its base name alone ("Gain matching, unicorn"); a
           graph's title is held only to "vs", not to the list; names only a converter's record gives and titles built
           from parts are not collected
