@@ -3,7 +3,9 @@
 changed only how the window writes and draws, and 0.20.0 the CSV's words alone (the window's, docs/api.md says what
 moved), its hash taken again from this version. The flags a new run stores (made from its page's presentation for some
 pages) carry no sign or digit the window added; the CSV carries no view the window draws beside the run's own (the
-full-level crosstalk)."""
+full-level crosstalk). (Changed on purpose in 0.24.0, by the list of names: the one sentence a new run stores that names a
+renamed thing, a check's failure in the flags, "Left and right not swapped failed", is "Channel identification
+failed", for the six pages of present/check_dx_swap.json.gz; no other stored entry moved.)"""
 from __future__ import annotations
 
 import json
