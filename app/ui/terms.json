@@ -16051,7 +16051,10 @@
    "codes": [
     "imd.diffFreq (a converter's IMD)",
     "thd.diffFreq"
-   ]
+   ],
+   "wasAs": {
+    "Difference frequency, 18 and 20 kHz": "Difference-frequency distortion, 18 and 20 kHz"
+   }
   },
   {
    "name": "Mains hum, every line",
@@ -16435,6 +16438,9 @@
       "SNR re {level}"
      ]
     ]
+   },
+   "wasAs": {
+    "SNR against the rated output": "SNR re rated output"
    }
   },
   {

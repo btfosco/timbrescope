@@ -1,0 +1,258 @@
+[
+[
+"words",
+"SNR against the rated output",
+[],
+"SNR re rated output"
+],
+[
+"words",
+"SNR against 6 dBV",
+[],
+"SNR re 6 dBV"
+],
+[
+"words",
+"No dropouts in 9 of 12 records",
+[],
+"No dropouts in 9 of 12 records"
+],
+[
+"words",
+"No dropouts were heard",
+[],
+"No dropouts were heard"
+],
+[
+"words",
+"What came back was clipped",
+[],
+"What came back was clipped"
+],
+[
+"words",
+"Closest to −1.25 V",
+[],
+"Closest to −1.25 V"
+],
+[
+"words",
+"Check SNR against noise",
+[],
+"Check SNR against noise"
+],
+[
+"words",
+"Played Channel match.wav at −20 dBFS",
+[],
+"Played Channel match.wav at −20 dBFS"
+],
+[
+"words",
+"Device: Other peaks",
+[
+"Other peaks"
+],
+"Device: Other peaks"
+],
+[
+"words",
+"Weighting: Other peaks",
+[
+"Other peaks"
+],
+"Weighting: Other peaks"
+],
+[
+"words",
+"Bits in use, by toggling failed",
+[],
+"Active word length (bit toggle) failed"
+],
+[
+"words",
+"SNR against SNR against 6 dBV",
+[],
+"SNR against SNR against 6 dBV"
+],
+[
+"words",
+"Écho No dropouts",
+[],
+"Écho No dropouts"
+],
+[
+"words",
+"ÉNo dropouts",
+[],
+"ÉNo dropouts"
+],
+[
+"words",
+"inconclusive: No dropouts",
+[],
+"inconclusive: Stream continuity"
+],
+[
+"words",
+"In this run, failed: DAC runs at the rate sent; inconclusive: No dropouts.",
+[],
+"In this run, failed: DAC runs at the rate sent; inconclusive: Stream continuity."
+],
+[
+"words",
+"Left and right not swapped failed",
+[],
+"Channel identification failed"
+],
+[
+"words",
+"Residual’s level",
+[],
+"THD+N level"
+],
+[
+"words",
+"Residual's level of t60 (L) is limited by the analyzer: < −112 dBV.",
+[],
+"Residual's level of t60 (L) is limited by the analyzer: < −112 dBV."
+],
+[
+"words",
+"Where harmonics fold: none.",
+[],
+"Aliased harmonics: none."
+],
+[
+"words",
+"Peaks between samples: no clipping seen.",
+[],
+"Intersample peaks (ISP): no clipping seen."
+],
+[
+"words",
+"Peaks between samples, compression",
+[],
+"Intersample peaks, compression"
+],
+[
+"words",
+"Codes pass unchanged · not played",
+[],
+"Bit-perfect · not played"
+],
+[
+"words",
+"Gain held up to the target: confirmed",
+[],
+"No gain compression: confirmed"
+],
+[
+"words",
+"Channel match, R−L",
+[],
+"Gain matching, R−L"
+],
+[
+"words",
+"Stream continuity failed",
+[],
+"Stream continuity failed"
+],
+[
+"words",
+"No dropouts.25",
+[],
+"No dropouts.25"
+],
+[
+"words",
+"x No dropouts",
+[],
+"x No dropouts"
+],
+[
+"words",
+"THD+N against level",
+[],
+"THD+N vs input level"
+],
+[
+"words",
+"Above the audio band",
+[],
+"Above the audio band"
+],
+[
+"label",
+"Phase between channels at 1 kHz, left less right",
+[],
+"Interchannel phase at 1 kHz, left less right"
+],
+[
+"label",
+"Spectrum floor as a density, −1 dBFS re L1 tone",
+[],
+"Noise spectral density, −1 dBFS re L1 tone"
+],
+[
+"label",
+"THD+N, highest less lowest",
+[],
+"THD+N range"
+],
+[
+"label",
+"Residual's level of t0",
+[],
+"THD+N level of t0"
+],
+[
+"label",
+"Difference frequency, 18 and 20 kHz",
+[],
+"Difference-frequency distortion, 18 and 20 kHz"
+],
+[
+"label",
+"THD+N against output level re L2",
+[],
+"THD+N vs output level re L2"
+],
+[
+"label",
+"Closest to −1.25 V",
+[],
+"Closest to −1.25 V"
+],
+[
+"label",
+"Peaks between samples, compression",
+[],
+"Intersample peaks, compression"
+],
+[
+"label",
+"SNR against the rated output",
+[],
+"SNR re rated output"
+],
+[
+"label",
+"Channel match.wav",
+[],
+"Channel match.wav"
+],
+[
+"label",
+"Level",
+[],
+"Level"
+],
+[
+"label",
+"Full-scale output",
+[],
+"Full-scale output"
+]
+]

@@ -271,7 +271,7 @@ def test_a_name_a_run_kept_and_a_limit_rule_kept_under_an_earlier_name_are_read_
     assert TM.shown_label("Level") == "Level" and TM.shown_label("Full-scale output") == "Full-scale output"   # (ordinary words)
     assert TM.shown_label("Peaks between samples, compression") == "Intersample peaks, compression"
     assert TM.shown_words("Residual's level of t60 (L) is limited by the analyzer; Where harmonics fold: none.") == \
-        "THD+N level of t60 (L) is limited by the analyzer; Aliased harmonics: none."
+        "Residual's level of t60 (L) is limited by the analyzer; Aliased harmonics: none."      # (a name only as a name)
     assert TM.shown_words("what lies above the audio band") == "what lies above the audio band"      # (prose, label-only)
     assert TM.shown_label("Phase between the analyzer and the DUT") == "Phase between the analyzer and the DUT"
     assert TM.reading_now("noise", "SNR against 6 dBV") == "SNR re 6 dBV"
@@ -300,3 +300,37 @@ def test_no_graph_s_name_or_view_says_against():
     planted = TC.graph_faults(TC.graph_titles(js=js), [("view", "Noise against level", "p")])
     assert any("Gizmo against frequency" in b for b in planted) and any("Noise against level" in b for b in planted), planted
     assert not any("Level vs time" in b for b in planted), planted
+
+
+def test_stored_names_are_mapped_at_name_positions_alone_the_same_in_the_program_and_the_window():
+    """tests/fixtures/shown_names_cases.json: each case (a sentence the program wrote, "words", or a field that holds a
+    name, "label"), the run's own words set aside, and what it is shown as; app.terms gives each, a second pass changes
+    nothing, and the window's QA.termWords gives every "words" case alike (node, the list loaded as the window loads it)."""
+    import shutil
+    import subprocess
+    cases = json.loads((TC.ROOT / "tests" / "fixtures" / "shown_names_cases.json").read_text(encoding="utf-8"))
+    assert len(cases) >= 40
+    for mode, text, own, want in cases:
+        fn = TM.shown_words if mode == "words" else TM.shown_label
+        assert fn(text, own) == want, (mode, text, fn(text, own))
+        assert fn(want, own) == want, (mode, "second pass", want)
+    if shutil.which("node") is None:
+        return
+    js = """
+const fs = require('fs'), vm = require('vm');
+const [dir, terms, cases] = [process.argv[1], JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))];
+const doc = { addEventListener() {}, querySelector() { return null; }, getElementById() { return null; } };
+const win = { addEventListener() {}, document: doc, location: { search: '' }, setTimeout, clearTimeout, localStorage: { getItem() { return null; }, setItem() {} } };
+win.window = win;
+const ctx = Object.assign({ console }, win, { window: win });
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(dir + '/core.js', 'utf8'), ctx, { filename: 'core.js' });
+const QA = vm.runInContext('window.QA', ctx);
+QA.setTerms(terms);
+process.stdout.write(JSON.stringify(cases.filter((c) => c[0] === 'words').map((c) => [c[1], QA.termWords(c[1], c[2]), QA.termWords(QA.termWords(c[1], c[2]), c[2])])));
+"""
+    p = subprocess.run(["node", "-e", js, str(TC.ROOT / "app" / "ui" / "js"), str(TM.FILE),
+                        str(TC.ROOT / "tests" / "fixtures" / "shown_names_cases.json")], capture_output=True, text=True, timeout=60, check=True)
+    got = {t: (a, b) for t, a, b in json.loads(p.stdout)}
+    bad = [(t, got[t], want) for mode, t, own, want in cases if mode == "words" and got[t] != (want, want)]
+    assert not bad, bad

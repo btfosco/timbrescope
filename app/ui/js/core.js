@@ -210,7 +210,10 @@ window.QA = (() => {
       if (e.kind === 'state' || e.kind === 'button') T.state[e.name] = e.hint || '';
       // a result's, check's or view's retired name, as words a run kept may hold it (app/terms.py, shown_words)
       if (['result', 'check', 'view', 'graph'].indexOf(e.kind) >= 0 && e.status === 'decided' && !e.pattern) (e.was || []).forEach((w) => {
-        if (w && w !== e.name && (e.labelOnlyWas || []).indexOf(w) < 0 && !/\{/.test(w)) T.renamed.push([w, e.name]);
+        if (!w || w === e.name || (e.labelOnlyWas || []).indexOf(w) >= 0) return;
+        const n = (e.wasAs || {})[w] || e.name;
+        if (/\{/.test(n) && !/\{/.test(w)) return;          // (a name with a placeholder for one without: as wasAs says, or not at all)
+        T.renamed.push([w, n]);
       });
     });
     T.renamed.sort((a, b) => b[0].length - a[0].length);
@@ -220,7 +223,33 @@ window.QA = (() => {
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
   // words a run kept (its flags in Run history) with a retired name of a result, check or view put as the list names it
   // now; the presentation's words come mapped already (app/terms.py, shown_words): nothing stored is rewritten
-  QA.termWords = (t) => (QA.terms.renamed || []).reduce((a, [w, n]) => a.replace(new RegExp('(^|[^\\w-])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'g'), (m, pre, at, all) => pre + (at + m.length < all.length ? n.replace(/\s*\([^()]*\)$/, '') : n)), String(t));
+  // ... by the program's one rule (app/terms.py, shown_words; tests/fixtures/shown_names_cases.json runs both): only
+  // where it stands as a name, at the start or after ": ", "; ", " · ", followed by the end, ":", ",", ";", " · ", a
+  // full stop that ends it or a verdict word; the run's own words (own) set aside; a second pass changes nothing
+  const TERM_VERDICTS = ['failed', 'confirmed', 'inconclusive', 'not checked', 'not played', 'not judged'];
+  const termPat = (w) => w.split(/(\{\w+\})/).map((x) => (/^\{\w+\}$/.test(x) ? '((?:(?!against)[^,;:·])+?)'
+    : x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['\u2019]/g, "['\u2019]"))).join('');
+  const termRx = {};
+  QA.termWords = (t, own) => {
+    let text = String(t);
+    const kept = [];
+    (own || []).filter((x) => typeof x === 'string' && x.length > 1).sort((a, b) => b.length - a.length).forEach((x) => {
+      if (text.indexOf(x) >= 0) { text = text.split(x).join('\ue000' + String.fromCharCode(0xE100 + kept.length) + '\ue001'); kept.push(x); }
+    });
+    (QA.terms.renamed || []).forEach(([w, n]) => {
+      const rx = termRx[w] || (termRx[w] = new RegExp('(?:^|(?<=: )|(?<=; )|(?<= · ))' + termPat(w) + '(?=$|:|,|;| · |\\.(?:\\s|$)| (?:' + TERM_VERDICTS.join('|') + ')(?![\\p{L}\\p{N}_-]))', 'gu'));
+      text = text.replace(rx, (m, ...rest) => {
+        const at = rest[rest.length - 2], all = rest[rest.length - 1], got = rest.slice(0, rest.length - 2);
+        let k = 0, name = n.replace(/\{\w+\}/g, () => got[k++] || '');
+        const tail = all.slice(at + m.length);
+        if (/^(?:,| at | of | \()/.test(tail)) name = name.replace(/\s*\([^()]*\)$/, '');
+        const last = name.split(' ').pop();
+        if (name.indexOf(' ') >= 0 && new RegExp('^\\s' + last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}_-])', 'u').test(tail)) name = name.slice(0, name.lastIndexOf(' '));
+        return name;
+      });
+    });
+    return kept.length ? text.replace(/\ue000([\ue100-\ue1ff])\ue001/g, (m, c) => kept[c.charCodeAt(0) - 0xE100]) : text;
+  };
   // a state's or a button's hint as the list holds it (Continuous: what pressed and released do)
   QA.termState = (name) => (QA.terms.state || {})[name] || '';
   QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };

@@ -153,12 +153,14 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
     typed = typed_words(res, got)
     out["typed"] = typed                               # (the window sets the same words aside: P.typedNow)
     token = _TYPED_NOW.set(typed)
+    own = _OWN_NOW.set(own_words(res, got))
     try:
         if dac:
             out = _reach_named(out, res)
         return _public(out)
     finally:
         _TYPED_NOW.reset(token)
+        _OWN_NOW.reset(own)
 
 
 DASH = "—"
@@ -253,6 +255,51 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
         add(rec.get(k))
     for k in ("name", "note", "device"):
         add((got or {}).get(k))
+    return sorted(set(out), key=len, reverse=True)
+
+
+# The run's own words, of any length, for the mapping of retired names alone (app.terms.shown_words): never passed
+# through it, wherever the presentation carries them, a sentence included (the Played line, advice that quotes a device)
+_OWN_NOW: "contextvars.ContextVar" = contextvars.ContextVar("present_own", default=())
+
+
+def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = None) -> List[str]:
+    """Every word of a run a person typed or a name the system or the person gave, by where it comes from: the run's
+    name and note; the project's settings that hold names (the session's name, device, model, serial, valves, operator
+    and notes; the DAC's and a playback's device; a file played; a DSD file; a demo device; a profile); a converter's
+    device, what was said of it and how it was played; the generator's signal as played; a sequence's name."""
+    res = res or {}
+    got = got or {}
+    out: List[str] = []
+
+    def add(x: Any) -> None:
+        if isinstance(x, str) and len(x.strip()) > 1:
+            out.append(x.strip())
+        elif isinstance(x, dict):
+            for v in x.values():
+                add(v)
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                add(v)
+    for k in ("name", "note", "device", "nameTyped", "asPlayed"):
+        add(got.get(k))
+    st = got.get("settings") if isinstance(got.get("settings"), dict) else {}
+    for g, keys in (("session", ("name", "device", "model", "serial", "tubes", "operator", "notes")), ("gen", ("file",)),
+                    ("dac", ("device", "dsdFile", "profile")), ("analyzer", ("demoDevice",))):
+        sub = st.get(g) if isinstance(st.get(g), dict) else {}
+        for k in keys:
+            add(sub.get(k))
+    d = res.get("dac") if isinstance(res.get("dac"), dict) else {}
+    rec = d.get("record") if isinstance(d.get("record"), dict) else {}
+    add(d.get("device"))
+    for k in ("device", "answers", "dacSettings", "power", "playback", "shows", "volume", "shownRate", "supply", "computer"):
+        add(rec.get(k))
+    sig = res.get("signal") if isinstance(res.get("signal"), dict) else {}
+    for k in ("text", "file", "name"):
+        add(sig.get(k))
+    for k in ("recipe", "recipeRun", "sequence"):
+        x = got.get(k) if k in got else res.get(k)
+        add(x.get("name") if isinstance(x, dict) else x)
     return sorted(set(out), key=len, reverse=True)
 
 
@@ -392,6 +439,8 @@ _SECTION_OWNS = re.compile(r"\b" + _SEC + r"'s (?=\d)")
 # what a record keeps to find itself by, never printed: a reading's key beside its label, a header's file name
 _RECORD_KEYS = re.compile(r"(?:(?<=^)|(?<=; ))(?:key|manifest): [^;]*(?:; |$)")
 _KEEP = ("id", "family", "stimulus", "check", "affects", "measurement", "runId", "created", "source", "metric", "figure")
+# ... and what a program addresses, never passed through the mapping of retired names
+_NAME_KEEP = _KEEP + ("stimuli", "members", "tile", "topic", "standing", "raw", "typed")
 
 
 _DECIDED = re.compile(r"\s*\((?:design\s+)?(?:Decision|Appendix)\s+\d+[^)]*\)")
@@ -479,8 +528,12 @@ def _signed_columns(d: Dict[str, Any]) -> None:
 
 def _public(v: Any, key: str = "") -> Any:
     if isinstance(v, str):
-        # (a run's stored words with a name the list has retired: as the list names it now, app.terms.shown_words)
-        return v if key in _KEEP else _set_aside(v, lambda t: _signed_public(TM.shown_words(t)))
+        if key in _KEEP:
+            return v
+        # (a run's stored words with a name the list has retired: as the list names it now where it stands as a name,
+        # the run's own words set aside, never what a program addresses: app.terms.shown_words)
+        t = v if key in _NAME_KEEP else TM.shown_words(v, _OWN_NOW.get())
+        return _set_aside(t, _signed_public)
     if isinstance(v, dict):
         out = {k: (x if k in _TYPED_KEYS or k == "typed" else _public(x, k)) for k, x in v.items()}
         # a level carries its sign always (app.figs): a figure's text whose unit is beside it, and a table's column of

@@ -154,9 +154,9 @@ def _is_dash(r: dict) -> bool:
 
 def _series_label(s: dict) -> str:
     """A series' label as a graph names it now: a label a run kept from before 0.24.0 says "against" where a graph's
-    name says "vs", and a name the list has retired as the list names it (app.terms.shown_words); nothing stored is
+    name says "vs", a name the list has retired first put as the list names it (app.terms.shown_label); nothing stored is
     rewritten."""
-    return TM.shown_words(str(s.get("label") or s.get("key") or "").replace(" against ", " vs "))
+    return TM.shown_label(str(s.get("label") or s.get("key") or "")).replace(" against ", " vs ")
 
 
 def _words(text: Any) -> str:
@@ -1577,7 +1577,7 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
         series = at or series
     P._style(ax, t)
     # (a title or label a run kept from before 0.24.0, as a graph is named now: the list's name, "vs" for "against")
-    title = _words(TM.shown_words(str(meta.get("title") or (series[0].get("label") if series else "") or view)).replace(" against ", " vs ")) + (f" · {note}" if note else "")
+    title = _words(TM.shown_label(str(meta.get("title") or (series[0].get("label") if series else "") or view)).replace(" against ", " vs ")) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}
     log_x = bool((isinstance(xmeta, dict) and xmeta.get("log")) or any(s.get("logX") for s in series))
     pts = []

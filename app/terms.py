@@ -128,16 +128,32 @@ def shown(text: str) -> str:
 
 
 # -- names a run keeps as text, and limit rules that name a result: mapped where they are read ------------------------
+# The rule (tests/fixtures/shown_names_cases.json holds it, run through this and the window's QA.termWords alike): a
+# retired name is put as the list names it only where it stands as a name, never inside a sentence's own words, a
+# figure or a word; the person's own words are set aside first; a second pass changes nothing. Rather an old name left
+# than a wrong rewrite.
 _NAMED = ("result", "check", "view", "graph")
+VERDICT_WORDS = ("failed", "confirmed", "inconclusive", "not checked", "not played", "not judged")
+_APOS = "['\u2019]"
+# where a name stands in a sentence the program wrote: at its start or after ": ", "; ", " · "; followed by its end,
+# ":", ",", ";", " · ", a full stop that ends it, or a verdict word
+_AT_NAME = r"(?:^|(?<=: )|(?<=; )|(?<= · ))"
+_NAME_ENDS = r"(?=$|:|,|;| · |\.(?:\s|$)| (?:" + "|".join(VERDICT_WORDS) + r")(?![\w-]))"
+# a name as a field holds it (a reading's or series' label): whole, or followed by what qualifies it (a comma, " at …",
+# " of …", a bracket, ":"); never by a figure, a decimal point or more of a word
+_LABEL_ENDS = r"(?=$|[,;:(]| · | (?![\d.]))"
 
 
 def _pattern(name: str) -> str:
-    """A name with {placeholders} as a pattern: each placeholder a group of what stands there."""
+    """A name with {placeholders} as a pattern: each placeholder a group of what stands there (no clause boundary and
+    no retired word "against" in it, so a pass never takes a sentence's own words as a placeholder); the straight and
+    the curly apostrophe are one."""
     out, i = [], 0
+    esc = lambda t: re.escape(t).replace("\\'", "'").replace("'", _APOS)       # noqa: E731
     for m in re.finditer(r"\{\w+\}", name):
-        out.append(re.escape(name[i:m.start()]) + "(.+?)")
+        out.append(esc(name[i:m.start()]) + r"((?:(?!against)[^,;:·])+?)")
         i = m.end()
-    return "".join(out) + re.escape(name[i:])
+    return "".join(out) + esc(name[i:])
 
 
 def _fill(name: str, got: tuple) -> str:
@@ -145,58 +161,93 @@ def _fill(name: str, got: tuple) -> str:
     return re.sub(r"\{\w+\}", lambda m: next(it, ""), name)
 
 
-@functools.lru_cache(maxsize=1)
-def _labels() -> list:
-    """[(compiled pattern, new name)] of every retired name of a result, check, view or graph carried out (not one that
-    is also an ordinary word, label-only), the longest first: matched where it stands whole in stored words."""
+def renamed() -> list:
+    """[(retired name, today's name)] of every result, check, view and graph carried out (not one that is also an
+    ordinary word, label-only), the longest first. A retired name with no placeholder under a name with one is put as
+    the entry's `wasAs` says ("SNR against the rated output": "SNR re rated output"), or not at all."""
     out = []
     for e in load()["terms"]:
         if e.get("kind") in _NAMED and e.get("built", True) and e.get("status") == "decided" and not e.get("pattern"):
             for w in e.get("was") or []:
-                if w and norm(w) != norm(e["name"]) and w not in (e.get("labelOnlyWas") or []):
-                    out.append((w, e["name"]))
+                if not w or norm(w) == norm(e["name"]) or w in (e.get("labelOnlyWas") or []):
+                    continue
+                new = (e.get("wasAs") or {}).get(w, e["name"])
+                if "{" in new and "{" not in w:
+                    continue
+                out.append((w, new))
     out.sort(key=lambda x: len(x[0]), reverse=True)
-    return [(re.compile(r"(?<![\w-])" + _pattern(w) + r"(?![\w-])"), n) for w, n in out]
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _labels() -> list:
+    return [(re.compile("^" + _pattern(w) + _LABEL_ENDS), n) for w, n in renamed()]
+
+
+@functools.lru_cache(maxsize=1)
+def _names() -> list:
+    return [(re.compile(_AT_NAME + _pattern(w) + _NAME_ENDS), n) for w, n in renamed()]
 
 
 def _put(new: str, m: "re.Match", text: str) -> str:
-    """The list's name for a retired one found in stored words; where more words qualify it, without its bracketed
-    tail ("Intersample peaks (ISP)" before ", compression" is "Intersample peaks")."""
+    """The list's name for a retired one; before a qualifier ("," " at " " of " a bracket) without its bracketed tail
+    ("Intersample peaks (ISP)" before ", compression" is "Intersample peaks"), kept before a verdict word."""
     name = _fill(new, m.groups())
-    if m.end() < len(text):
+    rest = text[m.end():]
+    if re.match(r"(?:,| at | of | \()", rest):
         name = re.sub(r"\s*\([^()]*\)$", "", name)
-        # (a word the name now ends with that the words after it already say: "THD+N against output level" is
-        # "THD+N vs output level", never "… level level")
-        last = name.rsplit(" ", 1)[-1]
-        if " " in name and re.match(r"\s" + re.escape(last) + r"(?![\w-])", text[m.end():]):
-            name = name.rsplit(" ", 1)[0]
+    # (a word the name now ends with that the words after it already say: "THD+N against output level" is
+    # "THD+N vs output level", never "… level level")
+    last = name.rsplit(" ", 1)[-1]
+    if " " in name and re.match(r"\s" + re.escape(last) + r"(?![\w-])", rest):
+        name = name.rsplit(" ", 1)[0]
     return name
 
 
-def shown_label(text: Any) -> Any:
-    """A result's, check's or view's name as a run kept it (a converter's procedure keeps its readings' and series'
-    labels as it made them: "Phase between channels at 1 kHz, left less right"), as it is shown today: a retired name
-    it begins with put as the list's name, the rest as kept."""
-    if not isinstance(text, str) or not text:
-        return text
-    for rx, new in _labels():
-        m = rx.match(text)
-        if m:
-            return _put(new, m, text) + text[m.end():]
-    return text
+def _aside(text: str, own, fn) -> str:
+    """fn(text) with each of `own` (a person's words, a name the system or the person gave) set aside, put back after."""
+    kept: list = []
+    for x in sorted((x for x in own or () if isinstance(x, str) and len(x) > 1), key=len, reverse=True):
+        if x in text:
+            text = text.replace(x, "\ue000" + chr(0xE100 + len(kept)) + "\ue001")
+            kept.append(x)
+    out = fn(text)
+    return re.sub("\ue000([\ue100-\ue1ff])\ue001", lambda m: kept[ord(m.group(1)) - 0xE100], out) if kept else out
 
 
-def shown_words(text: Any) -> Any:
-    """Words a run kept (a check's evidence, a note, a summary its procedure made) with every retired name of a result,
-    check or view in them put as the list names it today. The one place stored names are mapped when shown: the
-    presentation's public pass (app.present) and a converter's record (app.dacviews) call it, the window's passes
-    take what they show from the presentation; nothing stored is rewritten."""
+def shown_label(text: Any, own=()) -> Any:
+    """A result's, check's, view's or series' name as a run kept it in a field that holds a name (a converter's
+    procedure keeps its readings' and series' labels as it made them: "Phase between channels at 1 kHz, left less
+    right"), as it is shown today: a retired name it begins with, whole or before its qualifier, put as the list's
+    name, the rest as kept."""
     if not isinstance(text, str) or not text:
         return text
-    for rx, new in _labels():
-        if rx.search(text):
-            text = rx.sub(lambda m: _put(new, m, m.string), text)
-    return text
+
+    def one(t: str) -> str:
+        for rx, new in _labels():
+            m = rx.match(t)
+            if m:
+                return _put(new, m, t) + t[m.end():]
+        return t
+    return _aside(text, own, one)
+
+
+def shown_words(text: Any, own=()) -> Any:
+    """Words a run kept that the program wrote (a flag, a summary, a check's reason or evidence) with a retired name of a
+    result, check or view put as the list names it today where it stands as a name (_AT_NAME, _NAME_ENDS), and nowhere
+    else; `own`, the run's own words (app.present.own_words), set aside first. The one place stored names are mapped in
+    sentences: the presentation's public pass (app.present) and a converter's record (app.dacviews) call it, the window
+    takes what it shows from the presentation, and maps what it shows from a run's stored words (Run history, the log,
+    comparisons) by the same rule (QA.termWords); nothing stored is rewritten."""
+    if not isinstance(text, str) or not text:
+        return text
+
+    def one(t: str) -> str:
+        for rx, new in _names():
+            if rx.search(t):
+                t = rx.sub(lambda m: _put(new, m, m.string), t)
+        return t
+    return _aside(text, own, one)
 
 
 @functools.lru_cache(maxsize=1)
