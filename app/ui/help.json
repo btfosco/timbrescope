@@ -1104,7 +1104,7 @@
    "title": "Level, peak to peak",
    "paras": [
     "Square and triangle levels are peak to peak, as on a scope: the level read is the output period’s own peak to peak, overshoot and sag included. A square’s gain beside it is that of the step between its flat tops at their middles, so neither overshoot nor tilt counts in it. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements, and the generator is set to give the peak to peak typed at that gain; it may then go as high as the project’s ceiling. A square’s step between its flat tops comes near the figure typed, and its overshoot and sag come on top: through a low corner near the square’s frequency, the peak to peak read stands well above it.",
-    "The inputs take 40 V peak; a square’s overshoot is a share of the whole step, so the flat top is held to 25 V peak at the inputs (60 % of overshoot budgeted), whatever sets the level. For a high-level ringing test into a capacitive load, put a divider before the inputs and name it under Display: External gain."
+    "The inputs take 40 V peak; a square’s overshoot is a share of the whole step, so the flat top is held to 25 V peak at the inputs (60 % of overshoot budgeted), whatever sets the level. For a high-level ringing test into a capacitive load, put a divider before the inputs and give its gain under Probe / preamp gain, on the Signal path page."
    ]
   },
   "wave_view": {
@@ -5553,7 +5553,7 @@
   "trend": {
    "what": "Takes the same reading again and again and draws it against time: warm-up drift, a level that wanders, a hum that comes and goes. By hand, it takes one reading each time you say, for a volume control’s tracking or valves tried in turn.",
    "steps": [
-    "Choose a tone to play, or listen for a device that makes its own signal",
+    "Under Signal, choose Tone to play one, or Listen to read a device that makes its own signal",
     "Set how long to run and how often to read; or By hand, with a name for each reading",
     "Press Run and confirm the hookup; the curve grows as the readings come"
    ],

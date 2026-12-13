@@ -549,7 +549,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError(f"{vpp:.3g} V peak to peak at the device puts about {flat_peak:.1f} V peak on the inputs, and a square's overshoot "
                              f"(budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the {E.INPUT_PEAK_LIMIT_V:g} V they may "
                              f"take. Keep the flat top under {E.INPUT_PEAK_LIMIT_V / (1 + OVERSHOOT_BUDGET):.0f} V peak at the inputs, or put a divider "
-                             "before them (Display: External gain) for a high-level ringing test.")
+                             "before them (and give its gain under Probe / preamp gain, on the Signal path page) for a high-level ringing test.")
     if drive:
         E.level_found(ctx)
     if g["range"] == "Auto":

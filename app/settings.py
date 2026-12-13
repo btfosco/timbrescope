@@ -928,7 +928,7 @@ def defaults() -> dict:
 # preset, a recipe file, a run's record) is read in by renamed_keys, which is the one place that knows the old names;
 # the API takes the old key from a script as the new one and says so in its reply's notes. Nothing stored is rewritten.
 RENAMED_KEYS: Dict[Tuple[str, str], str] = {
-    ("dac", "readS"): "acquisitionS",          # 0.23.0: "Acquisition length" became "Acquisition length"
+    ("dac", "readS"): "acquisitionS",          # 0.23.0: "Each reading lasts" became "Acquisition length"
 }
 
 

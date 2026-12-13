@@ -830,7 +830,7 @@
   // not offered (set aside while it is the input, said here), and the hint says how to have them (R7)
   const sideRow = (n, lv, c) => {
     const aside = ((((c && c.aside) || {})[n] || {}).list || []).map((x) => '“' + x.ch.label + '”');
-    return `<label class="cr-f"><span>This level is</span><select data-cl="side" data-l="${esc(n)}" aria-label="Which side of the device the level is">${opt('output', 'The device’s output', sideOf(lv) === 'output')}${opt('input', 'Input termination', sideOf(lv) === 'input')}</select>`
+    return `<label class="cr-f"><span>This level is</span><select data-cl="side" data-l="${esc(n)}" aria-label="Which side of the device the level is">${opt('output', 'The device’s output', sideOf(lv) === 'output')}${opt('input', 'The device’s input', sideOf(lv) === 'input')}</select>`
       + `<small class="cr-hint">${sideOf(lv) === 'output' ? 'Volts or watts out of the device, into its load: a quiet probe reads the device’s gain first, and the generator is set so the output comes to this level, never above the ceiling. Volts, dBV, watts or milliwatts.' : 'What the generator plays into the device: it is set to this level and the device gets it at its input. Volts, millivolts or dBV: a power can’t be set at an input. Set This level is to the device’s output to use a level from its rating.' + (aside.length ? ' Set aside while it is the input, and back when it is the output again: ' + esc(aside.join(', ')) + '.' : '')}</small></label>`;
   };
   const levelsHtml = (c) => {

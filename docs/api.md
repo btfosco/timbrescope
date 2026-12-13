@@ -1789,7 +1789,7 @@ on a square plays it 1.41 times over, +3 dB), or the shape left to the page, is 
 and the setting ("times 2.83 isn't a square's peak to peak over its RMS (2): …"); `dB` moves the level up or down. The
 check's `steps[].tokens` words say the unit the value plays in. A token on a setting
 the step's other settings leave unused (`thd.level` with `drive` `"Output volts"`, `outV` with `"Generator"`, `imd.outV`
-in a sweep, a level sweep's Start frequency and Stop frequency with `tvl.plan` `"Custom"`, whose list plays in their place) is refused too,
+in a sweep, a level sweep's Start generator level and Stop generator level with `tvl.plan` `"Custom"`, whose list plays in their place) is refused too,
 naming the step, the setting and what is in force ("step 1: thd.level (…) follows the
 recipe's level, but has no effect as the step sets it: Level control is “Output volts” (it takes effect with
 “Generator”)"), so a record never names a level that wasn't played; where the step leaves what decides it to the page
@@ -2706,7 +2706,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   the quiet and how long it listened the cards); Wow & flutter `reading` (named by the standard quoted), `unweighted` (the
   peak the other way: unweighted, or weighted where Unweighted is quoted), `speed`, `line`, `line2`, `w:*`, `carrier`,
   `level`, `seconds`; the Signal generator Level & distortion's (`level` in the page's Units with its dBr reference
-  and External gain, `thd` and `thdn` in its unit, …) less the gain, match and crosstalk, and `made`, `oob`, `truePeak`,
+  and DUT gain (input-referred), `thd` and `thdn` in its unit, …) less the gain, match and crosstalk, and `made`, `oob`, `truePeak`,
   `window`, `averages`, `recovery`, `attack`; a clipped run's figures keep their values, the clipping added to each
   standing. Where one channel fails the page's own limit and the other passes (`ownPerChannel`, the verdict in force),
   the failing channel's cell says "over the … limit". Their after-run checks, kept without an id, are named by the words
@@ -2906,7 +2906,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   tiles show it, so a change a setting made between the runs (Weighting None, then A) is not read as a change in the
   device; a run that can't be analysed again is given as measured and its `note` says why (null otherwise). As the
   page's readings do, the level reading (Level, Noise) gets a row of its own under it in the page's Units and less its
-  External gain (`  in dBV, input-referred (less the 20 dB external gain)`) where the tile shows it so.
+  DUT gain (input-referred) (`  in dBV, input-referred (less the 20 dB external gain)`) where the tile shows it so.
   `?analysis=measured` gives each run as it was made, without that row, and `differs` names the analysis settings (by their labels) that
   differ between the runs: a change in a reading they bear on is partly the setting. Anything else is 400
   `bad_analysis`. `analysis` says which, `analysisWords` says it in words. `{measurement, runs: [{id, label, created,
@@ -2942,7 +2942,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   …)` under `Level` (against the left channel's level the external gain falls out of the ratio, as on the tile: both
   sides of the ratio have it, so nothing is taken off, the row is not marked input-referred and the left channel reads
   0 dBr whatever `extGain` is). The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
-  row among its details, and the report's settings line says which readings Units and External gain apply to.
+  row among its details, and the report's settings line says which readings Units and DUT gain (input-referred) apply to.
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one; Level & distortion's that hold only of one steady
@@ -2988,7 +2988,7 @@ that isn't one steady tone.
 | `fundamental` | the fundamental alone, dBV |
 | `gain` | fundamental against the generator, dB (null on an input the generator didn't play into, as `volts` and `watts` are then: it holds crosstalk and noise, whose `level`, `thd` and `thdn` stay) |
 | `phase` | against the generator, the analyzer's own delay removed, degrees (null on an input the generator didn't play into, and at a rate without a known delay) |
-| `thd`, `thdn`, `snr` | dB (`snr`: the tone against the residual less every harmonic in the band that stands clear, whatever `thd.harm` counts; THD reference the fundamental, or against the whole signal with `thd.thdRef` `Whole signal (IEC, AP)`; the top-level `thdRef`, `notch` (`±10 Hz (QA40x)`, `One octave (AES17-2015)`: how much round the fundamental is taken as the signal, or `AES17-2020, second-order`: the fundamental's lobe removed as with ±10 Hz and every other bin of the residual weighted by a second-order notch of Q 3, which takes 0.21 dB off a second harmonic) and `thdCount` (`Clear harmonics`, or `Every harmonic bin`: each harmonic's bins as they are, noise and all, never `<`) say how they were read) |
+| `thd`, `thdn`, `snr` | dB (`snr`: the tone against the residual less every harmonic in the band that stands clear, whatever `thd.harm` counts; THD and THD+N against the fundamental (THD reference), or against the whole signal with `thd.thdRef` `Whole signal (IEC, AP)`; the top-level `thdRef`, `notch` (`±10 Hz (QA40x)`, `One octave (AES17-2015)`: how much round the fundamental is taken as the signal, or `AES17-2020, second-order`: the fundamental's lobe removed as with ±10 Hz and every other bin of the residual weighted by a second-order notch of Q 3, which takes 0.21 dB off a second harmonic) and `thdCount` (`Clear harmonics`, or `Every harmonic bin`: each harmonic's bins as they are, noise and all, never `<`) say how they were read) |
 | `peakHz` | the strongest bin's frequency |
 | `snrMeasured`, `noiseOff`, `ein`, `dynamicRange`, `dynamicRangeRef`, `snrRange` | with `thd.snr` `Measured` (two extra acquisitions): the tone over the noise read with the generator off (dB), that noise (dBV, the band and weighting; on input range `snrRange`), the noise less the measured gain (equivalent input noise, dBV), and the tone over the THD+N residual read with it 60 dB lower (dynamic range after AES17, dB); `dynamicRangeRef` is the level the dynamic range is measured from (dBV, the tone's own, not the device's maximum) |
 | `thdEven`, `thdOdd` (over the harmonics THD counts, `thd.harm` Band included, so they add up to it when `thd.thdRef` is the fundamental), `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`, its own range whatever `thd.harm` counts), each summed, dB against the fundamental; null under the floor |
@@ -3902,7 +3902,7 @@ What a script written for 0.17.1 meets, and what to do:
   default): a script on a long DAC run (an analysis again of a 28 MB Level & distortion run takes about 14 s, of a
   frequency sweep about 23 s) gives the client a longer one, `Client(timeout=...)`, or asks without waiting
   (`?wait=0`, `wait: false`) and asks again when the state's `reading` empties.
-- **External gain, one truth**: `extGainShown` is the external gain the run on show's figures are drawn and said
+- **DUT gain (input-referred), one truth**: `extGainShown` is the DUT gain the run on show's figures are drawn and said
   with everywhere (cards, the spectrum, Bands, the headline, `/readings`, a picture): its own shown as measured, 0 dB
   where it kept none (made before the setting: nothing was taken off its levels), today's analysed again.
   `measuredWith {extGain}` is what the run kept (`null`: none). Level & distortion's Level card is less that gain (in
@@ -3936,7 +3936,7 @@ span) is 5000 µs or more, else µs; an envelope in seconds past 2000 ms; a tran
 ### A generator reference (dBrG)
 
 `path.genRef` holds a generator level in dBV that the window can show levels against
-(`path.genUnit` `dBrG`: dBrG reference the reference; both are view settings). `POST /api/v1/generator-reference` sets it:
+(`path.genUnit` `dBrG`: 0 dBrG is the dBrG reference; both are view settings). `POST /api/v1/generator-reference` sets it:
 `{dbv}`, or `{runId?, measurement?}` to take the generator level a run used (its own level, or the one its probe found
 when the level was set at the output: `drive.generatorDbv`), by default the Level & distortion run on show. The API
 itself always takes and returns levels in dBV.
