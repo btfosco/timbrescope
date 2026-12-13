@@ -95,7 +95,7 @@ NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), 
 # second thing an item says); every row two lines at most at 1280, but those named here, with why
 # (the last says the wait for the input to settle: test files this computer plays, PCM, the default 2 s)
 _DC = ["This computer, to its sound output, PCM 48 kHz 24-bit", "the DAC’s unbalanced outputs", "IN L, R balanced",
-       "captured at 192 kHz, 1.4 s a reading after 2 s to settle"]
+       "acquisitions of 1.4 s at 192 kHz after 2 s to settle"]
 _AN = ["OUT L, R balanced", "Power amplifier into 8 Ω"]
 NEXT_ROWS = {
     "dc": dict({p: _DC for p in ("dac", "imd", "jtest", "lowlevel", "nmod", "noise", "oob", "thd", "trend", "tvf", "tvl", "xtalk")},
