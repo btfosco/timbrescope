@@ -1052,6 +1052,8 @@
     QA.render();
     return r;
   };
+  // a change of several settings as one (the Stepped frequency sweep's Signal source put back as the run on show had it)
+  QA.on('set-many', (t) => { const p = JSON.parse(t.dataset.patch || '{}'); return Object.keys(p).length ? QA.setMany(p) : null; });
   QA.on('revert-one', (t) => revert(t.dataset.g + '.' + t.dataset.k, () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k })));
   QA.on('revert-all', () => revert('*', () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' })));
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });

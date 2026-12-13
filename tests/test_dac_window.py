@@ -34,7 +34,7 @@ from dac import text as DT                           # noqa: E402
 from dac.model import WORDS                          # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_window_js import window_js                 # noqa: E402
+from test_window_js import window_js, window_js_async    # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICE = "sim-sharp-filter"                          # the demo's first simulated DAC (dac.sim.presets.DEMO_DACS)
@@ -307,8 +307,10 @@ def test_the_stepped_frequency_sweep_has_one_signal_source_row_with_four_choices
     c.set(dac={"source": "Analyzer outputs"}, tvf={"source": "The analyzer"})
     h = window_js(tmp, body, ctl.state(), c.schema())
     assert _row_labels(h, "Signal source") == 1, h.count("Signal source")
-    want = {"Analyzer outputs": ("dac.source", {}), "Audio device": ("dac.source", {"dac": {"source": "Audio device"}}),
-            "Test files": ("dac.source", {"dac": {"source": "Test files"}}), "Outside source": ("tvf.source", {"tvf": {"source": "Outside source"}})}
+    # (every choice sends both keys, its own values; the one pressed sends nothing)
+    want = {"Analyzer outputs": ("dac.source", {}), "Audio device": ("dac.source", {"dac": {"source": "Audio device"}, "tvf": {"source": "The analyzer"}}),
+            "Test files": ("dac.source", {"dac": {"source": "Test files"}, "tvf": {"source": "The analyzer"}}),
+            "Outside source": ("tvf.source", {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "Outside source"}})}
     for v, (gk, patch) in want.items():
         m = btn(h, v)
         assert m and m.group(1) == gk and json.loads(html.unescape(m.group(2))) == patch, (v, m and m.groups())
@@ -325,8 +327,85 @@ def test_the_stepped_frequency_sweep_has_one_signal_source_row_with_four_choices
     c.set(dac={"source": "Test files"}, tvf={"source": "Outside source"})
     h = window_js(tmp, body, ctl.state(), c.schema())
     assert btn(h, "Test files").group(3) == "on"                     # (a DAC run reads no tvf.source: shown as the route it takes)
-    assert json.loads(html.unescape(btn(h, "Outside source").group(2))) == {"dac": {"source": "Analyzer outputs"}}
+    assert json.loads(html.unescape(btn(h, "Outside source").group(2))) == {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "Outside source"}}
     assert json.loads(html.unescape(btn(h, "Analyzer outputs").group(2))) == {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "The analyzer"}}
+
+
+def _pair(was_dac, was_tvf):
+    return {"run": [{"group": "dac", "key": "source", "label": "Signal source", "was": was_dac, "recorded": True, "used": True},
+                    {"group": "tvf", "key": "source", "label": "Signal source", "was": was_tvf, "recorded": True, "used": True}],
+            "applied": []}
+
+
+def test_the_source_row_says_and_puts_back_both_keys_as_the_run_on_show_had_them(app):
+    """An External source run on show, the row switched to File playback: the app lists both keys (the sweep's own as well,
+    though a digital run reads none of it), the column counts one change, the row says the run's External source, and
+    its Undo puts back both in one change (put back alone, dac.source would land on the generator, which plays)."""
+    c, ctl, tmp = app
+    snap = ST.defaults()
+    snap["dac"]["source"], snap["tvf"]["source"] = "Analyzer outputs", "Outside source"
+    now = ST.defaults()
+    now["dac"]["source"], now["tvf"]["source"] = "Test files", "The analyzer"
+    ch = ST.changes("tvf", now, snap)
+    assert {(i["group"], i["key"], i["was"]) for i in ch["run"]} >= {("dac", "source", "Analyzer outputs"), ("tvf", "source", "Outside source")}
+    c.set(dac={"source": "Test files"}, tvf={"source": "The analyzer"})
+    state = ctl.state()
+    state["changes"] = dict(state.get("changes") or {}, tvf=_pair("Analyzer outputs", "Outside source"))
+    terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")       # (the list of names, as the window loads it)
+    h = window_js(tmp, "QA.setTerms(" + terms + "); QA.S.server.view.page = 'tvf'; return QA.panels('tvf');", state, c.schema())
+    row = h[h.index("<!--source-row-->"):h.index("<!--/source-row-->")]
+    assert 'data-chg="dac.source"' in row and 'data-chg="tvf.source"' not in h and "<span hidden" not in row
+    assert "External source</b> → next run <b class=\"num\">File playback" in row, row
+    m = re.search(r'data-act="set-many" data-patch="([^"]*)"', row)
+    assert m and json.loads(html.unescape(m.group(1))) == {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "Outside source"}}
+    assert "1 setting changed" in h and "2 settings changed" not in h
+    # every choice sends both keys, so two quick clicks never leave half of one
+    for v in ("Analyzer outputs", "Audio device", "Outside source"):
+        b = re.search(r'data-v="' + v + r'" data-patch="([^"]*)"', row)
+        assert set(json.loads(html.unescape(b.group(1)))) == {"dac", "tvf"}, v
+    assert 'data-act="panel-defaults"' not in h[:h.index('data-panel="stepped"')]          # (no Defaults for the row's panel)
+
+
+def test_a_digital_source_with_the_sweep_s_external_source_left_runs_and_is_read_as_the_dac_route(app):
+    c, ctl, tmp = app
+    snap = ST.defaults()
+    snap["dac"]["source"], snap["tvf"]["source"] = "Test files", "Outside source"
+    now = json.loads(json.dumps(snap))
+    now["tvf"]["start"] = 30.0
+    assert ("tvf", "start") in {(i["group"], i["key"]) for i in ST.changes("tvf", now, snap)["run"]}   # a DAC run reads it
+    c.set(dac={"source": "Test files"}, tvf={"source": "Outside source"})
+    ans = window_js(tmp, "return { est: QA.estimate('tvf'), listen: +QA.settings().tvf.listen, plays: QA.toneUnder('tvf', QA.settings()), listens: QA.tvfListens(QA.settings()) };",
+                    ctl.state(), c.schema())
+    assert ans["listens"] is False and ans["est"] != ans["listen"], ans
+
+
+def test_a_late_reply_is_not_drawn_over_a_later_choice(app):
+    """Two quick clicks, Audio device then External source, the first reply coming last: the settings shown are the
+    second choice's, whole."""
+    c, ctl, tmp = app
+    ans = window_js_async(tmp, """
+      const base = QA.S.server.settings, mk = (src, tv) => ({ settings: Object.assign({}, base, { dac: Object.assign({}, base.dac, { source: src }), tvf: Object.assign({}, base.tvf, { source: tv }) }), changes: {} });
+      let first;
+      QA.patch = (p, b) => (b.tvf.source === 'Outside source' ? Promise.resolve(mk('Analyzer outputs', 'Outside source')) : new Promise((r) => { first = r; }));
+      const one = QA.setMany({ dac: { source: 'Audio device' }, tvf: { source: 'The analyzer' } });
+      await QA.setMany({ dac: { source: 'Analyzer outputs' }, tvf: { source: 'Outside source' } });
+      first(mk('Audio device', 'The analyzer')); await one;
+      done([QA.S.server.settings.dac.source, QA.S.server.settings.tvf.source]);""", ctl.state(), c.schema())
+    assert ans == ["Analyzer outputs", "Outside source"], ans
+
+
+def test_a_refusal_of_the_two_key_change_is_said_under_the_row_by_label_never_by_key(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Analyzer outputs"}, tvf={"source": "The analyzer"})
+    ans = window_js_async(tmp, """
+      QA.patch = () => Promise.reject(new Error('tvf.stop: below 9800 Hz at this sample rate'));
+      await QA.setMany({ dac: { source: 'Test files' }, tvf: { source: 'The analyzer' } });
+      QA.S.server.view.page = 'tvf';
+      done({ err: QA.S.ui.fieldErr['dac.source'], toast: QA.toastLog.slice(-1)[0], row: QA.panels('tvf') });""", ctl.state(), c.schema())
+    assert ans["err"] and "tvf.stop" not in ans["err"]["text"] and "Stop frequency: below 9800 Hz" in ans["err"]["text"], ans["err"]
+    assert "tvf.stop" not in ans["toast"]
+    row = ans["row"][ans["row"].index("<!--source-row-->"):ans["row"].index("<!--/source-row-->")]
+    assert 'class="hint bad' in row and "Stop frequency: below 9800 Hz" in re.sub(r"</?span[^>]*>", "", html.unescape(row))
 
 
 def test_a_count_or_a_list_of_one_s_own_sits_inside_its_row_with_no_second_label(app):

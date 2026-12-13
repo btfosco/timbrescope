@@ -229,6 +229,9 @@ window.QA = (() => {
   // engine.dac_run: whether `meas` plays to a DAC (the analyzer's outputs silent) under the settings S
   QA.dacRun = (meas, S) => QA.DAC_ONLY.indexOf(meas) >= 0
     || (QA.DAC_CAPABLE.indexOf(meas) >= 0 && !!S && !!S.dac && QA.DAC_DIGITAL.indexOf(S.dac.source) >= 0);
+  // the Stepped frequency sweep listens to an external source: tvf.source says so and the route is the analyzer's (a
+  // digital Signal source plays the tones from the DAC whatever tvf.source holds, as the engine runs it)
+  QA.tvfListens = (S) => !!S && !!S.tvf && S.tvf.source === 'Outside source' && !QA.dacRun('tvf', S);
   QA.isGeneric = (r) => !!r && r.generic === 'dac';     // a digital run's generic result (its own tiles and views)
   // dac.model.WORDS: a path check ends in one of these four, exactly [design 6, 12.7]; nothing says "passed"
   // [design 0, rule 2]
@@ -931,8 +934,10 @@ window.QA = (() => {
     if (group === undefined) {
       group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
     }
+    const mine = (QA._setSeq = (QA._setSeq || 0) + 1);       // (a reply that comes after a later change's is not drawn over it)
     try {
       const r = await QA.patch('/api/v1/settings', body);
+      if (mine !== QA._setSeq) return r;
       Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { delete QA.S.ui.fieldErr[g + '.' + k]; }));
       QA.S.ui.revertErr = {};                                    // (a refused Undo's reason: of the settings as they were)
       if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
@@ -941,10 +946,14 @@ window.QA = (() => {
       return r;
     } catch (e) {
       // the reason stays under the control until it is changed, and the toast names the control
-      const named = /^(\w+)\.(\w+):/.exec(String((e && e.message) || e));
-      if (named && body[named[1]] && named[2] in body[named[1]]) { group = named[1]; key = named[2]; value = body[group][key]; }
+      // (the setting a refusal names, where it is one of those sent; one not sent, named by its label: "Stop frequency: …";
+      // never its key)
+      const said = String((e && e.message) || e), named = /^(\w+)\.(\w+):\s*/.exec(said);
+      const lab = (g, k) => { const f = QA.S.schema && QA.S.schema.groups[g] && QA.S.schema.groups[g][k]; return f && f.label ? f.label : ''; };
+      let other = '';
+      if (named && body[named[1]] && named[2] in body[named[1]]) { group = named[1]; key = named[2]; value = body[group][key]; } else if (named) other = lab(named[1], named[2]);
       const sch = QA.S.schema && QA.S.schema.groups[group] && QA.S.schema.groups[group][key];
-      const why = String((e && e.message) || e).replace(new RegExp('^' + group + '\\.' + key + ':\\s*'), '');
+      const why = (other ? other + ': ' : '') + said.replace(/^\w+\.\w+:\s*/, '');
       QA.S.ui.fieldErr[group + '.' + key] = { text: why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') + ' Not changed.', typed: String(value) };
       QA.toast((sch && sch.label ? sch.label + ': ' : '') + why, 7000);
       QA.render();

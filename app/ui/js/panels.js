@@ -160,7 +160,7 @@
   // nowWords; left out, as the setting is written), then its own Undo: one that waits for the next run, "This run
   // 1000 Hz → next run 2000 Hz" (a held live view: "When it stopped …"); one the readings use, or on a run shown as
   // measured do not yet, "Was 3 → now 5" ("this run" is the run whose results are on the page, whichever it is)
-  const wasLine = (g, k, words, nowWords) => {
+  const wasLine = (g, k, words, nowWords, undo) => {
     const it = chg && chg.items[g + '.' + k];
     if (!it || (chg.suppress[it.id] && !chg.inCard)) return '';          // (a row drawn unmarked: its values are in the card)
     const w = words === undefined || words === null ? QA.valueWords(g, k, it.was) : words;
@@ -169,7 +169,7 @@
     const left = it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
       : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
     const err = (QA.S.ui.revertErr || {})[it.id];
-    return `<div class="was"><span class="was-text">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${wasUndo(it, w)}</div>`
+    return `<div class="was"><span class="was-text">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${undo || wasUndo(it, w)}</div>`
       + (err ? `<div class="hint bad" role="alert">${esc(err)}</div>` : '');
   };
   // a choice's two values: this run's and the one the next run uses
@@ -288,7 +288,9 @@
     const page = QA.page(), sch = (QA.S.schema && QA.S.schema.groups[page]) || {}, cur = (QA.settings() || {})[page] || {};
     if (!QA.isMeas(page)) return null;
     const keys = [];
-    rows.join('').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
+    // (the Stepped frequency sweep's Signal source row is two settings' one choice: its Undo and Undo all put it back,
+    // never a panel's Defaults)
+    rows.join('').replace(/<!--source-row-->[\s\S]*?<!--\/source-row-->/g, '').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
     if (!keys.length) return null;
     return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(sch[k].default)).length };
   };
@@ -593,31 +595,38 @@
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
     nmod: 'what it measures', oob: 'what it measures', lowlevel: 'what it measures, its offsets and the tone’s frequency', jtest: 'the J-test’s word length' };
   // The Stepped frequency sweep's one Signal source row: the project's source (dac.source: the generator, an audio
-  // device, file playback) and the sweep's own external source (tvf.source) as four choices. External source writes
-  // tvf.source, and dac.source back to the generator where it was digital (a DAC run never listens to an external
-  // source); each of the others writes dac.source and puts tvf.source back to the generator. Nothing else is stored:
-  // the keys and values are the two settings' own. (A digital project with tvf.source left at the external source runs
-  // as the DAC route, which reads no tvf.source: it is shown as that route.)
+  // device, file playback) and the sweep's own external source (tvf.source) as four choices. Every choice writes both
+  // keys in one change, their own values: External source is dac.source "Analyzer outputs" with tvf.source "Outside
+  // source"; each of the others is its dac.source with tvf.source "The analyzer". (A digital project with tvf.source left
+  // at the external source runs as the DAC route, which reads no tvf.source: it is shown as that route.) Where both keys
+  // changed since the run on show, the app lists the pair (app.settings.changes) and the column counts it once
+  // (QA.panels: the tvf.source item rides on the dac.source one): the row says the run's source from both, and its Undo
+  // puts both back in one change.
+  const SRC_TEXT = { ext: 'A test record, CD, tape or DAC plays the tones; the analyzer only listens, and records each new tone once it holds steady.',
+    gen: 'The analyzer’s own outputs play each tone.' };
   const sweepSource = (h) => {
-    const d = S.dac, T = S.tvf;
+    const d = S.dac, T = S.tvf, dig = QA.DAC_DIGITAL.indexOf(d.source) >= 0;
     const word = (src, tv) => (QA.DAC_DIGITAL.indexOf(src) >= 0 ? QA.termChoice('dac', 'source', src) : tv === 'Outside source' ? QA.termChoice('tvf', 'source', 'Outside source') : QA.termChoice('dac', 'source', 'Analyzer outputs'));
-    const nowWord = word(d.source, T.source), ext = QA.DAC_DIGITAL.indexOf(d.source) < 0 && T.source === 'Outside source';
-    const pick = (src, tv) => { const p = {}; if (d.source !== src) p.dac = { source: src }; if (T.source !== tv) p.tvf = { source: tv }; return p; };
-    const opts = [['dac.source', 'Analyzer outputs', 'The analyzer’s outputs play each tone', pick('Analyzer outputs', 'The analyzer')],
-      ['dac.source', 'Audio device', 'This computer plays codes to a DAC', pick('Audio device', 'The analyzer')],
-      ['dac.source', 'Test files', 'Files played to the DAC', pick('Test files', 'The analyzer')],
-      ['tvf.source', 'Outside source', 'A record, tape, disc or player plays the tones; the analyzer only listens', pick('Analyzer outputs', 'Outside source')]];
-    const stD = markFor('dac', 'source'), stT = markFor('tvf', 'source'), st = stD || stT, g0 = stD || !stT ? 'dac' : 'tvf';
-    const it = (gk) => chg && chg.items[gk];
-    const was = (g, cur) => (it(g + '.source') ? it(g + '.source').was : cur);
+    const nowWord = word(d.source, T.source), ext = !dig && T.source === 'Outside source';
+    const both = (src, tv) => ({ dac: { source: src }, tvf: { source: tv } });
+    const opts = [['dac.source', 'Analyzer outputs', 'The analyzer’s outputs play each tone', both('Analyzer outputs', 'The analyzer')],
+      ['dac.source', 'Audio device', 'This computer plays codes to a DAC', both('Audio device', 'The analyzer')],
+      ['dac.source', 'Test files', 'Files played to the DAC', both('Test files', 'The analyzer')],
+      ['tvf.source', 'Outside source', 'A record, tape, disc or player plays the tones; the analyzer only listens', both('Analyzer outputs', 'Outside source')]];
+    const itD = chg && chg.items['dac.source'], itT = chg && (chg.items['tvf.source'] || (itD && itD.pair));
+    const g0 = itD || !itT ? 'dac' : 'tvf', st = markFor(g0, 'source');
+    const wasD = itD ? itD.was : d.source, wasT = itT ? itT.was : T.source, wasWord = word(wasD, wasT);
     const btns = opts.map(([gk, v, tip, patch]) => {
       const lbl = word(gk === 'tvf.source' ? 'Analyzer outputs' : v, gk === 'tvf.source' ? 'Outside source' : 'The analyzer'), on = lbl === nowWord;
-      return `<button type="button" data-set="${gk}" data-v="${esc(v)}" data-patch="${esc(JSON.stringify(patch))}" class="${on ? 'on' : ''}" aria-pressed="${on}" data-tip="${esc(tip)}" aria-description="${esc(tip)}">${esc(lbl)}</button>`;
+      return `<button type="button" data-set="${gk}" data-v="${esc(v)}" data-patch="${esc(JSON.stringify(on ? {} : patch))}" class="${on ? 'on' : ''}" aria-pressed="${on}" data-tip="${esc(tip)}" aria-description="${esc(tip)}">${esc(lbl)}</button>`;
     }).join('');
-    const other = stD && stT && it('tvf.source') ? `<span hidden data-chg="${esc(it('tvf.source').id)}"></span>` : '';
-    const text = ext ? 'A test record, CD, tape or DAC plays the tones; the analyzer only listens, and records each new tone once it holds steady.' : h[0];
-    return `${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="group" aria-label="Signal source" style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>${other}`
-      + `${wasLine(g0, 'source', word(was('dac', d.source), was('tvf', T.source)), nowWord)}${hint(text, ext ? '' : h[1])}</div>`;
+    // the pair's Undo: both keys back as the run on show had them, in one change (none while a sequence set either)
+    const pairUndo = itD && itD.pair && !chg.busy && !itD.recipe && !itD.pair.recipe
+      ? `<button type="button" class="was-undo" data-act="set-many" data-patch="${esc(JSON.stringify(both(wasD, wasT)))}" data-tip="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-description="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-label="${esc('Undo Signal source: put back ' + wasWord)}">Undo</button>` : null;
+    const fe = QA.S.ui.fieldErr['dac.source'] || QA.S.ui.fieldErr['tvf.source'];       // a refusal of the change, said here
+    const text = fe ? fe.text : ext ? SRC_TEXT.ext : dig ? h[0] : SRC_TEXT.gen;
+    return `<!--source-row-->${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="group" aria-label="Signal source" style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>`
+      + `${wasLine(g0, 'source', wasWord, nowWord, pairUndo)}${hint(text, fe ? 'bad' : ext || !dig ? '' : h[1])}</div><!--/source-row-->`;
   };
   // Where the signal comes from, and the device: the Signal source rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
@@ -1539,7 +1548,14 @@
     if (!S || !pages[pg]) return '';
     results = QA.resultsOn(pg) ? QA.resultsOn(pg).results : null;       // (the run on show's only, never the run before's)
     if (!QA.isMeas(pg)) return columnOf(pg);
-    const items = QA.changedItems(pg), st = QA.S.server;
+    let items = QA.changedItems(pg);
+    const st = QA.S.server;
+    // the Stepped frequency sweep's Signal source: dac.source and tvf.source changed together are one change of its one
+    // row, counted once (the tvf.source item rides on the dac.source one, whose row says and puts back both)
+    if (pg === 'tvf') {
+      const iD = items.find((x) => x.id === 'dac.source'), iT = items.find((x) => x.id === 'tvf.source');
+      if (iD && iT) items = items.filter((x) => x !== iT).map((x) => (x === iD ? Object.assign({}, x, { pair: iT }) : x));
+    }
     // what the changes are against: the run on show, or a live view held after it stopped (not analysed again, never a run)
     const held = !st.live && st.liveFrozen && st.liveFrozen.measurement === pg;
     const ref = held ? { since: 'live stopped', was: 'When it stopped', had: 'the live view had it', hadThem: 'the live view had them' }

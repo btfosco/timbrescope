@@ -2575,7 +2575,7 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
         unused = set(ST.not_used_by(m, s, rec.get("results")))     # (as _dac_settings_text: not how the run was made)
         out = []
         for grp in groups:
-            g = s.get(grp) or {}
+            g = ST.as_route_reads(m, grp, s.get(grp) or {}, s)        # (a digital sweep's tones whatever tvf.source holds)
             only = ST.DAC_GROUP_READS.get(grp) if grp == m and m in ST.DAC_CAPABLE else None
             for k, f in (ST.SCHEMA.get(grp) or {}).items():
                 if f.kind not in ("run", "analysis") or (only is not None and k not in only):

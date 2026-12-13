@@ -1287,6 +1287,15 @@ def dac_own_reads(meas: str) -> tuple:
     return tuple(DAC_GROUP_READS.get(meas, ())) + (("mains",) if meas == "noise" else ())
 
 
+def as_route_reads(meas: str, group: str, g: dict, s: Optional[dict]) -> dict:
+    """A page's group as its run's route reads it, for the rules that say which settings matter: a digital run of the
+    Stepped frequency sweep plays its tones from the DAC whatever tvf.source holds (the engine's rule, engine.dac_run),
+    so a source left at "Outside source" behind a digital Signal source is read as the generator's."""
+    if meas == "tvf" and group == "tvf" and dac_digital(s or {}) and (g or {}).get("source") == "Outside source":
+        return dict(g, source="The analyzer")
+    return g
+
+
 def dac_reads(meas: str, s: Optional[dict]) -> bool:
     """Whether a run of `meas` with settings `s` is a digital one, read with the dac group (engine.dac_run's rule)."""
     return meas in DAC_ONLY or (meas in DAC_CAPABLE and dac_digital(s or {}))
@@ -1337,6 +1346,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
         if f.relevant is not None:
             mine = dict({k: x.default for k, x in SCHEMA[group].items()}, **(snapshot.get(group) or {}))
             mine.update({k: v for k, v in (settings.get(group) or {}).items() if k in SCHEMA[group] and SCHEMA[group][k].kind == "view"})
+            mine = as_route_reads(meas, group, mine, snapshot)
             try:
                 if not f.relevant(mine):
                     return False
@@ -1351,14 +1361,18 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
     def item(group: str, key: str, f: Field, have: dict) -> dict:
         return {"group": group, "key": key, "label": f.label, "was": have.get(key, f.default), "recorded": key in have,
                 "used": read_by_run(group, key, f)}
+    # the Stepped frequency sweep's one Signal source row is dac.source and tvf.source together: where the project's
+    # source changed, the sweep's own is listed with it whatever the route, so the row says and puts back both
+    pair = meas == "tvf" and (settings.get("dac") or {}).get("source") != (snapshot.get("dac") or {}).get("source", SCHEMA["dac"]["source"].default)
+    gr = as_route_reads(meas, meas, g, settings)
     for key, f in SCHEMA[meas].items():
         if f.kind not in ("run", "analysis"):
             continue
-        if f.relevant is not None and not f.relevant(g):
+        if f.relevant is not None and not f.relevant(gr):
             continue
         if g.get(key) != g0.get(key, f.default):          # a run from before a setting existed had its default
             kind = "run" if f.kind == "run" else "applied"
-            if kind == "run" and dig_now and key not in reads:
+            if kind == "run" and dig_now and key not in reads and not (pair and key == "source"):
                 continue                              # the next run is digital and doesn't read it
             if kind == "applied" and dig_shown and key not in reads:
                 if dig_now:

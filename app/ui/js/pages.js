@@ -46,7 +46,7 @@
     if (meas === 'wf') return S.wf.source === 'The analyzer' ? S.wf.carrier + ' Hz at ' + m(S.wf.level, 1) + ' dBV' + (+S.wf.depth > 0 ? ', its speed swinging ±' + S.wf.depth + ' % at ' + S.wf.rate + ' Hz' : '') + ' for ' + S.wf.duration + ' s, ' + where
       : 'nothing: it listens for ' + S.wf.duration + ' s to ' + (QA.isDigital(S) ? 'a steady ' + S.wf.carrier + ' Hz tone played to the converter' : 'the test record or tape playing its ' + S.wf.carrier + ' Hz');
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones from ' + span(QA.stepPoints(S.fr, 'fr'), S.fr) : (S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop)) + ' at ' + atLv(S.fr.level) + ' ' + where;
-    if (meas === 'tvf' && S.tvf.source === 'Outside source') return 'nothing: it listens for up to ' + QA.secs(+S.tvf.listen) + ' to the tones an outside source plays, and records each as a step';
+    if (meas === 'tvf' && QA.tvfListens(S)) return 'nothing: it listens for up to ' + QA.secs(+S.tvf.listen) + ' to the tones an outside source plays, and records each as a step';
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + span(QA.stepPoints(S.tvf, 'tvf'), S.tvf)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
     if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + span(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf'), S.cmrr) + ' at ' + at(S.cmrr.level) + ' ' + where + ', then, after you rewire the input for common mode, the same again';
     if (meas === 'trend') return S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' at ' + at(S.trend.level) + ' for ' + QA.clock(S.trend.duration) + ', without a break, ' + where : 'nothing: it listens for ' + QA.clock(S.trend.duration);
@@ -96,7 +96,7 @@
     if (meas === 'thd') return S.thd.wave === 'Sine';
     if (meas === 'trend') return S.trend.signal === 'Tone';
     if (meas === 'wf') return S.wf.source === 'The analyzer';
-    if (meas === 'tvf') return S.tvf.source !== 'Outside source';
+    if (meas === 'tvf') return !QA.tvfListens(S);
     return true;
   };
   // Whether the analyzer's outputs play for this page as the project stands: the app's own list (GET /state's
@@ -149,7 +149,7 @@
     if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : S.imd.mode === 'Frequency' ? QA.stepPoints({ start: S.imd.fStart, stop: S.imd.fStop, pts: S.imd.fPts, spacing: 'Log' }, 'tvf').length : S.imd.std === 'Multitone' && S.imd.mtExtra === 'On' ? 4 : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
     if (meas === 'wave') return S.wave.fft * S.wave.avg / rate + (S.wave.range === 'Auto' ? 0.6 : 0.3) + (S.wave.drive === 'Output volts' ? 1.5 : 0);
     if (meas === 'zout') return 2 * QA.stepTime(QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf').length, S.zout.fft, S.zout.dwell) + 3;
-    if (meas === 'tvf' && S.tvf.source === 'Outside source') return +S.tvf.listen;          // at most: it ends at a silence
+    if (meas === 'tvf' && QA.tvfListens(S)) return +S.tvf.listen;          // at most: it ends at a silence
     return QA.sweepTime(meas, S[meas], QA.stepPoints(S[meas], meas)) * (1 + Math.min(4, (QA.parseList(S[meas].nest) || []).length));
   };
 
@@ -286,7 +286,7 @@
     const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="${esc(r.about || r.name)}">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
     const measList = [
       meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', viaDac ? 'Read in Stepped frequency sweep' : frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
-      meas('tvf', 'Stepped frequency sweep', viaDac ? nf + ' frequencies · ' + dacLine : S.tvf.source === 'Outside source' ? 'Outside source · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
+      meas('tvf', 'Stepped frequency sweep', viaDac ? nf + ' frequencies · ' + dacLine : QA.tvfListens(S) ? QA.termChoice('tvf', 'source', 'Outside source') + ' · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
       + meas('xtalk', 'Crosstalk sweep', viaDac ? QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop) + ' · ' + dacLine : 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
       meas('zout', 'Output & input impedance', viaDac ? 'Not read of a DAC' : S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'CMRR', viaDac ? 'Not read of a DAC' : String(S.cmrr.method || '').indexOf('IEC') === 0 ? 'Four passes · you rewire the input, then put 10 Ω in each leg in turn' : 'Two passes · you rewire the input between them')
