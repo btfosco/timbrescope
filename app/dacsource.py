@@ -77,8 +77,8 @@ SOURCE_NEEDED_WORDS = ("{title} measures a DAC fed a digital signal: under Signa
                        "Audio device or File playback (the analyzer's own outputs play nothing in it).")
 NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its bench trial with a real DAC "
                    "(specification 15.2): it is not built yet. File playback works now: choose File playback under Signal "
-                   "source, and the program plays each one to this computer's sound output itself (or you "
-                   "play them on the DAC's own player when asked, with Who plays the files set to I play them).")
+                   "source, and the program plays each test file to this computer's sound output itself (or you "
+                   "play them on the DAC's own player when asked, with Playback mode set to Manual).")
 FORMAT_NOT_OFFERED_WORDS = ("{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD.")
 NO_PERSON_WORDS = ("Test files are played by someone at the bench, file by file, when asked: this run has no one to "
                    "ask, so it can't use them.")

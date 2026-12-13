@@ -355,7 +355,7 @@ def test_audio_device_on_a_real_analyzer_is_not_built(tmp_path):
     with pytest.raises(DS.Refusal) as e:
         DS.acquire(_ctx(Stub(), s, tmp_path), "thd")
     assert e.value.code == "dac_not_built" and str(e.value) == DS.NOT_BUILT_WORDS
-    assert "bench trial" in str(e.value) and "Test files work now" in str(e.value)
+    assert "bench trial" in str(e.value) and "File playback works now" in str(e.value)
     with pytest.raises(Exception) as e2:
         DS.sink_from_settings(s, Stub(), tmp_path)
     assert getattr(e2.value, "code", None) == "not_built"
