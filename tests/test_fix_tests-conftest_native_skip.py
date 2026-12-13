@@ -12,6 +12,10 @@ from dac import native as N
 @pytest.fixture
 def fresh(monkeypatch, tmp_path):
     monkeypatch.setenv(N.ENV_DIR, str(tmp_path / "native"))
+    # (the sites take the run's one folder for the library, tests/conftest.py run_native_dir: here a fresh one, so that
+    # each site builds and meets the build or the check made to fail)
+    import conftest
+    monkeypatch.setattr(conftest, "RUN_NATIVE_DIR", str(tmp_path / "native"))
     monkeypatch.delenv(N.ENV_SWITCH, raising=False)
     monkeypatch.delenv(N.ENV_CC, raising=False)
     N.reset()
